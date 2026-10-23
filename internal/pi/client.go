@@ -1,0 +1,392 @@
+package pi
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+var errStopped = errors.New("pi client stopped")
+var errRPCTimeout = errors.New("pi rpc timeout")
+
+type ImageContent struct {
+	Type     string `json:"type"`
+	Data     string `json:"data"`
+	MimeType string `json:"mimeType"`
+}
+
+type RpcResponse struct {
+	ID      string         `json:"id"`
+	Type    string         `json:"type"`
+	Command string         `json:"command"`
+	Success bool           `json:"success"`
+	Data    map[string]any `json:"data"`
+	Error   string         `json:"error"`
+}
+
+type Client struct {
+	ctx       context.Context
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdout    io.Reader
+	stderr    io.Writer
+	nextID    int
+	mu        sync.Mutex
+	pending   map[string]chan *RpcResponse
+	listeners []func(map[string]any)
+	stopped   bool
+}
+
+func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error) {
+	c := &Client{
+		ctx:       ctx,
+		pending:   map[string]chan *RpcResponse{},
+		listeners: []func(map[string]any){},
+	}
+	if cliPath == "" {
+		cliPath = "pi"
+	}
+	var cmd *exec.Cmd
+	var err error
+	if strings.HasSuffix(cliPath, ".js") {
+		cmd = exec.CommandContext(ctx, "node", append([]string{cliPath, "--mode", "rpc"}, args...)...)
+	} else {
+		cmd = exec.CommandContext(ctx, cliPath, append([]string{"--mode", "rpc"}, args...)...)
+	}
+	cmd.Dir = cwd
+	stdinPipe, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	var stderrBuf bytes.Buffer
+	cmd.Stderr = &stderrBuf
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	c.cmd = cmd
+	c.stdin = stdinPipe
+	c.stdout = stdout
+	c.stderr = &stderrBuf
+	go c.readLoop(stdout)
+	go func() { _ = cmd.Wait() }()
+	return c, nil
+}
+
+func (c *Client) readLoop(r io.Reader) {
+	reader := bufio.NewReader(r)
+	for {
+		line, err := reader.ReadString('\n')
+		if len(line) > 0 {
+			c.handleLine(line)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (c *Client) handleLine(line string) {
+	line = strings.TrimRight(line, "\r\n")
+	if strings.TrimSpace(line) == "" {
+		return
+	}
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(line), &raw); err != nil {
+		return
+	}
+	if t, ok := raw["type"].(string); ok && t == "response" {
+		id, _ := raw["id"].(string)
+		ch, ok := c.takePending(id)
+		if ok {
+			resp := &RpcResponse{
+				ID:      id,
+				Type:    "response",
+				Command: toString(raw["command"]),
+				Success: true,
+				Data:    map[string]any{},
+			}
+			if v, ok := raw["success"].(bool); ok {
+				resp.Success = v
+			}
+			if v, ok := raw["data"].(map[string]any); ok && v != nil {
+				resp.Data = v
+			}
+			if v, ok := raw["error"].(string); ok {
+				resp.Error = v
+			}
+			ch <- resp
+		}
+		return
+	}
+	c.mu.Lock()
+	listeners := make([]func(map[string]any), len(c.listeners))
+	copy(listeners, c.listeners)
+	c.mu.Unlock()
+	for _, l := range listeners {
+		l(raw)
+	}
+}
+
+func (c *Client) takePending(id string) (chan *RpcResponse, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch, ok := c.pending[id]
+	if ok {
+		delete(c.pending, id)
+		return ch, true
+	}
+	return nil, false
+}
+
+func (c *Client) Subscribe(fn func(map[string]any)) func() {
+	c.mu.Lock()
+	c.listeners = append(c.listeners, fn)
+	c.mu.Unlock()
+	unsub := func() {
+		c.mu.Lock()
+		listeners := c.listeners
+		if len(listeners) > 0 {
+			listeners = listeners[1:]
+		}
+		c.listeners = listeners
+		c.mu.Unlock()
+	}
+	return unsub
+}
+
+func (c *Client) Stop(ctx context.Context) error {
+	c.mu.Lock()
+	c.stopped = true
+	c.mu.Unlock()
+	if c.cmd != nil && c.cmd.Process != nil {
+		_ = c.cmd.Process.Kill()
+	}
+	return nil
+}
+
+func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse, error) {
+	c.mu.Lock()
+	if c.stopped {
+		c.mu.Unlock()
+		return nil, errStopped
+	}
+	c.mu.Unlock()
+	c.mu.Lock()
+	id := fmt.Sprintf("req_%d", c.nextID)
+	c.nextID++
+	c.mu.Unlock()
+	full := map[string]any{"id": id}
+	for k, v := range command {
+		full[k] = v
+	}
+	full["id"] = id
+	data, err := json.Marshal(full)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	if c.stopped {
+		c.mu.Unlock()
+		return nil, errStopped
+	}
+	ch := make(chan *RpcResponse, 1)
+	c.pending[id] = ch
+	c.mu.Unlock()
+	if c.stdin != nil {
+		if w, ok := c.stdin.(io.Writer); ok {
+			_, _ = w.Write(append(data, '\n'))
+		}
+	}
+	ctxTimeout, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	select {
+	case resp := <-ch:
+		return resp, nil
+	case <-ctxTimeout.Done():
+		return nil, errRPCTimeout
+	}
+}
+
+func (c *Client) Data(ctx context.Context, command map[string]any) (map[string]any, error) {
+	resp, err := c.Send(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	if !resp.Success {
+		return nil, fmt.Errorf("pi rpc error: %s", resp.Error)
+	}
+	return resp.Data, nil
+}
+
+func (c *Client) Prompt(ctx context.Context, message string, images []ImageContent) (*RpcResponse, error) {
+	command := map[string]any{"type": "prompt", "message": message}
+	if len(images) > 0 {
+		converted := make([]map[string]any, 0, len(images))
+		for _, img := range images {
+			converted = append(converted, map[string]any{"type": img.Type, "data": img.Data, "mimeType": img.MimeType})
+		}
+		command["images"] = converted
+	}
+	return c.Send(ctx, command)
+}
+
+func (c *Client) Abort(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "abort"})
+}
+
+func (c *Client) GetState(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_state"})
+}
+
+func (c *Client) Compact(ctx context.Context, customInstructions string) (*RpcResponse, error) {
+	command := map[string]any{"type": "compact"}
+	if customInstructions != "" {
+		command["customInstructions"] = customInstructions
+	}
+	return c.Send(ctx, command)
+}
+
+func (c *Client) NewSession(ctx context.Context, parentSession string) (*RpcResponse, error) {
+	command := map[string]any{"type": "new_session"}
+	if parentSession != "" {
+		command["parentSession"] = parentSession
+	}
+	return c.Send(ctx, command)
+}
+
+func (c *Client) GetCommands(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_commands"})
+}
+
+func (c *Client) SetModel(ctx context.Context, provider string, modelId string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_model", "provider": provider, "modelId": modelId})
+}
+
+func (c *Client) GetAvailableModels(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_available_models"})
+}
+
+func (c *Client) SetThinkingLevel(ctx context.Context, level string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_thinking_level", "level": level})
+}
+
+func (c *Client) GetAvailableThinkingLevels(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_available_thinking_levels"})
+}
+
+func (c *Client) SetSteeringMode(ctx context.Context, mode string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_steering_mode", "mode": mode})
+}
+
+func (c *Client) SetFollowUpMode(ctx context.Context, mode string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_follow_up_mode", "mode": mode})
+}
+
+func (c *Client) SetAutoCompaction(ctx context.Context, enabled bool) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_auto_compaction", "enabled": enabled})
+}
+
+func (c *Client) SetAutoRetry(ctx context.Context, enabled bool) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_auto_retry", "enabled": enabled})
+}
+
+func (c *Client) AbortRetry(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "abort_retry"})
+}
+
+func (c *Client) Bash(ctx context.Context, command string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "bash", "command": command})
+}
+
+func (c *Client) AbortBash(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "abort_bash"})
+}
+
+func (c *Client) GetSessionStats(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_session_stats"})
+}
+
+func (c *Client) ExportHTML(ctx context.Context, outputPath string) (*RpcResponse, error) {
+	command := map[string]any{"type": "export_html", "outputPath": outputPath}
+	return c.Send(ctx, command)
+}
+
+func (c *Client) SwitchSession(ctx context.Context, sessionPath string) (*RpcResponse, error) {
+	command := map[string]any{"type": "switch_session", "sessionPath": sessionPath}
+	return c.Send(ctx, command)
+}
+
+func (c *Client) Fork(ctx context.Context, entryId string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "fork", "entryId": entryId})
+}
+
+func (c *Client) Clone(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "clone"})
+}
+
+func (c *Client) GetForkMessages(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_fork_messages"})
+}
+
+func (c *Client) GetEntries(ctx context.Context, since string) (*RpcResponse, error) {
+	command := map[string]any{"type": "get_entries"}
+	if since != "" {
+		command["since"] = since
+	}
+	return c.Send(ctx, command)
+}
+
+func (c *Client) GetTree(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_tree"})
+}
+
+func (c *Client) GetLastAssistantText(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_last_assistant_text"})
+}
+
+func (c *Client) SetSessionName(ctx context.Context, name string) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "set_session_name", "name": name})
+}
+
+func (c *Client) GetMessages(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "get_messages"})
+}
+
+func (c *Client) Steer(ctx context.Context, message string, images []ImageContent) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "steer", "message": message})
+}
+
+func (c *Client) FollowUp(ctx context.Context, message string, images []ImageContent) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "follow_up", "message": message})
+}
+
+func (c *Client) ClearQueue(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "clear_queue"})
+}
+
+func (c *Client) CycleModel(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "cycle_model"})
+}
+
+func (c *Client) CycleThinkingLevel(ctx context.Context) (*RpcResponse, error) {
+	return c.Send(ctx, map[string]any{"type": "cycle_thinking_level"})
+}
+
+func toString(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
+}

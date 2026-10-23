@@ -1,0 +1,406 @@
+package telegram
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sort"
+	"time"
+)
+
+const DefaultAPIBase = "https://api.telegram.org"
+
+type Client struct {
+	token   string
+	apiBase string
+	http    *http.Client
+}
+
+func New(token string) *Client {
+	return &Client{
+		token:   token,
+		apiBase: DefaultAPIBase,
+		http:    &http.Client{Timeout: 90 * time.Second},
+	}
+}
+
+// NewWithBase returns a client pointed at an arbitrary Bot API base URL,
+// primarily for tests.
+func NewWithBase(token string, apiBase string) *Client {
+	return &Client{
+		token:   token,
+		apiBase: apiBase,
+		http:    &http.Client{Timeout: 90 * time.Second},
+	}
+}
+
+// Transport is the transport adapter boundary used by the telegram bridge.
+// The concrete *Client implements it; future transports (web, console) implement
+// the same interface behind the bridge.
+type Transport interface {
+	DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error
+	GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]TelegramUpdate, error)
+	SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error)
+	SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error)
+	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error)
+	SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error)
+	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
+	DownloadFile(ctx context.Context, fileID string, destPath string) error
+}
+
+var _ Transport = (*Client)(nil)
+
+func (c *Client) Call(ctx context.Context, method string, body map[string]any, files map[string]map[string]any) (any, error) {
+	parsed, err := c.callEnvelope(ctx, method, body, files)
+	if err != nil {
+		return nil, err
+	}
+	result, _ := parsed["result"].(any)
+	return result, nil
+}
+
+func (c *Client) callEnvelope(ctx context.Context, method string, body map[string]any, files map[string]map[string]any) (map[string]any, error) {
+	var payload io.Reader
+	contentType := "application/json"
+	if len(files) > 0 {
+		var buf bytes.Buffer
+		b := &multipartWriter{buf: &buf, boundary: "pibotBoundary1234"}
+		b.final = true
+		keys := make([]string, 0, len(body)+len(files))
+		for k := range body {
+			keys = append(keys, k)
+		}
+		for k := range files {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		first := true
+		for _, k := range keys {
+			if f, ok := files[k]; ok {
+				if !first {
+					fmt.Fprint(&buf, "\r\n")
+				}
+				first = false
+				fmt.Fprintf(&buf, "--%s\r\nContent-Disposition: form-data; name=%q; filename=%q\r\nContent-Type: %s\r\n\r\n", b.boundary, k, f["filename"], f["contentType"])
+				fdata, ok := f["data"].([]byte)
+				if !ok {
+					fdata = []byte(fmt.Sprintf("%v", f["data"]))
+				}
+				buf.Write(fdata)
+				buf.WriteString("\r\n")
+			} else {
+				if !first {
+					fmt.Fprint(&buf, "\r\n")
+				}
+				first = false
+				fmt.Fprintf(&buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", b.boundary, k, toStringMapValue(body, k))
+			}
+		}
+		fmt.Fprintf(&buf, "--%s--\r\n", b.boundary)
+		payload = &buf
+		contentType = "multipart/form-data; boundary=" + b.boundary
+	} else {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		payload = bytes.NewReader(data)
+	}
+	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, method)
+	req, err := http.NewRequestWithContext(ctx, "POST", url, payload)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	respData, err := io.ReadAll(io.LimitReader(resp.Body, 20*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(respData, &parsed); err != nil {
+		return nil, err
+	}
+	if ok, _ := parsed["ok"].(bool); !ok {
+		return nil, fmt.Errorf("telegram api error: %v", parsed)
+	}
+	return parsed, nil
+}
+
+func toStringMapValue(body map[string]any, key string) string {
+	if v, ok := body[key]; ok {
+		switch t := v.(type) {
+		case string:
+			return t
+		case float64:
+			return fmt.Sprintf("%v", t)
+		case map[string]any:
+			if s, ok := t["file_id"].(string); ok {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func (c *Client) GetMe(ctx context.Context) (any, error) {
+	return c.Call(ctx, "getMe", map[string]any{}, nil)
+}
+
+func (c *Client) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error {
+	_, err := c.Call(ctx, "deleteWebhook", map[string]any{"drop_pending_updates": dropPendingUpdates}, nil)
+	return err
+}
+
+func (c *Client) SendChatAction(ctx context.Context, chatID int64, action string) error {
+	_, err := c.Call(ctx, "sendChatAction", map[string]any{"chat_id": chatID, "action": action}, nil)
+	return err
+}
+
+func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+	body := map[string]any{"chat_id": chatID, "text": text}
+	if parseMode != "" {
+		body["parse_mode"] = parseMode
+	}
+	if disableNotification {
+		body["disable_notification"] = true
+	}
+	return c.Call(ctx, "sendMessage", body, nil)
+}
+
+// SendRichMessage sends a rich formatted message via the sendRichMessage method.
+func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error) {
+	body := map[string]any{"chat_id": chatID, "rich_message": richMessage}
+	if disableNotification {
+		body["disable_notification"] = true
+	}
+	return c.Call(ctx, "sendRichMessage", body, nil)
+}
+
+// SendRichMessageDraft streams a partial rich message via the sendRichMessageDraft method.
+func (c *Client) SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error) {
+	body := map[string]any{"chat_id": chatID, "draft_id": draftID, "rich_message": richMessage}
+	if canStop {
+		body["can_stop"] = true
+	}
+	return c.Call(ctx, "sendRichMessageDraft", body, nil)
+}
+
+// SendMessageWithMarkup sends a text message with inline reply markup.
+func (c *Client) SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error) {
+	body := map[string]any{"chat_id": chatID, "text": text}
+	if parseMode != "" {
+		body["parse_mode"] = parseMode
+	}
+	if disableNotification {
+		body["disable_notification"] = true
+	}
+	if replyMarkup != nil {
+		body["reply_markup"] = replyMarkup
+	}
+	return c.Call(ctx, "sendMessage", body, nil)
+}
+
+// EditMessageTextWithMarkup edits a message text with optional inline markup.
+func (c *Client) EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error {
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "text": text}
+	if parseMode != "" {
+		body["parse_mode"] = parseMode
+	}
+	if replyMarkup != nil {
+		body["reply_markup"] = replyMarkup
+	}
+	_, err := c.Call(ctx, "editMessageText", body, nil)
+	return err
+}
+
+// AnswerCallbackQuery acknowledges an inline keyboard callback query.
+func (c *Client) AnswerCallbackQuery(ctx context.Context, callbackID string) error {
+	body := map[string]any{"callback_id": callbackID}
+	_, err := c.Call(ctx, "answerCallbackQuery", body, nil)
+	return err
+}
+
+func (c *Client) EditMessageText(ctx context.Context, chatID int64, messageID int64, text string, parseMode string) error {
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "text": text}
+	if parseMode != "" {
+		body["parse_mode"] = parseMode
+	}
+	_, err := c.Call(ctx, "editMessageText", body, nil)
+	return err
+}
+
+func (c *Client) GetFile(ctx context.Context, fileID string) (any, error) {
+	return c.Call(ctx, "getFile", map[string]any{"file_id": fileID}, nil)
+}
+
+func (c *Client) GetFilePath(ctx context.Context, fileID string) (string, string, error) {
+	res, err := c.GetFile(ctx, fileID)
+	if err != nil {
+		return "", "", err
+	}
+	resMap, ok := res.(map[string]any)
+	if !ok {
+		return "", "", nil
+	}
+	path, _ := resMap["file_path"].(string)
+	if path == "" {
+		return "", "", nil
+	}
+	mimeType := ""
+	if m, ok := resMap["mime_type"].(string); ok {
+		mimeType = m
+	}
+	return path, mimeType, nil
+}
+
+func (c *Client) DownloadFile(ctx context.Context, fileID string, destPath string) error {
+	path, _, err := c.GetFilePath(ctx, fileID)
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return nil
+	}
+	url := fmt.Sprintf("%s/bot%s/%s", c.apiBase, c.token, path)
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 50*1024*1024))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("telegram file download failed: status %d", resp.StatusCode)
+	}
+	if err := os.WriteFile(destPath, data, 0600); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Client) SendPhotoByFileID(ctx context.Context, chatID int64, fileID string, caption string) error {
+	body := map[string]any{"chat_id": chatID, "caption": caption, "photo": fileID}
+	_, err := c.Call(ctx, "sendPhoto", body, nil)
+	return err
+}
+
+func (c *Client) SendDocumentByFileID(ctx context.Context, chatID int64, fileID string, caption string) error {
+	body := map[string]any{"chat_id": chatID, "caption": caption, "document": fileID}
+	_, err := c.Call(ctx, "sendDocument", body, nil)
+	return err
+}
+
+func (c *Client) SendPhotoFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	files := map[string]map[string]any{
+		"photo": {"filename": filename, "contentType": mimeType, "data": data},
+	}
+	body := map[string]any{"chat_id": chatID, "caption": caption}
+	_, err = c.Call(ctx, "sendPhoto", body, files)
+	return err
+}
+
+func (c *Client) SendDocumentFromPath(ctx context.Context, chatID int64, path string, filename string, mimeType string, caption string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	files := map[string]map[string]any{
+		"document": {"filename": filename, "contentType": mimeType, "data": data},
+	}
+	body := map[string]any{"chat_id": chatID, "caption": caption}
+	_, err = c.Call(ctx, "sendDocument", body, files)
+	return err
+}
+
+func (c *Client) GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]TelegramUpdate, error) {
+	body := map[string]any{"offset": offset, "limit": limit, "timeout": timeoutSec}
+	if len(allowedUpdates) > 0 {
+		body["allowed_updates"] = allowedUpdates
+	}
+	parsed, err := c.callEnvelope(ctx, "getUpdates", body, nil)
+	if err != nil {
+		return nil, err
+	}
+	if okBool, _ := parsed["ok"].(bool); !okBool {
+		return nil, fmt.Errorf("telegram api error: %v", parsed)
+	}
+	result, ok := parsed["result"].([]any)
+	if !ok {
+		return nil, fmt.Errorf("telegram api error: unexpected getUpdates response shape: %v", parsed)
+	}
+	var updates []TelegramUpdate
+	for _, item := range result {
+		u, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		upd := TelegramUpdate{}
+		if v, ok := u["update_id"].(float64); ok {
+			upd.UpdateID = int64(v)
+		}
+		if m, ok := u["message"].(map[string]any); ok {
+			upd.Message = TelegramMessageFromMap(m)
+		}
+		if m, ok := u["edited_message"].(map[string]any); ok {
+			upd.EditedMessage = TelegramMessageFromMap(m)
+		}
+		if m, ok := u["channel_post"].(map[string]any); ok {
+			upd.ChannelPost = TelegramMessageFromMap(m)
+		}
+		updates = append(updates, upd)
+	}
+	return updates, nil
+}
+
+type multipartWriter struct {
+	buf      *bytes.Buffer
+	boundary string
+	final    bool
+}
+
+func newMultipartWriter() *multipartWriter {
+	return &multipartWriter{buf: &bytes.Buffer{}, boundary: "pibotBoundary1234"}
+}
+
+func (m *multipartWriter) WriteField(key string, value string) {
+	fmt.Fprintf(m.buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", m.boundary, key, value)
+}
+
+func (m *multipartWriter) WriteFile(key string, filename string, contentType string, data []byte) {
+	fmt.Fprintf(m.buf, "--%s\r\nContent-Disposition: form-data; name=%q; filename=%q\r\nContent-Type: %s\r\n\r\n", m.boundary, key, filename, contentType)
+	m.buf.Write(data)
+	m.buf.WriteString("\r\n")
+}
+
+func (m *multipartWriter) WriteFieldBytes(key string, value string) {
+	fmt.Fprintf(m.buf, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", m.boundary, key, value)
+}
+
+func (m *multipartWriter) Write(p []byte) (int, error) { return m.buf.Write(p) }
+func (m *multipartWriter) Close() error {
+	if !m.final {
+		fmt.Fprintf(m.buf, "--%s--\r\n", m.boundary)
+	}
+	return nil
+}
+
+func (m *multipartWriter) Read(p []byte) (int, error) { return m.buf.Read(p) }

@@ -1,0 +1,32 @@
+{
+  "id": "research-2c0750e50cc8940e07b975a7c1275203",
+  "name": "fusion research",
+  "command": "fusion_research",
+  "description": "{\"background\":[],\"constraints\":[],\"deliverable\":\"A concise factual answer on which markdown constructs Telegram accepts when sending bot messages, including code blocks and escaping rules.\",\"objective\":\"Find the exact set of Markdown format",
+  "status": "failed",
+  "outputPath": ".pi/tasks/01a16369-4342-7474-9f00-a560fb2d7a8a-1160195/research-2c0750e50cc8940e07b975a7c1275203.output",
+  "cwd": "/media/brom/storage/Projects/personal/pibot",
+  "startTime": 1792670626392,
+  "endTime": 1792673629253,
+  "exitCode": null,
+  "signal": null,
+  "bytesWritten": 736,
+  "isAgent": true,
+  "surviveReload": false,
+  "error": "Fusion failed (stage=candidate, slot=1, attempt=1): Pi child timed out after 3000000ms\nRun progress from durable attempts: candidates=incomplete (3 created, 0 completed, 3 failed, 0 cancelled, 0 slot(s) not started); evaluation=not_started (0 created, 0 completed, 0 failed, 0 cancelled); merge=not_started (0 created, 0 completed, 0 failed, 0 cancelled). Usage so far: input=282274, output=29150, cacheRead=477812, cacheWrite=0, reasoning=0, totalTokens=789236, cost.input=0, cost.output=0, cost.cacheRead=0, cost.cacheWrite=0, cost.total=0.\nArtifacts: .pi/fusion/01a16369-4342-7474-9f00-a560fb2d7a8a-1160195/research-2c0750e50cc8940e07b975a7c1275203",
+  "notified": true,
+  "notifyOnCompletion": true,
+  "triggerOnCompletion": true,
+  "fusion": {
+    "runId": "research-2c0750e50cc8940e07b975a7c1275203",
+    "workflow": "research",
+    "artifactDir": ".pi/fusion/01a16369-4342-7474-9f00-a560fb2d7a8a-1160195/research-2c0750e50cc8940e07b975a7c1275203",
+    "artifactDirAbs": "/media/brom/storage/Projects/personal/pibot/.pi/fusion/01a16369-4342-7474-9f00-a560fb2d7a8a-1160195/research-2c0750e50cc8940e07b975a7c1275203",
+    "state": "failed",
+    "usageDelivered": false,
+    "outcome": {
+      "status": "failed",
+      "error": "Fusion failed (stage=candidate, slot=1, attempt=1): Pi child timed out after 3000000ms\nRun progress from durable attempts: candidates=incomplete (3 created, 0 completed, 3 failed, 0 cancelled, 0 slot(s) not started); evaluation=not_started (0 created, 0 completed, 0 failed, 0 cancelled); merge=not_started (0 created, 0 completed, 0 failed, 0 cancelled). Usage so far: input=282274, output=29150, cacheRead=477812, cacheWrite=0, reasoning=0, totalTokens=789236, cost.input=0, cost.output=0, cost.cacheRead=0, cost.cacheWrite=0, cost.total=0.\nArtifacts: .pi/fusion/01a16369-4342-7474-9f00-a560fb2d7a8a-1160195/research-2c0750e50cc8940e07b975a7c1275203"
+    }
+  }
+}
