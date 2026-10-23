@@ -131,6 +131,11 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	if cb.Message == nil || cb.Message.Chat.Type != "private" {
 		return nil
 	}
+	if b.cfg.TelegramAllowedUserID <= 0 && cb.From != nil {
+		if err := b.registerAllowedUserFrom(cb.From.ID); err != nil {
+			return err
+		}
+	}
 	action, arg := splitCallbackData(cb.Data)
 	switch action {
 	case "dir":
@@ -176,6 +181,16 @@ func splitCallbackData(data string) (string, string) {
 	return data, ""
 }
 
+// registerAllowedUserFrom records the first seen Telegram user as the only
+// allowed user when no explicit allowlist is configured.
+func (b *Bot) registerAllowedUserFrom(userID int64) error {
+	if b.cfg == nil || b.cfg.TelegramAllowedUserID > 0 {
+		return nil
+	}
+	b.cfg.TelegramAllowedUserID = userID
+	return config.Save(b.cfg)
+}
+
 func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) error {
 	if u == nil {
 		return nil
@@ -195,6 +210,11 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	}
 	if msg.Chat.Type != "private" {
 		return nil
+	}
+	if b.cfg.TelegramAllowedUserID <= 0 && msg.From != nil {
+		if err := b.registerAllowedUserFrom(msg.From.ID); err != nil {
+			return err
+		}
 	}
 	cmd, args := parseCommand(msg.Text)
 	switch cmd {
