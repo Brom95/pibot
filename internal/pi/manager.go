@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -79,15 +80,18 @@ type Manager struct {
 	cliPath      string
 	args         []string
 	cwd          string
-	finalHandler func(chatID int64, text string, stopReason string, errMsg string)
-	busyHandler  func(chatID int64, running bool)
+	// Stream handlers deliver an agent run as a single Telegram rich-message
+	// draft: streamStart creates the draft, streamUpdate appends an interim
+	// block, streamFinalise finalises it with the answer. They are delivery
+	// callbacks the bridge supplies; any of them may be nil.
+	streamStart    func(chatID int64, draftID, firstText string)
+	streamUpdate   func(chatID int64, draftID, tag, text string)
+	streamFinalise func(chatID int64, draftID, text, stopReason string)
 
-	// onToolAction and onThinking are invoked for each intermediate event of a
-	// turn. onToolAction fires per tool call; onThinking fires once per agent
-	// run with the agent's distilled reasoning. Both are delivery callbacks the
-	// bot supplies; they may be nil.
-	onToolAction func(chatID int64, action ToolAction)
-	onThinking   func(chatID int64, thinking string)
+	// draftSeq generates the per-run draft id. It is a monotonically increasing
+	// non-zero integer so Telegram animates the stream instead of replacing the
+	// message on every update.
+	draftSeq uint64
 
 	idleTimeout time.Duration
 
@@ -571,28 +575,24 @@ func (m *Manager) Init(ctx context.Context) error {
 	return m.Merge(ctx)
 }
 
-func (m *Manager) SetFinalHandler(fn func(chatID int64, text string, stopReason string, errMsg string)) {
-	m.finalHandler = fn
+// SetStreamStartHandler registers the callback invoked once per agent run when
+// the run begins. The bridge creates the Telegram rich-message draft here using
+// the supplied draft id and first text.
+func (m *Manager) SetStreamStartHandler(fn func(chatID int64, draftID, firstText string)) {
+	m.streamStart = fn
 }
 
-func (m *Manager) SetBusyHandler(fn func(chatID int64, running bool)) {
-	m.busyHandler = fn
+// SetStreamUpdateHandler registers the callback invoked for each interim block of
+// a run: tool actions arrive as "preformatted" blocks and the agent's reasoning
+// as "blockquote" blocks, so the bridge can render each with the right style.
+func (m *Manager) SetStreamUpdateHandler(fn func(chatID int64, draftID, tag, text string)) {
+	m.streamUpdate = fn
 }
 
-// SetToolActionHandler registers the callback invoked for each tool call the
-// agent performs during a turn.
-func (m *Manager) SetToolActionHandler(fn func(chatID int64, action ToolAction)) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.onToolAction = fn
-}
-
-// SetThinkingHandler registers the callback invoked once per agent run with the
-// agent's distilled reasoning.
-func (m *Manager) SetThinkingHandler(fn func(chatID int64, thinking string)) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.onThinking = fn
+// SetStreamFinaliseHandler registers the callback invoked once per agent run with
+// the final answer and its stop reason. The bridge finalises the draft here.
+func (m *Manager) SetStreamFinaliseHandler(fn func(chatID int64, draftID, text, stopReason string)) {
+	m.streamFinalise = fn
 }
 
 // SetDetailStore binds the global detail-level store. The manager takes
@@ -763,15 +763,6 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 		return nil, err
 	}
 	s.Client = cli
-	if m.finalHandler != nil {
-		s.onFinal = m.finalHandler
-	}
-	if m.onToolAction != nil {
-		s.onToolAction = m.onToolAction
-	}
-	if m.onThinking != nil {
-		s.onThinking = m.onThinking
-	}
 	if s.Client != nil {
 		s.unsub = s.Client.Subscribe(func(ev map[string]any) {
 			s.handleEvent(ev)
@@ -1012,13 +1003,6 @@ func (m *Manager) runIdleCleanup(s *Session) {
 	}
 }
 
-func (m *Manager) notifyBusy(chatID int64, running bool) {
-	if m.busyHandler == nil {
-		return
-	}
-	m.busyHandler(chatID, running)
-}
-
 func toImagesJSON(images []ImageContent) []map[string]any {
 	if len(images) == 0 {
 		return nil
@@ -1031,20 +1015,19 @@ func toImagesJSON(images []ImageContent) []map[string]any {
 }
 
 type Session struct {
-	ChatID       int64
-	Dir          string
-	Client       *Client
-	Manager      *Manager
-	ctx          context.Context
-	Status       string
-	mu           sync.Mutex
-	textBuf      strings.Builder
-	queue        []string
-	onFinal      func(chatID int64, text string, stopReason string, errMsg string)
-	onToolAction func(chatID int64, action ToolAction)
-	onThinking   func(chatID int64, thinking string)
-	unsub        func()
-	detached     bool
+	ChatID     int64
+	Dir        string
+	Client     *Client
+	Manager    *Manager
+	ctx        context.Context
+	Status     string
+	mu         sync.Mutex
+	textBuf    strings.Builder
+	queue      []string
+	unsub      func()
+	detached   bool
+	draftID    string
+	promptText string
 }
 
 func (s *Session) handleEvent(ev map[string]any) {
@@ -1054,9 +1037,7 @@ func (s *Session) handleEvent(ev map[string]any) {
 		s.mu.Lock()
 		s.Status = "running"
 		s.mu.Unlock()
-		if s.Manager != nil {
-			s.Manager.notifyBusy(s.ChatID, true)
-		}
+		s.startStream()
 	case "tool_execution_start":
 		s.onToolExecutionStart(ev)
 	case "agent_end":
@@ -1068,42 +1049,51 @@ func (s *Session) handleEvent(ev map[string]any) {
 		}
 		s.mu.Unlock()
 		if s.Manager != nil {
-			s.Manager.notifyBusy(s.ChatID, false)
 			s.Manager.OnSessionSettled(s)
 		}
 	}
 }
 
-// onToolExecutionStart fires for every tool the agent runs. It builds a short
-// ToolAction from the tool name and arguments and forwards it to the manager's
-// tool-action callback so the bot can surface it as a silent message.
-//
-// Delivery is gated by the chat's tool-action detail level:
-//   - off:      never delivered.
-//   - full:     delivered immediately, one message per action.
-//   - summary:  buffered and collapsed into a single status on agent_end.
+// startStream begins a run's rich-message draft. It allocates a per-run draft id
+// and notifies the bridge so it can create the Telegram draft.
+func (s *Session) startStream() {
+	if s.Manager == nil || s.Manager.streamStart == nil {
+		return
+	}
+	s.mu.Lock()
+	s.draftID = s.Manager.nextDraftID()
+	s.mu.Unlock()
+	s.Manager.streamStart(s.ChatID, s.draftID, s.promptText)
+}
+
+// onToolExecutionStart fires for every tool the agent runs. It surfaces the
+// action as a stream block, gated by the global tool-action level:
+//   - off:      never surfaced.
+//   - full:     one preformatted block per action.
+//   - summary:  buffered and collapsed into a single status at agent_end.
 func (s *Session) onToolExecutionStart(ev map[string]any) {
 	toolName, _ := ev["toolName"].(string)
 	if toolName == "" {
+		return
+	}
+	level := s.detailLevel(streamToolAction)
+	if level == DetailOff {
+		return
+	}
+	if level == DetailSummary {
+		s.Manager.accumulateToolAction(s.ChatID, ToolAction{Name: toolName})
 		return
 	}
 	action := ToolAction{Name: toolName}
 	if summary := toolActionSummary(ev["args"], toolSummaryMaxLen); summary != "" {
 		action.Summary = summary
 	}
-	if s.Manager == nil || s.onToolAction == nil {
-		return
-	}
-	level := s.detailLevel(streamToolAction)
-	switch level {
-	case DetailFull:
-		s.onToolAction(s.ChatID, action)
-	case DetailSummary:
-		s.Manager.accumulateToolAction(s.ChatID, action)
-	default: // DetailOff
-	}
+	s.emitBlock(streamBlockPreformatted, formatToolAction(action))
 }
 
+// finish finalises a run. It surfaces the agent's reasoning as a blockquote
+// block ahead of the final answer, collapses summary-level tool actions, and
+// drains the queued prompts in order.
 func (s *Session) finish(ev map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1111,34 +1101,35 @@ func (s *Session) finish(ev map[string]any) {
 		return
 	}
 	s.Status = "idle"
-	if s.Manager != nil {
-		s.Manager.notifyBusy(s.ChatID, false)
-	}
-	// Collapse any buffered tool actions for summary-level chats and deliver
-	// them before the final answer so they read as context, not noise.
-	if s.Manager != nil {
-		s.Manager.flushToolActions(s.ChatID, s.onToolAction)
-	}
 
 	messages, _ := ev["messages"].([]any)
-	text, stopReason, errMsg := extractAssistantText(messages)
-	if s.onFinal != nil {
-		s.onFinal(s.ChatID, text, stopReason, errMsg)
-	}
+	text, stopReason, _ := extractAssistantText(messages)
 
-	// Surface thinking when the chat allows it. Summary truncates the stream to
-	// a short lead; full delivers it verbatim.
-	thinking := extractThinking(messages)
-	if thinking != "" && s.onThinking != nil {
-		level := s.detailLevel(streamThinking)
-		switch level {
+	// Surface reasoning as a blockquote before finalising so it appears in the
+	// rich message ahead of the answer. Summary truncates the lead; full is
+	// verbatim.
+	if thinking := extractThinking(messages); thinking != "" && s.detailLevel(streamThinking) != DetailOff {
+		switch s.detailLevel(streamThinking) {
 		case DetailSummary:
-			s.onThinking(s.ChatID, truncateThinking(thinking))
-		case DetailFull:
-			s.onThinking(s.ChatID, thinking)
-		default: // DetailOff
+			s.emitBlock(streamBlockBlockquote, truncateThinking(thinking))
+		default: // DetailFull
+			s.emitBlock(streamBlockBlockquote, thinking)
 		}
 	}
+
+	// Collapse buffered tool actions for summary-level chats and surface them
+	// before the final answer so they read as context, not noise.
+	if s.detailLevel(streamToolAction) == DetailSummary && s.Manager != nil {
+		if collapsed := s.Manager.flushToolActions(s.ChatID); collapsed != "" {
+			s.emitBlock(streamBlockPreformatted, collapsed)
+		}
+	}
+
+	if s.Manager != nil && s.Manager.streamFinalise != nil {
+		s.Manager.streamFinalise(s.ChatID, s.draftID, text, stopReason)
+	}
+
+	// Drain queued prompts in order, each as its own run.
 	if len(s.queue) > 0 {
 		next := s.queue[0]
 		s.queue = s.queue[1:]
@@ -1146,6 +1137,38 @@ func (s *Session) finish(ev map[string]any) {
 			_ = s.Manager.SendPrompt(s.ctx, s.ChatID, s.Dir, next, nil, nil)
 		}()
 	}
+}
+
+// nextDraftID allocates the next per-run draft id (a non-zero integer).
+func (m *Manager) nextDraftID() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.draftSeq++
+	return strconv.FormatUint(m.draftSeq, 10)
+}
+
+// emitBlock emits one interim block for the current run, skipping when no run
+// is in flight or the bridge did not register an update handler.
+func (s *Session) emitBlock(tag, text string) {
+	if s.Manager == nil || s.Manager.streamUpdate == nil {
+		return
+	}
+	s.mu.Lock()
+	draftID := s.draftID
+	s.mu.Unlock()
+	if draftID == "" {
+		return
+	}
+	s.Manager.streamUpdate(s.ChatID, draftID, tag, text)
+}
+
+// formatToolAction renders a tool action as the preformatted-block text shown
+// during a run.
+func formatToolAction(a ToolAction) string {
+	if a.Summary != "" {
+		return a.Name + ": " + a.Summary
+	}
+	return a.Name
 }
 
 // detailLevel returns the global detail level for a stream, defaulting to off.
@@ -1170,24 +1193,23 @@ func (m *Manager) accumulateToolAction(chatID int64, action ToolAction) {
 	m.toolActions[chatID] = append(m.toolActions[chatID], action)
 }
 
-// flushToolActions collapses the chat's buffered tool actions into a single
-// status message and clears the buffer. It is a no-op when nothing is buffered.
-func (m *Manager) flushToolActions(chatID int64, deliver func(chatID int64, action ToolAction)) {
+// flushToolActions collapses the run's buffered tool actions into a single
+// summary line ("ran 1 action" / "ran N actions") and clears the buffer. It
+// returns an empty string when nothing was buffered.
+func (m *Manager) flushToolActions(chatID int64) string {
 	m.toolActionMu.Lock()
 	actions := m.toolActions[chatID]
 	delete(m.toolActions, chatID)
 	m.toolActionMu.Unlock()
-	if len(actions) == 0 || deliver == nil {
-		return
+	if len(actions) == 0 {
+		return ""
 	}
-	var verb string
 	switch len(actions) {
 	case 1:
-		verb = "ran 1 action"
+		return "ran 1 action"
 	default:
-		verb = fmt.Sprintf("ran %d actions", len(actions))
+		return fmt.Sprintf("ran %d actions", len(actions))
 	}
-	deliver(chatID, ToolAction{Name: verb})
 }
 
 // truncateThinking reduces a thinking block to a short lead paragraph for the

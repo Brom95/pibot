@@ -77,6 +77,16 @@ const (
 	streamToolAction = "toolAction"
 )
 
+// Stream block tags carried by a stream update so the bridge can render each
+// interim block with the right Telegram style. A block is only surfaced when its
+// stream is at DetailFull (tool actions) or allows thinking (see below).
+const (
+	// streamBlockPreformatted is a tool action (rendered as code).
+	streamBlockPreformatted = "preformatted"
+	// streamBlockBlockquote is the agent's reasoning (rendered as a quote).
+	streamBlockBlockquote = "blockquote"
+)
+
 // ToolAction describes a single tool invocation the agent performed during a
 // turn. It is delivered through the manager's stream callback so the bot can
 // surface it as a Preformatted block in the streamed message.

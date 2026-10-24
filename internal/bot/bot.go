@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/brom/pibot/internal/config"
@@ -19,9 +20,18 @@ import (
 )
 
 type Bot struct {
-	cfg *config.Config
-	tg  telegram.Transport
-	pi  pi.Harness
+	cfg    *config.Config
+	tg     telegram.Transport
+	pi     pi.Harness
+	drafts map[int64]*draftState
+	draftMu sync.Mutex
+}
+
+// draftState holds the running rich-message draft for a chat: the Telegram
+// draft id and the blocks accumulated so far. It is recreated per run.
+type draftState struct {
+	draftID string
+	blocks  []map[string]any
 }
 
 const (
@@ -50,17 +60,17 @@ func New(cfg *config.Config) (*Bot, error) {
 	if err := pm.Init(ctx); err != nil {
 		return nil, err
 	}
-	pm.SetFinalHandler(func(chatID int64, text string, stopReason string, errMsg string) {
-		b.SendFinal(context.Background(), chatID, text, stopReason, errMsg)
+	// Wire the run stream to a single rich-message draft per chat. The draft is
+	// created at agent_start, appended on each interim block, and finalised at
+	// agent_end so the answer is one message with the reasoning ahead of it.
+	pm.SetStreamStartHandler(func(chatID int64, draftID, firstText string) {
+		b.StreamStartHandler(context.Background(), chatID, draftID, firstText)
 	})
-	pm.SetBusyHandler(func(chatID int64, running bool) {
-		b.MarkBusy(context.Background(), chatID, running)
+	pm.SetStreamUpdateHandler(func(chatID int64, draftID, tag, text string) {
+		b.StreamUpdateHandler(context.Background(), chatID, draftID, tag, text)
 	})
-	pm.SetToolActionHandler(func(chatID int64, action pi.ToolAction) {
-		b.SendToolAction(context.Background(), chatID, action)
-	})
-	pm.SetThinkingHandler(func(chatID int64, thinking string) {
-		b.SendThinking(context.Background(), chatID, thinking)
+	pm.SetStreamFinaliseHandler(func(chatID int64, draftID, text, stopReason string) {
+		b.StreamFinaliseHandler(context.Background(), chatID, draftID, text, stopReason)
 	})
 	return b, nil
 }
@@ -906,74 +916,136 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]pi.
 	return images, attachments
 }
 
-func (b *Bot) SendFinal(ctx context.Context, chatID int64, text string, stopReason string, errMsg string) {
-	if errMsg != "" {
-		text = "⚠️ Agent error: " + errMsg
-	}
-	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, format.MaxMessageLength)
-	for _, c := range chunks {
-		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {
-			return
-		}
-	}
-}
-
-// SendToolAction surfaces a single tool action the agent ran as a silent
-// message. It is used only when the chat's tool-action detail level is full.
-func (b *Bot) SendToolAction(ctx context.Context, chatID int64, action pi.ToolAction) {
-	text := formatToolAction(action)
-	if text == "" {
+// StreamStartHandler creates the Telegram rich-message draft for a run. It
+// records the draft state and shows a "Thinking…" placeholder so the chat knows
+// the agent is working. The draft id is unique per run.
+func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64, draftID, firstText string) {
+	if chatID <= 0 {
 		return
 	}
-	for _, c := range format.Chunk(format.ToTelegram(text), format.MaxMessageLength) {
-		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {
-			return
-		}
+	b.draftMu.Lock()
+	ds := &draftState{draftID: draftID, blocks: []map[string]any{thinkingBlock()}}
+	b.drafts[chatID] = ds
+	b.draftMu.Unlock()
+
+	if err := b.saveDraft(ctx, chatID, ds, true); err != nil {
+		log.Printf("bot: sendRichMessageDraft start chat %d: %v", chatID, err)
 	}
 }
 
-// SendThinking surfaces the agent's distilled reasoning as a silent message.
-// It is used only when the chat's thinking detail level is summary or full.
-func (b *Bot) SendThinking(ctx context.Context, chatID int64, thinking string) {
-	thinking = strings.TrimSpace(thinking)
-	if thinking == "" {
+// StreamUpdateHandler appends an interim block (tool action or reasoning) to the
+// running draft and pushes it to Telegram. The tag selects the block style.
+func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, draftID, tag, text string) {
+	b.draftMu.Lock()
+	ds := b.drafts[chatID]
+	b.draftMu.Unlock()
+	if ds == nil || ds.draftID != draftID {
 		return
 	}
-	for _, c := range format.Chunk(format.ToTelegram(thinking), format.MaxMessageLength) {
-		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {
-			return
-		}
+	block, ok := streamBlock(tag, text)
+	if !ok {
+		return
+	}
+	b.draftMu.Lock()
+	ds.blocks = append(ds.blocks, block)
+	b.draftMu.Unlock()
+
+	if err := b.saveDraft(ctx, chatID, ds, true); err != nil {
+		log.Printf("bot: sendRichMessageDraft update chat %d: %v", chatID, err)
 	}
 }
 
-// formatToolAction renders a tool action as a short, single-line caption.
-// Example: "🔧 read /path/to/file". The leading emoji keeps it visually distinct
-// from the final answer; an empty caption (unknown tool, no hint) is skipped.
-func formatToolAction(action pi.ToolAction) string {
-	if action.Name == "" {
-		return ""
+// StreamFinaliseHandler finalises the running draft with the agent's answer and
+// clears the stored state so the next run starts fresh.
+func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, draftID, text, stopReason string) {
+	b.draftMu.Lock()
+	ds := b.drafts[chatID]
+	b.draftMu.Unlock()
+	if ds == nil || ds.draftID != draftID {
+		return
 	}
-	verb := action.Name
-	if action.Summary != "" {
-		return fmt.Sprintf("🔧 %s %s", verb, action.Summary)
+	if block, ok := answerBlock(text); ok {
+		b.draftMu.Lock()
+		ds.blocks = append(ds.blocks, block)
+		b.draftMu.Unlock()
 	}
-	return fmt.Sprintf("🔧 %s", verb)
+	if err := b.finalizeDraft(ctx, chatID, ds, draftID); err != nil {
+		log.Printf("bot: sendRichMessage finalise chat %d: %v", chatID, err)
+	}
+	delete(b.drafts, chatID)
+}
+
+// saveDraft pushes the partial rich message (blocks so far) as a draft.
+// canStop shows the stop button while the run is in flight.
+func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *draftState, canStop bool) error {
+	draftID, err := strconv.ParseInt(ds.draftID, 10, 64)
+	if err != nil {
+		return err
+	}
+	_, err = b.tg.SendRichMessageDraft(ctx, chatID, draftID, richMessage(ds.blocks, 0), canStop)
+	return err
+}
+
+// finalizeDraft finalises the draft with all blocks (including the answer) via
+// sendRichMessage, converting the ephemeral draft into a regular message.
+func (b *Bot) finalizeDraft(ctx context.Context, chatID int64, ds *draftState, draftID string) error {
+	id, err := strconv.ParseInt(draftID, 10, 64)
+	if err != nil {
+		return err
+	}
+	_, err = b.tg.SendRichMessage(ctx, chatID, richMessage(ds.blocks, id), false)
+	return err
+}
+
+// richMessage builds the sendRichMessage/sendRichMessageDraft payload from the
+// accumulated blocks. A non-zero draftID adds draft_id for finalising.
+func richMessage(blocks []map[string]any, draftID int64) map[string]any {
+	rm := map[string]any{
+		"rich_message": map[string]any{
+			"blocks":  blocks,
+			"version": 1,
+		},
+	}
+	if draftID != 0 {
+		rm["draft_id"] = draftID
+	}
+	return rm
+}
+
+// thinkingBlock is the initial "Thinking…" block shown before the answer.
+func thinkingBlock() map[string]any {
+	return map[string]any{"tag": "blockquote", "text": "Thinking…"}
+}
+
+// streamBlock renders an interim block for a stream tag. It returns false for an
+// unknown tag or empty text.
+func streamBlock(tag, text string) (map[string]any, bool) {
+	if strings.TrimSpace(text) == "" {
+		return nil, false
+	}
+	switch tag {
+	case "preformatted":
+		return map[string]any{"tag": "preformatted", "text": strings.TrimSpace(text)}, true
+	case "blockquote":
+		return map[string]any{"tag": "blockquote", "text": strings.TrimSpace(text)}, true
+	default:
+		return nil, false
+	}
+}
+
+// answerBlock renders the final answer as a paragraph. Empty text is skipped.
+func answerBlock(text string) (map[string]any, bool) {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return nil, false
+	}
+	return map[string]any{"tag": "paragraph", "text": t}, true
 }
 
 // Detach clears the chat's session routing while keeping the agent instance
 // alive until the agent settles and the idle timeout elapses.
 func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 	return b.pi.Detach(ctx, chatID)
-}
-
-// MarkBusy sends a bot-side busy marker with an emoji for the chat.
-func (b *Bot) MarkBusy(ctx context.Context, chatID int64, running bool) {
-	text := "⏳ Agent is busy"
-	if !running {
-		text = "✅ Agent idle"
-	}
-	_ = b.Send(ctx, chatID, text)
 }
 
 // SendRich sends a rich formatted message via the sendRichMessage API.
