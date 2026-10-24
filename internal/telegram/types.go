@@ -311,3 +311,48 @@ func TelegramMessageFromMap(m map[string]any) *TelegramMessage {
 	}
 	return msg
 }
+func TelegramCallbackQueryFromMap(m map[string]any) *TelegramCallbackQuery {
+	cb := &TelegramCallbackQuery{}
+	if v, ok := m["id"].(string); ok {
+		cb.ID = v
+	}
+	if v, ok := m["from"].(map[string]any); ok {
+		u := &TelegramUser{}
+		if id, ok := v["id"].(float64); ok {
+			u.ID = int64(id)
+		}
+		if b, ok := v["is_bot"].(bool); ok {
+			u.IsBot = b
+		}
+		if fn, ok := v["first_name"].(string); ok {
+			u.FirstName = fn
+		}
+		if un, ok := v["username"].(string); ok {
+			u.Username = un
+		}
+		cb.From = u
+	}
+	if c, ok := m["chat"].(map[string]any); ok {
+		ch := TelegramChat{}
+		if id, ok := c["id"].(float64); ok {
+			ch.ID = int64(id)
+		}
+		if t, ok := c["type"].(string); ok {
+			ch.Type = t
+		}
+		if t, ok := c["title"].(string); ok {
+			ch.Title = t
+		}
+		if un, ok := c["username"].(string); ok {
+			ch.Username = un
+		}
+		cb.Chat = ch
+	}
+	if msg, ok := m["message"].(map[string]any); ok {
+		cb.Message = TelegramMessageFromMap(msg)
+	}
+	if d, ok := m["data"].(string); ok {
+		cb.Data = d
+	}
+	return cb
+}

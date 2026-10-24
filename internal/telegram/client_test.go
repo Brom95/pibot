@@ -112,6 +112,34 @@ func TestSendRichMessageDraftDelivery(t *testing.T) {
 	}
 }
 
+func TestGetUpdatesParsesCallbackQueryUpdate(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"ok":true,"result":[{"update_id":102,"callback_query":{"id":"cbq1","from":{"id":1,"is_bot":false,"first_name":"User"},"chat":{"id":1,"type":"private"},"message":{"message_id":7,"chat":{"id":1,"type":"private"},"date":1700000000},"data":"projects:/media/brom/storage/Projects"}}]}`))
+	}))
+	defer srv.Close()
+
+	c := NewWithBase("TESTTOKEN", srv.URL)
+	updates, err := c.GetUpdates(context.Background(), 0, 10, 0, nil)
+	if err != nil {
+		t.Fatalf("GetUpdates: %v", err)
+	}
+	if len(updates) != 1 {
+		t.Fatalf("expected 1 update, got %v", len(updates))
+	}
+	if updates[0].Callback == nil {
+		t.Fatalf("expected callback query to be parsed, got %+v", updates[0])
+	}
+	if updates[0].Callback.ID != "cbq1" {
+		t.Fatalf("unexpected callback id: %v", updates[0].Callback.ID)
+	}
+	if updates[0].Callback.Data != "projects:/media/brom/storage/Projects" {
+		t.Fatalf("unexpected callback data: %v", updates[0].Callback.Data)
+	}
+	if updates[0].Callback.Message == nil || updates[0].Callback.Message.ID != 7 {
+		t.Fatalf("unexpected callback message: %v", updates[0].Callback.Message)
+	}
+}
+
 func TestGetUpdatesParsesUpdatesResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"ok":true,"result":[{"update_id":101,"message":{"message_id":7,"from":{"id":1,"is_bot":false,"first_name":"User"},"chat":{"id":1,"type":"private"},"date":1700000000,"text":"/start"}}]}`))

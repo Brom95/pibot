@@ -11,6 +11,7 @@ import (
 type Config struct {
 	TelegramBotToken      string   `json:"telegramBotToken"`
 	TelegramAllowedUserID int64    `json:"telegramAllowedUserId"`
+	TelegramProjectRoot   string   `json:"telegramProjectRoot"`
 	PiCLIPath             string   `json:"piCliPath"`
 	PiArgs                []string `json:"piArgs"`
 	PiProvider            string   `json:"piProvider"`
@@ -19,6 +20,7 @@ type Config struct {
 	MaxSessions           int      `json:"maxSessions"`
 	StateFile             string   `json:"stateFile"`
 	TempDir               string   `json:"tempDir"`
+	LogFile               string   `json:"logFile"`
 }
 
 // ConfigFile is the location of the pibot runtime configuration inside the
@@ -55,6 +57,7 @@ func defaultConfig() *Config {
 	c := &Config{}
 	c.TelegramBotToken = getenv("TELEGRAM_BOT_TOKEN", "")
 	c.TelegramAllowedUserID = int64(atoiEnv("TELEGRAM_ALLOWED_USER_ID", 0))
+	c.TelegramProjectRoot = getenv("TELEGRAM_PROJECT_ROOT", homeDir())
 	c.PiCLIPath = getenv("PI_CLI_PATH", "/home/brom/.nvm/versions/node/v24.22.0/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
 	if c.PiCLIPath == "" {
 		c.PiCLIPath = "pi"
@@ -66,6 +69,7 @@ func defaultConfig() *Config {
 	c.MaxSessions = atoiEnv("PI_MAX_SESSIONS", 8)
 	c.StateFile = getenv("PI_STATE_FILE", filepath.Join(homeDir(), ".pi", "agent", "pibot-state.json"))
 	c.TempDir = getenv("PI_TEMP_DIR", filepath.Join(homeDir(), ".pi", "agent", "tmp", "pibot"))
+	c.LogFile = getenv("PI_LOG_FILE", "/tmp/pibot-bot.log")
 	return c
 }
 

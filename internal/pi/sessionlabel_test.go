@@ -1,0 +1,80 @@
+package pi
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// sampleSession builds a line-delimited JSON session store (one record per
+// physical line), matching real pi session stores.
+func sampleSession(t *testing.T) string {
+	t.Helper()
+	records := []string{
+		`{"type":"session","cwd":"/tmp/proj","ts":"2026-10-23T16:35:59.000Z"}`,
+		`{"type":"model_change","model":"unsloth/x"}`,
+		`{"type":"message","id":"a1","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"[telegram] Тестовое сообщение"}]}}`,
+		`{"type":"message","id":"a2","timestamp":"2026-10-23T17:12:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Привет!"}]}}`,
+	}
+	return strings.Join(records, "\n") + "\n"
+}
+
+func TestParseSessionMeta(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "2026-10-23T16-35-59-046Z_01a1699e-abc.jsonl")
+	if err := os.WriteFile(p, []byte(sampleSession(t)), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	cwd, firstUserMsg, lastMsgTime, err := parseSessionMeta(p)
+	if err != nil {
+		t.Fatalf("parseSessionMeta: %v", err)
+	}
+	if cwd != "/tmp/proj" {
+		t.Errorf("cwd = %q, want /tmp/proj", cwd)
+	}
+	if firstUserMsg != "Тестовое сообщение" {
+		t.Errorf("firstUserMsg = %q, want first user text without [telegram] prefix", firstUserMsg)
+	}
+	want := time.Date(2026, 10, 23, 17, 12, 4, 0, time.UTC)
+	if !lastMsgTime.Equal(want) {
+		t.Errorf("lastMsgTime = %v, want %v", lastMsgTime, want)
+	}
+}
+
+func TestParseSessionMetaFirstUserMessageSkipsSystem(t *testing.T) {
+	records := []string{
+		`{"type":"message","timestamp":"2026-01-01T00:00:00Z","message":{"role":"system","content":[{"type":"text","text":"sys"}]}}`,
+		`{"type":"message","timestamp":"2026-01-01T00:00:01Z","message":{"role":"user","content":[{"type":"text","text":"второй вопрос"}]}}`,
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.jsonl")
+	_ = os.WriteFile(p, []byte(strings.Join(records, "\n")+"\n"), 0o644)
+	_, firstUserMsg, _, err := parseSessionMeta(p)
+	if err != nil {
+		t.Fatalf("parseSessionMeta: %v", err)
+	}
+	if firstUserMsg != "второй вопрос" {
+		t.Errorf("firstUserMsg = %q, want the first *user* message", firstUserMsg)
+	}
+}
+
+func TestParseSessionMetaNoUserMessage(t *testing.T) {
+	records := []string{
+		`{"type":"message","timestamp":"2026-01-01T00:00:00Z","message":{"role":"system","content":[{"type":"text","text":"sys"}]}}`,
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.jsonl")
+	_ = os.WriteFile(p, []byte(strings.Join(records, "\n")+"\n"), 0o644)
+	_, firstUserMsg, lastMsgTime, err := parseSessionMeta(p)
+	if err != nil {
+		t.Fatalf("parseSessionMeta: %v", err)
+	}
+	if firstUserMsg != "" {
+		t.Errorf("firstUserMsg = %q, want empty", firstUserMsg)
+	}
+	if lastMsgTime.IsZero() {
+		t.Error("lastMsgTime = zero, want parsed system-message time")
+	}
+}

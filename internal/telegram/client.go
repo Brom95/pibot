@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"sort"
@@ -50,17 +51,35 @@ type Transport interface {
 	SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error)
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
 	DownloadFile(ctx context.Context, fileID string, destPath string) error
+	AnswerCallbackQuery(ctx context.Context, callbackID string) error
 }
 
 var _ Transport = (*Client)(nil)
 
 func (c *Client) Call(ctx context.Context, method string, body map[string]any, files map[string]map[string]any) (any, error) {
-	parsed, err := c.callEnvelope(ctx, method, body, files)
-	if err != nil {
-		return nil, err
+	var result any
+	var err error
+	for attempt := 0; ; attempt++ {
+		result, err = func() (any, error) {
+			parsed, callErr := c.callEnvelope(ctx, method, body, files)
+			if callErr != nil {
+				return nil, callErr
+			}
+			res, _ := parsed["result"].(any)
+			return res, nil
+		}()
+		if err == nil {
+			return result, nil
+		}
+		if attempt >= 3 || ctx.Err() != nil {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Duration(1<<uint(attempt)) * time.Second):
+		}
 	}
-	result, _ := parsed["result"].(any)
-	return result, nil
 }
 
 func (c *Client) callEnvelope(ctx context.Context, method string, body map[string]any, files map[string]map[string]any) (map[string]any, error) {
@@ -130,7 +149,12 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		return nil, err
 	}
 	if ok, _ := parsed["ok"].(bool); !ok {
-		return nil, fmt.Errorf("telegram api error: %v", parsed)
+		apiErr := fmt.Errorf("telegram api error: %v", parsed)
+		log.Printf("telegram api error: method=%s ok=%v error_code=%v description=%v", method, ok, parsed["error_code"], parsed["description"])
+		return nil, apiErr
+	}
+	if raw, err := json.Marshal(parsed); err == nil {
+		log.Printf("telegram raw response method=%s body=%s", method, string(raw))
 	}
 	return parsed, nil
 }
@@ -224,7 +248,7 @@ func (c *Client) EditMessageTextWithMarkup(ctx context.Context, chatID int64, me
 
 // AnswerCallbackQuery acknowledges an inline keyboard callback query.
 func (c *Client) AnswerCallbackQuery(ctx context.Context, callbackID string) error {
-	body := map[string]any{"callback_id": callbackID}
+	body := map[string]any{"callback_query_id": callbackID}
 	_, err := c.Call(ctx, "answerCallbackQuery", body, nil)
 	return err
 }
@@ -365,6 +389,9 @@ func (c *Client) GetUpdates(ctx context.Context, offset int64, limit int, timeou
 		}
 		if m, ok := u["channel_post"].(map[string]any); ok {
 			upd.ChannelPost = TelegramMessageFromMap(m)
+		}
+		if cb, ok := u["callback_query"].(map[string]any); ok {
+			upd.Callback = TelegramCallbackQueryFromMap(cb)
 		}
 		updates = append(updates, upd)
 	}

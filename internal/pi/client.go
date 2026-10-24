@@ -54,10 +54,14 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 	if cliPath == "" {
 		cliPath = "pi"
 	}
+	nodePath := "/home/brom/.nvm/versions/node/v24.22.0/bin/node"
+	if p, err := exec.LookPath("node"); err == nil && p != "" {
+		nodePath = p
+	}
 	var cmd *exec.Cmd
 	var err error
 	if strings.HasSuffix(cliPath, ".js") {
-		cmd = exec.CommandContext(ctx, "node", append([]string{cliPath, "--mode", "rpc"}, args...)...)
+		cmd = exec.CommandContext(ctx, nodePath, append([]string{cliPath, "--mode", "rpc"}, args...)...)
 	} else {
 		cmd = exec.CommandContext(ctx, cliPath, append([]string{"--mode", "rpc"}, args...)...)
 	}
@@ -248,6 +252,33 @@ func (c *Client) Abort(ctx context.Context) (*RpcResponse, error) {
 
 func (c *Client) GetState(ctx context.Context) (*RpcResponse, error) {
 	return c.Send(ctx, map[string]any{"type": "get_state"})
+}
+
+// SessionInfo returns the current session file path and id via get_state.
+// new_session only returns {cancelled}, so the reference must be captured here.
+func (c *Client) SessionInfo(ctx context.Context) (sessionPath string, sessionID string, err error) {
+	resp, err := c.GetState(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	return parseSessionInfo(resp)
+}
+
+// parseSessionInfo extracts the session file path and id from a get_state response.
+func parseSessionInfo(resp *RpcResponse) (string, string, error) {
+	if !resp.Success {
+		return "", "", fmt.Errorf("pi get_state failed: %s", resp.Error)
+	}
+	var sessionPath, sessionID string
+	if resp.Data != nil {
+		if v, ok := resp.Data["sessionFile"].(string); ok {
+			sessionPath = v
+		}
+		if v, ok := resp.Data["sessionId"].(string); ok {
+			sessionID = v
+		}
+	}
+	return sessionPath, sessionID, nil
 }
 
 func (c *Client) Compact(ctx context.Context, customInstructions string) (*RpcResponse, error) {

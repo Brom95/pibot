@@ -93,6 +93,9 @@ func headingLen(s string) int {
 }
 
 func listMarkerLen(s string) int {
+	if len(s) == 0 {
+		return 0
+	}
 	c := s[0]
 	if c == '-' || c == '*' || c == '+' {
 		j := 1
