@@ -602,9 +602,18 @@ func (f *fakeHarness) SetDetailLevel(chatID int64, stream string, level pi.Detai
 }
 
 type fakeTransport struct {
-	sentTexts   []string
+	sentTexts []string
 	editedTexts []string
 	lastMarkup  map[string]any
+	// drafts records each sendRichMessageDraft; finalizes each sendRichMessage.
+	drafts    []richCapture
+	finalizes []richCapture
+}
+
+type richCapture struct {
+	draftID int64
+	canStop bool
+	rm      map[string]any
 }
 
 func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error { return nil }
@@ -625,10 +634,12 @@ func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64,
 }
 
 func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error) {
+	f.finalizes = append(f.finalizes, richCapture{rm: richMessage})
 	return nil, nil
 }
 
 func (f *fakeTransport) SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error) {
+	f.drafts = append(f.drafts, richCapture{draftID: draftID, canStop: canStop, rm: richMessage})
 	return nil, nil
 }
 
@@ -642,4 +653,77 @@ func (f *fakeTransport) DownloadFile(ctx context.Context, fileID string, destPat
 }
 func (f *fakeTransport) AnswerCallbackQuery(ctx context.Context, callbackID string) error {
 	return nil
+}
+
+// TestStreamHandlers verifies the run stream: one draft id is reused across
+// updates, the <tg-thinking> placeholder is dropped on finalise, and the answer
+// is appended as the last block of the persisted message.
+func TestStreamHandlers(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	const draftID = "42"
+	b.StreamStartHandler(ctx, 100, draftID, "hi")
+	b.StreamUpdateHandler(ctx, 100, draftID, "preformatted", "🔧 read /a")
+	b.StreamUpdateHandler(ctx, 100, draftID, "blockquote", "let me think")
+	b.StreamFinaliseHandler(ctx, 100, draftID, "the answer", "stop")
+
+	if len(ft.drafts) == 0 {
+		t.Fatal("expected draft updates, got none")
+	}
+	// Every draft update reuses the same non-zero draft id and allows stopping.
+	for i, d := range ft.drafts {
+		if d.draftID != 42 {
+			t.Errorf("draft %d: draft_id=%d want 42", i, d.draftID)
+		}
+		if d.draftID == 0 {
+			t.Errorf("draft %d: draft_id must be non-zero", i)
+		}
+		if !d.canStop {
+			t.Errorf("draft %d: can_stop must be true while running", i)
+		}
+	}
+	if len(ft.finalizes) != 1 {
+		t.Fatalf("expected 1 finalise, got %d", len(ft.finalizes))
+	}
+	final := ft.finalizes[0].rm
+	draftIDv, ok := final["draft_id"].(int64)
+	if !ok || draftIDv != 42 {
+		t.Fatalf("finalise draft_id=%v want 42", final["draft_id"])
+	}
+	rm := final["rich_message"].(map[string]any)
+	blocks := rm["blocks"].([]map[string]any)
+	// Placeholder dropped, then tool action + thinking + answer blocks.
+	if len(blocks) != 3 {
+		t.Fatalf("final blocks=%d want 3 (thinking dropped, answer appended): %v", len(blocks), blocks)
+	}
+	for _, blk := range blocks {
+		if blk["tag"] == "tg-thinking" {
+			t.Errorf("tg-thinking placeholder leaked into final message: %v", blocks)
+		}
+	}
+	last := blocks[len(blocks)-1]
+	if last["tag"] != "paragraph" || last["text"] != "the answer" {
+		t.Errorf("last block=%v want paragraph 'the answer'", last)
+	}
+}
+
+// TestStreamHandlersDraftIDMismatch verifies an update/finalise for a stale
+// draft id is ignored (e.g. a late event after the run already finalised).
+func TestStreamHandlersDraftIDMismatch(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100, "1", "hi")
+	b.StreamFinaliseHandler(ctx, 100, "1", "answer", "stop")
+
+	// A late update for a different (stale) run must be dropped.
+	b.StreamUpdateHandler(ctx, 100, "2", "blockquote", "late thinking")
+	b.StreamFinaliseHandler(ctx, 100, "2", "late answer", "stop")
+
+	if len(ft.finalizes) != 1 {
+		t.Fatalf("expected 1 finalise, got %d (stale runs should be ignored)", len(ft.finalizes))
+	}
 }

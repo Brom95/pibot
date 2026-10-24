@@ -52,7 +52,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, pi: pm}
+	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}}
 	ctx := context.Background()
 	if err := tg.DeleteWebhook(ctx, false); err != nil {
 		return nil, err
@@ -919,11 +919,18 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]pi.
 // StreamStartHandler creates the Telegram rich-message draft for a run. It
 // records the draft state and shows a "Thinking…" placeholder so the chat knows
 // the agent is working. The draft id is unique per run.
+//
+// Drafts only work in private chats, so this path is private-only by
+// construction: the message handler rejects non-private chats before a run is
+// ever started, and the nil/zero chat id below is a defensive guard.
 func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64, draftID, firstText string) {
 	if chatID <= 0 {
 		return
 	}
 	b.draftMu.Lock()
+	if b.drafts == nil {
+		b.drafts = map[int64]*draftState{}
+	}
 	ds := &draftState{draftID: draftID, blocks: []map[string]any{thinkingBlock()}}
 	b.drafts[chatID] = ds
 	b.draftMu.Unlock()
@@ -966,7 +973,15 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, draftID, 
 	}
 	if block, ok := answerBlock(text); ok {
 		b.draftMu.Lock()
-		ds.blocks = append(ds.blocks, block)
+		// Drop the <tg-thinking> placeholder (it cannot appear in a regular
+		// message) and append the answer after the accumulated blocks.
+		kept := ds.blocks[:0]
+		for _, blk := range ds.blocks {
+			if blk["tag"] != "tg-thinking" {
+				kept = append(kept, blk)
+			}
+		}
+		ds.blocks = append(kept, block)
 		b.draftMu.Unlock()
 	}
 	if err := b.finalizeDraft(ctx, chatID, ds, draftID); err != nil {
@@ -1012,9 +1027,11 @@ func richMessage(blocks []map[string]any, draftID int64) map[string]any {
 	return rm
 }
 
-// thinkingBlock is the initial "Thinking…" block shown before the answer.
+// thinkingBlock is the <tg-thinking> placeholder shown at the start of a run.
+// It renders an animated "Thinking…" in the draft and cannot appear in a
+// regular message, so it is dropped on finalise.
 func thinkingBlock() map[string]any {
-	return map[string]any{"tag": "blockquote", "text": "Thinking…"}
+	return map[string]any{"tag": "tg-thinking"}
 }
 
 // streamBlock renders an interim block for a stream tag. It returns false for an

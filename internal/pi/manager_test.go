@@ -352,3 +352,97 @@ func TestDeleteCompletedSessions(t *testing.T) {
 		t.Fatalf("other-project session was removed: %v", err)
 	}
 }
+
+func TestExtractAssistantText(t *testing.T) {
+	messages := []any{
+		map[string]any{"role": "user", "content": []any{}},
+		map[string]any{
+			"role":       "assistant",
+			"stopReason": "stop",
+			"content": []any{
+				map[string]any{"type": "text", "text": "Step 1."},
+				map[string]any{"type": "text", "text": "Step 2."},
+			},
+		},
+	}
+	text, stopReason, errMsg := extractAssistantText(messages)
+	if text != "Step 1.Step 2." {
+		t.Fatalf("text = %q, want %q", text, "Step 1.Step 2.")
+	}
+	if stopReason != "stop" {
+		t.Fatalf("stopReason = %q, want %q", stopReason, "stop")
+	}
+	if errMsg != "" {
+		t.Fatalf("errMsg = %q, want empty", errMsg)
+	}
+}
+
+type streamCall struct {
+	draftID string
+	tag     string
+	text    string
+}
+
+// TestStreamLifecycleReuseDraftID drives a run through the manager event bus and
+// asserts the stream seam: start emits a non-zero draft id, updates and finalise
+// reuse that same id, and a tool action arrives as a preformatted block.
+func TestStreamLifecycleReuseDraftID(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+
+	var (
+		startDraftID string
+		startCalled  bool
+		updates      []streamCall
+		finalDraftID string
+		finalCalled  bool
+	)
+	m.SetStreamStartHandler(func(chatID int64, draftID, firstText string) {
+		startCalled = true
+		startDraftID = draftID
+	})
+	m.SetStreamUpdateHandler(func(chatID int64, draftID, tag, text string) {
+		updates = append(updates, streamCall{draftID: draftID, tag: tag, text: text})
+	})
+	m.SetStreamFinaliseHandler(func(chatID int64, draftID, text, stopReason string) {
+		finalCalled = true
+		finalDraftID = draftID
+	})
+
+	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+
+	// agent_start -> start with a non-zero draft id.
+	s.handleEvent(map[string]any{"type": "agent_start"})
+	if !startCalled || startDraftID == "" || startDraftID == "0" {
+		t.Fatalf("start not called or empty draft id: called=%v id=%q", startCalled, startDraftID)
+	}
+
+	// tool_execution_start -> one preformatted update reusing the draft id.
+	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
+	if len(updates) != 1 {
+		t.Fatalf("expected 1 update, got %d", len(updates))
+	}
+	if updates[0].draftID != startDraftID || updates[0].tag != streamBlockPreformatted {
+		t.Fatalf("update draft/tag = %q/%q, want %q/%q", updates[0].draftID, updates[0].tag, startDraftID, streamBlockPreformatted)
+	}
+
+	// agent_end -> finalise reusing the same draft id with the answer.
+	s.handleEvent(map[string]any{
+		"type": "agent_end",
+		"messages": []any{
+			map[string]any{
+				"role":       "assistant",
+				"stopReason": "stop",
+				"content": []any{
+					map[string]any{"type": "text", "text": "Final answer."},
+				},
+			},
+		},
+	})
+	if !finalCalled {
+		t.Fatalf("finalise not called")
+	}
+	if finalDraftID != startDraftID {
+		t.Fatalf("finalise draft id = %q, want %q", finalDraftID, startDraftID)
+	}
+}
