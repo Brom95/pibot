@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestSendRichMessageDelivery(t *testing.T) {
@@ -159,5 +161,125 @@ func TestGetUpdatesParsesUpdatesResponse(t *testing.T) {
 	}
 	if updates[0].Message == nil || updates[0].Message.Text != "/start" {
 		t.Fatalf("unexpected message: %v", updates[0].Message)
+	}
+}
+
+func TestSetMyCommandsDelivery(t *testing.T) {
+	var gotMethod string
+	var gotBody map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.URL.Path
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		if err := json.Unmarshal(body, &gotBody); err != nil {
+			t.Fatalf("unmarshal body: %v", err)
+		}
+		w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer srv.Close()
+
+	c := NewWithBase("TESTTOKEN", srv.URL)
+	commands := []Command{
+		{Command: "start", Description: "Open the main menu"},
+		{Command: "new", Description: "Start a new session"},
+	}
+	if err := c.SetMyCommands(context.Background(), commands); err != nil {
+		t.Fatalf("SetMyCommands: %v", err)
+	}
+
+	if gotMethod != "/botTESTTOKEN/setMyCommands" {
+		t.Fatalf("unexpected method path: %q", gotMethod)
+	}
+	if _, ok := gotBody["commands"]; !ok {
+		t.Fatalf("commands missing from body: %v", gotBody)
+	}
+	if len(commands) != 2 {
+		t.Fatalf("unexpected commands: %v", gotBody["commands"])
+	}
+}
+
+func TestRetryAfterParsing(t *testing.T) {
+	cases := map[string]time.Duration{
+		"Too Many Requests: retry after 3":      3 * time.Second,
+		"retry after 1":                         1 * time.Second,
+		"429 Too Many Requests: retry after 60": 60 * time.Second,
+		"Too Many Requests":                     0,
+		"":                                      0,
+	}
+	for in, want := range cases {
+		if got := retryAfter(in); got != want {
+			t.Errorf("retryAfter(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// TestCallRetriesOn429 verifies that a 429 with a Retry-After is retried and
+// eventually succeeds once the server stops rate-limiting.
+func TestCallRetriesOn429(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		n := calls
+		mu.Unlock()
+
+		if n == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 1"}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true,"result":{"ok":true}}`))
+	}))
+	defer srv.Close()
+
+	c := NewWithBase("TESTTOKEN", srv.URL)
+	start := time.Now()
+	if _, err := c.Call(context.Background(), "getMe", nil, nil); err != nil {
+		t.Fatalf("Call: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if calls != 2 {
+		t.Fatalf("expected 2 calls (one 429 + one ok), got %d", calls)
+	}
+	// The first retry must honor the 1-second Retry-After.
+	if elapsed := time.Since(start); elapsed < time.Second {
+		t.Fatalf("expected at least 1s wait for Retry-After, got %v", elapsed)
+	}
+}
+
+// TestCall429ExhaustsRetries verifies that repeated 429s eventually fail: the
+// call retries and, once the context is cancelled during a retry wait, returns
+// an error rather than looping forever.
+func TestCall429ExhaustsRetries(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 1"}`))
+	}))
+	defer srv.Close()
+
+	c := NewWithBase("TESTTOKEN", srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	_, err := c.Call(ctx, "getMe", nil, nil)
+	if err == nil {
+		t.Fatalf("expected failure after 429 retries")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if calls < 2 {
+		t.Fatalf("expected at least the initial 429 and one retry, got %d calls", calls)
 	}
 }

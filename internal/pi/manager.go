@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -25,6 +26,10 @@ const toolSummaryMaxLen = 60
 // DefaultIdleTimeout is the default window a detached session is kept alive
 // after the agent settles before it is cleaned up.
 const DefaultIdleTimeout = 10 * time.Minute
+
+// Stream block text for the final-answer heading a run surfaces before the
+// answer is finalised.
+const streamHeadingAnswer = "Ответ"
 
 // Harness is the agent harness adapter boundary used by the telegram bridge.
 // The concrete *Manager implements it; future harnesses (for example Qwen Code)
@@ -53,9 +58,29 @@ type Harness interface {
 	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
 	DetailLevels(chatID int64) DetailLevels
 	SetDetailLevel(chatID int64, stream string, level DetailLevel)
+	LastQAEntries(sessionPath string, limit int) ([]string, error)
+	AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error)
+	SetAgentCommands(ctx context.Context, chatID int64, commands []AgentCommand) error
+	// RefreshAgentCommands drops the cached command set of the currently
+	// selected agent kind so the next AgentCommands call re-resolves it through
+	// the harness instead of reusing a stale entry.
+	RefreshAgentCommands(ctx context.Context, chatID int64) error
 }
 
 var _ Harness = (*Manager)(nil)
+
+// AgentKindPi is the pi agent kind identifier used by the bridge.
+const AgentKindPi = "pi"
+
+// AgentCommand is a single command (tool or skill) exposed by an agent kind
+// through the harness, with a short description for UI presentation. The name
+// follows the harness invocation form (for example a skill command such as
+// "skill:<name>" or a plain extension command name).
+type AgentCommand struct {
+	Name        string
+	Description string
+	Source      string
+}
 
 // ChatState is the persisted per-chat binding: the project directory and the
 // last session file path captured from the pi session store.
@@ -73,20 +98,29 @@ type sessionKeyEntry struct {
 }
 
 type Manager struct {
-	mu           sync.Mutex
-	sessions     map[int64]*Session
-	detached     map[int64]*Session
-	maxSessions  int
-	cliPath      string
-	args         []string
-	cwd          string
-	// Stream handlers deliver an agent run as a single Telegram rich-message
-	// draft: streamStart creates the draft, streamUpdate appends an interim
-	// block, streamFinalise finalises it with the answer. They are delivery
-	// callbacks the bridge supplies; any of them may be nil.
-	streamStart    func(chatID int64, draftID, firstText string)
-	streamUpdate   func(chatID int64, draftID, tag, text string)
-	streamFinalise func(chatID int64, draftID, text, stopReason string)
+	mu          sync.Mutex
+	sessions    map[int64]*Session
+	detached    map[int64]*Session
+	maxSessions int
+	cliPath     string
+	args        []string
+	cwd         string
+	// startClient spawns a pi rpc client for a session directory; it is a field
+	// so tests can fake process starts.
+	startClient func(ctx context.Context, dir string) (*Client, error)
+	// startClientFreshFn overrides the fresh client startup for tests; nil
+	// means the real startClientFresh runs.
+	startClientFreshFn func(ctx context.Context, dir string) (*Client, error)
+	// switchSession fakes the pi session switch RPC for tests; nil means the
+	// real client-backed switch runs.
+	switchSession func(ctx context.Context, chatID int64, sessionPath string) error
+	// agentBus and outputBus are the two pub/sub hubs of the manager. The agent
+	// bus carries raw agent lifecycle events published by the agent layer (routed
+	// by runID); the manager consumes it in its event loop and republishes universal
+	// run output on the output bus for the ui layer (and any future transport). The
+	// manager owns both and depends on neither.
+	agentBus  Bus
+	outputBus Bus
 
 	// draftSeq generates the per-run draft id. It is a monotonically increasing
 	// non-zero integer so Telegram animates the stream instead of replacing the
@@ -110,6 +144,16 @@ type Manager struct {
 	// they can be collapsed into a single status. Guarded by toolActionMu.
 	toolActionMu sync.Mutex
 	toolActions  map[int64][]ToolAction
+
+	// agentCommandsMu guards agentCommands; it is separate from mu so that
+	// harness-facing agent knowledge reads do not contend with session locks.
+	agentCommandsMu sync.Mutex
+	// agentCommands caches the commands available to each agent kind, keyed by
+	// agent kind. The manager owns the agent command knowledge and is the entry
+	// point of the UI-initiated agent command flow.
+	agentCommands map[string][]AgentCommand
+	// selectedAgentKind is the agent kind currently selected for the bridge.
+	selectedAgentKind string
 
 	overlay     map[int64]*ChatState
 	workingDirs map[string]struct{}
@@ -135,14 +179,139 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		args:        args,
 		cwd:         cwd,
 		idleTimeout: DefaultIdleTimeout,
+		startClient: func(ctx context.Context, dir string) (*Client, error) {
+			return Start(ctx, cliPath, args, dir)
+		},
+		agentBus:        NewBus(),
+		outputBus:       NewBus(),
+		agentCommands: map[string][]AgentCommand{},
 	}
 }
 
+// AgentBus returns the agent bus: the hub the agent layer publishes raw agent
+// lifecycle events to, and the manager consumes in its event loop.
+func (m *Manager) AgentBus() Bus {
+	return m.agentBus
+}
+
+// OutputBus returns the output bus: the hub the manager publishes universal
+// run output to, and the ui layer subscribes to.
+func (m *Manager) OutputBus() Bus {
+	return m.outputBus
+}
+
+// AgentCommands returns the commands available to the currently selected
+// agent kind, resolving them through the harness via the get_commands RPC and
+// caching the result per agent kind. The cached set is reused until refreshed
+// through SetAgentCommands or RefreshAgentCommands.
+func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error) {
+	m.agentCommandsMu.Lock()
+	defer m.agentCommandsMu.Unlock()
+	if m.agentCommands == nil {
+		m.agentCommands = map[string][]AgentCommand{}
+	}
+	kind := m.selectedAgentKind
+	if kind == "" {
+		kind = AgentKindPi
+	}
+	if commands, ok := m.agentCommands[kind]; ok {
+		return commands, nil
+	}
+	s, err := m.Get(chatID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil || s.Client == nil {
+		return []AgentCommand{}, nil
+	}
+	resp, err := s.Client.GetCommands(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !resp.Success {
+		return nil, fmt.Errorf("pi get_commands failed: %s", resp.Error)
+	}
+	commands := parseAgentCommands(resp.Data)
+	m.agentCommands[kind] = commands
+	return commands, nil
+}
+
+// SetAgentCommands stores the commands for the currently selected agent kind.
+// The manager owns the agent command knowledge and acts as the entry point of
+// the UI-initiated agent command flow: the ui layer asks the manager instead of
+// the harness directly.
+func (m *Manager) SetAgentCommands(ctx context.Context, chatID int64, commands []AgentCommand) error {
+	m.agentCommandsMu.Lock()
+	defer m.agentCommandsMu.Unlock()
+	if m.agentCommands == nil {
+		m.agentCommands = map[string][]AgentCommand{}
+	}
+	kind := m.selectedAgentKind
+	if kind == "" {
+		kind = AgentKindPi
+	}
+	m.agentCommands[kind] = commands
+	return nil
+}
+
+// RefreshAgentCommands drops the cached command set of the currently selected
+// agent kind so the next AgentCommands call re-resolves it through the harness
+// instead of reusing a stale entry. It backs the UI-initiated refresh of the
+// agent command knowledge.
+func (m *Manager) RefreshAgentCommands(ctx context.Context, chatID int64) error {
+	m.agentCommandsMu.Lock()
+	defer m.agentCommandsMu.Unlock()
+	if m.agentCommands == nil {
+		m.agentCommands = map[string][]AgentCommand{}
+	}
+	kind := m.selectedAgentKind
+	if kind == "" {
+		kind = AgentKindPi
+	}
+	delete(m.agentCommands, kind)
+	return nil
+}
+
+// parseAgentCommands converts a pi get_commands response payload into a
+// normalized agent command list.
+func parseAgentCommands(data map[string]any) []AgentCommand {
+	raw, ok := data["commands"].([]any)
+	if !ok || len(raw) == 0 {
+		return []AgentCommand{}
+	}
+	commands := []AgentCommand{}
+	for _, item := range raw {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		name, _ := m["name"].(string)
+		if name == "" {
+			continue
+		}
+		description, _ := m["description"].(string)
+		source, _ := m["source"].(string)
+		if source == "" {
+			source = "agent"
+		}
+		commands = append(commands, AgentCommand{Name: name, Description: description, Source: source})
+	}
+	return commands
+}
+
 // SetStateFile points the manager at the pibot state file and derives the pi
-// session store directory from it (the sibling "sessions" directory).
+// session store directory from it (the sibling "sessions" directory). An empty
+// path falls back to the default pibot state file location so persisted
+// state (sessions and detail levels) stays bound even when the caller did not
+// configure a state file.
 func (m *Manager) SetStateFile(path string) {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
+	if path == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			path = filepath.Join(home, ".pi", "agent", "pibot-state.json")
+		}
+	}
 	m.stateFile = path
 	if path != "" {
 		m.sessionsDir = filepath.Join(filepath.Dir(path), "sessions")
@@ -575,26 +744,6 @@ func (m *Manager) Init(ctx context.Context) error {
 	return m.Merge(ctx)
 }
 
-// SetStreamStartHandler registers the callback invoked once per agent run when
-// the run begins. The bridge creates the Telegram rich-message draft here using
-// the supplied draft id and first text.
-func (m *Manager) SetStreamStartHandler(fn func(chatID int64, draftID, firstText string)) {
-	m.streamStart = fn
-}
-
-// SetStreamUpdateHandler registers the callback invoked for each interim block of
-// a run: tool actions arrive as "preformatted" blocks and the agent's reasoning
-// as "blockquote" blocks, so the bridge can render each with the right style.
-func (m *Manager) SetStreamUpdateHandler(fn func(chatID int64, draftID, tag, text string)) {
-	m.streamUpdate = fn
-}
-
-// SetStreamFinaliseHandler registers the callback invoked once per agent run with
-// the final answer and its stop reason. The bridge finalises the draft here.
-func (m *Manager) SetStreamFinaliseHandler(fn func(chatID int64, draftID, text, stopReason string)) {
-	m.streamFinalise = fn
-}
-
 // SetDetailStore binds the global detail-level store. The manager takes
 // ownership of the store.
 func (m *Manager) SetDetailStore(ds *DetailStore) {
@@ -644,13 +793,34 @@ func (m *Manager) GetOrCreate(ctx context.Context, chatID int64, dir string) (*S
 }
 
 // GetSession returns the session for a chat, creating it in the given project
-// directory when it does not exist yet.
+// directory when it does not exist yet. When a session was persisted for the
+// chat (overlay state) it is attached instead of starting a fresh one, so a
+// prompt right after a restart continues the previous conversation. A detached
+// process that is still alive for the chat is reused before spawning, so a
+// prompt right after a detach resumes the same process.
 func (m *Manager) GetSession(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()
 	if s, ok := m.sessions[chatID]; ok {
 		m.mu.Unlock()
 		return s, nil
 	}
+	m.mu.Unlock()
+
+	m.stateMu.Lock()
+	st := m.overlay[chatID]
+	m.stateMu.Unlock()
+	m.mu.Lock()
+	if s, ok := m.takeDetachedLocked(ctx, chatID, dir); ok && s != nil {
+		m.mu.Unlock()
+		m.captureSession(ctx, chatID)
+		return s, nil
+	}
+	m.mu.Unlock()
+	if st != nil && st.Session != "" {
+		return m.attachPersisted(ctx, chatID, dir, st)
+	}
+
+	m.mu.Lock()
 	if len(m.sessions) >= m.maxSessions {
 		var oldestVal *Session
 		for _, v := range m.sessions {
@@ -668,6 +838,98 @@ func (m *Manager) GetSession(ctx context.Context, chatID int64, dir string) (*Se
 	}
 	m.captureSession(ctx, chatID)
 	return s, nil
+}
+
+// attachPersisted returns the session persisted for a chat by starting a pi
+// client for the project dir and switching it onto the persisted session file.
+// It backs the seamless continuation of a conversation after a daemon restart,
+// when the in-memory session map is empty but the overlay still remembers the
+// last session of the chat.
+func (m *Manager) attachPersisted(ctx context.Context, chatID int64, dir string, st *ChatState) (*Session, error) {
+	m.mu.Lock()
+	s, err := m.startLocked(ctx, chatID, dir)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if err := m.SwitchSession(ctx, chatID, st.Session); err != nil {
+		m.removeLocked(ctx, s)
+		return nil, err
+	}
+	return s, nil
+}
+
+// LastQAEntries reads the pi session file at path and returns the last
+// question/answer pairs formatted as "Q: ...\nA: ...", in chronological order,
+// up to limit entries. The question is the user message that preceded the
+// assistant answer; pairs without a preceding question are skipped.
+func (m *Manager) LastQAEntries(path string, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 2
+	}
+	var pairs []string
+	var lastQ string
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		line := sc.Bytes()
+		if len(strings.TrimSpace(string(line))) == 0 {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal(line, &entry); err != nil {
+			continue
+		}
+		if entry["type"] != "message" {
+			continue
+		}
+		msg, ok := entry["message"].(map[string]any)
+		if !ok {
+			continue
+		}
+		role, _ := msg["role"].(string)
+		content, ok := msg["content"].([]any)
+		if !ok {
+			continue
+		}
+		var parts []string
+		for _, c := range content {
+			block, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			if b, ok := block["type"].(string); ok && b == "text" {
+				if t, ok := block["text"].(string); ok && t != "" {
+					parts = append(parts, t)
+				}
+			}
+		}
+		text := strings.TrimSpace(strings.Join(parts, "\n"))
+		switch role {
+		case "user":
+			if text != "" {
+				lastQ = text
+			}
+		case "assistant":
+			if text == "" || lastQ == "" {
+				continue
+			}
+			pairs = append(pairs, fmt.Sprintf("Q: %s\nA: %s", lastQ, text))
+			lastQ = ""
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if len(pairs) > limit {
+		pairs = pairs[len(pairs)-limit:]
+	}
+	return pairs, nil
 }
 
 // Create starts a new session for a chat in the given directory, replacing any
@@ -708,21 +970,120 @@ func (m *Manager) Detach(ctx context.Context, chatID int64) error {
 // detached idle session within the idle window, or creating a new one.
 // SwitchSession switches the chat's live pi session to the given session file
 // and refreshes the overlay session reference so it is counted active.
-func (m *Manager) SwitchSession(ctx context.Context, chatID int64, sessionPath string) error {
+// withFreshClient runs an rpc call against the chat's live session client and,
+// when the call times out (a wedged pi instance), replaces the client with a
+// fresh pi instance started for the session dir and retries once.
+func (m *Manager) withFreshClient(ctx context.Context, chatID int64, run func(*Client) error) error {
 	m.mu.Lock()
 	s, ok := m.sessions[chatID]
 	m.mu.Unlock()
-	if !ok {
+	if !ok || s == nil {
 		return fmt.Errorf("no session for chat %d", chatID)
 	}
-	if s.Client == nil {
-		return fmt.Errorf("no client for chat %d", chatID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := run(s.Client)
+	if err == nil || s.Client == nil || !errors.Is(err, errRPCTimeout) {
+		return err
 	}
-	if _, err := s.Client.SwitchSession(ctx, sessionPath); err != nil {
+	_ = s.Client.Stop(ctx)
+	s.Client = nil
+	cli, startErr := m.startClientFresh(ctx, s.Dir)
+	if startErr != nil {
+		return startErr
+	}
+	s.Client = cli
+	return run(s.Client)
+}
+
+// SwitchSession switches the chat's live pi session to the given session file
+// and refreshes the overlay session reference so it is counted active. If the
+// live instance wedged (rpc timeout), it is killed and the switch is retried
+// on a fresh instance.
+func (m *Manager) SwitchSession(ctx context.Context, chatID int64, sessionPath string) error {
+	if m.switchSession != nil {
+		return m.switchSession(ctx, chatID, sessionPath)
+	}
+	err := m.withFreshClient(ctx, chatID, func(cli *Client) error {
+		_, err := cli.SwitchSession(ctx, sessionPath)
+		return err
+	})
+	if err != nil {
 		return err
 	}
 	m.captureSession(ctx, chatID)
 	return nil
+}
+
+// sessionMatches reports whether the detached session s belongs to the chat
+// and project dir we are resuming: the chat must be the same and the process
+// must run in the same project directory. Anything else is not a resume
+// candidate and is dropped so a fresh process gets spawned instead.
+func (s *Session) sessionMatches(chatID int64, dir string) bool {
+	return s != nil && s.ChatID == chatID && s.Dir == dir
+}
+
+// takeDetachedLocked promotes a detached session for chatID in dir to the
+// active map when it is a valid resume candidate, removing it from the
+// detached pool. It reports whether a reusable process was found; a detached
+// process that does not match the chat+dir is dropped (stopping it) and false is
+// returned so the caller falls back to spawning a fresh process. Callers must
+// hold m.mu.
+func (m *Manager) takeDetachedLocked(ctx context.Context, chatID int64, dir string) (*Session, bool) {
+	s, ok := m.detached[chatID]
+	if !ok {
+		return nil, false
+	}
+	if !s.sessionMatches(chatID, dir) {
+		m.removeLocked(ctx, s)
+		return nil, false
+	}
+	delete(m.detached, chatID)
+	s.mu.Lock()
+	s.detached = false
+	s.mu.Unlock()
+	m.sessions[chatID] = s
+	m.setDirOverlay(chatID, dir)
+	return s, true
+}
+
+// onProcessExit retires a session whose pi process died. A detached session is
+// dropped from the detached pool so later prompts spawn a fresh process
+// instead of reusing the dead one; an in-flight draft is finalised so delivery
+// does not hang. The death stays transparent — no error is surfaced to the user.
+func (m *Manager) onProcessExit(s *Session) {
+	log.Printf("pibot: onProcessExit chat=%d detached=%v status=%q draft=%q", s.ChatID, s.detached, s.Status, s.draftID)
+	s.mu.Lock()
+	detached := s.detached
+	draftID := s.draftID
+	status := s.Status
+	s.mu.Unlock()
+	if detached {
+		m.mu.Lock()
+		if m.detached[s.ChatID] == s {
+			delete(m.detached, s.ChatID)
+		}
+		m.mu.Unlock()
+		if draftID == "" {
+			return
+		}
+		// A dead process surfaces as a run error: the ui answers the user with a
+		// plain message instead of a half-finished stream.
+		m.EmitRunError(s.ChatID, draftID, "Agent process exited unexpectedly", TraceID(s.ctx))
+		return
+	}
+	if status != "running" || draftID == "" {
+		// No run in flight for this session: nothing to finalise.
+		return
+	}
+	// The pi process exited while the session was still marked running, so the run
+	// never went through agent_end finalisation. Treat the exit as the run's end:
+	// clear the stuck running state and publish the terminal run event so the
+	// ui delivers the final answer and the session returns to idle.
+	s.mu.Lock()
+	s.Status = "idle"
+	s.mu.Unlock()
+	m.EmitRunEnd(s.ChatID, draftID, "", "", TraceID(s.ctx))
 }
 
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
@@ -734,18 +1095,11 @@ func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Sess
 		}
 		m.removeLocked(context.Background(), s)
 	}
-	for k, s := range m.detached {
-		if s.ChatID == chatID && s.Dir == dir {
-			delete(m.detached, k)
-			s.mu.Lock()
-			s.detached = false
-			s.mu.Unlock()
-			m.sessions[chatID] = s
-			m.setDirOverlay(chatID, dir)
-			m.mu.Unlock()
-			m.captureSession(ctx, chatID)
-			return s, nil
-		}
+	s, ok := m.takeDetachedLocked(ctx, chatID, dir)
+	if ok && s != nil {
+		m.mu.Unlock()
+		m.captureSession(ctx, chatID)
+		return s, nil
 	}
 	s, err := m.startLocked(ctx, chatID, dir)
 	m.mu.Unlock()
@@ -756,17 +1110,60 @@ func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Sess
 	return s, nil
 }
 
+// startClientFresh spawns a pi rpc client and waits for it to answer a state
+// request. If the freshly spawned instance does not answer (for example a wedged
+// process that leaves the rpc call hanging until the client timeout), the stuck
+// client is stopped and a fresh instance is started once before giving up, so
+// a hung pi process does not wedge session open forever.
+func (m *Manager) startClientFresh(ctx context.Context, dir string) (*Client, error) {
+	if m.startClientFreshFn != nil {
+		return m.startClientFreshFn(ctx, dir)
+	}
+	cli, err := m.startClient(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := cli.GetState(ctx); err != nil {
+		_ = cli.Stop(ctx)
+		cli, err = m.startClient(ctx, dir)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := cli.GetState(ctx); err != nil {
+			_ = cli.Stop(ctx)
+			return nil, err
+		}
+	}
+	return cli, nil
+}
+
 func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*Session, error) {
+	log.Printf("pibot: startLocked chat=%d dir=%q", chatID, dir)
 	s := &Session{ChatID: chatID, Dir: dir, Status: "idle", Manager: m, ctx: ctx}
-	cli, err := Start(ctx, m.cliPath, m.args, dir)
+	cli, err := m.startClientFresh(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
 	s.Client = cli
 	if s.Client != nil {
-		s.unsub = s.Client.Subscribe(func(ev map[string]any) {
-			s.handleEvent(ev)
+		s.agentCh = make(chan Event, 32)
+		// The session channel must be a subscriber of the agent bus, otherwise the
+		// bus fans the agent events out to nobody and the dispatcher below never
+		// receives them: the run would never reach agent_end -> finish -> emit
+		// run_end, and the answer the engine produced would never be delivered.
+		m.agentBus.Subscribe(s.agentCh)
+		s.unsub = func() { m.agentBus.Unsubscribe(s.agentCh) }
+		go func() {
+			for ev := range s.agentCh {
+				t, _ := ev.Raw["type"].(string)
+				log.Printf("pibot: agent bus event chat=%d kind=%v type=%q", s.ChatID, ev.Kind, t)
+				s.handleEvent(ev.Raw)
+			}
+		}()
+		s.clientUnsub = s.Client.Subscribe(func(ev map[string]any) {
+			m.agentBus.Publish(Event{Kind: agentBusEventKind(ev), Session: s, Raw: ev})
 		})
+		s.Client.SetOnExit(func() { m.onProcessExit(s) })
 	}
 	m.sessions[chatID] = s
 	return s, nil
@@ -775,6 +1172,9 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 func (m *Manager) removeLocked(ctx context.Context, s *Session) {
 	if s.unsub != nil {
 		s.unsub()
+	}
+	if s.clientUnsub != nil {
+		s.clientUnsub()
 	}
 	if s.Client != nil {
 		_ = s.Client.Stop(ctx)
@@ -827,6 +1227,31 @@ func (m *Manager) SetDir(ctx context.Context, chatID int64, dir string) error {
 	return nil
 }
 
+// sendPrompt sends a prompt command through the session's live client and,
+// when the call times out (a wedged pi instance), replaces the client with a
+// fresh pi instance started for the session dir and retries once. The caller
+// must hold the session lock.
+func (m *Manager) sendPrompt(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error) {
+	if s.Client == nil {
+		return nil, errors.New("pi client is not running")
+	}
+	resp, err := s.Client.Send(ctx, command)
+	if err == nil {
+		return resp, nil
+	}
+	if !errors.Is(err, errRPCTimeout) {
+		return resp, err
+	}
+	_ = s.Client.Stop(ctx)
+	s.Client = nil
+	cli, startErr := m.startClientFresh(ctx, s.Dir)
+	if startErr != nil {
+		return nil, startErr
+	}
+	s.Client = cli
+	return cli.Send(ctx, command)
+}
+
 func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error {
 	s, err := m.GetSession(ctx, chatID, dir)
 	if err != nil {
@@ -835,7 +1260,11 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Status == "running" {
-		s.queue = append(s.queue, text)
+		// Park the prompt for retry after the run completes, keeping the delivery
+		// correlation id it was parked with so the eventual handoff stays
+		// traceable to the Telegram update that produced it.
+		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: TraceID(ctx)})
+		Trace(ctx, chatID, "park", text)
 		return nil
 	}
 	s.Status = "running"
@@ -844,7 +1273,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	if len(attachments) > 0 {
 		message += "\n\nTelegram attachments were saved locally:\n- " + strings.Join(attachments, "\n- ")
 	}
-	resp, err := s.Client.Send(ctx, map[string]any{
+	resp, err := m.sendPrompt(ctx, s, map[string]any{
 		"type":    "prompt",
 		"message": message,
 		"images":  toImagesJSON(images),
@@ -853,7 +1282,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
 	if err != nil || resp == nil || !resp.Success {
-		s.queue = append(s.queue, text)
+		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: TraceID(ctx)})
 		s.Status = "idle"
 		return nil
 	}
@@ -919,10 +1348,12 @@ func (m *Manager) Abort(ctx context.Context, chatID int64) error {
 	}
 	s.Status = "running"
 	_, abortErr := s.Client.Abort(ctx)
-	if abortErr != nil {
-		return abortErr
-	}
-	return nil
+	// The user asked to stop, so the run is being terminated: clear the running
+	// marker even when the abort call itself failed, otherwise the session
+	// stays marked as running and every later prompt is parked in the queue
+	// instead of reaching the engine.
+	s.Status = "idle"
+	return abortErr
 }
 
 func (m *Manager) Compact(ctx context.Context, chatID int64, instruction string) error {
@@ -1014,6 +1445,14 @@ func toImagesJSON(images []ImageContent) []map[string]any {
 	return converted
 }
 
+// queuedPrompt is one prompt parked while the agent is running. It keeps the
+// delivery correlation id it was parked with, so the run it eventually becomes can
+// be traced back to the Telegram update that delivered it.
+type queuedPrompt struct {
+	Text    string
+	TraceID string
+}
+
 type Session struct {
 	ChatID     int64
 	Dir        string
@@ -1023,15 +1462,50 @@ type Session struct {
 	Status     string
 	mu         sync.Mutex
 	textBuf    strings.Builder
-	queue      []string
+	queue      []queuedPrompt
 	unsub      func()
 	detached   bool
 	draftID    string
 	promptText string
+	// agentCh is the session's subscription channel on the manager agent bus;
+	// the dispatcher goroutine below drains it into the session handlers.
+	agentCh chan Event
+	// clientUnsub stops the raw client listener that publishes into the agent
+	// bus; unsub stops the bus subscription itself.
+	clientUnsub func()
+
+	// streamBlobs reconstructs the assistant's own output from pi's incremental
+	// message_update deltas, keyed by contentIndex. Each blob accumulates its
+	// block's text until the end marker flushes it through emitBlock, so blocks
+	// interleave with tool actions in arrival order.
+	streamBlobs map[int]*assistantBlob
+	// streamAnswer records that the answer was emitted live (text_end), so
+	// finalise does not append it a second time.
+	streamAnswer bool
+	// lastAnswerText holds the final answer text streamed during the current
+	// run (written on each answer flush). It lets finalise carry a final answer
+	// on the run-end outcome even when the bridge's draft answer is not
+	// available, so a produced answer is never dropped at finalisation time.
+	lastAnswerText string
+	// streamThinking records that reasoning was emitted live (thinking_end);
+	// finish() emits it as a fallback only when the live deltas never arrived.
+	streamThinking bool
+	// answerHeadingEmitted records whether the final-answer heading has been
+	// emitted for the current run; it resets per run in startStream.
+	answerHeadingEmitted bool
+}
+
+// assistantBlob reconstructs one assistant content block from pi's incremental
+// message_update deltas. kind is "thinking" or "answer"; text accumulates
+// until the block's end marker flushes it through emitBlock.
+type assistantBlob struct {
+	kind string
+	text string
 }
 
 func (s *Session) handleEvent(ev map[string]any) {
 	t, _ := ev["type"].(string)
+	log.Printf("pibot: agent event chat=%d type=%q", s.ChatID, t)
 	switch t {
 	case "agent_start":
 		s.mu.Lock()
@@ -1040,6 +1514,8 @@ func (s *Session) handleEvent(ev map[string]any) {
 		s.startStream()
 	case "tool_execution_start":
 		s.onToolExecutionStart(ev)
+	case "message_update":
+		s.messageUpdate(ev)
 	case "agent_end":
 		s.finish(ev)
 	case "agent_settled":
@@ -1057,13 +1533,15 @@ func (s *Session) handleEvent(ev map[string]any) {
 // startStream begins a run's rich-message draft. It allocates a per-run draft id
 // and notifies the bridge so it can create the Telegram draft.
 func (s *Session) startStream() {
-	if s.Manager == nil || s.Manager.streamStart == nil {
+	if s.Manager == nil {
 		return
 	}
 	s.mu.Lock()
 	s.draftID = s.Manager.nextDraftID()
+	s.answerHeadingEmitted = false
+	s.lastAnswerText = ""
 	s.mu.Unlock()
-	s.Manager.streamStart(s.ChatID, s.draftID, s.promptText)
+	s.Manager.EmitRunStart(s.ChatID, s.draftID, s.promptText, TraceID(s.ctx))
 }
 
 // onToolExecutionStart fires for every tool the agent runs. It surfaces the
@@ -1084,36 +1562,43 @@ func (s *Session) onToolExecutionStart(ev map[string]any) {
 		s.Manager.accumulateToolAction(s.ChatID, ToolAction{Name: toolName})
 		return
 	}
-	action := ToolAction{Name: toolName}
+	action := ToolAction{Name: toolName, Raw: rawToolCallJSON(ev["args"])}
 	if summary := toolActionSummary(ev["args"], toolSummaryMaxLen); summary != "" {
 		action.Summary = summary
 	}
-	s.emitBlock(streamBlockPreformatted, formatToolAction(action))
+	s.emitBlock(&Block{Kind: BlockToolCall, Text: formatToolAction(action), ToolName: toolName, Summary: action.Summary})
 }
 
-// finish finalises a run. It surfaces the agent's reasoning as a blockquote
-// block ahead of the final answer, collapses summary-level tool actions, and
-// drains the queued prompts in order.
+// finish finalises a run. Reasoning and the answer are streamed live via
+// message_update (see messageUpdate/flushBlob) and interleave with tool
+// actions; finish() only handles the fallbacks (reasoning whose deltas never
+// arrived) and summary-level tool actions, then finalises the draft.
 func (s *Session) finish(ev map[string]any) {
+	// agent_end is the terminal event of a run, so finalise the run even when the
+	// running marker was already cleared by Abort (the user asked to stop): the
+	// run is ending either way and its answer must still reach the user, with
+	// queued prompts still draining afterwards.
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.Status != "running" {
-		return
-	}
 	s.Status = "idle"
-
 	messages, _ := ev["messages"].([]any)
-	text, stopReason, _ := extractAssistantText(messages)
+	text, stopReason, errMsg := extractAssistantText(messages)
+	streamThinkingLive := s.streamThinking
+	streamAnswerLive := s.streamAnswer
+	lastAnswerText := s.lastAnswerText
+	draftID := s.draftID
+	s.mu.Unlock()
 
-	// Surface reasoning as a blockquote before finalising so it appears in the
-	// rich message ahead of the answer. Summary truncates the lead; full is
-	// verbatim.
-	if thinking := extractThinking(messages); thinking != "" && s.detailLevel(streamThinking) != DetailOff {
-		switch s.detailLevel(streamThinking) {
-		case DetailSummary:
-			s.emitBlock(streamBlockBlockquote, truncateThinking(thinking))
-		default: // DetailFull
-			s.emitBlock(streamBlockBlockquote, thinking)
+	// Reasoning is streamed live via thinking_end. Emit it here only as a
+	// fallback for runs whose deltas never arrived, so no reasoning is
+	// silently lost.
+	if !streamThinkingLive && s.detailLevel(streamThinking) != DetailOff {
+		if thinking := extractThinking(messages); thinking != "" {
+			switch s.detailLevel(streamThinking) {
+			case DetailSummary:
+				s.emitBlock(&Block{Kind: BlockThinking, Text: truncateThinking(thinking)})
+			default: // DetailFull
+				s.emitBlock(&Block{Kind: BlockThinking, Text: thinking})
+			}
 		}
 	}
 
@@ -1121,22 +1606,108 @@ func (s *Session) finish(ev map[string]any) {
 	// before the final answer so they read as context, not noise.
 	if s.detailLevel(streamToolAction) == DetailSummary && s.Manager != nil {
 		if collapsed := s.Manager.flushToolActions(s.ChatID); collapsed != "" {
-			s.emitBlock(streamBlockPreformatted, collapsed)
+			s.emitBlock(&Block{Kind: BlockToolCall, Text: collapsed})
 		}
 	}
 
-	if s.Manager != nil && s.Manager.streamFinalise != nil {
-		s.Manager.streamFinalise(s.ChatID, s.draftID, text, stopReason)
+	// The answer is streamed live via text_end. Finalise without re-appending
+	// it (empty text) so it is not duplicated; append the extracted answer only
+	// when live streaming produced no answer block.
+	finaliseText := text
+	if streamAnswerLive {
+		// The answer was streamed live during this run, so the bridge finalises it
+		// from the draft answer. Carry the streamed answer text onto the run-end
+		// outcome as well, so final delivery does not depend solely on the bridge's
+		// draft state and an answer the engine produced is never dropped.
+		finaliseText = lastAnswerText
+	}
+	// Surface the final-answer heading once per run, before the answer block is
+	// finalised, so the answer reads as a section of its own.
+	if !s.answerHeadingEmitted && (text != "" || streamAnswerLive) {
+		s.mu.Lock()
+		emitAnswerHeading := !s.answerHeadingEmitted && (text != "" || streamAnswerLive)
+		if emitAnswerHeading {
+			s.answerHeadingEmitted = true
+		}
+		s.mu.Unlock()
+		if emitAnswerHeading {
+			s.emitBlock(&Block{Kind: BlockHeading, Text: streamHeadingAnswer})
+		}
+	}
+	if s.Manager != nil {
+		traceID := TraceID(s.ctx)
+		if errMsg != "" {
+			// A failed run surfaces as a first-class error event, distinct from
+			// the run's streamed output: the error text travels on the error event
+			// so the ui can answer the user with a plain message.
+			s.Manager.EmitRunError(s.ChatID, draftID, errMsg, traceID)
+		} else {
+			s.Manager.EmitRunEnd(s.ChatID, draftID, finaliseText, stopReason, traceID)
+		}
 	}
 
 	// Drain queued prompts in order, each as its own run.
-	if len(s.queue) > 0 {
+	s.mu.Lock()
+	if n := len(s.queue); n > 0 {
 		next := s.queue[0]
 		s.queue = s.queue[1:]
+		s.mu.Unlock()
 		go func() {
-			_ = s.Manager.SendPrompt(s.ctx, s.ChatID, s.Dir, next, nil, nil)
+			deliverCtx := WithTraceID(s.ctx, next.TraceID)
+			_ = s.Manager.SendPrompt(deliverCtx, s.ChatID, s.Dir, next.Text, nil, nil)
+			Trace(deliverCtx, s.ChatID, "handoff", next.Text)
 		}()
+	} else {
+		s.mu.Unlock()
 	}
+}
+
+// agentBusEventKind maps a raw pi agent event type onto the agent-bus event
+// kind. Unknown types map to the empty kind and are ignored by the dispatcher.
+func agentBusEventKind(ev map[string]any) EventKind {
+	t, _ := ev["type"].(string)
+	switch t {
+	case "agent_start":
+		return agentStartEvent
+	case "tool_execution_start":
+		return agentToolEvent
+	case "agent_end":
+		return agentEndEvent
+	case "agent_settled":
+		return agentDoneEvent
+	case "agent_exit":
+		return agentExitEvent
+	}
+	return ""
+}
+
+// EmitRunStart publishes a run_start on the output bus for the chat: the run's
+// first streamed text together with the draft id the ui binds the live draft to.
+func (m *Manager) EmitRunStart(chatID int64, draftID string, firstText string, traceID string) {
+	m.outputBus.Publish(Event{Kind: RunStart, ChatID: chatID, DraftID: draftID, Text: firstText, TraceID: traceID})
+	log.Printf("pibot: emit run_start chat=%d draft=%q text=%q trace=%q", chatID, draftID, firstText, traceID)
+}
+
+// EmitRunBlock publishes one interim universal block of a run on the output
+// bus, carrying the draft the streamed message belongs to.
+func (m *Manager) EmitRunBlock(chatID int64, draftID string, block *Block, traceID string) {
+	m.outputBus.Publish(Event{Kind: RunBlock, ChatID: chatID, DraftID: draftID, Block: block, TraceID: traceID})
+	log.Printf("pibot: emit run_block chat=%d draft=%q block=%+v trace=%q", chatID, draftID, block, traceID)
+}
+
+// EmitRunEnd publishes the run's final outcome on the output bus: the final
+// answer text (empty when the answer was streamed live) and the stop reason.
+func (m *Manager) EmitRunEnd(chatID int64, draftID string, text, stopReason string, traceID string) {
+	m.outputBus.Publish(Event{Kind: RunEnd, ChatID: chatID, DraftID: draftID, Text: text, StopReason: stopReason, TraceID: traceID})
+	log.Printf("pibot: emit run_end chat=%d draft=%q text=%q stop=%q trace=%q", chatID, draftID, text, stopReason, traceID)
+}
+
+// EmitRunError publishes a run error on the output bus: a first-class error
+// outcome distinct from the run's streamed output, carrying the error text the
+// ui layer surfaces to the user as a plain message.
+func (m *Manager) EmitRunError(chatID int64, draftID string, text string, traceID string) {
+	m.outputBus.Publish(Event{Kind: RunError, ChatID: chatID, DraftID: draftID, Text: text, TraceID: traceID})
+	log.Printf("pibot: emit run_error chat=%d draft=%q text=%q trace=%q", chatID, draftID, text, traceID)
 }
 
 // nextDraftID allocates the next per-run draft id (a non-zero integer).
@@ -1149,8 +1720,8 @@ func (m *Manager) nextDraftID() string {
 
 // emitBlock emits one interim block for the current run, skipping when no run
 // is in flight or the bridge did not register an update handler.
-func (s *Session) emitBlock(tag, text string) {
-	if s.Manager == nil || s.Manager.streamUpdate == nil {
+func (s *Session) emitBlock(block *Block) {
+	if s.Manager == nil || block == nil {
 		return
 	}
 	s.mu.Lock()
@@ -1159,16 +1730,139 @@ func (s *Session) emitBlock(tag, text string) {
 	if draftID == "" {
 		return
 	}
-	s.Manager.streamUpdate(s.ChatID, draftID, tag, text)
+	s.Manager.EmitRunBlock(s.ChatID, draftID, block, TraceID(s.ctx))
 }
 
-// formatToolAction renders a tool action as the preformatted-block text shown
-// during a run.
+// messageUpdate handles pi's message_update event: incremental deltas of the
+// assistant's own output. Pi streams thinking and answer text as
+// thinking_delta/text_delta pairs, each closed by an end marker (…_end), keyed
+// by contentIndex. The agent layer owns this reconstruction and emits each
+// block once, at its end marker, so it interleaves with tool actions in
+// arrival order. Tool-call deltas are intentionally ignored here — tool
+// actions arrive via tool_execution_start.
+func (s *Session) messageUpdate(ev map[string]any) {
+	ame, _ := ev["assistantMessageEvent"].(map[string]any)
+	if ame == nil {
+		return
+	}
+	idx := contentIndex(ame["contentIndex"])
+	if idx < 0 {
+		return
+	}
+	delta, _ := ame["delta"].(string)
+
+	switch {
+	case typeIs(ame["type"], "thinking_delta"):
+		s.ingestBlob(idx, "thinking", delta)
+	case typeIs(ame["type"], "text_delta"):
+		s.ingestBlob(idx, "answer", delta)
+	case typeIs(ame["type"], "thinking_end"):
+		s.flushBlob(idx, "thinking")
+	case typeIs(ame["type"], "text_end"):
+		s.flushBlob(idx, "answer")
+	}
+}
+
+// contentIndex converts a JSON number (float64) content index to an int,
+// returning -1 when the value is absent or not a number.
+func contentIndex(v any) int {
+	n, ok := v.(float64)
+	if !ok {
+		return -1
+	}
+	return int(n)
+}
+
+// typeIs reports whether v is the string s. JSON numbers decode to float64 in
+// map[string]any; the delta type is always a string, so a plain assertion
+// suffices but typeIs keeps the call sites in messageUpdate readable.
+func typeIs(v any, s string) bool {
+	got, _ := v.(string)
+	return got == s
+}
+
+// ingestBlob accumulates a delta into the blob for its contentIndex, creating
+// the blob on first arrival.
+func (s *Session) ingestBlob(idx int, kind, delta string) {
+	s.mu.Lock()
+	if s.streamBlobs == nil {
+		s.streamBlobs = map[int]*assistantBlob{}
+	}
+	blob := s.streamBlobs[idx]
+	if blob == nil {
+		blob = &assistantBlob{kind: kind}
+		s.streamBlobs[idx] = blob
+	}
+	blob.text += delta
+	s.mu.Unlock()
+}
+
+// flushBlob emits the accumulated blob for its contentIndex and drops it.
+func (s *Session) flushBlob(idx int, kind string) {
+	s.mu.Lock()
+	blob := s.streamBlobs[idx]
+	delete(s.streamBlobs, idx)
+	switch kind {
+	case "answer":
+		s.streamAnswer = true
+		s.lastAnswerText = strings.TrimSpace(blob.text)
+	case "thinking":
+		s.streamThinking = true
+	}
+	s.mu.Unlock()
+
+	if blob == nil || strings.TrimSpace(blob.text) == "" {
+		return
+	}
+
+	text := blob.text
+	var block *Block
+	switch kind {
+	case "answer":
+		text = strings.TrimSpace(blob.text)
+		block = &Block{Kind: BlockAnswer, Text: text}
+	case "thinking":
+		switch s.detailLevel(streamThinking) {
+		case DetailOff:
+			return
+		case DetailSummary:
+			text = truncateThinking(text)
+		}
+		block = &Block{Kind: BlockThinking, Text: text}
+	}
+
+	s.emitBlock(block)
+}
+
+// formatToolAction renders a tool action as the block text shown during a run.
+// A tool action that carries a raw payload (full raw tool-call JSON) uses it
+// verbatim; otherwise it falls back to the human-readable "Name: Summary" line.
 func formatToolAction(a ToolAction) string {
+	if a.Raw != "" {
+		return a.Raw
+	}
 	if a.Summary != "" {
 		return a.Name + ": " + a.Summary
 	}
 	return a.Name
+}
+
+// rawToolCallJSON renders tool arguments as a compact JSON string carrying
+// the full raw tool-call payload for the stream. It returns "" when no arguments
+// are available so callers fall back to the human-readable summary.
+func rawToolCallJSON(args any) string {
+	if args == nil {
+		return ""
+	}
+	data, err := json.Marshal(args)
+	if err != nil {
+		return ""
+	}
+	raw := string(data)
+	if raw == "null" || raw == "" {
+		return ""
+	}
+	return raw
 }
 
 // detailLevel returns the global detail level for a stream, defaulting to off.

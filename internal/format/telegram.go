@@ -12,6 +12,7 @@ const MaxMessageLength = 4096
 var (
 	codeRe      = regexp.MustCompile("`([^`]*)`")
 	boldRe      = regexp.MustCompile("\\*\\*([^*]+)\\*\\*")
+	boldSingleRe = regexp.MustCompile("\\*([^*]+)\\*")
 	italicRe    = regexp.MustCompile("_([^_]+)_")
 	underlineRe = regexp.MustCompile("__(.+?)__")
 	strikeRe    = regexp.MustCompile("~(.+?)~")
@@ -29,11 +30,13 @@ func ToTelegram(text string) string {
 	out := make([]string, 0, len(lines))
 	inPre := false
 	var preLines []string
+	fenceMarker := "```"
+	fenceLang := ""
 	flushPre := func() {
 		if inPre {
-			out = append(out, "```")
+			out = append(out, fenceMarker+fenceLang)
 			out = append(out, strings.Join(preLines, "\n"))
-			out = append(out, "```")
+			out = append(out, fenceMarker)
 			preLines = nil
 			inPre = false
 		}
@@ -41,9 +44,13 @@ func ToTelegram(text string) string {
 	for _, line := range lines {
 		trimmed := strings.TrimRight(line, " \t")
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			if strings.HasPrefix(trimmed, "~~~") {
+				fenceMarker = "~~~"
+			}
 			if !inPre {
 				inPre = true
 				preLines = []string{}
+				fenceLang = strings.TrimSpace(trimmed[len(fenceMarker):])
 			} else {
 				flushPre()
 			}
@@ -57,6 +64,46 @@ func ToTelegram(text string) string {
 	}
 	flushPre()
 	return strings.Join(out, "\n")
+}
+
+// StripMarkdown converts markdown-ish text into plain text by removing
+// block and inline formatting markers while preserving the content.
+// Rich blocks (for example the final answer paragraph) carry plain text, so
+// markers must not leak through as literal characters.
+func StripMarkdown(text string) string {
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		t := strings.TrimRight(line, " \t")
+		if n := headingLen(t); n > 0 {
+			t = strings.TrimLeft(t[n:], " \t")
+		}
+		t = strings.TrimLeft(t, " \t")
+		if strings.HasPrefix(t, ">") {
+			t = strings.TrimLeft(t[1:], " \t")
+		}
+		if n := listMarkerLen(t); n > 0 {
+			t = strings.TrimLeft(t[n:], " \t")
+		}
+		if horizontalRule(t) {
+			continue
+		}
+		out = append(out, stripInlineMarkers(t))
+	}
+	return strings.Join(out, "\n")
+}
+
+// stripInlineMarkers removes inline markdown formatting markers, keeping content.
+func stripInlineMarkers(s string) string {
+	s = linkRe.ReplaceAllString(s, "${1}")
+	s = boldRe.ReplaceAllString(s, "${1}")
+	s = boldSingleRe.ReplaceAllString(s, "${1}")
+	s = underlineRe.ReplaceAllString(s, "${1}")
+	s = strikeRe.ReplaceAllString(s, "${1}")
+	s = spoilerRe.ReplaceAllString(s, "${1}")
+	s = italicRe.ReplaceAllString(s, "${1}")
+	s = codeRe.ReplaceAllString(s, "${1}")
+	return s
 }
 
 func formatLine(line string) string {
@@ -147,9 +194,14 @@ func formatInline(s string) string {
 			out.WriteString("`")
 		case strings.HasPrefix(m, "**"):
 			content := boldRe.FindStringSubmatch(m)[1]
-			out.WriteString("*")
+			out.WriteString("**")
 			out.WriteString(escapeTelegram(content))
-			out.WriteString("*")
+			out.WriteString("**")
+		case strings.HasPrefix(m, "*"):
+			content := boldSingleRe.FindStringSubmatch(m)[1]
+			out.WriteString("**")
+			out.WriteString(escapeTelegram(content))
+			out.WriteString("**")
 		case strings.HasPrefix(m, "_") && !strings.HasPrefix(m, "__"):
 			content := italicRe.FindStringSubmatch(m)[1]
 			out.WriteString("_")
@@ -194,6 +246,7 @@ func earliestMatch(s string) []int {
 	}
 	consider(codeRe.FindStringIndex(s))
 	consider(boldRe.FindStringIndex(s))
+	consider(boldSingleRe.FindStringIndex(s))
 	consider(italicRe.FindStringIndex(s))
 	consider(underlineRe.FindStringIndex(s))
 	consider(strikeRe.FindStringIndex(s))
@@ -233,6 +286,84 @@ func escapeTelegram(s string) string {
 		"!", `\!`,
 	)
 	return r.Replace(s)
+}
+
+// BoldSpans returns the [start, end) spans of bold text in s, where bold is
+// marked with a double asterisk on each side (Telegram MarkdownV2 bold
+// syntax). A single-asterisk marker is accepted as an alias and normalised to
+// the double-asterisk form.
+func BoldSpans(s string) [][]int {
+	return boldRe.FindAllStringIndex(s, -1)
+}
+
+// StripProseInline removes inline markdown markers that have no rich-text
+// equivalent (inline code, italics, underline, strikethrough, spoilers, links)
+// from resolved prose text, preserving bold markers that the rich-text conversion
+// consumes. The result therefore carries no leftover markdown syntax.
+func StripProseInline(s string) string {
+	s = linkRe.ReplaceAllString(s, "${1}")
+	s = spoilerRe.ReplaceAllString(s, "${1}")
+	s = strikeRe.ReplaceAllString(s, "${1}")
+	s = underlineRe.ReplaceAllString(s, "${1}")
+	s = italicRe.ReplaceAllString(s, "${1}")
+	s = codeRe.ReplaceAllString(s, "${1}")
+	return s
+}
+
+// StripMarkdownTables removes markdown table syntax (leading and trailing
+// pipes plus separator rows) from text while keeping the content of table
+// rows. Constructs without a rich-text equivalent fall back to this clean text.
+func StripMarkdownTables(s string) string {
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		t := strings.TrimRight(line, " \t")
+		trimmed := strings.TrimSpace(t)
+		if !strings.HasPrefix(trimmed, "|") {
+			out = append(out, t)
+			continue
+		}
+		cells := splitTableRow(trimmed)
+		if isTableSeparator(cells) {
+			continue
+		}
+		out = append(out, strings.Join(cells, " | "))
+	}
+	return strings.Join(out, "\n")
+}
+
+// splitTableRow splits a markdown table row into trimmed content cells,
+// dropping the empty cells produced by the wrapping pipes.
+func splitTableRow(line string) []string {
+	s := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, "|"), "|"))
+	parts := strings.Split(s, "|")
+	cells := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			cells = append(cells, p)
+		}
+	}
+	return cells
+}
+
+// isTableSeparator reports whether table cells form a separator row (dashes
+// with optional colons), which markdown uses to separate the header row.
+func isTableSeparator(cells []string) bool {
+	if len(cells) == 0 {
+		return false
+	}
+	for _, c := range cells {
+		if c == "" {
+			return false
+		}
+		for _, r := range c {
+			if r != '-' && r != ':' && r != '_' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Chunk splits text into telegram-safe message chunks.

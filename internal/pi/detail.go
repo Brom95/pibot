@@ -85,6 +85,10 @@ const (
 	streamBlockPreformatted = "preformatted"
 	// streamBlockBlockquote is the agent's reasoning (rendered as a quote).
 	streamBlockBlockquote = "blockquote"
+	// streamBlockParagraph is the agent's answer (rendered as a paragraph).
+	streamBlockParagraph = "paragraph"
+	// streamBlockHeading is a section heading within the run's stream.
+	streamBlockHeading = "heading"
 )
 
 // ToolAction describes a single tool invocation the agent performed during a
@@ -96,13 +100,17 @@ type ToolAction struct {
 	// Summary is a short human-readable hint about what was acted on, when
 	// available (for example a file path or command). It may be empty.
 	Summary string
+	// Raw carries the full raw tool-call payload (JSON) for the tool action,
+	// when the arguments are known. It is surfaced verbatim in the stream so the
+	// chat sees the complete tool call, not just a human-friendly hint.
+	Raw string
 }
 
 // DetailStore loads and persists the global detail levels as JSON on disk so
 // they survive restarts. It is safe for concurrent use.
 type DetailStore struct {
-	path string
-	mu   sync.Mutex
+	path   string
+	mu     sync.Mutex
 	levels DetailLevels
 }
 

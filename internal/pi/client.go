@@ -17,6 +17,12 @@ import (
 var errStopped = errors.New("pi client stopped")
 var errRPCTimeout = errors.New("pi rpc timeout")
 
+// rpcTimeout bounds a single pi rpc call (prompt, abort, get_state, ...).
+// Long agent generations — reasoning, tool loops, context compaction — routinely
+// exceed the previous 30s ceiling, which made Send fail with errRPCTimeout and
+// the manager queue the prompt instead of running it.
+const rpcTimeout = 120 * time.Second
+
 type ImageContent struct {
 	Type     string `json:"type"`
 	Data     string `json:"data"`
@@ -43,6 +49,8 @@ type Client struct {
 	pending   map[string]chan *RpcResponse
 	listeners []func(map[string]any)
 	stopped   bool
+	// onExit, when set, runs once the underlying pi process has exited.
+	onExit func()
 }
 
 func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error) {
@@ -84,7 +92,15 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 	c.stdout = stdout
 	c.stderr = &stderrBuf
 	go c.readLoop(stdout)
-	go func() { _ = cmd.Wait() }()
+	go func() {
+		_ = cmd.Wait()
+		c.mu.Lock()
+		fn := c.onExit
+		c.mu.Unlock()
+		if fn != nil {
+			fn()
+		}
+	}()
 	return c, nil
 }
 
@@ -170,6 +186,12 @@ func (c *Client) Subscribe(fn func(map[string]any)) func() {
 	return unsub
 }
 
+func (c *Client) SetOnExit(fn func()) {
+	c.mu.Lock()
+	c.onExit = fn
+	c.mu.Unlock()
+}
+
 func (c *Client) Stop(ctx context.Context) error {
 	c.mu.Lock()
 	c.stopped = true
@@ -213,7 +235,7 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 			_, _ = w.Write(append(data, '\n'))
 		}
 	}
-	ctxTimeout, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctxTimeout, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
 	select {
 	case resp := <-ch:

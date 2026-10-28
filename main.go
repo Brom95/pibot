@@ -8,13 +8,7 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
-	b, err := bot.New(cfg)
-	if err != nil {
-		panic(err)
-	}
-	ctx := context.Background()
-	if err := b.Run(ctx); err != nil {
+	if err := bot.Run(context.Background(), config.Load()); err != nil {
 		panic(err)
 	}
 }

@@ -82,32 +82,50 @@ The system SHALL return Telegram chat routing to the session list after a sessio
 - **THEN** the system stops routing prompts to that session
 
 ### Requirement: Send rich messages
-The system SHALL deliver agent responses to a Telegram chat using rich message formatting.
+The system SHALL deliver agent responses to a Telegram chat using rich message
+formatting, rendering the assistant's markdown constructs into the appropriate
+Telegram rich blocks.
 
 #### Scenario: Deliver rich agent response
 - **WHEN** agent produces rich content
 - **THEN** the system delivers the response with rich formatting
 
-### Requirement: Stream rich message drafts
-The system SHALL stream partial rich messages to Telegram as ephemeral drafts.
+#### Scenario: Final answer renders markdown constructs as rich blocks
+- **WHEN** the agent produces a final response containing headings, lists, fenced code, or inline markdown
+- **THEN** the system renders the response with the corresponding Telegram rich blocks, including a preformatted block with the code language
 
-#### Scenario: Stream rich draft
-- **WHEN** agent streams partial rich content
-- **THEN** the system delivers an ephemeral draft preview
+#### Scenario: Final answer renders markdown tables as native rich blocks
+- **WHEN** the agent produces a final response containing a markdown table
+- **THEN** the system renders it as a native Telegram rich table block (header row with is_header cells, separator row dropped) instead of dropping or leaking raw pipe markers
 
 ### Requirement: Deliver silent agent thinking
-The system SHALL deliver agent thinking without user notifications.
+The system SHALL deliver agent thinking without user notifications, gated by the per-chat thinking detail level (off, summary, or full).
 
 #### Scenario: Deliver silent thinking
-- **WHEN** agent produces thinking
-- **THEN** the system delivers the thinking with notifications disabled
+- **WHEN** the thinking detail level is off and the agent produces thinking
+- **THEN** the system delivers no thinking content
+
+#### Scenario: Deliver silent thinking summary
+- **WHEN** the thinking detail level is summary and the agent produces thinking
+- **THEN** the system delivers a condensed summary of the thinking with notifications disabled
+
+#### Scenario: Deliver silent thinking in full
+- **WHEN** the thinking detail level is full and the agent produces thinking
+- **THEN** the system delivers the thinking content with notifications disabled
+
+#### Scenario: Deliver silent tool action during run
+- **WHEN** the agent produces a tool action during a run
+- **THEN** the system delivers the tool action with notifications disabled
 
 ### Requirement: Deliver agent thinking as collapsible block
-The system SHALL render delivered agent thinking as a collapsible block.
+The system SHALL render delivered agent thinking as a collapsible block with a
+short `Thinking` summary and the thinking content as nested block content, and
+SHALL keep it collapsed by default so the user expands it to read the reasoning.
 
 #### Scenario: Deliver collapsible thinking
 - **WHEN** thinking is delivered
-- **THEN** the system renders it as a collapsible block
+- **THEN** the system renders it as a collapsible block with a `Thinking` summary
+  and nested content, collapsed by default
 
 ### Requirement: Relay user prompts to Telegram agent
 The system SHALL route Telegram chat prompts to the appropriate agent session.
@@ -173,12 +191,439 @@ The system SHALL support starting an agent session through a start-screen inline
 - **THEN** the system starts or attaches to the last working session
 
 ### Requirement: Add project through Telegram
-The system SHALL support adding a project through Telegram by browsing the filesystem and selecting or creating a directory.
+The system SHALL support adding a project through Telegram by selecting a project directory from the source of truth session store or creating a new directory.
 
 #### Scenario: Add project through filesystem browse
 - **WHEN** user adds a project through Telegram filesystem browsing
 - **THEN** the system registers the selected directory as a project
 
+#### Scenario: Add project through source of truth selection
+- **WHEN** user adds a project through Telegram using the source of truth session store
+- **THEN** the system registers the selected directory as a project
+
 #### Scenario: Create new project folder
 - **WHEN** user creates a new project folder during the Telegram add-project flow
 - **THEN** the system registers the newly created directory as a project
+
+### Requirement: Detect agent process death
+
+The system SHALL treat the `pi` process exiting as an observable event and
+report it to the manager immediately, without waiting for a request timeout.
+
+#### Scenario: Death is reported during a send
+
+- **WHEN** the agent process exits while a prompt send is in flight
+- **THEN** the system returns a process-exited error to the caller instead of
+  blocking until the request timeout
+
+### Requirement: Deliver final content on agent death
+
+The system SHALL deliver the final content when the agent process dies during a
+run, so the partial run reaches the user instead of leaving the chat without an
+answer.
+
+#### Scenario: Final content delivered on death
+
+- **WHEN** the agent process dies while a run is in flight
+- **THEN** the system delivers the final response through the final send path
+  with notifications enabled
+
+### Requirement: Notify when the process dies before a run
+
+The system SHALL inform the user when the agent process dies before any run
+starts, so they are not left without an answer.
+
+#### Scenario: Fallback message on early death
+
+- **WHEN** the agent process exits before any prompt has been sent
+- **THEN** the system sends a plain text message explaining the agent is
+  unavailable instead of leaving the user without an answer
+
+### Requirement: Do not re-queue prompts in flight at death
+
+The system SHALL not queue a prompt that was in flight when the process died,
+because the dead process cannot run it and the death notification covers
+delivery.
+
+#### Scenario: In-flight prompt not re-queued
+
+- **WHEN** a prompt is sent and the process has already died
+- **THEN** the system does not append the prompt to the pending queue
+
+### Requirement: Notify final agent response
+The system SHALL deliver the final agent response to the chat with notifications enabled.
+
+#### Scenario: Final answer notifies
+- **WHEN** the agent produces a final response
+- **THEN** the system delivers the final response with notifications enabled
+
+#### Scenario: Final answer delivered without streamed text
+- **WHEN** the agent produces a final response but no streamed content was produced during the run
+- **THEN** the system delivers the final response using the session's last assistant text
+
+#### Scenario: Final answer delivered as persisted message
+- **WHEN** the agent produces a final response
+- **THEN** the system delivers the final response through the final rich-message send path rather than only an ephemeral draft update
+
+### Requirement: Provide inline run-control while running
+
+The system SHALL offer an inline stop button while a run is in flight and remove
+it on finalise.
+
+#### Scenario: Stop button shown while running
+
+- **WHEN** a run is in flight for a private chat
+- **THEN** the system attaches an inline keyboard with a stop action to the
+  delivered interim message
+
+#### Scenario: Stop button removed on finalise
+
+- **WHEN** a run finalises
+- **THEN** the system removes the inline keyboard from the message
+
+#### Scenario: Non-private chats have no button
+
+- **WHEN** a run is in flight for a non-private chat
+- **THEN** the system does not attach the inline button and `/stop` remains the
+  control
+
+### Requirement: Use emoji status cues
+
+The system SHALL decorate status and section labels with emoji so their state is
+legible at a glance.
+
+#### Scenario: Status label carries an emoji
+
+- **WHEN** the system shows a running, idle, or stopped state
+- **THEN** the label is prefixed with an emoji indicating that state
+
+### Requirement: Show a compact status line
+
+The system SHALL answer `/status` with a single compact line combining state and
+bound project.
+
+#### Scenario: Compact status line
+
+- **WHEN** the user requests status
+- **THEN** the system replies with one line showing the state and the bound
+  project (for example `⏳ running · /a/b`), or the state alone when no project
+  is bound
+
+### Requirement: Register the bot's commands on startup
+The system SHALL register the bot's supported commands with Telegram through the
+`setMyCommands` API when the bot starts, so the Telegram menu button (the button
+to the left of the message input) shows a correct, working list of commands
+instead of Telegram's default or a stale BotFather configuration.
+
+#### Scenario: Commands are registered on startup
+- **WHEN** the bot starts
+- **THEN** the system calls `setMyCommands` with the command list for the
+  current session state (see below).
+
+### Requirement: Present a contextual command set
+The system SHALL present two command sets and choose between them based on the
+user's session state:
+
+- **Home set** (the user has no bound session): `/start`, `/help`, `/new`,
+  `/project`, `/info`, `/logs`.
+- **Session set** (the user has a bound session): `/new`, `/status`, `/compact`,
+  `/stop`, `/detach`, `/logs` — i.e. the `/`-prefixed commands the session
+  supports, minus `/dir`.
+
+The two sets are intentionally different: the home set focuses on navigation and
+starting work; the session set focuses on controlling the running session.
+
+#### Scenario: Home commands appear with no session
+- **WHEN** the user has no bound session
+- **THEN** the system registers the home command set.
+
+#### Scenario: Session commands appear in a session
+- **WHEN** the user has a bound session
+- **THEN** the system registers the session command set.
+
+### Requirement: Refresh the command set on session state changes
+The system SHALL re-run `setMyCommands` with the appropriate set when the user's
+session state changes, so the menu reflects the current state without a bot
+restart.
+
+#### Scenario: Switch to session commands when a session starts
+- **WHEN** the user starts a session (`/new`, a new session, or attaching one)
+- **THEN** the system re-registers the session command set.
+
+#### Scenario: Switch back to home commands when no session remains
+- **WHEN** the user no longer has a bound session
+- **THEN** the system re-registers the home command set.
+
+### Requirement: Command descriptions
+Each registered command SHALL carry a short description explaining what it does,
+so the menu is self-documenting.
+
+#### Scenario: A command shows its description
+- **WHEN** the menu lists a command
+- **THEN** the command includes a description of what it does.
+
+### Requirement: Resume a detached session on the next prompt
+
+The system SHALL reuse a detached process for a chat when it is still valid for
+the requested directory and session, instead of spawning a fresh process.
+
+#### Scenario: Prompt resumes the detached process
+
+- **WHEN** a chat has a detached process within its idle window and a prompt is
+  sent for a matching directory and session
+- **THEN** the system resumes the detached process on the next prompt instead of
+  spawning a fresh one
+
+#### Scenario: Wrong session falls back to spawn
+
+- **WHEN** a detached process exists but is on a different session than the
+  requested one
+- **THEN** the system discards that process and spawns a fresh one
+
+### Requirement: Restart transparently after a death
+
+The system SHALL not surface a resume error when the process it would reuse has
+already died; it restarts quietly.
+
+#### Scenario: Dead detached process restarts silently
+
+- **WHEN** the detached process for a chat has exited before the next prompt
+- **THEN** the system spawns a fresh process without reporting a resume error to
+  the user
+
+### Requirement: Keep a dead detached process from being reused
+
+The system SHALL remove a detached process from the detached registry when it
+exits, so a later lookup never promotes a dead process.
+
+#### Scenario: Death removes the detached process
+
+- **WHEN** a detached process exits
+- **THEN** the system removes it from the detached registry
+
+### Requirement: Render thinking as a collapsible block
+
+The system SHALL render the agent's thinking as an `expandable_blockquote` so a
+user can collapse the reasoning to a one-line placeholder.
+
+#### Scenario: Thinking is collapsible
+
+- **WHEN** the agent produces thinking and the thinking level is summary or full
+- **THEN** the system adds an `expandable_blockquote` block with the thinking to
+  the delivered thinking message instead of a plain quotation
+
+### Requirement: Render tool actions with a summary
+
+The system SHALL deliver each tool action as a separate silent message containing
+a `details` block whose summary names the tool and its argument, so a long run
+of tool actions reads as a compact list until expanded.
+
+#### Scenario: Tool action shows a one-line summary
+
+- **WHEN** the agent runs a tool and the tool-action level is summary or full
+- **THEN** the system delivers a separate silent message containing a `details`
+  block whose summary is the tool name and argument and whose nested block
+  carries the action text
+
+#### Scenario: Tool action without a summary
+
+- **WHEN** the agent runs a tool that produces no summary
+- **THEN** the system still adds a valid `details` block with the tool name as
+  its summary
+
+### Requirement: Mark run sections with headings
+
+The system SHALL add `SectionHeading` blocks to give the scrollable run visual
+anchors.
+
+#### Scenario: Tool-actions section is headed
+
+- **WHEN** the first tool action of a run is emitted
+- **THEN** the system adds a `SectionHeading` before the tool-actions section
+
+### Requirement: Render project list as a vertical column
+The system SHALL render the project selector with one project per row (a vertical column) instead of grouping multiple projects into a single horizontal row.
+
+#### Scenario: Projects render one per row
+- **WHEN** the user opens the project selector through Telegram
+- **THEN** each project occupies its own row in the inline keyboard
+
+### Requirement: Navigate sessions within a project
+The system SHALL, after the user selects a project, show a paginated list of the project's sessions read from the pi session store, together with an option to start a new session, instead of immediately starting a session on selection.
+
+#### Scenario: Selecting a project opens its session list
+- **WHEN** the user selects a project through the project selector
+- **THEN** the system registers the project as the current project and displays a list of that project's sessions
+
+#### Scenario: Session list shows sessions with identifiers
+- **WHEN** the system displays a project's session list
+- **THEN** each entry is labeled with its session identifier
+
+#### Scenario: Open an existing session
+- **WHEN** the user selects an existing session from the project's session list
+- **THEN** the system switches the chat's pi session to that session
+
+#### Scenario: Start a new session from a project
+- **WHEN** the user starts a new session from a project's session list
+- **THEN** the system starts a new agent session for that project
+
+#### Scenario: Sessions are listed most-recent first
+- **WHEN** the system displays a project's session list
+- **THEN** the sessions are ordered from the most recently updated to the oldest
+
+#### Scenario: Paginate a long session list
+- **WHEN** a project has more sessions than fit on one screen
+- **THEN** the system shows a bounded number of sessions per page and lets the user move to the previous and next page
+
+### Requirement: Navigate back to the previous submenu
+The system SHALL provide back navigation to the previous submenu: from the project list back to the Telegram start menu, and from the project's session list back to the project list.
+
+#### Scenario: Back from the project list
+- **WHEN** the user presses back on the project list
+- **THEN** the system returns to the Telegram start menu
+
+#### Scenario: Back from the session list
+- **WHEN** the user presses back on a project's session list
+- **THEN** the system returns to the project list
+
+### Requirement: Manage project sessions
+The system SHALL provide a project management submenu, available from every session-list page, that lets the user delete all sessions of the project except active ones, i.e. sessions that currently have a running pi instance (attached to a live client).
+
+#### Scenario: Open the project management submenu
+- **WHEN** the user opens the project management submenu from a session list
+- **THEN** the system shows the project management options
+
+#### Scenario: Delete completed sessions of a project
+- **WHEN** the user confirms deletion of completed sessions
+- **THEN** the system deletes all sessions of the project except sessions that currently have a running pi instance (a live client)
+
+#### Scenario: Confirm deletion of sessions
+- **WHEN** the user initiates deletion of completed sessions
+- **THEN** the system requires a second explicit confirmation before deleting any session
+
+### Requirement: Stream tool actions as silent messages
+The system SHALL stream agent tool actions as separate silent messages during a
+turn, gated by the per-chat tool-action detail level (off, summary, or full), each
+rendered as a collapsible `details` block with a summary and nested content that
+stays collapsed by default.
+
+#### Scenario: Tool actions are suppressed
+- **WHEN** the tool-action detail level is off and the agent performs tool actions
+- **THEN** the system delivers no tool-action messages
+
+#### Scenario: Tool actions are summarized
+- **WHEN** the tool-action detail level is summary and the agent performs tool actions
+- **THEN** the system delivers a single updating status describing the current tool action
+
+#### Scenario: Tool actions are detailed
+- **WHEN** the tool-action detail level is full and the agent performs tool actions
+- **THEN** the system delivers a separate silent message for each tool action
+
+#### Scenario: Over-length tool action is split
+- **WHEN** a tool-action message does not fit in one message
+- **THEN** the system splits it into multiple messages without truncating the content
+
+### Requirement: Render thinking with rich formatting
+The system SHALL render delivered agent thinking with rich formatting and split it across multiple messages when it does not fit in one, without truncating the content.
+
+#### Scenario: Rich thinking rendering
+- **WHEN** thinking is delivered at the summary or full level
+- **THEN** the system renders it using rich message formatting
+
+#### Scenario: Thinking prose is resolved to rich text
+- **WHEN** the agent produces thinking containing markdown constructs
+- **THEN** the system renders it with resolved rich text instead of raw markdown
+
+#### Scenario: Split over-length thinking
+- **WHEN** thinking content does not fit in one message
+- **THEN** the system splits it into multiple messages without truncating the content
+
+#### Scenario: Resolved prose carries no leftover escape markers
+- **WHEN** the final answer or thinking prose is resolved into rich text or its fallback
+- **THEN** the delivered text contains no leftover markdown escape markers
+
+### Requirement: Deliver final answer after interim blocks
+The system SHALL deliver the final agent response after the interim stream blocks have already been delivered as silent messages during the run.
+
+#### Scenario: Final answer delivered after interim blocks
+- **WHEN** a run finalises with interim thinking or tool-action blocks already delivered
+- **THEN** the system delivers the final agent response as the final notifying message
+
+### Requirement: Discover agent commands through the manager
+
+The system SHALL obtain the set of commands available to the currently selected
+agent through the manager, which SHALL fetch and cache the set per agent kind.
+
+#### Scenario: Manager discovers commands for the current agent
+- **WHEN** the manager resolves the command set for an agent kind
+- **THEN** the manager queries the agent harness and stores the resulting commands
+
+#### Scenario: Cached agent command set is reused
+- **WHEN** the manager resolves commands for an agent kind that was resolved before
+- **THEN** the manager reuses the stored set instead of re-querying
+
+### Requirement: Present agent commands in Telegram
+
+The system SHALL present the currently selected agent's commands to the Telegram
+user through the command menu and the sessions screen, including descriptions,
+and SHALL route agent command invocations to that agent's session.
+
+#### Scenario: Agent commands appear in the Telegram menu
+- **WHEN** the selected agent exposes commands
+- **THEN** the system registers them with the Telegram command menu with descriptions
+
+#### Scenario: Agent commands appear in the sessions screen
+- **WHEN** the user opens the sessions screen of the selected agent
+- **THEN** the system offers the agent's commands with descriptions
+
+#### Scenario: Agent command is routed to the selected agent
+- **WHEN** the user invokes an agent command
+- **THEN** the system routes it to the session of the currently selected agent
+
+### Requirement: Set agent commands for the selected agent through the manager
+
+The system SHALL let the UI set the commands for the currently selected agent
+only through the manager, which SHALL expose a method for that purpose and act
+as the entry point of the UI-initiated agent command flow.
+
+#### Scenario: Manager exposes commands for the selected agent
+- **WHEN** the UI needs the commands of the currently selected agent
+- **THEN** the UI obtains them through the manager method for the selected agent
+
+#### Scenario: Manager acts as the UI entry point
+- **WHEN** an agent command flow is initiated by the UI
+- **THEN** the flow is owned and mediated by the manager
+
+### Requirement: Trace delivered prompts end to end
+
+The system SHALL attach a correlation identifier to each prompt delivered from
+a Telegram chat to the agent and SHALL emit delivery stage events under that
+identifier, so a prompt can be traced from receipt through queueing, agent
+handoff, run finalisation and final answer delivery.
+
+#### Scenario: Prompt delivery is traced from receipt to final answer
+- **WHEN** a prompt is delivered to the agent and the run finalises with an answer
+- **THEN** the system emits delivery events under one correlation identifier that covers receipt, handoff, finalisation and delivery
+
+#### Scenario: Queued prompt is traceable to its eventual delivery
+- **WHEN** a prompt is queued while the agent is running
+- **THEN** the system emits delivery events under the same correlation identifier when the queued prompt is delivered after the run completes
+
+### Requirement: Installer preserves existing bot settings
+The installer SHALL not modify an existing bot configuration file; it SHALL only
+create the file when it does not exist and otherwise report that settings were
+detected.
+
+#### Scenario: Installing over an existing settings file
+- **WHEN** the installer runs and a bot configuration file already exists
+- **THEN** the installer does not modify it and reports that settings were
+  detected
+
+### Requirement: Installer creates empty settings when absent
+The installer SHALL create the bot settings file when absent, with empty values
+for the settings keys, and SHALL not modify an existing settings file.
+
+#### Scenario: Creating settings when absent
+- **WHEN** the installer runs and no bot settings file exists
+- **THEN** the installer creates the file with empty values for the settings keys
+  and the provided bot token

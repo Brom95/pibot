@@ -146,6 +146,13 @@ func RichBlockPullQuotation(text any, credit any) map[string]any {
 	return m
 }
 
+// RichBlockTable builds a native rich table block (InputRichBlockTable): cells
+// is an array of rows, each row an array of RichBlockTableCell entries. A
+// cell carrying is_header=true renders as a header cell.
+func RichBlockTable(cells [][]any) map[string]any {
+	return map[string]any{"type": "table", "cells": cells}
+}
+
 // InputRichMessage describes a rich message to be sent.
 type InputRichMessageMedia struct {
 	ID    string         `json:"id"`

@@ -9,7 +9,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
+	"strconv"
 	"time"
 )
 
@@ -52,6 +54,7 @@ type Transport interface {
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
 	DownloadFile(ctx context.Context, fileID string, destPath string) error
 	AnswerCallbackQuery(ctx context.Context, callbackID string) error
+	SetMyCommands(ctx context.Context, commands []Command) error
 }
 
 var _ Transport = (*Client)(nil)
@@ -71,6 +74,24 @@ func (c *Client) Call(ctx context.Context, method string, body map[string]any, f
 		if err == nil {
 			return result, nil
 		}
+		// HTTP 429 (Too Many Requests): Telegram tells us how long to wait via
+		// Retry-After; honor it instead of the fixed exponential backoff.
+		if apiErr, ok := err.(*telegramAPIError); ok && apiErr.Code == http.StatusTooManyRequests && attempt < max429Retries {
+			wait := retryAfter(apiErr.Description)
+			if wait <= 0 {
+				wait = time.Duration(1<<uint(attempt)) * time.Second
+			}
+			if wait > maxRetryAfter {
+				wait = maxRetryAfter
+			}
+			log.Printf("telegram api 429 (method=%s): retry after %v", method, wait)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(wait):
+			}
+			continue
+		}
 		if attempt >= 3 || ctx.Err() != nil {
 			return nil, err
 		}
@@ -79,6 +100,60 @@ func (c *Client) Call(ctx context.Context, method string, body map[string]any, f
 			return nil, ctx.Err()
 		case <-time.After(time.Duration(1<<uint(attempt)) * time.Second):
 		}
+	}
+}
+
+// telegramAPIError describes a non-ok Telegram API response.
+type telegramAPIError struct {
+	method      string
+	Code        int
+	Description string
+}
+
+func (e *telegramAPIError) Error() string {
+	return fmt.Sprintf("telegram api error: method=%s ok=false error_code=%d description=%s", e.method, e.Code, e.Description)
+}
+
+// max429Retries bounds how many times a 429 is retried before giving up.
+const max429Retries = 8
+
+// maxRetryAfter caps a single Retry-After wait so a single bad response cannot
+// stall a run indefinitely.
+const maxRetryAfter = 30 * time.Minute
+
+var retryAfterRe = regexp.MustCompile(`(?i)retry after (\d+)`)
+
+// retryAfter parses the Retry-After delay Telegram reports in a 429 response
+// description. It returns 0 when no delay is present.
+func retryAfter(desc string) time.Duration {
+	m := retryAfterRe.FindStringSubmatch(desc)
+	if m == nil {
+		return 0
+	}
+	secs, err := strconv.Atoi(m[1])
+	if err != nil || secs <= 0 {
+		return 0
+	}
+	return time.Duration(secs) * time.Second
+}
+
+// telegramErrorCode normalizes the error_code Telegram reports into an int,
+// tolerating the JSON number kinds int64 and float64.
+func telegramErrorCode(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	default:
+		if s, ok := v.(string); ok {
+			if i, err := strconv.Atoi(s); err == nil {
+				return i
+			}
+		}
+		return 0
 	}
 }
 
@@ -149,7 +224,11 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		return nil, err
 	}
 	if ok, _ := parsed["ok"].(bool); !ok {
-		apiErr := fmt.Errorf("telegram api error: %v", parsed)
+		apiErr := &telegramAPIError{
+			method:      method,
+			Code:        telegramErrorCode(parsed["error_code"]),
+			Description: fmt.Sprintf("%v", parsed["description"]),
+		}
 		log.Printf("telegram api error: method=%s ok=%v error_code=%v description=%v", method, ok, parsed["error_code"], parsed["description"])
 		return nil, apiErr
 	}
@@ -184,6 +263,24 @@ func (c *Client) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) err
 	return err
 }
 
+// Command describes a single bot command shown in the Telegram menu.
+type Command struct {
+	Command     string
+	Description string
+}
+
+// SetMyCommands registers the bot's command list with Telegram via the
+// setMyCommands API so the menu button shows the working command list. It
+// returns an error when the registration fails.
+func (c *Client) SetMyCommands(ctx context.Context, commands []Command) error {
+	list := make([]map[string]any, 0, len(commands))
+	for _, cmd := range commands {
+		list = append(list, map[string]any{"command": cmd.Command, "description": cmd.Description})
+	}
+	_, err := c.Call(ctx, "setMyCommands", map[string]any{"commands": list}, nil)
+	return err
+}
+
 func (c *Client) SendChatAction(ctx context.Context, chatID int64, action string) error {
 	_, err := c.Call(ctx, "sendChatAction", map[string]any{"chat_id": chatID, "action": action}, nil)
 	return err
@@ -201,6 +298,7 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, par
 }
 
 // SendRichMessage sends a rich formatted message via the sendRichMessage method.
+// The richMessage argument is the bare InputRichMessage content (blocks).
 func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error) {
 	body := map[string]any{"chat_id": chatID, "rich_message": richMessage}
 	if disableNotification {
@@ -210,6 +308,7 @@ func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage 
 }
 
 // SendRichMessageDraft streams a partial rich message via the sendRichMessageDraft method.
+// The richMessage argument is the bare InputRichMessage content (blocks).
 func (c *Client) SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error) {
 	body := map[string]any{"chat_id": chatID, "draft_id": draftID, "rich_message": richMessage}
 	if canStop {

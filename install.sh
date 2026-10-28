@@ -6,6 +6,28 @@
 
 set -euo pipefail
 
+log() { printf '\n==> %s\n' "$*"; }
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'EOF'
+Использование: install.sh [-n] [-h]
+
+  -n, --non-interactive  Не запрашивать токен интерактивно. Токен берётся
+                         из переменной окружения TELEGRAM_BOT_TOKEN или из
+                         сохранённого конфига; иначе — ошибка.
+  -h, --help             Показать эту справку и выйти.
+EOF
+}
+
+for arg in "$@"; do
+  case "${arg}" in
+    -n|--non-interactive) NON_INTERACTIVE=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) fail "Неизвестный аргумент: ${arg}" ;;
+  esac
+done
+
 SERVICE_NAME="pibot"
 SERVICE_DESCRIPTION="pi Telegram bot bridge"
 CONFIG_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}"
@@ -14,9 +36,6 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_FILE="${UNIT_DIR}/${SERVICE_NAME}.service"
 BIN_DIR="${PI_BIN_DIR:-$HOME/.local/bin}"
 BIN="${BIN_DIR}/${SERVICE_NAME}"
-
-log() { printf '\n==> %s\n' "$*"; }
-fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 command -v go >/dev/null 2>&1 || fail "Go toolchain not found in PATH"
 command -v jq >/dev/null 2>&1 || fail "jq not found in PATH"
@@ -29,28 +48,47 @@ go build -o "$BIN" .
 chmod +x "$BIN"
 
 TOKEN="${TELEGRAM_BOT_TOKEN:-}"
+TOKEN_EXPLICIT=0
+if [[ -n "${TOKEN}" ]]; then
+  TOKEN_EXPLICIT=1
+fi
 if [[ -z "${TOKEN}" ]]; then
   EXISTING=""
   if [[ -f "${CONFIG_FILE}" ]]; then
     EXISTING="$(jq -r '.telegramBotToken // empty' "${CONFIG_FILE}")"
   fi
-  if [[ -n "${EXISTING}" ]]; then
+  if [[ ${NON_INTERACTIVE:-0} -eq 1 ]]; then
+    if [[ -n "${EXISTING}" ]]; then
+      TOKEN="${EXISTING}"
+    else
+      fail "Non-interactive mode: provide the token via TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})"
+    fi
+  elif [[ -n "${EXISTING}" ]]; then
     read -r -p 'Сохранённый токен бота найден. Введите новый токен или нажмите Enter, чтобы оставить: ' TOKEN
-    [[ -n "${TOKEN}" ]] || TOKEN="${EXISTING}"
+    if [[ -n "${TOKEN}" ]]; then
+      TOKEN_EXPLICIT=1
+    else
+      TOKEN="${EXISTING}"
+    fi
   else
     read -r -p 'Введите токен Telegram-бота: ' TOKEN
+    TOKEN_EXPLICIT=1
   fi
 fi
-[[ -n "${TOKEN}" ]] || fail "Bot token is required"
-
 if [[ -f "${CONFIG_FILE}" ]]; then
-  TMP="$(mktemp)"
-  jq --arg token "${TOKEN}" '.telegramBotToken = $token' "${CONFIG_FILE}" > "${TMP}"
-  mv "${TMP}" "${CONFIG_FILE}"
+  # An existing settings file is authoritative: the installer must not touch
+  # it. It only reports that settings were detected and moves on to the binary
+  # update / daemon start-restart steps.
+  log "Settings file already exists at ${CONFIG_FILE}: detected, leaving untouched."
+elif [[ -n "${TOKEN}" ]]; then
+  jq -n \
+    --arg token "${TOKEN}" \
+    '{telegramBotToken: $token, telegramAllowedUserId: 0, telegramProjectRoot: "", piCliPath: "", piArgs: null, piProvider: "", piModel: "", workingDir: "", maxSessions: 0, stateFile: "", tempDir: "", logFile: ""}' \
+    > "${CONFIG_FILE}"
+  chmod 600 "${CONFIG_FILE}"
 else
-  jq -n --arg token "${TOKEN}" '{telegramBotToken: $token}' > "${CONFIG_FILE}"
+  fail "Bot token is required"
 fi
-chmod 600 "${CONFIG_FILE}"
 
 log "Writing systemd user unit ${UNIT_FILE}"
 mkdir -p "${UNIT_DIR}"

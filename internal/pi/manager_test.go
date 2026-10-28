@@ -5,9 +5,57 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestParseAgentCommands(t *testing.T) {
+	data := map[string]any{
+		"commands": []any{
+			map[string]any{"name": "deploy", "description": "Deploy the service", "source": "extension"},
+			map[string]any{"name": "skill:code-review", "source": "skill"},
+			map[string]any{"description": "no name here"},
+			"not-a-map",
+		},
+	}
+	cmds := parseAgentCommands(data)
+	if len(cmds) != 2 {
+		t.Fatalf("expected 2 parsed commands, got %d: %v", len(cmds), cmds)
+	}
+	if cmds[0].Name != "deploy" || cmds[0].Description != "Deploy the service" || cmds[0].Source != "extension" {
+		t.Fatalf("unexpected first command: %+v", cmds[0])
+	}
+	if cmds[1].Name != "skill:code-review" || cmds[1].Source != "skill" || cmds[1].Description != "" {
+		t.Fatalf("unexpected second command: %+v", cmds[1])
+	}
+}
+
+func TestSetAgentCommandsStoresForSelectedAgentKind(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 8)
+	if err := m.SetAgentCommands(context.Background(), 42, []AgentCommand{{Name: "deploy", Description: "Deploy", Source: "extension"}}); err != nil {
+		t.Fatalf("SetAgentCommands: %v", err)
+	}
+	cmds, err := m.AgentCommands(context.Background(), 42)
+	if err != nil {
+		t.Fatalf("AgentCommands: %v", err)
+	}
+	if len(cmds) != 1 || cmds[0].Name != "deploy" || cmds[0].Description != "Deploy" {
+		t.Fatalf("expected cached agent commands, got %v", cmds)
+	}
+}
+
+func TestAgentCommandsResolvePerAgentKind(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 8)
+	m.selectedAgentKind = "qwen"
+	cmds, err := m.AgentCommands(context.Background(), 42)
+	if err != nil {
+		t.Fatalf("AgentCommands: %v", err)
+	}
+	if len(cmds) != 0 {
+		t.Fatalf("expected no commands without a session, got %v", cmds)
+	}
+}
 
 func TestStateWithoutSessionIsIdle(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
@@ -43,6 +91,18 @@ func TestCloseAllClearsSessions(t *testing.T) {
 	}
 	if st != "idle" {
 		t.Fatalf("State after CloseAll = %q, want idle", st)
+	}
+}
+
+// TestSetStateFileEmptyBindsDefaultDetailStore verifies that an unset (empty)
+// state file still binds the default detail-levels store so that changing a
+// detail level from the start-screen settings menu actually applies.
+func TestSetStateFileEmptyBindsDefaultDetailStore(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetStateFile("")
+	m.SetDetailLevel(42, "thinking", DetailFull)
+	if got := m.DetailLevels(42).Thinking; got != DetailFull {
+		t.Fatalf("Thinking detail level = %q, want %q", got, DetailFull)
 	}
 }
 
@@ -88,6 +148,81 @@ func TestHasSession(t *testing.T) {
 	has, _ = m.HasSession("/tmp/missing")
 	if has {
 		t.Fatal("expected HasSession(/tmp/missing) = false")
+	}
+}
+
+// TestLastQAEntries returns the last question/answer pairs of a session
+// file, formatted as "Q: ...\nA: ...", in chronological order, up to the
+// requested limit.
+func TestLastQAEntries(t *testing.T) {
+	dir := t.TempDir()
+	sessionFile := filepath.Join(dir, "sess.jsonl")
+	content := strings.Join([]string{
+		`{"type":"message","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}`,
+		`{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"First answer."}]}}`,
+		`{"type":"message","message":{"role":"user","content":[{"type":"text","text":"second question"}]}}`,
+		`{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"Second answer."}]}}`,
+		`{"type":"message","message":{"role":"user","content":[{"type":"text","text":"third question"}]}}`,
+		`{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"Third answer."}]}}`,
+		``,
+	}, "\n")
+	if err := os.WriteFile(sessionFile, []byte(content), 0o644); err != nil {
+		t.Fatalf("write session: %v", err)
+	}
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	got, err := m.LastQAEntries(sessionFile, 2)
+	if err != nil {
+		t.Fatalf("LastQAEntries: %v", err)
+	}
+	want := []string{
+		"Q: second question\nA: Second answer.",
+		"Q: third question\nA: Third answer.",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("LastQAEntries = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("LastQAEntries[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+// TestGetSessionAttachesPersistedSessionAfterRestart verifies that after a
+// restart (empty in-memory session map) a chat with a persisted session in the
+// overlay gets attached to that session instead of starting a fresh one.
+func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	m.overlay = map[int64]*ChatState{77: {Dir: "/tmp", Session: "/tmp/sess.jsonl"}}
+	var switchedTo string
+	m.switchSession = func(ctx context.Context, chatID int64, sessionPath string) error {
+		switchedTo = sessionPath
+		return nil
+	}
+	var startedDirs []string
+	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
+		startedDirs = append(startedDirs, dir)
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+
+	s, err := m.GetSession(context.Background(), 77, "/tmp")
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if s == nil {
+		t.Fatal("GetSession: expected session, got nil")
+	}
+	if s.Dir != "/tmp" {
+		t.Fatalf("GetSession dir = %q, want /tmp", s.Dir)
+	}
+	if _, ok := m.sessions[77]; !ok {
+		t.Fatal("GetSession: expected session registered for chat 77")
+	}
+	if switchedTo != "/tmp/sess.jsonl" {
+		t.Fatalf("expected persisted session /tmp/sess.jsonl, got %q", switchedTo)
+	}
+	if len(startedDirs) != 1 || startedDirs[0] != "/tmp" {
+		t.Fatalf("expected single client start for dir /tmp, got %v", startedDirs)
 	}
 }
 
@@ -243,6 +378,82 @@ func TestReattachDetachedNoDoubleUnlock(t *testing.T) {
 	}
 }
 
+// TestGetSessionReusesDetachedSession verifies that a prompt resumes a live
+// detached process instead of spawning a fresh one.
+func TestGetSessionReusesDetachedSession(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	ctx := context.Background()
+	chatID, dir := int64(42), "/tmp/proj"
+	s := &Session{ChatID: chatID, Dir: dir, Status: "idle", Manager: m, ctx: ctx}
+	m.sessions[chatID] = s
+	if err := m.Detach(ctx, chatID); err != nil {
+		t.Fatalf("Detach: %v", err)
+	}
+
+	got, err := m.GetSession(ctx, chatID, dir)
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if got != s {
+		t.Fatalf("GetSession returned %v, want the detached session %v", got, s)
+	}
+	if _, ok := m.detached[chatID]; ok {
+		t.Fatal("GetSession: detached session should have been promoted to active")
+	}
+}
+
+// TestGetSessionSpawnsWhenNoDetachedSession verifies the fresh-chat path: with
+// no detached process in play the manager spawns a new session.
+func TestGetSessionSpawnsWhenNoDetachedSession(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	var startedDirs []string
+	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
+		startedDirs = append(startedDirs, dir)
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	got, err := m.GetSession(ctx, 77, "/tmp")
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if got == nil {
+		t.Fatal("GetSession: expected session, got nil")
+	}
+	if len(startedDirs) != 1 || startedDirs[0] != "/tmp" {
+		t.Fatalf("expected one client start for /tmp, got %v", startedDirs)
+	}
+}
+
+// TestGetSessionDeadDetachedFallsBackToSpawn verifies that a detached process
+// which died is not reused: the death retires it and the next prompt spawns.
+func TestGetSessionDeadDetachedFallsBackToSpawn(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	chatID, dir := int64(42), "/tmp/proj"
+	s := &Session{ChatID: chatID, Dir: dir, Status: "idle", Manager: m, ctx: ctx}
+	m.sessions[chatID] = s
+	if err := m.Detach(ctx, chatID); err != nil {
+		t.Fatalf("Detach: %v", err)
+	}
+	// Simulate the detached process dying while it was idle.
+	m.onProcessExit(s)
+	if _, ok := m.detached[chatID]; ok {
+		t.Fatal("onProcessExit: dead detached session should be removed from the pool")
+	}
+	got, err := m.GetSession(ctx, chatID, dir)
+	if err != nil {
+		t.Fatalf("GetSession after death: %v", err)
+	}
+	if got == s {
+		t.Fatal("GetSession: dead detached session must not be reused")
+	}
+}
+
 // writeFixtureSession writes a .jsonl session with a fixed cwd and mtime.
 func writeFixtureSession(t *testing.T, path, cwd string, age time.Duration) {
 	t.Helper()
@@ -379,8 +590,7 @@ func TestExtractAssistantText(t *testing.T) {
 
 type streamCall struct {
 	draftID string
-	tag     string
-	text    string
+	block   *Block
 }
 
 // TestStreamLifecycleReuseDraftID drives a run through the manager event bus and
@@ -390,40 +600,45 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
 
-	var (
-		startDraftID string
-		startCalled  bool
-		updates      []streamCall
-		finalDraftID string
-		finalCalled  bool
-	)
-	m.SetStreamStartHandler(func(chatID int64, draftID, firstText string) {
-		startCalled = true
-		startDraftID = draftID
-	})
-	m.SetStreamUpdateHandler(func(chatID int64, draftID, tag, text string) {
-		updates = append(updates, streamCall{draftID: draftID, tag: tag, text: text})
-	})
-	m.SetStreamFinaliseHandler(func(chatID int64, draftID, text, stopReason string) {
-		finalCalled = true
-		finalDraftID = draftID
-	})
+	out := make(chan Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
 
 	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
 
-	// agent_start -> start with a non-zero draft id.
+	// agent_start -> run_start on the output bus with a non-zero draft id.
 	s.handleEvent(map[string]any{"type": "agent_start"})
-	if !startCalled || startDraftID == "" || startDraftID == "0" {
-		t.Fatalf("start not called or empty draft id: called=%v id=%q", startCalled, startDraftID)
+	var startEv Event
+	select {
+	case startEv = <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_start event")
 	}
+	if startEv.Kind != RunStart || startEv.ChatID != 42 || startEv.DraftID == "" || startEv.DraftID == "0" {
+		t.Fatalf("run_start = %+v, want kind=%v chat=%d draft=%q", startEv, RunStart, 42, startEv.DraftID)
+	}
+	startDraftID := startEv.DraftID
 
-	// tool_execution_start -> one preformatted update reusing the draft id.
+	// tool_execution_start -> one preformatted tool block reusing the draft id.
 	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
-	if len(updates) != 1 {
-		t.Fatalf("expected 1 update, got %d", len(updates))
+	var updates []streamCall
+	for i := 0; i < 1; i++ {
+		var ev Event
+		select {
+		case ev = <-out:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for run_block event %d", i)
+		}
+		if ev.Kind != RunBlock {
+			t.Fatalf("expected run_block, got %v", ev.Kind)
+		}
+		updates = append(updates, streamCall{draftID: ev.DraftID, block: ev.Block})
 	}
-	if updates[0].draftID != startDraftID || updates[0].tag != streamBlockPreformatted {
-		t.Fatalf("update draft/tag = %q/%q, want %q/%q", updates[0].draftID, updates[0].tag, startDraftID, streamBlockPreformatted)
+	if len(updates) != 1 {
+		t.Fatalf("expected 1 update (preformatted tool block), got %d", len(updates))
+	}
+	if updates[0].draftID != startDraftID || updates[0].block.Kind != BlockToolCall {
+		t.Fatalf("tool update draft/kind = %q/%v, want %q/%v", updates[0].draftID, updates[0].block.Kind, startDraftID, BlockToolCall)
 	}
 
 	// agent_end -> finalise reusing the same draft id with the answer.
@@ -439,10 +654,611 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 			},
 		},
 	})
-	if !finalCalled {
-		t.Fatalf("finalise not called")
+	var endEv Event
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunBlock || endEv.Block.Kind != BlockHeading {
+			t.Fatalf("final answer heading block = %+v, want kind=%v", endEv, BlockHeading)
+		}
+		if endEv.DraftID != startDraftID {
+			t.Fatalf("answer heading draft id = %q, want %q", endEv.DraftID, startDraftID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for answer heading run_block")
 	}
-	if finalDraftID != startDraftID {
-		t.Fatalf("finalise draft id = %q, want %q", finalDraftID, startDraftID)
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunEnd || endEv.DraftID != startDraftID {
+			t.Fatalf("run_end = %+v, want kind=%v draft=%q", endEv, RunEnd, startDraftID)
+		}
+		if endEv.Text != "Final answer." {
+			t.Fatalf("run_end text = %q, want %q", endEv.Text, "Final answer.")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_end event")
+	}
+}
+
+// TestStreamInterleavesLiveBlocks drives reasoning, a tool action, and the
+// answer through the live message_update stream and asserts they surface in
+// arrival order (blockquote, preformatted, paragraph) and that the answer is
+// NOT appended a second time on finalise (empty finalise text).
+// TestStreamInterleavesLiveBlocks drives reasoning, a tool action, and the
+// answer through the live message_update stream and asserts they surface in
+// arrival order (blockquote, preformatted, paragraph) and that the answer is
+// NOT appended a second time on finalise (empty finalise text).
+func TestStreamInterleavesLiveBlocks(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+
+	out := make(chan Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+
+	s.handleEvent(map[string]any{"type": "agent_start"})
+	var startEv Event
+	select {
+	case startEv = <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_start event")
+	}
+	if startEv.Kind != RunStart || startEv.DraftID == "" {
+		t.Fatalf("run_start = %+v, want kind=%v draft=%q", startEv, RunStart, startEv.DraftID)
+	}
+	var updates []streamCall
+
+	// Reasoning streams live: a delta then its end marker.
+	s.handleEvent(map[string]any{
+		"type": "message_update",
+		"assistantMessageEvent": map[string]any{
+			"type":         "thinking_delta",
+			"contentIndex": float64(0),
+			"delta":        "Let me think this through.",
+		},
+	})
+	s.handleEvent(map[string]any{
+		"type": "message_update",
+		"assistantMessageEvent": map[string]any{
+			"type":         "thinking_end",
+			"contentIndex": float64(0),
+		},
+	})
+
+	// A tool action arrives between reasoning and the answer.
+	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "grep", "args": []any{}})
+
+	// The answer streams live: a delta then its end marker.
+	s.handleEvent(map[string]any{
+		"type": "message_update",
+		"assistantMessageEvent": map[string]any{
+			"type":         "text_delta",
+			"contentIndex": float64(0),
+			"delta":        "The answer is 42.",
+		},
+	})
+	s.handleEvent(map[string]any{
+		"type": "message_update",
+		"assistantMessageEvent": map[string]any{
+			"type":         "text_end",
+			"contentIndex": float64(0),
+		},
+	})
+
+	// The live stream delivered thinking, tool, and answer blocks in arrival
+	// order; collect them before the final answer heading arrives.
+	for i := 0; i < 3; i++ {
+		var ev Event
+		select {
+		case ev = <-out:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for run_block event %d", i)
+		}
+		if ev.Kind != RunBlock {
+			t.Fatalf("expected run_block, got %v", ev.Kind)
+		}
+		updates = append(updates, streamCall{draftID: ev.DraftID, block: ev.Block})
+	}
+
+	// agent_end: the answer was already streamed live, so the final outcome must
+	// still carry the streamed answer text for the delivery stage (the bridge
+	// finalises from the draft answer when one exists, and from this text
+	// otherwise, so the final answer is never dropped).
+	s.handleEvent(map[string]any{
+		"type": "agent_end",
+		"messages": []any{
+			map[string]any{
+				"role":       "assistant",
+				"stopReason": "stop",
+				"content": []any{
+					map[string]any{"type": "text", "text": "The answer is 42."},
+				},
+			},
+		},
+	})
+	var endEv Event
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunBlock {
+			t.Fatalf("expected run_block, got %v", endEv.Kind)
+		}
+		updates = append(updates, streamCall{draftID: endEv.DraftID, block: endEv.Block})
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for final answer heading run_block")
+	}
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunEnd {
+			t.Fatalf("expected run_end, got %v", endEv.Kind)
+		}
+		if endEv.Text != "The answer is 42." {
+			t.Fatalf("run_end text = %q, want the streamed answer %q", endEv.Text, "The answer is 42.")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_end event")
+	}
+	if len(updates) != 4 {
+		t.Fatalf("expected 4 live updates, got %d: %+v", len(updates), updates)
+	}
+	if updates[0].block.Kind != BlockThinking || updates[1].block.Kind != BlockToolCall || updates[2].block.Kind != BlockAnswer || updates[3].block.Kind != BlockHeading {
+		t.Fatalf("unexpected update kinds: %+v", updates)
+	}
+}
+
+// TestRunEndCarriesFinalAnswerTextWhenStreamedLive guards the final-answer
+// delivery break: when the answer was streamed live through text_delta/text_end,
+// the run-end outcome must still carry the streamed answer text so the delivery
+// stage finalises and sends the final answer instead of dropping the run because
+// the finalise text came up empty.
+func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+
+	out := make(chan Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+
+	s.handleEvent(map[string]any{"type": "agent_start"})
+	select {
+	case <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_start event")
+	}
+
+	s.handleEvent(map[string]any{
+		"type": "message_update",
+		"assistantMessageEvent": map[string]any{
+			"type":         "text_delta",
+			"contentIndex": float64(0),
+			"delta":        "The answer is 42.",
+		},
+	})
+	s.handleEvent(map[string]any{
+		"type": "message_update",
+		"assistantMessageEvent": map[string]any{
+			"type":         "text_end",
+			"contentIndex": float64(0),
+		},
+	})
+
+	s.handleEvent(map[string]any{
+		"type": "agent_end",
+		"messages": []any{
+			map[string]any{
+				"role":        "assistant",
+				"stopReason": "stop",
+				"content": []any{
+					map[string]any{"type": "text", "text": "The answer is 42."},
+				},
+			},
+		},
+	})
+
+	// The streamed answer flushes as a run_block, then agent_end surfaces the
+	// final-answer heading and the terminal run_end outcome.
+	var endEv Event
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunBlock {
+			t.Fatalf("expected run_block, got %v", endEv.Kind)
+		}
+	}
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunBlock {
+			t.Fatalf("expected run_block, got %v", endEv.Kind)
+		}
+	}
+	select {
+	case endEv = <-out:
+		if endEv.Kind != RunEnd {
+			t.Fatalf("expected run_end, got %v", endEv.Kind)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_end event")
+	}
+	if endEv.Text != "The answer is 42." {
+		t.Fatalf("run_end text = %q, want the streamed final answer %q", endEv.Text, "The answer is 42.")
+	}
+}
+
+// TestStreamReasoningFallbackNoDeltas covers runs whose message_update deltas
+// never arrive: reasoning and the answer must still surface, reasoning as a
+// blockquote ahead of the finalised answer.
+// TestStreamReasoningFallbackNoDeltas covers runs whose message_update deltas
+// never arrive: reasoning and the answer must still surface, reasoning as a
+// blockquote ahead of the finalised answer.
+func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+
+	out := make(chan Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+
+	s.handleEvent(map[string]any{"type": "agent_start"})
+	var startEv Event
+	select {
+	case startEv = <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_start event")
+	}
+	if startEv.Kind != RunStart {
+		t.Fatalf("run_start = %+v, want kind=%v", startEv, RunStart)
+	}
+	var updates []streamCall
+
+	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
+	for i := 0; i < 1; i++ {
+		var ev Event
+		select {
+		case ev = <-out:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for run_block event %d", i)
+		}
+		if ev.Kind != RunBlock {
+			t.Fatalf("expected run_block, got %v", ev.Kind)
+		}
+		updates = append(updates, streamCall{draftID: ev.DraftID, block: ev.Block})
+	}
+
+	s.handleEvent(map[string]any{
+		"type": "agent_end",
+		"messages": []any{
+			map[string]any{
+				"role": "assistant",
+				"content": []any{
+					map[string]any{"type": "thinking", "thinking": "Reasoning without live deltas."},
+					map[string]any{"type": "text", "text": "Final answer."},
+				},
+			},
+		},
+	})
+
+	var endEv Event
+	for i := 0; i < 2; i++ {
+		select {
+		case endEv = <-out:
+			if endEv.Kind != RunBlock {
+				t.Fatalf("expected run_block, got %v", endEv.Kind)
+			}
+			updates = append(updates, streamCall{draftID: endEv.DraftID, block: endEv.Block})
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for run_block event %d", i)
+		}
+	}
+	if len(updates) != 3 {
+		t.Fatalf("expected 3 updates (tool, reasoning fallback, answer heading), got %d: %+v", len(updates), updates)
+	}
+	if updates[0].block.Kind != BlockToolCall {
+		t.Fatalf("updates = %+v, want first update to be the tool call", updates)
+	}
+	if updates[1].block.Kind != BlockThinking {
+		t.Fatalf("updates = %+v, want second update to be the reasoning fallback thinking", updates)
+	}
+	if updates[2].block.Kind != BlockHeading {
+		t.Fatalf("updates = %+v, want third update to be the answer heading", updates)
+	}
+	var endEv2 Event
+	select {
+	case endEv2 = <-out:
+		if endEv2.Kind != RunEnd {
+			t.Fatalf("expected run_end, got %v", endEv2.Kind)
+		}
+		if endEv2.Text != "Final answer." {
+			t.Fatalf("run_end text = %q, want %q", endEv2.Text, "Final answer.")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_end event")
+	}
+}
+
+// kinds returns the block kinds of a stream call slice, for failure messages.
+func kinds(cs []streamCall) []string {
+	out := make([]string, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, string(c.block.Kind))
+	}
+	return out
+}
+
+// TestFinishPublishesRunError verifies that a run which ended with an agent error
+// publishes a first-class run error on the output bus instead of plain run end
+// output, carrying the error text for the ui to surface to the user.
+func TestFinishPublishesRunError(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan Event, 8)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+	s := &Session{ChatID: 5, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "7"}
+	m.sessions[5] = s
+	s.finish(map[string]any{"messages": []any{map[string]any{"role": "assistant", "stopReason": "error", "errorMessage": "boom"}}})
+	select {
+	case ev := <-out:
+		if ev.Kind != RunError || ev.ChatID != 5 || ev.Text != "boom" {
+			t.Fatalf("expected run error event, got %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for run error event")
+	}
+}
+
+// TestOnProcessExitPublishesRunError verifies that a dead detached process
+// surfaces as a run error on the output bus, so the ui answers the user with a
+// plain message instead of a half-finished stream.
+func TestOnProcessExitPublishesRunError(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan Event, 8)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+	s := &Session{ChatID: 9, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "3", detached: true}
+	m.onProcessExit(s)
+	select {
+	case ev := <-out:
+		if ev.Kind != RunError || ev.ChatID != 9 || ev.Text == "" {
+			t.Fatalf("expected run error event, got %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for run error event")
+	}
+}
+
+// TestStartClientRetriesAfterHungInstance guards the daemon bug where opening a
+// session failed with a pi rpc timeout because a previous pi instance hung and
+// was never replaced. The manager must stop the stuck client and start a fresh
+// instance before giving up.
+// TestOnProcessExitFinalizesRunningSession verifies that when the pi process
+// exits while a session is still marked running, the manager finalises the run:
+// it must leave the running state and publish the terminal run event, so the ui
+// delivers the final answer instead of hanging on a stuck stream.
+func TestOnProcessExitFinalizesRunningSession(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan Event, 8)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+	s := &Session{ChatID: 7, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "5"}
+	m.sessions[7] = s
+	m.onProcessExit(s)
+	s.mu.Lock()
+	status := s.Status
+	s.mu.Unlock()
+	if status != "idle" {
+		t.Fatalf("status after process exit = %q, want %q", status, "idle")
+	}
+	select {
+	case ev := <-out:
+		if ev.Kind != RunEnd || ev.ChatID != 7 || ev.DraftID != "5" {
+			t.Fatalf("expected run_end event for draft %q, got %+v", "5", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for run_end event")
+	}
+}
+
+func TestStartClientRetriesAfterHungInstance(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	var starts int
+	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
+		starts++
+		// A wedged instance: the rpc call hangs until the client context timeout.
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	starts = 0
+	if _, err := m.startLocked(ctx, 4242, "/tmp"); err == nil {
+		t.Fatalf("startLocked: expected error when the instance never answers")
+	}
+	if starts != 2 {
+		t.Fatalf("startLocked: expected 2 client starts (retry after hang), got %d", starts)
+	}
+}
+
+// TestSwitchSessionRestartsWedgedClient guards the daemon bug where opening a
+// session failed with a pi rpc timeout against a wedged live client: the manager
+// must kill the stuck instance and retry the switch on a fresh one.
+func TestSwitchSessionRestartsWedgedClient(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	var starts int
+	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
+		starts++
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	m.sessions[4242] = &Session{ChatID: 4242, Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
+	m.sessions[4242].Client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+
+	err := m.SwitchSession(ctx, 4242, "/tmp/sessions/test.jsonl")
+	if err == nil {
+		t.Fatalf("SwitchSession: expected error when client never answers")
+	}
+	if starts != 2 {
+		t.Fatalf("SwitchSession: expected 2 fresh client starts after hang, got %d", starts)
+	}
+}
+
+// TestAbortClearsStuckRunningStatus guards the state transition after a stop
+// request: aborting a running session must clear the running marker, otherwise
+// every later prompt is parked in the queue instead of reaching the engine.
+func TestAbortClearsStuckRunningStatus(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	s := &Session{ChatID: 12, Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
+	m.sessions[12] = s
+	s.Client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+
+	if err := m.Abort(context.Background(), 12); err == nil {
+		t.Fatalf("Abort: expected error when the client never answers")
+	}
+	s.mu.Lock()
+	status := s.Status
+	s.mu.Unlock()
+	if status != "idle" {
+		t.Fatalf("status after abort = %q, want idle", status)
+	}
+}
+
+// TestAgentEndAfterAbortStillFinalisesRun is the regression test for the
+// "bot stops replying" bug: Abort clears the stuck running marker (so later
+// prompts reach the engine instead of being parked), but the run that was
+// stopped is still in flight and must be finalised when the agent ends. If
+// finalise drops the terminal agent_end event because the status is already
+// idle, the final answer never reaches the user and queued prompts never
+// drain.
+func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	// Status is already idle here: Abort cleared the running marker before the
+	// agent process ended, so finalise must still treat agent_end as terminal.
+	s := &Session{ChatID: 42, Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "7"}
+	s.handleEvent(map[string]any{
+		"type": "agent_end",
+		"messages": []any{
+			map[string]any{
+				"role":       "assistant",
+				"stopReason": "stop",
+				"content": []any{
+					map[string]any{"type": "text", "text": "Final answer."},
+				},
+			},
+		},
+	})
+
+	var endEv Event
+	for i := 0; i < 2; i++ {
+		select {
+		case endEv = <-out:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for run_end after abort: the final answer was dropped")
+		}
+		if endEv.Kind == RunEnd {
+			break
+		}
+	}
+	if endEv.Kind != RunEnd || endEv.DraftID != "7" {
+		t.Fatalf("run_end = %+v, want kind=%v draft=%q", endEv, RunEnd, "7")
+	}
+	if endEv.Text != "Final answer." {
+		t.Fatalf("run_end text = %q, want %q", endEv.Text, "Final answer.")
+	}
+}
+
+// TestSendPromptRetriesWedgedClientInsteadOfParking guards the daemon bug where
+// a prompt sent to a wedged pi instance was parked in the queue instead of
+// replacing the stuck client and retrying: the user message never reached the
+// engine and the chat stayed silent until a manual new session.
+func TestSendPromptRetriesWedgedClientInsteadOfParking(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	s := &Session{ChatID: 77, Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
+	wedged := &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+	m.sessions[77] = s
+	s.Client = wedged
+	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+
+	if err := m.SendPrompt(ctx, 77, "/tmp", "hello", nil, nil); err != nil {
+		t.Fatalf("SendPrompt: %v", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Client == wedged {
+		t.Fatalf("SendPrompt parked the prompt on a wedged client instead of replacing it")
+	}
+}
+
+// TestAgentBusRoutesAgentEventsIntoSessionDispatcher is the live wiring guard
+// for the delivery break: the client event listener publishes raw agent events
+// on the manager agent bus, and the session's dispatcher must receive them
+// through the agentBus subscription on the session channel. Without that
+// subscription the bus fans the events out to nobody, the run never reaches
+// agent_end -> finish, and the answer the engine produced is never emitted as
+// run_end for the deliver stage.
+func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	var client *Client
+	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
+		client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+		return client, nil
+	}
+	s, err := m.GetSession(context.Background(), 42, "/tmp")
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if client == nil {
+		t.Fatal("GetSession: expected a client to be started for the session")
+	}
+	if len(client.listeners) == 0 {
+		t.Fatal("GetSession: manager did not subscribe the client event listener")
+	}
+	if s == nil || s.agentCh == nil {
+		t.Fatalf("GetSession: session agentCh = %v, want a live channel", s.agentCh)
+	}
+
+	out := make(chan Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	// Drive the agent's terminal event through the same seam the real client
+	// uses: the manager listener publishes on the agent bus, the session
+	// dispatcher drains the session channel, and finish() emits run_end.
+	client.listeners[0](map[string]any{
+		"type": "agent_end",
+		"messages": []any{
+			map[string]any{
+				"role":        "assistant",
+				"stopReason": "stop",
+				"content": []any{
+					map[string]any{"type": "text", "text": "Final answer."},
+				},
+			},
+		},
+	})
+
+	var ev Event
+	select {
+	case ev = <-out:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for run_end on the output bus: agent event never reached the session dispatcher")
+	}
+	if ev.Kind != RunEnd {
+		t.Fatalf("event kind = %v, want %v", ev.Kind, RunEnd)
+	}
+	if ev.Text != "Final answer." {
+		t.Fatalf("run_end text = %q, want %q", ev.Text, "Final answer.")
 	}
 }

@@ -4,8 +4,22 @@ import "testing"
 
 func TestToTelegramBold(t *testing.T) {
 	got := ToTelegram("This is **bold** text")
-	if got != "This is *bold* text" {
+	if got != "This is **bold** text" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestToTelegramBoldSingleAsterisk(t *testing.T) {
+	got := ToTelegram("Это *жирный* текст")
+	if got != "Это **жирный** текст" {
+		t.Fatalf("got %q, want %q", got, "Это **жирный** текст")
+	}
+}
+
+func TestToTelegramBoldDoubleAsterisk(t *testing.T) {
+	got := ToTelegram("Это **жирный** текст")
+	if got != "Это **жирный** текст" {
+		t.Fatalf("got %q, want %q", got, "Это **жирный** текст")
 	}
 }
 
@@ -53,7 +67,18 @@ func TestToTelegramLink(t *testing.T) {
 
 func TestToTelegramEscaping(t *testing.T) {
 	got := ToTelegram("Use _italic_ and **bold** with \\ backslash and 100% value")
-	t.Logf("escaped: %q", got)
+	want := "Use _italic_ and **bold** with \\\\ backslash and 100% value"
+	if got != want {
+		t.Fatalf("ToTelegram = %q, want %q", got, want)
+	}
+}
+
+func TestStripMarkdown(t *testing.T) {
+	got := StripMarkdown("## Heading\n\n- item **one**\n- item two\n\nUse `go build ./...` now\n\nSee [docs](https://example.com).")
+	want := "Heading\n\nitem one\nitem two\n\nUse go build ./... now\n\nSee docs."
+	if got != want {
+		t.Fatalf("StripMarkdown = %q, want %q", got, want)
+	}
 }
 
 func TestChunk(t *testing.T) {
@@ -65,5 +90,21 @@ func TestChunk(t *testing.T) {
 	chunks = Chunk(long, 2)
 	if len(chunks) != 3 || chunks[0] != "a" || chunks[1] != "b" || chunks[2] != "c" {
 		t.Fatalf("chunks: %v", chunks)
+	}
+}
+
+func TestToTelegramFencedCodeWithLanguage(t *testing.T) {
+	got := ToTelegram("Run:\n\n```nim\nconsole.log(\"Hello, World!\");\n```\n\nDone!")
+	want := "Run:\n\n```nim\nconsole.log(\"Hello, World!\");\n```\n\nDone\\!"
+	if got != want {
+		t.Fatalf("ToTelegram = %q, want %q", got, want)
+	}
+}
+
+func TestToTelegramFencedCodeWithoutLanguage(t *testing.T) {
+	got := ToTelegram("Run:\n\n```\nplain code\n```")
+	want := "Run:\n\n```\nplain code\n```"
+	if got != want {
+		t.Fatalf("ToTelegram = %q, want %q", got, want)
 	}
 }
