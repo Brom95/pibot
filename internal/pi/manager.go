@@ -50,10 +50,12 @@ type Harness interface {
 	Init(ctx context.Context) error
 	SetRegistered(chatID int64, dir string) error
 	ProjectDirs() []string
+	MergedProjectDirs() []string
 	LastSession(chatID int64) string
 	SessionKey(path, dir string) string
 	SessionFromKey(key string) (path, dir string, ok bool)
 	ListSessions(projectDir string) ([]SessionEntry, error)
+	SessionEntryByPath(path string) (*SessionEntry, error)
 	DeleteCompletedSessions(projectDir string, active map[string]struct{}) error
 	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
 	DetailLevels(chatID int64) DetailLevels
@@ -65,6 +67,8 @@ type Harness interface {
 	// selected agent kind so the next AgentCommands call re-resolves it through
 	// the harness instead of reusing a stale entry.
 	RefreshAgentCommands(ctx context.Context, chatID int64) error
+	// SessionCount returns the number of currently active sessions.
+	SessionCount() int
 }
 
 var _ Harness = (*Manager)(nil)
@@ -217,15 +221,31 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	if commands, ok := m.agentCommands[kind]; ok {
 		return commands, nil
 	}
-	s, err := m.Get(chatID)
+	// Return cached-empty commands when there is no session; do NOT spawn a
+	// client just to list commands. A missing session must not trigger a spawn.
+	m.mu.Lock()
+	hasSession := false
+	if s, ok := m.sessions[chatID]; ok {
+		hasSession = s.Client != nil
+	}
+	m.mu.Unlock()
+	if !hasSession {
+		m.agentCommands[kind] = []AgentCommand{}
+		return []AgentCommand{}, nil
+	}
+	dir := m.LastDir(chatID)
+	s, err := m.GetSession(ctx, chatID, dir)
 	if err != nil {
+		log.Printf("[agentcmd] AgentCommands chat=%d GetSession err=%v dir=%q", chatID, err, dir)
 		return nil, err
 	}
 	if s == nil || s.Client == nil {
+		log.Printf("[agentcmd] AgentCommands chat=%d s==nil or s.Client==nil dir=%q", chatID, dir)
 		return []AgentCommand{}, nil
 	}
 	resp, err := s.Client.GetCommands(ctx)
 	if err != nil {
+		log.Printf("[agentcmd] AgentCommands chat=%d GetCommands err=%v", chatID, err)
 		return nil, err
 	}
 	if !resp.Success {
@@ -439,8 +459,14 @@ func (m *Manager) Merge(ctx context.Context) error {
 	return nil
 }
 
-// ProjectDirs returns the sorted merged working set of project directories.
-func (m *Manager) ProjectDirs() []string {
+// MergedProjectDirs returns the deduplicated, lexicographically sorted union of:
+//  - projects that have at least one session (sessions-derived), and
+//  - projects tracked in the manager's overlay meta list without sessions.
+// It ensures the merge is up to date before returning.
+func (m *Manager) MergedProjectDirs() []string {
+	if err := m.Merge(context.Background()); err != nil {
+		log.Printf("pibot: manager merge failed: %v", err)
+	}
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
 	out := make([]string, 0, len(m.workingDirs))
@@ -449,6 +475,19 @@ func (m *Manager) ProjectDirs() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// ProjectDirs returns the sorted merged working set of project directories.
+func (m *Manager) ProjectDirs() []string {
+	return m.MergedProjectDirs()
+}
+
+// SessionCount returns the number of currently active sessions.
+func (m *Manager) SessionCount() int {
+	m.mu.Lock()
+	count := len(m.sessions)
+	m.mu.Unlock()
+	return count
 }
 
 // SessionKey returns a short, stable callback key for the given session file
@@ -602,6 +641,34 @@ func (m *Manager) ListSessions(projectDir string) ([]SessionEntry, error) {
 		}
 	}
 	return entries, nil
+}
+
+func (m *Manager) SessionEntryByPath(path string) (*SessionEntry, error) {
+	files, err := m.readSessionFiles()
+	if err != nil {
+		return nil, err
+	}
+	var entry SessionEntry
+	for _, f := range files {
+		if f.path != path {
+			continue
+		}
+		entry = SessionEntry{
+			Path:        f.path,
+			ID:          strings.TrimSuffix(filepath.Base(f.path), ".jsonl"),
+			FirstMsg:    f.firstUserMsg,
+			LastMsgTime: f.lastMsgTime,
+		}
+		break
+	}
+	if entry.Path == "" {
+		return nil, nil
+	}
+	active := m.activeSessionPaths()
+	if _, ok := active[path]; ok {
+		entry.Active = true
+	}
+	return &entry, nil
 }
 
 // activeSessionPaths returns the set of session file paths that are currently
@@ -1269,7 +1336,16 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	}
 	s.Status = "running"
 	s.textBuf.Reset()
-	message := TelegramPrefix + " " + text
+	// The pi agent's prompt-template and slash-command detection requires the
+	// message to start with "/". The [telegram] prefix breaks that detection,
+	// so keep it off the agent-facing message for commands and only use it for
+	// non-command text.
+	message := ""
+	if strings.HasPrefix(text, "/") {
+		message = text
+	} else {
+		message = TelegramPrefix + " " + text
+	}
 	if len(attachments) > 0 {
 		message += "\n\nTelegram attachments were saved locally:\n- " + strings.Join(attachments, "\n- ")
 	}

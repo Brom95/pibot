@@ -29,16 +29,13 @@ The system SHALL escape characters that hold special meaning in Telegram Markdow
 - **THEN** the emitted message escapes those characters with a preceding backslash
 
 ### Requirement: Convert supported markdown entities
-
 The system SHALL convert supported markdown entities into their Telegram MarkdownV2 equivalents.
 
 #### Scenario: Bold conversion
-
 - **WHEN** assistant text contains `**bold**` markdown syntax
 - **THEN** the outgoing message contains the Telegram bold entity
 
 #### Scenario: Inline code conversion
-
 - **WHEN** assistant text contains backtick-delimited inline code
 - **THEN** the outgoing message contains the Telegram inline code entity
 
@@ -188,7 +185,7 @@ The system SHALL support starting an agent session through a start-screen inline
 
 #### Scenario: Start session via last working session button
 - **WHEN** user taps the Last working session button on the Telegram start screen
-- **THEN** the system starts or attaches to the last working session
+- **THEN** the system starts or attaches to the last working session and prints the session name
 
 ### Requirement: Add project through Telegram
 The system SHALL support adding a project through Telegram by selecting a project directory from the source of truth session store or creating a new directory.
@@ -627,3 +624,188 @@ for the settings keys, and SHALL not modify an existing settings file.
 - **WHEN** the installer runs and no bot settings file exists
 - **THEN** the installer creates the file with empty values for the settings keys
   and the provided bot token
+
+### Requirement: Surface pi slash commands in Telegram `/` menu
+The system SHALL surface registered pi harness slash commands (skills and extension commands such as `/blackhole`) in the Telegram `/` command menu when a session is active. Command names are normalized to Telegram-safe identifiers for registration via `setMyCommands`, and a normalization→denormalization lookup maps the displayed Telegram command back to the harness-accurate command name for dispatch.
+
+#### Scenario: Pi slash commands appear in the `/` menu during a session
+- **WHEN** a Telegram chat has an active session (a selected project directory)
+- **THEN** the `/` command menu includes pi registered slash commands fetched from the `get_commands` RPC, normalized to Telegram-safe names
+
+#### Scenario: Telegram `/` command dispatches the original pi command
+- **WHEN** a user taps a pi slash command from the Telegram `/` menu
+- **THEN** the command is denormalized to its harness-accurate name (e.g. `skill:log-diagnosis`) and dispatched to the agent as `/<original-name>`
+
+#### Scenario: Non-session chat shows only base commands
+- **WHEN** a Telegram chat has no active session
+- **THEN** the `/` command menu shows only base manager commands (`/start`, `/status`, `/dir`, etc.) and no pi slash commands
+
+### Requirement: Print session name after connecting to session
+The system SHALL print the session label (format: `🕐 <time> — <first message>`) as a new message when a user connects to a session through Telegram, either by continuing the "last working session" from the main screen or after choosing a session from the projects screen.
+
+#### Scenario: Print session label after connecting via projects screen
+- **WHEN** a user taps a session button on the projects screen and the session is opened
+- **THEN** the system sends a new message containing the session label after the QA summary
+
+#### Scenario: Print session label after connecting via last working session
+- **WHEN** a user taps the "Last working session" button on the main screen and the session is opened
+- **THEN** the system sends a new message containing the session label
+
+### Requirement: Report session connection error in English
+The system SHALL report session connection errors in English.
+
+#### Scenario: Session determination error message is in English
+- **WHEN** a session cannot be determined from a callback
+- **THEN** the system replies with an English error message: "Could not determine session. Select a session from the list."
+
+### Requirement: Render session list with unified layout
+The system SHALL render the session list with: a "New session" button as the first button, the session entries, a pagination row (when pages > 1) containing Prev, page indicator, Next, and Manage buttons on a single row, and a single back button to the project list.
+
+#### Scenario: Session list shows new session first
+- **WHEN** the user opens a project's session list
+- **THEN** the first button is "New session"
+
+#### Scenario: Session list has pagination row with manage
+- **WHEN** the session list has more than 3 sessions
+- **THEN** the pagination row contains Prev, Manage, and Next buttons on a single row (no separate page indicator button; page context is implied by Prev/Next availability)
+
+#### Scenario: Session list has single back button
+- **WHEN** the user is on the session list
+- **THEN** the screen provides a single back button returning to the project list
+
+### Requirement: Render project list with pagination
+The system SHALL paginate the project list when the number of projects exceeds 5, showing a bounded number of projects per page with a pagination row and a back button to the start menu.
+
+#### Scenario: Project list paginates when large
+- **WHEN** the number of projects exceeds 5
+- **THEN** the system shows a bounded number of projects per page with pagination controls
+
+#### Scenario: Project list has back button
+- **WHEN** the user is on the project list
+- **THEN** the screen provides a single back button returning to the start menu
+
+### Requirement: Render detail menu with unified back navigation
+The system SHALL render the detail (settings) menu with a consistent back button to the start menu using the unified navigation scheme.
+
+#### Scenario: Detail menu has back button
+- **WHEN** the user is on the detail settings menu
+- **THEN** the screen provides a single back button returning to the start menu
+
+### Requirement: Attach replied-to message text as a codeblock
+
+The system SHALL attach the text of a replied-to message as a multiline codeblock (``` on start and end) in the prompt sent to the pi agent, preserving the original text exactly.
+
+#### Scenario: Replied-to message has text
+
+- **WHEN** a Telegram user sends a message with a `reply_to_message` that contains text
+- **THEN** the system appends `\n\n```\n` + the replied-to text + `\n```\n` to the prompt text sent to the pi agent
+
+#### Scenario: Replied-to message text spans multiple lines
+
+- **WHEN** the replied-to message text contains newlines
+- **THEN** the codeblock preserves the newlines so the full text renders inside the ``` fences
+
+### Requirement: Attach replied-to media as proper attachment
+
+The system SHALL download and attach media (photo or document) from a replied-to message when present, and reference it in the blockquote.
+
+#### Scenario: Replied-to message has a photo
+
+- **WHEN** the replied-to message contains a photo
+- **THEN** the system downloads the photo, includes it in the images passed to the pi agent, and appends `\n\n> [quoted photo]` to the prompt text
+
+#### Scenario: Replied-to message has a document
+
+- **WHEN** the replied-to message contains a document
+- **THEN** the system downloads the document, includes it in the attachments passed to the pi agent, and appends `\n\n> [quoted document: <filename>]` to the prompt text
+
+### Requirement: Only process the direct reply
+
+The system SHALL only process the direct `reply_to_message` and not walk nested reply chains.
+
+#### Scenario: Reply chain
+
+- **WHEN** the replied-to message itself has a `reply_to_message`
+- **THEN** the system does not attach the nested message; only the direct reply is processed
+
+### Requirement: Final answer paragraphs render as paragraph blocks
+The system SHALL render the final answer's prose paragraphs as Telegram `paragraph` blocks (via `richBlocksFromMarkdown`), so paragraph structure is preserved as native rich blocks rather than plain text with entities.
+
+#### Scenario: Final answer prose becomes paragraph blocks
+- **WHEN** the agent produces a final response with prose paragraphs
+- **THEN** the system renders the prose as Telegram paragraph blocks within the rich message
+
+### Requirement: Resume polling from persisted offset after restart
+The system SHALL persist the last processed Telegram update id and resume polling from it after a restart, so no user message is lost across reboots.
+
+#### Scenario: First message after reboot is not lost
+- **WHEN** the bot restarts and a user sends a message
+- **THEN** the bot resumes polling from the persisted offset and processes the message
+
+#### Scenario: Offset updated after each update
+- **WHEN** the bot processes a Telegram update
+- **THEN** the offset is persisted as the processed update id + 1
+
+### Requirement: Entities-based markdown to Telegram conversion
+The system SHALL convert agent markdown to a plain-text string paired with a
+`MessageEntity` array (type, offset, length) using UTF-16 code-unit offsets, and
+send it without `parse_mode`, so formatting is applied by Telegram from entities
+without any MarkdownV2-string escaping.
+
+#### Scenario: Bold entity via entities
+- **WHEN** agent text contains `**bold**` markdown syntax
+- **THEN** the converter produces plain text `bold` and a `bold` entity at
+  offset 0 with the correct length
+
+#### Scenario: Nested bold containing italic via entities
+- **WHEN** agent text contains `**bold *italic***`
+- **THEN** the converter produces plain text `bold italic` with a `bold` entity
+  covering the whole string and an `italic` entity covering `italic`
+
+#### Scenario: UTF-16 offset correctness with emoji
+- **WHEN** agent text contains astral-plane characters (emoji) alongside
+  formatted runs
+- **THEN** entity offsets and lengths are computed in UTF-16 code units, so the
+  entities align with Telegram's expectations and do not cause "can't parse
+  entities"
+
+### Requirement: Support all Telegram entities via AST
+The system SHALL convert all supported Telegram entities through a goldmark AST:
+bold, italic, strikethrough, underline, inline code, code blocks with language,
+links, spoilers, blockquotes, headings, and ordered/unordered lists.
+
+#### Scenario: Strikethrough, underline, spoiler conversion
+- **WHEN** agent text contains `~~struck~~`, `__under__`, or `||spoiler||`
+- **THEN** the converter emits the corresponding `strikethrough`, `underline`,
+  and `spoiler` entities
+
+#### Scenario: Code block with language
+- **WHEN** agent text contains a fenced code block with a language label
+- **THEN** the converter emits a `pre` entity with the language preserved
+
+#### Scenario: Inline code within emphasis
+- **WHEN** agent text contains inline code adjacent to or inside emphasis
+- **THEN** the converter renders code as plain text with literal backticks when
+  nesting would violate Telegram's rules, and emits entities for the surrounding
+  emphasis
+
+### Requirement: List numbering and heading rendering
+The system SHALL render ordered list numbers escaped (`1\. item`) so Telegram
+does not misinterpret them, and render headings as styled text with a
+configurable emoji prefix.
+
+#### Scenario: Ordered list rendering
+- **WHEN** agent text contains `1. first` / `2. second`
+- **THEN** the converter emits `1\. first` / `2\. second` as plain text with no
+  list entities
+
+### Requirement: Telegram slash commands forwarded without [telegram] prefix
+The system SHALL forward Telegram messages that begin with `/` (slash commands such as OpenSpec commands) to the pi agent without the `[telegram]` source prefix, so the pi agent's prompt-template and slash-command detection (which requires the message to start with `/`) recognizes and expands them.
+
+#### Scenario: Slash command reaches pi agent unprefixed
+- **WHEN** a Telegram user sends `/opsx-explore "add project"`
+- **THEN** the pi agent receives a prompt message starting with `/opsx-explore` (no `[telegram]` prefix) and enters explore mode
+
+#### Scenario: Non-command Telegram message keeps [telegram] prefix
+- **WHEN** a Telegram user sends a regular text message that does not start with `/`
+- **THEN** the pi agent receives the message with the `[telegram]` prefix preserved for session labeling and source tracking
