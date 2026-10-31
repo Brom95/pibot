@@ -25,19 +25,19 @@ runs last minutes to hours, so this is squarely the case where it applies.
 
 - A **run ledger**: one append-only record per run, keyed by a run identifier, written before the
   agent receives the prompt, snapshotted at content boundaries, and updated when the answer is sent.
-  It carries the session file path, the accumulated answer content, and the Telegram message id of
-  the delivered answer.
-- **Startup reconciliation**: records left unfinished are marked interrupted, their persisted content
-  is delivered silently, and one notifying line per affected chat says the run was cut by a daemon
-  restart and that the answer was not finished.
-- **Restart notice to the agent, as the trigger**: the party that actually lost state is the agent, so
-  the restart fact and the ledger's tail of the unfinished answer are delivered *into its own resumed
-  session* — and that one prompt is what starts the continuation, at startup, without waiting for the
-  chat to say anything. The chat receives no bridge message about the restart: the continued work is the
-  signal. A run that cannot be continued is recorded in the ledger and the journal, not narrated.
-- **Data over prose, agent over pi**: the bridge hands the resumed agent a structured account of the
-  interruption and composes no message for anyone to read; the harness adapter chooses how those facts
-  enter that agent, and the agent decides what to do and what to say. The ledger, the reconciliation and
+  It carries the recorded session reference, the accumulated answer content, and the Telegram message id
+  of the delivered answer.
+- **Startup reconciliation**: records left unfinished are marked interrupted and acted on at once, and the
+  chat receives no message about the restart — no interruption line, no copy of the partial answer, which
+  the chat already saw live as a draft.
+- **Restart notice to the agent, and nothing beside it**: the party that actually lost state is the agent,
+  so the manager tells it, in its own resumed session, only that it was restarted — and that one message is
+  what reopens the run for the agent, at startup, without waiting for the chat to say anything. The kept
+  content stays in the ledger and the journal; the agent works out what it means from its own transcript. A
+  run that cannot be continued is recorded there, not narrated to anyone.
+- **Data over prose, agent over pi**: the bridge carries data and composes no message for anyone to read;
+  the harness adapter is the one that tells the agent it was restarted, in that agent's own terms; and the
+  agent decides what the restart means for its work. The ledger, the reconciliation and
   the continuation limits live in the bridge and reach the agent only through the existing `Harness`
   adapter boundary (`internal/pi/manager.go`, documented for future harnesses), so replacing pi with
   another agent needs only an adapter that can reopen a recorded session.

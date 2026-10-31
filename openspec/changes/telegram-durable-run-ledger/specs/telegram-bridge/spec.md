@@ -82,19 +82,19 @@ done, and its first new context entry is the bridge notice rather than an assump
 - **THEN** the system does not attempt a second resume and records the run as abandoned without writing
 to the chat
 
-### Requirement: Hand the interrupted run's facts to the agent that resumes it
+### Requirement: Tell a resumed agent only that it was restarted
 
-When a run is continued, the system SHALL hand the agent the recorded facts of the interruption — the
-cut, its kind and time, what was kept of the unfinished answer, and the session it belonged to — and
-that handover SHALL be what starts the continuation. The handover SHALL be sent at most once per run and
-never to an agent whose run survived a drain. Prompt wording and any message the agent puts in the chat
-are the agent's to compose, not the system's.
+When the system continues an interrupted run, the manager SHALL tell that agent only that its session was
+restarted, and that message SHALL be what reopens the run's session for it. It SHALL be sent at most once
+per run, never to an agent whose run survived a drain, and SHALL NOT carry the unfinished answer's content,
+instructions about how to resume, or any copy of the interrupted prompt. The system keeps the facts of the
+interruption for its own record and does not relay them.
 
-#### Scenario: The handover is what starts the continuation
+#### Scenario: The notice is one fact and nothing beside it
 
-- **WHEN** the bridge continues a session whose run was interrupted
-- **THEN** one handover carries the restart fact, the kept tail of what the agent had already written, and
-the requirement to establish the current state first, and it starts the run
+- **WHEN** the manager informs a resumed agent
+- **THEN** the agent is told its session was restarted, and is given no unfinished content, no instruction
+about how to proceed, and no account of why the previous run ended
 
 #### Scenario: A drained run's agent is not told it restarted
 
@@ -113,11 +113,11 @@ appears in the chat
 - **THEN** the notice contains no copy of the prompt the interrupted run received and asserts no
 conclusion about the unfinished work
 
-#### Scenario: The notice names what the agent must do first
+#### Scenario: The agent works the rest out from its own transcript
 
-- **WHEN** the agent reads the notice
-- **THEN** it is told to establish what is already done — its own last messages, the state it changed,
-the work left unfinished — before performing any side effect
+- **WHEN** a resumed agent decides what to do
+- **THEN** it decides from the reopened session it already had; the system neither supplied that history nor
+directed the decision
 
 #### Scenario: A second restart does not repeat the notice
 

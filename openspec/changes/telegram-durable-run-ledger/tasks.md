@@ -15,7 +15,7 @@
 
 ## 2. Reconciliation that drives the agent
 
-- [ ] 2.1 Red test: startup with an unfinished record reopens that run's session and prompts the agent
+- [ ] 2.1 Red test: startup with an unfinished record reopens that run's session and informs the agent
       without waiting for any user message.
 - [ ] 2.2 Red test: reconciliation sends nothing to the chat — no restart line, no interruption line, no
       copy of the persisted partial content.
@@ -52,19 +52,19 @@
 
 ## 6. Restart notice to the agent
 
-- [ ] 6.1 Red test: a resumed session receives a notice whose text carries the bridge prefix, names the
-      interruption, and appears before any continuation instruction.
-- [ ] 6.2 Red test: the notice contains no copy of the interrupted run's prompt and asserts no
-      conclusion about the unfinished work.
+- [ ] 6.1 Red test: a resumed session is told only that it was restarted — the notice carries no unfinished
+      content, no instruction about how to resume, and no account of why the previous run ended.
+- [ ] 6.2 Red test: the notice contains no copy of the interrupted run's prompt and claims no result the
+      agent never produced.
 - [ ] 6.3 Red test: an agent whose run survived a drain receives no restart notice.
 - [ ] 6.4 Red test: a second restart does not notify the same run twice (the ledger records the notice).
 - [ ] 6.5 Red test: reconciliation does not repeat an outcome line the dying process already delivered
       (the ledger records that it was sent).
 - [ ] 6.7 Red test: a prompt arriving from the chat while a continuation is in flight joins that run
       through the existing queued-prompt behaviour instead of starting a competing run beside it.
-- [ ] 6.6 Define `ResumeHandover` as data only, and implement the pi adapter's `HandoverResume` over
-      `switch_session` + `prompt`, with the marker and the representation owned by the adapter, not by
-      the bridge.
+- [ ] 6.6 Define `RestartNotice` as data only, and implement the pi adapter's `NoticeRestart` over
+      `switch_session` + `prompt`, with the sentence and its marker owned by the adapter, not by the
+      bridge.
 - [ ] 6.8 Red test: the bridge composes no restart or interruption text for the chat — a continued run
       produces agent-written output only.
 

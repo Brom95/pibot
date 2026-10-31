@@ -16,8 +16,9 @@ the literature ('sync' — checkpoint written before the next step starts):
 - `started` — before the prompt reaches the agent, carrying the chat, the recorded session reference, and
   the prompt's own identity (kept in case the agent wants it for its own wording, never for replay).
 - `progress` — a snapshot of accumulated answer content, throttled (every N blocks or T seconds) so a
-  long run does not write Telegram-sized blobs on every token. This is what lets a killed run's
-  partial answer be delivered by the *next* process.
+  long run does not write Telegram-sized blobs on every token. The copy exists so the answer of a killed
+  run is recoverable at all — for the ledger's own record and the journal. It is not forwarded: the chat
+  already saw that text live as a streamed draft, and a resumed agent gets its own transcript back.
 - `answer_sent` — the Telegram message identity recorded before the run is marked `finished`, so a
   crash between "sent" and "recorded" cannot produce a second send: the idempotency of the delivery
   decision comes from the record, not from memory.
@@ -37,10 +38,12 @@ usable when the agent behind the adapter changes (Decision 11).
 ## Decision 4: reconciliation, not guesswork
 
 At startup any record still `started` or `progress` is `interrupted`, and each one is acted on
-immediately — the bridge does not wait for the chat to send something. What it does is reopen that run's
-session and prompt the agent, and everything the ledger kept (the tail of the unfinished answer, the
-identity of the cut) goes **into that prompt**, because the party that needs to know where the work
-stopped is the one that has to continue it.
+immediately — the bridge does not wait for the chat to send something. What it does is small: it asks the
+harness to reopen that run's session and has the manager tell the agent the one thing that can be said
+truthfully without knowing anything about the agent's work — **your session was restarted**. Nothing else
+is handed over. The agent has its own transcript, its own tools, and its own judgment about whether the
+work is worth continuing and how, so the bridge neither supplies unfinished content nor explains what to
+do.
 
 The chat gets no bridge message about the restart at all, on MyLord's instruction. The visible
 consequence of an interrupted run is the agent working on it again: live streamed content, then the
@@ -59,11 +62,15 @@ and why the literature warns that code before the interrupt runs again on resume
 
 The safe version is available today. Sessions are `.jsonl` files and the RPC interface has
 `switch_session` with a `sessionPath` (pi docs/rpc-commands.md), and the bridge already tracks chat to
-session bindings. A resume binds the chat to the recorded session file and sends one continuation
-prompt whose content is a discipline, not a request: establish what has already been done before doing
-anything (inspect repository state, own last messages, and unfinished work), then continue where the
-cut happened. The transcript carries the completed tool calls, so "did I already commit this" is
-answerable instead of assumed.
+session bindings. A resume is the harness reopening the recorded session and the manager telling the agent
+that it was restarted — one sentence, no instructions, no answer content. What the interruption means, and
+whether the work resumes at all, is the agent's decision, and the reopened transcript already carries the
+completed tool calls, so "did I already commit this" is something the agent can look up rather than guess.
+
+Safety in this design does not rest on the bridge lecturing the agent. It rests on what the bridge refuses
+to do: it never re-sends the interrupted prompt, it never claims a result the agent never produced, and it
+reopens the session that agent actually had. Judging what is already done is the job of the party that has
+the transcript and the tools.
 
 Exactly one attempt per run: the record carries `resumeAttempted`, and a second restart marks the run
 abandoned — recorded in the ledger and the journal, not narrated to the chat. This bounds the crash-loop
@@ -102,7 +109,7 @@ racing a second one beside it.
 |---|---|
 | Torn final line after SIGKILL | tolerant reader, append-only writes, one record per line |
 | Re-running a run whose answer had actually been delivered | the delivered message identity is recorded before `finished`; such a run is never resumed and never re-announced |
-| Duplicate side effects on resume | transcript resume instead of prompt replay, one attempt, continuation prompt that requires verifying state first |
+| Duplicate side effects on resume | transcript reopen instead of prompt replay, one attempt per run, and a notice that says only that the session was restarted |
 | Crash loop re-driving a run that kills the daemon | `resumeAttempted` gate, one attempt per run id |
 | Ledger growth | retention pruning of terminal records, throttled snapshots, bounded snapshot size |
 | Write amplification during a long run | snapshot every N blocks / T seconds, content truncated at a cap |
@@ -126,12 +133,14 @@ prefix is a requirement, not cosmetics: without it the transcript records the br
 though Master had spoken. The extension door is recorded here as the upgrade path if the notice ever
 needs to be a first-class session entry.
 
-**What the notice must say, and what it must not.** It names: that the daemon restarted, that this
-session's run was interrupted rather than finished, that its transcript ends mid-run, and the
-instruction to establish the current state — its own last messages, the repository state, what it had
-already changed — before performing any side effect. It never re-quotes the interrupted prompt (that is
-the replay this spec forbids) and never states a conclusion about the unfinished work. Before wording
-it the bridge may read what it can know: `get_state`, `get_messages`, `get_last_assistant_text`.
+**What the notice is, and what it is not.** The manager says one thing: this session was restarted. It is
+the adapter that words it, in the terms its own agent understands — today `switch_session` then `prompt`,
+with a marker that keeps it recognisable as machine context rather than the user's words. The notice carries
+no unfinished answer content, no instructions about how to resume, no account of why the previous run ended,
+and no copy of the interrupted prompt. The bridge does not read the transcript to compose anything; there is
+nothing for it to compose. If the interruption ever needs to be a first-class session entry rather than a
+prompt, that is the adapter's upgrade path through a pi-side extension (`pi.sendMessage()` or
+`before_agent_start`, docs/extensions.md), not a change to the bridge.
 
 **Truthfulness rule.** The notice is sent only when the agent was in fact restarted — when the bridge
 resumed a session from its recorded file. An agent whose run survived a drain is never told it was
@@ -157,31 +166,29 @@ message.
 
 ## Decision 10: the bridge hands facts; the agent writes the prose
 
-MyLord's rule is that prompt wording is the agent's work and stays the agent's work. So the bridge
-composes no sentences for anyone to read. What it hands over is data:
+MyLord's rule is that the message the agent receives is the manager's to say, and everything after that
+message is the agent's work. So the handover is one fact with nothing beside it:
 
 ```go
-// ResumeHandover is what the bridge gives a harness when a run was cut. It carries
-// facts only — the bridge composes no prose, and no bridge-authored reasoning is meant
-// to reach the chat.
-type ResumeHandover struct {
-    RunID             string    // the ledger's run identifier
-    ChatID            int64
-    SessionRef        string    // opaque to the bridge: only the harness understands it
-    CutKind           string    // killed | died | drained-out
-    CutAt             time.Time
-    PartialTail       string    // what the ledger kept of the unfinished answer
-    DeliveredMessageID string   // empty unless the answer was already sent
-    ResumeAttempted   bool
+// RestartNotice is the whole of what reaches the agent: this session was restarted.
+// No unfinished content, no instructions, no bridge reasoning, and nothing addressed to the chat.
+type RestartNotice struct {
+    ChatID     int64
+    SessionRef string // opaque to the bridge: only the harness that wrote it can read it
 }
 ```
 
-Three layers, one job each. **The bridge** records and hands over facts, and decides only *whether* a
-run may be continued. **The harness adapter** chooses how those facts enter its agent, because only it
-knows that agent's doors — today the pi adapter uses `switch_session` then `prompt`, and it owns any
-marker needed to make the handover recognisable as machine context rather than the user's words. **The
-agent** decides what the interruption means, what to do next, and what — if anything — to tell Master, in
-its own words.
+Three layers, one job each. **The bridge** keeps the ledger and decides *whether* a session may be reopened
+at all — its one-attempt limit, its abandoned marker, its refusal to replay the prompt. **The manager, the
+harness adapter** tells the agent the fact, in that agent's own terms: today `switch_session` then `prompt`,
+one short sentence with a marker that makes it recognisable as machine context rather than the user's words,
+because only the adapter knows the doors its agent has. **The agent** works out the rest from the transcript
+it just got back: what was left unfinished, whether to continue, what to do first, and whether to say
+anything to the chat, in its own words.
+
+The ledger's other content — cut kind, cut time, the kept tail of the unfinished answer, the delivered
+message identity — is bookkeeping for the bridge and lines for the journal. It is not relayed to the agent
+and never pasted into the chat.
 
 That ordering is also what makes the earlier decision work: if the restart fact reaches the chat at all,
 it arrives as the agent's own message, not as bridge boilerplate.
@@ -200,7 +207,8 @@ session does not have to fake one:
 // ResumeCapable is implemented by harnesses that can reopen a recorded session and give
 // the agent the facts of an interrupted run. Representation is the harness's choice.
 type ResumeCapable interface {
-    HandoverResume(ctx context.Context, chatID int64, h ResumeHandover) error
+    // NoticeRestart reopens the recorded session and tells that agent it was restarted.
+    NoticeRestart(ctx context.Context, chatID int64, n RestartNotice) error
 }
 ```
 
@@ -213,7 +221,8 @@ by good intentions:
 - `SessionRef` is opaque storage: the bridge stores and returns it, never parses it. What the harness
   records is what the harness later reopens.
 - `CutKind` is a fact about the bridge's own observation (killed, died, gave up waiting), not a claim
-  about the agent's internals, so any harness can report it.
+  about the agent's internals, so any harness can record it — and it stays in the ledger, never in the
+  notice.
 - The one-attempt counter, the delivered-message identity, and the abandoned marker belong to the ledger,
   so swapping agents cannot restart the anti-loop discipline from zero.
 
