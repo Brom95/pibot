@@ -10,14 +10,14 @@ const MaxMessageLength = 4096
 // Telegram MarkdownV2 entity patterns. Group 1 holds the inner text for
 // single-entity patterns; link patterns carry label and url in groups 1 and 2.
 var (
-	codeRe      = regexp.MustCompile("`([^`]*)`")
-	boldRe      = regexp.MustCompile("\\*\\*([^*]+)\\*\\*")
+	codeRe       = regexp.MustCompile("`([^`]*)`")
+	boldRe       = regexp.MustCompile("\\*\\*([^*]+)\\*\\*")
 	boldSingleRe = regexp.MustCompile("\\*([^*]+)\\*")
-	italicRe    = regexp.MustCompile("_([^_]+)_")
-	underlineRe = regexp.MustCompile("__(.+?)__")
-	strikeRe    = regexp.MustCompile("~(.+?)~")
-	spoilerRe   = regexp.MustCompile("\\|\\|(.+?)\\|\\|")
-	linkRe      = regexp.MustCompile("\\[([^\\]]*)\\]\\(([^)]*)\\)")
+	italicRe     = regexp.MustCompile("_([^_]+)_")
+	underlineRe  = regexp.MustCompile("__(.+?)__")
+	strikeRe     = regexp.MustCompile("~(.+?)~")
+	spoilerRe    = regexp.MustCompile("\\|\\|(.+?)\\|\\|")
+	linkRe       = regexp.MustCompile("\\[([^\\]]*)\\]\\(([^)]*)\\)")
 )
 
 // ToTelegram converts markdown-ish assistant text into Telegram MarkdownV2

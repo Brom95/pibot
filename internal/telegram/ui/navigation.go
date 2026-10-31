@@ -156,10 +156,11 @@ func StatuslineVisibilityActionCallback(element string, visible string) string {
 
 // ParseNavCallback parses a unified navigation callback string.
 // Scheme:
-//   nav:back:<screen>
-//   nav:forward:<screen>:<id>
-//   nav:page:<screen>:<id>:<n>
-//   nav:action:<type>:<arg>
+//
+//	nav:back:<screen>
+//	nav:forward:<screen>:<id>
+//	nav:page:<screen>:<id>:<n>
+//	nav:action:<type>:<arg>
 func ParseNavCallback(data string) NavCallback {
 	c := NavCallback{}
 	parts := splitByColon(data)

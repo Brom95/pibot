@@ -897,10 +897,10 @@ func (b *Bot) StartScreenRows(chatID int64) []ui.Row {
 		dir = b.cfg.WorkingDir
 	}
 	rows := []ui.Row{
-		ui.Row{ui.Button{"🚀 New session", ui.NewActionCallback(dir), true}},
-		ui.Row{ui.Button{"🗂 Projects", ui.ProjectsListCallback(), true}},
-		ui.Row{ui.Button{"🕐 Last working session", ui.LastActionCallback(), true}},
-		ui.Row{ui.Button{"⚙️ Settings", ui.ForwardCallback(ui.ScreenDetail, ""), true}},
+		ui.Row{ui.Button{Text: "🚀 New session", CallbackData: ui.NewActionCallback(dir), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "🗂 Projects", CallbackData: ui.ProjectsListCallback(), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "🕐 Last working session", CallbackData: ui.LastActionCallback(), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "⚙️ Settings", CallbackData: ui.ForwardCallback(ui.ScreenDetail, ""), StylePrimary: true}},
 	}
 	return rows
 }
@@ -926,8 +926,8 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	dirs := b.pi.MergedProjectDirs()
 	if len(dirs) == 0 {
 		keyboard := ui.BuildInlineKeyboard([]ui.Row{
-			ui.Row{ui.Button{"🆕 Add project", ui.AddActionCallback(root), true}},
-			ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenStart), true}},
+			ui.Row{ui.Button{Text: "🆕 Add project", CallbackData: ui.AddActionCallback(root), StylePrimary: true}},
+			ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}},
 		})
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No projects yet. Add one!", "", false, keyboard); err != nil {
 			return err
@@ -967,13 +967,13 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 	rows := []ui.Row{}
 	for _, d := range dirs {
 		name := filepath.Base(d)
-		rows = append(rows, ui.Row{ui.Button{"📁 " + name, ui.DirActionCallback(d), false}})
+		rows = append(rows, ui.Row{ui.Button{Text: "📁 " + name, CallbackData: ui.DirActionCallback(d), StylePrimary: false}})
 	}
-	rows = append(rows, ui.Row{ui.Button{"Choose current directory", ui.ChooseDirActionCallback(root), true}})
-	rows = append(rows, ui.Row{ui.Button{"🆕 Create new dir", ui.CreateNewDirActionCallback(root), true}})
+	rows = append(rows, ui.Row{ui.Button{Text: "Choose current directory", CallbackData: ui.ChooseDirActionCallback(root), StylePrimary: true}})
+	rows = append(rows, ui.Row{ui.Button{Text: "🆕 Create new dir", CallbackData: ui.CreateNewDirActionCallback(root), StylePrimary: true}})
 	parent := filepath.Dir(root)
-	rows = append(rows, ui.Row{ui.Button{"⬀ ../", ui.UpDirActionCallback(parent), true}})
-	rows = append(rows, ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}})
+	rows = append(rows, ui.Row{ui.Button{Text: "⬀ ../", CallbackData: ui.UpDirActionCallback(parent), StylePrimary: true}})
+	rows = append(rows, ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}})
 	return b.SendRichMenu(ctx, chatID, selectDirText, rows)
 }
 
@@ -1003,14 +1003,14 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []ui.Row {
 	rows := []ui.Row{}
 	for i, d := range dirs[start:end] {
 		name := filepath.Base(d)
-		rows = append(rows, ui.Row{ui.Button{"📁 " + name, ui.ProjectSessionsCallback(start + i), false}})
+		rows = append(rows, ui.Row{ui.Button{Text: "📁 " + name, CallbackData: ui.ProjectSessionsCallback(start + i), StylePrimary: false}})
 	}
-	rows = append(rows, ui.Row{ui.Button{"🆕 Add project", ui.AddActionCallback(root), true}})
+	rows = append(rows, ui.Row{ui.Button{Text: "🆕 Add project", CallbackData: ui.AddActionCallback(root), StylePrimary: true}})
 	if p.HasPagination() {
 		pageCb := func(pg int) string { return ui.PageCallback(ui.ScreenProjects, "", pg) }
 		rows = append(rows, ui.PaginationRow(p, pageCb, nil))
 	}
-	rows = append(rows, ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenStart), true}})
+	rows = append(rows, ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}})
 	return rows
 }
 
@@ -1446,9 +1446,9 @@ func (b *Bot) statuslineElementMenuKeyboard(element string, position string, vis
 		visCallback = ui.StatuslineVisibilityActionCallback(element, "on")
 	}
 	rows := []ui.Row{
-		ui.Row{ui.Button{posButton, posCallback, true}},
-		ui.Row{ui.Button{visButton, visCallback, true}},
-		ui.Row{ui.Button{"◀ Back", ui.StatuslineActionCallback(), true}},
+		ui.Row{ui.Button{Text: posButton, CallbackData: posCallback, StylePrimary: true}},
+		ui.Row{ui.Button{Text: visButton, CallbackData: visCallback, StylePrimary: true}},
+		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.StatuslineActionCallback(), StylePrimary: true}},
 	}
 	return ui.BuildInlineKeyboard(rows)
 }
@@ -1465,13 +1465,13 @@ func statusToggleText(on bool) string {
 // toggle, element submenu buttons, plus a back button.
 func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
 	rows := []ui.Row{
-		ui.Row{ui.Button{"Enabled: " + statusToggleText(enabled), ui.StatuslineActionCallback(), true}},
-		ui.Row{ui.Button{"State ▸", ui.StatuslineSubmenuActionCallback("state"), true}},
-		ui.Row{ui.Button{"Project ▸", ui.StatuslineSubmenuActionCallback("project"), true}},
-		ui.Row{ui.Button{"Context ▸", ui.StatuslineSubmenuActionCallback("context"), true}},
-		ui.Row{ui.Button{"Tokens ▸", ui.StatuslineSubmenuActionCallback("tokens"), true}},
-		ui.Row{ui.Button{"Session ▸", ui.StatuslineSubmenuActionCallback("session"), true}},
-		ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenDetail), true}},
+		ui.Row{ui.Button{Text: "Enabled: " + statusToggleText(enabled), CallbackData: ui.StatuslineActionCallback(), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "State ▸", CallbackData: ui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "Project ▸", CallbackData: ui.StatuslineSubmenuActionCallback("project"), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "Context ▸", CallbackData: ui.StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "Tokens ▸", CallbackData: ui.StatuslineSubmenuActionCallback("tokens"), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "Session ▸", CallbackData: ui.StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenDetail), StylePrimary: true}},
 	}
 	return ui.BuildInlineKeyboard(rows)
 }
@@ -1541,11 +1541,11 @@ func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
 func (b *Bot) detailMenuKeyboard(levels pi.DetailLevels) map[string]any {
 	rows := []ui.Row{
 		ui.Row{
-			ui.Button{"Thinking: " + levelLabel(levels.Thinking), ui.DetailActionCallback(detailStreamThinking), false},
-			ui.Button{"Tools: " + levelLabel(levels.ToolAction), ui.DetailActionCallback(detailStreamToolAction), false},
+			ui.Button{Text: "Thinking: " + levelLabel(levels.Thinking), CallbackData: ui.DetailActionCallback(detailStreamThinking), StylePrimary: false},
+			ui.Button{Text: "Tools: " + levelLabel(levels.ToolAction), CallbackData: ui.DetailActionCallback(detailStreamToolAction), StylePrimary: false},
 		},
-		ui.Row{ui.Button{"Status line ▸", ui.StatuslineActionCallback(), true}},
-		ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenStart), true}},
+		ui.Row{ui.Button{Text: "Status line ▸", CallbackData: ui.StatuslineActionCallback(), StylePrimary: true}},
+		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}},
 	}
 	return ui.BuildInlineKeyboard(rows)
 }
@@ -1643,8 +1643,8 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	commands := b.agentCommands(ctx, chatID)
 	if len(entries) == 0 {
 		keyboard := ui.BuildInlineKeyboard([]ui.Row{
-			ui.Row{ui.Button{"➕ New session", ui.NewActionCallback(projectDir), true}},
-			ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}},
+			ui.Row{ui.Button{Text: "➕ New session", CallbackData: ui.NewActionCallback(projectDir), StylePrimary: true}},
+			ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}},
 		})
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No sessions in "+name+" yet. Create one!", "", false, keyboard); err != nil {
 			return err
@@ -1753,11 +1753,11 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 			end = len(entries)
 		}
 	}
-	rows := []ui.Row{ui.Row{ui.Button{"➕ New session", ui.NewActionCallback(projectDir), true}}}
+	rows := []ui.Row{ui.Row{ui.Button{Text: "➕ New session", CallbackData: ui.NewActionCallback(projectDir), StylePrimary: true}}}
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
-		rows = append(rows, ui.Row{ui.Button{label, ui.SessionActionCallback(projectDir, b.pi.SessionKey(e.Path, projectDir)), false}})
+		rows = append(rows, ui.Row{ui.Button{Text: label, CallbackData: ui.SessionActionCallback(projectDir, b.pi.SessionKey(e.Path, projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
 		dirs := b.pi.MergedProjectDirs()
@@ -1771,16 +1771,16 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 		pageCb := func(pg int) string { return ui.PageCallback(ui.ScreenSessions, idxStr, pg) }
 		controls := ui.Row{}
 		if p.Page > 1 {
-			controls = append(controls, ui.Button{"⬅ Prev", pageCb(p.Page - 1), false})
+			controls = append(controls, ui.Button{Text: "⬅ Prev", CallbackData: pageCb(p.Page - 1), StylePrimary: false})
 		}
-		controls = append(controls, ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true})
-		controls = append(controls, ui.Button{"⚙ Manage", ui.ManageActionCallback(b.projectIndex(projectDir)), true})
+		controls = append(controls, ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true})
+		controls = append(controls, ui.Button{Text: "⚙ Manage", CallbackData: ui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true})
 		if p.Page < p.TotalPages {
-			controls = append(controls, ui.Button{"➡ Next", pageCb(p.Page + 1), false})
+			controls = append(controls, ui.Button{Text: "➡ Next", CallbackData: pageCb(p.Page + 1), StylePrimary: false})
 		}
 		rows = append(rows, controls)
 	} else {
-		rows = append(rows, ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}})
+		rows = append(rows, ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}})
 	}
 	return ui.BuildInlineKeyboard(rows)
 }
@@ -1875,8 +1875,8 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 // manageMenuKeyboard builds the project management menu keyboard.
 func (b *Bot) manageMenuKeyboard(index int) map[string]any {
 	rows := []ui.Row{
-		ui.Row{ui.Button{"🗑 Delete all sessions", ui.DeleteAllActionCallback(index), false}},
-		ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}},
+		ui.Row{ui.Button{Text: "🗑 Delete all sessions", CallbackData: ui.DeleteAllActionCallback(index), StylePrimary: false}},
+		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}},
 	}
 	return ui.BuildInlineKeyboard(rows)
 }

@@ -878,7 +878,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
-				"role":        "assistant",
+				"role":       "assistant",
 				"stopReason": "stop",
 				"content": []any{
 					map[string]any{"type": "text", "text": "The answer is 42."},
@@ -1236,7 +1236,7 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 		client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
 		return client, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	s, err := m.GetSession(ctx, 42, "/tmp")
 	if err != nil {
@@ -1263,7 +1263,7 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
-				"role":        "assistant",
+				"role":       "assistant",
 				"stopReason": "stop",
 				"content": []any{
 					map[string]any{"type": "text", "text": "Final answer."},

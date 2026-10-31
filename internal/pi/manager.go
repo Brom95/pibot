@@ -30,7 +30,6 @@ const DefaultIdleTimeout = 10 * time.Minute
 // Stream block text for the final-answer heading a run surfaces before the
 // answer is finalised.
 
-
 // Harness is the agent harness adapter boundary used by the telegram bridge.
 // The concrete *Manager implements it; future harnesses (for example Qwen Code)
 // implement the same interface behind the bridge.
@@ -102,19 +101,19 @@ type AgentCommand struct {
 // last session file path captured from the pi session store, the statusline
 // enabled flag, and the statusline element visibility and position toggles.
 type ChatState struct {
-	Dir                   string `json:"dir"`
-	Session               string `json:"session"`
-	StatusLineEnabled     bool   `json:"statusLineEnabled"`
+	Dir                       string `json:"dir"`
+	Session                   string `json:"session"`
+	StatusLineEnabled         bool   `json:"statusLineEnabled"`
 	StatusLineShowState       bool   `json:"statusLineShowState"`
 	StatusLineShowProject     bool   `json:"statusLineShowProject"`
 	StatusLineShowContext     bool   `json:"statusLineShowContext"`
 	StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
 	StatusLineShowSession     bool   `json:"statusLineShowSession"`
-	StatusLinePositionState       string `json:"statusLinePositionState"`
-	StatusLinePositionProject     string `json:"statusLinePositionProject"`
-	StatusLinePositionContext     string `json:"statusLinePositionContext"`
-	StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
-	StatusLinePositionSession     string `json:"statusLinePositionSession"`
+	StatusLinePositionState   string `json:"statusLinePositionState"`
+	StatusLinePositionProject string `json:"statusLinePositionProject"`
+	StatusLinePositionContext string `json:"statusLinePositionContext"`
+	StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+	StatusLinePositionSession string `json:"statusLinePositionSession"`
 }
 
 // sessionKeyEntry maps a short Telegram callback key to a session file path and
@@ -210,8 +209,8 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
 		},
-		agentBus:        NewBus(),
-		outputBus:       NewBus(),
+		agentBus:      NewBus(),
+		outputBus:     NewBus(),
 		agentCommands: map[string][]AgentCommand{},
 	}
 }
@@ -423,19 +422,19 @@ func (m *Manager) loadOverlayLocked() {
 	}
 	var stored struct {
 		Chats map[int64]struct {
-			Dir                     string `json:"dir"`
-			Session                 string `json:"session"`
-			StatusLineEnabled       bool   `json:"statusLineEnabled"`
+			Dir                       string `json:"dir"`
+			Session                   string `json:"session"`
+			StatusLineEnabled         bool   `json:"statusLineEnabled"`
 			StatusLineShowState       bool   `json:"statusLineShowState"`
 			StatusLineShowProject     bool   `json:"statusLineShowProject"`
 			StatusLineShowContext     bool   `json:"statusLineShowContext"`
 			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
 			StatusLineShowSession     bool   `json:"statusLineShowSession"`
-			StatusLinePositionState       string `json:"statusLinePositionState"`
-			StatusLinePositionProject     string `json:"statusLinePositionProject"`
-			StatusLinePositionContext     string `json:"statusLinePositionContext"`
-			StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
-			StatusLinePositionSession     string `json:"statusLinePositionSession"`
+			StatusLinePositionState   string `json:"statusLinePositionState"`
+			StatusLinePositionProject string `json:"statusLinePositionProject"`
+			StatusLinePositionContext string `json:"statusLinePositionContext"`
+			StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+			StatusLinePositionSession string `json:"statusLinePositionSession"`
 		} `json:"chats"`
 	}
 	if err := json.Unmarshal(data, &stored); err != nil {
@@ -447,15 +446,15 @@ func (m *Manager) loadOverlayLocked() {
 	for chat, p := range stored.Chats {
 		m.overlay[chat] = &ChatState{
 			Dir: p.Dir, Session: p.Session, StatusLineEnabled: p.StatusLineEnabled,
-			StatusLineShowState: p.StatusLineShowState,
-			StatusLineShowProject: p.StatusLineShowProject,
-			StatusLineShowContext: p.StatusLineShowContext,
-			StatusLineShowTokens: p.StatusLineShowTokens,
-			StatusLineShowSession: p.StatusLineShowSession,
-			StatusLinePositionState: p.StatusLinePositionState,
+			StatusLineShowState:       p.StatusLineShowState,
+			StatusLineShowProject:     p.StatusLineShowProject,
+			StatusLineShowContext:     p.StatusLineShowContext,
+			StatusLineShowTokens:      p.StatusLineShowTokens,
+			StatusLineShowSession:     p.StatusLineShowSession,
+			StatusLinePositionState:   p.StatusLinePositionState,
 			StatusLinePositionProject: p.StatusLinePositionProject,
 			StatusLinePositionContext: p.StatusLinePositionContext,
-			StatusLinePositionTokens: p.StatusLinePositionTokens,
+			StatusLinePositionTokens:  p.StatusLinePositionTokens,
 			StatusLinePositionSession: p.StatusLinePositionSession,
 		}
 	}
@@ -467,52 +466,52 @@ func (m *Manager) persistLocked() {
 		return
 	}
 	stored := make(map[int64]struct {
-		Dir                     string `json:"dir"`
-		Session                 string `json:"session"`
-		StatusLineEnabled       bool   `json:"statusLineEnabled"`
+		Dir                       string `json:"dir"`
+		Session                   string `json:"session"`
+		StatusLineEnabled         bool   `json:"statusLineEnabled"`
 		StatusLineShowState       bool   `json:"statusLineShowState"`
 		StatusLineShowProject     bool   `json:"statusLineShowProject"`
 		StatusLineShowContext     bool   `json:"statusLineShowContext"`
 		StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
 		StatusLineShowSession     bool   `json:"statusLineShowSession"`
-		StatusLinePositionState       string `json:"statusLinePositionState"`
-		StatusLinePositionProject     string `json:"statusLinePositionProject"`
-		StatusLinePositionContext     string `json:"statusLinePositionContext"`
-		StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
-		StatusLinePositionSession     string `json:"statusLinePositionSession"`
+		StatusLinePositionState   string `json:"statusLinePositionState"`
+		StatusLinePositionProject string `json:"statusLinePositionProject"`
+		StatusLinePositionContext string `json:"statusLinePositionContext"`
+		StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+		StatusLinePositionSession string `json:"statusLinePositionSession"`
 	}, len(m.overlay))
 	for chat, st := range m.overlay {
 		stored[chat] = struct {
-			Dir                     string `json:"dir"`
-			Session                 string `json:"session"`
-			StatusLineEnabled       bool   `json:"statusLineEnabled"`
+			Dir                       string `json:"dir"`
+			Session                   string `json:"session"`
+			StatusLineEnabled         bool   `json:"statusLineEnabled"`
 			StatusLineShowState       bool   `json:"statusLineShowState"`
 			StatusLineShowProject     bool   `json:"statusLineShowProject"`
 			StatusLineShowContext     bool   `json:"statusLineShowContext"`
 			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
 			StatusLineShowSession     bool   `json:"statusLineShowSession"`
-			StatusLinePositionState       string `json:"statusLinePositionState"`
-			StatusLinePositionProject     string `json:"statusLinePositionProject"`
-			StatusLinePositionContext     string `json:"statusLinePositionContext"`
-			StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
-			StatusLinePositionSession     string `json:"statusLinePositionSession"`
+			StatusLinePositionState   string `json:"statusLinePositionState"`
+			StatusLinePositionProject string `json:"statusLinePositionProject"`
+			StatusLinePositionContext string `json:"statusLinePositionContext"`
+			StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+			StatusLinePositionSession string `json:"statusLinePositionSession"`
 		}{Dir: st.Dir, Session: st.Session, StatusLineEnabled: st.StatusLineEnabled, StatusLineShowState: st.StatusLineShowState, StatusLineShowProject: st.StatusLineShowProject, StatusLineShowContext: st.StatusLineShowContext, StatusLineShowTokens: st.StatusLineShowTokens, StatusLineShowSession: st.StatusLineShowSession, StatusLinePositionState: st.StatusLinePositionState, StatusLinePositionProject: st.StatusLinePositionProject, StatusLinePositionContext: st.StatusLinePositionContext, StatusLinePositionTokens: st.StatusLinePositionTokens, StatusLinePositionSession: st.StatusLinePositionSession}
 	}
 	data, err := json.MarshalIndent(struct {
 		Chats map[int64]struct {
-			Dir                     string `json:"dir"`
-			Session                 string `json:"session"`
-			StatusLineEnabled       bool   `json:"statusLineEnabled"`
+			Dir                       string `json:"dir"`
+			Session                   string `json:"session"`
+			StatusLineEnabled         bool   `json:"statusLineEnabled"`
 			StatusLineShowState       bool   `json:"statusLineShowState"`
 			StatusLineShowProject     bool   `json:"statusLineShowProject"`
 			StatusLineShowContext     bool   `json:"statusLineShowContext"`
 			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
 			StatusLineShowSession     bool   `json:"statusLineShowSession"`
-			StatusLinePositionState       string `json:"statusLinePositionState"`
-			StatusLinePositionProject     string `json:"statusLinePositionProject"`
-			StatusLinePositionContext     string `json:"statusLinePositionContext"`
-			StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
-			StatusLinePositionSession     string `json:"statusLinePositionSession"`
+			StatusLinePositionState   string `json:"statusLinePositionState"`
+			StatusLinePositionProject string `json:"statusLinePositionProject"`
+			StatusLinePositionContext string `json:"statusLinePositionContext"`
+			StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+			StatusLinePositionSession string `json:"statusLinePositionSession"`
 		} `json:"chats"`
 	}{stored}, "", "  ")
 	if err != nil {
@@ -540,8 +539,9 @@ func (m *Manager) Merge(ctx context.Context) error {
 }
 
 // MergedProjectDirs returns the deduplicated, lexicographically sorted union of:
-//  - projects that have at least one session (sessions-derived), and
-//  - projects tracked in the manager's overlay meta list without sessions.
+//   - projects that have at least one session (sessions-derived), and
+//   - projects tracked in the manager's overlay meta list without sessions.
+//
 // It ensures the merge is up to date before returning.
 func (m *Manager) MergedProjectDirs() []string {
 	if err := m.Merge(context.Background()); err != nil {
@@ -2017,7 +2017,6 @@ type Session struct {
 	// streamThinking records that reasoning was emitted live (thinking_end);
 	// finish() emits it as a fallback only when the live deltas never arrived.
 	streamThinking bool
-
 }
 
 // assistantBlob reconstructs one assistant content block from pi's incremental

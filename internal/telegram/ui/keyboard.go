@@ -2,9 +2,9 @@ package ui
 
 // Button represents a Telegram inline keyboard button.
 type Button struct {
-	Text          string
-	CallbackData  string
-	StylePrimary  bool
+	Text         string
+	CallbackData string
+	StylePrimary bool
 }
 
 // Row represents a row of buttons in a Telegram inline keyboard.

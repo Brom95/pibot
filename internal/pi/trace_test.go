@@ -33,8 +33,8 @@ func TestRunEndCarriesTraceID(t *testing.T) {
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
-				"role":        "assistant",
-				"stopReason":  "stop",
+				"role":       "assistant",
+				"stopReason": "stop",
 				"content": []any{
 					map[string]any{"type": "text", "text": "Final answer."},
 				},

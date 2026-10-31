@@ -56,10 +56,10 @@ func TestBuildInlineKeyboardRejectsInvalidFields(t *testing.T) {
 		t.Fatal("expected [][]map[string]any")
 	}
 	allowed := map[string]bool{
-		"text": true,
-		"callback_data": true,
-		"url": true,
-		"switch_inline_callback": true,
+		"text":                         true,
+		"callback_data":                true,
+		"url":                          true,
+		"switch_inline_callback":       true,
 		"switch_inline_callback_query": true,
 	}
 	for _, r := range rowsArr {
