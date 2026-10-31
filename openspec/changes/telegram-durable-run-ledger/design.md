@@ -13,8 +13,8 @@ the interval in which the agent already has the prompt and the bridge has no rec
 State transitions are written before the step they protect, which is the highest durability mode in
 the literature ('sync' — checkpoint written before the next step starts):
 
-- `started` — before the prompt reaches the agent, carrying chat, session file, and the prompt's own
-  identity (for announcement wording only, never for replay).
+- `started` — before the prompt reaches the agent, carrying the chat, the recorded session reference, and
+  the prompt's own identity (kept in case the agent wants it for its own wording, never for replay).
 - `progress` — a snapshot of accumulated answer content, throttled (every N blocks or T seconds) so a
   long run does not write Telegram-sized blobs on every token. This is what lets a killed run's
   partial answer be delivered by the *next* process.
@@ -29,6 +29,10 @@ the literature ('sync' — checkpoint written before the next step starts):
 existing state directory conventions. A crash can tear the last line, so the reader skips a malformed
 tail instead of failing: the ledger is only as good as its ability to survive the exact failure it
 records. Finished runs are pruned after a retention window so the hot file stays small.
+
+The stored session column is a **reference**, not a path the bridge may open: what a harness records is
+what that harness later reopens, and the bridge only carries the string. That is what keeps the mechanism
+usable when the agent behind the adapter changes (Decision 11).
 
 ## Decision 4: reconciliation, not guesswork
 
