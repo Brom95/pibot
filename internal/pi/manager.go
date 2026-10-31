@@ -244,8 +244,13 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	if commands, ok := m.agentCommands[kind]; ok {
 		return commands, nil
 	}
-	// Return cached-empty commands when there is no session; do NOT spawn a
-	// client just to list commands. A missing session must not trigger a spawn.
+	// Return no commands when there is no session; do NOT spawn a client just to
+	// list commands. A missing session must not trigger a spawn, and it must not
+	// be recorded as this agent kind's command set either: "there was no agent to
+	// ask" is not "this agent has no commands". Caching the empty answer here is
+	// what froze the Telegram menu without the agent's commands for the rest of the
+	// process's life, because the first menu application after a restart happens
+	// before any agent process exists for the chat.
 	m.mu.Lock()
 	hasSession := false
 	if s, ok := m.sessions[chatID]; ok {
@@ -253,7 +258,6 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	}
 	m.mu.Unlock()
 	if !hasSession {
-		m.agentCommands[kind] = []AgentCommand{}
 		return []AgentCommand{}, nil
 	}
 	dir := m.LastDir(chatID)
@@ -275,6 +279,13 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 		return nil, fmt.Errorf("pi get_commands failed: %s", resp.Error)
 	}
 	commands := parseAgentCommands(resp.Data)
+	if len(commands) == 0 {
+		// The agent answered with nothing parseable. Leave the kind unresolved so a
+		// later opportunity asks the agent again instead of keeping an empty set as
+		// the answer for this agent kind.
+		log.Printf("[agentcmd] AgentCommands chat=%d GetCommands returned no commands; not cached", chatID)
+		return []AgentCommand{}, nil
+	}
 	m.agentCommands[kind] = commands
 	return commands, nil
 }

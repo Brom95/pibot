@@ -1,9 +1,13 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -224,6 +228,135 @@ func TestLiveMenuNamesAreNotRenamed(t *testing.T) {
 	}
 }
 
+// TestMenuReRegistersWhenAgentCommandsBecomeKnown is the regression Master hit: the
+// first menu application after a restart happens while the agent process is not up
+// yet, so the resolved menu carries only the bot's own commands. When the agent
+// commands become known afterwards, the contextual set name has not changed at all —
+// only the menu content has — and the menu must still be re-registered.
+func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	h.lastDir = "/tmp/some-project" // the session was bound before the restart
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+
+	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	if len(ft.setCommands) != 1 {
+		t.Fatalf("expected the first registration, got %d", len(ft.setCommands))
+	}
+	for _, c := range ft.lastSetCommands {
+		if c.Command == "deploy" {
+			t.Fatalf("agent command registered before the agent exposed it")
+		}
+	}
+
+	// The agent process is up and reports its own command. Nothing about the
+	// contextual state changed, so only the resolved menu can drive the decision.
+	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension"}}
+	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	if len(ft.setCommands) != 2 {
+		t.Fatalf("expected a second registration once the agent commands became known, got %d", len(ft.setCommands))
+	}
+	if got := registeredNames(ft)["deploy"]; got != "Deploy the service" {
+		t.Fatalf("expected the agent command in the re-registered menu, got %q (menu: %v)", got, ft.lastSetCommands)
+	}
+}
+
+// TestIdenticalMenuIsRegisteredOnce keeps the quiet half of the rule: re-registration
+// is driven by the resolved list, so a list that did not change is not sent twice.
+func TestIdenticalMenuIsRegisteredOnce(t *testing.T) {
+	ft := &fakeTransport{}
+	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
+	for i := 0; i < 3; i++ {
+		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+			t.Fatalf("applyMenuCommands %d: %v", i, err)
+		}
+	}
+	if len(ft.setCommands) != 1 {
+		t.Fatalf("expected one registration for an unchanged menu, got %d", len(ft.setCommands))
+	}
+}
+
+// TestRegisteredMenuStaysInsideTelegramCommandCountLimit: Telegram accepts at most 100
+// BotCommand entries per scope and rejects a larger list outright, which would leave the
+// bot with no menu at all. The bot's own commands must survive such an agent set.
+func TestRegisteredMenuStaysInsideTelegramCommandCountLimit(t *testing.T) {
+	ft := &fakeTransport{}
+	agent := make([]pi.AgentCommand, 0, 95)
+	for i := 0; i < 95; i++ {
+		agent = append(agent, pi.AgentCommand{
+			Name:        "tool_" + strconv.Itoa(i),
+			Description: "agent tool " + strconv.Itoa(i),
+			Source:      "extension",
+		})
+	}
+	b := menuBot(t, ft, agent...)
+	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	registered := registeredNames(ft)
+	if len(ft.lastSetCommands) > maxTelegramMenuCommands {
+		t.Fatalf("registered %d commands, Telegram accepts at most %d", len(ft.lastSetCommands), maxTelegramMenuCommands)
+	}
+	for _, own := range []string{"start", "help", "new", "project", "info", "logs", "status", "compact", "stop", "detach"} {
+		if _, ok := registered[own]; !ok {
+			t.Fatalf("the bot's own command /%s was dropped to fit the limit", own)
+		}
+	}
+	if _, ok := registered["tool_0"]; !ok {
+		t.Fatalf("expected the agent commands that fit to be registered")
+	}
+	if _, ok := registered["tool_94"]; ok {
+		t.Fatalf("expected the agent commands beyond Telegram's limit to be dropped")
+	}
+}
+
+// TestMenuWithinTelegramCommandCountLimitIsRegisteredWhole: the cap must not trim a
+// menu Telegram would have accepted.
+func TestMenuWithinTelegramCommandCountLimitIsRegisteredWhole(t *testing.T) {
+	ft := &fakeTransport{}
+	agent := make([]pi.AgentCommand, 0, 5)
+	for i := 0; i < 5; i++ {
+		agent = append(agent, pi.AgentCommand{Name: "fit_" + strconv.Itoa(i), Description: "fits", Source: "extension"})
+	}
+	b := menuBot(t, ft, agent...)
+	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	registered := registeredNames(ft)
+	for i := 0; i < 5; i++ {
+		if _, ok := registered["fit_"+strconv.Itoa(i)]; !ok {
+			t.Fatalf("command fit_%d was not registered although the menu fit the limit", i)
+		}
+	}
+}
+
+// TestAcceptedMenuRegistrationRecordsItsComposition is the observability the journal
+// lacked: a menu that surfaced no agent command and a menu that surfaced every one of
+// them looked identical there.
+func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+
+	ft := &fakeTransport{}
+	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
+	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	recorded := buf.String()
+	if !strings.Contains(recorded, "menu registered") {
+		t.Fatalf("expected one menu registration record, got %q", recorded)
+	}
+	// 10 contextual commands plus the agent's one command.
+	if !strings.Contains(recorded, "total=11") || !strings.Contains(recorded, "agent=1") {
+		t.Fatalf("expected the record to name the composition (total and agent counts), got %q", recorded)
+	}
+}
+
 // piCommandsForMenuTest is the agent command set the live bot exposes today, in
 // the names the agent itself reports.
 func piCommandsForMenuTest() []pi.AgentCommand {
@@ -272,4 +405,49 @@ func keysOf(m map[string]string) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// TestRunStartReRegistersMenuWithAgentCommands is the live shape of the frozen
+// menu: the contextual menu is registered once when a session is bound, which is
+// typically before any agent process exists, so it carries no agent command. When
+// the run starts the agent is there and its commands are known, so starting the
+// run has to re-apply the menu — otherwise the resolved-too-early set stays
+// registered for the rest of the process's life and the user reads the agent's
+// commands as permanently missing.
+func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{lastDir: "/tmp/some-project"} // a session is bound: agent commands merge in
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	// First application: no agent process yet, so the menu is the contextual one.
+	h.agentCommands = nil
+	if err := b.applyMenuCommands(ctx, 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	ctxNames := map[string]bool{}
+	for _, c := range homeCommands {
+		ctxNames[c.Command] = true
+	}
+	for _, c := range sessionCommands {
+		ctxNames[c.Command] = true
+	}
+	names := registeredNames(ft)
+	for name := range names {
+		if !ctxNames[name] {
+			t.Fatalf("the menu registered before the agent exists must carry no agent command, got %q", name)
+		}
+	}
+	before := len(ft.setCommands)
+
+	// The agent comes up: its commands become known, and the run starts.
+	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the app", Source: "extension"}}
+	b.StreamStartHandler(ctx, 42)
+
+	names = registeredNames(ft)
+	if _, ok := names["deploy"]; ok {
+		return // registered as required
+	}
+	t.Errorf("starting a run must re-register the menu with the agent's commands: menu stayed %v after %d registration(s) (was %d before)",
+		keysOf(names), len(ft.setCommands), before)
 }

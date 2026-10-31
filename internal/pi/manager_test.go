@@ -45,6 +45,28 @@ func TestSetAgentCommandsStoresForSelectedAgentKind(t *testing.T) {
 	}
 }
 
+// TestAgentCommandLookupWithoutSessionDoesNotCacheEmptySet is the manager half of the
+// frozen-menu failure Master hit. The first menu application after a restart asks for the
+// agent's commands before any agent process exists for the chat; storing "no commands" as
+// the cached answer for that agent kind is what kept the agent's commands out of the menu
+// for the rest of the process's life.
+func TestAgentCommandLookupWithoutSessionDoesNotCacheEmptySet(t *testing.T) {
+	m := NewManager("/bin/false", nil, "/tmp", 8)
+	commands, err := m.AgentCommands(context.Background(), 42)
+	if err != nil {
+		t.Fatalf("AgentCommands: %v", err)
+	}
+	if len(commands) != 0 {
+		t.Fatalf("expected no commands while the chat has no live agent process, got %v", commands)
+	}
+	m.agentCommandsMu.Lock()
+	_, cached := m.agentCommands[AgentKindPi]
+	m.agentCommandsMu.Unlock()
+	if cached {
+		t.Fatalf("AgentCommands cached an empty command set for agent kind %q: an answer given without a live agent process must not become the cached truth", AgentKindPi)
+	}
+}
+
 func TestAgentCommandsResolvePerAgentKind(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 8)
 	m.selectedAgentKind = "qwen"

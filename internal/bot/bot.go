@@ -32,7 +32,7 @@ type Bot struct {
 	drafts             map[int64]*draftState
 	draftMu            sync.Mutex
 	lastChat           int64
-	lastCommandSet     string
+	lastMenuCommands   string
 	agentCommandLookup map[string]string
 	draftSeq           int64
 	pollOffset         int64
@@ -116,6 +116,11 @@ const (
 	commandSetSession = "session"
 )
 
+// maxTelegramMenuCommands is Telegram's own limit for one command scope:
+// setMyCommands accepts at most 100 BotCommand entries and rejects a longer list
+// outright, which would leave the bot with no registered menu at all.
+const maxTelegramMenuCommands = 100
+
 // homeCommands is the contextual command set for chats without a bound session.
 var homeCommands = []telegram.Command{
 	{Command: "start", Description: "Start the bot"},
@@ -148,39 +153,90 @@ func (b *Bot) commandSet(chatID int64) string {
 }
 
 // applyMenuCommands registers the contextual command set for the chat via
-// setMyCommands. The Telegram menu is global to the bot, so the set is chosen
-// from the chat's session state and re-registered only when it changes. The
-// selected agent's own commands (tools and skills) are merged in with their
-// descriptions so the menu surfaces the agent capabilities.
+// setMyCommands. The Telegram menu is global to the bot: the set is chosen from
+// the chat's session state, and the selected agent's own commands (tools and
+// skills) are merged in with their descriptions so the menu surfaces the agent
+// capabilities.
+//
+// What decides a re-registration is the resolved command list itself, not the
+// name of the contextual set. The agent's commands become known only once an
+// agent process exists for the chat, which is typically after the menu for the
+// current contextual state has already been registered once; deduplicating by
+// state name would then freeze a menu that was resolved too early and the user
+// would see the agent's commands as permanently missing.
 func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	set := b.commandSet(chatID)
 	commands := homeCommands
-	inSession := set == commandSetSession
-	if inSession {
+	if set == commandSetSession {
 		// While a session is bound the menu registers the manager commands
 		// (/start and friends) above the session commands, plus the selected
 		// agent's commands on top of that.
 		commands = append([]telegram.Command{}, homeCommands...)
 		commands = append(commands, sessionCommands...)
-	}
-	if set == b.lastCommandSet {
-		return nil
-	}
-	if inSession {
 		// A session is bound: drop the cached agent command set so the merged
 		// menu re-resolves the selected agent's tools and skills instead of
-		// reusing a stale or empty cached entry.
+		// reusing a stale or empty cached entry. The agent process may have come
+		// up, gone away or changed its tools and skills since the last resolution.
 		if err := b.pi.RefreshAgentCommands(ctx, chatID); err != nil {
 			return err
 		}
 	}
-	if err := b.tg.SetMyCommands(ctx, b.menuCommands(ctx, chatID, commands)); err != nil {
+
+	botNames := make(map[string]bool, len(commands))
+	for _, c := range commands {
+		botNames[c.Command] = true
+	}
+
+	resolved := b.menuCommands(ctx, chatID, commands)
+	if len(resolved) > maxTelegramMenuCommands {
+		// Telegram accepts at most maxTelegramMenuCommands entries per scope and
+		// rejects a longer list outright, which would leave the bot with no menu
+		// at all. menuCommands places the contextual commands first and never
+		// lets an agent command shadow one, so cutting at the limit drops agent
+		// commands only.
+		resolved = resolved[:maxTelegramMenuCommands]
+	}
+
+	signature := menuCommandSignature(resolved)
+	if signature == b.lastMenuCommands {
+		return nil
+	}
+	if err := b.tg.SetMyCommands(ctx, resolved); err != nil {
 		// A set Telegram rejected is not a registered menu. Remembering it would
 		// keep the stale menu for this state without ever trying again.
 		return err
 	}
-	b.lastCommandSet = set
+	b.lastMenuCommands = signature
+	// menuCommands deduplicates the contextual commands, so the composition is
+	// counted from the resolved menu: a resolved command carrying one of the
+	// contextual names is the bot's own, every other one came from the agent. The
+	// composition is recorded because a menu that surfaced no agent command and one
+	// that surfaced all of them look identical in the Telegram response.
+	botCount, agentCount := 0, 0
+	for _, c := range resolved {
+		if botNames[c.Command] {
+			botCount++
+			continue
+		}
+		agentCount++
+	}
+	log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d", chatID, len(resolved), botCount, agentCount)
 	return nil
+}
+
+// menuCommandSignature is the identity of a resolved menu: its command names and
+// descriptions in registration order, length-prefixed so no command text can
+// forge another command's boundary. Two resolutions with the same signature say
+// the same thing to Telegram and need no new registration.
+func menuCommandSignature(commands []telegram.Command) string {
+	var sb strings.Builder
+	for _, c := range commands {
+		sb.WriteString(strconv.Itoa(len(c.Command)))
+		sb.WriteString(c.Command)
+		sb.WriteString(strconv.Itoa(len(c.Description)))
+		sb.WriteString(c.Description)
+	}
+	return sb.String()
 }
 
 // menuCommands merges the base command set with the commands the currently
@@ -2825,6 +2881,16 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	}
 	b.bufferStates[chatID] = &bufferState{windowStart: time.Now(), active: true}
 	b.bufferMu.Unlock()
+
+	// A run starting is the moment the agent is certainly there with its tools and
+	// skills known, which is later than the contextual menu was first registered.
+	// Re-apply the menu here so the agent's commands reach Telegram instead of the
+	// menu staying at the set it resolved before any agent process existed. The
+	// resolved-list dedupe in applyMenuCommands keeps this from re-registering an
+	// identical menu on every run.
+	if err := b.applyMenuCommands(ctx, chatID); err != nil {
+		log.Printf("bot: stream start menu chat %d: %v", chatID, err)
+	}
 
 	// Show the typing indicator while the agent processes, before the first
 	// stream block or draft is emitted. It is cleared in StreamUpdateHandler
