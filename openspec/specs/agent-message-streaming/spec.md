@@ -10,26 +10,19 @@ the run completes.
 ## Requirements
 
 ### Requirement: Deliver stream blocks as they finalise
-The system SHALL deliver each interim stream block (thinking, tool action) as its
-own rich message when the block finalises, instead of accumulating it into a run
-draft and flushing at finalisation. Interim deliveries SHALL be silent; the
-delivered interim block SHALL be collapsed by default; the final answer SHALL be
-delivered as the notifying final message.
+The system SHALL deliver interim stream blocks to the chat by accumulating them into a single draft message per run: all mid-run content (thinking, tool action, text message, report) accumulates into the draft and updates incrementally; the draft is delivered as one message that grows as the agent works; the final answer SHALL be delivered as the notifying final message. Interim deliveries to the draft SHALL be silent.
 
 #### Scenario: Interim thinking is delivered as its own message when it closes
 - **WHEN** the agent produces a thinking block and the thinking level is summary or full
-- **THEN** the system delivers the thinking block as its own rich message immediately
-  when the block finalises, silently and collapsed
+- **THEN** the system delivers the thinking block as part of the growing draft
 
 #### Scenario: Interim tool action is delivered as its own message when it is emitted
 - **WHEN** the agent emits a tool action block
-- **THEN** the system delivers the tool action block as its own rich message
-  immediately, silently and collapsed, flushing any pending thinking block first
+- **THEN** the system adds it to the draft to be flushed with accumulated blocks
 
 #### Scenario: Final answer is delivered as the notifying final message
 - **WHEN** the run completes and the final answer is available
 - **THEN** the system delivers the final answer as the final notifying rich message
-  and interim blocks were already delivered as their own silent messages
 
 ### Requirement: Render tool actions in the stream
 The system SHALL render each tool action the agent performs as a `Preformatted`
@@ -93,3 +86,79 @@ The system SHALL only use the Draft API for private chats, where it is allowed.
 - **WHEN** the run runs for a chat that is not a private chat
 - **THEN** the system delivers the run with the plain message path instead of a
   draft
+
+### Requirement: Final answer delivered via rich message blocks
+The system SHALL deliver the final answer via `sendRichMessage` with structured rich blocks (paragraph, heading, preformatted, details, list), matching the interim block delivery path, and SHALL NOT deliver the final answer as plain text with a `MessageEntity` array.
+
+#### Scenario: Final answer uses rich blocks, not entities
+- **WHEN** the run completes and the final answer is available
+- **THEN** the system delivers the final answer via `sendRichMessage` with rich blocks, not via a plain-text entities message
+
+### Requirement: Messages include footer statusline block
+The system SHALL include a footer statusline block in every rich message it delivers during a run (start draft, interim stream blocks, and final answer), when the statusline is enabled in configuration.
+
+#### Scenario: Footer statusline present on streamed messages
+- **WHEN** the statusline is enabled and a run delivers rich messages
+- **THEN** each delivered message includes a `footer` block with the current statusline text
+
+### Requirement: Stream blocks include reports
+The system SHALL treat report blocks (compaction, retry, summarization) as stream blocks delivered via the same interim delivery path as thinking and tool actions, so all interim content is delivered as it finalises.
+
+#### Scenario: Report delivered via stream path
+- **WHEN** a run streams a report block alongside thinking and tool actions
+- **THEN** the report is delivered via the interim stream path as its own silent rich message
+
+### Requirement: Draft message has a single footer
+The system SHALL keep a single draft message per run that accumulates all stream blocks and updates incrementally, and it SHALL show exactly one footer statusline block at the end of the draft, replacing any previous footer on each update rather than accumulating multiple footers.
+
+#### Scenario: Draft accumulates blocks with one footer
+- **WHEN** a run streams multiple blocks into a draft message
+- **THEN** the draft accumulates all blocks and has a single footer statusline at the bottom, not one footer per block
+
+### Requirement: Paragraph messages prefixed with 💬
+The system SHALL prefix every common (paragraph) message — interim streamed paragraphs and the final answer — with the 💬 symbol, and SHALL NOT prefix report, tool, or thinking blocks.
+
+#### Scenario: 💬 prefix on common messages
+- **WHEN** a run streams a paragraph block or delivers the final answer
+- **THEN** the paragraph text starts with 💬, while thinking, tool, and report blocks are unmodified
+
+### Requirement: Stream buffer message every ~30 seconds
+**Update (notification policy):** buffer messages are interim deliveries and SHALL be sent with `disable_notification=true`; only the run's final message notifies.
+**Update:** 💬 prose paragraphs (paragraph blocks with text starting with "💬 ") SHALL be excluded from buffer accumulation. The draft stream sends 💬 prose messages immediately; the ~30s buffer only collects thinking/tool/report interim blocks and must NOT re-send 💬 prose paragraphs.
+
+#### Scenario: Buffer message sent when no blocks arrive
+- **WHEN** a run is streaming and no new block has arrived for approximately 30 seconds
+- **THEN** the system sends a new separated rich message containing the current buffer, and starts a new buffer stream
+
+#### Scenario: 💬 prose excluded from buffer
+- **WHEN** a 💬 prose paragraph is streamed to the draft
+- **THEN** the ~30-second buffer does not accumulate or re-send it
+
+#### Scenario: Buffer message visible for non-private chats
+- **WHEN** the run runs for a chat that is not a private chat
+- **THEN** the buffer message is still delivered via `sendRichMessage` (not the Draft API), so it is visible regardless of chat type
+
+#### Scenario: Buffer message prefix
+- **WHEN** the system sends a buffer message
+- **THEN** the message is a common (paragraph) message prefixed with the 💬 symbol; thinking, tool, report, and 💬 prose paragraphs are never re-sent by the buffer
+
+### Requirement: Report blocks format consistently in draft stream
+Report blocks streamed to the draft via `streamBlock` SHALL be formatted via `proseRichText(format.ToTelegram(t))` so they render consistently with batch-rendered blocks, avoiding raw/unformatted text delivery.
+
+#### Scenario: Report block formatted
+- **WHEN** a report block is streamed to the draft
+- **THEN** it is formatted via `proseRichText(format.ToTelegram(t))` and renders consistently with batch rendering
+
+### Requirement: Draft sent exactly once per content
+Draft messages SHALL be sent exactly once per unique content state. The `saveDraft` method SHALL skip delivery when the serialized blocks content hash matches the last-sent draft hash (`lastDraftHash`).
+
+#### Scenario: Identical draft skipped
+- **WHEN** `saveDraft` is called with content identical to the last-sent draft
+- **THEN** delivery is skipped and the draft is not sent twice
+
+### Requirement: Mid-run and final answers deduplicated
+When a run finalises, the collected mid-run answer and the final answer SHALL NOT both be sent if they represent the same text. `midRunAnswer` SHALL store raw `block.Text` and be compared as raw against `answerText`; identical answers are sent once via `sendAnswerBlocks`.
+
+#### Scenario: Identical final answer sent once
+- **WHEN** a run finalises and `midRunAnswer` equals `answerText` (raw)
+- **THEN** only the final answer is sent once; the mid-run answer is not duplicated

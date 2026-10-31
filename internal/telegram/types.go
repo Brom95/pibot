@@ -1,5 +1,11 @@
 package telegram
 
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+)
+
 // Minimal Telegram Bot API types required by the pibot bridge.
 
 type TelegramUser struct {
@@ -39,15 +45,16 @@ type TelegramDocument struct {
 }
 
 type TelegramMessage struct {
-	ID       int64                   `json:"message_id"`
-	From     *TelegramUser           `json:"from"`
-	Chat     TelegramChat            `json:"chat"`
-	Date     int64                   `json:"date"`
-	Text     string                  `json:"text"`
-	Caption  string                  `json:"caption"`
-	Entities []TelegramMessageEntity `json:"entities"`
-	Photo    []TelegramPhotoSize     `json:"photo"`
-	Document *TelegramDocument       `json:"document"`
+	ID             int64                   `json:"message_id"`
+	From           *TelegramUser           `json:"from"`
+	Chat           TelegramChat            `json:"chat"`
+	Date           int64                   `json:"date"`
+	Text           string                  `json:"text"`
+	Caption        string                  `json:"caption"`
+	Entities       []TelegramMessageEntity `json:"entities"`
+	Photo          []TelegramPhotoSize     `json:"photo"`
+	Document       *TelegramDocument       `json:"document"`
+	ReplyToMessage *TelegramMessage        `json:"reply_to_message"`
 }
 
 type TelegramCallbackQuery struct {
@@ -64,6 +71,66 @@ type TelegramUpdate struct {
 	EditedMessage *TelegramMessage       `json:"edited_message"`
 	ChannelPost   *TelegramMessage       `json:"channel_post"`
 	Callback      *TelegramCallbackQuery `json:"callback_query"`
+	// StoppedGeneration carries the Bot API update emitted when the user presses
+	// the stop button shown on a streamed rich message draft.
+	StoppedGeneration *MessageGenerationStopped `json:"stopped_message_generation"`
+}
+
+// MessageGenerationStopped describes the update about a user asking the bot to
+// stop the generation of a message. Draft ids are chosen by the bot, so the
+// draft id maps the stop request back to the run that owns the draft even when
+// the reported chat identity is unusable.
+type MessageGenerationStopped struct {
+	Chat            TelegramChat `json:"chat"`
+	DraftID         int64        `json:"draft_id"`
+	MessageThreadID int64        `json:"message_thread_id"`
+}
+
+// UnmarshalJSON decodes the update body. The Bot API reference implementations
+// disagree on how draft_id is serialized - one emits a JSON number, another the
+// same value as a decimal string - so both forms must land on one identifier.
+func (m *MessageGenerationStopped) UnmarshalJSON(data []byte) error {
+	type shadow struct {
+		Chat            TelegramChat `json:"chat"`
+		DraftID         any          `json:"draft_id"`
+		MessageThreadID any          `json:"message_thread_id"`
+	}
+	var raw shadow
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	draftID, err := flexibleInt64(raw.DraftID)
+	if err != nil {
+		return fmt.Errorf("stopped_message_generation: %w", err)
+	}
+	threadID, err := flexibleInt64(raw.MessageThreadID)
+	if err != nil {
+		return fmt.Errorf("stopped_message_generation: %w", err)
+	}
+	m.Chat = raw.Chat
+	m.DraftID = draftID
+	m.MessageThreadID = threadID
+	return nil
+}
+
+// flexibleInt64 reads an integer that may arrive as a JSON number, a quoted
+// decimal string, or not at all.
+func flexibleInt64(v any) (int64, error) {
+	switch t := v.(type) {
+	case nil:
+		return 0, nil
+	case float64:
+		return int64(t), nil
+	case json.Number:
+		return strconv.ParseInt(t.String(), 10, 64)
+	case string:
+		if t == "" {
+			return 0, nil
+		}
+		return strconv.ParseInt(t, 10, 64)
+	default:
+		return 0, fmt.Errorf("unexpected integer encoding %T", v)
+	}
 }
 
 type TelegramError struct {
@@ -315,6 +382,9 @@ func TelegramMessageFromMap(m map[string]any) *TelegramMessage {
 			doc.FileSize = int64(sz)
 		}
 		msg.Document = &doc
+	}
+	if rt, ok := m["reply_to_message"].(map[string]any); ok {
+		msg.ReplyToMessage = TelegramMessageFromMap(rt)
 	}
 	return msg
 }

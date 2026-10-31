@@ -1,25 +1,26 @@
 package format
 
+import "strings"
 import "testing"
 
 func TestToTelegramBold(t *testing.T) {
 	got := ToTelegram("This is **bold** text")
-	if got != "This is **bold** text" {
+	if got != "This is *bold* text" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestToTelegramBoldSingleAsterisk(t *testing.T) {
 	got := ToTelegram("Это *жирный* текст")
-	if got != "Это **жирный** текст" {
-		t.Fatalf("got %q, want %q", got, "Это **жирный** текст")
+	if got != "Это *жирный* текст" {
+		t.Fatalf("got %q, want %q", got, "Это *жирный* текст")
 	}
 }
 
 func TestToTelegramBoldDoubleAsterisk(t *testing.T) {
 	got := ToTelegram("Это **жирный** текст")
-	if got != "Это **жирный** текст" {
-		t.Fatalf("got %q, want %q", got, "Это **жирный** текст")
+	if got != "Это *жирный* текст" {
+		t.Fatalf("got %q, want %q", got, "Это *жирный* текст")
 	}
 }
 
@@ -67,7 +68,7 @@ func TestToTelegramLink(t *testing.T) {
 
 func TestToTelegramEscaping(t *testing.T) {
 	got := ToTelegram("Use _italic_ and **bold** with \\ backslash and 100% value")
-	want := "Use _italic_ and **bold** with \\\\ backslash and 100% value"
+	want := "Use _italic_ and *bold* with \\\\ backslash and 100% value"
 	if got != want {
 		t.Fatalf("ToTelegram = %q, want %q", got, want)
 	}
@@ -90,6 +91,21 @@ func TestChunk(t *testing.T) {
 	chunks = Chunk(long, 2)
 	if len(chunks) != 3 || chunks[0] != "a" || chunks[1] != "b" || chunks[2] != "c" {
 		t.Fatalf("chunks: %v", chunks)
+	}
+}
+
+func TestChunkPreservesCodeBlock(t *testing.T) {
+	text := "Run:\n\n```nim\nconsole.log(\"Hello, World!\");\n```\n\nDone!"
+	chunks := Chunk(text, 10)
+	// The code block must stay intact as a single chunk, not be split or joined with spaces.
+	foundCodeBlock := false
+	for _, c := range chunks {
+		if strings.Contains(c, "```nim\nconsole.log(\"Hello, World!\");\n```") {
+			foundCodeBlock = true
+		}
+	}
+	if !foundCodeBlock {
+		t.Fatalf("code block not preserved intact in chunks: %v", chunks)
 	}
 }
 

@@ -34,7 +34,7 @@ func TestSendRichMessageDelivery(t *testing.T) {
 			{"type": "paragraph", "text": "hello"},
 		},
 	}
-	if _, err := c.SendRichMessage(context.Background(), 123, richMessage, false); err != nil {
+	if _, err := c.SendRichMessage(context.Background(), 123, richMessage, false, nil); err != nil {
 		t.Fatalf("SendRichMessage: %v", err)
 	}
 
@@ -71,7 +71,7 @@ func TestSendRichMessageSilentDelivery(t *testing.T) {
 
 	c := NewWithBase("TESTTOKEN", srv.URL)
 	richMessage := map[string]any{"markdown": "**hello**"}
-	if _, err := c.SendRichMessage(context.Background(), 77, richMessage, true); err != nil {
+	if _, err := c.SendRichMessage(context.Background(), 77, richMessage, true, nil); err != nil {
 		t.Fatalf("SendRichMessage: %v", err)
 	}
 
@@ -281,5 +281,64 @@ func TestCall429ExhaustsRetries(t *testing.T) {
 	defer mu.Unlock()
 	if calls < 2 {
 		t.Fatalf("expected at least the initial 429 and one retry, got %d calls", calls)
+	}
+}
+
+func TestSendChatActionDelivery(t *testing.T) {
+	var gotMethod string
+	var gotBody map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.URL.Path
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		if err := json.Unmarshal(body, &gotBody); err != nil {
+			t.Fatalf("unmarshal body: %v", err)
+		}
+		w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer srv.Close()
+
+	c := NewWithBase("TESTTOKEN", srv.URL)
+	if err := c.SendChatAction(context.Background(), 99, "typing"); err != nil {
+		t.Fatalf("SendChatAction: %v", err)
+	}
+
+	if gotMethod != "/botTESTTOKEN/sendChatAction" {
+		t.Fatalf("unexpected method path: %q", gotMethod)
+	}
+	if chatID, ok := gotBody["chat_id"].(float64); !ok || int64(chatID) != 99 {
+		t.Fatalf("unexpected chat_id: %v", gotBody["chat_id"])
+	}
+	if action, ok := gotBody["action"].(string); !ok || action != "typing" {
+		t.Fatalf("unexpected action: %v", gotBody["action"])
+	}
+}
+
+// TestUpdateDecodesStoppedMessageGeneration covers the wire shape of the update
+// about a user stopping message generation. The Bot API reference
+// implementations differ on draft_id typing (one serializes it as a string), so
+// both forms must decode to the same identifier.
+func TestUpdateDecodesStoppedMessageGeneration(t *testing.T) {
+	cases := map[string]string{
+		"numeric draft_id": `{"update_id":1,"stopped_message_generation":{"chat":{"id":42,"type":"private"},"draft_id":77,"message_thread_id":5}}`,
+		"string draft_id":  `{"update_id":2,"stopped_message_generation":{"chat":{"id":42,"type":"private"},"draft_id":"77"}}`,
+	}
+	for name, payload := range cases {
+		var u TelegramUpdate
+		if err := json.Unmarshal([]byte(payload), &u); err != nil {
+			t.Fatalf("%s: unmarshal: %v", name, err)
+		}
+		if u.StoppedGeneration == nil {
+			t.Fatalf("%s: expected stopped_message_generation to be decoded", name)
+		}
+		if got := u.StoppedGeneration.DraftID; got != 77 {
+			t.Errorf("%s: draft_id = %d, want 77", name, got)
+		}
+		if got := u.StoppedGeneration.Chat.ID; got != 42 {
+			t.Errorf("%s: chat.id = %d, want 42", name, got)
+		}
 	}
 }

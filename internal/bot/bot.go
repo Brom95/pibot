@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,20 +21,55 @@ import (
 	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
+	"github.com/brom/pibot/internal/telegram/ui"
 )
 
 type Bot struct {
-	cfg            *config.Config
-	tg             telegram.Transport
-	pi             pi.Harness
-	drafts         map[int64]*draftState
-	draftMu        sync.Mutex
-	lastChat       int64
-	lastCommandSet string
-	draftSeq       int64
+	cfg                *config.Config
+	tg                 telegram.Transport
+	pi                 pi.Harness
+	drafts             map[int64]*draftState
+	draftMu            sync.Mutex
+	lastChat           int64
+	lastCommandSet     string
+	agentCommandLookup map[string]string
+	draftSeq           int64
+	pollOffset         int64
+	// batches holds per-chat 30-second batch accumulators sent as a safety net
+	// when the chat is closed and the real-time stream is hidden.
+	batches map[int64]*batchState
+	batchMu sync.Mutex
+	// pendingDirName holds chatID -> parent dir when waiting for a dir name
+	// for a new directory creation.
+	pendingDirName map[int64]string
+	pendingDirMu   sync.Mutex
+	// bufferStates holds per-chat buffer state for the ~30-second buffer
+	// message: the time the last stream block arrived and whether a run is active.
+	bufferStates map[int64]*bufferState
+	bufferMu     sync.Mutex
+	// stoppedChats marks chats whose run the user stopped, so that run's own
+	// closing delivery arrives silently and the stop acknowledgement stays the
+	// run's single notifying message. Guarded by draftMu.
+	stoppedChats map[int64]bool
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
 	streamCh chan pi.Event
+}
+
+// bufferState holds buffer progress state for a chat: the start time of the
+// current 30-second accumulation window, whether a run is currently active,
+// and the interim blocks accumulated so far for the buffer message.
+type bufferState struct {
+	windowStart time.Time
+	active      bool
+	blocks      []map[string]any
+}
+
+// batchState holds a 30-second batch accumulator for the safety-net grouping:
+// the accumulated blocks and the time the batch's first block arrived.
+type batchState struct {
+	blocks []*pi.Block
+	start  time.Time
 }
 
 // draftState holds the running rich-message draft for a chat: the Telegram
@@ -41,14 +77,28 @@ type Bot struct {
 type draftState struct {
 	draftID string
 	blocks  []map[string]any
-	// answer holds the streamed answer paragraph block for live runs; finalise
-	// sends it as its own rich message and keeps it out of the persisted stream.
-	answer map[string]any
+	// liveAnswer holds the trimmed text of an earlier mid-run answer that was
+	// already delivered live as its own message. The manager carries the last
+	// streamed answer text onto the run-end outcome, so finalise compares
+	// against it and skips re-sending text the user already has.
+	liveAnswer string
+	// heldAnswer holds the newest answer text that has NOT been delivered yet.
+	// Only a LATER answer block proves the held text was mid-run; otherwise the
+	// held text is the run's final answer, delivered as the run's one notifying
+	// final message instead of as a silent mid-run message.
+	heldAnswer string
+	// lastDraftHash tracks the last-sent draft content hash to avoid sending
+	// identical draft content twice.
+	lastDraftHash string
+	// lastUpdated tracks when the draft was last pushed so we can relaunch it
+	// every 30 seconds to re-notify the user if they left the chat.
+	lastUpdated time.Time
 }
 
 const (
-	startMenuText     = "Help:\n/start - start\n/new - new session\n/stop - stop\n/status - status\n/compact - compaction\n/dir <path> - working directory\n/info - working dir and binary version\n/logs - logs tail"
+	startMenuText     = "# Help\n\n## Commands\n\n**/start** - start menu\n**/new** - new session\n**/stop** - stop\n**/status** - status\n**/compact** - compaction\n**/dir** \u003cpath\u003e - working directory\n**/info** - working dir and binary version\n**/logs** - logs tail"
 	selectProjectText = "Select project:"
+	selectDirText     = "Select or create project directory:"
 	sessionsPerPage   = 8
 )
 
@@ -154,9 +204,16 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 			if name == "" || seen[name] {
 				continue
 			}
+			if b.agentCommandLookup == nil {
+				b.agentCommandLookup = map[string]string{}
+			}
+			b.agentCommandLookup[name] = c.Name
 			description := c.Description
 			if description == "" {
 				description = c.Source + " command"
+			}
+			if len(description) > 256 {
+				description = description[:253] + "..."
 			}
 			add(telegram.Command{Command: name, Description: description})
 		}
@@ -214,6 +271,8 @@ func streamBlockForTag(tag, text string) *pi.Block {
 		return &pi.Block{Kind: pi.BlockAnswer, Text: text}
 	case "heading":
 		return &pi.Block{Kind: pi.BlockHeading, Text: text}
+	case "report":
+		return &pi.Block{Kind: pi.BlockReport, Text: text}
 	default:
 		return nil
 	}
@@ -240,6 +299,8 @@ func streamTagForBlock(b *pi.Block) (string, string) {
 		return "paragraph", b.Text
 	case pi.BlockHeading:
 		return "heading", b.Text
+	case pi.BlockReport:
+		return "report", b.Text
 	}
 	return "", ""
 }
@@ -261,10 +322,13 @@ func (b *Bot) newDraftID() string {
 }
 
 func New(cfg *config.Config) (*Bot, error) {
+	if cfg.TelegramBotToken == "" {
+		return nil, fmt.Errorf("telegram bot token is not configured")
+	}
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}}
+	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
 	// the whole bridge down: the update loop polls getUpdates, so a blip here
@@ -283,6 +347,9 @@ func New(cfg *config.Config) (*Bot, error) {
 	b.streamCh = make(chan pi.Event, 32)
 	pm.OutputBus().Subscribe(b.streamCh)
 	go b.streamLoop(context.Background())
+
+	// Start the batch safety-net ticker.
+	b.startBatchTicker(ctx)
 
 	return b, nil
 }
@@ -309,10 +376,376 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		if ev.TraceID != "" {
 			ctx = pi.WithTraceID(ctx, ev.TraceID)
 		}
+		b.bufferMu.Lock()
+		if bs := b.bufferStates[ev.ChatID]; bs != nil {
+			bs.active = false
+		}
+		b.bufferMu.Unlock()
 		b.StreamFinaliseHandler(ctx, ev.ChatID, ev.Text, ev.StopReason)
 	case pi.RunError:
 		b.StreamErrorHandler(ctx, ev.ChatID, ev.Text)
 	}
+}
+
+// batchFlushInterval is the fixed batch window length in seconds for the safety-net.
+const batchFlushInterval = 30
+
+// startBatchTicker starts a background loop that flushes any 30-second batch
+// accumulator whose window has elapsed and streams buffer messages for active
+// runs that have gone quiet.
+func (b *Bot) startBatchTicker(ctx context.Context) {
+	go func() {
+		for {
+			time.Sleep(time.Second)
+			b.flushExpiredBatches(ctx)
+			b.emitBufferMessages(ctx)
+		}
+	}()
+}
+
+// emitBufferMessages sends a new separated buffer message every 30 seconds for
+// active runs, so the user sees progress even if the draft path is silent or
+// the chat is not private. The buffer message contains all accumulated interim
+// blocks from the current 30-second window, rendered with header and footer
+// statusline blocks, paragraph blocks prefixed with 💬, delivered via
+// sendRichMessage with notifications enabled; the buffer state is reset and the
+// draft stream is closed and restarted so a new buffer stream and new draft
+// start fresh.
+func (b *Bot) emitBufferMessages(ctx context.Context) {
+	now := time.Now()
+	b.bufferMu.Lock()
+	toEmit := make([]int64, 0)
+	for id, bs := range b.bufferStates {
+		if bs == nil || !bs.active || bs.windowStart.IsZero() {
+			continue
+		}
+		if now.Sub(bs.windowStart) >= time.Duration(batchFlushInterval)*time.Second {
+			toEmit = append(toEmit, id)
+		}
+	}
+	copies := make(map[int64]*bufferState, len(b.bufferStates))
+	for id, bs := range b.bufferStates {
+		copies[id] = bs
+	}
+	b.bufferMu.Unlock()
+
+	for _, id := range toEmit {
+		b.bufferMu.Lock()
+		bs := b.bufferStates[id]
+		// Don't send an empty buffer: only emit when there are accumulated interim blocks.
+		if bs == nil || len(bs.blocks) == 0 {
+			b.bufferMu.Unlock()
+			continue
+		}
+		// Snapshot the blocks and reset immediately under the lock so any block
+		// arriving during the send goes to the new buffer, not a wiped one.
+		blocksCopy := make([]map[string]any, len(bs.blocks))
+		for i, blk := range bs.blocks {
+			blocksCopy[i] = blk
+		}
+		bs.blocks = []map[string]any{}
+		bs.windowStart = now
+		bs.active = true
+		b.bufferMu.Unlock()
+
+		blocks := []map[string]any{}
+		if fb := statusLineBlocks(ctx, b, id); fb != nil {
+			headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+			for _, blk := range fb {
+				if blk["type"] == "heading" {
+					headerBlocks = append(headerBlocks, blk)
+				} else if blk["type"] == "footer" {
+					footerBlocks = append(footerBlocks, blk)
+				}
+			}
+			blocks = append(blocks, headerBlocks...)
+		}
+		// Prefix 💬 to paragraph blocks only; thinking/tool/report blocks are untouched.
+		for _, blk := range blocksCopy {
+			if blk["type"] == "paragraph" {
+				if t, ok := blk["text"].(string); ok {
+					blk["text"] = "💬 " + t
+				}
+			}
+			blocks = append(blocks, blk)
+		}
+		if fb := statusLineBlocks(ctx, b, id); fb != nil {
+			for _, blk := range fb {
+				if blk["type"] == "footer" {
+					blocks = append(blocks, blk)
+				}
+			}
+		}
+		if err := b.SendRich(ctx, id, richMessage(blocks), true); err != nil {
+			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
+			continue
+		}
+		// Close the current draft stream and start a new one, matching the
+		// buffer reset so the next 30s collects fresh blocks into a new stream.
+		b.closeAndRestartDraft(ctx, id)
+	}
+}
+
+// sendAnswerBlocks formats and sends a final-answer message: 💬 prefix for
+// pure prose paragraphs, header/footer statusline, and a notifying send. Used
+// notify selects the delivery mode: the run's final answer notifies, every
+// interim answer is sent with disable_notification=true.
+func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText string, notify bool) {
+	blocks := richBlocksFromMarkdown(answerText, true)
+	// Prefix 💬 to paragraph blocks ONLY when the answer is pure prose
+	// (a single paragraph). Multi-block answers (heading/table + blocks) keep
+	// their structure unmodified per the rich-block contract.
+	if len(blocks) == 1 && blocks[0]["type"] == "paragraph" {
+		if t, ok := blocks[0]["text"].(string); ok {
+			blocks[0]["text"] = "💬 " + t
+		} else if runs, ok := blocks[0]["text"].([]any); ok && len(runs) > 0 {
+			if ps, ok := runs[0].(string); ok {
+				runs[0] = "💬 " + ps
+			}
+		}
+	}
+	if len(blocks) > 0 {
+		if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+			headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+			for _, blk := range fb {
+				if blk["type"] == "heading" {
+					headerBlocks = append(headerBlocks, blk)
+				} else if blk["type"] == "footer" {
+					footerBlocks = append(footerBlocks, blk)
+				}
+			}
+			blocks = append(headerBlocks, blocks...)
+			blocks = append(blocks, footerBlocks...)
+		}
+		if err := b.SendRich(ctx, chatID, richMessage(blocks), !notify); err != nil {
+			log.Printf("bot: sendAnswer chat %d: %v", chatID, err)
+		}
+	}
+}
+
+// sendBufferIfActive sends a buffer message with accumulated interim blocks if
+// the buffer has content, then resets the buffer state so no empty buffer is
+// sent and the next interval starts fresh.
+func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
+	b.bufferMu.Lock()
+	bs := b.bufferStates[chatID]
+	// Snapshot the blocks and reset immediately under the lock so no block
+	// arriving during the send is lost or sent twice.
+	blocksCopy := []map[string]any{}
+	if bs != nil && len(bs.blocks) > 0 {
+		blocksCopy = make([]map[string]any, len(bs.blocks))
+		for i, blk := range bs.blocks {
+			blocksCopy[i] = blk
+		}
+		bs.blocks = []map[string]any{}
+		bs.windowStart = time.Now()
+	}
+	hasBlocks := len(blocksCopy) > 0
+	b.bufferMu.Unlock()
+
+	if !hasBlocks {
+		return
+	}
+	blocks := []map[string]any{}
+	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+		for _, blk := range fb {
+			if blk["type"] == "heading" {
+				headerBlocks = append(headerBlocks, blk)
+			} else if blk["type"] == "footer" {
+				footerBlocks = append(footerBlocks, blk)
+			}
+		}
+		blocks = append(blocks, headerBlocks...)
+	}
+	for _, blk := range blocksCopy {
+		if blk["type"] == "paragraph" {
+			if t, ok := blk["text"].(string); ok {
+				blk["text"] = "💬 " + t
+			}
+		}
+		blocks = append(blocks, blk)
+	}
+	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+		for _, blk := range fb {
+			if blk["type"] == "footer" {
+				blocks = append(blocks, blk)
+			}
+		}
+	}
+	// Buffer content is interim: it arrives silently, never as a notification.
+	if err := b.SendRich(ctx, chatID, richMessage(blocks), true); err != nil {
+		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
+	}
+}
+
+// closeAndRestartDraft drops the current draft stream and starts a fresh draft
+// stream with a thinking block so the next buffer interval accumulates into a
+// new draft while the buffer message has already been sent.
+func (b *Bot) closeAndRestartDraft(ctx context.Context, chatID int64) {
+	b.draftMu.Lock()
+	delete(b.drafts, chatID)
+	b.draftMu.Unlock()
+
+	// Start a new draft stream with a fresh thinking block.
+	b.draftMu.Lock()
+	if b.drafts == nil {
+		b.drafts = map[int64]*draftState{}
+	}
+	blocks := []map[string]any{thinkingBlock()}
+	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+		for _, blk := range fb {
+			if blk["type"] == "heading" || blk["type"] == "divider" {
+				headerBlocks = append(headerBlocks, blk)
+			} else {
+				footerBlocks = append(footerBlocks, blk)
+			}
+		}
+		blocks = []map[string]any{}
+		blocks = append(blocks, headerBlocks...)
+		blocks = append(blocks, thinkingBlock())
+		blocks = append(blocks, footerBlocks...)
+	}
+	ns := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
+	b.drafts[chatID] = ns
+	b.draftMu.Unlock()
+
+	if err := b.saveDraft(ctx, chatID, ns, true); err != nil {
+		log.Printf("bot: saveDraft restart chat %d: %v", chatID, err)
+	}
+}
+
+// flushExpiredBatches checks every active batch and flushes those whose 30-second
+// window has elapsed since their first block arrived.
+func (b *Bot) flushExpiredBatches(ctx context.Context) {
+	now := time.Now()
+	b.batchMu.Lock()
+	chatIDs := make([]int64, 0, len(b.batches))
+	for id := range b.batches {
+		chatIDs = append(chatIDs, id)
+	}
+	toFlush := make([]int64, 0)
+	for _, id := range chatIDs {
+		bt := b.batches[id]
+		if bt != nil && now.Sub(bt.start) >= time.Duration(batchFlushInterval)*time.Second {
+			toFlush = append(toFlush, id)
+		}
+	}
+	b.batchMu.Unlock()
+
+	for _, id := range toFlush {
+		b.flushBatch(ctx, id)
+	}
+}
+
+// addBatchBlock appends a stream block to the current 30-second batch for a chat,
+// starting a new batch if none is active.
+func (b *Bot) addBatchBlock(chatID int64, block *pi.Block) {
+	b.batchMu.Lock()
+	if b.batches == nil {
+		b.batches = map[int64]*batchState{}
+	}
+	bt := b.batches[chatID]
+	now := time.Now()
+	if bt == nil {
+		bt = &batchState{blocks: []*pi.Block{}, start: now}
+		b.batches[chatID] = bt
+	}
+	bt.blocks = append(bt.blocks, block)
+	b.batchMu.Unlock()
+}
+
+// flushBatch renders the accumulated blocks for a batch as one rich message and
+// clears the batch. This is the safety-net: it only sends if the real-time stream
+// did not (chat closed/inactive). For an active chat the draft was updated
+// incrementally, so sending the batch would duplicate the stream.
+func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
+	b.batchMu.Lock()
+	bt := b.batches[chatID]
+	delete(b.batches, chatID)
+	b.batchMu.Unlock()
+	if bt == nil || len(bt.blocks) == 0 {
+		return
+	}
+	// Skip batch delivery if the chat is active: the real-time stream already
+	// delivered the draft incrementally and StreamFinaliseHandler sends the
+	// final answer, so the batch would only duplicate content.
+	b.draftMu.Lock()
+	active := false
+	if ds := b.drafts[chatID]; ds != nil && !ds.lastUpdated.IsZero() {
+		active = time.Since(ds.lastUpdated) < time.Duration(batchFlushInterval)*time.Second
+	}
+	b.draftMu.Unlock()
+	if active {
+		return
+	}
+
+	blocks := make([]map[string]any, 0, len(bt.blocks))
+	for _, block := range bt.blocks {
+		stream, ok := b.renderBatchBlock(block)
+		if !ok || stream == nil {
+			continue
+		}
+		blocks = append(blocks, stream)
+	}
+	if len(blocks) == 0 {
+		return
+	}
+	// Start batch blocks with the statusline header (heading + divider), then stream blocks, then footer.
+	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+		for _, blk := range fb {
+			if blk["type"] == "heading" || blk["type"] == "divider" {
+				headerBlocks = append(headerBlocks, blk)
+			} else {
+				footerBlocks = append(footerBlocks, blk)
+			}
+		}
+		result := []map[string]any{}
+		result = append(result, headerBlocks...)
+		result = append(result, blocks...)
+		result = append(result, footerBlocks...)
+		blocks = result
+	}
+	if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
+		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
+	} else {
+		if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
+			log.Printf("bot: sendChatAction typing batch chat %d: %v", chatID, err)
+		}
+	}
+}
+
+// renderBatchBlock converts a stream block into a rich block for batch rendering.
+func (b *Bot) renderBatchBlock(block *pi.Block) (map[string]any, bool) {
+	if block == nil {
+		return nil, false
+	}
+	switch block.Kind {
+	case pi.BlockToolCall:
+		return toolStreamBlock(block)
+	case pi.BlockThinking, pi.BlockHeading:
+		tag, text := streamTagForBlock(block)
+		if tag == "" {
+			return nil, false
+		}
+		return streamBlock(tag, text)
+	case pi.BlockReport:
+		return map[string]any{
+			"type":    "details",
+			"summary": "\U0001F4CB Report",
+			"blocks":  []map[string]any{{"type": "paragraph", "text": format.ToTelegram(block.Text)}},
+			"is_open": false,
+		}, true
+	case pi.BlockAnswer:
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			return nil, false
+		}
+		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(text))}, true
+	}
+	return nil, false
 }
 
 // handleUpdate processes a single Telegram update, logging incoming events and
@@ -355,16 +788,26 @@ func (b *Bot) handleUpdate(ctx context.Context, u *telegram.TelegramUpdate) {
 // Run wires the bot from config and runs it: it builds the transport and the
 // manager, connects the manager output bus to the run stream, and serves the
 // Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *config.Config) error {
+func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 	b, err := New(cfg)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return b.Run(ctx)
+	// Boot notification: send the service status to the configured user.
+	// Fire it in the background so the polling loop can start immediately,
+	// minimising the boot window where the first message could be missed.
+	if cfg.TelegramAllowedUserID > 0 {
+		go func() {
+			if err := b.sendBootStatus(ctx); err != nil {
+				log.Printf("pibot: boot status notification failed: %v", err)
+			}
+		}()
+	}
+	return b, nil
 }
 
 func (b *Bot) Run(ctx context.Context) error {
-	offset := int64(0)
+	offset := b.loadPollOffset()
 	b.draftMu.Lock()
 	lastChat := b.lastChat
 	b.draftMu.Unlock()
@@ -376,16 +819,63 @@ func (b *Bot) Run(ctx context.Context) error {
 	for {
 		updates, err := b.tg.GetUpdates(ctx, offset, 10, 30, nil)
 		if err != nil {
+			if ctx.Err() != nil {
+				log.Printf("pibot: shutdown context cancelled, exiting poll loop")
+				return nil
+			}
 			return err
+		}
+		if ctx.Err() != nil {
+			log.Printf("pibot: shutdown context cancelled, skipping batch")
+			return nil
 		}
 		for i := range updates {
 			u := updates[i]
+			b.handleUpdate(ctx, &u)
 			if u.UpdateID > 0 {
 				offset = u.UpdateID + 1
+				b.savePollOffset(offset)
 			}
-			b.handleUpdate(ctx, &u)
 		}
 	}
+}
+
+// pollOffsetFile returns the path to the poll offset state file.
+func (b *Bot) pollOffsetFile() string {
+	dir := filepath.Dir(b.cfg.StateFile)
+	return filepath.Join(dir, "pibot-poll.json")
+}
+
+// loadPollOffset reads the last processed Telegram update id from the state
+// file so the bot can resume polling after a restart.
+func (b *Bot) loadPollOffset() int64 {
+	data, err := os.ReadFile(b.pollOffsetFile())
+	if err != nil {
+		return 0
+	}
+	var state struct {
+		Offset int64 `json:"offset"`
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return 0
+	}
+	if state.Offset <= 0 {
+		return 0
+	}
+	return state.Offset
+}
+
+// savePollOffset persists the last processed Telegram update id so the bot
+// can resume polling from the correct point after a restart.
+func (b *Bot) savePollOffset(offset int64) {
+	if offset <= 0 {
+		return
+	}
+	data, err := json.Marshal(struct{ Offset int64 }{Offset: offset})
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(b.pollOffsetFile(), data, 0600)
 }
 
 // SendMarkup sends a text message with an inline keyboard reply markup.
@@ -400,85 +890,128 @@ func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMa
 	return nil
 }
 
-// StartScreenKeyboard returns the inline keyboard for the Telegram start screen.
-func (b *Bot) StartScreenKeyboard(chatID int64) map[string]any {
+// StartScreenRows returns the rows for the Telegram start screen menu.
+func (b *Bot) StartScreenRows(chatID int64) []ui.Row {
 	dir := b.CurrentProject(chatID)
 	if dir == "" {
 		dir = b.cfg.WorkingDir
 	}
-	root := b.cfg.TelegramProjectRoot
-	if root == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			root = home
-		}
+	rows := []ui.Row{
+		ui.Row{ui.Button{"🚀 New session", ui.NewActionCallback(dir), true}},
+		ui.Row{ui.Button{"🗂 Projects", ui.ProjectsListCallback(), true}},
+		ui.Row{ui.Button{"🕐 Last working session", ui.LastActionCallback(), true}},
+		ui.Row{ui.Button{"⚙️ Settings", ui.ForwardCallback(ui.ScreenDetail, ""), true}},
 	}
-	keyboard := []any{
-		[]any{
-			map[string]any{
-				"text":          "🚀 New session",
-				"callback_data": "new:" + dir,
-			},
-		},
-		[]any{
-			map[string]any{
-				"text":          "🗂 Projects",
-				"callback_data": "projects:" + root,
-			},
-		},
-		[]any{
-			map[string]any{
-				"text":          "🕐 Last working session",
-				"callback_data": "last",
-			},
-		},
-		[]any{
-			map[string]any{
-				"text":          "⚙️ Settings",
-				"callback_data": "detail:menu",
-			},
-		},
-	}
-	return map[string]any{"inline_keyboard": keyboard}
+	return rows
+}
+
+// StartScreenKeyboard builds the start-screen inline keyboard for the given chat.
+func (b *Bot) StartScreenKeyboard(chatID int64) map[string]any {
+	rows := b.StartScreenRows(chatID)
+	return map[string]any{"inline_keyboard": buildInlineKeyboard(rows)}
 }
 
 // SendProjectList sends the inline keyboard directory browser for the given root.
 // Projects are listed one per row (a vertical column); each registers itself as
 // the current project on selection.
-func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string) error {
+func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, page int) error {
+	if root == "" {
+		root = b.cfg.TelegramProjectRoot
+		if root == "" {
+			root = b.cfg.WorkingDir
+		}
+	}
 	// The merged working set is the source of truth: project directories that
 	// have a pi session, plus any project registered through the overlay.
-	dirs := b.pi.ProjectDirs()
-	return b.SendMarkup(ctx, chatID, selectProjectText, b.projectListKeyboard(root, dirs))
+	dirs := b.pi.MergedProjectDirs()
+	if len(dirs) == 0 {
+		keyboard := ui.BuildInlineKeyboard([]ui.Row{
+			ui.Row{ui.Button{"🆕 Add project", ui.AddActionCallback(root), true}},
+			ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenStart), true}},
+		})
+		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No projects yet. Add one!", "", false, keyboard); err != nil {
+			return err
+		}
+	}
+	return b.SendRichMenu(ctx, chatID, selectProjectText, b.projectListRows(root, dirs, page))
 }
 
-// projectListKeyboard builds the project selector keyboard: one project per
-// row, an "Add project" row and a "back" row that returns to the start menu.
-func (b *Bot) projectListKeyboard(root string, dirs []string) map[string]any {
-	keyboard := [][]map[string]any{}
+// SendDirBrowser sends the directory browser for the given root, listing
+// subdirectories so the user can select an existing project directory, choose
+// the current directory as project root, create a new directory, or go up the
+// directory tree. The browser uses unified nav callbacks: dir:<abs> to select,
+// choose:<root> to set current dir as project root, create-newdir:<parent> to
+// ask for a new dir name, up:<parent> to browse the parent directory, and back
+// to the projects browser.
+func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) error {
+	if root == "" {
+		root = b.cfg.TelegramProjectRoot
+		if root == "" {
+			root = b.cfg.WorkingDir
+		}
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to read directory: "+err.Error(), "", false); err != nil {
+			return err
+		}
+		return nil
+	}
+	dirs := []string{}
+	for _, e := range entries {
+		if e.Type().IsDir() {
+			dirs = append(dirs, filepath.Join(root, e.Name()))
+		}
+	}
+	sortDirs(dirs)
+	rows := []ui.Row{}
 	for _, d := range dirs {
 		name := filepath.Base(d)
-		keyboard = append(keyboard, []map[string]any{
-			{
-				"text":          "📁 " + name,
-				"callback_data": "dir:" + d,
-			},
-		})
+		rows = append(rows, ui.Row{ui.Button{"📁 " + name, ui.DirActionCallback(d), false}})
 	}
-	addRow := []map[string]any{
-		{
-			"text":          "🆕 Add project",
-			"callback_data": "add:" + root,
-		},
+	rows = append(rows, ui.Row{ui.Button{"Choose current directory", ui.ChooseDirActionCallback(root), true}})
+	rows = append(rows, ui.Row{ui.Button{"🆕 Create new dir", ui.CreateNewDirActionCallback(root), true}})
+	parent := filepath.Dir(root)
+	rows = append(rows, ui.Row{ui.Button{"⬀ ../", ui.UpDirActionCallback(parent), true}})
+	rows = append(rows, ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}})
+	return b.SendRichMenu(ctx, chatID, selectDirText, rows)
+}
+
+// sortDirs sorts a list of directory paths lexicographically by their base name.
+func sortDirs(dirs []string) {
+	sort.Slice(dirs, func(i int, j int) bool {
+		return filepath.Base(dirs[i]) < filepath.Base(dirs[j])
+	})
+}
+
+// projectListRows builds the project selector menu rows: one project per
+// row, an "Add project" row and a "back" row that returns to the start menu.
+func (b *Bot) projectListRows(root string, dirs []string, page int) []ui.Row {
+	p := ui.GeneralPagination(len(dirs), page)
+	start := 0
+	end := len(dirs)
+	if p.TotalPages > 1 {
+		start = (p.Page - 1) * 5
+		if start > len(dirs) {
+			start = len(dirs)
+		}
+		end = start + 5
+		if end > len(dirs) {
+			end = len(dirs)
+		}
 	}
-	keyboard = append(keyboard, addRow)
-	backRow := []map[string]any{
-		{
-			"text":          "◀ Назад",
-			"callback_data": "back:menu",
-		},
+	rows := []ui.Row{}
+	for i, d := range dirs[start:end] {
+		name := filepath.Base(d)
+		rows = append(rows, ui.Row{ui.Button{"📁 " + name, ui.ProjectSessionsCallback(start + i), false}})
 	}
-	keyboard = append(keyboard, backRow)
-	return map[string]any{"inline_keyboard": keyboard}
+	rows = append(rows, ui.Row{ui.Button{"🆕 Add project", ui.AddActionCallback(root), true}})
+	if p.HasPagination() {
+		pageCb := func(pg int) string { return ui.PageCallback(ui.ScreenProjects, "", pg) }
+		rows = append(rows, ui.PaginationRow(p, pageCb, nil))
+	}
+	rows = append(rows, ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenStart), true}})
+	return rows
 }
 
 // HandleProjectCommand answers /project subcommands.
@@ -499,7 +1032,7 @@ func (b *Bot) HandleProjectCommand(ctx context.Context, msg *telegram.TelegramMe
 			}
 			root = home
 		}
-		return b.SendProjectList(ctx, msg.Chat.ID, root)
+		return b.SendProjectList(ctx, msg.Chat.ID, root, 1)
 	case len(args) > 0 && args[0] == "default":
 		_ = b.pi.SetRegistered(msg.Chat.ID, "")
 		return b.Send(ctx, msg.Chat.ID, "Project disconnected. Using default working directory.")
@@ -537,6 +1070,25 @@ func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.Telegram
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Project registered: "+newDir, "", nil)
 }
 
+// HandleCreateNewDirCallback asks the user for a directory name and creates a
+// new directory under the given parent once they reply.
+func (b *Bot) HandleCreateNewDirCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery, parent string) error {
+	if parent == "" {
+		parent = b.cfg.TelegramProjectRoot
+	}
+	if parent == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to determine parent directory.", "", nil)
+		}
+		parent = home
+	}
+	b.pendingDirMu.Lock()
+	b.pendingDirName[cb.Message.Chat.ID] = parent
+	b.pendingDirMu.Unlock()
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Enter the directory name to create:", "", nil)
+}
+
 // HandleCallbackQuery handles inline keyboard callbacks.
 func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
 	if cb == nil {
@@ -559,6 +1111,11 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		}
 	}
 	action, arg := splitCallbackData(cb.Data)
+	log.Printf("pibot: callback action=%q arg=%q data=%q", action, arg, cb.Data)
+	if strings.HasPrefix(cb.Data, "nav:") {
+		log.Printf("pibot: routing nav callback to HandleNavCallback data=%q", cb.Data)
+		return b.HandleNavCallback(ctx, cb)
+	}
 	userID := int64(0)
 	if cb.From != nil {
 		userID = cb.From.ID
@@ -587,7 +1144,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "New session created.", "", nil)
 	case "projects":
-		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg)
+		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1)
 	case "last":
 		dir := b.pi.LastDir(cb.Message.Chat.ID)
 		if dir == "" {
@@ -599,9 +1156,14 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
 		}
+		if label := b.sessionLabelForPath(b.pi.LastSession(cb.Message.Chat.ID)); label != "" {
+			if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
+				return sendErr
+			}
+		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Last working session started.", "", nil)
 	case "add":
-		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg)
+		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1)
 	case "session":
 		return b.startSession(ctx, cb, arg)
 	case "page":
@@ -630,11 +1192,118 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	}
 }
 
+// HandleNavCallback routes a unified navigation callback (nav:back, nav:forward, nav:page).
+func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
+	log.Printf("pibot: HandleNavCallback data=%q chat=%d msgID=%d", cb.Data, cb.Message.Chat.ID, cb.Message.ID)
+	if err := b.tg.AnswerCallbackQuery(ctx, cb.ID); err != nil {
+		log.Printf("pibot: failed to answer nav callback id=%q: %v", cb.ID, err)
+	}
+	n := ui.ParseNavCallback(cb.Data)
+	log.Printf("pibot: parsed nav action=%q screen=%q id=%q page=%d", n.Action, n.Screen, n.ID, n.Page)
+	switch n.Action {
+	case ui.NavBack:
+		if n.Screen == ui.ScreenProjects {
+			return b.editToProjectList(ctx, cb, b.projectRoot())
+		}
+		return b.editToStartMenu(ctx, cb)
+	case ui.NavForward:
+		switch n.Screen {
+		case ui.ScreenProjects:
+			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, 1)
+		case ui.ScreenSessions:
+			return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
+		case ui.ScreenManage:
+			return b.SendManageMenu(ctx, cb.Message.Chat.ID, n.ID)
+		case ui.ScreenDetail:
+			return b.SendDetailMenu(ctx, cb.Message.Chat.ID)
+		}
+	case ui.NavPage:
+		if n.Screen == ui.ScreenProjects {
+			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, n.Page)
+		}
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, n.Page)
+	case ui.NavActionC:
+		return b.HandleNavAction(ctx, cb, n)
+	}
+	return nil
+}
+
+// HandleNavAction routes a unified nav:action callback (new, last, add, delete-all, detail).
+func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallbackQuery, n ui.NavCallback) error {
+	switch n.Screen {
+	case "new":
+		if _, err := b.pi.Create(ctx, cb.Message.Chat.ID, n.ID); err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to create session: "+err.Error(), "", nil)
+		}
+		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
+			return err
+		}
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "New session created.", "", nil)
+	case "last":
+		dir := b.pi.LastDir(cb.Message.Chat.ID)
+		if dir == "" {
+			dir = b.cfg.WorkingDir
+		}
+		if _, err := b.pi.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to start session: "+err.Error(), "", nil)
+		}
+		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
+			return err
+		}
+		if label := b.sessionLabelForPath(b.pi.LastSession(cb.Message.Chat.ID)); label != "" {
+			if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
+				return sendErr
+			}
+		}
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Last working session started.", "", nil)
+	case "add":
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, n.ID)
+	case "dir":
+		if err := b.pi.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to register project: "+err.Error(), "", nil)
+		}
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
+	case "newfolder":
+		return b.HandleNewFolderCallback(ctx, cb, n.ID)
+	case "choose":
+		if err := b.pi.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to register project: "+err.Error(), "", nil)
+		}
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
+	case "create-newdir":
+		return b.HandleCreateNewDirCallback(ctx, cb, n.ID)
+	case "up":
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, n.ID)
+	case "sessions":
+		return b.startSession(ctx, cb, n.ID)
+	case "delete-all":
+		return b.confirmDelete(ctx, cb, n.ID)
+	case "detail":
+		return b.handleDetailCallback(ctx, cb, n.ID)
+	case "statusline-menu":
+		return b.SendStatuslineMenu(ctx, cb.Message.Chat.ID)
+	case "statusline-option":
+		return b.handleStatuslineOption(ctx, cb, n.ID)
+	case "statusline-submenu":
+		return b.SendStatuslineElementMenu(ctx, cb.Message.Chat.ID, n.ID)
+	case "statusline-position":
+		return b.handleStatuslinePosition(ctx, cb, n.Element, n.Value)
+	case "statusline-visibility":
+		return b.handleStatuslineVisibility(ctx, cb, n.Element, n.Value)
+	}
+	return nil
+}
+
 // runAgentCommand routes an agent command invocation back through the agent
 // prompt flow for the currently selected agent. The command text is re-dispatched
 // as the agent prompt so the harness executes the invocation (extension command,
 // skill template and so on).
 func (b *Bot) runAgentCommand(ctx context.Context, cb *telegram.TelegramCallbackQuery, name string) error {
+	// Denormalize the Telegram-safe command name back to the harness-accurate
+	// command name (e.g. skill:log-diagnosis) before dispatching.
+	if original, ok := b.agentCommandLookup[name]; ok {
+		name = original
+	}
 	cmd, _ := parseCommand("/" + name)
 	if cmd == "" {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Unknown agent command.", "", nil)
@@ -661,6 +1330,35 @@ func (b *Bot) projectRoot() string {
 	return root
 }
 
+// resolveProjectID maps a projects-list numeric index back to a full project path.
+// If the argument is already a path (starts with "/"), it is returned unchanged.
+func (b *Bot) resolveProjectID(id string) string {
+	if strings.HasPrefix(id, "/") {
+		return id
+	}
+	idx, err := strconv.Atoi(id)
+	if err != nil || idx < 0 {
+		return id
+	}
+	dirs := b.pi.MergedProjectDirs()
+	if idx >= 0 && idx < len(dirs) {
+		return dirs[idx]
+	}
+	return id
+}
+
+// projectIndex returns the numeric index of a project path in the merged list,
+// or -1 if it is not present.
+func (b *Bot) projectIndex(projectDir string) int {
+	dirs := b.pi.MergedProjectDirs()
+	for i, d := range dirs {
+		if d == projectDir {
+			return i
+		}
+	}
+	return -1
+}
+
 // splitTrailing splits "left:right" on the last colon, returning left and right.
 func splitTrailing(data string) (string, string) {
 	if idx := strings.LastIndex(data, ":"); idx >= 0 {
@@ -671,7 +1369,17 @@ func splitTrailing(data string) (string, string) {
 
 // editToStartMenu rewrites the current message back to the start menu.
 func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, format.ToTelegram(startMenuText), "MarkdownV2", b.StartScreenKeyboard(cb.Message.Chat.ID))
+	rows := b.StartScreenRows(cb.Message.Chat.ID)
+	blocks := []map[string]any{telegram.RichBlockParagraph(proseRichText(startMenuText))}
+	richMessage := map[string]any{"blocks": blocks}
+	replyMarkup := map[string]any{}
+	if len(rows) > 0 {
+		inlineRows := buildInlineKeyboard(rows)
+		if len(inlineRows) > 0 {
+			replyMarkup = map[string]any{"inline_keyboard": inlineRows}
+		}
+	}
+	return b.tg.EditMessageTextRich(ctx, cb.Message.Chat.ID, cb.Message.ID, richMessage, replyMarkup)
 }
 
 // handleDetailCallback routes the start-screen settings menu. "menu" reopens the
@@ -694,38 +1402,152 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 	return b.SendDetailLevelMenu(ctx, chatID, stream)
 }
 
+// SendStatuslineMenu shows the statusline submenu with element submenus.
+func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64) error {
+	enabled := b.pi.StatusLineEnabled(chatID)
+	text := "Status line:\n" + statusToggleText(enabled) + "\n" +
+		"State ▸\n" +
+		"Project ▸\n" +
+		"Context ▸\n" +
+		"Tokens ▸\n" +
+		"Session ▸"
+	return b.SendMarkup(ctx, chatID, text, b.statuslineMenuKeyboard(enabled))
+}
+
+// SendStatuslineElementMenu shows an element submenu with position and visibility toggles.
+func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, element string) error {
+	visible := b.pi.StatusLineVisibility(chatID, element)
+	position := b.pi.StatusLinePosition(chatID, element)
+	positionLabel := "on"
+	if position == "header" {
+		positionLabel = "header"
+	} else {
+		positionLabel = "footer"
+	}
+	visibleLabel := statusToggleText(visible)
+	text := element + ":\n" +
+		"Position: " + positionLabel + "\n" +
+		"Visibility: " + visibleLabel
+	return b.SendMarkup(ctx, chatID, text, b.statuslineElementMenuKeyboard(element, position, visible))
+}
+
+// statuslineElementMenuKeyboard builds the statusline element submenu keyboard: the
+// position toggle, the visibility toggle, plus a back button.
+func (b *Bot) statuslineElementMenuKeyboard(element string, position string, visible bool) map[string]any {
+	posButton := "Footer: off"
+	posCallback := ui.StatuslinePositionActionCallback(element, "header")
+	if position == "header" {
+		posButton = "Header: on"
+		posCallback = ui.StatuslinePositionActionCallback(element, "footer")
+	}
+	visButton := "Visibility: " + statusToggleText(visible)
+	visCallback := ui.StatuslineVisibilityActionCallback(element, "off")
+	if visible {
+		visCallback = ui.StatuslineVisibilityActionCallback(element, "on")
+	}
+	rows := []ui.Row{
+		ui.Row{ui.Button{posButton, posCallback, true}},
+		ui.Row{ui.Button{visButton, visCallback, true}},
+		ui.Row{ui.Button{"◀ Back", ui.StatuslineActionCallback(), true}},
+	}
+	return ui.BuildInlineKeyboard(rows)
+}
+
+// statusToggleText returns "on" or "off" for a boolean.
+func statusToggleText(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// statuslineMenuKeyboard builds the statusline submenu keyboard: the enabled
+// toggle, element submenu buttons, plus a back button.
+func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
+	rows := []ui.Row{
+		ui.Row{ui.Button{"Enabled: " + statusToggleText(enabled), ui.StatuslineActionCallback(), true}},
+		ui.Row{ui.Button{"State ▸", ui.StatuslineSubmenuActionCallback("state"), true}},
+		ui.Row{ui.Button{"Project ▸", ui.StatuslineSubmenuActionCallback("project"), true}},
+		ui.Row{ui.Button{"Context ▸", ui.StatuslineSubmenuActionCallback("context"), true}},
+		ui.Row{ui.Button{"Tokens ▸", ui.StatuslineSubmenuActionCallback("tokens"), true}},
+		ui.Row{ui.Button{"Session ▸", ui.StatuslineSubmenuActionCallback("session"), true}},
+		ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenDetail), true}},
+	}
+	return ui.BuildInlineKeyboard(rows)
+}
+
+// handleStatuslineOption toggles a statusline detail option for the chat.
+func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramCallbackQuery, option string) error {
+	chatID := cb.Message.Chat.ID
+	current := b.pi.StatusLineOption(chatID, option)
+	if err := b.pi.SetStatusLineOption(chatID, option, !current); err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to update statusline option: "+err.Error(), "", nil)
+	}
+	return b.SendStatuslineMenu(ctx, chatID)
+}
+
+// handleStatuslinePosition toggles a statusline element's position for the chat.
+func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.TelegramCallbackQuery, element string, position string) error {
+	chatID := cb.Message.Chat.ID
+	current := b.pi.StatusLinePosition(chatID, element)
+	next := position
+	if current == position {
+		next = "footer"
+		if position == "footer" {
+			next = "header"
+		}
+	}
+	if err := b.pi.SetStatusLinePosition(chatID, element, next); err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to update statusline position: "+err.Error(), "", nil)
+	}
+	return b.SendStatuslineElementMenu(ctx, chatID, element)
+}
+
+// handleStatuslineVisibility toggles a statusline element's visibility for the chat.
+func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.TelegramCallbackQuery, element string, visibleStr string) error {
+	chatID := cb.Message.Chat.ID
+	current := b.pi.StatusLineVisibility(chatID, element)
+	next := current
+	if visibleStr == "on" {
+		next = !current
+	} else {
+		next = !current
+	}
+	if err := b.pi.SetStatusLineVisibility(chatID, element, next); err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to update statusline visibility: "+err.Error(), "", nil)
+	}
+	return b.SendStatuslineElementMenu(ctx, chatID, element)
+}
+
 // SendDetailMenu shows the top-level detail-levels settings menu with the
-// current thinking and tool-action levels and a row of stream links.
+// current thinking and tool-action levels, the statusline submenu, and a row
+// of stream links.
 func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
 	levels := b.pi.DetailLevels(chatID)
+	enabled := b.pi.StatusLineEnabled(chatID)
+	statusLabel := "Status line: on"
+	if !enabled {
+		statusLabel = "Status line: off"
+	}
 	text := "Detail levels:\n" +
 		"Thinking: " + levelLabel(levels.Thinking) + "\n" +
-		"Tool actions: " + levelLabel(levels.ToolAction)
+		"Tool actions: " + levelLabel(levels.ToolAction) + "\n" +
+		statusLabel
 	return b.SendMarkup(ctx, chatID, text, b.detailMenuKeyboard(levels))
 }
 
 // detailMenuKeyboard builds the top-level settings keyboard: one link per
-// stream showing its current level, plus a back button.
+// stream showing its current level, the statusline submenu, plus a back button.
 func (b *Bot) detailMenuKeyboard(levels pi.DetailLevels) map[string]any {
-	rows := [][]map[string]any{
-		{
-			{
-				"text":          "Thinking: " + levelLabel(levels.Thinking),
-				"callback_data": "detail:" + detailStreamThinking,
-			},
-			{
-				"text":          "Tools: " + levelLabel(levels.ToolAction),
-				"callback_data": "detail:" + detailStreamToolAction,
-			},
+	rows := []ui.Row{
+		ui.Row{
+			ui.Button{"Thinking: " + levelLabel(levels.Thinking), ui.DetailActionCallback(detailStreamThinking), false},
+			ui.Button{"Tools: " + levelLabel(levels.ToolAction), ui.DetailActionCallback(detailStreamToolAction), false},
 		},
-		{
-			{
-				"text":          "◀ Назад",
-				"callback_data": "back:menu",
-			},
-		},
+		ui.Row{ui.Button{"Status line ▸", ui.StatuslineActionCallback(), true}},
+		ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenStart), true}},
 	}
-	return map[string]any{"inline_keyboard": rows}
+	return ui.BuildInlineKeyboard(rows)
 }
 
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
@@ -787,113 +1609,180 @@ func levelLabel(l pi.DetailLevel) string {
 
 // editToProjectList rewrites the current message back to the project selector.
 func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallbackQuery, root string) error {
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, format.ToTelegram(selectProjectText), "MarkdownV2", b.projectListKeyboard(root, b.pi.ProjectDirs()))
+	dirs := b.pi.ProjectDirs()
+	rows := b.projectListRows(root, dirs, 1)
+	blocks := []map[string]any{telegram.RichBlockParagraph(proseRichText(selectProjectText))}
+	richMessage := map[string]any{"blocks": blocks}
+	replyMarkup := map[string]any{}
+	if len(rows) > 0 {
+		inlineRows := buildInlineKeyboard(rows)
+		if len(inlineRows) > 0 {
+			replyMarkup = map[string]any{"inline_keyboard": inlineRows}
+		}
+	}
+	return b.tg.EditMessageTextRich(ctx, cb.Message.Chat.ID, cb.Message.ID, richMessage, replyMarkup)
 }
 
 // SendSessionList sends the paginated session list for a project as a new
 // message. Sessions are ordered most-recent-first; the active session is marked.
-func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDir string, page int) error {
+func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrIndex string, page int) error {
+	projectDir := b.resolveProjectID(projectDirOrIndex)
 	entries, err := b.pi.ListSessions(projectDir)
 	if err != nil {
 		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to load sessions: "+err.Error(), "", false); err != nil {
 			return err
 		}
+		return nil
 	}
 	name := filepath.Base(projectDir)
 	if name == "" {
 		name = projectDir
 	}
-	keyboard := b.sessionListKeyboard(projectDir, entries, page, b.agentCommands(ctx, chatID))
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "Sessions in "+name+":", "", false, map[string]any{"inline_keyboard": keyboard}); err != nil {
+	// The selected agent's commands belong on the sessions screen: the keyboard
+	// carries them as controls and the screen text explains what each one does.
+	commands := b.agentCommands(ctx, chatID)
+	if len(entries) == 0 {
+		keyboard := ui.BuildInlineKeyboard([]ui.Row{
+			ui.Row{ui.Button{"➕ New session", ui.NewActionCallback(projectDir), true}},
+			ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}},
+		})
+		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No sessions in "+name+" yet. Create one!", "", false, keyboard); err != nil {
+			return err
+		}
+	}
+	keyboard := b.sessionListKeyboard(projectDir, entries, page, commands)
+	text := "Sessions in " + name + ":"
+	if block := agentCommandListText(commands); block != "" {
+		text += "\n\n" + block
+	}
+	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", false, keyboard); err != nil {
 		return err
 	}
 	return nil
 }
 
-// sessionListKeyboard builds the session list keyboard for one page: the page's
-// sessions, a "new session" button, pagination controls, the management menu and
-// a back button.
-func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, page int, agentCommands []pi.AgentCommand) [][]map[string]any {
-	keyboard := [][]map[string]any{}
-	pages := (len(entries) + sessionsPerPage - 1) / sessionsPerPage
-	if pages < 1 {
-		pages = 1
+// agentCommandListText renders the selected agent's commands with their
+// descriptions as the text body of a screen, so a user can read what a command
+// does before pressing it. Descriptions are flattened to one short line per
+// command to keep the screen readable.
+func agentCommandListText(commands []pi.AgentCommand) string {
+	if len(commands) == 0 {
+		return ""
 	}
-	if page < 1 {
-		page = 1
-	}
-	if page > pages {
-		page = pages
-	}
-	start := (page - 1) * sessionsPerPage
-	if start > len(entries) {
-		start = len(entries)
-	}
-	end := start + sessionsPerPage
-	if end > len(entries) {
-		end = len(entries)
-	}
-	for _, e := range entries[start:end] {
-		label := sessionLabel(e)
-		keyboard = append(keyboard, []map[string]any{
-			{
-				"text":          label,
-				"callback_data": "session:" + b.pi.SessionKey(e.Path, projectDir),
-			},
-		})
-	}
-	keyboard = append(keyboard, []map[string]any{
-		{
-			"text":          "➕ Новая сессия",
-			"callback_data": "new:" + projectDir,
-		},
-	})
-	for _, c := range agentCommands {
+	var sb strings.Builder
+	sb.WriteString("Agent commands:")
+	seen := map[string]bool{}
+	for _, c := range commands {
 		name := telegramCommandName(c.Name)
-		if name == "" {
+		if name == "" || seen[name] {
 			continue
 		}
-		description := c.Description
-		if description == "" {
-			description = c.Source + " command"
+		seen[name] = true
+		sb.WriteString("\n/")
+		sb.WriteString(name)
+		if desc := strings.Join(strings.Fields(c.Description), " "); desc != "" {
+			sb.WriteString(" \u2014 ")
+			sb.WriteString(truncateRunes(desc, 80))
 		}
-		keyboard = append(keyboard, []map[string]any{
-			{
-				"text":          "/" + name + " — " + description,
-				"callback_data": "agentcmd:" + name,
-			},
-		})
 	}
-	if pages > 1 {
-		row := []map[string]any{}
-		if page > 1 {
-			row = append(row, map[string]any{"text": "⬅", "callback_data": "page:" + projectDir + ":" + strconv.Itoa(page-1)})
-		}
-		row = append(row, map[string]any{"text": fmt.Sprintf("%d/%d", page, pages), "callback_data": "page:" + projectDir + ":" + strconv.Itoa(page)})
-		if page < pages {
-			row = append(row, map[string]any{"text": "➡", "callback_data": "page:" + projectDir + ":" + strconv.Itoa(page+1)})
-		}
-		keyboard = append(keyboard, row)
+	return sb.String()
+}
+
+// agentCommandRows packs the selected agent's commands into keyboard rows, packed
+// per ui.MaxButtonsPerRow, and skips a command whose callback data would not fit
+// Telegram's callback limit. Labels stay short - the command name - because the
+// descriptions belong in the screen text, not on the buttons. It also records the
+// Telegram-safe name -> agent command mapping so a press resolves back to the
+// command the agent actually exposes.
+func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []ui.Row {
+	if len(commands) == 0 {
+		return nil
 	}
-	keyboard = append(keyboard, []map[string]any{
-		{
-			"text":          "⚙ Управление проектом",
-			"callback_data": "manage:" + projectDir,
-		},
-	})
-	keyboard = append(keyboard, []map[string]any{
-		{
-			"text":          "/start — Главный экран",
-			"callback_data": "back:menu",
-		},
-	})
-	keyboard = append(keyboard, []map[string]any{
-		{
-			"text":          "◀ Назад",
-			"callback_data": "back:projects",
-		},
-	})
-	return keyboard
+	rows := []ui.Row{}
+	row := ui.Row{}
+	seen := map[string]bool{}
+	for _, c := range commands {
+		name := telegramCommandName(c.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		callback := "agentcmd:" + name
+		if len(callback) > 64 {
+			continue
+		}
+		seen[name] = true
+		if b.agentCommandLookup == nil {
+			b.agentCommandLookup = map[string]string{}
+		}
+		b.agentCommandLookup[name] = c.Name
+		if len(row) >= ui.MaxButtonsPerRow {
+			rows = append(rows, row)
+			row = ui.Row{}
+		}
+		row = append(row, ui.Button{Text: "/" + name, CallbackData: callback, StylePrimary: false})
+	}
+	if len(row) > 0 {
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// sessionListKeyboard builds the session list keyboard: a "New session" button, the
+// selected agent's commands as inline controls, the session entries, and one
+// controls row (Prev/Back/Manage/Next when paginated, a single Back otherwise).
+// Session pagination shrinks to whatever the remaining row budget allows so the
+// keyboard stays inside ui.MaxRows; if not even one session row would fit, the
+// command controls are dropped rather than emitting a keyboard Telegram rejects.
+func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, page int, commands []pi.AgentCommand) map[string]any {
+	commandRows := b.agentCommandRows(commands)
+	perPage := ui.MaxRows - 2 - len(commandRows)
+	if perPage < 1 {
+		commandRows = nil
+		perPage = ui.MaxRows - 2
+	}
+	p := ui.PaginateSessions(len(entries), page, perPage)
+	start := 0
+	end := len(entries)
+	if p.TotalPages > 1 {
+		start = (p.Page - 1) * perPage
+		if start > len(entries) {
+			start = len(entries)
+		}
+		end = start + perPage
+		if end > len(entries) {
+			end = len(entries)
+		}
+	}
+	rows := []ui.Row{ui.Row{ui.Button{"➕ New session", ui.NewActionCallback(projectDir), true}}}
+	rows = append(rows, commandRows...)
+	for _, e := range entries[start:end] {
+		label := sessionLabel(e)
+		rows = append(rows, ui.Row{ui.Button{label, ui.SessionActionCallback(projectDir, b.pi.SessionKey(e.Path, projectDir)), false}})
+	}
+	if p.HasPagination() {
+		dirs := b.pi.MergedProjectDirs()
+		idxStr := ""
+		for i, d := range dirs {
+			if d == projectDir {
+				idxStr = strconv.Itoa(i)
+				break
+			}
+		}
+		pageCb := func(pg int) string { return ui.PageCallback(ui.ScreenSessions, idxStr, pg) }
+		controls := ui.Row{}
+		if p.Page > 1 {
+			controls = append(controls, ui.Button{"⬅ Prev", pageCb(p.Page - 1), false})
+		}
+		controls = append(controls, ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true})
+		controls = append(controls, ui.Button{"⚙ Manage", ui.ManageActionCallback(b.projectIndex(projectDir)), true})
+		if p.Page < p.TotalPages {
+			controls = append(controls, ui.Button{"➡ Next", pageCb(p.Page + 1), false})
+		}
+		rows = append(rows, controls)
+	} else {
+		rows = append(rows, ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}})
+	}
+	return ui.BuildInlineKeyboard(rows)
 }
 
 var monthAbbrev = []string{"янг", "фг", "мар", "апр", "май", "юн", "юл", "авг", "сен", "окт", "ноя", "дек"}
@@ -910,6 +1799,17 @@ func sessionLabel(e pi.SessionEntry) string {
 		label += " ⏳"
 	}
 	return label
+}
+
+func (b *Bot) sessionLabelForPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	entry, err := b.pi.SessionEntryByPath(path)
+	if err != nil || entry == nil {
+		return ""
+	}
+	return sessionLabel(*entry)
 }
 
 // sessionTimeLabel formats a session's last-activity time for a button label:
@@ -941,7 +1841,7 @@ func truncateRunes(s string, max int) string {
 func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQuery, arg string) error {
 	sessionPath, dir, ok := b.pi.SessionFromKey(arg)
 	if !ok {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Не удалось определить сессию. Выберите сессию из списка.", "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Could not determine session. Select a session from the list.", "", nil)
 	}
 	if _, err := b.pi.Reattach(ctx, cb.Message.Chat.ID, dir); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to attach to project: "+err.Error(), "", nil)
@@ -961,6 +1861,11 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 	if sendErr := b.Send(ctx, cb.Message.Chat.ID, strings.TrimSpace(summary.String())); sendErr != nil {
 		return sendErr
 	}
+	if label := b.sessionLabelForPath(sessionPath); label != "" {
+		if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
+			return sendErr
+		}
+	}
 	if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 		return err
 	}
@@ -968,30 +1873,22 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 }
 
 // manageMenuKeyboard builds the project management menu keyboard.
-func (b *Bot) manageMenuKeyboard(projectDir string) map[string]any {
-	return map[string]any{"inline_keyboard": [][]map[string]any{
-		[]map[string]any{
-			{
-				"text":          "🗑 Удалить все сессии",
-				"callback_data": "delete-all:" + projectDir,
-			},
-		},
-		[]map[string]any{
-			{
-				"text":          "◀ Назад",
-				"callback_data": "back:projects",
-			},
-		},
-	}}
+func (b *Bot) manageMenuKeyboard(index int) map[string]any {
+	rows := []ui.Row{
+		ui.Row{ui.Button{"🗑 Delete all sessions", ui.DeleteAllActionCallback(index), false}},
+		ui.Row{ui.Button{"◀ Back", ui.BackCallback(ui.ScreenProjects), true}},
+	}
+	return ui.BuildInlineKeyboard(rows)
 }
 
 // SendManageMenu sends the project management menu.
-func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDir string) error {
+func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDirOrIndex string) error {
+	projectDir := b.resolveProjectID(projectDirOrIndex)
 	name := filepath.Base(projectDir)
 	if name == "" {
 		name = projectDir
 	}
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "Manage project "+name+":", "", false, b.manageMenuKeyboard(projectDir)); err != nil {
+	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "Manage project "+name+":", "", false, b.manageMenuKeyboard(b.projectIndex(projectDir))); err != nil {
 		return err
 	}
 	return nil
@@ -1017,7 +1914,8 @@ func (b *Bot) confirmDelete(ctx context.Context, cb *telegram.TelegramCallbackQu
 }
 
 // doDelete removes completed sessions and confirms on the current message.
-func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDir string) error {
+func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDirOrIndex string) error {
+	projectDir := b.resolveProjectID(projectDirOrIndex)
 	entries, err := b.pi.ListSessions(projectDir)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to load sessions: "+err.Error(), "", nil)
@@ -1031,7 +1929,7 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 	if err := b.pi.DeleteCompletedSessions(projectDir, active); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to delete sessions: "+err.Error(), "MarkdownV2", nil)
 	}
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.manageMenuKeyboard(projectDir))
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.manageMenuKeyboard(b.projectIndex(projectDir)))
 }
 
 // RegisterProject stores the project directory for a chat.
@@ -1065,16 +1963,113 @@ func (b *Bot) registerAllowedUserFrom(userID int64) error {
 	return config.Save(b.cfg)
 }
 
-// stopRun aborts the agent run for a chat and acknowledges with a plain
-// message. It backs both the /stop command and the inline stop button so the
-// user path stays identical no matter how the run is cancelled.
+// HandleStoppedGeneration handles the update about a user asking the bot to stop
+// the generation of a streamed rich message draft - the stop button Telegram shows
+// on a draft the bot streamed with can_stop. The request is resolved through the
+// draft the bot chose an identifier for, because the reported chat identity is not
+// always the chat the draft lives in, and only then is the run aborted through the
+// same path /stop and the inline stop button take.
+func (b *Bot) HandleStoppedGeneration(ctx context.Context, sg *telegram.MessageGenerationStopped) error {
+	if sg == nil {
+		return nil
+	}
+	chatID, ok := b.resolveStoppedChat(sg)
+	if !ok {
+		log.Printf("bot: stopped_message_generation (chat %d, draft %d) matches no tracked run; ignoring", sg.Chat.ID, sg.DraftID)
+		return nil
+	}
+	// Agent runs only happen in private chats, like every other entry point. The
+	// update carries no sender identity: it can only concern a draft this bot
+	// streamed, which belongs to the chat whose run is being stopped.
+	if sg.Chat.Type != "" && sg.Chat.Type != "private" {
+		log.Printf("bot: stopped_message_generation ignored for non-private chat %d", chatID)
+		return nil
+	}
+	b.lastChat = chatID
+	return b.stopRun(ctx, chatID)
+}
+
+// resolveStoppedChat maps a stop request to the chat whose run owns the draft. It
+// prefers the draft id the bot itself chose; then the reported chat when that chat
+// has a tracked draft; then the only tracked draft when exactly one run is
+// streaming, which covers the documented case where the update reports an identity
+// that is not the chat the draft lives in. An unresolvable request touches no run.
+func (b *Bot) resolveStoppedChat(sg *telegram.MessageGenerationStopped) (int64, bool) {
+	b.draftMu.Lock()
+	defer b.draftMu.Unlock()
+	if sg.DraftID != 0 {
+		for chatID, ds := range b.drafts {
+			id, err := strconv.ParseInt(ds.draftID, 10, 64)
+			if err == nil && id == sg.DraftID {
+				return chatID, true
+			}
+		}
+	}
+	if _, ok := b.drafts[sg.Chat.ID]; ok {
+		return sg.Chat.ID, true
+	}
+	if len(b.drafts) == 1 {
+		for chatID := range b.drafts {
+			return chatID, true
+		}
+	}
+	return 0, false
+}
+
+// markRunStopped records that the user stopped the run of a chat.
+func (b *Bot) markRunStopped(chatID int64) {
+	b.draftMu.Lock()
+	if b.stoppedChats == nil {
+		b.stoppedChats = map[int64]bool{}
+	}
+	b.stoppedChats[chatID] = true
+	b.draftMu.Unlock()
+}
+
+// preserveStoppedRun delivers, silently, the run content the user had already seen
+// in the draft but that no real message carries yet: the interim blocks still
+// waiting in the 30-second buffer and the answer the draft is holding. The draft is
+// dropped because sending any message makes it disappear anyway, which also keeps
+// the aborted run's closing delivery from repeating what was just preserved.
+func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) {
+	b.sendBufferIfActive(ctx, chatID)
+	b.draftMu.Lock()
+	held := ""
+	if ds := b.drafts[chatID]; ds != nil {
+		held = ds.heldAnswer
+		delete(b.drafts, chatID)
+	}
+	b.draftMu.Unlock()
+	if strings.TrimSpace(held) != "" {
+		b.sendAnswerBlocks(ctx, chatID, held, false)
+	}
+}
+
+// stopRun is the single path every stop request takes, whoever asked for it: the
+// /stop command, the inline stop button, or the stop button Telegram shows on a
+// streamed rich message draft. It preserves what the user already saw, aborts the
+// run, re-registers the contextual command set for the chat, and acknowledges in
+// the chat that owns the run.
 func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
-	if err := b.pi.Abort(ctx, chatID); err != nil {
-		return err
+	// The run's own closing delivery arrives silently: the acknowledgement below is
+	// this run's one notifying message.
+	b.markRunStopped(chatID)
+	// A draft disappears once the bot sends any message, so anything the user had
+	// already seen in it becomes a real message before the abort.
+	b.preserveStoppedRun(ctx, chatID)
+	if b.pi != nil {
+		if err := b.pi.Abort(ctx, chatID); err != nil {
+			return err
+		}
 	}
+	// The run may have registered agent commands through setMyCommands; restore the
+	// contextual menu even when re-registration fails, because the user still has to
+	// be told the stop landed.
 	if err := b.applyMenuCommands(ctx, chatID); err != nil {
-		return err
+		log.Printf("bot: stopRun re-register menu chat %d: %v", chatID, err)
 	}
+	// Plain sendMessage with the default notification: the run's one notifying
+	// message, so the user always gets told that the stop landed.
 	return b.Send(ctx, chatID, "🛑 Stopping agent...")
 }
 
@@ -1101,6 +2096,134 @@ func statusLine(state string, project string) string {
 	return line
 }
 
+// projectName extracts a short project name from a directory path (the last
+// path component), used to keep the footer statusline compact.
+func projectName(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	name := strings.Trim(dir, "/")
+	if idx := strings.LastIndex(name, "/"); idx >= 0 {
+		name = name[idx+1:]
+	}
+	if name == "" {
+		return dir
+	}
+	return name
+}
+
+// statusLineBlocks builds the statusline blocks for a chat (header and/or footer).
+// It returns nil when the chat's statusline is disabled or there is no content to render.
+// Elements are placed in header or footer blocks based on their configured position.
+func statusLineBlocks(ctx context.Context, b *Bot, chatID int64) []map[string]any {
+	if b.pi == nil || !b.pi.StatusLineEnabled(chatID) {
+		return nil
+	}
+	state, _ := b.pi.State(ctx, chatID)
+	project := b.pi.LastDir(chatID)
+	name := projectName(project)
+	if name == "" {
+		name = project
+	}
+
+	headerParts := []string{}
+	footerParts := []string{}
+
+	for _, element := range []string{"state", "project", "context", "tokens", "session"} {
+		visible := b.pi.StatusLineVisibility(chatID, element)
+		if !visible {
+			continue
+		}
+		pos := b.pi.StatusLinePosition(chatID, element)
+		part := ""
+		switch element {
+		case "state":
+			if b.pi.StatusLineOption(chatID, "state") {
+				part = statusEmoji(state)
+			}
+		case "project":
+			if b.pi.StatusLineOption(chatID, "project") && name != "" {
+				part = name
+			}
+		case "context":
+			ctxTokens, ctxWindow, ctxPercent := b.pi.SessionContextUsage(chatID)
+			if b.pi.StatusLineOption(chatID, "context") && ctxWindow > 0 {
+				if ctxPercent > 0 {
+					part = fmt.Sprintf("%.0f%% ctx", ctxPercent)
+				} else if ctxTokens > 0 {
+					part = strconv.Itoa(ctxTokens) + "/" + strconv.Itoa(ctxWindow) + "ctx"
+				}
+			}
+		case "tokens":
+			inTok, outTok, total := b.pi.SessionTokenStats(chatID)
+			if b.pi.StatusLineOption(chatID, "tokens") && total > 0 {
+				if inTok > 0 && outTok > 0 {
+					part = strconv.Itoa(inTok) + ":" + strconv.Itoa(outTok) + "tok"
+				} else {
+					part = strconv.Itoa(total) + "tok"
+				}
+			}
+		case "session":
+			part = b.pi.SessionName(chatID)
+		}
+		if part == "" {
+			continue
+		}
+		if pos == "header" {
+			headerParts = append(headerParts, part)
+		} else {
+			footerParts = append(footerParts, part)
+		}
+	}
+
+	blocks := []map[string]any{}
+	if len(headerParts) > 0 {
+		blocks = append(blocks, telegram.RichBlockHeading(3, telegram.RichText(strings.Join(headerParts, " · "))))
+		blocks = append(blocks, telegram.RichBlockDivider())
+	}
+	if len(footerParts) > 0 {
+		blocks = append(blocks, telegram.RichBlockFooter(telegram.RichText(strings.Join(footerParts, " · "))))
+	}
+	if len(blocks) == 0 {
+		return nil
+	}
+	return blocks
+}
+
+// serviceStatusMessage builds the service status message shown on boot or
+// before shutdown. It reports service online indicator, binary version, active
+// session count relative to max, working directory, and current service state.
+func (b *Bot) serviceStatusMessage() string {
+	sessions := 0
+	if b.pi != nil {
+		sessions = b.pi.SessionCount()
+	}
+	maxSessions := b.cfg.MaxSessions
+	if maxSessions <= 0 {
+		maxSessions = 8
+	}
+	return fmt.Sprintf("🤖 pibot service online\nVersion: %s\nSessions: %d active / %d max\nWorking dir: %s\nState: running\nHint: press /start twice",
+		runtime.Version(), sessions, maxSessions, b.cfg.WorkingDir)
+}
+
+// sendBootStatus sends the service status message to the configured user. It is
+// called once after the bot service initializes on boot; it skips when no user
+// is registered (telegramAllowedUserId == 0).
+func (b *Bot) sendBootStatus(ctx context.Context) error {
+	return b.SendStatus(ctx)
+}
+
+// SendStatus sends the service status message to the configured user. It is
+// called on boot and before systemd-triggered shutdown; it skips when no user
+// is registered (telegramAllowedUserId == 0).
+func (b *Bot) SendStatus(ctx context.Context) error {
+	if b.cfg.TelegramAllowedUserID <= 0 {
+		return nil
+	}
+	msg := b.serviceStatusMessage()
+	return b.Send(ctx, b.cfg.TelegramAllowedUserID, msg)
+}
+
 // rememberChat records the chat id of an incoming update as the last seen
 // chat for contextual command registration (guarded by draftMu).
 func (b *Bot) rememberChat(chatID int64) {
@@ -1115,6 +2238,9 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	}
 	if u.Callback != nil {
 		return b.HandleCallbackQuery(ctx, u.Callback)
+	}
+	if u.StoppedGeneration != nil {
+		return b.HandleStoppedGeneration(ctx, u.StoppedGeneration)
 	}
 	msg := u.Message
 	if msg == nil {
@@ -1145,10 +2271,40 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 			return err
 		}
 	}
+	// Handle pending dir name for "create new dir" before command parsing.
+	b.pendingDirMu.Lock()
+	parent := b.pendingDirName[msg.Chat.ID]
+	delete(b.pendingDirName, msg.Chat.ID)
+	b.pendingDirMu.Unlock()
+	if parent != "" {
+		name := strings.TrimSpace(msg.Text)
+		if name == "" {
+			return b.Send(ctx, msg.Chat.ID, "Please provide a directory name.")
+		}
+		newDir := filepath.Join(parent, name)
+		if err := os.Mkdir(newDir, 0o755); err != nil {
+			return b.Send(ctx, msg.Chat.ID, "Failed to create directory: "+err.Error())
+		}
+		if err := b.RegisterProject(ctx, msg.Chat.ID, newDir); err != nil {
+			return b.Send(ctx, msg.Chat.ID, "Failed to register project: "+err.Error())
+		}
+		if _, err := b.pi.Reattach(ctx, msg.Chat.ID, newDir); err != nil {
+			return b.Send(ctx, msg.Chat.ID, "Failed to reattach: "+err.Error())
+		}
+		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
+			return err
+		}
+		return b.Send(ctx, msg.Chat.ID, "Project registered: "+newDir)
+	}
 	cmd, args := parseCommand(msg.Text)
 	switch cmd {
 	case "start", "help":
-		return b.SendMarkup(ctx, msg.Chat.ID, startMenuText, b.StartScreenKeyboard(msg.Chat.ID))
+		err := b.SendRichMenu(ctx, msg.Chat.ID, startMenuText, b.StartScreenRows(msg.Chat.ID))
+		if err != nil {
+			log.Printf("pibot: /start SendRichMenu ERROR: %v", err)
+			return b.Send(ctx, msg.Chat.ID, startMenuText+"\n[ERROR: "+err.Error()+"]")
+		}
+		return nil
 	case "new":
 		dir := b.CurrentProject(msg.Chat.ID)
 		if dir == "" {
@@ -1250,6 +2406,15 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 		return b.Send(ctx, msg.Chat.ID, "Empty message. Send text or photo.")
 	}
 	images, attachments := b.Extract(ctx, msg)
+	if msg.ReplyToMessage != nil {
+		rtImages, rtAttachments := b.Extract(ctx, msg.ReplyToMessage)
+		images = append(images, rtImages...)
+		attachments = append(attachments, rtAttachments...)
+		quote := b.ReplyQuote(msg.ReplyToMessage)
+		if quote != "" {
+			text += quote
+		}
+	}
 	dir := b.CurrentProject(msg.Chat.ID)
 	if dir == "" {
 		dir = b.cfg.WorkingDir
@@ -1259,6 +2424,28 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 		return b.Send(ctx, msg.Chat.ID, "Failed to send prompt: "+err.Error())
 	}
 	return nil
+}
+
+// ReplyQuote builds the quoted text block for a replied-to message.
+// - Has text: "\n\n```\n" + text + "\n```\n", preserving newlines.
+// - Has photo: "\n\n> [quoted photo]".
+// - Has document: "\n\n> [quoted document: <filename>]".
+// Returns "" when there is no quote to add.
+func (b *Bot) ReplyQuote(msg *telegram.TelegramMessage) string {
+	if msg.Text != "" {
+		return "\n\n```\n" + msg.Text + "\n```\n"
+	}
+	if len(msg.Photo) > 0 {
+		return "\n\n> [quoted photo]"
+	}
+	if msg.Document != nil {
+		name := msg.Document.FileName
+		if name == "" {
+			name = "document"
+		}
+		return "\n\n> [quoted document: " + name + "]"
+	}
+	return ""
 }
 
 func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]pi.ImageContent, []string) {
@@ -1317,9 +2504,42 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	if b.drafts == nil {
 		b.drafts = map[int64]*draftState{}
 	}
-	ds := &draftState{draftID: b.newDraftID(), blocks: []map[string]any{thinkingBlock()}}
+	blocks := []map[string]any{thinkingBlock()}
+	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+		// Place header (heading + divider) as the first element, before thinking.
+		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+		for _, blk := range fb {
+			if blk["type"] == "heading" || blk["type"] == "divider" {
+				headerBlocks = append(headerBlocks, blk)
+			} else {
+				footerBlocks = append(footerBlocks, blk)
+			}
+		}
+		blocks = []map[string]any{}
+		blocks = append(blocks, headerBlocks...)
+		blocks = append(blocks, thinkingBlock())
+		blocks = append(blocks, footerBlocks...)
+	}
+	ds := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
 	b.drafts[chatID] = ds
+	// A fresh run follows the normal notification policy again.
+	delete(b.stoppedChats, chatID)
 	b.draftMu.Unlock()
+
+	b.bufferMu.Lock()
+	if b.bufferStates == nil {
+		b.bufferStates = map[int64]*bufferState{}
+	}
+	b.bufferStates[chatID] = &bufferState{windowStart: time.Now(), active: true}
+	b.bufferMu.Unlock()
+
+	// Show the typing indicator while the agent processes, before the first
+	// stream block or draft is emitted. It is cleared in StreamUpdateHandler
+	// when the first block is delivered, and in StreamFinaliseHandler /
+	// StreamErrorHandler when the run completes or errors.
+	if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
+		log.Printf("bot: sendChatAction typing start chat %d: %v", chatID, err)
+	}
 
 	if err := b.saveDraft(ctx, chatID, ds, true); err != nil {
 		log.Printf("bot: sendRichMessageDraft start chat %d: %v", chatID, err)
@@ -1336,51 +2556,149 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 	if block == nil {
 		return
 	}
+	b.draftMu.Lock()
+	ds := b.drafts[chatID]
+	held := ""
+	if ds != nil {
+		held = ds.heldAnswer
+	}
+	b.draftMu.Unlock()
+	if ds == nil {
+		// Ignore updates after the run already finalised (draft gone).
+		return
+	}
 	var stream map[string]any
 	var ok bool
 	switch block.Kind {
-	case pi.BlockAnswer:
-		b.draftMu.Lock()
-		ds := b.drafts[chatID]
-		b.draftMu.Unlock()
-		if ds == nil {
-			return
-		}
-		answerText := strings.TrimSpace(block.Text)
-		if answerText == "" {
-			return
-		}
-		b.draftMu.Lock()
-		ds.answer = map[string]any{"type": "paragraph", "text": answerText}
-		b.draftMu.Unlock()
-		return
 	case pi.BlockToolCall:
 		stream, ok = toolStreamBlock(block)
-	case pi.BlockThinking, pi.BlockHeading:
+	case pi.BlockThinking, pi.BlockHeading, pi.BlockReport:
 		tag, text := streamTagForBlock(block)
 		if tag == "" {
-			return
+			ok = false
+			stream = nil
+		} else {
+			stream, ok = streamBlock(tag, text)
 		}
-		stream, ok = streamBlock(tag, text)
+	case pi.BlockAnswer:
+		answerText := strings.TrimSpace(block.Text)
+		if answerText == "" {
+			ok = false
+			stream = nil
+		} else {
+			stream, ok = map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram("💬 " + answerText))}, true
+		}
+	}
+	if !ok || stream == nil {
+		// Fallback: prose/paragraph-style blocks that are not thinking/tool/report/answer
+		// heading still carry agent text; give them the 💬 prefix and stream to draft
+		// so they reach the user incrementally and are grouped in the 30s buffer.
+		text := strings.TrimSpace(block.Text)
+		if text != "" {
+			stream, ok = map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram("💬 " + text))}, true
+		}
 	}
 	if !ok || stream == nil {
 		return
 	}
-	b.draftMu.Lock()
-	ds := b.drafts[chatID]
-	b.draftMu.Unlock()
-	if ds == nil {
+	if block.Kind == pi.BlockAnswer {
+		// An answer is only proven to be mid-run when the agent answers AGAIN
+		// later in the same run. So the previously held answer is released now —
+		// stop the draft stream, flush the buffer, deliver the held answer
+		// silently — and the newest answer becomes the held one. The held answer
+		// is what finalise delivers as the run's single notifying final message,
+		// which keeps the run's final answer out of every interim message and
+		// removes the duplicate final message.
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			return
+		}
+		if held != "" {
+			b.closeAndRestartDraft(ctx, chatID)
+			b.sendBufferIfActive(ctx, chatID)
+			b.sendAnswerBlocks(ctx, chatID, held, false)
+		}
+		b.draftMu.Lock()
+		if nd := b.drafts[chatID]; nd != nil {
+			nd.heldAnswer = text
+			if held != "" {
+				nd.liveAnswer = held
+			}
+		}
+		b.draftMu.Unlock()
 		return
 	}
-	// Interim delivery is immediate and silent: the block is finalised (thinking)
-	// or emitted (tool action, heading) and sent right away as its own rich
-	// message via sendRichMessage with notifications disabled, so the user sees
-	// each thought and each tool as it happens without a notification. The final
-	// answer is delivered separately by StreamFinaliseHandler as the notifying
-	// final message.
-	if err := b.finalizeDraft(ctx, chatID, []map[string]any{stream}, true); err != nil {
-		log.Printf("bot: sendRichMessage interim chat %d: %v", chatID, err)
+	// Stream all blocks in ONE message: append the block to the draft and update
+	// the draft incrementally so the user sees the run accumulate in a single
+	// message. The final answer is delivered separately by StreamFinaliseHandler.
+	ds.blocks = append(ds.blocks, stream)
+	// Ensure the statusline header and footer are in the draft: header after
+	// thinking, footer at the end, replacing any existing header/footer.
+	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
+		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
+		for _, blk := range fb {
+			if blk["type"] == "heading" {
+				headerBlocks = append(headerBlocks, blk)
+			} else if blk["type"] == "footer" {
+				footerBlocks = append(footerBlocks, blk)
+			}
+		}
+		trimmed := make([]map[string]any, 0, len(ds.blocks))
+		for _, blk := range ds.blocks {
+			t := blk["type"]
+			if t != "heading" && t != "divider" && t != "footer" {
+				trimmed = append(trimmed, blk)
+			}
+		}
+		if len(trimmed) == 0 {
+			ds.blocks = fb
+		} else {
+			// header first, then thinking (trimmed[0]), then stream blocks, then footer.
+			result := []map[string]any{}
+			result = append(result, headerBlocks...)
+			result = append(result, trimmed[0])
+			result = append(result, trimmed[1:]...)
+			result = append(result, footerBlocks...)
+			ds.blocks = result
+		}
 	}
+	ds.lastUpdated = time.Now()
+
+	// Stream the draft incrementally so private chats see the run grow in a single
+	// message in real time.
+	if err := b.saveDraft(ctx, chatID, ds, true); err != nil {
+		log.Printf("bot: saveDraft interim chat %d: %v", chatID, err)
+	}
+
+	// Accumulate a copy of the interim block into the buffer state so the
+	// 30-second buffer message can collect all interim blocks and send them
+	// together in ONE rich message. Start the 30-second window when the first
+	// buffer message is added.
+	b.bufferMu.Lock()
+	if bs := b.bufferStates[chatID]; bs != nil {
+		bs.active = true
+		if len(bs.blocks) == 0 && stream != nil {
+			bs.windowStart = time.Now()
+		}
+		if stream != nil {
+			// Skip 💬 prose paragraphs: they are delivered immediately via the
+			// draft stream and must NOT be re-sent by the 30s buffer.
+			isProse := false
+			if st := stream["type"]; st == "paragraph" {
+				if t, ok := stream["text"].(string); ok && strings.HasPrefix(t, "💬 ") {
+					isProse = true
+				}
+			}
+			if !isProse {
+				bs.blocks = append(bs.blocks, stream)
+			}
+		}
+	}
+	b.bufferMu.Unlock()
+	// Background 30-second batch safety net: accumulate the block so a grouped
+	// summary can be sent if the chat is closed and the real-time stream is
+	// hidden from the user. Batches may duplicate the real-time stream.
+	b.addBatchBlock(chatID, block)
 }
 
 // StreamFinaliseHandler finalizes the run: the final answer produced by the
@@ -1391,25 +2709,65 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, stopReason string) {
 	b.draftMu.Lock()
 	ds := b.drafts[chatID]
-	if ds != nil {
-		answerText := ""
-		if ds.answer != nil {
-			if streamed, ok := ds.answer["text"].(string); ok {
-				answerText = streamed
-			}
-		}
-		if answerText == "" {
-			answerText = text
-		}
-		if answerText != "" {
-			finalBlocks := richBlocksFromMarkdown(answerText, true)
-			if err := b.finalizeDraft(ctx, chatID, finalBlocks, false); err != nil {
-				log.Printf("bot: sendRichMessage finalise chat %d: %v", chatID, err)
-			}
-		}
-		delete(b.drafts, chatID)
+	if ds == nil {
+		// Draft gone: the run already finalised; ignore late events.
+		b.draftMu.Unlock()
+		return
 	}
+	answerText := ""
+	answerText = text
+	// The answer carried on the run-end outcome is the last answer the agent
+	// streamed, which is the same answer the bot is still holding. Prefer the
+	// run-end text and fall back to the held answer when the run carried none.
+	liveAnswer := ds.liveAnswer
+	heldAnswer := ds.heldAnswer
+	// A run the user stopped already acknowledged through the stop path, so this
+	// closing delivery arrives silently and the acknowledgement stays the run's one
+	// notifying message.
+	stopped := b.stoppedChats[chatID]
+	delete(b.stoppedChats, chatID)
+	if strings.TrimSpace(answerText) == "" {
+		answerText = heldAnswer
+	}
+	// Track whether interim content was accumulated in the batch before sending.
+	b.batchMu.Lock()
+	hasInterimBatch := b.batches[chatID] != nil && len(b.batches[chatID].blocks) > 0
+	b.batchMu.Unlock()
+	// Close the stream: flush the 30-second batch safety net first so interim
+	// content is delivered (silently) before the final answer. The batch only
+	// flushes when interim content existed and the chat is inactive; an
+	// answer-only batch or an active chat would duplicate the final answer
+	// sent via SendRich. The draft must still be present when flushing so the
+	// batch safety net can tell the chat is active and skip sending.
+	if hasInterimBatch {
+		b.draftMu.Unlock()
+		b.flushBatch(ctx, chatID)
+		b.draftMu.Lock()
+	}
+	// Send any buffered interim blocks as a final buffer message, then close
+	// the stream (draft) even when the run finalises with the final answer.
+	b.sendBufferIfActive(ctx, chatID)
+	delete(b.drafts, chatID)
 	b.draftMu.Unlock()
+	// Held text that is NOT the final answer was interim after all: deliver it
+	// silently before the run's one notifying final message.
+	if heldAnswer != "" && strings.TrimSpace(heldAnswer) != strings.TrimSpace(answerText) {
+		b.sendAnswerBlocks(ctx, chatID, heldAnswer, false)
+	}
+	if answerText != "" && !answerAlreadyDelivered(answerText, liveAnswer) {
+		b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
+	}
+}
+
+// answerAlreadyDelivered reports whether the run-end answer text is text the user
+// already received as a live mid-run answer message. The manager surfaces the last
+// streamed answer text on the run-end outcome, so without this check an answer
+// streamed mid-run would be sent again as the final message.
+func answerAlreadyDelivered(answerText, liveAnswer string) bool {
+	if liveAnswer == "" {
+		return false
+	}
+	return strings.TrimSpace(answerText) == strings.TrimSpace(liveAnswer)
 }
 
 // richBlocksFromMarkdown converts markdown-ish assistant text (the final
@@ -1620,8 +2978,10 @@ func leadingSpaces(line string) int {
 }
 
 // richTextLimit is the max rendered rich-text length of one paragraph block
-// before the content is split into several blocks without truncating.
-const richTextLimit = format.MaxMessageLength
+// before the content is split into several blocks without truncating. We
+// reserve 5 bytes (the "💬 " prefix added to common paragraph messages) so
+// the final block stays within Telegram's 4096-byte limit.
+const richTextLimit = format.MaxMessageLength - 5
 
 // splitRichText splits s into chunks of at most limit characters, preferring
 // line boundaries, so over-long content becomes several blocks instead of one
@@ -1653,6 +3013,7 @@ func proseRichText(s string) any {
 	s = unescapeRichText(s)
 	s = format.StripMarkdownTables(s)
 	s = format.StripProseInline(s)
+	s = format.NormalizeBoldMarkers(s)
 	spans := format.BoldSpans(s)
 	if len(spans) == 0 {
 		return s
@@ -1663,7 +3024,7 @@ func proseRichText(s string) any {
 		if sp[0] > prev {
 			runs = append(runs, format.StripProseInline(s[prev:sp[0]]))
 		}
-		content := format.StripProseInline(s[sp[0]+2 : sp[1]-2])
+		content := format.StripProseInline(s[sp[0]+1 : sp[1]-1])
 		runs = append(runs, map[string]any{"type": "bold", "text": content})
 		prev = sp[1]
 	}
@@ -1786,10 +3147,11 @@ func (l *richListState) block(resolve func(string) string) map[string]any {
 	return telegram.RichBlockList(items)
 }
 
-// isFenceStart reports whether a line opens a code fence. Fences may use any run
-// of backticks or tildes as the marker, optionally tagged with a language.
+// isFenceStart reports whether a line opens a code fence. Fences use a run of
+// three or more backticks or tildes as the marker, optionally tagged with a
+// language. A single backtick is inline code, not a fence start.
 func isFenceStart(line string) bool {
-	return strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") || strings.HasPrefix(line, "`")
+	return strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~")
 }
 
 // isFenceEnd reports whether a line closes a code fence: a bare run of fence
@@ -1819,19 +3181,49 @@ func fenceLanguage(line string) string {
 // cleared so the next run starts fresh.
 func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string) {
 	b.draftMu.Lock()
+	held := ""
+	if ds := b.drafts[chatID]; ds != nil {
+		held = ds.heldAnswer
+	}
 	delete(b.drafts, chatID)
+	stopped := b.stoppedChats[chatID]
+	delete(b.stoppedChats, chatID)
 	b.draftMu.Unlock()
+	// An answer the run already streamed must not be lost because the run
+	// errored: deliver it silently, then let the error be the notifying message.
+	if held != "" {
+		b.sendAnswerBlocks(ctx, chatID, held, false)
+	}
 	if text == "" {
 		return
 	}
-	if _, err := b.tg.SendMessage(ctx, chatID, format.ToTelegram("Agent error: "+text), "MarkdownV2", false); err != nil {
+	// On a run the user stopped, the stop acknowledgement already notified, so this
+	// closing delivery arrives without a notification.
+	if _, err := b.tg.SendMessage(ctx, chatID, format.ToTelegram("Agent error: "+text), "MarkdownV2", stopped); err != nil {
 		log.Printf("bot: sendRichMessage error chat %d: %v", chatID, err)
 	}
 }
 
 // saveDraft pushes the partial rich message (blocks so far) as a draft.
 // canStop shows the stop button while the run is in flight.
+func draftBlocksContent(blocks []map[string]any) string {
+	if len(blocks) == 0 {
+		return ""
+	}
+	parts := make([]string, len(blocks))
+	for i, b := range blocks {
+		parts[i] = fmt.Sprintf("%T:%v", b["type"], b["text"])
+	}
+	return strings.Join(parts, "|")
+}
+
 func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *draftState, canStop bool) error {
+	h := draftBlocksContent(ds.blocks)
+	if h == ds.lastDraftHash {
+		// Identical content since last send; skip to avoid duplicate draft delivery.
+		return nil
+	}
+	ds.lastDraftHash = h
 	draftID, err := strconv.ParseInt(ds.draftID, 10, 64)
 	if err != nil {
 		return err
@@ -1849,7 +3241,7 @@ func (b *Bot) finalizeDraft(ctx context.Context, chatID int64, blocks []map[stri
 	if len(blocks) == 0 {
 		return nil
 	}
-	_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification)
+	_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification, nil)
 	return err
 }
 
@@ -1884,7 +3276,7 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 	return map[string]any{
 		"type":    "details",
 		"summary": toolSummaryPrefix + t,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": t}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(t))}},
 	}, true
 }
 
@@ -1977,6 +3369,16 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		return block, true
 	case "paragraph":
 		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(t))}, true
+	case "report":
+		if t == "" {
+			return nil, false
+		}
+		return map[string]any{
+			"type":    "details",
+			"summary": "\U0001F4CB Report",
+			"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(t))}},
+			"is_open": false,
+		}, true
 	default:
 		return nil, false
 	}
@@ -1993,8 +3395,45 @@ func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 
 // SendRich sends a rich formatted message via the sendRichMessage API.
 func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) error {
-	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification)
+	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
 	return err
+}
+
+// SendRichMenu sends a menu (start screen or project list) as a rich message with rich-text buttons.
+func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []ui.Row) error {
+	blocks := richBlocksFromMarkdown(text, true)
+	if len(blocks) == 0 {
+		blocks = []map[string]any{telegram.RichBlockParagraph(proseRichText(strings.TrimSpace(text)))}
+	}
+	richMessage := map[string]any{"blocks": blocks}
+
+	replyMarkup := map[string]any{}
+	if len(rows) > 0 {
+		inlineRows := buildInlineKeyboard(rows)
+		if len(inlineRows) > 0 {
+			replyMarkup = map[string]any{"inline_keyboard": inlineRows}
+		}
+	}
+
+	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, false, replyMarkup)
+	return err
+}
+
+func buildInlineKeyboard(rows []ui.Row) [][]map[string]any {
+	out := [][]map[string]any{}
+	for _, row := range rows {
+		kr := []map[string]any{}
+		for _, btn := range row {
+			kr = append(kr, map[string]any{
+				"text":          btn.Text,
+				"callback_data": btn.CallbackData,
+			})
+		}
+		if len(kr) > 0 {
+			out = append(out, kr)
+		}
+	}
+	return out
 }
 
 func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {

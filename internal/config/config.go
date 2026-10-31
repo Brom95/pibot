@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,12 +36,69 @@ func ConfigFile() string {
 }
 
 func Load() *Config {
+	defaults := defaultConfig()
 	c := defaultConfig()
 	data, err := os.ReadFile(ConfigFile())
 	if err == nil {
-		if err := json.Unmarshal(data, c); err != nil {
-			c = defaultConfig()
+		if err := json.Unmarshal(data, c); err == nil {
+			// pibot.json can hold stale or corrupted non-credential values.
+			// Never trust empty or sentinel values; fall back to defaults (which
+			// respect env vars) so the bot keeps working across reboots.
+			if c.PiCLIPath == "" {
+				c.PiCLIPath = defaults.PiCLIPath
+			}
+			if c.WorkingDir == "" || c.WorkingDir == "/tmp" {
+				c.WorkingDir = defaults.WorkingDir
+			}
+			if c.MaxSessions <= 0 {
+				c.MaxSessions = defaults.MaxSessions
+			}
+			if c.TelegramProjectRoot == "" {
+				c.TelegramProjectRoot = defaults.TelegramProjectRoot
+			}
+			if c.StateFile == "" {
+				c.StateFile = defaults.StateFile
+			}
+			if c.TempDir == "" {
+				c.TempDir = defaults.TempDir
+			}
+			if c.LogFile == "" {
+				c.LogFile = defaults.LogFile
+			}
+		} else {
+			c = defaults
 		}
+	} else {
+		c = defaults
+	}
+	// telegram.json is the authoritative source for credentials and the
+	// allowed user id. Always reconcile pibot.json against it so the bot
+	// keeps working across reboots even if pibot.json gets corrupted.
+	tgCfg := filepath.Join(homeDir(), ".pi", "agent", "telegram.json")
+	if td, rerr := os.ReadFile(tgCfg); rerr == nil {
+		tc := map[string]any{}
+		if uerr := json.Unmarshal(td, &tc); uerr == nil {
+			if t, ok := tc["botToken"].(string); ok && t != "" {
+				c.TelegramBotToken = t
+			}
+			if val, ok := tc["allowedUserId"]; ok {
+				u := int64(0)
+				switch v := val.(type) {
+				case int64:
+					u = v
+				case int:
+					u = int64(v)
+				case float64:
+					u = int64(v)
+				}
+				if u > 0 {
+					c.TelegramAllowedUserID = u
+				}
+			}
+		}
+	}
+	if serr := Save(c); serr != nil {
+		fmt.Printf("pibot: config Save failed: %v\n", serr)
 	}
 	return c
 }

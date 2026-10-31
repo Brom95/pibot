@@ -49,12 +49,14 @@ type Transport interface {
 	GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]TelegramUpdate, error)
 	SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error)
 	SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error)
-	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error)
+	SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error)
 	SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error)
+	EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
 	DownloadFile(ctx context.Context, fileID string, destPath string) error
 	AnswerCallbackQuery(ctx context.Context, callbackID string) error
 	SetMyCommands(ctx context.Context, commands []Command) error
+	SendChatAction(ctx context.Context, chatID int64, action string) error
 }
 
 var _ Transport = (*Client)(nil)
@@ -275,7 +277,7 @@ type Command struct {
 func (c *Client) SetMyCommands(ctx context.Context, commands []Command) error {
 	list := make([]map[string]any, 0, len(commands))
 	for _, cmd := range commands {
-		list = append(list, map[string]any{"command": cmd.Command, "description": cmd.Description})
+		list = append(list, map[string]any{"name": cmd.Command, "description": cmd.Description})
 	}
 	_, err := c.Call(ctx, "setMyCommands", map[string]any{"commands": list}, nil)
 	return err
@@ -299,10 +301,13 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, par
 
 // SendRichMessage sends a rich formatted message via the sendRichMessage method.
 // The richMessage argument is the bare InputRichMessage content (blocks).
-func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error) {
+func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
 	body := map[string]any{"chat_id": chatID, "rich_message": richMessage}
 	if disableNotification {
 		body["disable_notification"] = true
+	}
+	if replyMarkup != nil {
+		body["reply_markup"] = replyMarkup
 	}
 	return c.Call(ctx, "sendRichMessage", body, nil)
 }
@@ -356,6 +361,16 @@ func (c *Client) EditMessageText(ctx context.Context, chatID int64, messageID in
 	body := map[string]any{"chat_id": chatID, "message_id": messageID, "text": text}
 	if parseMode != "" {
 		body["parse_mode"] = parseMode
+	}
+	_, err := c.Call(ctx, "editMessageText", body, nil)
+	return err
+}
+
+// EditMessageTextRich edits a message with rich content via the editMessageText method using rich_message.
+func (c *Client) EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error {
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "rich_message": richMessage}
+	if replyMarkup != nil {
+		body["reply_markup"] = replyMarkup
 	}
 	_, err := c.Call(ctx, "editMessageText", body, nil)
 	return err

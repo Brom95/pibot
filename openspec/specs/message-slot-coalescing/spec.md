@@ -1,0 +1,38 @@
+# message-slot-coalescing Specification
+
+## Purpose
+Coalesce mid-run stream blocks into fixed 30-second slots so bursts of agent output are delivered as readable grouped messages instead of a rapid-fire stream of individual blocks.
+
+## Requirements
+
+### Requirement: Accumulate blocks into a 30-second slot
+The system SHALL accumulate all mid-run stream blocks (thinking, tool actions, text messages, and reports) into a per-chat slot. A slot's 30-second clock starts when the first block arrives in that slot.
+
+#### Scenario: Slot starts on first block
+- **WHEN** the first mid-run stream block arrives for a chat and no slot is active
+- **THEN** the system starts a new slot, records the slot start time, and begins accumulating blocks into it
+
+#### Scenario: Subsequent blocks join the open slot
+- **WHEN** a mid-run stream block arrives while a slot is open
+- **THEN** the system appends the block to the current slot's buffer
+
+### Requirement: Flush slot after 30 seconds
+The system SHALL flush a slot exactly 30 seconds after its first block arrived, regardless of new arrivals during the window.
+
+#### Scenario: Fixed 30-second slot flush
+- **WHEN** 30 seconds have elapsed since the slot's first block arrived
+- **THEN** the system closes the slot and prepares its accumulated blocks for delivery
+
+### Requirement: Render accumulated blocks as one message
+The system SHALL render all accumulated blocks for a slot as one rich message containing multiple blocks, with the footer statusline attached when enabled.
+
+#### Scenario: Slot renders as one multi-block message
+- **WHEN** a slot flushes
+- **THEN** the system delivers a single rich message containing all accumulated blocks for that slot, with the statusline footer
+
+### Requirement: Flush immediately on run completion
+The system SHALL flush any open slot immediately when the run completes (`agent_end`), rather than waiting for the 30-second window to close.
+
+#### Scenario: Run-end immediate flush
+- **WHEN** the run completes and a slot is still open
+- **THEN** the system flushes the active slot immediately and delivers it as one rich message

@@ -29,7 +29,7 @@ const DefaultIdleTimeout = 10 * time.Minute
 
 // Stream block text for the final-answer heading a run surfaces before the
 // answer is finalised.
-const streamHeadingAnswer = "Ответ"
+
 
 // Harness is the agent harness adapter boundary used by the telegram bridge.
 // The concrete *Manager implements it; future harnesses (for example Qwen Code)
@@ -52,6 +52,7 @@ type Harness interface {
 	ProjectDirs() []string
 	MergedProjectDirs() []string
 	LastSession(chatID int64) string
+	SessionName(chatID int64) string
 	SessionKey(path, dir string) string
 	SessionFromKey(key string) (path, dir string, ok bool)
 	ListSessions(projectDir string) ([]SessionEntry, error)
@@ -60,6 +61,17 @@ type Harness interface {
 	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
 	DetailLevels(chatID int64) DetailLevels
 	SetDetailLevel(chatID int64, stream string, level DetailLevel)
+	StatusLineEnabled(chatID int64) bool
+	SetStatusLineEnabled(chatID int64, enabled bool) error
+	StatusLineOption(chatID int64, option string) bool
+	SetStatusLineOption(chatID int64, option string, enabled bool) error
+	StatusLineVisibility(chatID int64, element string) bool
+	SetStatusLineVisibility(chatID int64, element string, visible bool) error
+	StatusLinePosition(chatID int64, element string) string
+	SetStatusLinePosition(chatID int64, element string, position string) error
+	SessionTokenStats(chatID int64) (input int, output int, total int)
+	SessionContextUsage(chatID int64) (tokens int, window int, percent float64)
+	SessionModel(chatID int64) (provider string, model string)
 	LastQAEntries(sessionPath string, limit int) ([]string, error)
 	AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error)
 	SetAgentCommands(ctx context.Context, chatID int64, commands []AgentCommand) error
@@ -86,11 +98,23 @@ type AgentCommand struct {
 	Source      string
 }
 
-// ChatState is the persisted per-chat binding: the project directory and the
-// last session file path captured from the pi session store.
+// ChatState is the persisted per-chat binding: the project directory, the
+// last session file path captured from the pi session store, the statusline
+// enabled flag, and the statusline element visibility and position toggles.
 type ChatState struct {
-	Dir     string `json:"dir"`
-	Session string `json:"session"`
+	Dir                   string `json:"dir"`
+	Session               string `json:"session"`
+	StatusLineEnabled     bool   `json:"statusLineEnabled"`
+	StatusLineShowState       bool   `json:"statusLineShowState"`
+	StatusLineShowProject     bool   `json:"statusLineShowProject"`
+	StatusLineShowContext     bool   `json:"statusLineShowContext"`
+	StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+	StatusLineShowSession     bool   `json:"statusLineShowSession"`
+	StatusLinePositionState       string `json:"statusLinePositionState"`
+	StatusLinePositionProject     string `json:"statusLinePositionProject"`
+	StatusLinePositionContext     string `json:"statusLinePositionContext"`
+	StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
+	StatusLinePositionSession     string `json:"statusLinePositionSession"`
 }
 
 // sessionKeyEntry maps a short Telegram callback key to a session file path and
@@ -399,8 +423,19 @@ func (m *Manager) loadOverlayLocked() {
 	}
 	var stored struct {
 		Chats map[int64]struct {
-			Dir     string `json:"dir"`
-			Session string `json:"session"`
+			Dir                     string `json:"dir"`
+			Session                 string `json:"session"`
+			StatusLineEnabled       bool   `json:"statusLineEnabled"`
+			StatusLineShowState       bool   `json:"statusLineShowState"`
+			StatusLineShowProject     bool   `json:"statusLineShowProject"`
+			StatusLineShowContext     bool   `json:"statusLineShowContext"`
+			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+			StatusLineShowSession     bool   `json:"statusLineShowSession"`
+			StatusLinePositionState       string `json:"statusLinePositionState"`
+			StatusLinePositionProject     string `json:"statusLinePositionProject"`
+			StatusLinePositionContext     string `json:"statusLinePositionContext"`
+			StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
+			StatusLinePositionSession     string `json:"statusLinePositionSession"`
 		} `json:"chats"`
 	}
 	if err := json.Unmarshal(data, &stored); err != nil {
@@ -410,7 +445,19 @@ func (m *Manager) loadOverlayLocked() {
 		m.overlay = map[int64]*ChatState{}
 	}
 	for chat, p := range stored.Chats {
-		m.overlay[chat] = &ChatState{Dir: p.Dir, Session: p.Session}
+		m.overlay[chat] = &ChatState{
+			Dir: p.Dir, Session: p.Session, StatusLineEnabled: p.StatusLineEnabled,
+			StatusLineShowState: p.StatusLineShowState,
+			StatusLineShowProject: p.StatusLineShowProject,
+			StatusLineShowContext: p.StatusLineShowContext,
+			StatusLineShowTokens: p.StatusLineShowTokens,
+			StatusLineShowSession: p.StatusLineShowSession,
+			StatusLinePositionState: p.StatusLinePositionState,
+			StatusLinePositionProject: p.StatusLinePositionProject,
+			StatusLinePositionContext: p.StatusLinePositionContext,
+			StatusLinePositionTokens: p.StatusLinePositionTokens,
+			StatusLinePositionSession: p.StatusLinePositionSession,
+		}
 	}
 }
 
@@ -420,19 +467,52 @@ func (m *Manager) persistLocked() {
 		return
 	}
 	stored := make(map[int64]struct {
-		Dir     string `json:"dir"`
-		Session string `json:"session"`
+		Dir                     string `json:"dir"`
+		Session                 string `json:"session"`
+		StatusLineEnabled       bool   `json:"statusLineEnabled"`
+		StatusLineShowState       bool   `json:"statusLineShowState"`
+		StatusLineShowProject     bool   `json:"statusLineShowProject"`
+		StatusLineShowContext     bool   `json:"statusLineShowContext"`
+		StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+		StatusLineShowSession     bool   `json:"statusLineShowSession"`
+		StatusLinePositionState       string `json:"statusLinePositionState"`
+		StatusLinePositionProject     string `json:"statusLinePositionProject"`
+		StatusLinePositionContext     string `json:"statusLinePositionContext"`
+		StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
+		StatusLinePositionSession     string `json:"statusLinePositionSession"`
 	}, len(m.overlay))
 	for chat, st := range m.overlay {
 		stored[chat] = struct {
-			Dir     string `json:"dir"`
-			Session string `json:"session"`
-		}{Dir: st.Dir, Session: st.Session}
+			Dir                     string `json:"dir"`
+			Session                 string `json:"session"`
+			StatusLineEnabled       bool   `json:"statusLineEnabled"`
+			StatusLineShowState       bool   `json:"statusLineShowState"`
+			StatusLineShowProject     bool   `json:"statusLineShowProject"`
+			StatusLineShowContext     bool   `json:"statusLineShowContext"`
+			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+			StatusLineShowSession     bool   `json:"statusLineShowSession"`
+			StatusLinePositionState       string `json:"statusLinePositionState"`
+			StatusLinePositionProject     string `json:"statusLinePositionProject"`
+			StatusLinePositionContext     string `json:"statusLinePositionContext"`
+			StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
+			StatusLinePositionSession     string `json:"statusLinePositionSession"`
+		}{Dir: st.Dir, Session: st.Session, StatusLineEnabled: st.StatusLineEnabled, StatusLineShowState: st.StatusLineShowState, StatusLineShowProject: st.StatusLineShowProject, StatusLineShowContext: st.StatusLineShowContext, StatusLineShowTokens: st.StatusLineShowTokens, StatusLineShowSession: st.StatusLineShowSession, StatusLinePositionState: st.StatusLinePositionState, StatusLinePositionProject: st.StatusLinePositionProject, StatusLinePositionContext: st.StatusLinePositionContext, StatusLinePositionTokens: st.StatusLinePositionTokens, StatusLinePositionSession: st.StatusLinePositionSession}
 	}
 	data, err := json.MarshalIndent(struct {
 		Chats map[int64]struct {
-			Dir     string `json:"dir"`
-			Session string `json:"session"`
+			Dir                     string `json:"dir"`
+			Session                 string `json:"session"`
+			StatusLineEnabled       bool   `json:"statusLineEnabled"`
+			StatusLineShowState       bool   `json:"statusLineShowState"`
+			StatusLineShowProject     bool   `json:"statusLineShowProject"`
+			StatusLineShowContext     bool   `json:"statusLineShowContext"`
+			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+			StatusLineShowSession     bool   `json:"statusLineShowSession"`
+			StatusLinePositionState       string `json:"statusLinePositionState"`
+			StatusLinePositionProject     string `json:"statusLinePositionProject"`
+			StatusLinePositionContext     string `json:"statusLinePositionContext"`
+			StatusLinePositionTokens      string `json:"statusLinePositionTokens"`
+			StatusLinePositionSession     string `json:"statusLinePositionSession"`
 		} `json:"chats"`
 	}{stored}, "", "  ")
 	if err != nil {
@@ -1386,6 +1466,38 @@ func (m *Manager) LastSession(chatID int64) string {
 	return ""
 }
 
+// SessionName returns the session name for a chat: the text of the session's
+// first user message, truncated to 40 symbols. It returns an empty string when
+// there is no session or no first message.
+func (m *Manager) SessionName(chatID int64) string {
+	m.stateMu.Lock()
+	st := m.overlay[chatID]
+	sessionPath := ""
+	if st != nil {
+		sessionPath = st.Session
+	}
+	m.stateMu.Unlock()
+	if sessionPath == "" {
+		return ""
+	}
+	entry, err := m.SessionEntryByPath(sessionPath)
+	if err != nil || entry == nil {
+		return ""
+	}
+	return truncate40(entry.FirstMsg)
+}
+
+// truncate40 returns the first 40 symbols of s, preserving UTF-8 boundaries.
+func truncate40(s string) string {
+	// Compute symbols as byte-length using utf8.Decoder to handle multi-byte
+	// characters correctly, capping at 40 symbols.
+	r := []rune(s)
+	if len(r) <= 40 {
+		return s
+	}
+	return string(r[:40])
+}
+
 // SetRegistered binds a project directory to a chat, persisting it as part of
 // the overlay that is merged with the pi session store at startup. An empty dir
 // clears the binding (disconnect).
@@ -1407,6 +1519,345 @@ func (m *Manager) SetRegistered(chatID int64, dir string) error {
 	}
 	m.persistLocked()
 	return nil
+}
+
+// StatusLineEnabled returns whether the statusline is enabled for a chat.
+// The default is true when no state is persisted yet.
+func (m *Manager) StatusLineEnabled(chatID int64) bool {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	if st := m.overlay[chatID]; st != nil {
+		return st.StatusLineEnabled
+	}
+	return true
+}
+
+// StatusLineVisibility returns whether a statusline element should be visible
+// for a chat. The default is true when no state is persisted yet.
+func (m *Manager) StatusLineVisibility(chatID int64, element string) bool {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	st := m.overlay[chatID]
+	if st == nil {
+		return true
+	}
+	switch element {
+	case "state":
+		return st.StatusLineShowState
+	case "project":
+		return st.StatusLineShowProject
+	case "context":
+		return st.StatusLineShowContext
+	case "tokens":
+		return st.StatusLineShowTokens
+	case "session":
+		return st.StatusLineShowSession
+	}
+	return true
+}
+
+// StatusLinePosition returns the position ("header" or "footer") of a statusline
+// element for a chat. The default is footer when no state is persisted yet.
+func (m *Manager) StatusLinePosition(chatID int64, element string) string {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	st := m.overlay[chatID]
+	if st == nil {
+		return "footer"
+	}
+	switch element {
+	case "state":
+		if st.StatusLinePositionState == "" {
+			return "footer"
+		}
+		return st.StatusLinePositionState
+	case "project":
+		if st.StatusLinePositionProject == "" {
+			return "footer"
+		}
+		return st.StatusLinePositionProject
+	case "context":
+		if st.StatusLinePositionContext == "" {
+			return "footer"
+		}
+		return st.StatusLinePositionContext
+	case "tokens":
+		if st.StatusLinePositionTokens == "" {
+			return "footer"
+		}
+		return st.StatusLinePositionTokens
+	case "session":
+		if st.StatusLinePositionSession == "" {
+			return "footer"
+		}
+		return st.StatusLinePositionSession
+	}
+	return "footer"
+}
+
+// SetStatusLineVisibility sets the visibility of a statusline element for a chat,
+// persisting the change as part of the overlay.
+func (m *Manager) SetStatusLineVisibility(chatID int64, element string, visible bool) error {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	if m.overlay == nil {
+		m.overlay = map[int64]*ChatState{}
+	}
+	st := m.overlay[chatID]
+	if st == nil {
+		st = &ChatState{}
+		m.overlay[chatID] = st
+	}
+	switch element {
+	case "state":
+		st.StatusLineShowState = visible
+	case "project":
+		st.StatusLineShowProject = visible
+	case "context":
+		st.StatusLineShowContext = visible
+	case "tokens":
+		st.StatusLineShowTokens = visible
+	case "session":
+		st.StatusLineShowSession = visible
+	default:
+		return fmt.Errorf("unknown statusline element: %s", element)
+	}
+	m.persistLocked()
+	return nil
+}
+
+// SetStatusLinePosition sets the position of a statusline element for a chat,
+// persisting the change as part of the overlay.
+func (m *Manager) SetStatusLinePosition(chatID int64, element string, position string) error {
+	if position != "header" && position != "footer" {
+		return fmt.Errorf("invalid statusline position: %s", position)
+	}
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	if m.overlay == nil {
+		m.overlay = map[int64]*ChatState{}
+	}
+	st := m.overlay[chatID]
+	if st == nil {
+		st = &ChatState{}
+		m.overlay[chatID] = st
+	}
+	switch element {
+	case "state":
+		st.StatusLinePositionState = position
+	case "project":
+		st.StatusLinePositionProject = position
+	case "context":
+		st.StatusLinePositionContext = position
+	case "tokens":
+		st.StatusLinePositionTokens = position
+	case "session":
+		st.StatusLinePositionSession = position
+	default:
+		return fmt.Errorf("unknown statusline element: %s", element)
+	}
+	m.persistLocked()
+	return nil
+}
+
+// SetStatusLineEnabled toggles the footer statusline for a chat, persisting the
+// change as part of the overlay.
+func (m *Manager) SetStatusLineEnabled(chatID int64, enabled bool) error {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	if m.overlay == nil {
+		m.overlay = map[int64]*ChatState{}
+	}
+	st := m.overlay[chatID]
+	if st == nil {
+		st = &ChatState{}
+		m.overlay[chatID] = st
+	}
+	st.StatusLineEnabled = enabled
+	m.persistLocked()
+	return nil
+}
+
+func (m *Manager) StatusLineOption(chatID int64, option string) bool {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	st := m.overlay[chatID]
+	if st == nil {
+		return true
+	}
+	switch option {
+	case "state":
+		return st.StatusLineShowState
+	case "project":
+		return st.StatusLineShowProject
+	case "context":
+		return st.StatusLineShowContext
+	case "tokens":
+		return st.StatusLineShowTokens
+	case "session":
+		return st.StatusLineShowSession
+	}
+	return true
+}
+
+func (m *Manager) SetStatusLineOption(chatID int64, option string, enabled bool) error {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	if m.overlay == nil {
+		m.overlay = map[int64]*ChatState{}
+	}
+	st := m.overlay[chatID]
+	if st == nil {
+		st = &ChatState{}
+		m.overlay[chatID] = st
+	}
+	switch option {
+	case "state":
+		st.StatusLineShowState = enabled
+	case "project":
+		st.StatusLineShowProject = enabled
+	case "context":
+		st.StatusLineShowContext = enabled
+	case "tokens":
+		st.StatusLineShowTokens = enabled
+	case "session":
+		st.StatusLineShowSession = enabled
+	}
+	m.persistLocked()
+	return nil
+}
+
+// jsonInt extracts an int from a JSON value that may be int, int64, or float64.
+func jsonInt(v any) (int, bool) {
+	if i, ok := v.(int); ok {
+		return i, true
+	}
+	if i, ok := v.(int64); ok {
+		return int(i), true
+	}
+	if f, ok := v.(float64); ok {
+		return int(f), true
+	}
+	if f, ok := v.(float32); ok {
+		return int(f), true
+	}
+	return 0, false
+}
+
+func (m *Manager) SessionTokenStats(chatID int64) (int, int, int) {
+	s, err := m.Get(chatID)
+	if err != nil || s == nil {
+		return 0, 0, 0
+	}
+	s.mu.Lock()
+	client := s.Client
+	ctx := s.ctx
+	s.mu.Unlock()
+	if client == nil || ctx == nil {
+		return 0, 0, 0
+	}
+	resp, err := client.GetSessionStats(ctx)
+	if err != nil || resp == nil || !resp.Success {
+		return 0, 0, 0
+	}
+	data := resp.Data
+	if data == nil {
+		return 0, 0, 0
+	}
+	inTok, outTok, total := 0, 0, 0
+	if t, ok := data["tokens"].(map[string]any); ok {
+		if v, ok := jsonInt(t["input"]); ok {
+			inTok = v
+		}
+		if v, ok := jsonInt(t["output"]); ok {
+			outTok = v
+		}
+		if v, ok := jsonInt(t["total"]); ok {
+			total = v
+		} else if inTok > 0 && outTok > 0 && total == 0 {
+			total = inTok + outTok
+		}
+	} else {
+		// fallback: flat keys
+		if v, ok := jsonInt(data["tokens"]); ok {
+			total = v
+		}
+		if v, ok := jsonInt(data["total_tokens"]); ok {
+			total = v
+		}
+		if v, ok := jsonInt(data["input_tokens"]); ok {
+			inTok = v
+		}
+		if v, ok := jsonInt(data["output_tokens"]); ok {
+			outTok = v
+		}
+		if inTok > 0 && outTok > 0 && total == 0 {
+			total = inTok + outTok
+		}
+	}
+	return inTok, outTok, total
+}
+
+func (m *Manager) SessionContextUsage(chatID int64) (int, int, float64) {
+	s, err := m.Get(chatID)
+	if err != nil || s == nil {
+		return 0, 0, 0
+	}
+	s.mu.Lock()
+	client := s.Client
+	ctx := s.ctx
+	s.mu.Unlock()
+	if client == nil || ctx == nil {
+		return 0, 0, 0
+	}
+	resp, err := client.GetSessionStats(ctx)
+	if err != nil || resp == nil || !resp.Success {
+		return 0, 0, 0
+	}
+	data := resp.Data
+	if data == nil {
+		return 0, 0, 0
+	}
+	cu, ok := data["contextUsage"].(map[string]any)
+	if !ok {
+		return 0, 0, 0
+	}
+	tokens, _ := jsonInt(cu["tokens"])
+	window, _ := jsonInt(cu["contextWindow"])
+	pct, ok := cu["percent"].(float64)
+	if !ok {
+		pct = 0
+	}
+	return tokens, window, pct
+}
+
+func (m *Manager) SessionModel(chatID int64) (string, string) {
+	s, err := m.Get(chatID)
+	if err != nil || s == nil {
+		return "", ""
+	}
+	s.mu.Lock()
+	client := s.Client
+	ctx := s.ctx
+	s.mu.Unlock()
+	if client == nil || ctx == nil {
+		return "", ""
+	}
+	resp, err := client.GetState(ctx)
+	if err != nil || resp == nil || !resp.Success {
+		return "", ""
+	}
+	data := resp.Data
+	if data == nil {
+		return "", ""
+	}
+	model, ok := data["model"].(map[string]any)
+	if !ok {
+		return "", ""
+	}
+	provider, _ := model["provider"].(string)
+	modelId, _ := model["id"].(string)
+	return provider, modelId
 }
 
 func (m *Manager) Abort(ctx context.Context, chatID int64) error {
@@ -1566,9 +2017,7 @@ type Session struct {
 	// streamThinking records that reasoning was emitted live (thinking_end);
 	// finish() emits it as a fallback only when the live deltas never arrived.
 	streamThinking bool
-	// answerHeadingEmitted records whether the final-answer heading has been
-	// emitted for the current run; it resets per run in startStream.
-	answerHeadingEmitted bool
+
 }
 
 // assistantBlob reconstructs one assistant content block from pi's incremental
@@ -1603,7 +2052,61 @@ func (s *Session) handleEvent(ev map[string]any) {
 		if s.Manager != nil {
 			s.Manager.OnSessionSettled(s)
 		}
+	case "compaction_start":
+		s.handleReportEvent(ev)
+	case "auto_retry_start":
+		s.handleReportEvent(ev)
+	case "auto_retry_end":
+		s.handleReportEvent(ev)
+	case "summarization_retry_scheduled":
+		s.handleReportEvent(ev)
+	case "summarization_retry_attempt_start":
+		s.handleReportEvent(ev)
+	case "summarization_retry_finished":
+		s.handleReportEvent(ev)
 	}
+}
+
+// handleReportEvent converts a pi CLI mid-run status event into a manager-domain
+// BlockReport and emits it through the output bus.
+func (s *Session) handleReportEvent(ev map[string]any) {
+	t, _ := ev["type"].(string)
+	text := reportText(t, ev)
+	if text == "" {
+		return
+	}
+	s.emitBlock(&Block{Kind: BlockReport, Text: text})
+}
+
+// reportText renders a human-readable report string from a pi CLI status event.
+func reportText(t string, ev map[string]any) string {
+	switch t {
+	case "compaction_start":
+		reason, _ := ev["reason"].(string)
+		if reason == "" {
+			reason = "threshold"
+		}
+		return fmt.Sprintf("Context compacted (reason: %s)", reason)
+	case "auto_retry_start":
+		attempt := 1
+		if n, isN := ev["attempt"].(float64); isN {
+			attempt = int(n)
+		}
+		errMsg, _ := ev["errorMessage"].(string)
+		if errMsg == "" {
+			return fmt.Sprintf("Retrying (attempt %d)", attempt)
+		}
+		return fmt.Sprintf("Retrying (attempt %d): %s", attempt, errMsg)
+	case "auto_retry_end":
+		return "Retry completed"
+	case "summarization_retry_scheduled":
+		return "Summarization retry scheduled"
+	case "summarization_retry_attempt_start":
+		return "Summarization retry attempt started"
+	case "summarization_retry_finished":
+		return "Summarization retry finished"
+	}
+	return ""
 }
 
 // startStream begins a run's rich-message draft. It allocates a per-run draft id
@@ -1614,7 +2117,6 @@ func (s *Session) startStream() {
 	}
 	s.mu.Lock()
 	s.draftID = s.Manager.nextDraftID()
-	s.answerHeadingEmitted = false
 	s.lastAnswerText = ""
 	s.mu.Unlock()
 	s.Manager.EmitRunStart(s.ChatID, s.draftID, s.promptText, TraceID(s.ctx))
@@ -1697,19 +2199,7 @@ func (s *Session) finish(ev map[string]any) {
 		// draft state and an answer the engine produced is never dropped.
 		finaliseText = lastAnswerText
 	}
-	// Surface the final-answer heading once per run, before the answer block is
-	// finalised, so the answer reads as a section of its own.
-	if !s.answerHeadingEmitted && (text != "" || streamAnswerLive) {
-		s.mu.Lock()
-		emitAnswerHeading := !s.answerHeadingEmitted && (text != "" || streamAnswerLive)
-		if emitAnswerHeading {
-			s.answerHeadingEmitted = true
-		}
-		s.mu.Unlock()
-		if emitAnswerHeading {
-			s.emitBlock(&Block{Kind: BlockHeading, Text: streamHeadingAnswer})
-		}
-	}
+
 	if s.Manager != nil {
 		traceID := TraceID(s.ctx)
 		if errMsg != "" {

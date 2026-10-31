@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-10-30
+goal: Fix duplicate sends of 💬 prose, report blocks, drafts, and final answers in the agent message streaming capability.
+affected_areas:
+  - internal/bot/bot.go
+  - internal/bot/bot_test.go
+  - openspec/specs/agent-message-streaming/spec.md

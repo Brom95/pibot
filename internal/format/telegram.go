@@ -194,14 +194,14 @@ func formatInline(s string) string {
 			out.WriteString("`")
 		case strings.HasPrefix(m, "**"):
 			content := boldRe.FindStringSubmatch(m)[1]
-			out.WriteString("**")
+			out.WriteString("*")
 			out.WriteString(escapeTelegram(content))
-			out.WriteString("**")
+			out.WriteString("*")
 		case strings.HasPrefix(m, "*"):
 			content := boldSingleRe.FindStringSubmatch(m)[1]
-			out.WriteString("**")
+			out.WriteString("*")
 			out.WriteString(escapeTelegram(content))
-			out.WriteString("**")
+			out.WriteString("*")
 		case strings.HasPrefix(m, "_") && !strings.HasPrefix(m, "__"):
 			content := italicRe.FindStringSubmatch(m)[1]
 			out.WriteString("_")
@@ -289,11 +289,18 @@ func escapeTelegram(s string) string {
 }
 
 // BoldSpans returns the [start, end) spans of bold text in s, where bold is
-// marked with a double asterisk on each side (Telegram MarkdownV2 bold
-// syntax). A single-asterisk marker is accepted as an alias and normalised to
-// the double-asterisk form.
+// marked with a single asterisk on each side (Telegram MarkdownV2 bold
+// syntax). A double-asterisk marker is normalised away by the caller before
+// spans are computed.
 func BoldSpans(s string) [][]int {
-	return boldRe.FindAllStringIndex(s, -1)
+	return boldSingleRe.FindAllStringIndex(s, -1)
+}
+
+// NormalizeBoldMarkers normalises double-asterisk bold markers (**text**) to
+// single-asterisk (*text*) so the bold span conversion consumes them cleanly and
+// the markers do not leak into the rendered rich text.
+func NormalizeBoldMarkers(s string) string {
+	return boldRe.ReplaceAllString(s, "*${1}*")
 }
 
 // StripProseInline removes inline markdown markers that have no rich-text
@@ -366,7 +373,10 @@ func isTableSeparator(cells []string) bool {
 	return true
 }
 
-// Chunk splits text into telegram-safe message chunks.
+// Chunk splits text into telegram-safe message chunks, preserving code blocks.
+// Prose lines are word-wrapped to the limit; code fences (``` or ~~~) and their
+// content are kept together as a single chunk so Telegram can parse them as
+// pre-formatted blocks without balance errors.
 func Chunk(text string, limit int) []string {
 	if limit <= 0 {
 		limit = MaxMessageLength
@@ -378,29 +388,77 @@ func Chunk(text string, limit int) []string {
 	if len(text) <= limit {
 		return []string{text}
 	}
+
+	lines := strings.Split(text, "\n")
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimRight(line, " \t")
-		words := strings.Fields(line)
-		if len(words) == 0 {
+	inCode := false
+	codeBlock := []string{}
+	prose := ""
+
+	flushProse := func() {
+		if strings.TrimSpace(prose) == "" {
+			prose = ""
+			return
+		}
+		for _, chunk := range wrapProse(prose, limit) {
+			out = append(out, chunk)
+		}
+		prose = ""
+	}
+
+	for _, line := range lines {
+		trimmed := strings.TrimRight(line, " \t")
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			flushProse()
+			if !inCode {
+				inCode = true
+				codeBlock = []string{trimmed}
+			} else {
+				codeBlock = append(codeBlock, trimmed)
+				out = append(out, strings.Join(codeBlock, "\n"))
+				codeBlock = []string{}
+				inCode = false
+			}
 			continue
 		}
-		cur := ""
-		flushLine := func() {
-			if cur != "" {
-				out = append(out, cur)
-				cur = ""
-			}
+		if inCode {
+			codeBlock = append(codeBlock, trimmed)
+			continue
 		}
+		if strings.TrimSpace(line) == "" {
+			flushProse()
+			continue
+		}
+		if prose == "" {
+			prose = line
+		} else {
+			prose += "\n" + line
+		}
+	}
+	flushProse()
+	return out
+}
+
+// wrapProse word-wraps prose text (newline-separated lines) into chunks of at
+// most limit characters, splitting over-long words at the limit boundary.
+func wrapProse(text string, limit int) []string {
+	lines := strings.Split(text, "\n")
+	var out []string
+	cur := ""
+	for _, ln := range lines {
+		words := strings.Fields(ln)
 		for _, w := range words {
 			if len(w) > limit {
-				flushLine()
+				if cur != "" {
+					out = append(out, cur)
+					cur = ""
+				}
 				for len(w) > limit {
 					out = append(out, w[:limit])
 					w = w[limit:]
 				}
 				if w != "" {
-					out = append(out, w)
+					cur = w
 				}
 				continue
 			}
@@ -413,7 +471,10 @@ func Chunk(text string, limit int) []string {
 				cur = w
 			}
 		}
-		flushLine()
+		if cur != "" {
+			out = append(out, cur)
+			cur = ""
+		}
 	}
 	return out
 }

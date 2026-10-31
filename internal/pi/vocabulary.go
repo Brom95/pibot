@@ -36,6 +36,8 @@ const (
 	BlockAnswer BlockKind = "answer"
 	// BlockHeading is a section heading within a run's stream.
 	BlockHeading BlockKind = "heading"
+	// BlockReport is a mid-run status report (e.g. compaction, retry).
+	BlockReport BlockKind = "report"
 )
 
 // Block is a universal content unit.

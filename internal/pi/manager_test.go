@@ -529,6 +529,55 @@ func TestListSessionsIgnoresOtherProjects(t *testing.T) {
 	}
 }
 
+func TestSessionEntryByPath(t *testing.T) {
+	dir := t.TempDir()
+	sessionsDir := filepath.Join(dir, "sessions")
+	group := filepath.Join(sessionsDir, "--proj")
+	if err := os.MkdirAll(group, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	projectDir := "/tmp/proj-path"
+	path := filepath.Join(group, "sess-test.jsonl")
+	writeFixtureSession(t, path, projectDir, 0)
+
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+
+	// Not active.
+	entry, err := m.SessionEntryByPath(path)
+	if err != nil {
+		t.Fatalf("SessionEntryByPath: %v", err)
+	}
+	if entry == nil {
+		t.Fatalf("expected non-nil entry")
+	}
+	if entry.ID != "sess-test" {
+		t.Fatalf("expected id sess-test, got %q", entry.ID)
+	}
+	if entry.Active {
+		t.Fatalf("expected inactive entry")
+	}
+
+	// Active.
+	m.overlay = map[int64]*ChatState{1: {Dir: projectDir, Session: path}}
+	entry2, err := m.SessionEntryByPath(path)
+	if err != nil {
+		t.Fatalf("SessionEntryByPath: %v", err)
+	}
+	if entry2 == nil || !entry2.Active {
+		t.Fatalf("expected active entry")
+	}
+
+	// Missing path.
+	missing, err := m.SessionEntryByPath(filepath.Join(group, "does-not-exist.jsonl"))
+	if err != nil {
+		t.Fatalf("SessionEntryByPath: %v", err)
+	}
+	if missing != nil {
+		t.Fatalf("expected nil for missing path")
+	}
+}
+
 func TestDeleteCompletedSessions(t *testing.T) {
 	dir := t.TempDir()
 	sessionsDir := filepath.Join(dir, "sessions")
@@ -641,7 +690,8 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 		t.Fatalf("tool update draft/kind = %q/%v, want %q/%v", updates[0].draftID, updates[0].block.Kind, startDraftID, BlockToolCall)
 	}
 
-	// agent_end -> finalise reusing the same draft id with the answer.
+	// agent_end -> finalise reusing the same draft id with the answer (no answer
+	// heading is emitted anymore).
 	s.handleEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
@@ -655,17 +705,6 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 		},
 	})
 	var endEv Event
-	select {
-	case endEv = <-out:
-		if endEv.Kind != RunBlock || endEv.Block.Kind != BlockHeading {
-			t.Fatalf("final answer heading block = %+v, want kind=%v", endEv, BlockHeading)
-		}
-		if endEv.DraftID != startDraftID {
-			t.Fatalf("answer heading draft id = %q, want %q", endEv.DraftID, startDraftID)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatalf("timed out waiting for answer heading run_block")
-	}
 	select {
 	case endEv = <-out:
 		if endEv.Kind != RunEnd || endEv.DraftID != startDraftID {
@@ -780,15 +819,6 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	var endEv Event
 	select {
 	case endEv = <-out:
-		if endEv.Kind != RunBlock {
-			t.Fatalf("expected run_block, got %v", endEv.Kind)
-		}
-		updates = append(updates, streamCall{draftID: endEv.DraftID, block: endEv.Block})
-	case <-time.After(2 * time.Second):
-		t.Fatalf("timed out waiting for final answer heading run_block")
-	}
-	select {
-	case endEv = <-out:
 		if endEv.Kind != RunEnd {
 			t.Fatalf("expected run_end, got %v", endEv.Kind)
 		}
@@ -798,10 +828,10 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for run_end event")
 	}
-	if len(updates) != 4 {
-		t.Fatalf("expected 4 live updates, got %d: %+v", len(updates), updates)
+	if len(updates) != 3 {
+		t.Fatalf("expected 3 live updates, got %d: %+v", len(updates), updates)
 	}
-	if updates[0].block.Kind != BlockThinking || updates[1].block.Kind != BlockToolCall || updates[2].block.Kind != BlockAnswer || updates[3].block.Kind != BlockHeading {
+	if updates[0].block.Kind != BlockThinking || updates[1].block.Kind != BlockToolCall || updates[2].block.Kind != BlockAnswer {
 		t.Fatalf("unexpected update kinds: %+v", updates)
 	}
 }
@@ -858,14 +888,8 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 	})
 
 	// The streamed answer flushes as a run_block, then agent_end surfaces the
-	// final-answer heading and the terminal run_end outcome.
+	// terminal run_end outcome (no answer heading anymore).
 	var endEv Event
-	select {
-	case endEv = <-out:
-		if endEv.Kind != RunBlock {
-			t.Fatalf("expected run_block, got %v", endEv.Kind)
-		}
-	}
 	select {
 	case endEv = <-out:
 		if endEv.Kind != RunBlock {
@@ -941,7 +965,7 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	})
 
 	var endEv Event
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 1; i++ {
 		select {
 		case endEv = <-out:
 			if endEv.Kind != RunBlock {
@@ -952,17 +976,14 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 			t.Fatalf("timed out waiting for run_block event %d", i)
 		}
 	}
-	if len(updates) != 3 {
-		t.Fatalf("expected 3 updates (tool, reasoning fallback, answer heading), got %d: %+v", len(updates), updates)
+	if len(updates) != 2 {
+		t.Fatalf("expected 2 updates (tool, reasoning fallback), got %d: %+v", len(updates), updates)
 	}
 	if updates[0].block.Kind != BlockToolCall {
 		t.Fatalf("updates = %+v, want first update to be the tool call", updates)
 	}
 	if updates[1].block.Kind != BlockThinking {
 		t.Fatalf("updates = %+v, want second update to be the reasoning fallback thinking", updates)
-	}
-	if updates[2].block.Kind != BlockHeading {
-		t.Fatalf("updates = %+v, want third update to be the answer heading", updates)
 	}
 	var endEv2 Event
 	select {
@@ -1115,7 +1136,7 @@ func TestAbortClearsStuckRunningStatus(t *testing.T) {
 	m.sessions[12] = s
 	s.Client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
 
-	if err := m.Abort(context.Background(), 12); err == nil {
+	if err := m.Abort(ctx, 12); err == nil {
 		t.Fatalf("Abort: expected error when the client never answers")
 	}
 	s.mu.Lock()
@@ -1215,7 +1236,9 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 		client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
 		return client, nil
 	}
-	s, err := m.GetSession(context.Background(), 42, "/tmp")
+	ctx, cancel := context.WithTimeout(context.Background(), 50 * time.Millisecond)
+	defer cancel()
+	s, err := m.GetSession(ctx, 42, "/tmp")
 	if err != nil {
 		t.Fatalf("GetSession: %v", err)
 	}

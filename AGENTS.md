@@ -34,6 +34,17 @@ Prefer ripwire (`mcp__ripwire__replace_symbol_body`, `insert_before_symbol`,
 investigation whenever possible; fall back to standard tools only when ripwire
 cannot handle the edit.
 
+## Internet research before implementation
+
+Before implementing anything in this project (including OpenSpec design/tasks
+decisions), you MUST perform internet research: read authoritative docs (e.g.
+core.telegram.org for API behaviour, UTF-16 offset rules) and reference
+implementations (library source, examples) to validate assumptions, confirm
+edge-case rules (nested entities, code-entity nesting restrictions, list
+rendering), and gather best practices. State the key findings in your plan.
+Never implement from knowledge alone when the behaviour is API-specific or
+edge-case-dependent.
+
 ## OpenSpec workflow
 
 Any change to this project — code, specs, or docs — must go through the full
@@ -45,3 +56,9 @@ OpenSpec pipeline (propose, apply, archive) before implementation:
 
 No code or docs edits outside an active change in `openspec/changes/` are
 allowed; start new work with the propose step (`/opsx-propose`).
+
+## Remove duplication
+
+When implementing, look for and remove duplication: shared helpers, repeated
+escaping logic, or redundant string-stripping functions. Consolidate into
+single, well-tested utilities without breaking existing paths.

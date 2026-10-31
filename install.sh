@@ -52,42 +52,46 @@ TOKEN_EXPLICIT=0
 if [[ -n "${TOKEN}" ]]; then
   TOKEN_EXPLICIT=1
 fi
-if [[ -z "${TOKEN}" ]]; then
-  EXISTING=""
-  if [[ -f "${CONFIG_FILE}" ]]; then
-    EXISTING="$(jq -r '.telegramBotToken // empty' "${CONFIG_FILE}")"
-  fi
-  if [[ ${NON_INTERACTIVE:-0} -eq 1 ]]; then
-    if [[ -n "${EXISTING}" ]]; then
-      TOKEN="${EXISTING}"
-    else
-      fail "Non-interactive mode: provide the token via TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})"
-    fi
-  elif [[ -n "${EXISTING}" ]]; then
-    read -r -p 'Сохранённый токен бота найден. Введите новый токен или нажмите Enter, чтобы оставить: ' TOKEN
-    if [[ -n "${TOKEN}" ]]; then
-      TOKEN_EXPLICIT=1
-    else
-      TOKEN="${EXISTING}"
-    fi
-  else
-    read -r -p 'Введите токен Telegram-бота: ' TOKEN
-    TOKEN_EXPLICIT=1
-  fi
-fi
 if [[ -f "${CONFIG_FILE}" ]]; then
   # An existing settings file is authoritative: the installer must not touch
   # it. It only reports that settings were detected and moves on to the binary
   # update / daemon start-restart steps.
   log "Settings file already exists at ${CONFIG_FILE}: detected, leaving untouched."
+  EXISTING_TOKEN="$(jq -r '.telegramBotToken // empty' "${CONFIG_FILE}")"
+  if [[ -z "${TOKEN}" && -n "${EXISTING_TOKEN}" ]]; then
+    TOKEN="${EXISTING_TOKEN}"
+    TOKEN_EXPLICIT=1
+  fi
+  if [[ -z "${TOKEN}" ]]; then
+    TELEGRAM_SETTINGS="${HOME}/.pi/agent/telegram.json"
+    TOKEN="$(jq -r '.botToken // empty' "${TELEGRAM_SETTINGS}" 2>/dev/null || true)"
+    if [[ -n "${TOKEN}" ]]; then
+      TOKEN_EXPLICIT=1
+    fi
+  fi
 elif [[ -n "${TOKEN}" ]]; then
   jq -n \
     --arg token "${TOKEN}" \
     '{telegramBotToken: $token, telegramAllowedUserId: 0, telegramProjectRoot: "", piCliPath: "", piArgs: null, piProvider: "", piModel: "", workingDir: "", maxSessions: 0, stateFile: "", tempDir: "", logFile: ""}' \
     > "${CONFIG_FILE}"
   chmod 600 "${CONFIG_FILE}"
+elif [[ ${NON_INTERACTIVE:-0} -eq 1 ]]; then
+  fail "Non-interactive mode: provide the token via TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})"
 else
-  fail "Bot token is required"
+  if [[ ! -t 0 ]]; then
+    fail "Cannot prompt for token: stdin is not a terminal. Provide TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})."
+  fi
+  read -r -p 'Введите токен Telegram-бота: ' TOKEN
+  TOKEN_EXPLICIT=1
+  jq -n \
+    --arg token "${TOKEN}" \
+    '{telegramBotToken: $token, telegramAllowedUserId: 0, telegramProjectRoot: "", piCliPath: "", piArgs: null, piProvider: "", piModel: "", workingDir: "", maxSessions: 0, stateFile: "", tempDir: "", logFile: ""}' \
+    > "${CONFIG_FILE}"
+  chmod 600 "${CONFIG_FILE}"
+fi
+
+if [[ -z "${TOKEN}" ]]; then
+  fail "Telegram bot token is not set: provide TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})"
 fi
 
 log "Writing systemd user unit ${UNIT_FILE}"

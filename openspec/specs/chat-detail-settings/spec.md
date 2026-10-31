@@ -117,3 +117,46 @@ persisted detail levels apply to settings changes.
 - **WHEN** user changes a detail level in the settings menu and no state file is
   configured
 - **THEN** the change is persisted and applied
+
+### Requirement: Store per-chat statusline enabled state
+The system SHALL store, per chat, a statusline enabled state (on or off).
+
+#### Scenario: Statusline state stored per chat
+- **WHEN** a user toggles the statusline in the detail menu
+- **THEN** the chat's statusline enabled state is stored and applies to that chat
+
+### Requirement: Persist per-chat statusline state
+The system SHALL persist the per-chat statusline enabled state so it survives a restart of the bot.
+
+#### Scenario: Statusline state persists across restart
+- **WHEN** the bot restarts
+- **THEN** the chat's statusline enabled state is restored from the state store
+
+### Requirement: Statusline toggle in detail menu
+The system SHALL expose a statusline toggle in the chat detail menu, positioned next to the thinking and tool-action level settings, and apply the new state when a user selects it.
+
+#### Scenario: Statusline toggle applied from menu
+- **WHEN** a user selects the statusline toggle in the detail menu
+- **THEN** the chat's statusline enabled state is updated and subsequent messages reflect it
+
+### Requirement: Store per-chat statusline element visibility
+The system SHALL store, per chat, the visibility (on or off) for each statusline element: state, project, context, tokens, session.
+
+#### Scenario: Element visibility stored per chat
+- **WHEN** a user sets the visibility of a statusline element in the element submenu
+- **THEN** the chat's element visibility state is stored and applies to that chat
+
+#### Scenario: Element visibility persists across restart
+- **WHEN** the bot restarts
+- **THEN** the chat's statusline element visibility state is restored from the state store
+
+### Requirement: Store per-chat statusline element position
+The system SHALL store, per chat, the position (header or footer) for each statusline element: state, project, context, tokens, session.
+
+#### Scenario: Element position stored per chat
+- **WHEN** a user sets the position of a statusline element in the element submenu
+- **THEN** the chat's element position state is stored and applies to that chat
+
+#### Scenario: Element position persists across restart
+- **WHEN** the bot restarts
+- **THEN** the chat's statusline element position state is restored from the state store
