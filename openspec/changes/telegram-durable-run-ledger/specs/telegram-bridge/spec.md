@@ -73,8 +73,9 @@ resumed once
 
 The system SHALL bound resume attempts per chat the way a supervisor bounds restarts: a small burst of
 attempts, each scheduled later than the previous, and a budget that is forgotten once a run of that chat
-has settled. Once the burst is spent the system SHALL stop attempting to resume and SHALL record once,
-in the ledger and the journal, that it stopped, rather than restarting the same session without end.
+has settled. Once the burst is spent the system SHALL stop attempting to resume and SHALL say once in
+the chat that it stopped, rather than restarting the same session without end or leaving the chat to
+wonder whether anything is still coming.
 
 #### Scenario: A resumed run that is unfinished again waits longer
 
@@ -89,8 +90,13 @@ in the ledger and the journal, that it stopped, rather than restarting the same 
 #### Scenario: A spent burst is stated rather than retried
 
 - **WHEN** a chat has used every attempt its burst allows
-- **THEN** the bridge resumes it no further and records once, in the ledger and the journal, that it
-  stopped, while the chat stays silent
+- **THEN** the bridge resumes it no further and says once, in the chat and in the ledger, that it
+  stopped, naming the reason it stopped for
+
+#### Scenario: Silence holds only while the bridge still means to continue
+
+- **WHEN** an attempt was refused and the bridge intends to make another one
+- **THEN** the chat receives nothing about that refusal, because a continued run is still coming
 
 #### Scenario: An accepted resume is left to work
 
@@ -186,8 +192,9 @@ original prompt
 ### Requirement: Restart transparently after a death
 
 The system SHALL not surface a resume error when the process it would reuse has already died, and a
-restart SHALL stay silent in the chat: what makes an interrupted run visible is the resumed agent's own
-continued work, not a bridge message.
+restart SHALL stay silent in the chat while a continued run is still coming: what makes an interrupted
+run visible is the resumed agent's own continued work, not a bridge message. The one moment the bridge
+speaks for a run is the moment it gives up on that run.
 
 #### Scenario: Dead detached process restarts silently
 

@@ -161,11 +161,36 @@ func TestASpentBurstStopsAndSaysSoOnce(t *testing.T) {
 	if reason := b.runs.stopReason(4242); reason == "" {
 		t.Fatalf("the stop was not recorded with a reason")
 	}
-	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
-		t.Fatalf("the stop was announced in the chat: %+v", writes)
+	writes := chatWrites(b.tg.(*fakeTransport))
+	if len(writes) != 1 {
+		t.Fatalf("a run the bridge gave up on wrote %d lines to the chat, want the one line that says it stopped: %+v", len(writes), writes)
+	}
+	if !strings.Contains(writes[0], "stopped") || !strings.Contains(writes[0], "resume attempts exhausted") {
+		t.Fatalf("the line the chat got does not say what stopped and why: %q", writes[0])
 	}
 	if len(b.runs.openRuns()) != 0 {
 		t.Fatalf("an abandoned run is still open for the next restart: %+v", b.runs.openRuns())
+	}
+}
+
+// A refused attempt is not a given-up run. The bridge still means to continue, so the
+// chat hears nothing about the refusal: the line belongs to the giving up, not to a
+// single failure.
+func TestARefusedResumeAttemptStaysSilentInTheChat(t *testing.T) {
+	h := &failingHarness{failFor: 4242}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 1 {
+		t.Fatalf("the attempt did not reach the adapter: %+v", h.notices)
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("a refusal the bridge meant to retry reached the chat: %+v", writes)
+	}
+	if reason := b.runs.stopReason(4242); reason != "" {
+		t.Fatalf("a chat the bridge still means to resume was abandoned: %q", reason)
 	}
 }
 
@@ -261,8 +286,12 @@ func TestAnUnresumableAdapterIsRecordedWithAReason(t *testing.T) {
 	if b.runs.resumeAllowed(4242) {
 		t.Fatalf("an unresumable chat was left open for endless attempts")
 	}
-	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
-		t.Fatalf("the failure was announced in the chat: %+v", writes)
+	writes := chatWrites(b.tg.(*fakeTransport))
+	if len(writes) != 1 {
+		t.Fatalf("a run the bridge gave up on wrote %d lines to the chat, want the one line that says it stopped: %+v", len(writes), writes)
+	}
+	if !strings.Contains(writes[0], "stopped") || !strings.Contains(writes[0], "harness cannot return to a recorded session") {
+		t.Fatalf("the line the chat got does not say what stopped and why: %q", writes[0])
 	}
 }
 
@@ -459,8 +488,11 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 	if open := b.runs.openRuns(); len(open) != 0 {
 		t.Fatalf("an exhausted run stayed unfinished: %+v", open)
 	}
-	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
-		t.Fatalf("the bridge interrupted the Master with the budget:\n%s", writes)
+	// Spending the burst is allowed to reach the chat exactly once: the line that says the
+	// bridge stopped, not one line per attempt.
+	writes := chatWrites(b.tg.(*fakeTransport))
+	if len(writes) != 1 || !strings.Contains(writes[0], "stopped") {
+		t.Fatalf("the bridge spoke about the budget %d times, want the one line that says it stopped:\n%s", len(writes), writes)
 	}
 }
 

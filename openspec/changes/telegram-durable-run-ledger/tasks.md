@@ -19,11 +19,11 @@ agent's own session history. Framing, checksums, snapshots and retention were dr
 
 - [x] 2.1 Red test: startup with an unfinished record reopens that run's session and informs the agent (TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart drives a resuming adapter with the recorded reference and asserts nothing was written to the chat)
       without waiting for any user message.
-- [x] 2.2 Red test: reconciliation sends nothing to the chat — no restart line, no interruption line, no (every reconciliation test asserts zero plain sends, zero drafts, zero edits via chatWrites())
+- [x] 2.2 Red test: reconciliation sends nothing to the chat — no restart line, no interruption line, no (every reconciliation test asserts zero plain sends, zero drafts, zero edits via chatWrites(); the one exception is a run the bridge gave up on, which asserts exactly one line -- see 3.6)
       copy of the persisted partial content.
 - [x] 2.3 Red test: startup with a finished, delivered run resumes nothing and sends nothing. (TestStartupResumesNothingForAFinishedDeliveredRun, TestADrainedOutcomeLeavesNothingToReconcile)
-- [x] 2.4 Red test: a run whose resume was already attempted is marked abandoned, recorded with a reason, (TestASpentBurstStopsAndSaysSoOnce: the reason lands in the ledger, the record is closed, nothing reaches the chat; abandon() re-marks the burst spent so an abandoned run is not reopened by a later restart)
-      and produces no second attempt and no chat message.
+- [x] 2.4 Red test: a run whose resume was already attempted is marked abandoned, recorded with a reason, (TestASpentBurstStopsAndSaysSoOnce: the reason lands in the ledger, the record is closed, and the chat gets the one line that says the bridge stopped; abandon() re-marks the burst spent so an abandoned run is not reopened by a later restart)
+      and produces no second attempt.
 - [x] 2.5 Implement reconciliation at startup, wired before the poll loop starts. (main.go calls b.ReconcileRuns(ctx) between construction and b.Run(ctx), i.e. before the poll loop starts)
 
 ## 3. Bounded resume
@@ -38,6 +38,12 @@ agent's own session history. Framing, checksums, snapshots and retention were dr
       later than the previous, capped -- is recorded in the ledger and wiped when a run of that chat settles.
 - [x] 3.5 Use that budget at reconciliation: attempt only what the budget allows, schedule the next attempt (TestASpentBurstStopsAndSaysSoOnce)
       for the delay it names, and when the burst is spent say so once instead of trying again.
+- [x] 3.6 Red test, then implementation: the line the chat gets when the bridge gives up on a run -- one
+      line, naming why it stopped, sent once through the existing notifying path -- while a refusal the
+      bridge means to retry stays silent. (giveUpRun replaced the four bare abandon-and-log sites;
+      TestASpentBurstStopsAndSaysSoOnce and TestAnUnresumableAdapterIsRecordedWithAReason now require the
+      one line, TestARefusedResumeAttemptStaysSilentInTheChat holds the silence half, and
+      TestScheduledResumeAttemptsKeepComing allows the budget to speak once rather than per attempt.)
 
 Note: the bound is a burst with a growing wait and a reset after success, the systemd/kubelet shape --
 not "one resume per session forever", which the first draft said.
@@ -62,8 +68,14 @@ not "one resume per session forever", which the first draft said.
       no startLocked, no resume, no unfinished record, nothing reopened. The only line the chat received
       was the startup status line (”🤖 pibot service online …”), which the status feature owns and this
       change does not speak about.
-- [ ] 5.4 Kill a run that was already resumed once and confirm the record becomes abandoned with a reason
-      in the journal, no further resume attempt, and no chat message.
+- [x] 5.4 Kill a run that was already resumed once and confirm the record becomes abandoned with a reason
+      in the journal, no further resume attempt, and no chat message. Verified live 2026-10-31 22:42:42-22:42:50:
+      a chain of hard SIGKILLs spent the burst (attempts 1 → 2 → 3, waits 15.4s then 45.5s), the last kill took
+      a live resumed run, the service failed with result 'signal', and the start at 22:42:48 logged
+      “chat 123456789 run abandoned: resume attempts exhausted” and wrote nothing to the chat — the ledger
+      shows the open entry released and the note recorded with its reason. The silence half of this task is
+      what 3.6 changed: a run the bridge gave up on now gets the one line, because after it nothing is coming
+      to speak for the run.
 - [ ] 5.5 Confirm a restart asked for by the agent's own tool call does not spend the whole drain window:
       live evidence 2026-10-31 22:09:55 → 22:13:55, where the old process waited 4m0s for a run that was
       blocked on the very restart request, then stated the interruption and left the run unfinished. The

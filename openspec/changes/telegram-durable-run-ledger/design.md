@@ -74,8 +74,11 @@ reopens the session that agent actually had. Judging what is already done is the
 the transcript and the tools.
 
 Exactly one attempt per run: the record carries `resumeAttempted`, and a second restart marks the run
-abandoned — recorded in the ledger and the journal, not narrated to the chat. This bounds the crash-loop
-case where a run that reliably kills the daemon would otherwise be re-driven forever.
+abandoned — recorded in the ledger and the journal, and said once in the chat. Silence is right while a
+continued run is still coming, because that run is the signal; once the bridge has given up, no agent will
+speak for the run, so the line the bridge writes is the only signal left, and it is the line the Master
+acts on. This bounds the crash-loop case where a run that reliably kills the daemon would otherwise be
+re-driven forever.
 
 ## Decision 6: how this composes with the drain
 
