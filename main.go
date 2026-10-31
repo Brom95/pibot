@@ -24,18 +24,29 @@ func main() {
 	}
 
 	var shutdownOnce sync.Once
+	// Drain, do not cancel: the poll loop stops fetching new updates, the run in
+	// flight finishes writing its answer, and updates that were never acknowledged
+	// stay in Telegram's queue for the process that starts next.
 	shutdown := func() {
-		log.Printf("pibot: shutdown signal received, exiting")
-		cancel()
+		log.Printf("pibot: shutdown signal received, draining the run in progress")
+		b.BeginDrain()
 	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 
+	signals := 0
 	go func() {
 		for s := range sig {
 			log.Printf("pibot: received signal %v", s)
-			shutdownOnce.Do(shutdown)
+			signals++
+			if signals == 1 {
+				shutdownOnce.Do(shutdown)
+				continue
+			}
+			// A second signal stops waiting instead of draining twice.
+			log.Printf("pibot: second signal, exiting without waiting for the drain")
+			cancel()
 		}
 	}()
 

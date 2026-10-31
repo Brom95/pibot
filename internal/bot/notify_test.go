@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/pi"
@@ -386,6 +387,134 @@ func TestNotifyModeIsLogged(t *testing.T) {
 	for _, want := range []string{"notify=false", "notify=true"} {
 		if !strings.Contains(logged, want) {
 			t.Errorf("bot log does not name the delivery mode %q; log was:\n%s", want, logged)
+		}
+	}
+}
+
+// TestRunStopReasonIsClassifiedInAgentVocabulary is the rule behind the outcome
+// wording: "stop" is what the live agent reports for a finished run (25/25 runs in
+// the last 24h), and anything the bridge cannot recognise is treated as an
+// interruption, never as a finished answer.
+func TestRunStopReasonIsClassifiedInAgentVocabulary(t *testing.T) {
+	cases := []struct {
+		name       string
+		stopReason string
+		text       string
+		want       runOutcome
+	}{
+		{"finished answer", "stop", "the answer body", outcomeNormal},
+		{"agent synthesized stop line", "stop", "partial work\n🛑 Generation stopped.", outcomeStopped},
+		{"no reason at all", "", "partial work", outcomeInterrupted},
+		{"unknown reason", "connection_lost", "partial work", outcomeInterrupted},
+	}
+	for _, c := range cases {
+		if got := classifyRunStop(c.stopReason, c.text); got != c.want {
+			t.Errorf("%s: classifyRunStop(%q, %q) = %v, want %v", c.name, c.stopReason, c.text, got, c.want)
+		}
+	}
+}
+
+// TestStoppedRunKeepsOneNotifyingLineAndNoSynthesizedMarker is the Master's 16:11
+// case: the stop acknowledgement stays the run's one notifying message, the
+// synthesized "🛑 Generation stopped." system line is not delivered as an answer,
+// and no notifying partial answer follows.
+func TestStoppedRunKeepsOneNotifyingLineAndNoSynthesizedMarker(t *testing.T) {
+	ctx := context.Background()
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+
+	b.draftMu.Lock()
+	b.drafts[42] = &draftState{draftID: "d42", heldAnswer: "💬 half an answer the Master already read"}
+	b.draftMu.Unlock()
+
+	if err := b.stopRun(ctx, 42); err != nil {
+		t.Fatalf("stopRun: %v", err)
+	}
+	b.StreamFinaliseHandler(ctx, 42, "half an answer\n🛑 Generation stopped.", "stop")
+
+	notify := notifyingDeliveries(ft)
+	if len(notify) != 1 {
+		t.Fatalf("stopped run notifying deliveries = %s, want exactly one - the stop outcome line", describeDeliveries(append(plainDeliveries(ft), richDeliveries(ft)...)))
+	}
+	for _, d := range notify {
+		if strings.Contains(d.text, "Generation stopped") {
+			t.Fatalf("the synthesized system marker was delivered as an answer: %q", d.text)
+		}
+	}
+	seen := false
+	for _, d := range append(plainDeliveries(ft), richDeliveries(ft)...) {
+		if strings.Contains(d.text, "half an answer") {
+			seen = true
+			if d.notify {
+				t.Fatalf("the partial answer notified on top of the stop outcome: %q", d.text)
+			}
+		}
+	}
+	if !seen {
+		t.Fatal("the partial answer was not delivered as visible content")
+	}
+}
+
+// TestInterruptedRunDeliversContentSilentlyThenOneInterruptingLine is the Master's
+// 17:04 case: the accumulated part survives as visible content, and one plain
+// notifying line says the run was interrupted - with no leftover system marker and
+// no notifying partial answer after it.
+func TestInterruptedRunDeliversContentSilentlyThenOneInterruptingLine(t *testing.T) {
+	ctx := context.Background()
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+
+	b.draftMu.Lock()
+	b.drafts[43] = &draftState{draftID: "d43", liveAnswer: "💬 the streamed part"}
+	b.draftMu.Unlock()
+	b.bufferMu.Lock()
+	b.bufferStates[43] = &bufferState{windowStart: time.Now(), active: true, blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
+	b.bufferMu.Unlock()
+
+	b.StreamFinaliseHandler(ctx, 43, "the unfinished part", "")
+
+	notify := notifyingDeliveries(ft)
+	if len(notify) != 1 {
+		t.Fatalf("interrupted run notifying deliveries = %s, want exactly one interruption line", describeDeliveries(append(plainDeliveries(ft), richDeliveries(ft)...)))
+	}
+	if !strings.Contains(strings.ToLower(notify[0].text), "interrupt") {
+		t.Fatalf("interruption outcome line = %q, want a plain interruption line", notify[0].text)
+	}
+	for _, d := range notify {
+		if strings.Contains(d.text, "the unfinished part") {
+			t.Fatalf("the partial answer was notified instead of delivered as content: %q", d.text)
+		}
+	}
+	found := false
+	for _, d := range append(plainDeliveries(ft), richDeliveries(ft)...) {
+		if d.notify {
+			continue
+		}
+		if strings.Contains(d.text, "accumulated interim work") || strings.Contains(d.text, "the unfinished part") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the accumulated content was not delivered silently")
+	}
+}
+
+// TestFinishedRunSaysNothingAboutInterruption keeps a normal answer intact.
+func TestFinishedRunSaysNothingAboutInterruption(t *testing.T) {
+	ctx := context.Background()
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+
+	b.StreamStartHandler(ctx, 44)
+	b.StreamFinaliseHandler(ctx, 44, "the finished answer", "stop")
+
+	notify := notifyingDeliveries(ft)
+	if len(notify) != 1 || !strings.Contains(notify[0].text, "the finished answer") {
+		t.Fatalf("finished run notifying deliveries = %s, want the answer once", describeDeliveries(append(plainDeliveries(ft), richDeliveries(ft)...)))
+	}
+	for _, d := range append(plainDeliveries(ft), richDeliveries(ft)...) {
+		if strings.Contains(strings.ToLower(d.text), "interrupt") {
+			t.Fatalf("a finished run talked about interruption: %q", d.text)
 		}
 	}
 }

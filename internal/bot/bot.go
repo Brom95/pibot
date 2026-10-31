@@ -55,6 +55,14 @@ type Bot struct {
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
 	streamCh chan pi.Event
+	// draining marks that a restart was requested: the bridge stops polling the
+	// live chat stream and lets the run in flight deliver before exiting. Guarded
+	// by drainMu.
+	draining bool
+	drainMu  sync.Mutex
+	// drainTimeout bounds how long a drain waits for a run in flight. Zero selects
+	// defaultDrainTimeout.
+	drainTimeout time.Duration
 }
 
 // bufferState holds buffer progress state for a chat: the start time of the
@@ -999,6 +1007,116 @@ func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 	return b, nil
 }
 
+// defaultDrainTimeout is how long a drain waits for the run in flight before the
+// daemon stops anyway, announcing the cut instead of ending the chat in silence. It
+// stays well below the systemd stop deadline, so the announcement is written while
+// the process can still write it.
+const defaultDrainTimeout = 5 * time.Minute
+
+// BeginDrain requests a graceful restart: stop polling the live chat stream and let
+// the current run finish its delivery before the process exits. It is idempotent, so
+// a repeated signal cannot start a second drain.
+func (b *Bot) BeginDrain() {
+	b.drainMu.Lock()
+	defer b.drainMu.Unlock()
+	if b.draining {
+		return
+	}
+	b.draining = true
+	log.Printf("pibot: drain requested, the poll loop will stop fetching new updates")
+}
+
+func (b *Bot) isDraining() bool {
+	b.drainMu.Lock()
+	defer b.drainMu.Unlock()
+	return b.draining
+}
+
+// activeRunCount reports how many chats have a run whose delivery has not finished.
+// The buffer state is what the run lifecycle marks active, so it is the same signal
+// the draft path uses.
+func (b *Bot) activeRunCount() int {
+	b.bufferMu.Lock()
+	defer b.bufferMu.Unlock()
+	n := 0
+	for _, bs := range b.bufferStates {
+		if bs != nil && bs.active {
+			n++
+		}
+	}
+	return n
+}
+
+// finishDrain is what the poll loop does once a restart is requested. It has already
+// stopped fetching updates, and the updates Telegram had queued for those polls stay
+// unacknowledged, so the process that starts next receives them. Then it waits for
+// the answer being written, and only a run that outlives the wait is announced as
+// cut.
+func (b *Bot) finishDrain(ctx context.Context) error {
+	timeout := b.drainTimeout
+	if timeout <= 0 {
+		timeout = defaultDrainTimeout
+	}
+	log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", timeout, b.activeRunCount())
+	deadline := time.Now().Add(timeout)
+	for b.activeRunCount() > 0 && time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if n := b.activeRunCount(); n > 0 {
+		log.Printf("pibot: drain timeout after %v with %d run(s) still in flight", timeout, n)
+		b.interruptRuns(ctx, n, timeout)
+		return nil
+	}
+	log.Printf("pibot: drain finished, the answer being written was delivered")
+	return nil
+}
+
+// interruptRuns delivers what a drain could not wait for: each cut run's accumulated
+// progress goes out silently, then one notifying message says plainly that the
+// answer was interrupted, so the chat never ends on an unfinished draft.
+func (b *Bot) interruptRuns(ctx context.Context, count int, timeout time.Duration) {
+	b.bufferMu.Lock()
+	chats := make([]int64, 0, count)
+	snapshots := make(map[int64][]map[string]any, count)
+	for id, bs := range b.bufferStates {
+		if bs == nil || !bs.active {
+			continue
+		}
+		bs.active = false
+		if len(bs.blocks) > 0 {
+			snapshots[id] = append([]map[string]any{}, bs.blocks...)
+			bs.blocks = []map[string]any{}
+		}
+		chats = append(chats, id)
+	}
+	b.bufferMu.Unlock()
+
+	for _, id := range chats {
+		if blocks := snapshots[id]; len(blocks) > 0 {
+			content := make([]map[string]any, 0, len(blocks))
+			for _, blk := range blocks {
+				markProseBlock(blk)
+				content = append(content, blk)
+			}
+			if err := b.SendRich(ctx, id, richMessage(statusLineFor(ctx, b, id).compose(content)), true); err != nil {
+				log.Printf("bot: interrupt flush chat %d: %v", id, err)
+			}
+		}
+		notice := fmt.Sprintf("⚠️ The run was interrupted by a daemon restart before its answer finished (drain wait of %v exceeded). Send your message again to continue.", timeout)
+		if err := b.SendNotifying(ctx, id, notice); err != nil {
+			log.Printf("bot: interrupt notice chat %d: %v", id, err)
+		}
+		b.markRunStopped(id)
+	}
+}
+
+// Run polls Telegram for updates and dispatches them. Once a drain has been
+// requested the loop stops fetching: the updates Telegram had already queued stay
+// unacknowledged, so the process that starts next receives them instead of this one
+// swallowing them.
 func (b *Bot) Run(ctx context.Context) error {
 	offset := b.loadPollOffset()
 	b.draftMu.Lock()
@@ -1010,6 +1128,9 @@ func (b *Bot) Run(ctx context.Context) error {
 		}
 	}
 	for {
+		if b.isDraining() {
+			return b.finishDrain(ctx)
+		}
 		updates, err := b.tg.GetUpdates(ctx, offset, 10, 30, nil)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -3060,11 +3181,15 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	// A run the user stopped already acknowledged through the stop path, so this
 	// closing delivery arrives silently and the acknowledgement stays the run's one
 	// notifying message.
-	stopped := b.stoppedChats[chatID]
+	userStopped := b.stoppedChats[chatID]
 	delete(b.stoppedChats, chatID)
 	if strings.TrimSpace(answerText) == "" {
 		answerText = heldAnswer
 	}
+	// What kind of ending this is decides which message is allowed to notify.
+	outcome := classifyRunStop(stopReason, answerText)
+	stopped := userStopped || outcome == outcomeStopped
+
 	// Track whether interim content was accumulated in the batch before sending.
 	b.batchMu.Lock()
 	hasInterimBatch := b.batches[chatID] != nil && len(b.batches[chatID].blocks) > 0
@@ -3091,8 +3216,79 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		b.sendAnswerBlocks(ctx, chatID, heldAnswer, false)
 	}
 	if answerText != "" && !answerAlreadyDelivered(answerText, liveAnswer) {
-		b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
+		if outcome == outcomeNormal {
+			b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
+		} else {
+			// A run that was stopped or cut short still gets its accumulated part as visible
+			// content, silently: the notifying message is reserved for the outcome line, so a
+			// partial answer is never read as a finished one.
+			b.sendAnswerBlocks(ctx, chatID, stripSynthesizedStopMarker(answerText), false)
+		}
 	}
+	if outcome == outcomeInterrupted {
+		// The one message that must interrupt the Master: the answer he waits for is not
+		// coming, and that has to be said plainly.
+		if err := b.SendNotifying(ctx, chatID, interruptionNotice); err != nil {
+			log.Printf("bot: interruption notice chat %d: %v", chatID, err)
+		}
+	}
+}
+
+// runOutcome is how the bridge classifies why a run ended, in the agent's own
+// vocabulary. The distinction decides which message may notify: only a finished answer
+// is delivered as the run's notifying final message.
+type runOutcome int
+
+const (
+	// outcomeNormal: the agent finished its answer.
+	outcomeNormal runOutcome = iota
+	// outcomeStopped: the user stopped this run.
+	outcomeStopped
+	// outcomeInterrupted: the stream ended before the answer did, whatever the reason.
+	outcomeInterrupted
+)
+
+// interruptionNotice is the plain outcome line for an interrupted run: one short
+// sentence, no formatting markers, and it carries the interruption notification.
+const interruptionNotice = "\u26a0\ufe0f The run was interrupted before its answer finished. Send your message again to continue."
+
+// synthesizedStopMarker is the system line the agent harness writes into the streamed
+// text when it cut the run. It is harness bookkeeping, not answer text, so it never
+// reaches the Master as part of an answer.
+const synthesizedStopMarker = "Generation stopped"
+
+// classifyRunStop decides what kind of ending this is. "stop" is what the live agent
+// reports for every finished run, so that is the normal case; a stop the agent itself
+// announced is a stop; and any reason the bridge cannot recognise - including no reason
+// at all, which is what a dead stream leaves behind - is an interruption, never a
+// finished answer.
+func classifyRunStop(stopReason, text string) runOutcome {
+	if strings.Contains(text, synthesizedStopMarker) {
+		return outcomeStopped
+	}
+	switch strings.ToLower(strings.TrimSpace(stopReason)) {
+	case "stop", "end_turn", "end", "completed", "finalized", "eos":
+		return outcomeNormal
+	case "user_stopped", "stopped":
+		return outcomeStopped
+	default:
+		return outcomeInterrupted
+	}
+}
+
+// stripSynthesizedStopMarker removes the harness stop line from answer content.
+func stripSynthesizedStopMarker(text string) string {
+	if !strings.Contains(text, synthesizedStopMarker) {
+		return text
+	}
+	kept := make([]string, 0, 4)
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, synthesizedStopMarker) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.TrimSpace(strings.Join(kept, "\n"))
 }
 
 // answerAlreadyDelivered reports whether the run-end answer text is text the user
@@ -3347,26 +3543,27 @@ func proseRichText(s string) any {
 	// Single resolve + unescape pass over resolved prose: strip markdown that
 	// has no rich-text equivalent (inline code, tables, leftovers) and convert
 	// bold markers into bold rich text. The result carries no raw markdown.
-	s = unescapeRichText(s)
 	s = format.StripMarkdownTables(s)
 	s = format.StripProseInline(s)
 	s = format.NormalizeBoldMarkers(s)
 	spans := format.BoldSpans(s)
 	if len(spans) == 0 {
-		return s
+		// Escapes are removed last: while they are still in the text they mark which
+		// characters are literals, so stripping cannot invent emphasis from them.
+		return unescapeRichText(s)
 	}
 	runs := make([]any, 0, len(spans)*2+1)
 	prev := 0
 	for _, sp := range spans {
 		if sp[0] > prev {
-			runs = append(runs, format.StripProseInline(s[prev:sp[0]]))
+			runs = append(runs, unescapeRichText(format.StripProseInline(s[prev:sp[0]])))
 		}
-		content := format.StripProseInline(s[sp[0]+1 : sp[1]-1])
+		content := unescapeRichText(format.StripProseInline(s[sp[0]+1 : sp[1]-1]))
 		runs = append(runs, map[string]any{"type": "bold", "text": content})
 		prev = sp[1]
 	}
 	if prev < len(s) {
-		runs = append(runs, format.StripProseInline(s[prev:]))
+		runs = append(runs, unescapeRichText(format.StripProseInline(s[prev:])))
 	}
 	if len(runs) == 1 {
 		return runs[0]
