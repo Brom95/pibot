@@ -52,6 +52,11 @@ type Bot struct {
 	// closing delivery arrives silently and the stop acknowledgement stays the
 	// run's single notifying message. Guarded by draftMu.
 	stoppedChats map[int64]bool
+	// runs is the append-only ledger of every run this bridge has driven: the
+	// account of what a run reached, kept in a file so that a process which died
+	// mid-run can be reconciled from disk rather than from memory that no longer
+	// exists. It records facts the bridge itself witnessed and never chat text.
+	runs *runLedger
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
 	streamCh chan pi.Event
@@ -618,6 +623,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
 	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b.runs = newRunLedger(b.runLedgerFile())
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
 	// the whole bridge down: the update loop polls getUpdates, so a blip here
@@ -659,6 +665,9 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		b.StreamStartHandler(ctx, ev.ChatID)
 	case pi.RunBlock:
 		b.StreamUpdateHandler(ctx, ev.ChatID, ev.Block)
+		if ev.Block != nil {
+			b.runs.noteBlock(ev.ChatID, ev.Block.Text)
+		}
 	case pi.RunEnd:
 		// Link the final answer delivery to the correlation id of the Telegram
 		// update that delivered the prompt whose run produced it.
@@ -671,6 +680,12 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		}
 		b.bufferMu.Unlock()
 		b.StreamFinaliseHandler(ctx, ev.ChatID, ev.Text, ev.StopReason)
+		// The answer left the bridge either through a message it sent or through the
+		// draft Telegram finalised. The ledger records that identity before the run
+		// is closed, so a later process never re-sends what this one delivered.
+		b.runs.forceSnapshot(b.runs.currentRun(ev.ChatID), ev.Text)
+		b.runs.stampDraft(ev.ChatID, b.ledgerDraftRef(ev.ChatID))
+		b.runs.closeLiveRun(ev.ChatID, ev.StopReason)
 	case pi.RunError:
 		b.StreamErrorHandler(ctx, ev.ChatID, ev.Text)
 	}
@@ -1198,6 +1213,18 @@ func (b *Bot) savePollOffset(offset int64) {
 		return
 	}
 	_ = os.WriteFile(b.pollOffsetFile(), data, 0600)
+}
+
+// ledgerDraftRef returns the draft a chat's run streamed into, as an opaque
+// reference. It exists so an answer Telegram finalised from the draft still has an
+// identity on the ledger.
+func (b *Bot) ledgerDraftRef(chatID int64) string {
+	b.draftMu.Lock()
+	defer b.draftMu.Unlock()
+	if d := b.drafts[chatID]; d != nil && d.draftID != "" {
+		return "draft:" + d.draftID
+	}
+	return ""
 }
 
 // SendMarkup sends a plain MarkdownV2 message with an inline keyboard reply
@@ -2912,8 +2939,14 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	if dir == "" {
 		dir = b.cfg.WorkingDir
 	}
+	// The run is recorded before the prompt leaves the bridge: from this moment on
+	// the answer this run produces has a place to be written to, which is what makes
+	// it survive a death instead of living only in this process.
+	b.runs.start(msg.Chat.ID, b.pi.LastSession(msg.Chat.ID), promptIdentity(msg.ID))
+
 	pi.Trace(ctx, msg.Chat.ID, "dispatch", text)
 	if err := b.pi.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
+		b.runs.abandon(b.runs.currentRun(msg.Chat.ID), "prompt_send_failed")
 		return b.Send(ctx, msg.Chat.ID, "Failed to send prompt: "+err.Error())
 	}
 	return nil
@@ -3989,7 +4022,10 @@ func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 // SendRich sends a rich formatted message via the sendRichMessage API.
 func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) error {
 	logDelivery(chatID, "sendRichMessage", !disableNotification)
-	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
+	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
+	if err == nil {
+		b.runs.stampDelivery(chatID, messageIDOf(resp))
+	}
 	return err
 }
 
@@ -4051,9 +4087,11 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) erro
 	chunks := format.Chunk(tgText, format.MaxMessageLength)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", true)
-		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false); err != nil {
+		resp, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false)
+		if err != nil {
 			return err
 		}
+		b.runs.stampDelivery(chatID, messageIDOf(resp))
 	}
 	return nil
 }

@@ -2,16 +2,21 @@
 
 ## 1. Ledger core, tests first
 
-- [ ] 1.1 Red test: a run writes a `started` record before the prompt reaches the agent, carrying chat,
+- [x] 1.1 Red test: a run writes a `started` record before the prompt reaches the agent, carrying chat,
       session file and run id.
-- [ ] 1.2 Red test: accumulated answer content written at content boundaries is readable after the
+      Done: `internal/bot/ledger.go` plus the `HandlePrompt` hook; `TestRunRecordIsWrittenBeforeThePromptReachesTheAgent` inspects the ledger from inside the harness at the moment `SendPrompt` is reached.
+- [x] 1.2 Red test: accumulated answer content written at content boundaries is readable after the
       writer process is gone (write, drop the in-memory buffer, re-read from file).
-- [ ] 1.3 Red test: a torn trailing record does not break the reader, and the intact records are still
+      Done: `noteBlock` on `run_block` and `forceSnapshot` on `run_end`; `TestProgressSnapshotsOutliveTheProcessThatWroteThem` reads the file with a fresh ledger instance.
+- [x] 1.3 Red test: a torn trailing record does not break the reader, and the intact records are still
       reconciled.
-- [ ] 1.4 Red test: a delivered answer records the Telegram message identity before the run is marked
+      Done: `read()` skips unparseable lines and names the torn tail in the log; `TestTornTrailingRecordDoesNotHideTheIntactRecords` appends a half-written record and still reconciles the intact runs.
+- [x] 1.4 Red test: a delivered answer records the Telegram message identity before the run is marked
       finished, and a second delivery attempt for the same run does not send again.
-- [ ] 1.5 Implement the ledger (append-only JSONL in the existing state directory, 0600, run id
+      Done: `stampDelivery` inside `SendRich`/`SendNotifying` and `stampDraft` on `run_end`, always before `closeLiveRun`; `TestDeliveredAnswerIsRecordedByMessageIdentityBeforeFinish` also shows a second delivery for the same chat is refused.
+- [x] 1.5 Implement the ledger (append-only JSONL in the existing state directory, 0600, run id
       assigned at prompt hand-off, throttled progress snapshots with a size cap, retention pruning).
+      Done: 16 KiB tail-keeping `ledgerContentCap`, 2 s / 2 KiB snapshot throttle, `prune(retention)` that never drops an open run; `TestProgressSnapshotsAreThrottledAndCapped` and `TestRetentionPruningKeepsLiveRunsAndDropsOldFinishedOnes`.
 
 ## 2. Reconciliation that drives the agent
 
