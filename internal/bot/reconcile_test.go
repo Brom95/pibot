@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/pi"
@@ -426,5 +427,39 @@ func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
 	}
 	if len(next.runs.openRuns()) != 0 {
 		t.Fatalf("settled work was left open for reconciliation: %+v", next.runs.openRuns())
+	}
+}
+
+// TestScheduledResumeAttemptsKeepComing pins the live defect the daemon showed: an
+// attempt was planned, the timer woke, and nothing came of it -- the bridge stopped as
+// if the burst were spent when only one attempt had been paid for. A planned attempt is
+// an appointment the bridge keeps, and the whole budget is spent before the run is let go.
+func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
+	h := &resumingHarness{}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+	// The shape a restarted bridge inherits from the process that died: one attempt
+	// already paid for, its wait ending in 40ms, the run still unfinished.
+	b.runs.backoffUnit = 40 * time.Millisecond
+	b.runs.resumed[4242] = resumeMark{Attempts: 1, Next: time.Now().Add(40 * time.Millisecond)}
+	b.runs.save()
+
+	b.ReconcileRuns(context.Background())
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && b.runs.stopReason(4242) == "" {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := b.runs.resumeAttempts(4242); got != resumeBurst {
+		t.Fatalf("attempts = %d, want the whole burst spent: a scheduled attempt was dropped", got)
+	}
+	if reason := b.runs.stopReason(4242); reason == "" {
+		t.Fatal("the exhausted budget was not recorded in the ledger")
+	}
+	if open := b.runs.openRuns(); len(open) != 0 {
+		t.Fatalf("an exhausted run stayed unfinished: %+v", open)
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the bridge interrupted the Master with the budget:\n%s", writes)
 	}
 }

@@ -162,8 +162,8 @@ func TestResumeAttemptsAreBoundedWithAGrowingWait(t *testing.T) {
 	if !b.runs.resumeAllowed(4242) || b.runs.burstSpent(4242) {
 		t.Fatalf("a settled run did not restore the budget: %+v", b.runs.resumed[4242])
 	}
-	if delayFor(1) >= delayFor(2) || delayFor(9) > resumeBackoffCap {
-		t.Fatalf("the backoff is not a growing wait with a cap: %v %v %v", delayFor(1), delayFor(2), delayFor(9))
+	if delayFor(1, resumeBackoff) >= delayFor(2, resumeBackoff) || delayFor(9, resumeBackoff) > resumeBackoffCap {
+		t.Fatalf("the backoff is not a growing wait with a cap: %v %v %v", delayFor(1, resumeBackoff), delayFor(2, resumeBackoff), delayFor(9, resumeBackoff))
 	}
 }
 

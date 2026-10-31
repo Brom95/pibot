@@ -1,8 +1,10 @@
 package pi
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The adapter keeps the sentence: the bridge hands over data and never composes the
@@ -28,5 +30,42 @@ func TestTheNoticeClaimsNoMoreThanTheBridgeKnows(t *testing.T) {
 	notice := restartNotice(RestartNotice{ChatID: 1, SessionRef: "ref"})
 	if !strings.Contains(notice, "no record") {
 		t.Fatalf("the notice claims a fact the bridge does not hold: %q", notice)
+	}
+}
+
+// TestResumingAColdChatGivesItASessionFirst pins what the live daemon showed: after a
+// hard kill the live session map is empty while the persisted state still remembers the
+// chat, and a resume that switches before the chat has a session stops at "no session
+// for chat" -- giving up on exactly the case the resume exists for.
+func TestResumingAColdChatGivesItASessionFirst(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager("", nil, dir, 2)
+	m.stateMu.Lock()
+	if m.overlay == nil {
+		m.overlay = map[int64]*ChatState{}
+	}
+	m.overlay[4242] = &ChatState{Dir: dir, Session: "/recorded/session-ref"}
+	m.stateMu.Unlock()
+
+	var started []string
+	m.startClientFreshFn = func(ctx context.Context, d string) (*Client, error) {
+		started = append(started, d)
+		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+	}
+	// No switch fake here: the point is the real path that failed live, the one that
+	// asks for a session the cold chat does not have yet.
+
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	err := m.ResumeSession(ctx, RestartNotice{ChatID: 4242, SessionRef: "/recorded/session-ref", LastDelivery: "13837"})
+
+	if len(started) == 0 {
+		t.Fatalf("the resume gave up before giving the chat a session (err: %v)", err)
+	}
+	if started[0] != dir {
+		t.Fatalf("the chat was opened in %q, want its own directory %q", started[0], dir)
+	}
+	if err != nil && strings.Contains(err.Error(), "no session for chat") {
+		t.Fatalf("the resume stopped at a cold chat: %v", err)
 	}
 }

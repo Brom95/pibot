@@ -37,7 +37,10 @@ type runLedger struct {
 	// session the agent runs in once the harness knows it.
 	open map[int64]openRun
 	// last maps a chat to the identity of the last message the bridge sent there.
-	last map[int64]string
+	// backoffUnit scales the resume ladder. It is a field so a test can watch the whole
+	// ladder instead of waiting ten minutes for it.
+	backoffUnit time.Duration
+	last        map[int64]string
 	// resumed holds the resume budget of each chat: attempts spent and when the next
 	// one is allowed.
 	resumed map[int64]resumeMark
@@ -67,11 +70,12 @@ type openRun struct {
 
 func newRunLedger(path string) *runLedger {
 	return &runLedger{
-		path:    path,
-		open:    map[int64]openRun{},
-		last:    map[int64]string{},
-		resumed: map[int64]resumeMark{},
-		notes:   map[int64]stopNote{},
+		path:        path,
+		open:        map[int64]openRun{},
+		last:        map[int64]string{},
+		resumed:     map[int64]resumeMark{},
+		notes:       map[int64]stopNote{},
+		backoffUnit: resumeBackoff,
 	}
 }
 
@@ -288,7 +292,7 @@ func (l *runLedger) abandon(chatID int64, reason string) {
 	}
 	l.mu.Lock()
 	delete(l.open, chatID)
-	l.resumed[chatID] = resumeMark{Attempts: resumeBurst, Next: time.Now().Add(delayFor(resumeBurst))}
+	l.resumed[chatID] = resumeMark{Attempts: resumeBurst, Next: time.Now().Add(delayFor(resumeBurst, l.backoffUnit))}
 	l.notes[chatID] = stopNote{Reason: reason, At: time.Now()}
 	for len(l.notes) > noteLimit {
 		oldest := chatID
@@ -301,6 +305,19 @@ func (l *runLedger) abandon(chatID int64, reason string) {
 	}
 	l.mu.Unlock()
 	l.save()
+}
+
+// stillUnfinished reports whether the run the bridge reconciled is still the one that
+// never reported its end. A continued run stamps a new start, which is exactly what
+// stops the bridge from resuming something that is already working in front of it.
+func (l *runLedger) stillUnfinished(chatID int64, startedAt time.Time) bool {
+	if !l.enabled() {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	entry, ok := l.open[chatID]
+	return ok && entry.StartedAt.Equal(startedAt)
 }
 
 // resumeAllowed reports whether this chat may be resumed now: its burst is not spent
@@ -355,14 +372,17 @@ func (l *runLedger) markResumed(chatID int64) {
 	l.mu.Lock()
 	mark := l.resumed[chatID]
 	mark.Attempts++
-	mark.Next = time.Now().Add(delayFor(mark.Attempts))
+	mark.Next = time.Now().Add(delayFor(mark.Attempts, l.backoffUnit))
 	l.resumed[chatID] = mark
 	l.mu.Unlock()
 	l.save()
 }
 
-func delayFor(attempt int) time.Duration {
-	d := resumeBackoff
+func delayFor(attempt int, unit time.Duration) time.Duration {
+	if unit <= 0 {
+		unit = resumeBackoff
+	}
+	d := unit
 	for i := 1; i < attempt && d < resumeBackoffCap; i++ {
 		d *= 2
 	}
@@ -370,6 +390,16 @@ func delayFor(attempt int) time.Duration {
 		d = resumeBackoffCap
 	}
 	return d
+}
+
+// resumeAttempts reports how many resume attempts this chat has already paid for.
+func (l *runLedger) resumeAttempts(chatID int64) int {
+	if !l.enabled() {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.resumed[chatID].Attempts
 }
 
 // messageIDOf pulls the delivered message identity out of a Telegram response. It
