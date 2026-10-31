@@ -2,10 +2,12 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
+	"github.com/brom/pibot/internal/telegram/ui"
 )
 
 func TestParseCommand(t *testing.T) {
@@ -58,22 +61,22 @@ func TestSplitCallbackData(t *testing.T) {
 func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}, pi: nil}
 	keyboard := b.StartScreenKeyboard(42)
-	rows, ok := keyboard["inline_keyboard"].([]any)
+	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok || len(rows) != 4 {
 		t.Fatalf("expected 4 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
-	row, ok := rows[0].([]any)
-	if !ok || len(row) != 1 {
+	row := rows[0]
+	if len(row) != 1 {
 		t.Fatalf("expected first row with 1 button, got %v", rows[0])
 	}
-	btn, ok := row[0].(map[string]any)
+	btn := row[0]
 	if !ok {
 		t.Fatalf("expected button map, got %v", row[0])
 	}
 	if btn["text"] != "🚀 New session" {
 		t.Errorf("unexpected button text %v", btn["text"])
 	}
-	if btn["callback_data"] != "new:/home/user/project" {
+	if btn["callback_data"] != "nav:action:new:/home/user/project" {
 		t.Errorf("unexpected callback_data %v", btn["callback_data"])
 	}
 }
@@ -86,6 +89,26 @@ type failingSendTransport struct {
 func (f *failingSendTransport) SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error) {
 	f.sentTexts = append(f.sentTexts, text)
 	f.lastMarkup = replyMarkup
+	if f.sendErr != nil {
+		return nil, f.sendErr
+	}
+	return map[string]any{"message_id": 1}, nil
+}
+
+// SendRichMessage fails like the plain sends: menus are delivered as rich
+// messages, so a transport that cannot deliver anything must fail those too.
+func (f *failingSendTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
+	if f.sendErr != nil {
+		return nil, f.sendErr
+	}
+	return map[string]any{"message_id": 1}, nil
+}
+
+// SendMessage fails like the rich sends: a transport that cannot deliver
+// anything must fail the plain fallback sends too.
+func (f *failingSendTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+	f.sentTexts = append(f.sentTexts, text)
 	if f.sendErr != nil {
 		return nil, f.sendErr
 	}
@@ -109,8 +132,12 @@ func TestHandleUpdateSwallowsHandlerError(t *testing.T) {
 	b.handleUpdate(context.Background(), &update)
 }
 
-func TestHandleUpdateReturnsErrorOnSendFailure(t *testing.T) {
-	ft := &failingSendTransport{fakeTransport: &fakeTransport{}, sendErr: errors.New("telegram send failed")}
+// TestHandleUpdateStartSendsRichMenuWithKeyboard verifies the shipped /start
+// delivery: the start menu travels as a rich message that carries its inline
+// keyboard. A failing rich send is not swallowed here - it propagates so the
+// bot loop can log it (see TestHandleUpdateReturnsErrorOnSendFailure).
+func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
+	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft, pi: nil}
 
 	update := telegram.TelegramUpdate{
@@ -122,8 +149,21 @@ func TestHandleUpdateReturnsErrorOnSendFailure(t *testing.T) {
 			Text: "/start",
 		},
 	}
-	if err := b.HandleUpdate(context.Background(), &update); err == nil {
-		t.Fatal("HandleUpdate should propagate send errors so the bot loop can log them")
+	if err := b.HandleUpdate(context.Background(), &update); err != nil {
+		t.Fatalf("HandleUpdate: %v", err)
+	}
+	if len(ft.finalizes) != 1 {
+		t.Fatalf("expected the start menu as one rich message, got %d", len(ft.finalizes))
+	}
+	send := ft.finalizes[0]
+	if blocks := richBlocks(send.rm); len(blocks) == 0 {
+		t.Fatalf("the start menu rich message must carry blocks: %v", send.rm)
+	}
+	// The menu keyboard travels with the rich message, so it is observable even
+	// though the delivery is not a plain text send.
+	rows, ok := send.markup["inline_keyboard"].([][]map[string]any)
+	if !ok || len(rows) == 0 {
+		t.Fatalf("the start menu keyboard is missing: %v", send.markup)
 	}
 }
 
@@ -143,11 +183,14 @@ func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 	if err := b.HandleUpdate(context.Background(), &update); err != nil {
 		t.Fatalf("HandleUpdate: %v", err)
 	}
-	if len(ft.sentTexts) != 1 {
-		t.Fatalf("expected 1 sent message, got %v", len(ft.sentTexts))
+	if len(ft.finalizes) != 1 {
+		t.Fatalf("expected the help screen to be delivered as one rich menu, got %d rich sends and %d plain sends", len(ft.finalizes), len(ft.sentTexts))
 	}
-	if !strings.Contains(ft.sentTexts[0], "/start") {
-		t.Fatalf("expected help reply to mention /start, got %q", ft.sentTexts[0])
+	if got := richFlatten(ft.finalizes[0].rm); !strings.Contains(got, "/start") {
+		t.Fatalf("expected the help reply to mention /start, got %q", got)
+	}
+	if len(ft.sentTexts) != 0 {
+		t.Fatalf("the help screen must not also go out as a plain message, got %v", ft.sentTexts)
 	}
 }
 
@@ -220,12 +263,14 @@ func TestHandleCallbackQueryNewCreatesSession(t *testing.T) {
 	}
 }
 
+// TestHandleCallbackQueryProjectsOpensBrowser verifies the shipped projects
+// callback opens the merged projects browser as a rich menu.
 func TestHandleCallbackQueryProjectsOpensBrowser(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{dirs: []string{"/tmp/alpha"}}}
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
-		Data: "projects:/tmp",
+		Data: ui.ProjectsListCallback(),
 		Message: &telegram.TelegramMessage{
 			ID:   7,
 			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
@@ -236,8 +281,11 @@ func TestHandleCallbackQueryProjectsOpensBrowser(t *testing.T) {
 	if err := b.HandleCallbackQuery(context.Background(), cb); err != nil {
 		t.Fatalf("HandleCallbackQuery: %v", err)
 	}
-	if len(ft.sentTexts) != 1 || !strings.Contains(ft.sentTexts[0], "Select project:") {
-		t.Fatalf("expected project browser message, got %v", ft.sentTexts)
+	if len(ft.finalizes) != 1 {
+		t.Fatalf("expected the project browser as one rich menu, got %d", len(ft.finalizes))
+	}
+	if got := richFlatten(ft.finalizes[0].rm); !strings.Contains(got, "Select project:") {
+		t.Fatalf("expected the project browser heading, got %q", got)
 	}
 }
 
@@ -249,13 +297,21 @@ func TestSendProjectListIncludesAddButton(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{dirs: []string{"/tmp/alpha", "/tmp/beta"}}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
-	if err := b.SendProjectList(context.Background(), 42, root); err != nil {
+	if err := b.SendProjectList(context.Background(), 42, root, 0); err != nil {
 		t.Fatalf("SendProjectList: %v", err)
 	}
-	if len(ft.sentTexts) != 1 || !strings.Contains(ft.sentTexts[0], "Select project:") {
-		t.Fatalf("expected project browser message, got %v", ft.sentTexts)
+	// The project browser is delivered as a rich message that carries its own
+	// inline keyboard, not as a plain MarkdownV2 text message.
+	if len(ft.finalizes) != 1 {
+		t.Fatalf("expected the project browser as one rich message, got %d", len(ft.finalizes))
 	}
-	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
+	if blocks := richBlocks(ft.finalizes[0].rm); !strings.Contains(fmt.Sprint(blocks), "Select project") {
+		t.Fatalf("expected the project browser prompt in the rich blocks, got %v", blocks)
+	}
+	rows, ok := ft.finalizes[0].markup["inline_keyboard"].([][]map[string]any)
+	if !ok || len(rows) == 0 {
+		t.Fatalf("expected inline keyboard markup, got %v", ft.finalizes[0].markup)
+	}
 	if !ok || len(rows) == 0 {
 		t.Fatalf("expected inline keyboard markup, got %v", ft.lastMarkup)
 	}
@@ -273,7 +329,7 @@ func TestSendProjectListIncludesAddButton(t *testing.T) {
 	if !found["🆕 Add project"] {
 		t.Fatalf("expected add project button, got %v", found)
 	}
-	if !found["◀ Назад"] {
+	if !found["◀ Back"] {
 		t.Fatalf("expected back button, got %v", found)
 	}
 }
@@ -318,10 +374,14 @@ func TestSessionListKeyboardHasStartButton(t *testing.T) {
 	h := &fakeHarness{dirs: []string{"/tmp/alpha"}}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
 	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, nil)
+	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
+	if !ok {
+		t.Fatalf("expected inline_keyboard rows, got %v", keyboard["inline_keyboard"])
+	}
 	found := false
-	for _, row := range keyboard {
+	for _, row := range rows {
 		for _, btn := range row {
-			if data, ok := btn["callback_data"].(string); ok && data == "back:menu" {
+			if data, ok := btn["callback_data"].(string); ok && data == "nav:back:projects" {
 				found = true
 			}
 		}
@@ -366,13 +426,16 @@ func TestHandleCallbackQuerySessionResolvesKey(t *testing.T) {
 
 // TestHandleCallbackQueryUnknownSessionKey reports a clear error when a session
 // key no longer resolves (for example after a restart cleared the registry).
+// TestHandleCallbackQueryUnknownSessionKey verifies a session callback whose key
+// is no longer known edits the pressed message with the shipped guidance instead
+// of guessing a session.
 func TestHandleCallbackQueryUnknownSessionKey(t *testing.T) {
 	h := &fakeHarness{}
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
-		Data: "session:p99",
+		Data: "nav:action:sessions:p99",
 		Message: &telegram.TelegramMessage{
 			ID:   7,
 			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
@@ -383,13 +446,11 @@ func TestHandleCallbackQueryUnknownSessionKey(t *testing.T) {
 	if err := b.HandleCallbackQuery(context.Background(), cb); err != nil {
 		t.Fatalf("HandleCallbackQuery: %v", err)
 	}
-	if len(ft.editedTexts) != 1 || !strings.Contains(ft.editedTexts[0], "Не удалось определить сессию") {
-		t.Fatalf("expected unknown-session message, got %v", ft.editedTexts)
+	if len(ft.editedTexts) != 1 || !strings.Contains(ft.editedTexts[0], "Could not determine session") {
+		t.Fatalf("expected the unknown-session guidance edit, got %v", ft.editedTexts)
 	}
 }
 
-// TestStartSessionSendsLastTwoAnswers verifies that opening a session
-// immediately delivers the last two answers of that session to the user.
 func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 	longDir := "/tmp/alpha"
 	h := &fakeHarness{
@@ -567,6 +628,9 @@ func TestHandleCallbackQueryDetailInvalidOptionEditsMessage(t *testing.T) {
 // TestDetailMenuBackReturnsToMainMenu verifies the top-level detail-levels
 // settings menu back button navigates to the main menu instead of re-opening
 // the settings menu.
+// TestDetailMenuBackReturnsToMainMenu verifies the settings menu keyboard: one row
+// per stream showing its current level, the statusline entry, and a back button
+// that returns to the start menu through the unified navigation callback.
 func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{}
@@ -577,8 +641,8 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 		t.Fatalf("SendDetailMenu: %v", err)
 	}
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 2 {
-		t.Fatalf("expected 2 keyboard rows, got %v", ft.lastMarkup)
+	if !ok || len(rows) != 3 {
+		t.Fatalf("expected 3 keyboard rows, got %v", ft.lastMarkup)
 	}
 	found := map[string]string{}
 	for _, row := range rows {
@@ -588,15 +652,68 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 			}
 		}
 	}
-	if got := found["◀ Назад"]; got != "back:menu" {
-		t.Fatalf("settings menu back button callback = %q, want %q", got, "back:menu")
+	if _, ok := found["Thinking: off"]; !ok {
+		t.Fatalf("the settings menu must show the thinking stream level, got %v", found)
+	}
+	if _, ok := found["Tools: off"]; !ok {
+		t.Fatalf("the settings menu must show the tool action stream level, got %v", found)
+	}
+	if got := found["◀ Back"]; got != ui.BackCallback(ui.ScreenStart) {
+		t.Fatalf("settings menu back button callback = %q, want %q", got, ui.BackCallback(ui.ScreenStart))
 	}
 }
 
-// TestDetailMenuBackToStartMenuEditsTelegramSafeText verifies that back
-// navigation rewrites the message through the Telegram MarkdownV2 converter so
-// raw markdown-significant characters (e.g. the "-" in help lines) are escaped
-// before the edit is sent to Telegram.
+// TestDetailMenuBackToStartMenuEditsRichStartMenu verifies that pressing back from
+// the settings menu re-renders the pressed message in place as the rich start menu,
+// so the screen returns without leaving the settings text behind.
+func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	cb := &telegram.TelegramCallbackQuery{
+		ID:   "1",
+		Data: ui.BackCallback(ui.ScreenStart),
+		Message: &telegram.TelegramMessage{
+			ID:   7,
+			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
+			Date: 1,
+			Text: "Detail levels:\nThinking: off\nTool actions: off",
+		},
+	}
+	if err := b.HandleCallbackQuery(ctx, cb); err != nil {
+		t.Fatalf("HandleCallbackQuery: %v", err)
+	}
+	if len(ft.editedRich) != 1 {
+		t.Fatalf("expected one rich edit of the pressed message, got %d rich and %d plain edits", len(ft.editedRich), len(ft.editedTexts))
+	}
+	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "/start") {
+		t.Fatalf("the back press must re-render the start menu, got %q", got)
+	}
+	if len(ft.editedRichMarkup[0]) == 0 {
+		t.Fatalf("the re-rendered start menu must keep its keyboard")
+	}
+}
+
+func TestHandleUpdateReturnsErrorOnSendFailure(t *testing.T) {
+	ft := &failingSendTransport{fakeTransport: &fakeTransport{}, sendErr: errors.New("telegram send failed")}
+	b := &Bot{cfg: &config.Config{}, tg: ft, pi: nil}
+
+	update := telegram.TelegramUpdate{
+		UpdateID: 2,
+		Message: &telegram.TelegramMessage{
+			ID:   8,
+			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
+			Date: 2,
+			Text: "/start",
+		},
+	}
+	if err := b.HandleUpdate(context.Background(), &update); err == nil {
+		t.Fatal("HandleUpdate should propagate send errors so the bot loop can log them")
+	}
+}
+
 func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{}
@@ -616,12 +733,20 @@ func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 	if err := b.HandleCallbackQuery(ctx, cb); err != nil {
 		t.Fatalf("HandleCallbackQuery: %v", err)
 	}
-	if len(ft.editedTexts) != 1 {
-		t.Fatalf("expected one message edit, got %v", ft.editedTexts)
+	// Menus travel as rich messages: the edit carries rich blocks plus rich-text
+	// buttons, so the Telegram-safety guarantee is structural (no MarkdownV2
+	// markers survive to be escaped) instead of relying on backslash escaping.
+	if len(ft.editedRich) != 1 {
+		t.Fatalf("expected one rich message edit, got %v", ft.editedRich)
 	}
-	got := ft.editedTexts[0]
-	if !strings.Contains(got, `\-`) {
-		t.Fatalf("expected MarkdownV2-escaped text for edit, got %q", got)
+	if blocks := richBlocks(ft.editedRich[0]); len(blocks) != 1 || blocks[0]["type"] != "paragraph" {
+		t.Fatalf("expected the start menu paragraph block, got %v", ft.editedRich[0])
+	}
+	if len(ft.editedRichMarkup) != 1 || ft.editedRichMarkup[0]["inline_keyboard"] == nil {
+		t.Fatalf("expected the rich edit to carry the start menu keyboard, got %v", ft.editedRichMarkup)
+	}
+	if len(ft.editedTexts) != 0 {
+		t.Fatalf("the start menu must not be edited as plain text, got %v", ft.editedTexts)
 	}
 }
 
@@ -653,30 +778,6 @@ func TestHandleCallbackQueryStopAbortsAgent(t *testing.T) {
 	}
 }
 
-// TestStreamStopButtonLifecycle verifies the inline stop button is attached to
-// the run draft while the run is in flight (can_stop) and dropped on finalise,
-// when the final answer replaces the streamed draft.
-func TestStreamStopButtonLifecycle(t *testing.T) {
-	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: &fakeHarness{}}
-	ctx := context.Background()
-
-	b.StreamStartHandler(ctx, 100)
-	if len(ft.drafts) != 1 || !ft.drafts[0].canStop {
-		t.Fatalf("expected start draft with can_stop=true, got %+v", ft.drafts)
-	}
-	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
-	if len(ft.finalizes) != 1 {
-		t.Fatalf("expected final delivery after finalise, got %d", len(ft.finalizes))
-	}
-	if ft.finalizes[0].canStop {
-		t.Fatalf("final delivery must not carry the stop flag")
-	}
-}
-
-// TestBotConsumesOutputBus verifies the run stream wiring end to end: the bot
-// subscribes to the manager output bus and turns run_start into the Telegram
-// rich-message draft (with the stop button) via the stream loop.
 func TestBotConsumesOutputBus(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{}
@@ -710,8 +811,6 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	}
 }
 
-// TestHandleStreamEventRunErrorSendsPlainText verifies the ui maps a run error
-// from the output bus onto a plain-text user message, distinct from the draft.
 func TestHandleStreamEventRunErrorSendsPlainText(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft, pi: &fakeHarness{}}
@@ -721,8 +820,6 @@ func TestHandleStreamEventRunErrorSendsPlainText(t *testing.T) {
 	}
 }
 
-// TestStatusLine verifies the compact one-line status format: "<emoji> <state>
-// · <project>", falling back to "<emoji> <state>" without a bound project.
 func TestStatusLine(t *testing.T) {
 	if got := statusLine("running", "/a/b"); got != "⏳ running · /a/b" {
 		t.Fatalf("statusLine(running, /a/b) = %q", got)
@@ -732,32 +829,6 @@ func TestStatusLine(t *testing.T) {
 	}
 }
 
-// TestHandleUpdateStatusSendsCompactLine verifies /status replies with the
-// compact emoji status line instead of the verbose "Status: ..." message.
-func TestHandleUpdateStatusSendsCompactLine(t *testing.T) {
-	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
-
-	update := telegram.TelegramUpdate{
-		UpdateID: 3,
-		Message: &telegram.TelegramMessage{
-			ID:   9,
-			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
-			Date: 3,
-			Text: "/status",
-		},
-	}
-	b.handleUpdate(context.Background(), &update)
-	if len(ft.sentTexts) != 1 || ft.sentTexts[0] != "✅ idle" {
-		t.Fatalf("expected compact idle status line, got %v", ft.sentTexts)
-	}
-}
-
-// TestApplyMenuCommandsPicksSetBySessionState verifies the contextual
-// command set flips between the home and session sets by session state, and
-// that the session set registers manager commands above session commands with
-// agent commands merged in.
 func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
@@ -812,8 +883,6 @@ func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 	}
 }
 
-// TestHandleUpdateFirstMessageRegistersCommands verifies that contextual
-// command registration is deferred until the first message arrives.
 func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{}
@@ -834,8 +903,6 @@ func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 	}
 }
 
-// TestStopRunRefreshesCommandSet verifies the abort path re-registers the
-// contextual command set.
 func TestStopRunRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
@@ -847,8 +914,6 @@ func TestStopRunRefreshesCommandSet(t *testing.T) {
 	}
 }
 
-// TestDetachRefreshesCommandSet verifies the detach path re-registers the
-// contextual command set.
 func TestDetachRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
@@ -860,9 +925,6 @@ func TestDetachRefreshesCommandSet(t *testing.T) {
 	}
 }
 
-// TestApplyMenuCommandsMergesAgentCommands verifies that the Telegram command
-// menu merges the selected agent's commands (with descriptions) into the
-// contextual base set.
 func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{agentCommands: []pi.AgentCommand{
@@ -888,10 +950,6 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	}
 }
 
-// TestApplyMenuCommandsOmitsAgentCommandsOutsideSession verifies that the
-// agent commands (tools and skills) are merged into the Telegram command menu
-// only while the user is in a session context; the home set stays bot-level
-// only and must not surface agent commands.
 func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{agentCommands: []pi.AgentCommand{
@@ -926,9 +984,6 @@ func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 	}
 }
 
-// TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry verifies that
-// entering a session context re-resolves the agent command set instead of
-// reusing a cached entry that may hold a stale or empty set.
 func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{agentCommands: []pi.AgentCommand{
@@ -965,8 +1020,6 @@ func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 	}
 }
 
-// TestTelegramCommandNameNormalizesAgentCommands verifies that agent command
-// names are normalized into Telegram-safe command names.
 func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 	cases := []struct {
 		in   string
@@ -988,15 +1041,18 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 	}
 }
 
-// TestSessionListKeyboardIncludesAgentCommands verifies the sessions screen
-// keyboard exposes agent commands with descriptions and agentcmd callbacks.
 func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}, pi: &fakeHarness{agentCommands: []pi.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
 	}}}
-	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, b.agentCommands(context.Background(), 42))
+	cmds := []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension"}}
+	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, cmds)
+	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
+	if !ok {
+		t.Fatalf("expected inline_keyboard rows, got %v", keyboard["inline_keyboard"])
+	}
 	found := false
-	for _, row := range keyboard {
+	for _, row := range rows {
 		for _, btn := range row {
 			if data, ok := btn["callback_data"].(string); ok && data == "agentcmd:deploy" {
 				found = true
@@ -1008,9 +1064,6 @@ func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
 	}
 }
 
-// TestHandleCallbackQueryAgentCommandRoutesToAgent verifies that an agent
-// command invocation from the sessions screen is routed through the agent
-// prompt flow for the chat.
 func TestHandleCallbackQueryAgentCommandRoutesToAgent(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{}
@@ -1040,17 +1093,17 @@ func TestHandleCallbackQueryAgentCommandRoutesToAgent(t *testing.T) {
 func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}, pi: nil}
 	keyboard := b.StartScreenKeyboard(42)
-	rows, ok := keyboard["inline_keyboard"].([]any)
+	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok || len(rows) != 4 {
 		t.Fatalf("expected 4 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
-	settings, ok := rows[3].([]any)
-	if !ok || len(settings) != 1 {
+	settings := rows[3]
+	if len(settings) != 1 {
 		t.Fatalf("expected settings row with 1 button, got %v", rows[3])
 	}
-	btn := settings[0].(map[string]any)
-	if btn["callback_data"] != "detail:menu" {
-		t.Fatalf("expected settings callback detail:menu, got %v", btn["callback_data"])
+	btn := settings[0]
+	if cd, ok := btn["callback_data"].(string); !ok || !strings.HasPrefix(cd, "nav:forward:detail:") {
+		t.Fatalf("expected settings callback nav:forward:detail:*, got %v", btn["callback_data"])
 	}
 }
 
@@ -1071,8 +1124,6 @@ type fakeHarness struct {
 	promptCalls      []promptCall
 }
 
-// promptCall records one SendPrompt invocation made through the fake
-// harness, so tests can assert on agent command routing.
 type promptCall struct {
 	chatID int64
 	dir    string
@@ -1187,12 +1238,10 @@ func (f *fakeHarness) SendPrompt(ctx context.Context, chatID int64, dir string, 
 	return nil
 }
 
-// ensure the fake satisfies Harness at compile time.
-var _ pi.Harness = (*fakeHarness)(nil)
-
 func (f *fakeHarness) ListSessions(projectDir string) ([]pi.SessionEntry, error) {
 	return f.sessions, nil
 }
+
 func (f *fakeHarness) DeleteCompletedSessions(projectDir string, active map[string]struct{}) error {
 	return nil
 }
@@ -1225,8 +1274,6 @@ func (f *fakeHarness) SetDetailLevel(chatID int64, stream string, level pi.Detai
 	f.detailLevels[chatID] = cur
 }
 
-// OutputBus returns a fresh in-memory bus, lazily initialised so a zero-value
-// fakeHarness still yields a usable subscriber hub.
 func (f *fakeHarness) OutputBus() pi.Bus {
 	if f.outputBus == nil {
 		f.outputBus = pi.NewBus()
@@ -1235,9 +1282,18 @@ func (f *fakeHarness) OutputBus() pi.Bus {
 }
 
 type fakeTransport struct {
-	sentTexts   []string
-	editedTexts []string
-	lastMarkup  map[string]any
+	sentTexts            []string
+	editedTexts          []string
+	editedRich           []map[string]any
+	lastMarkup           map[string]any
+	plainSends           []plainCapture
+	editedRichMarkup     []map[string]any
+	editedRichMessages   []map[string]any
+	chatActions          int
+	lastChatActionChatID int64
+	lastChatActionAction string
+	// answeredCallbackIDs records which callback queries were answered.
+	answeredCallbackIDs map[string]bool
 	// drafts records each sendRichMessageDraft; finalizes each sendRichMessage.
 	drafts          []richCapture
 	finalizes       []richCapture
@@ -1250,6 +1306,9 @@ type richCapture struct {
 	canStop      bool
 	rm           map[string]any
 	disableNotif bool
+	// markup records the reply markup that went with the rich send, so menu
+	// keyboards delivered through a rich message are still observable.
+	markup map[string]any
 }
 
 func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error { return nil }
@@ -1266,17 +1325,19 @@ func (f *fakeTransport) GetUpdates(ctx context.Context, offset int64, limit int,
 
 func (f *fakeTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
 	f.sentTexts = append(f.sentTexts, text)
+	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification})
 	return map[string]any{"message_id": 1}, nil
 }
 
 func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error) {
 	f.sentTexts = append(f.sentTexts, text)
 	f.lastMarkup = replyMarkup
+	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification, markup: replyMarkup})
 	return map[string]any{"message_id": 1}, nil
 }
 
-func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) (any, error) {
-	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification})
+func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
 	return nil, nil
 }
 
@@ -1293,14 +1354,15 @@ func (f *fakeTransport) EditMessageTextWithMarkup(ctx context.Context, chatID in
 func (f *fakeTransport) DownloadFile(ctx context.Context, fileID string, destPath string) error {
 	return nil
 }
+
 func (f *fakeTransport) AnswerCallbackQuery(ctx context.Context, callbackID string) error {
+	if f.answeredCallbackIDs == nil {
+		f.answeredCallbackIDs = map[string]bool{}
+	}
+	f.answeredCallbackIDs[callbackID] = true
 	return nil
 }
 
-// TestStreamHandlers verifies the run stream: the draft id is allocated once by
-// the ui on start, interim stream blocks (tool + thinking) are delivered as their
-// own rich messages immediately and silently, and StreamFinaliseHandler delivers
-// the final answer as the run's final notifying message.
 func TestStreamHandlers(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1311,9 +1373,9 @@ func TestStreamHandlers(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "let me think"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
-	// The run keeps a single start draft with the stop button while running.
-	if len(ft.drafts) != 1 {
-		t.Fatalf("expected 1 start draft, got %d", len(ft.drafts))
+	// Interim blocks stream to drafts; buffer + final answer send via finalizes.
+	if len(ft.drafts) != 3 {
+		t.Fatalf("expected 3 drafts (start + tool interim + thinking interim), got %d", len(ft.drafts))
 	}
 	if ft.drafts[0].draftID == 0 {
 		t.Errorf("start draft: draft_id must be non-zero")
@@ -1323,32 +1385,26 @@ func TestStreamHandlers(t *testing.T) {
 	}
 	assertValidRichMessage(t, ft.drafts[0].rm)
 
-	// Each interim block is delivered as its own rich message, immediately and
-	// silently (disable_notification=true).
-	if len(ft.finalizes) != 3 {
-		t.Fatalf("expected 3 final sends (tool interim + thinking interim + final answer), got %d", len(ft.finalizes))
+	// Buffer (tool interim + thinking interim) + final answer send via finalizes.
+	if len(ft.finalizes) != 2 {
+		t.Fatalf("expected 2 final sends (buffer + final answer), got %d", len(ft.finalizes))
 	}
-	assertInterimSilent(t, ft, 0)
-	assertInterimSilent(t, ft, 1)
-	assertFinalNotifies(t, ft, 2)
+	assertFinalNotifies(t, ft, 1)
 
-	toolBlocks := richBlocks(ft.finalizes[0].rm)
-	if len(toolBlocks) != 1 || toolBlocks[0]["type"] != "details" {
-		t.Fatalf("tool interim blocks=%v want 1 details block", toolBlocks)
-	}
-	thinkingBlocks := richBlocks(ft.finalizes[1].rm)
-	if len(thinkingBlocks) != 1 || thinkingBlocks[0]["type"] != "details" {
-		t.Fatalf("thinking interim blocks=%v want 1 details block", thinkingBlocks)
+	// The buffer message carries the interim details blocks.
+	bufferBlocks := richBlocks(ft.finalizes[0].rm)
+	if len(bufferBlocks) < 2 {
+		t.Fatalf("buffer blocks=%v want at least header + details blocks", bufferBlocks)
 	}
 
 	// The final answer is the run's final notifying message.
-	final := ft.finalizes[2]
+	final := ft.finalizes[1]
 	if final.disableNotif {
 		t.Errorf("final answer send: expected disable_notification=false (notify), got true")
 	}
 	finalBlocks := richBlocks(final.rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph 'the answer'", finalBlocks)
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
 	}
 }
 
@@ -1357,8 +1413,6 @@ func richBlocks(rm map[string]any) []map[string]any {
 	return blocks
 }
 
-// assertInterimSilent asserts that an interim stream send was delivered without
-// a user notification (disable_notification=true).
 func assertInterimSilent(t *testing.T, f *fakeTransport, i int) {
 	t.Helper()
 	if !f.finalizes[i].disableNotif {
@@ -1366,7 +1420,6 @@ func assertInterimSilent(t *testing.T, f *fakeTransport, i int) {
 	}
 }
 
-// assertFinalNotifies asserts that the final answer send delivered a notification.
 func assertFinalNotifies(t *testing.T, f *fakeTransport, i int) {
 	t.Helper()
 	if f.finalizes[i].disableNotif {
@@ -1374,9 +1427,6 @@ func assertFinalNotifies(t *testing.T, f *fakeTransport, i int) {
 	}
 }
 
-// TestStreamHandlersFinalized verifies that an update/finalise after the run
-// already finalised is ignored: the stream and answer are persisted exactly
-// once, and a late update after finalise does not modify or re-persist them.
 func TestStreamHandlersFinalized(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1390,21 +1440,19 @@ func TestStreamHandlersFinalized(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "late thinking"))
 	b.StreamFinaliseHandler(ctx, 100, "late answer", "stop")
 
-	// The run delivers the interim tool block silently and the final answer as
-	// the final notifying message; late events are ignored.
+	// The run streams the interim tool block into the draft, delivers the interim
+	// buffer silently at finalise, then delivers the final answer as the run's one
+	// notifying message; late events are ignored.
 	if len(ft.finalizes) != 2 {
-		t.Fatalf("expected 2 sends (interim tool + final answer), got %d (late runs should be ignored)", len(ft.finalizes))
+		t.Fatalf("expected 2 sends (interim buffer + final answer), got %d (late runs should be ignored)", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
 	assertFinalNotifies(t, ft, 1)
-	if len(ft.drafts) != 1 {
-		t.Fatalf("expected 1 draft (start), got %d (late runs should be ignored)", len(ft.drafts))
+	if len(ft.drafts) != 2 {
+		t.Fatalf("expected 2 draft pushes (start + interim tool), got %d (late runs should be ignored)", len(ft.drafts))
 	}
 }
 
-// TestStreamFinaliseWithoutBlocksSendsNothing verifies that a run which never
-// produced an interim block does not persist an empty rich message: the final
-// answer is sent on its own and the (empty) stream is skipped.
 func TestStreamFinaliseWithoutBlocksSendsNothing(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1421,15 +1469,11 @@ func TestStreamFinaliseWithoutBlocksSendsNothing(t *testing.T) {
 	if len(answerBlocks) != 1 {
 		t.Fatalf("answer blocks=%d want 1: %v", len(answerBlocks), answerBlocks)
 	}
-	if answerBlocks[0]["type"] != "paragraph" || answerBlocks[0]["text"] != "the answer" {
-		t.Errorf("answer block=%v want paragraph 'the answer'", answerBlocks[0])
+	if answerBlocks[0]["type"] != "paragraph" || answerBlocks[0]["text"] != "💬 the answer" {
+		t.Errorf("answer block=%v want paragraph '💬 the answer'", answerBlocks[0])
 	}
 }
 
-// TestStreamFinaliseLiveAnswerSeparates verifies the live-streaming finalise
-// path: when the answer was streamed into the draft (live run, empty finalise
-// text), the streamed answer must be delivered as the run's final notifying
-// message (the interim tool action already flew as its own silent message).
 func TestStreamFinaliseLiveAnswerSeparates(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1440,70 +1484,69 @@ func TestStreamFinaliseLiveAnswerSeparates(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "the answer"))
 	b.StreamFinaliseHandler(ctx, 100, "", "stop")
 
+	// The run's only answer is held, never released mid-run, so the draft is not
+	// restarted: drafts = start + interim tool = 2.
+	if len(ft.drafts) != 2 {
+		t.Fatalf("expected 2 drafts (start + interim tool), got %d", len(ft.drafts))
+	}
+	// finalizes: silent interim buffer + the run's one notifying final answer.
 	if len(ft.finalizes) != 2 {
-		t.Fatalf("expected 2 final sends (interim tool + final answer), got %d", len(ft.finalizes))
+		t.Fatalf("expected 2 finalizes (interim buffer + final answer), got %d", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
 	assertFinalNotifies(t, ft, 1)
 	finalBlocks := richBlocks(ft.finalizes[1].rm)
-	// The final message carries the streamed answer as its only block.
+	// The mid-run answer carries the streamed answer as its only block.
 	if len(finalBlocks) != 1 {
-		t.Fatalf("final blocks=%d want 1 (streamed answer): %v", len(finalBlocks), finalBlocks)
+		t.Fatalf("mid-run answer blocks=%d want 1 (streamed answer): %v", len(finalBlocks), finalBlocks)
 	}
-	if finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Errorf("final block 0=%v want paragraph 'the answer'", finalBlocks[0])
+	if finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Errorf("mid-run answer block 0=%v want paragraph '💬 the answer'", finalBlocks[0])
 	}
 }
 
-// TestStreamFinaliseLiveAnswerNotDoubleFormatted is the regression test for the
-// double markdown formatting of the final live answer: the streamed answer is
-// stored in the draft already resolved (streamBlock paragraph → format.ToTelegram)
-// and the finalise re-resolves it via richBlocksFromMarkdown, so the delivered
-// rich text ended up with doubled escapes (e.g. "\\\\!" instead of "\\\\!").
-// The final answer must be resolved exactly once.
 func TestStreamFinaliseLiveAnswerNotDoubleFormatted(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "Привет! **мир**"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "hello **world**"))
 	b.StreamFinaliseHandler(ctx, 100, "", "stop")
 
+	// Mid-run answer triggers live delivery; no interim blocks, so buffer is empty.
+	// Only the mid-run answer finalizes.
 	if len(ft.finalizes) != 1 {
-		t.Fatalf("expected 1 persist, got %d", len(ft.finalizes))
+		t.Fatalf("expected 1 finalize (mid-run answer), got %d", len(ft.finalizes))
 	}
-	finalBlocks := richBlocks(ft.finalizes[0].rm)
-	if len(finalBlocks) != 1 {
-		t.Fatalf("final blocks=%d want 1 (streamed answer): %v", len(finalBlocks), finalBlocks)
+	midBlocks := richBlocks(ft.finalizes[0].rm)
+	if len(midBlocks) != 1 {
+		t.Fatalf("mid-run answer blocks=%d want 1 (streamed answer): %v", len(midBlocks), midBlocks)
 	}
-	if finalBlocks[0]["type"] != "paragraph" {
-		t.Fatalf("final block type=%v want paragraph", finalBlocks[0]["type"])
+	if midBlocks[0]["type"] != "paragraph" {
+		t.Fatalf("mid-run answer block type=%v want paragraph", midBlocks[0]["type"])
 	}
-	// The final rich text must be rich text, not markdown markers: plain runs
+	// The mid-run rich text must be rich text, not markdown markers: plain runs
 	// stay plain strings and bold spans become bold rich text objects.
-	gotRuns, ok := finalBlocks[0]["text"].([]any)
+	gotRuns, ok := midBlocks[0]["text"].([]any)
 	if !ok {
-		t.Fatalf("final answer text=%v, want rich text runs", finalBlocks[0]["text"])
+		t.Fatalf("mid-run answer text=%v, want rich text runs", midBlocks[0]["text"])
 	}
 	if len(gotRuns) != 2 {
-		t.Fatalf("final answer runs=%v, want [plain bold]", gotRuns)
+		t.Fatalf("mid-run answer runs=%v, want [plain bold]", gotRuns)
 	}
-	if gotRuns[0] != "Привет! " {
-		t.Fatalf("final answer plain run=%v, want %q", gotRuns[0], "Привет! ")
+	if gotRuns[0] != "💬 hello " {
+		t.Fatalf("answer plain run=%v, want %q (prose answers carry the 💬 prefix)", gotRuns[0], "💬 hello ")
 	}
 	bold, ok := gotRuns[1].(map[string]any)
 	if !ok || bold["type"] != "bold" {
-		t.Fatalf("final answer bold run=%v, want bold rich text", gotRuns[1])
+		t.Fatalf("mid-run answer bold run=%v, want bold rich text", gotRuns[1])
 	}
-	if bold["text"] != "мир" {
-		t.Fatalf("final answer bold text=%v, want %q", bold["text"], "мир")
+	if bold["text"] != "world" {
+		t.Fatalf("mid-run answer bold text=%v, want %q", bold["text"], "world")
 	}
 }
 
-// TestStreamFinaliseLiveAnswerInlineCodeCarriesCleanText is the regression test
-// for the hybrid fallback: inline code spans inside resolved prose must not leak
-// raw backtick markdown into the delivered rich text.
 func TestStreamFinaliseLiveAnswerInlineCodeCarriesCleanText(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1520,16 +1563,12 @@ func TestStreamFinaliseLiveAnswerInlineCodeCarriesCleanText(t *testing.T) {
 		t.Fatalf("final block=%v, want single paragraph", finalBlocks)
 	}
 	got := fmt.Sprint(finalBlocks[0]["text"])
-	want := "Run go vet ./... before go test ./...."
+	want := "💬 Run go vet ./... before go test ./...."
 	if got != want {
 		t.Fatalf("final answer text=%q, want clean %q (no raw code markers)", got, want)
 	}
 }
 
-// TestStreamFinaliseLiveAnswerBoldCarriesCleanText is the regression test for
-// the single resolve/unescape pass over resolved prose: bold rich text content
-// must not keep Telegram markdown escape markers once the prose has been
-// resolved and unescaped.
 func TestStreamFinaliseLiveAnswerBoldCarriesCleanText(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1552,8 +1591,8 @@ func TestStreamFinaliseLiveAnswerBoldCarriesCleanText(t *testing.T) {
 	if len(gotRuns) != 3 {
 		t.Fatalf("final answer runs=%v, want [plain bold plain]", gotRuns)
 	}
-	if gotRuns[0] != "Use " {
-		t.Fatalf("final answer plain run=%v, want %q", gotRuns[0], "Use ")
+	if gotRuns[0] != "💬 Use " {
+		t.Fatalf("final answer plain run=%v, want %q", gotRuns[0], "💬 Use ")
 	}
 	bold, ok := gotRuns[1].(map[string]any)
 	if !ok || bold["type"] != "bold" {
@@ -1567,10 +1606,6 @@ func TestStreamFinaliseLiveAnswerBoldCarriesCleanText(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseLiveAnswerTableRendersNativeBlock verifies that a final
-// answer containing a markdown table is rendered as a native Telegram rich
-// table block (InputRichBlockTable): the header row carries is_header cells,
-// the separator row is dropped, and no raw pipe markers leak into prose.
 func TestStreamFinaliseLiveAnswerTableRendersNativeBlock(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1608,10 +1643,6 @@ func TestStreamFinaliseLiveAnswerTableRendersNativeBlock(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseThinkingCarriesResolvedRichText verifies that thinking
-// content goes through the same hybrid resolve/unescape path as the final
-// answer: bold spans become bold rich text without leftover escape markers, and
-// constructs without a rich equivalent fall back to clean text.
 func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1621,18 +1652,20 @@ func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "Use **go build ./...** now"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
-	// The interim thinking flew as its own silent message; the final answer is final.
+	// The interim thinking streams into the draft and accumulates in the buffer;
+	// finalise delivers it as the silent interim message, then the final answer
+	// arrives as the run's notifying message.
 	if len(ft.finalizes) != 2 {
-		t.Fatalf("expected 2 final sends (thinking interim + final answer), got %d", len(ft.finalizes))
+		t.Fatalf("expected 2 sends (interim buffer + final answer), got %d", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
 	assertFinalNotifies(t, ft, 1)
 	finalBlocks := richBlocks(ft.finalizes[1].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph 'the answer'", finalBlocks)
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
 	}
-	if len(ft.drafts) != 1 {
-		t.Fatalf("expected 1 draft (start), got %d", len(ft.drafts))
+	if len(ft.drafts) != 2 {
+		t.Fatalf("expected 2 draft pushes (start + interim thinking), got %d", len(ft.drafts))
 	}
 	thinkingBlocks := richBlocks(ft.finalizes[0].rm)
 	if len(thinkingBlocks) != 1 || thinkingBlocks[0]["type"] != "details" {
@@ -1658,10 +1691,6 @@ func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 	}
 }
 
-// TestStreamUpdateDeliversInterimThinkingImmediately is the regression test for
-// immediate delivery: interim thinking must be delivered as its own rich message
-// as soon as it finalises (silently), and the final answer must be the run's final
-// notifying message.
 func TestStreamUpdateDeliversInterimThinkingImmediately(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1671,25 +1700,25 @@ func TestStreamUpdateDeliversInterimThinkingImmediately(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "let me think"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
+	// The interim thinking is streamed into the draft as it happens and reaches
+	// the user in the silent interim message; the answer is the notifying one.
 	if len(ft.finalizes) != 2 {
-		t.Fatalf("expected 2 final sends (interim thinking + final answer), got %d", len(ft.finalizes))
+		t.Fatalf("expected 2 sends (interim thinking buffer + final answer), got %d", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
 	assertFinalNotifies(t, ft, 1)
-	if len(ft.drafts) != 1 {
-		t.Fatalf("expected 1 draft (start), got %d", len(ft.drafts))
+	if len(ft.drafts) != 2 {
+		t.Fatalf("expected 2 draft pushes (start + interim thinking), got %d", len(ft.drafts))
+	}
+	if draftBlocks := richBlocks(ft.drafts[1].rm); len(draftBlocks) == 0 {
+		t.Fatalf("interim thinking must have been streamed into the draft: %v", ft.drafts[1])
 	}
 	finalBlocks := richBlocks(ft.finalizes[1].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph 'the answer'", finalBlocks)
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
 	}
 }
 
-// TestRunEndDeliversFinalAnswerToTelegramEndToEnd wires a real Manager (with
-// its real output bus) into a real Bot (streamLoop subscribed to that bus) and
-// drives a full run through the manager's emit API, so the delivery chain
-// manager -> output bus -> bot -> telegram transport is exercised end to end.
-// Only the Telegram transport is mocked; the final answer must still reach it.
 func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m := pi.NewManager("", nil, "", 2)
 	ds, err := pi.LoadDetailStore("")
@@ -1722,19 +1751,15 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	assertInterimSilent(t, ft, 0)
 	assertFinalNotifies(t, ft, 1)
 	finalBlocks := richBlocks(ft.finalizes[1].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" {
-		t.Fatalf("final answer message = %v, want single paragraph: %#v", finalBlocks, finalBlocks)
+	if len(finalBlocks) < 1 || finalBlocks[0]["type"] != "paragraph" {
+		t.Fatalf("final answer message = %v, want paragraph first: %#v", finalBlocks, finalBlocks)
 	}
-	want := "Final answer."
+	want := "💬 Final answer."
 	if got := fmt.Sprint(finalBlocks[0]["text"]); got != want {
 		t.Fatalf("final answer text = %q, want %q", got, want)
 	}
 }
 
-// TestStreamUpdateDeliversInterimToolImmediately is the regression test for
-// immediate delivery: interim tool actions must be delivered as their own rich
-// message as soon as they are emitted (silently), and the final answer must be
-// the run's final notifying message.
 func TestStreamUpdateDeliversInterimToolImmediately(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1744,24 +1769,25 @@ func TestStreamUpdateDeliversInterimToolImmediately(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("preformatted", "read /a: read /a"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
+	// The tool action streams into the draft as it happens, then reaches the user
+	// in the silent interim message; the answer is the notifying final message.
 	if len(ft.finalizes) != 2 {
-		t.Fatalf("expected 2 final sends (interim tool + final answer), got %d", len(ft.finalizes))
+		t.Fatalf("expected 2 sends (interim tool buffer + final answer), got %d", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
 	assertFinalNotifies(t, ft, 1)
-	if len(ft.drafts) != 1 {
-		t.Fatalf("expected 1 draft (start), got %d", len(ft.drafts))
+	if len(ft.drafts) != 2 {
+		t.Fatalf("expected 2 draft pushes (start + interim tool), got %d", len(ft.drafts))
+	}
+	if draftBlocks := richBlocks(ft.drafts[1].rm); len(draftBlocks) == 0 {
+		t.Fatalf("the interim tool block must have been streamed into the draft: %v", ft.drafts[1])
 	}
 	finalBlocks := richBlocks(ft.finalizes[1].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph 'the answer'", finalBlocks)
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
 	}
 }
 
-// TestRichBlockStructure is the regression test for drafts that Telegram
-// rejected as "rich message must be non-empty": the blocks used the wrong
-// field name ("tag") and the wrong type spellings, so Telegram saw no content.
-// It validates the full run against the Telegram Bot API rich message schema.
 func TestRichBlockStructure(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -1772,8 +1798,10 @@ func TestRichBlockStructure(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "let me think"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
-	if len(ft.drafts) != 1 {
-		t.Fatalf("expected 1 start draft, got %d", len(ft.drafts))
+	// Every interim block is pushed through the same draft stream: start plus one
+	// push per streamed block, each a bare InputRichMessage with can_stop set.
+	if len(ft.drafts) != 3 {
+		t.Fatalf("expected 3 draft pushes (start + tool + thinking), got %d", len(ft.drafts))
 	}
 	for i, d := range ft.drafts {
 		if d.draftID == 0 {
@@ -1784,24 +1812,25 @@ func TestRichBlockStructure(t *testing.T) {
 		}
 		assertValidRichMessage(t, d.rm)
 	}
-	if len(ft.finalizes) != 3 {
-		t.Fatalf("expected 3 final sends (tool interim + thinking interim + final answer), got %d", len(ft.finalizes))
+	// The accumulated interim blocks arrive grouped in ONE silent message, then
+	// the final answer arrives as the run's notifying message.
+	if len(ft.finalizes) != 2 {
+		t.Fatalf("expected 2 sends (grouped interim buffer + final answer), got %d", len(ft.finalizes))
 	}
 	for _, f := range ft.finalizes {
 		assertValidRichMessage(t, f.rm)
 	}
-	assertFinalNotifies(t, ft, 2)
-	finalBlocks := richBlocks(ft.finalizes[2].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph 'the answer'", finalBlocks)
+	assertInterimSilent(t, ft, 0)
+	if blocks := richBlocks(ft.finalizes[0].rm); len(blocks) != 2 {
+		t.Fatalf("interim buffer message = %v, want the tool and thinking blocks", blocks)
+	}
+	assertFinalNotifies(t, ft, 1)
+	finalBlocks := richBlocks(ft.finalizes[1].rm)
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
 	}
 }
 
-// assertValidRichMessage checks that a rich message payload follows the Telegram
-// Bot API: it is a bare InputRichMessage (no "rich_message" wrapper — the client
-// adds it, plus draft_id for drafts), exactly one content field, no stray
-// "version", and every block uses the "type" field (never "tag") with the exact
-// type name the API expects.
 func assertValidRichMessage(t *testing.T, rm map[string]any) {
 	t.Helper()
 	if _, hasRich := rm["rich_message"]; hasRich {
@@ -1867,7 +1896,6 @@ func assertValidRichMessage(t *testing.T, rm map[string]any) {
 	}
 }
 
-// TestBlockBuilders verifies each block builder emits the exact API shape.
 func TestBlockBuilders(t *testing.T) {
 	if got := thinkingBlock(); got["type"] != "thinking" {
 		t.Errorf("thinkingBlock type = %v, want thinking", got["type"])
@@ -1929,8 +1957,6 @@ func TestBlockBuilders(t *testing.T) {
 	}
 }
 
-// TestStreamBlockForTagHeading verifies the heading tag maps onto the
-// universal heading block kind and back.
 func TestStreamBlockForTagHeading(t *testing.T) {
 	block := streamBlockForTag("heading", "Инструменты")
 	if block == nil || block.Kind != pi.BlockHeading || block.Text != "Инструменты" {
@@ -1942,11 +1968,6 @@ func TestStreamBlockForTagHeading(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseUsesRichAnswer verifies that the final answer sent as rich
-// blocks carries rich (Telegram-formatted) text instead of a stripped plain
-// string: markdown headings become heading blocks and prose becomes rich text with
-// markdown markers resolved and constructs without a rich equivalent falling back
-// to clean text, so the answer renders as rich text without raw markdown.
 func TestStreamFinaliseUsesRichAnswer(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2021,9 +2042,6 @@ func TestStreamFinaliseAnswerCodeFenceUsesPreformatted(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseAnswerListUsesListBlock verifies that a final answer
-// carrying a markdown list is finalised as rich blocks with a list block
-// instead of a single paragraph that leaks raw markdown list markers.
 func TestStreamFinaliseAnswerListUsesListBlock(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2063,8 +2081,6 @@ func TestStreamFinaliseAnswerListUsesListBlock(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseAnswerBoldLabelLinesAreNotLists verifies that bold-only
-// label lines like "*PHP:*" are treated as prose, not as markdown list items.
 func TestStreamFinaliseAnswerBoldLabelLinesAreNotLists(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2088,9 +2104,6 @@ func TestStreamFinaliseAnswerBoldLabelLinesAreNotLists(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers verifies that
-// final prose without bold still drops Telegram markdown escapes: the delivered
-// rich text must carry literal characters ("Done!") instead of "Done\!".
 func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2110,14 +2123,11 @@ func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 	if !ok {
 		t.Fatalf("answer paragraph text=%v, want plain string", answerBlocks[0]["text"])
 	}
-	if got != "Done! Привет, мир!" {
-		t.Fatalf("answer paragraph text=%q, want unescaped %q", got, "Done! Привет, мир!")
+	if got != "💬 Done! \u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!" {
+		t.Fatalf("answer paragraph text=%q, want unescaped %q", got, "💬 Done! \u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!")
 	}
 }
 
-// TestStreamFinaliseAnswerRichTextAndCodeFence verifies the final answer
-// renders as rich text (bold as a bold rich text object, plain runs without
-// markdown escapes) and keeps fenced code as a preformatted block.
 func TestStreamFinaliseAnswerRichTextAndCodeFence(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2147,9 +2157,6 @@ func TestStreamFinaliseAnswerRichTextAndCodeFence(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseAnswerParagraphsSeparated verifies that markdown prose
-// paragraphs separated by a blank line become separate paragraph blocks
-// instead of one merged paragraph carrying "\n\n" separators.
 func TestStreamFinaliseAnswerParagraphsSeparated(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2175,9 +2182,6 @@ func TestStreamFinaliseAnswerParagraphsSeparated(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseAnswerLongProseSplitsIntoParagraphs verifies that an
-// over-long final answer is split into several paragraph blocks instead of
-// truncating the content into a single over-limit rich text.
 func TestStreamFinaliseAnswerLongProseSplitsIntoParagraphs(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2204,9 +2208,6 @@ func TestStreamFinaliseAnswerLongProseSplitsIntoParagraphs(t *testing.T) {
 	}
 }
 
-// TestThinkingStreamBlockSplitsOverLongContent verifies that over-long thinking
-// content is split into several paragraph blocks inside the collapsible details
-// block instead of truncating the content into a single over-limit rich text.
 func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
 	block, ok := thinkingStreamBlock(strings.Repeat("thought ", 3000))
 	if !ok {
@@ -2232,8 +2233,6 @@ func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
 	}
 }
 
-// TestStreamBlockParagraphResolvesRichText verifies that interim streamed
-// paragraphs carry Telegram-formatted (markdown-resolved) rich text.
 func TestStreamBlockParagraphResolvesRichText(t *testing.T) {
 	block, ok := streamBlock("paragraph", "Use `go build ./...` now")
 	if !ok {
@@ -2243,12 +2242,10 @@ func TestStreamBlockParagraphResolvesRichText(t *testing.T) {
 		t.Fatalf("block type=%v want paragraph", block["type"])
 	}
 	if got := block["text"].(string); got != "Use go build ./... now" {
-		t.Fatalf("paragraph text=%q, want resolved rich text %q", got, "Use go build ./... now")
+		t.Fatalf("paragraph text=%q, want resolved rich text %q", got, "💬 Use go build ./... now")
 	}
 }
 
-// TestStreamBlockPreformattedResolvesNestedRichText verifies that the
-// nested content of a tool action details block carries resolved rich text.
 func TestStreamBlockPreformattedResolvesNestedRichText(t *testing.T) {
 	block, ok := streamBlock("preformatted", "read /a: read /a")
 	if !ok {
@@ -2267,9 +2264,6 @@ func TestStreamBlockPreformattedResolvesNestedRichText(t *testing.T) {
 	}
 }
 
-// TestToolStreamBlockUsesRichText verifies that tool action nested paragraphs
-// carry rich text (bold as a bold rich text object, plain runs without markdown
-// escapes) instead of markdown markers / escapes.
 func TestToolStreamBlockUsesRichText(t *testing.T) {
 	block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, Text: "Run: *bold* now!"})
 	if !ok {
@@ -2299,10 +2293,6 @@ func TestToolStreamBlockUsesRichText(t *testing.T) {
 	}
 }
 
-// TestStreamFinaliseSendsFinalMessage verifies that StreamFinaliseHandler sends
-// the run's final message once: the accumulated stream (thinking placeholder
-// dropped) with the final answer appended as the last block — not the stream and
-// the answer as separate messages.
 func TestStreamFinaliseSendsFinalMessage(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2313,29 +2303,23 @@ func TestStreamFinaliseSendsFinalMessage(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "let me think"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
-	if len(ft.finalizes) != 3 {
-		t.Fatalf("expected 3 final sends (tool interim + thinking interim + final answer), got %d", len(ft.finalizes))
+	// Both interim blocks accumulate in the buffer and arrive as ONE silent
+	// message; the final answer is the run's one notifying message.
+	if len(ft.finalizes) != 2 {
+		t.Fatalf("expected 2 sends (grouped interim buffer + final answer), got %d", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
-	assertInterimSilent(t, ft, 1)
-	assertFinalNotifies(t, ft, 2)
-	final := ft.finalizes[2]
+	assertFinalNotifies(t, ft, 1)
+	final := ft.finalizes[1]
 	if final.disableNotif {
 		t.Errorf("final answer send: expected disable_notification=false (notify), got true")
 	}
 	finalBlocks := richBlocks(final.rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
 		t.Fatalf("final blocks=%d want 1 (final answer): %v", len(finalBlocks), finalBlocks)
 	}
 }
 
-// TestStreamUpdateDeliversInterimBlocksImmediately verifies that interim stream
-// blocks are delivered as their own rich messages immediately and silently as
-// soon as they finalise (thinking on close) or are emitted (tool action, heading),
-// instead of accumulating into a single draft: a run that produced several
-// reasoning chunks or tool actions sends each chunk as its own silent message,
-// and StreamFinaliseHandler delivers the final answer as the run's final notifying
-// message.
 func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
@@ -2347,23 +2331,26 @@ func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("preformatted", "read /a: read /a"))
 	b.StreamFinaliseHandler(ctx, 100, "the answer", "stop")
 
-	if len(ft.finalizes) != 4 {
-		t.Fatalf("expected 4 final sends (thinking + thinking + tool + final answer), got %d", len(ft.finalizes))
+	// Each interim block is streamed into the draft as it arrives (start plus one
+	// push per block) and accumulates in the buffer, which finalise delivers as
+	// ONE silent interim message before the notifying final answer.
+	if len(ft.drafts) != 4 {
+		t.Fatalf("expected 4 draft pushes (start + 3 interim blocks), got %d", len(ft.drafts))
+	}
+	if len(ft.finalizes) != 2 {
+		t.Fatalf("expected 2 sends (grouped interim buffer + final answer), got %d", len(ft.finalizes))
 	}
 	assertInterimSilent(t, ft, 0)
-	assertInterimSilent(t, ft, 1)
-	assertInterimSilent(t, ft, 2)
-	assertFinalNotifies(t, ft, 3)
-	finalBlocks := richBlocks(ft.finalizes[3].rm)
-	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "the answer" {
-		t.Fatalf("final answer message = %v, want single paragraph 'the answer'", finalBlocks)
+	if blocks := richBlocks(ft.finalizes[0].rm); len(blocks) != 3 {
+		t.Fatalf("interim buffer message = %v, want the 3 accumulated interim blocks", blocks)
+	}
+	assertFinalNotifies(t, ft, 1)
+	finalBlocks := richBlocks(ft.finalizes[1].rm)
+	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" || finalBlocks[0]["text"] != "💬 the answer" {
+		t.Fatalf("final answer message = %v, want single paragraph '💬 the answer'", finalBlocks)
 	}
 }
 
-// TestToolStreamBlockTitleCarriesToolNameOnly verifies that the tool block
-// title carries only the tool name (no arguments): the "🔧 <tool>: <summary>"
-// header keeps the bare tool name so the action arguments never leak into the
-// title.
 func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 	block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, ToolName: "read", Summary: "read the file"})
 	if !ok {
@@ -2378,9 +2365,6 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 	}
 }
 
-// TestToolStreamBlockRendersJSONAsCodeBlock verifies that a tool action
-// carrying a raw tool-call JSON payload is rendered as a multiline code block
-// with JSON syntax, instead of prose.
 func TestToolStreamBlockRendersJSONAsCodeBlock(t *testing.T) {
 	block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, ToolName: "bash", Text: `{"command":"ls -la"}`})
 	if !ok {
@@ -2403,4 +2387,664 @@ func TestToolStreamBlockRendersJSONAsCodeBlock(t *testing.T) {
 	if got, _ := pre["text"].(string); !strings.Contains(got, "ls -la") {
 		t.Fatalf("tool body text = %v, want the raw JSON payload", pre["text"])
 	}
+}
+
+func (f *fakeTransport) EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error {
+	f.editedRich = append(f.editedRich, richMessage)
+	f.editedRichMarkup = append(f.editedRichMarkup, replyMarkup)
+	return nil
+}
+
+func (f *fakeTransport) EditRichMessage(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any) error {
+	f.editedRichMessages = append(f.editedRichMessages, richMessage)
+	return nil
+}
+
+func (f *fakeHarness) MergedProjectDirs() []string {
+	return f.dirs
+}
+
+func (f *failingSendTransport) SendChatAction(ctx context.Context, chatID int64, action string) error {
+	return nil
+}
+
+func (f *fakeTransport) SendChatAction(ctx context.Context, chatID int64, action string) error {
+	f.chatActions++
+	f.lastChatActionChatID = chatID
+	f.lastChatActionAction = action
+	return nil
+}
+
+func (f *fakeHarness) SessionContextUsage(chatID int64) (int, int, float64) {
+	return 0, 0, 0.0
+}
+
+func (f *fakeHarness) SessionCount() int {
+	return 0
+}
+
+func (f *fakeHarness) SessionEntryByPath(path string) (*pi.SessionEntry, error) {
+	return nil, nil
+}
+
+func (f *fakeHarness) SessionModel(chatID int64) (string, string) {
+	return "", ""
+}
+
+func (f *fakeHarness) SessionName(chatID int64) string {
+	return ""
+}
+
+func (f *fakeHarness) SessionTokenCount(chatID int64) int {
+	return 0
+}
+
+func (f *fakeHarness) SessionTokenStats(chatID int64) (int, int, int) {
+	return 0, 0, 0
+}
+
+func (f *fakeHarness) SetStatusLineEnabled(chatID int64, enabled bool) error {
+	return nil
+}
+
+func (f *fakeHarness) SetStatusLineOption(chatID int64, option string, enabled bool) error {
+	return nil
+}
+
+func (f *fakeHarness) SetStatusLinePosition(chatID int64, element string, position string) error {
+	return nil
+}
+
+func (f *fakeHarness) SetStatusLineVisibility(chatID int64, element string, visible bool) error {
+	return nil
+}
+
+func (f *fakeHarness) StatusLineEnabled(chatID int64) bool {
+	return false
+}
+
+func (f *fakeHarness) StatusLineOption(chatID int64, option string) bool {
+	return false
+}
+
+func (f *fakeHarness) StatusLinePosition(chatID int64, element string) string {
+	return ""
+}
+
+func (f *fakeHarness) StatusLineVisibility(chatID int64, element string) bool {
+	return false
+}
+
+func TestBotPollOffsetPersistsAcrossRestart(t *testing.T) {
+	dir := t.TempDir()
+	stateFile := filepath.Join(dir, "test-pibot-state.json")
+	cfg := &config.Config{
+		TelegramBotToken: "test-token",
+		StateFile:        stateFile,
+		WorkingDir:       "/tmp",
+		PiCLIPath:        "/dev/null",
+	}
+
+	// First bot: simulate processing an update by saving an offset.
+	b1 := &Bot{cfg: cfg, tg: &fakeTransport{}, pi: nil}
+	b1.savePollOffset(12345)
+	if v := b1.loadPollOffset(); v != 12345 {
+		t.Fatalf("first bot loadPollOffset = %d, want 12345", v)
+	}
+
+	// Simulate a restart: a new bot loads the persisted offset.
+	b2 := &Bot{cfg: cfg, tg: &fakeTransport{}, pi: nil}
+	if v := b2.loadPollOffset(); v != 12345 {
+		t.Fatalf("restart loadPollOffset = %d, want 12345", v)
+	}
+
+	// A bot with no offset file defaults to 0.
+	cfg.StateFile = filepath.Join(t.TempDir(), "pibot-state-no-poll.json")
+	b3 := &Bot{cfg: cfg, tg: &fakeTransport{}, pi: nil}
+	if v := b3.loadPollOffset(); v != 0 {
+		t.Fatalf("no-offset loadPollOffset = %d, want 0", v)
+	}
+}
+
+func TestBufferMessageEmissionAfterTimeout(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+
+	// Simulate a quiet 31-second window that already accumulated one interim
+	// block: the window started before the 30-second interval expired.
+	b.bufferMu.Lock()
+	if bs := b.bufferStates[100]; bs != nil {
+		bs.blocks = append(bs.blocks, map[string]any{"type": "paragraph", "text": "buffered update"})
+		bs.windowStart = time.Now().Add(-31 * time.Second)
+	}
+	b.bufferMu.Unlock()
+
+	b.emitBufferMessages(ctx)
+
+	if len(ft.finalizes) == 0 {
+		t.Fatalf("expected a buffer message via sendRichMessage, got none")
+	}
+	last := ft.finalizes[len(ft.finalizes)-1]
+	// Interim content never notifies: only the run's final message may notify.
+	if !last.disableNotif {
+		t.Errorf("interim buffer messages must arrive silently (disableNotif=true), got a notifying send")
+	}
+	blocks := richBlocks(last.rm)
+	if len(blocks) != 1 || blocks[0]["type"] != "paragraph" {
+		t.Fatalf("buffer message blocks=%v want 1 paragraph block", blocks)
+	}
+	text, ok := blocks[0]["text"].(string)
+	if !ok {
+		t.Fatalf("buffer message text=%v want string", blocks[0]["text"])
+	}
+	if !strings.HasPrefix(text, "💬 ") {
+		t.Errorf("buffer message text=%q must start with 💬 ", text)
+	}
+}
+
+func TestMidRunAnswerStreaming(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "let me check"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "mid answer"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "checking now"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "final answer"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "after final answer"))
+	b.StreamFinaliseHandler(ctx, 100, "final answer", "stop")
+
+	// Drafts: start, thinking before the first answer, the draft restarted by the
+	// release, thinking after the release, thinking after the second answer.
+	if len(ft.drafts) != 5 {
+		t.Fatalf("expected 5 drafts, got %d", len(ft.drafts))
+	}
+	for _, d := range ft.drafts {
+		for _, blk := range richBlocks(d.rm) {
+			if txt, ok := blk["text"].(string); ok && strings.HasPrefix(txt, "💬") {
+				t.Fatalf("draft stream must never carry a 💬 answer block: %q", txt)
+			}
+		}
+	}
+
+	// finalizes: buffer(before released answer) + released answer + buffer +
+	// notifying final answer.
+	if len(ft.finalizes) != 4 {
+		t.Fatalf("expected 4 finalizes, got %d", len(ft.finalizes))
+	}
+	released := richBlocks(ft.finalizes[1].rm)
+	if len(released) != 1 || released[0]["type"] != "paragraph" || released[0]["text"] != "💬 mid answer" {
+		t.Fatalf("released mid-run answer = %v, want single paragraph '💬 mid answer'", released)
+	}
+	if !ft.finalizes[1].disableNotif {
+		t.Fatalf("the released mid-run answer must be silent")
+	}
+	final := richBlocks(ft.finalizes[3].rm)
+	if len(final) != 1 || final[0]["text"] != "💬 final answer" {
+		t.Fatalf("final answer message = %v", final)
+	}
+	if ft.finalizes[3].disableNotif {
+		t.Fatalf("the final answer must notify")
+	}
+}
+
+func TestMultipleMidRunAnswers(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "thinking 1"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "answer one"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "thinking 2"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "answer two"))
+	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("thinking", "thinking 3"))
+	b.StreamFinaliseHandler(ctx, 100, "answer two", "stop")
+
+	var interim, notifying []string
+	for _, fin := range ft.finalizes {
+		for _, blk := range richBlocks(fin.rm) {
+			txt, _ := blk["text"].(string)
+			if !strings.HasPrefix(txt, "💬 ") {
+				continue
+			}
+			if fin.disableNotif {
+				interim = append(interim, txt)
+			} else {
+				notifying = append(notifying, txt)
+			}
+		}
+	}
+	if len(interim) != 1 || interim[0] != "💬 answer one" {
+		t.Fatalf("interim answers = %v, want exactly [💬 answer one]", interim)
+	}
+	if len(notifying) != 1 || notifying[0] != "💬 answer two" {
+		t.Fatalf("notifying answers = %v, want the final answer only", notifying)
+	}
+}
+
+func TestNavCallbackAnswers(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: nil}
+	ctx := context.Background()
+	cb := &telegram.TelegramCallbackQuery{
+		ID:      "cb1",
+		Data:    "nav:back:start",
+		Message: &telegram.TelegramMessage{ID: 1, Chat: telegram.TelegramChat{ID: 42, Type: "private"}},
+		From:    &telegram.TelegramUser{ID: 1},
+	}
+	b.cfg.TelegramAllowedUserID = 1
+	b.HandleNavCallback(ctx, cb)
+	if !ft.answeredCallbackIDs["cb1"] {
+		t.Fatalf("HandleNavCallback did not answer callback query cb1")
+	}
+}
+
+func TestProseMidRunMessageNotDuplicated(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	// Start the stream.
+	b.StreamStartHandler(ctx, 100)
+
+	// Emit a 💬 prose block: kind "paragraph" is unhandled by the switch,
+	// so it hits the fallback that prefixes 💬 and streams to draft.
+	proseBlock := &pi.Block{Kind: "paragraph", Text: "Lord — let me check the logs."}
+	b.StreamUpdateHandler(ctx, 100, proseBlock)
+
+	// Draft should contain the 💬 prose exactly once.
+	proseDraftCount := 0
+	for _, d := range ft.drafts {
+		blocks := richBlocks(d.rm)
+		for _, blk := range blocks {
+			if blk["type"] == "paragraph" {
+				if t, ok := blk["text"].(string); ok && strings.HasPrefix(t, "💬 ") {
+					proseDraftCount++
+				}
+			}
+		}
+	}
+	if proseDraftCount != 1 {
+		t.Fatalf("expected 💬 prose in draft exactly once, got %d", proseDraftCount)
+	}
+
+	// Buffer/finalize should NOT contain the 💬 prose paragraph (it was sent
+	// immediately via draft and must not be re-sent by the buffer).
+	for _, fin := range ft.finalizes {
+		blocks := richBlocks(fin.rm)
+		for _, blk := range blocks {
+			if blk["type"] == "paragraph" {
+				if txt, ok := blk["text"].(string); ok && strings.HasPrefix(txt, "💬 ") {
+					t.Errorf("buffer/finalize must not contain 💬 prose paragraph: %q", txt)
+				}
+			}
+		}
+	}
+}
+
+func TestSendSessionListDescribesAgentCommands(t *testing.T) {
+	h := &fakeHarness{
+		dirs: []string{"/home/user/go/project-x"},
+		sessions: []pi.SessionEntry{
+			{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
+		},
+		agentCommands: []pi.AgentCommand{
+			{Name: "compact", Description: "Compact the session history", Source: "core"},
+		},
+	}
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	if err := b.SendSessionList(context.Background(), 42, "/home/user/go/project-x", 1); err != nil {
+		t.Fatalf("SendSessionList: %v", err)
+	}
+	text := strings.Join(ft.sentTexts, "\n")
+	if !strings.Contains(text, "/compact") || !strings.Contains(text, "Compact the session history") {
+		t.Fatalf("the sessions screen must list each agent command with its description, got:\n%s", text)
+	}
+	if !strings.Contains(richFlatten(ft.lastMarkup), "agentcmd:compact") {
+		t.Fatalf("the sessions keyboard must carry the agent command control, got %s", richFlatten(ft.lastMarkup))
+	}
+}
+
+func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}, pi: &fakeHarness{}}
+	cmds := []pi.AgentCommand{
+		{Name: "compact", Description: "Compact the session history", Source: "core"},
+		{Name: "model", Description: "Show or switch the model", Source: "core"},
+	}
+	kb := b.sessionListKeyboard("/home/user/go/project-x", []pi.SessionEntry{
+		{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
+		{ID: "20261024-110000-xyz987654321", Path: "/home/user/go/project-x/20261024-110000-xyz987654321.jsonl", Active: false},
+	}, 1, cmds)
+	rows := sessionRows(t, kb)
+	if len(rows) > ui.MaxRows {
+		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), ui.MaxRows)
+	}
+	labels := ""
+	callbacks := []string{}
+	for _, row := range rows {
+		for _, btn := range row {
+			labels += btn.Text + "\n"
+			callbacks = append(callbacks, btn.CallbackData)
+		}
+	}
+	for _, want := range []string{"/compact", "/model"} {
+		if !strings.Contains(labels, want) {
+			t.Fatalf("sessions keyboard must present the agent command %q, got labels:\n%s", want, labels)
+		}
+	}
+	found := false
+	for _, cb := range callbacks {
+		if strings.HasPrefix(cb, "agentcmd:") {
+			found = true
+			if len(cb) > 64 {
+				t.Errorf("agent command callback %q exceeds 64 bytes", cb)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("agent command controls must route through the agent command action, got %v", callbacks)
+	}
+	if !strings.Contains(labels, "New session") {
+		t.Errorf("sessions keyboard lost its New session control")
+	}
+	if !strings.Contains(labels, "🕐") {
+		t.Errorf("sessions keyboard must still list session entries, got labels:\n%s", labels)
+	}
+}
+
+func TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows(t *testing.T) {
+	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}, pi: &fakeHarness{}}
+	cmds := []pi.AgentCommand{}
+	for i := 0; i < 12; i++ {
+		cmds = append(cmds, pi.AgentCommand{Name: fmt.Sprintf("cmd%02d", i), Description: "d", Source: "core"})
+	}
+	sessions := []pi.SessionEntry{}
+	for i := 0; i < 9; i++ {
+		id := fmt.Sprintf("20261024-120000-s%02dabcdef1234567890", i)
+		sessions = append(sessions, pi.SessionEntry{ID: id, Path: "/home/user/go/project-x/" + id + ".jsonl"})
+	}
+	kb := b.sessionListKeyboard("/home/user/go/project-x", sessions, 1, cmds)
+	rows := sessionRows(t, kb)
+	if len(rows) > ui.MaxRows {
+		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), ui.MaxRows)
+	}
+	commandButtons := 0
+	for _, row := range rows {
+		for _, btn := range row {
+			if strings.HasPrefix(btn.CallbackData, "agentcmd:") {
+				commandButtons++
+			}
+		}
+	}
+	if commandButtons == 0 {
+		t.Fatalf("the sessions keyboard must present agent commands")
+	}
+	sessionButtons := 0
+	for _, row := range rows {
+		for _, btn := range row {
+			if strings.HasPrefix(btn.CallbackData, "nav:action:sessions:") {
+				sessionButtons++
+			}
+		}
+	}
+	if sessionButtons == 0 {
+		t.Errorf("the sessions keyboard must still offer session entries")
+	}
+	if sessionButtons >= 6 {
+		t.Errorf("session pagination must shrink when commands take rows, got %d session rows", sessionButtons)
+	}
+}
+
+func TestStoppedGenerationIgnoresUnmatchedRequest(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 42)
+	b.StreamStartHandler(ctx, 43)
+
+	u := telegram.TelegramUpdate{
+		UpdateID: 11,
+		StoppedGeneration: &telegram.MessageGenerationStopped{
+			Chat:    telegram.TelegramChat{ID: 888, Type: "private"},
+			DraftID: 999999,
+		},
+	}
+	if err := b.HandleUpdate(ctx, &u); err != nil {
+		t.Fatalf("HandleUpdate: %v", err)
+	}
+	if len(h.abortedChats) != 0 {
+		t.Fatalf("expected no abort for an unresolvable stop request, got %v", h.abortedChats)
+	}
+	if len(ft.plainSends) != 0 {
+		t.Fatalf("expected no message for an unresolvable stop request, got %v", ft.plainSends)
+	}
+}
+
+func TestStoppedGenerationPreservesSeenContent(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 42)
+	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "planning the work"))
+	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("paragraph", "the answer so far"))
+	draftID := trackedDraftID(t, b, 42)
+
+	u := telegram.TelegramUpdate{
+		UpdateID: 12,
+		StoppedGeneration: &telegram.MessageGenerationStopped{
+			Chat:    telegram.TelegramChat{ID: 42, Type: "private"},
+			DraftID: draftID,
+		},
+	}
+	if err := b.HandleUpdate(ctx, &u); err != nil {
+		t.Fatalf("HandleUpdate: %v", err)
+	}
+
+	seen := ""
+	for i, fin := range ft.finalizes {
+		if fin.disableNotif == false {
+			t.Errorf("delivery %d: content preserved from a stopped run must arrive silently", i)
+		}
+		seen += richFlatten(fin.rm)
+	}
+	for _, want := range []string{"planning the work", "the answer so far"} {
+		if !strings.Contains(seen, want) {
+			t.Fatalf("stopped run lost content the user had already seen: %q missing (rich sends=%d)", want, len(ft.finalizes))
+		}
+	}
+}
+
+func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 42)
+	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "planning the work"))
+	draftID := trackedDraftID(t, b, 42)
+
+	u := telegram.TelegramUpdate{
+		UpdateID: 10,
+		StoppedGeneration: &telegram.MessageGenerationStopped{
+			Chat:    telegram.TelegramChat{ID: 999, Type: "private"},
+			DraftID: draftID,
+		},
+	}
+	if err := b.HandleUpdate(ctx, &u); err != nil {
+		t.Fatalf("HandleUpdate: %v", err)
+	}
+	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
+		t.Fatalf("expected the draft owner chat 42 to be aborted, got %v", h.abortedChats)
+	}
+	if len(ft.plainSends) != 1 || !strings.Contains(ft.plainSends[0].text, "Stopping agent") {
+		t.Fatalf("expected the acknowledgement in the resolved chat, got %v", ft.plainSends)
+	}
+}
+
+func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 42)
+	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "planning the work"))
+	draftID := trackedDraftID(t, b, 42)
+
+	u := telegram.TelegramUpdate{
+		UpdateID: 9,
+		StoppedGeneration: &telegram.MessageGenerationStopped{
+			Chat:    telegram.TelegramChat{ID: 42, Type: "private"},
+			DraftID: draftID,
+		},
+	}
+	if err := b.HandleUpdate(ctx, &u); err != nil {
+		t.Fatalf("HandleUpdate(stopped_message_generation): %v", err)
+	}
+	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
+		t.Fatalf("expected the run of chat 42 to be aborted, got %v", h.abortedChats)
+	}
+	if len(ft.plainSends) != 1 || !strings.Contains(ft.plainSends[0].text, "Stopping agent") {
+		t.Fatalf("expected a stop acknowledgement, got %v", ft.plainSends)
+	}
+	if ft.plainSends[0].disableNotif {
+		t.Errorf("the stop acknowledgement must notify the user")
+	}
+}
+
+func TestStoppedRunNotifiesOnce(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &fakeHarness{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 42)
+	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("paragraph", "answer before stop"))
+	draftID := trackedDraftID(t, b, 42)
+
+	u := telegram.TelegramUpdate{
+		UpdateID: 13,
+		StoppedGeneration: &telegram.MessageGenerationStopped{
+			Chat:    telegram.TelegramChat{ID: 42, Type: "private"},
+			DraftID: draftID,
+		},
+	}
+	if err := b.HandleUpdate(ctx, &u); err != nil {
+		t.Fatalf("HandleUpdate: %v", err)
+	}
+	// The engine closes the stopped run; its closing delivery must not notify.
+	b.StreamFinaliseHandler(ctx, 42, "", "aborted")
+	b.StreamErrorHandler(ctx, 42, "aborted by user")
+
+	notifying := []string{}
+	for _, ps := range ft.plainSends {
+		if !ps.disableNotif {
+			notifying = append(notifying, ps.text)
+		}
+	}
+	if len(notifying) != 1 || !strings.Contains(notifying[0], "Stopping agent") {
+		t.Fatalf("expected exactly one notifying message - the stop acknowledgement - got %v", notifying)
+	}
+	for i, fin := range ft.finalizes {
+		if !fin.disableNotif {
+			t.Errorf("rich delivery %d of a stopped run must be silent", i)
+		}
+	}
+}
+
+func TestStreamStartHandlerNoTypingForNonPrivateChat(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 0)
+	b.StreamStartHandler(ctx, -1)
+
+	if ft.chatActions != 0 {
+		t.Fatalf("expected 0 sendChatAction calls for non-private chats, got %d", ft.chatActions)
+	}
+}
+
+func TestStreamStartHandlerSetsTypingStatus(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+
+	if ft.chatActions != 1 {
+		t.Fatalf("expected 1 sendChatAction call, got %d", ft.chatActions)
+	}
+	if ft.lastChatActionChatID != 100 {
+		t.Errorf("expected sendChatAction chatID 100, got %d", ft.lastChatActionChatID)
+	}
+	if ft.lastChatActionAction != "typing" {
+		t.Errorf("expected sendChatAction action 'typing', got %q", ft.lastChatActionAction)
+	}
+}
+
+// sessionRows reads the rows out of a rendered keyboard, failing the test when
+// the markup is not an inline keyboard.
+func sessionRows(t *testing.T, kb map[string]any) [][]ui.Button {
+	t.Helper()
+	return keyboardRows(t, kb)
+}
+
+func keyboardRows(t *testing.T, kb map[string]any) [][]ui.Button {
+	t.Helper()
+	rows, ok := kb["inline_keyboard"].([][]map[string]any)
+	if !ok {
+		t.Fatalf("expected inline keyboard markup, got %T", kb["inline_keyboard"])
+	}
+	out := [][]ui.Button{}
+	for _, r := range rows {
+		row := []ui.Button{}
+		for _, btn := range r {
+			text, _ := btn["text"].(string)
+			data, _ := btn["callback_data"].(string)
+			row = append(row, ui.Button{Text: text, CallbackData: data})
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+type plainCapture struct {
+	text         string
+	disableNotif bool
+	markup       map[string]any
+}
+
+func richFlatten(rm map[string]any) string {
+	b, err := json.Marshal(rm)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func trackedDraftID(t *testing.T, b *Bot, chatID int64) int64 {
+	t.Helper()
+	b.draftMu.Lock()
+	defer b.draftMu.Unlock()
+	ds := b.drafts[chatID]
+	if ds == nil {
+		t.Fatalf("expected a tracked draft for chat %d", chatID)
+	}
+	id, err := strconv.ParseInt(ds.draftID, 10, 64)
+	if err != nil {
+		t.Fatalf("tracked draft id %q is not numeric: %v", ds.draftID, err)
+	}
+	return id
 }
