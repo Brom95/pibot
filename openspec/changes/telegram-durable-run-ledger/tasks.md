@@ -13,13 +13,16 @@
 - [ ] 1.5 Implement the ledger (append-only JSONL in the existing state directory, 0600, run id
       assigned at prompt hand-off, throttled progress snapshots with a size cap, retention pruning).
 
-## 2. Reconciliation and announcement
+## 2. Reconciliation that drives the agent
 
-- [ ] 2.1 Red test: startup with an unfinished record announces once — persisted content silent, one
-      notifying interruption line.
-- [ ] 2.2 Red test: startup with a finished, delivered run announces nothing.
-- [ ] 2.3 Red test: startup with no record for a chat sends nothing to that chat.
-- [ ] 2.4 Implement reconciliation at startup, wired before the poll loop starts.
+- [ ] 2.1 Red test: startup with an unfinished record reopens that run's session and prompts the agent
+      without waiting for any user message.
+- [ ] 2.2 Red test: reconciliation sends nothing to the chat — no restart line, no interruption line, no
+      copy of the persisted partial content.
+- [ ] 2.3 Red test: startup with a finished, delivered run resumes nothing and sends nothing.
+- [ ] 2.4 Red test: a run whose resume was already attempted is marked abandoned, recorded with a reason,
+      and produces no second attempt and no chat message.
+- [ ] 2.5 Implement reconciliation at startup, wired before the poll loop starts.
 
 ## 3. Bounded resume
 
@@ -37,10 +40,12 @@
 
 ## 5. Live verification
 
-- [ ] 5.1 Kill the daemon with SIGKILL mid-run and confirm the restarted daemon delivers the persisted
-      partial answer and one announcing line, and that the announcement is not repeated on a further
-      restart.
-- [ ] 5.2 Restart with no run in flight and confirm no chat receives any message.
+- [ ] 5.1 Kill the daemon with SIGKILL mid-run and confirm the restarted daemon reopens that session,
+      prompts the agent, and the chat shows the continued work — with no bridge line about the restart.
+- [ ] 5.2 Restart with no run in flight and confirm no chat receives any message and no session is
+      reopened.
+- [ ] 5.4 Kill a run that was already resumed once and confirm the record becomes abandoned with a reason
+      in the journal, no further resume attempt, and no chat message.
 - [ ] 5.3 Confirm a resumed run continues in the interrupted session (its own earlier tool calls are
       visible to it) and does not repeat an already completed side effect, checked against the journal
       and the session file.
@@ -53,7 +58,9 @@
       conclusion about the unfinished work.
 - [ ] 6.3 Red test: an agent whose run survived a drain receives no restart notice.
 - [ ] 6.4 Red test: a second restart does not notify the same run twice (the ledger records the notice).
-- [ ] 6.5 Red test: the chat fallback line is sent only when no agent could be informed — resume already
-      attempted, refused, failed, or no session reopenable — and not sent when the agent was informed.
+- [ ] 6.5 Red test: reconciliation does not repeat an outcome line the dying process already delivered
+      (the ledger records that it was sent).
+- [ ] 6.7 Red test: a prompt arriving from the chat while a continuation is in flight joins that run
+      through the existing queued-prompt behaviour instead of starting a competing run beside it.
 - [ ] 6.6 Implement the notice over the RPC `prompt` door with the fixed `pibot bridge notice:` prefix,
       wording it from `get_state` / `get_messages` / `get_last_assistant_text` rather than assumption.

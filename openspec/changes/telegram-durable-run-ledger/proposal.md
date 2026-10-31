@@ -30,10 +30,11 @@ runs last minutes to hours, so this is squarely the case where it applies.
 - **Startup reconciliation**: records left unfinished are marked interrupted, their persisted content
   is delivered silently, and one notifying line per affected chat says the run was cut by a daemon
   restart and that the answer was not finished.
-- **Restart notice to the agent**: the party that actually lost state is the agent, so the restart
-  fact is delivered *into its own resumed session* — a bridge notice telling it that its process was
-  restarted, that its transcript ends mid-run, and that it must establish the current state before any
-  side effect. The chat-facing line is demoted to the fallback used when no agent can be informed.
+- **Restart notice to the agent, as the trigger**: the party that actually lost state is the agent, so
+  the restart fact and the ledger's tail of the unfinished answer are delivered *into its own resumed
+  session* — and that one prompt is what starts the continuation, at startup, without waiting for the
+  chat to say anything. The chat receives no bridge message about the restart: the continued work is the
+  signal. A run that cannot be continued is recorded in the ledger and the journal, not narrated.
 - **Bounded resume**: an interrupted run is continued at most once, by loading the recorded session
   transcript (`switch_session`, pi docs/rpc-commands.md) and, after the notice, sending one
   continuation prompt. The original prompt is never re-sent. The bridge's only door is the RPC

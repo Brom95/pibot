@@ -32,15 +32,20 @@ records. Finished runs are pruned after a retention window so the hot file stays
 
 ## Decision 4: reconciliation, not guesswork
 
-At startup any record still `started` or `progress` is `interrupted`. For each, the bridge delivers the
-persisted content silently (the run's content is not an announcement) and sends one notifying line that
-says plainly: the daemon restarted, this run was cut, its answer was not finished. The bridge never
-fills in a conclusion the agent never wrote.
+At startup any record still `started` or `progress` is `interrupted`, and each one is acted on
+immediately — the bridge does not wait for the chat to send something. What it does is reopen that run's
+session and prompt the agent, and everything the ledger kept (the tail of the unfinished answer, the
+identity of the cut) goes **into that prompt**, because the party that needs to know where the work
+stopped is the one that has to continue it.
 
-This is the half that changes an existing requirement: `Restart transparently after a death` mandated
-silence, which was right while nothing distinguished a clean restart from one that swallowed a run. It
-is wrong once the ledger can tell them apart, and silence about a lost answer is indistinguishable
-from a bot that ignored the request — which is the complaint this change exists to end.
+The chat gets no bridge message about the restart at all, on MyLord's instruction. The visible
+consequence of an interrupted run is the agent working on it again: live streamed content, then the
+continued answer, which notifies the way any finished answer does. A boilerplate line would be both
+redundant and weaker than the real thing.
+
+The bridge still never fills in a conclusion the agent never wrote, and `Restart transparently after a
+death` keeps its silence — this design honours it instead of fighting it, and only clarifies what makes
+an interrupted run visible.
 
 ## Decision 5: resume means the transcript, never the prompt
 
@@ -56,9 +61,9 @@ anything (inspect repository state, own last messages, and unfinished work), the
 cut happened. The transcript carries the completed tool calls, so "did I already commit this" is
 answerable instead of assumed.
 
-Exactly one attempt per run: the record carries `resumeAttempted`, and a second restart announces
-without resuming. This bounds the crash-loop case where a run that reliably kills the daemon would
-otherwise be re-driven forever.
+Exactly one attempt per run: the record carries `resumeAttempted`, and a second restart marks the run
+abandoned — recorded in the ledger and the journal, not narrated to the chat. This bounds the crash-loop
+case where a run that reliably kills the daemon would otherwise be re-driven forever.
 
 ## Decision 6: how this composes with the drain
 
@@ -69,18 +74,30 @@ outlived the drain window: the announcement and the partial answer now survive i
 in RAM that was already destroyed. The drain-timeout announcement also stops depending on the dying
 process still being able to write.
 
-## Decision 7: notification shape
+## Decision 7: two signals, and only one of them is the ledger's
 
-The announcement obeys the run-outcome notification rules: content silent, one notifying line per
-interrupted run, and never a second line for the same run. A restart that interrupted nothing sends
-nothing at all, so the ledger cannot become a source of ping spam.
+There are two different moments that must not be conflated.
+
+1. **A run's own outcome.** When a live process watches a run get cut — a drain that gave up, an agent
+   process that died mid-answer — that process states the outcome, as `telegram-run-interruption-delivery`
+   and `pibot-daemon-restart-drain` already require: accumulated content silent, one plain line naming the
+   interruption. That is a run speaking about itself, and it stays.
+2. **The ledger's reconciliation.** The bridge starting up adds **no message of its own**. It reopens the
+   session and prompts the agent; the chat sees the resumed work, not a notice. And reconciliation must
+   not repeat an outcome line the dying process already delivered — the ledger records that it was sent,
+   which is what keeps this from becoming double notification or ping spam.
+
+Conflict rule while a continuation is in flight: an incoming prompt from the chat during that run is
+queued by the RPC semantics the bridge already uses — `streamingBehavior` of `steer` or `followUp`
+(pi docs/rpc-commands.md) — so a user message arriving mid-continuation joins the resumed run instead of
+racing a second one beside it.
 
 ## Risks and mitigations
 
 | Risk | Mitigation |
 |---|---|
 | Torn final line after SIGKILL | tolerant reader, append-only writes, one record per line |
-| Announcing a run whose answer had actually been delivered | the delivered message identity is recorded before `finished`; such a run is not `interrupted` |
+| Re-running a run whose answer had actually been delivered | the delivered message identity is recorded before `finished`; such a run is never resumed and never re-announced |
 | Duplicate side effects on resume | transcript resume instead of prompt replay, one attempt, continuation prompt that requires verifying state first |
 | Crash loop re-driving a run that kills the daemon | `resumeAttempted` gate, one attempt per run id |
 | Ledger growth | retention pruning of terminal records, throttled snapshots, bounded snapshot size |
@@ -120,3 +137,16 @@ notice. The ledger records the notice as sent, so a further restart cannot repea
 **Chat side, narrowed.** The one notifying chat line remains, but only for the cases where no agent
 could be informed: resume already attempted, resume refused or failed, or the content was persisted but
 no session can be reopened. It stays silent for drained restarts and for chats with nothing unfinished.
+
+## Decision 9: the tradeoff MyLord chose, and what it costs
+
+Silencing the chat means one case has no user-visible trace: a run whose continuation cannot happen —
+session unopenable, or already resumed once and cut again. It ends as a record in the ledger and a line in
+the journal, and the chat simply has an unanswered message. That is the cost of preferring real continued
+work over bridge notices, and it is accepted deliberately rather than hidden.
+
+Mitigations that keep it honest: the reason is always recorded (which run, which session file, why the
+resume was refused), the agent transcript keeps the bridge notice it was given, and the ledger is
+inspectable when something needs to be explained later. If visibility is ever wanted without notices, it
+should come as an affordance the user asks for — a runs listing in the bridge — not as an unprompted
+message.

@@ -28,33 +28,35 @@ a crash at the end of the file.
 - **WHEN** the last record in the ledger was cut mid-write by a crash
 - **THEN** the system reads the intact records and ignores the torn one
 
-### Requirement: Announce an interrupted run when the agent cannot be informed
+### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
 
-The system SHALL, at startup, mark unfinished ledger records as interrupted and deliver their persisted
-content without notification. The notifying line for the chat is the fallback for the cases where no
-agent could be informed: the resume was already attempted, the resume was refused or failed, or no
-session can be reopened. The system SHALL NOT claim a result it does not have.
+The system SHALL reconcile unfinished ledger records when the daemon starts, without waiting for a new
+user message, and SHALL NOT send a restart or interruption message to the chat. What the ledger holds
+about the unfinished run is given to the agent instead. A run that cannot be continued is recorded and
+never completed by invention.
 
-#### Scenario: An interrupted run with no resumable agent is announced
+#### Scenario: Reconciliation starts the continuation on its own
 
-- **WHEN** the daemon starts, the ledger holds a run that was never finished, and its agent cannot be
-informed
-- **THEN** that chat receives the persisted content silently and one notifying interruption line
+- **WHEN** the daemon starts with an unfinished run in the ledger
+- **THEN** the bridge resumes that run's session and prompts the agent without waiting for the chat to
+say anything
 
-#### Scenario: An informed agent replaces the boilerplate line
+#### Scenario: No bridge message about the restart reaches the chat
 
-- **WHEN** the daemon starts and the interrupted run's agent is resumed and informed
-- **THEN** the chat receives the agent's own continuation, not the fallback interruption line
+- **WHEN** the daemon reconciles an interrupted run
+- **THEN** the chat receives no restart line, no interruption line, and no copy of the run's partial
+content
 
-#### Scenario: A drained restart announces nothing
+#### Scenario: An unrecoverable run is recorded rather than narrated
+
+- **WHEN** an interrupted run cannot be continued — its session cannot be reopened, or it was already
+resumed once
+- **THEN** the ledger and the journal record why, and the chat receives no message about it
+
+#### Scenario: A drained restart reconciles nothing
 
 - **WHEN** the daemon starts after a restart whose run finished and delivered its answer
-- **THEN** the chat receives no interruption announcement
-
-#### Scenario: A chat with no unfinished run is untouched
-
-- **WHEN** the daemon starts and the ledger holds no unfinished run for a chat
-- **THEN** the system sends nothing to that chat
+- **THEN** no session is resumed and no message is sent
 
 ### Requirement: Resume an interrupted run at most once
 
@@ -77,19 +79,21 @@ done, and its first new context entry is the bridge notice rather than an assump
 #### Scenario: A resumed run is not resumed again
 
 - **WHEN** the daemon restarts again after a resume attempt was already recorded
-- **THEN** the system announces the interruption and does not attempt a second resume
+- **THEN** the system does not attempt a second resume and records the run as abandoned without writing
+to the chat
 
 ### Requirement: Tell the agent that its session was restarted
 
 The system SHALL tell a resumed agent, in its own session and under a bridge prefix, that its run was
-interrupted rather than finished and that it must establish the current state before any side effect.
-The notice SHALL be sent at most once per run and never to an agent whose run survived a drain.
+interrupted rather than finished, hand it what the ledger kept of the unfinished answer, and require it
+to establish the current state before any side effect. That notice is the prompt that starts the
+continuation, is sent at most once per run, and is never sent to an agent whose run survived a drain.
 
-#### Scenario: A resumed agent is informed before it continues
+#### Scenario: The notice is what starts the continuation
 
 - **WHEN** the bridge resumes a session whose run was interrupted
-- **THEN** the agent receives the bridge-prefixed notice, and any continuation instruction arrives
-after it
+- **THEN** one bridge-prefixed prompt carries the restart fact, the persisted tail of what the agent had
+already written, and the instruction to continue, and it starts the run
 
 #### Scenario: A drained run's agent is not told it restarted
 
@@ -135,8 +139,8 @@ original prompt
 ### Requirement: Restart transparently after a death
 
 The system SHALL not surface a resume error when the process it would reuse has already died, and a
-restart with no unfinished run SHALL stay silent. A restart that finds a run interrupted SHALL
-announce that run instead of staying silent about it.
+restart SHALL stay silent in the chat: what makes an interrupted run visible is the resumed agent's own
+continued work, not a bridge message.
 
 #### Scenario: Dead detached process restarts silently
 
@@ -148,7 +152,7 @@ announce that run instead of staying silent about it.
 - **WHEN** the daemon starts with no unfinished run in the ledger
 - **THEN** no restart message is sent to any chat
 
-#### Scenario: An unfinished run is not hidden by silence
+#### Scenario: An interrupted run appears as continued work
 
 - **WHEN** the daemon starts with a run interrupted in the ledger
-- **THEN** that run is announced even though the restart itself succeeded
+- **THEN** the chat sees the agent working on that run again, and no bridge message about the restart
