@@ -56,8 +56,12 @@ not "one resume per session forever", which the first draft said.
       switch, prompted the agent, and the continued run went on writing in the chat. The restart sentence
       reached only the agent's context; the only line the chat saw was the drain policy's own statement of
       the interrupted run, which that policy owns.
-- [ ] 5.2 Restart with no run in flight and confirm no chat receives any message and no session is
-      reopened.
+- [x] 5.2 Restart with no run in flight and confirm no chat receives any message and no session is
+      reopened. Verified live 2026-10-31 22:21:02: the drain reported “waiting up to 4m0s for 0 run(s) in
+      flight”, the process exited gracefully, and the new process wrote no reconciliation line at all —
+      no startLocked, no resume, no unfinished record, nothing reopened. The only line the chat received
+      was the startup status line (”🤖 pibot service online …”), which the status feature owns and this
+      change does not speak about.
 - [ ] 5.4 Kill a run that was already resumed once and confirm the record becomes abandoned with a reason
       in the journal, no further resume attempt, and no chat message.
 - [ ] 5.5 Confirm a restart asked for by the agent's own tool call does not spend the whole drain window:
