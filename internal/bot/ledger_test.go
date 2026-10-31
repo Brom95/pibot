@@ -187,7 +187,10 @@ func TestTheLedgerHoldsNoAnswerPromptOrHistory(t *testing.T) {
 		t.Fatalf("ledger is not one JSON document: %v", err)
 	}
 	for key := range doc {
-		if key != "open" && key != "last" && key != "resumed" {
+		// open / last are the two facts the Master asked for, resumed is the budget that
+		// bounds them, and notes are the reasons the bridge stopped for -- what the spec
+		// asks to be recorded. Nothing else is allowed.
+		if key != "open" && key != "last" && key != "resumed" && key != "notes" {
 			t.Fatalf("the ledger grew a field nobody asked for: %q", key)
 		}
 	}

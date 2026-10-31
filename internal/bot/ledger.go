@@ -41,6 +41,17 @@ type runLedger struct {
 	// resumed holds the resume budget of each chat: attempts spent and when the next
 	// one is allowed.
 	resumed map[int64]resumeMark
+	// notes holds why a run was given up on, for whoever inspects the ledger later.
+	// It is not a history of runs: only the reasons the bridge stopped for.
+	notes map[int64]stopNote
+}
+
+// noteLimit bounds the reasons the ledger keeps: the newest ones only.
+const noteLimit = 16
+
+type stopNote struct {
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
 }
 
 type resumeMark struct {
@@ -60,6 +71,7 @@ func newRunLedger(path string) *runLedger {
 		open:    map[int64]openRun{},
 		last:    map[int64]string{},
 		resumed: map[int64]resumeMark{},
+		notes:   map[int64]stopNote{},
 	}
 }
 
@@ -89,6 +101,7 @@ func (l *runLedger) load() {
 		Open    map[int64]openRun    `json:"open"`
 		Last    map[int64]string     `json:"last"`
 		Resumed map[int64]resumeMark `json:"resumed"`
+		Notes   map[int64]stopNote   `json:"notes"`
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
 		log.Printf("ledger: %s is not readable, starting with nothing open: %v", l.path, err)
@@ -103,6 +116,9 @@ func (l *runLedger) load() {
 	}
 	if doc.Resumed != nil {
 		l.resumed = doc.Resumed
+	}
+	if doc.Notes != nil {
+		l.notes = doc.Notes
 	}
 	l.mu.Unlock()
 }
@@ -119,7 +135,8 @@ func (l *runLedger) save() {
 		Open    map[int64]openRun    `json:"open"`
 		Last    map[int64]string     `json:"last"`
 		Resumed map[int64]resumeMark `json:"resumed"`
-	}{l.open, l.last, l.resumed}
+		Notes   map[int64]stopNote   `json:"notes"`
+	}{l.open, l.last, l.resumed, l.notes}
 	l.mu.Unlock()
 
 	data, err := json.MarshalIndent(doc, "", "  ")
@@ -250,6 +267,40 @@ func (l *runLedger) openRuns() []openEntry {
 		}
 	}
 	return out
+}
+
+// stopReason returns why the bridge gave up on this chat's run, or "" if it has not.
+func (l *runLedger) stopReason(chatID int64) string {
+	if !l.enabled() {
+		return ""
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.notes[chatID].Reason
+}
+
+// abandon closes the record of a run the bridge will not attempt again and keeps the
+// reason it stopped for. The burst is marked spent too, so a chat left abandoned is
+// not reopened by a later restart that forgot why it stopped.
+func (l *runLedger) abandon(chatID int64, reason string) {
+	if !l.enabled() {
+		return
+	}
+	l.mu.Lock()
+	delete(l.open, chatID)
+	l.resumed[chatID] = resumeMark{Attempts: resumeBurst, Next: time.Now().Add(delayFor(resumeBurst))}
+	l.notes[chatID] = stopNote{Reason: reason, At: time.Now()}
+	for len(l.notes) > noteLimit {
+		oldest := chatID
+		for id, note := range l.notes {
+			if note.At.Before(l.notes[oldest].At) {
+				oldest = id
+			}
+		}
+		delete(l.notes, oldest)
+	}
+	l.mu.Unlock()
+	l.save()
 }
 
 // resumeAllowed reports whether this chat may be resumed now: its burst is not spent

@@ -24,6 +24,10 @@ func main() {
 	}
 
 	var shutdownOnce sync.Once
+	// Before the poll loop starts: a run that never reported its end gets its agent
+	// driven back to its session. Nothing is written to any chat here, and a bridge
+	// with nothing open does nothing at all.
+	b.ReconcileRuns(ctx)
 	// Drain, do not cancel: the poll loop stops fetching new updates, the run in
 	// flight finishes writing its answer, and updates that were never acknowledged
 	// stay in Telegram's queue for the process that starts next.

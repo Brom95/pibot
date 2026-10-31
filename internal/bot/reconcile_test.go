@@ -1,0 +1,430 @@
+package bot
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/telegram"
+)
+
+// chatWrites reports everything the bridge wrote to the chat: plain messages,
+// drafts and edits. Reconciliation must write none of them.
+func chatWrites(f *fakeTransport) []string {
+	out := append([]string{}, f.sentTexts...)
+	for range f.drafts {
+		out = append(out, "draft")
+	}
+	for range f.editedRichMessages {
+		out = append(out, "edit")
+	}
+	return out
+}
+
+// resumingHarness is the adapter that can return a chat to a recorded session. It
+// records what the bridge handed it so the tests can prove the bridge carried data
+// only: no prompt copy, no answer content, no composed restart text.
+type resumingHarness struct {
+	fakeHarness
+	refs     []string
+	notices  []pi.RestartNotice
+	prompts  []string
+	capable  bool
+	switched []string
+}
+
+func (h *resumingHarness) ResumeSession(ctx context.Context, notice pi.RestartNotice) error {
+	h.notices = append(h.notices, notice)
+	h.refs = append(h.refs, notice.SessionRef)
+	return nil
+}
+
+func (h *resumingHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+	h.prompts = append(h.prompts, text)
+	return nil
+}
+
+// otherHarness resumes through its own door: different shape on purpose, so the
+// bridge is proved not to depend on one harness's way of doing it.
+type otherHarness struct {
+	resumingHarness
+	reopened []string
+}
+
+func (h *otherHarness) ResumeSession(ctx context.Context, notice pi.RestartNotice) error {
+	h.reopened = append(h.reopened, "reopened:"+notice.SessionRef)
+	return nil
+}
+
+func newReconcileBot(t *testing.T, harness pi.Harness) (*Bot, string) {
+	t.Helper()
+	dir := t.TempDir()
+	return newBotWithState(filepath.Join(dir, "pibot-state.json"), harness), dir
+}
+
+// newBotWithState builds the bridge a restarted daemon would build, over the same
+// state file, so a test can start twice over one ledger.
+func newBotWithState(stateFile string, harness pi.Harness) *Bot {
+	b := &Bot{
+		cfg:            &config.Config{WorkingDir: filepath.Dir(stateFile), StateFile: stateFile},
+		tg:             &fakeTransport{},
+		pi:             harness,
+		drafts:         map[int64]*draftState{},
+		batches:        map[int64]*batchState{},
+		pendingDirName: map[int64]string{},
+		bufferStates:   map[int64]*bufferState{},
+		stoppedChats:   map[int64]bool{},
+	}
+	b.runs = newRunLedger(b.runLedgerFile())
+	b.runs.load()
+	return b
+}
+
+func TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart(t *testing.T) {
+	b, _ := newReconcileBot(t, &resumingHarness{})
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.sentMessage(4242, "13837")
+
+	restarted := newRunLedger(b.runLedgerFile())
+	restarted.load()
+	b.runs = restarted
+	h := b.pi.(*resumingHarness)
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 1 {
+		t.Fatalf("resume attempts = %d, want 1", len(h.notices))
+	}
+	if h.notices[0].SessionRef != "session-ref-1" {
+		t.Fatalf("the adapter got %q, want the recorded reference", h.notices[0].SessionRef)
+	}
+	if h.notices[0].ChatID != 4242 {
+		t.Fatalf("notice chat = %d, want 4242", h.notices[0].ChatID)
+	}
+	if h.notices[0].LastDelivery != "13837" {
+		t.Fatalf("notice last delivery = %q, want 13837", h.notices[0].LastDelivery)
+	}
+	// Reconciliation drives the agent, not the chat: nothing was sent to Telegram.
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("reconciliation wrote to the chat: %+v", writes)
+	}
+	if len(h.prompts) != 0 {
+		t.Fatalf("the bridge composed a prompt for the agent: %q", h.prompts)
+	}
+	// The continued run is the signal: the record stays open until the agent reports
+	// its end, so no restart line is needed anywhere.
+	if len(b.runs.openRuns()) != 1 {
+		t.Fatalf("the reopened run was closed before it ended")
+	}
+}
+
+func TestStartupResumesNothingForAFinishedDeliveredRun(t *testing.T) {
+	h := &resumingHarness{}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.sentMessage(4242, "13837")
+	b.runs.closeRun(4242)
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 0 {
+		t.Fatalf("a settled run was resumed: %+v", h.notices)
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("a settled run wrote to the chat: %+v", writes)
+	}
+	if b.runs.lastMessage(4242) != "13837" {
+		t.Fatalf("the delivered identity was not kept for reconciliation")
+	}
+}
+
+func TestASpentBurstStopsAndSaysSoOnce(t *testing.T) {
+	h := &resumingHarness{}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+	for i := 0; i < resumeBurst; i++ {
+		b.runs.markResumed(4242)
+	}
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 0 {
+		t.Fatalf("a spent burst attempted another resume: %+v", h.notices)
+	}
+	if reason := b.runs.stopReason(4242); reason == "" {
+		t.Fatalf("the stop was not recorded with a reason")
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the stop was announced in the chat: %+v", writes)
+	}
+	if len(b.runs.openRuns()) != 0 {
+		t.Fatalf("an abandoned run is still open for the next restart: %+v", b.runs.openRuns())
+	}
+}
+
+func TestASecondRestartDoesNotNotifyTheSameRunTwice(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "pibot-state.json")
+
+	first := &resumingHarness{}
+	b1 := newBotWithState(state, first)
+	b1.runs.openRun(4242, "session-ref-1")
+	b1.ReconcileRuns(context.Background())
+	if len(first.notices) != 1 {
+		t.Fatalf("the first restart did not resume: %d attempts", len(first.notices))
+	}
+
+	second := &resumingHarness{}
+	b2 := newBotWithState(state, second)
+	b2.ReconcileRuns(context.Background())
+
+	if len(second.notices) != 0 {
+		t.Fatalf("the same run was resumed twice: %+v", second.notices)
+	}
+	if writes := chatWrites(b2.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the second restart wrote to the chat: %+v", writes)
+	}
+	if b2.runs.resumeDelay(4242) <= 0 {
+		t.Fatalf("the next attempt was not scheduled for later: %v", b2.runs.resumeDelay(4242))
+	}
+}
+
+func TestResumeHandsTheAdapterNoPromptAndNoAnswerContent(t *testing.T) {
+	h := &resumingHarness{}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.markResumed(4242) // the wait is what a second attempt must respect
+	b.runs.resumed[4242] = resumeMark{Attempts: 0}
+	b.runs.save()
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 1 {
+		t.Fatalf("attempts = %d, want 1", len(h.notices))
+	}
+	notice := h.notices[0]
+	fields, err := json.Marshal(notice)
+	if err != nil {
+		t.Fatalf("marshal notice: %v", err)
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(fields, &keys); err != nil {
+		t.Fatalf("notice is not data: %v", err)
+	}
+	// The notice is data the bridge is allowed to hold, and nothing else: no prompt
+	// copy, no answer text, no history.
+	for key := range keys {
+		switch key {
+		case "chat_id", "session_ref", "last_delivery":
+		default:
+			t.Fatalf("the notice carries a field the bridge does not own: %q in %s", key, fields)
+		}
+	}
+	// The bridge never prompts the agent on the chat's behalf during reconciliation.
+	if len(h.prompts) != 0 {
+		t.Fatalf("the bridge sent a prompt of its own: %q", h.prompts)
+	}
+}
+
+func TestADeliberatelyDifferentHarnessAdapterResumesTheSameRun(t *testing.T) {
+	other := &otherHarness{}
+	b, _ := newReconcileBot(t, other)
+	b.runs.openRun(4242, "session-ref-1")
+
+	b.ReconcileRuns(context.Background())
+
+	if len(other.reopened) != 1 || other.reopened[0] != "reopened:session-ref-1" {
+		t.Fatalf("the second adapter was driven its own way: %+v", other.reopened)
+	}
+	if len(other.notices) != 0 {
+		t.Fatalf("the bridge reached into the first adapter's door: %+v", other.notices)
+	}
+}
+
+func TestAnUnresumableAdapterIsRecordedWithAReason(t *testing.T) {
+	plain := &fakeHarness{}
+	b, _ := newReconcileBot(t, plain)
+	b.runs.openRun(4242, "session-ref-1")
+
+	b.ReconcileRuns(context.Background())
+
+	if reason := b.runs.stopReason(4242); reason == "" {
+		t.Fatalf("an unresumable harness was not recorded with a reason")
+	}
+	if b.runs.resumeAllowed(4242) {
+		t.Fatalf("an unresumable chat was left open for endless attempts")
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the failure was announced in the chat: %+v", writes)
+	}
+}
+
+// failingHarness is the adapter that can resume but fails for one chat: the shape a
+// real harness takes when one of its sessions is gone.
+type failingHarness struct {
+	resumingHarness
+	failFor int64
+}
+
+func (h *failingHarness) ResumeSession(ctx context.Context, notice pi.RestartNotice) error {
+	h.notices = append(h.notices, notice)
+	if notice.ChatID == h.failFor {
+		return fmt.Errorf("the recorded session is gone")
+	}
+	return nil
+}
+
+func TestOneChatResumeFailureDoesNotDragAnotherChat(t *testing.T) {
+	h := &failingHarness{failFor: 4242}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.openRun(99, "session-ref-2")
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 2 {
+		t.Fatalf("attempts = %d, want one per chat", len(h.notices))
+	}
+	if reason := b.runs.stopReason(99); reason != "" {
+		t.Fatalf("the healthy chat was abandoned too: %q", reason)
+	}
+	if b.runs.burstSpent(4242) {
+		t.Fatalf("one failure spent the whole burst")
+	}
+	if b.runs.resumeDelay(4242) <= 0 {
+		t.Fatalf("the failed chat was not scheduled for later")
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the resume failure reached the chat: %+v", writes)
+	}
+	if len(b.runs.openRuns()) != 2 {
+		t.Fatalf("a run was settled without the agent reporting its end: %+v", b.runs.openRuns())
+	}
+}
+
+func TestTheSessionReferenceIsCarriedWithoutBeingRead(t *testing.T) {
+	h := &resumingHarness{}
+	b, _ := newReconcileBot(t, h)
+	odd := "opaque-thing://not-a-path"
+	b.runs.openRun(4242, odd)
+
+	b.ReconcileRuns(context.Background())
+
+	if len(h.notices) != 1 || h.refs[0] != odd {
+		t.Fatalf("the reference was not carried verbatim: %+v", h.refs)
+	}
+	data, err := os.ReadFile(b.runLedgerFile())
+	if err != nil {
+		t.Fatalf("read ledger: %v", err)
+	}
+	if !strings.Contains(string(data), odd) {
+		t.Fatalf("the ledger did not store the reference as given: %s", data)
+	}
+}
+
+// 7.4: the mechanical guard that the rule cannot decay quietly.
+func TestTheBridgeCarriesNoAgentVocabulary(t *testing.T) {
+	for _, file := range []string{"ledger.go", "reconcile.go"} {
+		data, err := os.ReadFile(filepath.Join("."+string(os.PathSeparator), file))
+		if err != nil {
+			t.Fatalf("read %s: %v", file, err)
+		}
+		text := string(data)
+		// Comment lines are excluded: the rule is about what the code names.
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "//") {
+				continue
+			}
+			for _, banned := range []string{"switch_session", ".jsonl", "transcript", "tool_call", "tool_use", "claude", "anthropic", "openai", "/sessions/"} {
+				if strings.Contains(strings.ToLower(line), banned) {
+					t.Fatalf("%s names agent-specific machinery (%q): %s", file, banned, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}
+
+func TestAPromptArrivingWhileAContinuationIsInFlightJoinsIt(t *testing.T) {
+	h := &resumingHarness{}
+	b, _ := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+
+	b.ReconcileRuns(context.Background())
+
+	if err := b.HandlePrompt(context.Background(), &telegram.TelegramMessage{
+		Chat: telegram.TelegramChat{ID: 4242}, Text: "while you are at it, also check the tests",
+	}); err != nil {
+		t.Fatalf("prompt dispatch: %v", err)
+	}
+	// The new message goes through the ordinary hand-off: one prompt, no competing
+	// run beside the continuation and no second reopen of the same session.
+	if len(h.prompts) != 1 {
+		t.Fatalf("prompts sent = %d, want the one ordinary hand-off", len(h.prompts))
+	}
+	if len(h.notices) != 1 {
+		t.Fatalf("the session was reopened a second time: %+v", h.notices)
+	}
+}
+
+func TestTheLedgerNotesReasonsAndKeepsOnlyTheFactsAskedFor(t *testing.T) {
+	b, _ := newReconcileBot(t, &fakeHarness{})
+	b.runs.openRun(4242, "session-ref-1")
+	b.ReconcileRuns(context.Background())
+
+	data, err := os.ReadFile(b.runLedgerFile())
+	if err != nil {
+		t.Fatalf("read ledger: %v", err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("ledger is not one document: %v", err)
+	}
+	for key := range doc {
+		switch key {
+		case "open", "last", "resumed", "notes":
+		default:
+			t.Fatalf("the ledger grew a field nobody asked for: %q", key)
+		}
+	}
+	text := strings.ToLower(string(data))
+	for _, forbidden := range []string{"answer", "prompt text", "unfinished content", "snapshot", "transcript"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("the ledger stores %q: %s", forbidden, data)
+		}
+	}
+}
+
+// A drained outcome is settled work: the process that died delivered it and recorded
+// that it was sent, so the bridge that starts next has nothing to reconcile and
+// nothing to repeat.
+func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "pibot-state.json")
+
+	dying := newBotWithState(state, &resumingHarness{})
+	dying.runs.openRun(4242, "session-ref-1")
+	dying.runs.sentMessage(4242, "13837") // the outcome line the dying process delivered
+	dying.runs.closeRun(4242)             // and recorded as settled
+
+	next := newBotWithState(state, &resumingHarness{})
+	next.ReconcileRuns(context.Background())
+
+	if h := next.pi.(*resumingHarness); len(h.notices) != 0 {
+		t.Fatalf("settled work was resumed again: %+v", h.notices)
+	}
+	if writes := chatWrites(next.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the outcome line was repeated in the chat: %+v", writes)
+	}
+	if next.runs.lastMessage(4242) != "13837" {
+		t.Fatalf("the identity of the delivered outcome was lost")
+	}
+	if len(next.runs.openRuns()) != 0 {
+		t.Fatalf("settled work was left open for reconciliation: %+v", next.runs.openRuns())
+	}
+}
