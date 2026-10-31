@@ -5,574 +5,259 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log"
-	"strconv"
 	"os"
 	"path/filepath"
-	"strings"
+	"strconv"
 	"sync"
 	"time"
 )
 
-// Run states. A record is appended every time a state changes: the file is a log,
-// and the last line for a run id is that run's current state.
-const (
-	stateStarted    = "started"
-	stateProgress   = "progress"
-	stateAnswerSent = "answer_sent"
-	stateFinished   = "finished"
-	stateInterrupted = "interrupted"
-	stateAbandoned  = "abandoned"
-)
-
-// ledgerContentCap bounds one progress snapshot so a long run cannot turn the
-// ledger into a blob file. The kept tail is what the bridge records with.
-const ledgerContentCap = 16 * 1024
-
-// ledgerSnapshotInterval and ledgerSnapshotGrowth throttle snapshots: a run emits
-// far more content than the ledger needs.
-const (
-	ledgerSnapshotInterval = 2 * time.Second
-	ledgerSnapshotGrowth   = 2 * 1024
-)
-
-// ledgerRetention is how long a finished run stays in the hot file.
-const ledgerRetention = 7 * 24 * time.Hour
-
-// RunRecord is one run's account. SessionRef is opaque to the bridge on purpose:
-// it is the harness's handle, and the bridge only carries it.
-type RunRecord struct {
-	RunID     string `json:"run_id"`
-	ChatID    int64  `json:"chat_id"`
-
-	SessionRef string `json:"session_ref,omitempty"`
-	PromptRef  string `json:"prompt_ref,omitempty"`
-
-	State   string `json:"state"`
-	Content string `json:"content,omitempty"`
-
-	CutKind string    `json:"cut_kind,omitempty"`
-	CutAt   time.Time `json:"cut_at,omitempty"`
-	Reason  string    `json:"reason,omitempty"`
-
-	DeliveredMessageID string `json:"delivered_message_id,omitempty"`
-
-	NoticeSent      bool `json:"notice_sent,omitempty"`
-	ResumeAttempted bool `json:"resume_attempted,omitempty"`
-
-	StartedAt time.Time `json:"started_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-// runLedger is the append-only JSONL record of every run this bridge has driven.
-// Every method is safe on a nil receiver: a bridge built without a ledger simply
-// records nothing, which keeps the older construction paths in the tests working.
+// runLedger is the bridge's whole memory of runs that never reported their end. It
+// holds two facts and nothing else: which session is running a run that has not
+// settled, and the identity of the last message the bridge delivered to a chat.
+//
+// What happened in the run is not stored here. The agent owns its own session
+// history, and reconciliation reads the outcome there.
 type runLedger struct {
 	path string
 
-	mu        sync.Mutex
-	live      map[int64]string    // chat -> run id of the run this process is driving
-	states    map[string]RunRecord // run id -> last known record, so snapshots stay cheap
-	builders  map[string]*strings.Builder
-	lastSnap  map[string]time.Time
-	lastSize  map[string]int
-	tornLines int
+	mu sync.Mutex
+	// open maps a chat to the run it is running that has not settled, naming the
+	// session the agent runs in once the harness knows it.
+	open map[int64]openRun
+	// last maps a chat to the identity of the last message the bridge sent there.
+	last map[int64]string
+	// resumed marks the chats whose run already used its one resume.
+	resumed map[int64]bool
+}
+
+type openRun struct {
+	SessionRef string    `json:"session_ref,omitempty"`
+	ChatID     int64     `json:"chat_id"`
+	StartedAt  time.Time `json:"started_at"`
 }
 
 func newRunLedger(path string) *runLedger {
 	return &runLedger{
-		path:      path,
-		live:      map[int64]string{},
-		states:    map[string]RunRecord{},
-		builders:  map[string]*strings.Builder{},
-		lastSnap:  map[string]time.Time{},
-		lastSize:  map[string]int{},
+		path:    path,
+		open:    map[int64]openRun{},
+		last:    map[int64]string{},
+		resumed: map[int64]bool{},
 	}
 }
 
 // runLedgerFile returns the ledger path: beside the poll offset and the chat state
 // file, in the same state directory, with the same privacy.
 func (b *Bot) runLedgerFile() string {
-	return filepath.Join(filepath.Dir(b.cfg.StateFile), "pibot-runs.jsonl")
+	return filepath.Join(filepath.Dir(b.cfg.StateFile), "pibot-runs.json")
 }
 
 func (l *runLedger) enabled() bool { return l != nil && l.path != "" }
 
-// append writes one record as a single line in one write call: a crash can tear the
-// line it was writing, never the lines before it.
-func (l *runLedger) append(rec RunRecord) {
+// load reads the document a previous process left. An unreadable or malformed file
+// starts the bridge with nothing open, which is the safe direction: it cannot make
+// the bridge resend or reopen something on a guess.
+func (l *runLedger) load() {
 	if !l.enabled() {
 		return
 	}
-	if rec.UpdatedAt.IsZero() {
-		rec.UpdatedAt = time.Now()
-	}
-	data, err := json.Marshal(rec)
-	if err != nil {
-		return
-	}
-	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-	if err != nil {
-		log.Printf("ledger: cannot open %s: %v", l.path, err)
-		return
-	}
-	defer f.Close()
-	if _, err := f.Write(append(data, '\n')); err != nil {
-		log.Printf("ledger: cannot append to %s: %v", l.path, err)
-		return
-	}
-	l.mu.Lock()
-	l.states[rec.RunID] = rec
-	l.mu.Unlock()
-}
-
-// currentRun returns the run id this process is driving for a chat, or "".
-func (l *runLedger) currentRun(chatID int64) string {
-	if !l.enabled() {
-		return ""
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.live[chatID]
-}
-
-// start writes the `started` record and returns the run id. The record is on disk
-// before the caller is allowed to hand the prompt to the agent.
-func (l *runLedger) start(chatID int64, sessionRef, promptRef string) string {
-	if !l.enabled() {
-		return ""
-	}
-	runID := newRunID()
-	now := time.Now()
-	rec := RunRecord{
-		RunID:      runID,
-		ChatID:     chatID,
-		SessionRef: sessionRef,
-		PromptRef:  promptRef,
-		State:      stateStarted,
-		StartedAt:  now,
-		UpdatedAt:  now,
-	}
-	l.append(rec)
-	l.mu.Lock()
-	l.live[chatID] = runID
-	l.states[runID] = rec
-	l.mu.Unlock()
-	return runID
-}
-
-// snapshot records the answer content accumulated so far, throttled by time and by
-// how much the content grew, and capped so the ledger stays a small hot file.
-func (l *runLedger) snapshot(runID, content string) {
-	if !l.enabled() || runID == "" {
-		return
-	}
-	if len(content) > ledgerContentCap {
-		content = capContent(content)
-	}
-	now := time.Now()
-	l.mu.Lock()
-	last := l.lastSnap[runID]
-	size := l.lastSize[runID]
-	if !last.IsZero() && now.Sub(last) < ledgerSnapshotInterval && len(content)-size < ledgerSnapshotGrowth {
-		l.mu.Unlock()
-		return
-	}
-	rec, ok := l.states[runID]
-	if !ok {
-		l.mu.Unlock()
-		return
-	}
-	l.lastSnap[runID] = now
-	l.lastSize[runID] = len(content)
-	rec.Content = content
-	rec.State = stateProgress
-	rec.UpdatedAt = now
-	l.mu.Unlock()
-	l.append(rec)
-}
-
-// stampDelivery attaches the Telegram message identity of a delivered message to the
-// run the bridge is currently driving for that chat. It returns false when the chat
-// has no live run, which is what keeps a second delivery from being treated as a run.
-func (l *runLedger) stampDelivery(chatID int64, messageID string) bool {
-	if !l.enabled() || messageID == "" {
-		return false
-	}
-	l.mu.Lock()
-	runID := l.live[chatID]
-	if runID == "" {
-		l.mu.Unlock()
-		return false
-	}
-	rec, ok := l.states[runID]
-	if !ok {
-		l.mu.Unlock()
-		return false
-	}
-	if rec.DeliveredMessageID != "" {
-		l.mu.Unlock()
-		return false
-	}
-	rec.DeliveredMessageID = messageID
-	rec.State = stateAnswerSent
-	rec.UpdatedAt = time.Now()
-	out := rec
-	l.states[runID] = rec
-	l.mu.Unlock()
-	l.append(out)
-	return true
-}
-
-// finish marks the run finished and releases the chat.
-func (l *runLedger) finish(runID string) {
-	l.transition(runID, stateFinished, "", "")
-}
-
-// interrupt marks a run the bridge watched being cut, naming the bridge's own
-// observation of how it ended.
-func (l *runLedger) interrupt(runID, cutKind, reason string) {
-	l.transition(runID, stateInterrupted, cutKind, reason)
-}
-
-// abandon marks a run the bridge will not continue, with the reason it refused.
-func (l *runLedger) abandon(runID, reason string) {
-	l.transition(runID, stateAbandoned, "", reason)
-}
-
-func (l *runLedger) transition(runID, state, cutKind, reason string) {
-	if !l.enabled() || runID == "" {
-		return
-	}
-	l.mu.Lock()
-	rec, ok := l.states[runID]
-	if !ok {
-		restarted, _ := l.readLocked()
-		for _, r := range restarted {
-			if r.RunID == runID {
-				rec = r
-				ok = true
-				break
-			}
-		}
-	}
-	if !ok {
-		l.mu.Unlock()
-		return
-	}
-	rec.State = state
-	if cutKind != "" {
-		rec.CutKind = cutKind
-		rec.CutAt = time.Now()
-	}
-	if reason != "" {
-		rec.Reason = reason
-	}
-	rec.UpdatedAt = time.Now()
-	if rec.ChatID != 0 && l.live[rec.ChatID] == runID {
-		delete(l.live, rec.ChatID)
-	}
-	l.states[runID] = rec
-	l.mu.Unlock()
-	l.append(rec)
-}
-
-// markResumeAttempted records that this run has already been continued once, which
-// is what bounds the resume discipline to a single attempt.
-func (l *runLedger) markResumeAttempted(runID string) {
-	if !l.enabled() || runID == "" {
-		return
-	}
-	l.mu.Lock()
-	rec, ok := l.states[runID]
-	if !ok {
-		l.mu.Unlock()
-		return
-	}
-	rec.ResumeAttempted = true
-	rec.UpdatedAt = time.Now()
-	l.states[runID] = rec
-	l.mu.Unlock()
-	l.append(rec)
-}
-
-// markNoticeSent records that the manager already told this run's agent it restarted.
-func (l *runLedger) markNoticeSent(runID string) {
-	if !l.enabled() || runID == "" {
-		return
-	}
-	l.mu.Lock()
-	rec, ok := l.states[runID]
-	if !ok {
-		l.mu.Unlock()
-		return
-	}
-	rec.NoticeSent = true
-	rec.UpdatedAt = time.Now()
-	l.states[runID] = rec
-	l.mu.Unlock()
-	l.append(rec)
-}
-
-// alreadyDelivered reports whether this run's answer is already in Telegram.
-func (l *runLedger) alreadyDelivered(runID string) bool {
-	rec := l.find(runID)
-	return rec != nil && rec.DeliveredMessageID != ""
-}
-
-// find returns the last known record for a run id, reading the file if this process
-// never saw the run.
-func (l *runLedger) find(runID string) *RunRecord {
-	if !l.enabled() || runID == "" {
-		return nil
-	}
-	l.mu.Lock()
-	if rec, ok := l.states[runID]; ok {
-		l.mu.Unlock()
-		out := rec
-		return &out
-	}
-	records, _ := l.readLocked()
-	for i := len(records) - 1; i >= 0; i-- {
-		if records[i].RunID == runID {
-			l.mu.Unlock()
-			out := records[i]
-			return &out
-		}
-	}
-	l.mu.Unlock()
-	return nil
-}
-
-// unfinished returns the runs a restart must reconcile: every run id whose last
-// record is still open, newest last.
-func (l *runLedger) unfinished() []RunRecord {
-	records, _ := l.read()
-	open := map[string]RunRecord{}
-	var order []string
-	for _, rec := range records {
-		if rec.State == stateStarted || rec.State == stateProgress {
-			if _, seen := open[rec.RunID]; !seen {
-				order = append(order, rec.RunID)
-			}
-			open[rec.RunID] = rec
-		}
-	}
-	out := make([]RunRecord, 0, len(order))
-	for _, id := range order {
-		out = append(out, open[id])
-	}
-	return out
-}
-
-// read returns every record, last write per run id kept, and how many lines could
-// not be parsed. A torn tail is expected after a crash: the intact records survive.
-func (l *runLedger) read() ([]RunRecord, int) {
-	if !l.enabled() {
-		return nil, 0
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.readLocked()
-}
-
-func (l *runLedger) readLocked() ([]RunRecord, int) {
 	data, err := os.ReadFile(l.path)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			log.Printf("ledger: cannot read %s: %v", l.path, err)
 		}
-		return nil, 0
+		return
 	}
-	lines := strings.Split(string(data), "\n")
-	out := make([]RunRecord, 0, len(lines))
-	torn := 0
-	for i, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var rec RunRecord
-		if err := json.Unmarshal([]byte(line), &rec); err != nil || rec.RunID == "" {
-			torn++
-			if i == len(lines)-1 {
-				// The tail is where a crash leaves its mark: drop it and keep going.
-				l.tornLines++
-				log.Printf("ledger: ignoring torn trailing record in %s", l.path)
-			}
-			continue
-		}
-		out = append(out, rec)
+	var doc struct {
+		Open    map[int64]openRun `json:"open"`
+		Last    map[int64]string  `json:"last"`
+		Resumed map[int64]bool    `json:"resumed"`
 	}
-	l.tornLines += 0
-	return out, torn
+	if err := json.Unmarshal(data, &doc); err != nil {
+		log.Printf("ledger: %s is not readable, starting with nothing open: %v", l.path, err)
+		return
+	}
+	l.mu.Lock()
+	if doc.Open != nil {
+		l.open = doc.Open
+	}
+	if doc.Last != nil {
+		l.last = doc.Last
+	}
+	if doc.Resumed != nil {
+		l.resumed = doc.Resumed
+	}
+	l.mu.Unlock()
 }
 
-// prune drops finished records older than the retention window and rewrites the
-// file once. Runs still open are never pruned, whatever their age.
-func (l *runLedger) prune(retention time.Duration) int {
+// save replaces the document atomically: temp file, flush, rename, flush directory.
+// A crash therefore leaves either the previous complete document or the new one, and
+// no half-written record ever needs interpreting.
+func (l *runLedger) save() {
 	if !l.enabled() {
-		return 0
+		return
 	}
-	records, _ := l.read()
-	cutoff := time.Now().Add(-retention)
-	last := map[string]RunRecord{}
-	var order []string
-	for _, rec := range records {
-		if _, seen := last[rec.RunID]; !seen {
-			order = append(order, rec.RunID)
-		}
-		last[rec.RunID] = rec
-	}
-	keep := make([]RunRecord, 0, len(order))
-	removed := 0
-	for _, id := range order {
-		rec := last[id]
-		if rec.State == stateFinished || rec.State == stateAbandoned {
-			if !rec.UpdatedAt.IsZero() && rec.UpdatedAt.Before(cutoff) {
-				removed++
-				continue
-			}
-		}
-		keep = append(keep, rec)
-	}
-	if removed == 0 {
-		return 0
+	l.mu.Lock()
+	doc := struct {
+		Open    map[int64]openRun `json:"open"`
+		Last    map[int64]string  `json:"last"`
+		Resumed map[int64]bool    `json:"resumed"`
+	}{l.open, l.last, l.resumed}
+	l.mu.Unlock()
+
+	data, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return
 	}
 	tmp := l.path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
-		return 0
+		log.Printf("ledger: cannot write %s: %v", tmp, err)
+		return
 	}
-	for _, rec := range keep {
-		data, err := json.Marshal(rec)
-		if err != nil {
-			continue
-		}
-		_, _ = f.Write(append(data, '\n'))
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		_ = f.Close()
+		return
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return
 	}
 	_ = f.Close()
 	if err := os.Rename(tmp, l.path); err != nil {
-		return 0
-	}
-	l.mu.Lock()
-	l.states = map[string]RunRecord{}
-	for _, rec := range keep {
-		l.states[rec.RunID] = rec
-	}
-	l.mu.Unlock()
-	return removed
-}
-
-// ageRecord moves a record's last update back in time. It exists for the retention
-// test, and it is the only writer allowed to rewrite a timestamp.
-func (l *runLedger) ageRecord(runID string, by time.Duration) error {
-	rec := l.find(runID)
-	if rec == nil {
-		return os.ErrNotExist
-	}
-	rec.UpdatedAt = rec.UpdatedAt.Add(-by)
-	rec.StartedAt = rec.StartedAt.Add(-by)
-	l.append(*rec)
-	return nil
-}
-
-// capContent keeps the newest tail of an oversized snapshot: the end of the answer
-// is what a restarted run needs most.
-func capContent(s string) string {
-	if len(s) <= ledgerContentCap {
-		return s
-	}
-	return "…" + s[len(s)-(ledgerContentCap-3):]
-}
-
-// forceSnapshot lands content regardless of the throttle, which is what keeps the
-// last chunk of an answer from being swallowed by the snapshot interval.
-func (l *runLedger) forceSnapshot(runID, content string) {
-	if !l.enabled() || runID == "" || content == "" {
+		log.Printf("ledger: cannot replace %s: %v", l.path, err)
 		return
 	}
-	content = capContent(content)
+	if d, err := os.Open(filepath.Dir(l.path)); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+}
+
+// openRun records that this chat is running a run that has not reported its end. The
+// session reference may still be unknown: the harness creates it while taking the
+// prompt, and setSession fills it in afterwards.
+func (l *runLedger) openRun(chatID int64, sessionRef string) {
+	if !l.enabled() {
+		return
+	}
 	l.mu.Lock()
-	rec, ok := l.states[runID]
-	if !ok || len(content) <= len(rec.Content) {
+	l.open[chatID] = openRun{SessionRef: sessionRef, ChatID: chatID, StartedAt: time.Now()}
+	l.mu.Unlock()
+	l.save()
+}
+
+// setSession names the session the harness runs this chat in, once it exists.
+func (l *runLedger) setSession(chatID int64, sessionRef string) {
+	if !l.enabled() || sessionRef == "" {
+		return
+	}
+	l.mu.Lock()
+	run, ok := l.open[chatID]
+	if !ok || run.SessionRef == sessionRef {
 		l.mu.Unlock()
 		return
 	}
-	rec.Content = content
-	if rec.State == stateStarted {
-		rec.State = stateProgress
-	}
-	rec.UpdatedAt = time.Now()
-	l.states[runID] = rec
-	l.lastSnap[runID] = rec.UpdatedAt
-	l.lastSize[runID] = len(content)
-	out := rec
+	run.SessionRef = sessionRef
+	l.open[chatID] = run
 	l.mu.Unlock()
-	l.append(out)
+	l.save()
 }
 
-// noteBlock accumulates the answer text a run has emitted and snapshots it at
-// content boundaries, so the answer of a run that is killed mid-flight is recoverable
-// from the file instead than from memory that no longer exists.
-func (l *runLedger) noteBlock(chatID int64, text string) {
-	if !l.enabled() || text == "" {
+// closeRun removes the chat from the open set: its run reported its end, or the
+// bridge never got a run going at all.
+func (l *runLedger) closeRun(chatID int64) {
+	if !l.enabled() {
 		return
 	}
 	l.mu.Lock()
-	runID := l.live[chatID]
-	if runID == "" {
+	if _, ok := l.open[chatID]; !ok {
 		l.mu.Unlock()
 		return
 	}
-	b, ok := l.builders[runID]
-	if !ok {
-		b = &strings.Builder{}
-		l.builders[runID] = b
-	}
-	b.WriteString(text)
-	content := b.String()
+	delete(l.open, chatID)
 	l.mu.Unlock()
-	l.snapshot(runID, content)
+	l.save()
 }
 
-// stampDraft records the draft a run streamed into, which is the identity Telegram
-// finalised the answer from when the bridge never sent a message of its own.
-func (l *runLedger) stampDraft(chatID int64, draftRef string) bool {
-	if !l.enabled() || draftRef == "" {
+// sentMessage records the identity of the last message the bridge delivered here.
+func (l *runLedger) sentMessage(chatID int64, messageID string) {
+	if !l.enabled() || messageID == "" {
+		return
+	}
+	l.mu.Lock()
+	if l.last[chatID] == messageID {
+		l.mu.Unlock()
+		return
+	}
+	l.last[chatID] = messageID
+	l.mu.Unlock()
+	l.save()
+}
+
+// lastMessage returns the identity of the last message the bridge delivered to a
+// chat, including one delivered by a process that no longer exists.
+func (l *runLedger) lastMessage(chatID int64) string {
+	if !l.enabled() {
+		return ""
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.last[chatID]
+}
+
+// openEntry is one chat with a run that never reported its end.
+type openEntry struct {
+	SessionRef string
+	Run        openRun
+}
+
+// openRuns returns the chats with a run that never reported its end, oldest first.
+func (l *runLedger) openRuns() []openEntry {
+	if !l.enabled() {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make([]openEntry, 0, len(l.open))
+	for _, run := range l.open {
+		out = append(out, openEntry{SessionRef: run.SessionRef, Run: run})
+	}
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j].Run.StartedAt.Before(out[j-1].Run.StartedAt); j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+// alreadyResumed reports whether this chat's run has used its one resume.
+func (l *runLedger) alreadyResumed(chatID int64) bool {
+	if !l.enabled() {
 		return false
 	}
-	return l.stampDelivery(chatID, draftRef)
-}
-
-// closeLiveRun ends the run this process was driving for a chat. The delivery
-// identity is already on the record by then, which is what lets the next process
-// know the answer reached the chat instead of guessing it again.
-func (l *runLedger) closeLiveRun(chatID int64, stopReason string) {
-	runID := l.currentRun(chatID)
-	if runID == "" {
-		return
-	}
-	rec := l.find(runID)
-	if rec != nil && rec.DeliveredMessageID == "" {
-		l.interrupt(runID, "undelivered", stopReason)
-		return
-	}
-	l.finish(runID)
 	l.mu.Lock()
-	delete(l.builders, runID)
-	delete(l.lastSnap, runID)
-	delete(l.lastSize, runID)
+	defer l.mu.Unlock()
+	return l.resumed[chatID]
+}
+
+// markResumed spends the run's single resume.
+func (l *runLedger) markResumed(chatID int64) {
+	if !l.enabled() {
+		return
+	}
+	l.mu.Lock()
+	if l.resumed[chatID] {
+		l.mu.Unlock()
+		return
+	}
+	l.resumed[chatID] = true
 	l.mu.Unlock()
+	l.save()
 }
 
-// promptIdentity is the identity of the update that carried the prompt. The ledger
-// keeps the identity, never the text: an identity cannot be replayed.
-func promptIdentity(messageID int64) string {
-	return "update:" + strconv.FormatInt(messageID, 10)
-}
-
-// messageIDOf digs the Telegram message id out of a send response. The bridge keeps
-// the identity of what it delivered rather than trusting its own memory.
+// messageIDOf pulls the delivered message identity out of a Telegram response. It
+// lives here because the ledger is what remembers it.
 func messageIDOf(resp any) string {
 	switch v := resp.(type) {
 	case map[string]any:
@@ -599,11 +284,11 @@ func idFromFields(fields map[string]any) string {
 	return ""
 }
 
-// newRunID builds a run identifier that is stable for the whole life of one run.
+// newRunID builds an identifier used only to name a hand-off in the logs.
 func newRunID() string {
-	var b [12]byte
+	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 16)
+		return "0"
 	}
 	return hex.EncodeToString(b[:])
 }

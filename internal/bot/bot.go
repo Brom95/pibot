@@ -624,6 +624,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	pm.SetStateFile(cfg.StateFile)
 	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
+	b.runs.load()
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
 	// the whole bridge down: the update loop polls getUpdates, so a blip here
@@ -665,9 +666,6 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		b.StreamStartHandler(ctx, ev.ChatID)
 	case pi.RunBlock:
 		b.StreamUpdateHandler(ctx, ev.ChatID, ev.Block)
-		if ev.Block != nil {
-			b.runs.noteBlock(ev.ChatID, ev.Block.Text)
-		}
 	case pi.RunEnd:
 		// Link the final answer delivery to the correlation id of the Telegram
 		// update that delivered the prompt whose run produced it.
@@ -680,12 +678,12 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		}
 		b.bufferMu.Unlock()
 		b.StreamFinaliseHandler(ctx, ev.ChatID, ev.Text, ev.StopReason)
-		// The answer left the bridge either through a message it sent or through the
-		// draft Telegram finalised. The ledger records that identity before the run
-		// is closed, so a later process never re-sends what this one delivered.
-		b.runs.forceSnapshot(b.runs.currentRun(ev.ChatID), ev.Text)
-		b.runs.stampDraft(ev.ChatID, b.ledgerDraftRef(ev.ChatID))
-		b.runs.closeLiveRun(ev.ChatID, ev.StopReason)
+		// The run reported its end, so this chat has nothing left to reconcile. The
+		// identity of what the bridge delivered -- a message id, or the draft Telegram
+		// finalised -- is recorded first, because it is the one delivery fact the agent
+		// cannot read out of its own session history.
+		b.runs.sentMessage(ev.ChatID, b.ledgerDraftRef(ev.ChatID))
+		b.runs.closeRun(ev.ChatID)
 	case pi.RunError:
 		b.StreamErrorHandler(ctx, ev.ChatID, ev.Text)
 	}
@@ -2939,16 +2937,19 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	if dir == "" {
 		dir = b.cfg.WorkingDir
 	}
-	// The run is recorded before the prompt leaves the bridge: from this moment on
-	// the answer this run produces has a place to be written to, which is what makes
-	// it survive a death instead of living only in this process.
-	b.runs.start(msg.Chat.ID, b.pi.LastSession(msg.Chat.ID), promptIdentity(msg.ID))
+	// The run is on the record before the prompt leaves the bridge: from this moment
+	// there is a durable fact that this chat has a run which has not reported its end,
+	// which is what lets a restarted bridge act on it instead of guessing.
+	b.runs.openRun(msg.Chat.ID, b.pi.LastSession(msg.Chat.ID))
 
 	pi.Trace(ctx, msg.Chat.ID, "dispatch", text)
 	if err := b.pi.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
-		b.runs.abandon(b.runs.currentRun(msg.Chat.ID), "prompt_send_failed")
+		b.runs.closeRun(msg.Chat.ID)
 		return b.Send(ctx, msg.Chat.ID, "Failed to send prompt: "+err.Error())
 	}
+	// Name the session the harness runs this chat in. The bridge carries it as an
+	// opaque reference and never opens the file it points at.
+	b.runs.setSession(msg.Chat.ID, b.pi.LastSession(msg.Chat.ID))
 	return nil
 }
 
@@ -4024,7 +4025,7 @@ func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string
 	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
 	if err == nil {
-		b.runs.stampDelivery(chatID, messageIDOf(resp))
+		b.runs.sentMessage(chatID, messageIDOf(resp))
 	}
 	return err
 }
@@ -4091,7 +4092,7 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) erro
 		if err != nil {
 			return err
 		}
-		b.runs.stampDelivery(chatID, messageIDOf(resp))
+		b.runs.sentMessage(chatID, messageIDOf(resp))
 	}
 	return nil
 }

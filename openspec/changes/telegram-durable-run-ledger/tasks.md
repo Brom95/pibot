@@ -1,22 +1,19 @@
 # Tasks
 
-## 1. Ledger core, tests first
+## 1. Ledger: the two facts
+- [x] 1.1 Red test, then implementation: a prompt hand-off opens an entry for the session the agent runs in,
+      written before the prompt reaches the agent, carrying the chat and the start time.
+- [x] 1.2 Red test, then implementation: the id of the last message the bridge sent is recorded per chat and
+      is readable by a process that starts after the one that sent it wrote it.
+- [x] 1.3 Red test, then implementation: a run that reported its end leaves no open entry, so nothing about it
+      is reconciled or re-delivered later.
+- [x] 1.4 Red test, then implementation: one session is resumed at most once, recorded in the same file.
+- [x] 1.5 Red test, then implementation: the ledger is written as a whole document (temp file, `fsync`, rename,
+      directory `fsync`) and holds no answer text, prompt text or run content beyond those facts.
 
-- [x] 1.1 Red test: a run writes a `started` record before the prompt reaches the agent, carrying chat,
-      session file and run id.
-      Done: `internal/bot/ledger.go` plus the `HandlePrompt` hook; `TestRunRecordIsWrittenBeforeThePromptReachesTheAgent` inspects the ledger from inside the harness at the moment `SendPrompt` is reached.
-- [x] 1.2 Red test: accumulated answer content written at content boundaries is readable after the
-      writer process is gone (write, drop the in-memory buffer, re-read from file).
-      Done: `noteBlock` on `run_block` and `forceSnapshot` on `run_end`; `TestProgressSnapshotsOutliveTheProcessThatWroteThem` reads the file with a fresh ledger instance.
-- [x] 1.3 Red test: a torn trailing record does not break the reader, and the intact records are still
-      reconciled.
-      Done: `read()` skips unparseable lines and names the torn tail in the log; `TestTornTrailingRecordDoesNotHideTheIntactRecords` appends a half-written record and still reconciles the intact runs.
-- [x] 1.4 Red test: a delivered answer records the Telegram message identity before the run is marked
-      finished, and a second delivery attempt for the same run does not send again.
-      Done: `stampDelivery` inside `SendRich`/`SendNotifying` and `stampDraft` on `run_end`, always before `closeLiveRun`; `TestDeliveredAnswerIsRecordedByMessageIdentityBeforeFinish` also shows a second delivery for the same chat is refused.
-- [x] 1.5 Implement the ledger (append-only JSONL in the existing state directory, 0600, run id
-      assigned at prompt hand-off, throttled progress snapshots with a size cap, retention pruning).
-      Done: 16 KiB tail-keeping `ledgerContentCap`, 2 s / 2 KiB snapshot throttle, `prune(retention)` that never drops an open run; `TestProgressSnapshotsAreThrottledAndCapped` and `TestRetentionPruningKeepsLiveRunsAndDropsOldFinishedOnes`.
+Note: the ledger is one small JSON document (open / last / resumed) replaced atomically,
+not a log of per-run records, and it stores no answer text: the outcome is read from the
+agent's own session history. Framing, checksums, snapshots and retention were dropped.
 
 ## 2. Reconciliation that drives the agent
 

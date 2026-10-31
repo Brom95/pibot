@@ -8,32 +8,33 @@ resume literature is explicit that the absence of a run key means no persistence
 identifier is chosen before the hand-off, not after, because the crash window that matters is exactly
 the interval in which the agent already has the prompt and the bridge has no record of it.
 
-## Decision 2: write before continuing, snapshot at content boundaries
+## Decision 2: the ledger keeps two facts, and the agent's own transcript keeps the rest
 
-State transitions are written before the step they protect, which is the highest durability mode in
-the literature ('sync' — checkpoint written before the next step starts):
+MyLord's instruction set the size of this thing: it is enough to know **whether a session exists that
+never reported the end of its run**, and **the id of the last message the bridge sent**. The outcome of
+the run itself is reconciled against the session history, which belongs to the agent.
 
-- `started` — before the prompt reaches the agent, carrying the chat, the recorded session reference, and
-  the prompt's own identity (kept in case the agent wants it for its own wording, never for replay).
-- `progress` — a snapshot of accumulated answer content, throttled (every N blocks or T seconds) so a
-  long run does not write Telegram-sized blobs on every token. The copy exists so the answer of a killed
-  run is recoverable at all — for the ledger's own record and the journal. It is not forwarded: the chat
-  already saw that text live as a streamed draft, and a resumed agent gets its own transcript back.
-- `answer_sent` — the Telegram message identity recorded before the run is marked `finished`, so a
-  crash between "sent" and "recorded" cannot produce a second send: the idempotency of the delivery
-  decision comes from the record, not from memory.
-- `finished` / `interrupted` — terminal.
+So the ledger is one small document, not an archive:
 
-## Decision 3: append-only JSONL next to the existing state files, read tolerantly
+- `open` — the sessions with a run that never reported its end, each carrying the chat it belongs to,
+  when it started, and whether it has already been resumed once.
+- `last` — the id of the last message the bridge sent per chat, which is the one delivery fact the
+  agent cannot read out of its own transcript.
 
-`~/.pi/agent/pibot-runs.jsonl`, 0600, beside `pibot-poll.json` and `pibot-state.json`, reusing the
-existing state directory conventions. A crash can tear the last line, so the reader skips a malformed
-tail instead of failing: the ledger is only as good as its ability to survive the exact failure it
-records. Finished runs are pruned after a retention window so the hot file stays small.
+Everything else was dropped: accumulated answer content, progress snapshots, size caps, snapshot
+throttling, cut kinds, retention pruning. The agent has the transcript; the bridge does not copy it
+into its own file, and a run that settled leaves no trace at all.
 
-The stored session column is a **reference**, not a path the bridge may open: what a harness records is
-what that harness later reopens, and the bridge only carries the string. That is what keeps the mechanism
-usable when the agent behind the adapter changes (Decision 11).
+## Decision 3: one small file replaced atomically, so there is no torn tail to reason about
+
+The document is written by writing a temp file, `fsync`ing it, renaming it over the ledger, then
+`fsync`ing the directory. A crash therefore leaves either the previous complete document or the new
+one: there is no half-written record, so no framing, no checksum, no recovery scan and no truncation
+logic. That replaced Decision 12 of this design, which reached for WAL framing before this
+simplification was made; the durability it wanted is obtained with one rename instead.
+
+This also bounds the file by construction: settled runs are removed from it, so it holds only the runs
+that are still open.
 
 ## Decision 4: reconciliation, not guesswork
 
@@ -234,3 +235,4 @@ with `checkpoint/interrupt(resume_state)` and resumes with `Command(goto="checkp
 (agentnative.dev, 2026). Same shape as here: durable state keyed by a conversation, a pluggable
 store/reopen boundary, and a resume path that re-enters the recorded state instead of replaying the
 trigger.
+

@@ -14,8 +14,6 @@ import (
 	"github.com/brom/pibot/internal/telegram"
 )
 
-// newLedgerBot builds a bridge whose ledger lives in a temporary state
-// directory, with a harness that can be inspected from the test.
 func newLedgerBot(t *testing.T) (*Bot, *fakeHarness) {
 	t.Helper()
 	dir := t.TempDir()
@@ -34,13 +32,12 @@ func newLedgerBot(t *testing.T) (*Bot, *fakeHarness) {
 	return b, h
 }
 
-// promptOrderProbe wraps a harness and reports whether the ledger already held a
-// record for the chat at the exact moment the prompt reached the agent.
+// promptOrderProbe reports whether the ledger already held the session at the exact
+// moment the prompt reached the agent.
 type promptOrderProbe struct {
 	fakeHarness
-	peek  func(chatID int64) bool
-	seen  bool
-	gotID string
+	peek func(chatID int64) bool
+	seen bool
 }
 
 func (p *promptOrderProbe) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
@@ -50,16 +47,12 @@ func (p *promptOrderProbe) SendPrompt(ctx context.Context, chatID int64, dir str
 	return nil
 }
 
-// 1.1: the record exists before the agent has the prompt, and it carries the chat,
-// the session reference and the run identifier.
-func TestRunRecordIsWrittenBeforeThePromptReachesTheAgent(t *testing.T) {
+func TestOpenSessionIsRecordedBeforeThePromptReachesTheAgent(t *testing.T) {
 	b, _ := newLedgerBot(t)
-	var seenRunID string
 	probe := &promptOrderProbe{}
 	probe.peek = func(chatID int64) bool {
-		for _, r := range b.runs.unfinished() {
-			if r.ChatID == chatID && r.RunID != "" && r.State == stateStarted {
-				seenRunID = r.RunID
+		for _, e := range b.runs.openRuns() {
+			if e.Run.ChatID == chatID {
 				return true
 			}
 		}
@@ -72,140 +65,137 @@ func TestRunRecordIsWrittenBeforeThePromptReachesTheAgent(t *testing.T) {
 		t.Fatalf("prompt dispatch failed: %v", err)
 	}
 	if !probe.seen {
-		t.Fatalf("the ledger held no started record when the prompt reached the agent")
+		t.Fatalf("the ledger held no open session when the prompt reached the agent")
 	}
-
-	recs := b.runs.unfinished()
-	if len(recs) != 1 {
-		t.Fatalf("want 1 unfinished record, got %d", len(recs))
+	open := b.runs.openRuns()
+	if len(open) != 1 {
+		t.Fatalf("want 1 open session, got %d", len(open))
 	}
-	r := recs[0]
-	if r.ChatID != 4242 {
-		t.Fatalf("record chat = %d, want 4242", r.ChatID)
+	if open[0].Run.ChatID != 4242 {
+		t.Fatalf("entry chat = %d, want 4242", open[0].Run.ChatID)
 	}
-	if r.RunID == "" || r.RunID != seenRunID {
-		t.Fatalf("run id not stable across the hand-off: %q vs %q", r.RunID, seenRunID)
-	}
-	if r.State != stateStarted {
-		t.Fatalf("state = %q, want %q", r.State, stateStarted)
-	}
-	if _, err := os.Stat(b.runLedgerFile()); err != nil {
-		t.Fatalf("ledger file missing: %v", err)
+	if open[0].Run.StartedAt.IsZero() {
+		t.Fatalf("the entry does not say when the run started")
 	}
 }
 
-// 1.2: content snapshotted at content boundaries is readable once the writer is gone.
-func TestProgressSnapshotsOutliveTheProcessThatWroteThem(t *testing.T) {
+func TestLastDeliveredMessageSurvivesTheProcessThatSentIt(t *testing.T) {
 	b, _ := newLedgerBot(t)
-	runID := b.runs.start(4242, "session-ref-1", "prompt-ref-1")
-	b.runs.snapshot(runID, "first half of the answer")
-	accumulated := "first half of the answer\n" + strings.Repeat("s", ledgerSnapshotGrowth+16)
-	b.runs.snapshot(runID, accumulated)
-
-	// Drop every in-memory trace of the run, then read the file the way a
-	// restarted daemon would.
-	orphan := newRunLedger(b.runLedgerFile())
-	got := orphan.find(runID)
-	if got == nil {
-		t.Fatalf("the record is not readable after the writer process is gone")
-	}
-	if got.Content != accumulated {
-		t.Fatalf("content = %q…, want the accumulated answer", got.Content[:40])
-	}
-	if got.State != stateProgress {
-		t.Fatalf("state = %q, want %q", got.State, stateProgress)
-	}
-}
-
-// 1.3: a torn trailing record does not break the reader, and the intact records
-// are still reconciled.
-func TestTornTrailingRecordDoesNotHideTheIntactRecords(t *testing.T) {
-	b, _ := newLedgerBot(t)
-	keep := b.runs.start(4242, "session-ref-1", "prompt-ref-1")
-	b.runs.snapshot(keep, "usable content")
-	doomed := b.runs.start(99, "session-ref-2", "prompt-ref-2")
-	_ = doomed
-
-	f, err := os.OpenFile(b.runLedgerFile(), os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		t.Fatalf("open ledger: %v", err)
-	}
-	if _, err := f.WriteString(`{"run_id":"half-written`); err != nil {
-		t.Fatalf("write torn tail: %v", err)
-	}
-	_ = f.Close()
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.sentMessage(4242, "111")
+	b.runs.sentMessage(4242, "222")
+	b.runs.sentMessage(777, "333")
 
 	restarted := newRunLedger(b.runLedgerFile())
-	recs, torn := restarted.read()
-	if torn == 0 {
-		t.Fatalf("the reader did not notice the torn tail")
+	restarted.load()
+	if got := restarted.lastMessage(4242); got != "222" {
+		t.Fatalf("last message = %q, want 222", got)
 	}
-	if len(recs) == 0 {
-		t.Fatalf("the reader lost the intact records")
+	if got := restarted.lastMessage(777); got != "333" {
+		t.Fatalf("other chat last message = %q, want 333", got)
 	}
-	ids := map[string]struct{}{}
-	for _, r := range recs {
-		ids[r.RunID] = struct{}{}
+	open := restarted.openRuns()
+	if len(open) != 1 || open[0].SessionRef != "session-ref-1" {
+		t.Fatalf("open sessions after restart = %+v", open)
 	}
-	if len(ids) != 2 {
-		t.Fatalf("want 2 intact runs, got %d", len(ids))
+}
+
+func TestARunThatReportedItsEndLeavesNothingToReconcile(t *testing.T) {
+	b, _ := newLedgerBot(t)
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.openRun(99, "session-ref-2")
+	b.runs.closeRun(4242)
+
+	restarted := newRunLedger(b.runLedgerFile())
+	restarted.load()
+	open := restarted.openRuns()
+	if len(open) != 1 || open[0].SessionRef != "session-ref-2" {
+		t.Fatalf("settled session survived: %+v", open)
 	}
-	unfinished := restarted.unfinished()
-	if len(unfinished) != 2 {
-		t.Fatalf("want 2 unfinished runs reconciled, got %d", len(unfinished))
+	if restarted.lastMessage(4242) != "" {
+		t.Fatalf("a chat with no delivery reported a message")
 	}
-	for _, r := range unfinished {
-		if r.RunID == keep && r.Content != "usable content" {
-			t.Fatalf("intact run lost its content: %q", r.Content)
+}
+
+func TestAChatIsResumedOnlyOnce(t *testing.T) {
+	b, _ := newLedgerBot(t)
+	b.runs.markResumed(4242)
+	if !b.runs.alreadyResumed(4242) {
+		t.Fatalf("the resume was not recorded")
+	}
+	if b.runs.alreadyResumed(777) {
+		t.Fatalf("another chat was charged with this resume")
+	}
+
+	restarted := newRunLedger(b.runLedgerFile())
+	restarted.load()
+	if !restarted.alreadyResumed(4242) {
+		t.Fatalf("the resume mark did not survive the restart")
+	}
+}
+
+func TestTheLedgerHoldsNoAnswerPromptOrHistory(t *testing.T) {
+	b, _ := newLedgerBot(t)
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.sentMessage(4242, "42")
+
+	data, err := os.ReadFile(b.runLedgerFile())
+	if err != nil {
+		t.Fatalf("read ledger: %v", err)
+	}
+	text := string(data)
+	for _, forbidden := range []string{"answer", "content", "prompt", "text", "snapshot", "transcript"} {
+		if strings.Contains(strings.ToLower(text), forbidden) {
+			t.Fatalf("the ledger stores %q: %s", forbidden, text)
+		}
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("ledger is not one JSON document: %v", err)
+	}
+	for key := range doc {
+		if key != "open" && key != "last" && key != "resumed" {
+			t.Fatalf("the ledger grew a field nobody asked for: %q", key)
 		}
 	}
 }
 
-// 1.4: the delivered message identity is recorded before the run is finished, and
-// a run already delivered is not delivered again.
-func TestDeliveredAnswerIsRecordedByMessageIdentityBeforeFinish(t *testing.T) {
+// The rename contract: a killed writer leaves the previous complete document, and a
+// leftover temp file is never the source of truth.
+func TestAKilledWriterLeavesACompleteDocument(t *testing.T) {
 	b, _ := newLedgerBot(t)
-	runID := b.runs.start(4242, "session-ref-1", "prompt-ref-1")
-	b.runs.snapshot(runID, "the answer the chat already saw")
-
-	if !b.runs.stampDelivery(4242, "msg-777") {
-		t.Fatalf("delivery stamp found no run to attach")
-	}
-	afterStamp := b.runs.find(runID)
-	if afterStamp.DeliveredMessageID != "msg-777" {
-		t.Fatalf("message identity = %q, want msg-777", afterStamp.DeliveredMessageID)
-	}
-	if afterStamp.State == stateFinished {
-		t.Fatalf("the run was finished before its delivery was recorded")
+	b.runs.openRun(4242, "session-ref-1")
+	if err := os.WriteFile(b.runLedgerFile()+".tmp", []byte(`{"open":{"half-wri`), 0600); err != nil {
+		t.Fatalf("plant the leftover temp file: %v", err)
 	}
 
-	b.runs.finish(runID)
-	finished := newRunLedger(b.runLedgerFile()).find(runID)
-	if finished.State != stateFinished {
-		t.Fatalf("state = %q, want %q", finished.State, stateFinished)
+	restarted := newRunLedger(b.runLedgerFile())
+	restarted.load()
+	open := restarted.openRuns()
+	if len(open) != 1 || open[0].SessionRef != "session-ref-1" {
+		t.Fatalf("the temp file was read instead of the document: %+v", open)
 	}
-	if finished.DeliveredMessageID != "msg-777" {
-		t.Fatalf("finished record lost the message identity: %q", finished.DeliveredMessageID)
+
+	restarted.openRun(99, "session-ref-2")
+	if _, err := os.Stat(b.runLedgerFile() + ".tmp"); err == nil {
+		t.Fatalf("the rewrite left a stale temp file behind")
 	}
-	if !b.runs.alreadyDelivered(runID) {
-		t.Fatalf("a delivered run must not be delivered again")
-	}
-	if b.runs.stampDelivery(4242, "msg-888") {
-			t.Fatalf("a second delivery was allowed for a chat with no live run")
+	again := newRunLedger(b.runLedgerFile())
+	again.load()
+	if len(again.openRuns()) != 2 {
+		t.Fatalf("the rewrite lost the entry that was already open")
 	}
 }
 
-// 1.5 plumbing: the ledger sits beside the existing state files, is private, caps
-// snapshot size, throttles them, and prunes finished runs without losing the live ones.
 func TestLedgerFileIsPrivateAndBesideTheStateFiles(t *testing.T) {
 	b, _ := newLedgerBot(t)
-	b.runs.start(4242, "session-ref-1", "prompt-ref-1")
+	b.runs.openRun(4242, "session-ref-1")
 	path := b.runLedgerFile()
 	if filepath.Dir(path) != filepath.Dir(b.cfg.StateFile) {
 		t.Fatalf("ledger dir %q, want beside %q", filepath.Dir(path), filepath.Dir(b.cfg.StateFile))
 	}
-	if filepath.Base(path) != "pibot-runs.jsonl" {
-		t.Fatalf("ledger name = %q, want pibot-runs.jsonl", filepath.Base(path))
+	if filepath.Base(path) != "pibot-runs.json" {
+		t.Fatalf("ledger name = %q, want pibot-runs.json", filepath.Base(path))
 	}
 	st, err := os.Stat(path)
 	if err != nil {
@@ -216,88 +206,21 @@ func TestLedgerFileIsPrivateAndBesideTheStateFiles(t *testing.T) {
 	}
 }
 
-func TestProgressSnapshotsAreThrottledAndCapped(t *testing.T) {
+func TestAMalformedLedgerStartsTheBridgeWithNothingOpen(t *testing.T) {
 	b, _ := newLedgerBot(t)
-	runID := b.runs.start(4242, "session-ref-1", "prompt-ref-1")
-
-	huge := strings.Repeat("x", ledgerContentCap+4096)
-	b.runs.snapshot(runID, huge)
-	r := newRunLedger(b.runLedgerFile()).find(runID)
-	if len(r.Content) > ledgerContentCap {
-		t.Fatalf("stored %d bytes, over the cap of %d", len(r.Content), ledgerContentCap)
+	if err := os.WriteFile(b.runLedgerFile(), []byte(`{"open":`), 0600); err != nil {
+		t.Fatalf("plant the unreadable ledger: %v", err)
 	}
-	if !strings.Contains(r.Content, "x") {
-		t.Fatalf("capped content kept nothing usable: %q", r.Content)
+	restarted := newRunLedger(b.runLedgerFile())
+	restarted.load()
+	if len(restarted.openRuns()) != 0 {
+		t.Fatalf("an unreadable ledger was trusted")
 	}
-
-	// A snapshot inside the throttle window must not add another record.
-	b.runs.snapshot(runID, strings.Repeat("y", 64))
-	records, _ := b.runs.read()
-	count := 0
-	for _, rec := range records {
-		if rec.RunID == runID {
-			count++
-		}
+	restarted.openRun(4242, "session-ref-1")
+	if len(restarted.openRuns()) != 1 {
+		t.Fatalf("the ledger could not be written after an unreadable one")
 	}
-	if count > 2 {
-		t.Fatalf("snapshots were not throttled: %d records for one run", count)
-	}
-}
-
-func TestRetentionPruningKeepsLiveRunsAndDropsOldFinishedOnes(t *testing.T) {
-	b, _ := newLedgerBot(t)
-	stale := b.runs.start(1, "old-session", "old-prompt")
-	b.runs.finish(stale)
-	if err := b.runs.ageRecord(stale, 48*time.Hour); err != nil {
-		t.Fatalf("age the stale record: %v", err)
-	}
-	live := b.runs.start(2, "live-session", "live-prompt")
-
-	if removed := b.runs.prune(24 * time.Hour); removed != 1 {
-		t.Fatalf("pruned %d records, want 1", removed)
-	}
-	after := newRunLedger(b.runLedgerFile())
-	if after.find(stale) != nil {
-		t.Fatalf("the old finished run survived pruning")
-	}
-	got := after.find(live)
-	if got == nil || got.State != stateStarted {
-		t.Fatalf("the live run was damaged by pruning: %+v", got)
-	}
-}
-
-// ledgerKindIsOpaqueToTheBridgeCheck: the bridge carries the session reference as
-// a string and never interprets it (7.3, asserted mechanically where it can be).
-func TestSessionReferenceIsCarriedAndNeverParsed(t *testing.T) {
-	b, _ := newLedgerBot(t)
-	weird := "opaque-handle://who-knows/what?format=is#the-adapter's-business"
-	runID := b.runs.start(4242, weird, "prompt-ref-1")
-	got := newRunLedger(b.runLedgerFile()).find(runID)
-	if got.SessionRef != weird {
-		t.Fatalf("session reference altered by the bridge: %q", got.SessionRef)
-	}
-}
-
-// jsonRecord is used to confirm the ledger is one JSON object per line.
-func TestLedgerIsOneJSONObjectPerLine(t *testing.T) {
-	b, _ := newLedgerBot(t)
-	runID := b.runs.start(4242, "session-ref-1", "prompt-ref-1")
-	b.runs.snapshot(runID, "content")
-	data, err := os.ReadFile(b.runLedgerFile())
-	if err != nil {
-		t.Fatalf("read ledger: %v", err)
-	}
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	if len(lines) < 2 {
-		t.Fatalf("want at least two appended lines, got %d", len(lines))
-	}
-	for _, line := range lines {
-		var rec RunRecord
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			t.Fatalf("line is not one JSON object: %v", err)
-		}
-		if rec.RunID != runID {
-			t.Fatalf("record belongs to another run: %q", rec.RunID)
-		}
+	if time.Now().IsZero() {
+		t.Fatalf("unreachable")
 	}
 }

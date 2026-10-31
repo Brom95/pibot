@@ -1,32 +1,50 @@
 ## ADDED Requirements
 
-### Requirement: Keep a durable record of every run
+### Requirement: Keep the two facts a restart needs
 
-The system SHALL record each run in a durable ledger keyed by a run identifier, written before the
-agent receives the prompt, snapshotted as the run accumulates answer content, and updated when the
-answer is delivered. The record SHALL carry the chat, the agent session file, the accumulated content,
-and the identity of the delivered Telegram message. The ledger reader SHALL tolerate a record torn by
-a crash at the end of the file.
+The system SHALL record, before a prompt reaches the agent, that a session is running a run that has not
+yet reported its end, carrying the chat it belongs to and when it started, and SHALL record the identity
+of the last message it delivered to that chat. The system SHALL NOT keep answer content, prompt text or
+run history in this ledger: the outcome of a run is reconciled against the session history the agent
+owns. A run that reported its end SHALL leave no open entry.
 
-#### Scenario: A run is recorded before it starts
+#### Scenario: An open session is recorded before the agent gets the prompt
 
 - **WHEN** a prompt is about to be handed to the agent
-- **THEN** the ledger holds a record for that run with its identifier, chat and session file
+- **THEN** the ledger holds an entry for the session that will run it, naming the chat
 
-#### Scenario: Accumulated content survives a kill
+#### Scenario: The last delivered message survives the process that sent it
 
-- **WHEN** a run has accumulated answer content and the process is killed
-- **THEN** the persisted ledger still holds that content
+- **WHEN** a message was delivered to a chat and the process that sent it no longer exists
+- **THEN** a starting process reads the identity of the last message delivered to that chat
 
-#### Scenario: A delivered answer is recorded by message identity
+#### Scenario: A settled run leaves nothing to reconcile
 
-- **WHEN** the final answer is sent to Telegram
-- **THEN** the ledger records the delivered message identity before the run is marked finished
+- **WHEN** a run reports its end
+- **THEN** the ledger holds no open entry for that session
 
-#### Scenario: A torn tail does not lose the ledger
+#### Scenario: The ledger holds no answer content
 
-- **WHEN** the last record in the ledger was cut mid-write by a crash
-- **THEN** the system reads the intact records and ignores the torn one
+- **WHEN** the ledger is written
+- **THEN** it holds neither answer text nor prompt text nor the history of the run
+
+### Requirement: The ledger is one document replaced atomically
+
+The system SHALL write the ledger as one whole document, made durable by writing a temporary file,
+flushing it, renaming it over the ledger and flushing the directory, so that a process killed while
+writing leaves either the previous complete document or the new one. The system SHALL resume a given
+session no more than once, recording that it has, so a session that keeps dying is not restarted
+without end.
+
+#### Scenario: A crash mid-write leaves a complete document
+
+- **WHEN** the process is killed while the ledger is being written
+- **THEN** the ledger file is either the previous complete document or the new one, and it parses
+
+#### Scenario: The second death of a resumed session is not resumed again
+
+- **WHEN** a session that was already resumed is found open once more
+- **THEN** the bridge records that it will not resume that session again and leaves it closed
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
 
