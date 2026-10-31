@@ -73,8 +73,8 @@ resumed once
 
 The system SHALL bound resume attempts per chat the way a supervisor bounds restarts: a small burst of
 attempts, each scheduled later than the previous, and a budget that is forgotten once a run of that chat
-has settled. Once the burst is spent the system SHALL stop attempting to resume and SHALL state once
-that it stopped, rather than restarting the same session without end.
+has settled. Once the burst is spent the system SHALL stop attempting to resume and SHALL record once,
+in the ledger and the journal, that it stopped, rather than restarting the same session without end.
 
 #### Scenario: A resumed run that is unfinished again waits longer
 
@@ -89,7 +89,14 @@ that it stopped, rather than restarting the same session without end.
 #### Scenario: A spent burst is stated rather than retried
 
 - **WHEN** a chat has used every attempt its burst allows
-- **THEN** the bridge resumes it no further and tells the Master once that it stopped
+- **THEN** the bridge resumes it no further and records once, in the ledger and the journal, that it
+  stopped, while the chat stays silent
+
+#### Scenario: An accepted resume is left to work
+
+- **WHEN** the harness has accepted the return to the recorded session
+- **THEN** the bridge makes no further attempt while that run works, and the continued run itself is
+  recorded as unfinished so that its own end settles it and its death is reconciled by a later start
 
 ### Requirement: Tell a resumed agent only that it was restarted
 

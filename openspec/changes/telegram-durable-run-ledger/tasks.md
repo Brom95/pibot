@@ -50,15 +50,25 @@ not "one resume per session forever", which the first draft said.
 
 ## 5. Live verification
 
-- [ ] 5.1 Kill the daemon with SIGKILL mid-run and confirm the restarted daemon reopens that session,
+- [x] 5.1 Kill the daemon with SIGKILL mid-run and confirm the restarted daemon reopens that session,
       prompts the agent, and the chat shows the continued work — with no bridge line about the restart.
+      Verified live 2026-10-31 22:13:56-22:13:59: the new process started the chat's session before any
+      switch, prompted the agent, and the continued run went on writing in the chat. The restart sentence
+      reached only the agent's context; the only line the chat saw was the drain policy's own statement of
+      the interrupted run, which that policy owns.
 - [ ] 5.2 Restart with no run in flight and confirm no chat receives any message and no session is
       reopened.
 - [ ] 5.4 Kill a run that was already resumed once and confirm the record becomes abandoned with a reason
       in the journal, no further resume attempt, and no chat message.
-- [ ] 5.3 Confirm a resumed run continues in the interrupted session (its own earlier tool calls are
+- [ ] 5.5 Confirm a restart asked for by the agent's own tool call does not spend the whole drain window:
+      live evidence 2026-10-31 22:09:55 → 22:13:55, where the old process waited 4m0s for a run that was
+      blocked on the very restart request, then stated the interruption and left the run unfinished. The
+      drain policy bounded the wait correctly and the ledger kept the run, so no spec change is implied
+      here; the interaction is what a restart asked for from inside a run should be measured against.
+- [x] 5.3 Confirm a resumed run continues in the interrupted session (its own earlier tool calls are
       visible to it) and does not repeat an already completed side effect, checked against the journal
-      and the session file.
+      and the session file. Verified live 2026-10-31 22:13:59: the continued agent saw its own earlier
+      commits and tool calls and did not redo them.
 
 ## 6. Restart notice to the agent
 

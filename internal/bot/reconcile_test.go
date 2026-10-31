@@ -431,15 +431,15 @@ func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
 }
 
 // TestScheduledResumeAttemptsKeepComing pins the live defect the daemon showed: an
-// attempt was planned, the timer woke, and nothing came of it -- the bridge stopped as
-// if the burst were spent when only one attempt had been paid for. A planned attempt is
-// an appointment the bridge keeps, and the whole budget is spent before the run is let go.
+// attempt was planned, the timer woke, and nothing came of it -- the bridge fell silent
+// after one attempt instead of spending the budget it had. A planned attempt is an
+// appointment the bridge keeps, and the whole burst is spent before the run is let go.
 func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
-	h := &resumingHarness{}
+	h := &failingHarness{failFor: 4242}
 	b, _ := newReconcileBot(t, h)
 	b.runs.openRun(4242, "session-ref-1")
 	// The shape a restarted bridge inherits from the process that died: one attempt
-	// already paid for, its wait ending in 40ms, the run still unfinished.
+	// already paid for, its short wait ending in 40ms, the run still unfinished.
 	b.runs.backoffUnit = 40 * time.Millisecond
 	b.runs.resumed[4242] = resumeMark{Attempts: 1, Next: time.Now().Add(40 * time.Millisecond)}
 	b.runs.save()
@@ -451,7 +451,7 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if got := b.runs.resumeAttempts(4242); got != resumeBurst {
-		t.Fatalf("attempts = %d, want the whole burst spent: a scheduled attempt was dropped", got)
+		t.Fatalf("attempts = %d, want the whole burst spent: a planned attempt was dropped", got)
 	}
 	if reason := b.runs.stopReason(4242); reason == "" {
 		t.Fatal("the exhausted budget was not recorded in the ledger")
@@ -461,5 +461,49 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 	}
 	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("the bridge interrupted the Master with the budget:\n%s", writes)
+	}
+}
+
+// TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable holds the two halves of what a
+// live restart showed. The bridge does not push a second agent into a chat whose run it
+// has just continued -- the continued run is the signal it waits for. And the run it
+// continued is still recorded as unfinished, so if that run dies too, a later start has
+// something to reconcile instead of forgetting it.
+func TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable(t *testing.T) {
+	h := &resumingHarness{}
+	b, dir := newReconcileBot(t, h)
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.backoffUnit = 40 * time.Millisecond
+	b.runs.save()
+
+	b.ReconcileRuns(context.Background())
+
+	if got := len(h.notices); got != 1 {
+		t.Fatalf("resume attempts = %d, want exactly one: the bridge drove an agent into a chat it had just continued", got)
+	}
+	if !b.runs.hasOpenRun(4242) {
+		t.Fatal("the continued run was not recorded as unfinished: its death would be forgotten")
+	}
+	time.Sleep(250 * time.Millisecond)
+	if got := len(h.notices); got != 1 {
+		t.Fatalf("attempts = %d after the wait, want the run left alone to work", got)
+	}
+	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
+		t.Fatalf("the bridge spoke over the continued run:\n%s", writes)
+	}
+
+	// A later start over the same ledger finds the continued run and pays the rest of
+	// its budget for it.
+	h2 := &resumingHarness{}
+	b2 := newBotWithState(filepath.Join(dir, "pibot-state.json"), h2)
+	b2.ReconcileRuns(context.Background())
+	if got := len(h2.notices); got != 1 {
+		t.Fatalf("the later bridge made %d attempts, want one for the run the earlier one continued", got)
+	}
+	if h2.notices[0].SessionRef != "session-ref-1" {
+		t.Fatalf("the later bridge returned the chat to %q, want the recorded reference", h2.notices[0].SessionRef)
+	}
+	if got := b2.runs.resumeAttempts(4242); got != 2 {
+		t.Fatalf("attempts = %d, want the budget carried across starts", got)
 	}
 }

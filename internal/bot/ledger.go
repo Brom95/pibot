@@ -307,17 +307,15 @@ func (l *runLedger) abandon(chatID int64, reason string) {
 	l.save()
 }
 
-// stillUnfinished reports whether the run the bridge reconciled is still the one that
-// never reported its end. A continued run stamps a new start, which is exactly what
-// stops the bridge from resuming something that is already working in front of it.
-func (l *runLedger) stillUnfinished(chatID int64, startedAt time.Time) bool {
+// hasOpenRun reports whether this chat has a run whose end was never reported.
+func (l *runLedger) hasOpenRun(chatID int64) bool {
 	if !l.enabled() {
 		return false
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	entry, ok := l.open[chatID]
-	return ok && entry.StartedAt.Equal(startedAt)
+	_, ok := l.open[chatID]
+	return ok
 }
 
 // resumeAllowed reports whether this chat may be resumed now: its burst is not spent
