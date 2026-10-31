@@ -41,3 +41,17 @@ installer SHALL request that restart rather than stopping the bridge directly.
 
 - **WHEN** the installer is run with the immediate option
 - **THEN** the daemon is restarted at once, cutting whatever run is in flight
+
+### Requirement: The restart signal shall reach the bridge, not the run
+
+The service unit SHALL send the stop signal to the bridge process only, and its stop deadline SHALL outlast
+the bridge drain wait, so that a drain is not defeated by the unit killing the agent process that is
+writing the answer. The bridge SHALL close its own agent processes after the delivery decision is
+made.
+
+#### Scenario: A drain is not cut by the unit
+
+- **WHEN** the service is stopped while a run is in flight
+- **THEN** the agent process shall not receive the stop signal, the bridge shall have made its
+delivery decision before the unit stop deadline, and the agent processes shall be closed by the
+bridge afterwards

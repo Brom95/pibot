@@ -1009,9 +1009,10 @@ func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 
 // defaultDrainTimeout is how long a drain waits for the run in flight before the
 // daemon stops anyway, announcing the cut instead of ending the chat in silence. It
-// stays well below the systemd stop deadline, so the announcement is written while
-// the process can still write it.
-const defaultDrainTimeout = 5 * time.Minute
+// has to fit inside the unit's stop deadline (TimeoutStopSec in install.sh), because
+// that deadline is where systemd SIGKILLs what is left: the drain is only useful if
+// it finishes, and says what it could not finish, before systemd acts.
+const defaultDrainTimeout = 4 * time.Minute
 
 // BeginDrain requests a graceful restart: stop polling the live chat stream and let
 // the current run finish its delivery before the process exits. It is idempotent, so
@@ -1068,9 +1069,16 @@ func (b *Bot) finishDrain(ctx context.Context) error {
 	if n := b.activeRunCount(); n > 0 {
 		log.Printf("pibot: drain timeout after %v with %d run(s) still in flight", timeout, n)
 		b.interruptRuns(ctx, n, timeout)
-		return nil
+	} else {
+		log.Printf("pibot: drain finished, the answer being written was delivered")
 	}
-	log.Printf("pibot: drain finished, the answer being written was delivered")
+	// The bridge owns its agent processes, so it closes them itself once the
+	// delivery decision is made. With KillMode=mixed systemd never signals them, and
+	// closing here is what lets them end cleanly instead of being killed at the stop
+	// deadline with an answer still inside.
+	if b.pi != nil {
+		b.pi.CloseAll(ctx)
+	}
 	return nil
 }
 

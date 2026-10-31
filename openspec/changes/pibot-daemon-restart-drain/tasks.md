@@ -32,3 +32,20 @@
 - [x] 4.1 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
 - [ ] 4.2 Live check: run the installer while a reply is being written and confirm
       the answer arrives and the daemon comes back on the new binary.
+
+## 5. Live findings that changed the design
+
+- [x] 5.1 Add `KillMode=mixed` (and `KillSignal=SIGTERM`) so the unit stop signal reaches the
+      bridge only: systemd.kill(5) — `control-group`, the default, SIGTERMs every process in the
+      unit, which is what cut the run in the live test.
+- [x] 5.2 Add `TimeoutStopSec=300` to the unit and set `defaultDrainTimeout` to 4 minutes, so the
+      drain always finishes inside the stop deadline (the live test was killed at the 90s default).
+- [x] 5.3 Close the agent sessions from the bridge after the delivery decision, tested by
+      `TestDrainClosesAgentSessionsAfterWaiting`.
+- [x] 5.4 Live check of the inline-emphasis fix on the reinstalled daemon: the journal for this
+      chat after 19:12 shows `mcp__ripwire__uses` five times and `mcp__ripwire__grep` and
+      `/opsx_propose` delivered intact (the mangled `mcpripwireuses` occurrences in that window are
+      this run quoting the old shape, not fresh mangling).
+- [ ] 5.5 Live check of the drain end to end after the unit change: a restart while a run is in
+      flight must deliver that run's answer, log `drain finished, the answer being written was
+      delivered`, and never log a `stop-sigterm` timeout.

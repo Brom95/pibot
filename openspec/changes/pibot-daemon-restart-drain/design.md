@@ -63,3 +63,32 @@ updates Telegram had queued but this process never fetched stay unacknowledged a
 are delivered to the process that starts next. The drain waits for the run in flight
 (buffer state active) and, if it must give up, delivers the accumulated content
 silently and one plain notifying interruption line rather than exiting quietly.
+
+## Decision 7: a live restart test proved the drain alone was not enough
+
+The first live test was a restart issued while this very run was in flight, and the run was lost.
+The journal for PID 299546:
+
+```
+19:02:54 pibot: received signal terminated
+19:02:54 pibot: shutdown signal received, draining the run in progress
+19:02:54 pibot: drain requested, the poll loop will stop fetching new updates
+19:02:57 pibot: drain: waiting up to 5m0s for 1 run(s) in flight
+19:04:25 systemd: pibot.service: State 'stop-sigterm' timed out. Killing.
+19:04:25 systemd: Killing process 299546 (pibot) with signal SIGKILL.
+```
+
+The bridge drained exactly as designed. It was defeated by two unit facts, both corrected:
+
+1. **KillMode was the default, `control-group`** (systemd.kill(5): SIGTERM to every process in the
+   unit), and the agent process lives in the same cgroup, so it was signalled directly and died
+   before the bridge finished waiting. The unit now sets `KillMode=mixed`, which sends SIGTERM to
+   the main process only.
+2. **There was no `TimeoutStopSec` at all** — the default 90s applied, and the SIGKILL arrived 91
+   seconds after the signal, while the drain had a 5-minute window. Earlier notes in this change
+   claimed a 15-minute deadline, which was wrong for this unit. The unit now sets
+   `TimeoutStopSec=300` and `defaultDrainTimeout` is 4 minutes, so the bridge always decides,
+   delivers, and announces before systemd acts.
+
+The bridge then closes its own agent sessions (`CloseAll`) once the delivery decision is made, so
+nothing is left for systemd to kill with an answer still inside.

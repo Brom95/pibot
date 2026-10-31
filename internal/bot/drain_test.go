@@ -130,3 +130,41 @@ func TestDrainGivesUpAtTheTimeoutAndAnnouncesTheCut(t *testing.T) {
 		t.Fatalf("interruption notice does not name the interruption: %q", notified)
 	}
 }
+
+// closingHarness counts CloseAll so the drain can be checked for the part that keeps
+// the answer: the bridge closing its own agent processes after the delivery decision,
+// not systemd killing them mid-run.
+type closingHarness struct {
+	*fakeHarness
+	closed int
+}
+
+func (c *closingHarness) CloseAll(ctx context.Context) { c.closed++ }
+
+// TestDrainClosesAgentSessionsAfterWaiting: a run that finished during the drain gets
+// its answer, then the agent session is closed by the bridge.
+func TestDrainClosesAgentSessionsAfterWaiting(t *testing.T) {
+	ft := &fakeTransport{}
+	b, _ := newDrainBot(t, ft)
+	h := &closingHarness{fakeHarness: &fakeHarness{}}
+	b.pi = h
+	b.bufferMu.Lock()
+	b.bufferStates[7] = &bufferState{windowStart: time.Now(), active: true}
+	b.bufferMu.Unlock()
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		b.bufferMu.Lock()
+		if bs := b.bufferStates[7]; bs != nil {
+			bs.active = false
+		}
+		b.bufferMu.Unlock()
+	}()
+	b.drainTimeout = 5 * time.Second
+	b.BeginDrain()
+	if err := b.Run(context.Background()); err != nil {
+		t.Fatalf("Run during drain returned %v, want nil", err)
+	}
+	if h.closed == 0 {
+		t.Fatal("the drain exited without closing the agent sessions it was waiting for")
+	}
+}

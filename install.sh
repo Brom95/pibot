@@ -107,6 +107,15 @@ Type=simple
 ExecStart=${BIN}
 Restart=on-failure
 RestartSec=5
+# The bridge drains a restart: it stops polling and lets the answer being written
+# reach Telegram. KillMode=control-group (the default) sends SIGTERM to every
+# process in the unit, which includes the agent processes, so the run is cut before
+# the drain can finish. KillMode=mixed sends SIGTERM to the bridge only; remaining
+# processes are SIGKILLed at the stop deadline, so the deadline must outlast the
+# bridge's own drain wait (see systemd.kill(5)).
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=300
 
 [Install]
 WantedBy=default.target
