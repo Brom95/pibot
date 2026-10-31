@@ -35,6 +35,12 @@ runs last minutes to hours, so this is squarely the case where it applies.
   session* — and that one prompt is what starts the continuation, at startup, without waiting for the
   chat to say anything. The chat receives no bridge message about the restart: the continued work is the
   signal. A run that cannot be continued is recorded in the ledger and the journal, not narrated.
+- **Data over prose, agent over pi**: the bridge hands the resumed agent a structured account of the
+  interruption and composes no message for anyone to read; the harness adapter chooses how those facts
+  enter that agent, and the agent decides what to do and what to say. The ledger, the reconciliation and
+  the continuation limits live in the bridge and reach the agent only through the existing `Harness`
+  adapter boundary (`internal/pi/manager.go`, documented for future harnesses), so replacing pi with
+  another agent needs only an adapter that can reopen a recorded session.
 - **Bounded resume**: an interrupted run is continued at most once, by loading the recorded session
   transcript (`switch_session`, pi docs/rpc-commands.md) and, after the notice, sending one
   continuation prompt. The original prompt is never re-sent. The bridge's only door is the RPC

@@ -62,5 +62,20 @@
       (the ledger records that it was sent).
 - [ ] 6.7 Red test: a prompt arriving from the chat while a continuation is in flight joins that run
       through the existing queued-prompt behaviour instead of starting a competing run beside it.
-- [ ] 6.6 Implement the notice over the RPC `prompt` door with the fixed `pibot bridge notice:` prefix,
-      wording it from `get_state` / `get_messages` / `get_last_assistant_text` rather than assumption.
+- [ ] 6.6 Define `ResumeHandover` as data only, and implement the pi adapter's `HandoverResume` over
+      `switch_session` + `prompt`, with the marker and the representation owned by the adapter, not by
+      the bridge.
+- [ ] 6.8 Red test: the bridge composes no restart or interruption text for the chat — a continued run
+      produces agent-written output only.
+
+## 7. Agent-independent mechanism
+
+- [ ] 7.1 Red test: reconciliation drives a second, deliberately different harness adapter in the tests —
+      a fake that reopens a recorded reference its own way — and continues the run unchanged.
+- [ ] 7.2 Red test: an adapter without the resume capability is recorded as unresumable with a reason, and
+      every other run still reconciles.
+- [ ] 7.3 Red test: `SessionRef` is stored and returned without the bridge parsing or interpreting it.
+- [ ] 7.4 Architecture test: no ledger, reconciliation, or continuation-limit code in the bridge names an
+      agent-specific command, transcript format, or agent vocabulary, with the adapter package excluded
+      (mechanical grep over the bridge sources, so the rule cannot decay quietly).
+- [ ] 7.5 Put the capability seam on `pi.Harness` and move the pi-specific doors behind it.

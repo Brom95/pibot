@@ -82,25 +82,32 @@ done, and its first new context entry is the bridge notice rather than an assump
 - **THEN** the system does not attempt a second resume and records the run as abandoned without writing
 to the chat
 
-### Requirement: Tell the agent that its session was restarted
+### Requirement: Hand the interrupted run's facts to the agent that resumes it
 
-The system SHALL tell a resumed agent, in its own session and under a bridge prefix, that its run was
-interrupted rather than finished, hand it what the ledger kept of the unfinished answer, and require it
-to establish the current state before any side effect. That notice is the prompt that starts the
-continuation, is sent at most once per run, and is never sent to an agent whose run survived a drain.
+When a run is continued, the system SHALL hand the agent the recorded facts of the interruption — the
+cut, its kind and time, what was kept of the unfinished answer, and the session it belonged to — and
+that handover SHALL be what starts the continuation. The handover SHALL be sent at most once per run and
+never to an agent whose run survived a drain. Prompt wording and any message the agent puts in the chat
+are the agent's to compose, not the system's.
 
-#### Scenario: The notice is what starts the continuation
+#### Scenario: The handover is what starts the continuation
 
-- **WHEN** the bridge resumes a session whose run was interrupted
-- **THEN** one bridge-prefixed prompt carries the restart fact, the persisted tail of what the agent had
-already written, and the instruction to continue, and it starts the run
+- **WHEN** the bridge continues a session whose run was interrupted
+- **THEN** one handover carries the restart fact, the kept tail of what the agent had already written, and
+the requirement to establish the current state first, and it starts the run
 
 #### Scenario: A drained run's agent is not told it restarted
 
 - **WHEN** a restart drained and the agent finished and delivered its answer
 - **THEN** the agent receives no restart notice
 
-#### Scenario: The notice is not the user's prompt
+#### Scenario: The system composes no message for the chat
+
+- **WHEN** a continued agent writes about the interruption
+- **THEN** what the chat receives is the agent's own composition, and no system-composed restart text
+appears in the chat
+
+#### Scenario: The handover is not the user's prompt
 
 - **WHEN** the bridge informs the agent
 - **THEN** the notice contains no copy of the prompt the interrupted run received and asserts no
@@ -116,6 +123,30 @@ the work left unfinished — before performing any side effect
 
 - **WHEN** the daemon restarts again after a notice was already recorded as sent
 - **THEN** the agent is not notified a second time for the same run
+
+### Requirement: Keep the resume mechanism independent of which agent runs
+
+The system SHALL carry the ledger, the interrupted-run reconciliation, and the limits on how often a run
+may be continued in the bridge, and reach the agent only through the harness adapter boundary. The system
+SHALL treat the recorded session reference as opaque, SHALL NOT depend on any one agent's commands,
+transcript format, or vocabulary, and an adapter that cannot reopen a recorded session SHALL be handled
+as one that cannot continue a run.
+
+#### Scenario: An adapter that can reopen is the only thing an agent must provide
+
+- **WHEN** a harness adapter provides the resume capability over a recorded session reference
+- **THEN** the ledger, the reconciliation and the one-attempt limit drive the continuation unchanged
+
+#### Scenario: An adapter that cannot reopen degrades without breaking the ledger
+
+- **WHEN** the harness behind the bridge cannot reopen a recorded session
+- **THEN** the run is recorded as unresumable with its reason and the ledger stays usable for every other
+run
+
+#### Scenario: The bridge never interprets the agent's storage
+
+- **WHEN** the bridge stores or returns a session reference
+- **THEN** it neither parses its format nor acts on any agent-specific command name or transcript layout
 
 ## MODIFIED Requirements
 

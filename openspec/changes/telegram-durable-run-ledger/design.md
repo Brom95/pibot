@@ -150,3 +150,74 @@ resume was refused), the agent transcript keeps the bridge notice it was given, 
 inspectable when something needs to be explained later. If visibility is ever wanted without notices, it
 should come as an affordance the user asks for — a runs listing in the bridge — not as an unprompted
 message.
+
+## Decision 10: the bridge hands facts; the agent writes the prose
+
+MyLord's rule is that prompt wording is the agent's work and stays the agent's work. So the bridge
+composes no sentences for anyone to read. What it hands over is data:
+
+```go
+// ResumeHandover is what the bridge gives a harness when a run was cut. It carries
+// facts only — the bridge composes no prose, and no bridge-authored reasoning is meant
+// to reach the chat.
+type ResumeHandover struct {
+    RunID             string    // the ledger's run identifier
+    ChatID            int64
+    SessionRef        string    // opaque to the bridge: only the harness understands it
+    CutKind           string    // killed | died | drained-out
+    CutAt             time.Time
+    PartialTail       string    // what the ledger kept of the unfinished answer
+    DeliveredMessageID string   // empty unless the answer was already sent
+    ResumeAttempted   bool
+}
+```
+
+Three layers, one job each. **The bridge** records and hands over facts, and decides only *whether* a
+run may be continued. **The harness adapter** chooses how those facts enter its agent, because only it
+knows that agent's doors — today the pi adapter uses `switch_session` then `prompt`, and it owns any
+marker needed to make the handover recognisable as machine context rather than the user's words. **The
+agent** decides what the interruption means, what to do next, and what — if anything — to tell Master, in
+its own words.
+
+That ordering is also what makes the earlier decision work: if the restart fact reaches the chat at all,
+it arrives as the agent's own message, not as bridge boilerplate.
+
+## Decision 11: the mechanism sits behind the harness seam, not behind pi
+
+The seam already exists and was built for exactly this: `Harness` in `internal/pi/manager.go` is
+documented as "the agent harness adapter boundary used by the telegram bridge. The concrete \*Manager
+implements it; future harnesses (for example Qwen Code) implement the same interface behind the bridge",
+and the bridge already speaks of agent kinds (`AgentKindPi`, per-kind `AgentCommands`).
+
+The resume capability is added as an **optional** capability beside it, so a harness that cannot reopen a
+session does not have to fake one:
+
+```go
+// ResumeCapable is implemented by harnesses that can reopen a recorded session and give
+// the agent the facts of an interrupted run. Representation is the harness's choice.
+type ResumeCapable interface {
+    HandoverResume(ctx context.Context, chatID int64, h ResumeHandover) error
+}
+```
+
+Portability rules that make the mechanism survive a change of agent, enforced mechanically rather than
+by good intentions:
+
+- The ledger, the interrupted/interrupted-once discipline, and reconciliation live in the bridge and
+  reference **no** agent-specific door: no RPC command names, no transcript-file format, no agent
+  vocabulary. An architecture test asserts that, because a rule nobody tests is a rule that decays.
+- `SessionRef` is opaque storage: the bridge stores and returns it, never parses it. What the harness
+  records is what the harness later reopens.
+- `CutKind` is a fact about the bridge's own observation (killed, died, gave up waiting), not a claim
+  about the agent's internals, so any harness can report it.
+- The one-attempt counter, the delivered-message identity, and the abandoned marker belong to the ledger,
+  so swapping agents cannot restart the anti-loop discipline from zero.
+
+Precedent worth naming: LangGraph's checkpointers are a swappable interface over a keyed state store —
+"Checkpointers allow LangGraph agents to persist their state within and across multiple interactions…
+the thread_id is the primary key used to store and retrieve checkpoints"
+(docs.langchain.com/oss/python/langgraph/checkpointers), and the same design family drives interruption
+with `checkpoint/interrupt(resume_state)` and resumes with `Command(goto="checkpoint")`
+(agentnative.dev, 2026). Same shape as here: durable state keyed by a conversation, a pluggable
+store/reopen boundary, and a resume path that re-enters the recorded state instead of replaying the
+trigger.
