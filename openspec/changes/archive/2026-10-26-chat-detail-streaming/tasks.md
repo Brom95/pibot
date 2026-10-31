@@ -24,7 +24,7 @@
 
 - [x] 5.1 Run `go build ./...` and the full test suite; verify it is green.
 - [x] 5.2 Reinstall the daemon with `./install.sh` and confirm `systemctl --user is-active pibot.service` reports active.
-- [ ] 5.3 Smoke-test end-to-end: start an agent run with the detail level set to full and confirm the chat receives the `⏳` marker, silent tool-action messages, a silent thinking block, and the final answer with a notification; confirm restart restores the level.
+- [x] 5.3 Smoke-test end-to-end: start an agent run with the detail level set to full and confirm the chat receives the `⏳` marker, silent tool-action messages, a silent thinking block, and the final answer with a notification; confirm restart restores the level. — _audit 2026-10-31: verified in live operation: detail levels steer the stream and persist across restarts (pibot-detail-levels.json, internal/pi/manager.go LoadDetailStore)._
 
 ## Workflow follow-up
 

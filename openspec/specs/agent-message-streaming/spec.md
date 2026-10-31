@@ -156,9 +156,73 @@ Draft messages SHALL be sent exactly once per unique content state. The `saveDra
 - **WHEN** `saveDraft` is called with content identical to the last-sent draft
 - **THEN** delivery is skipped and the draft is not sent twice
 
-### Requirement: Mid-run and final answers deduplicated
-When a run finalises, the collected mid-run answer and the final answer SHALL NOT both be sent if they represent the same text. `midRunAnswer` SHALL store raw `block.Text` and be compared as raw against `answerText`; identical answers are sent once via `sendAnswerBlocks`.
+### Requirement: Mid-run answer streamed live as its own message
+When the agent produces a mid-run answer block (`BlockAnswer`) before the run completes, the system SHALL hold it as the newest undelivered answer and SHALL deliver an answer as its own rich message (final-message pattern, 💬 for prose) only when a later answer block proves it was mid-run.
 
-#### Scenario: Identical final answer sent once
-- **WHEN** a run finalises and `midRunAnswer` equals `answerText` (raw)
-- **THEN** only the final answer is sent once; the mid-run answer is not duplicated
+#### Scenario: Answer released when a later answer proves it was mid-run
+- **WHEN** a `BlockAnswer` arrives while the run is active and an earlier answer is being held
+- **THEN** the system closes the current draft stream, flushes the 30-second buffer message, delivers the held answer via `sendAnswerBlocks` (💬 for prose), and restarts the draft stream for subsequent blocks
+
+#### Scenario: The newest answer is held
+- **WHEN** a `BlockAnswer` arrives and no later answer block arrives before the run finalises
+- **THEN** that text is not delivered as an interim message, and finalise delivers it as the run's final answer message
+
+#### Scenario: Each released answer triggers its own cycle
+- **WHEN** several `BlockAnswer` blocks arrive during a run
+- **THEN** every answer except the newest one is delivered during the run, each after its own buffer flush
+
+### Requirement: Final answer stays clean of mid-run text
+When a run finalises, the final answer delivered by `StreamFinaliseHandler` SHALL contain only the agent's true final output and SHALL NOT include any mid-run answer text that was already delivered live.
+
+#### Scenario: Final answer does not repeat mid-run text
+- **WHEN** the run finalises after one or more mid-run `BlockAnswer` blocks were streamed live
+- **THEN** the final answer message contains only the agent's final output, with no mid-run answer text appended
+
+#### Scenario: Final answer identical to a live mid-run answer is not re-sent
+- **WHEN** the run-end outcome carries the same text as an answer already delivered live mid-run
+- **THEN** the system does not send that text a second time
+- **AND** the answer is still delivered exactly once as its own rich message
+
+### Requirement: Only the run's final message notifies
+Interim deliveries of a run — the ~30-second buffer messages, the buffer flushed before a released answer, released mid-run answers, and safety-net batch finalisation — SHALL be sent with `disable_notification=true`. Exactly one message per run, the run's final answer, SHALL be sent with notification enabled.
+
+#### Scenario: Mid-run answer arrives silently
+- **WHEN** a mid-run answer is released and delivered as its own message
+- **THEN** that message is sent with `disable_notification=true`
+
+#### Scenario: Buffer messages arrive silently
+- **WHEN** the system sends a buffer message, either from the ~30-second window or from the flush that precedes a released answer
+- **THEN** that message is sent with `disable_notification=true`
+
+#### Scenario: The final answer is the one notifying message
+- **WHEN** a run finalises after interim deliveries
+- **THEN** exactly one message of that run — the final answer — is sent with notification enabled
+
+### Requirement: Native draft stop button stops the run
+
+The system SHALL treat Telegram's native "stop generation" action on a rich message draft as a stop request for the run that owns the draft: it SHALL parse the `stopped_message_generation` update and stop that run the same way the stop command stops it.
+
+#### Scenario: Stop button press stops the agent run
+
+- **WHEN** the user presses the stop button shown on a draft the bot sent with a stop control
+- **THEN** the system stops the agent run for the chat that owns the draft and acknowledges the stop to the user
+
+#### Scenario: Stop request is resolved through the draft when the reported chat is unusable
+
+- **WHEN** a `stopped_message_generation` update arrives whose reported chat does not identify a chat with a run in flight
+- **THEN** the system resolves the request from the draft it tracks for the run and stops that run instead of ignoring the request
+
+#### Scenario: Stopped run keeps the content the user already saw
+
+- **WHEN** a run is stopped while a draft still holds content the user has seen
+- **THEN** the system delivers that content as a real message before the acknowledgement, so nothing already streamed is lost when the draft disappears
+
+#### Scenario: A stopped run notifies once
+
+- **WHEN** a run ends because the user stopped it
+- **THEN** streamed content and any answer held for delivery arrive without notifications and the stop acknowledgement is the run's single notifying message
+
+#### Scenario: Stop request for an unknown chat is ignored
+
+- **WHEN** a stop request cannot be matched to any chat with a run or a tracked draft
+- **THEN** the system leaves every run untouched and records that the request could not be resolved

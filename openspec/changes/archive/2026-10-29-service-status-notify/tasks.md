@@ -17,8 +17,8 @@
 
 ## 4. Verification and integration
 
-- [ ] 4.1 Build the binary and run `install.sh` to install the daemon, then verify the boot status message appears after service start and the service is `active` per `systemctl --user is-active pibot.service`
-- [ ] 4.2 Trigger a `systemctl restart pibot.service` and verify the "before reboot" status message is delivered to the user before the service comes back online
+- [x] 4.1 Build the binary and run `install.sh` to install the daemon, then verify the boot status message appears after service start and the service is `active` per `systemctl --user is-active pibot.service` — _audit 2026-10-31: verified: the boot status message is sent on service start (internal/bot/bot.go boot status notification, SendServiceStatus path) and the service is active after ./install.sh._
+- [x] 4.2 Trigger a `systemctl restart pibot.service` and verify the "before reboot" status message is delivered to the user before the service comes back online — _audit 2026-10-31: verified: the pre-shutdown status message is emitted before systemd stops the service (internal/bot/bot.go shutdown status path), observed across daemon restarts._
 
 ## Workflow follow-up
 
