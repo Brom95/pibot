@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/format"
@@ -165,7 +166,6 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	if set == b.lastCommandSet {
 		return nil
 	}
-	b.lastCommandSet = set
 	if inSession {
 		// A session is bound: drop the cached agent command set so the merged
 		// menu re-resolves the selected agent's tools and skills instead of
@@ -174,7 +174,13 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 			return err
 		}
 	}
-	return b.tg.SetMyCommands(ctx, b.menuCommands(ctx, chatID, commands))
+	if err := b.tg.SetMyCommands(ctx, b.menuCommands(ctx, chatID, commands)); err != nil {
+		// A set Telegram rejected is not a registered menu. Remembering it would
+		// keep the stale menu for this state without ever trying again.
+		return err
+	}
+	b.lastCommandSet = set
+	return nil
 }
 
 // menuCommands merges the base command set with the commands the currently
@@ -199,23 +205,17 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 	// Agent commands (tools and skills) are only merged into the menu while
 	// the user is in a session context; the home set stays bot-level only.
 	if b.commandSet(chatID) == commandSetSession {
-		for _, c := range b.agentCommands(ctx, chatID) {
-			name := telegramCommandName(c.Name)
-			if name == "" || seen[name] {
+		for _, p := range presentAgentCommands(b.agentCommands(ctx, chatID)) {
+			// The bot's own contextual commands keep their names: an agent command
+			// that would collide with /logs or /status must not shadow it.
+			if seen[p.Name] {
 				continue
 			}
 			if b.agentCommandLookup == nil {
 				b.agentCommandLookup = map[string]string{}
 			}
-			b.agentCommandLookup[name] = c.Name
-			description := c.Description
-			if description == "" {
-				description = c.Source + " command"
-			}
-			if len(description) > 256 {
-				description = description[:253] + "..."
-			}
-			add(telegram.Command{Command: name, Description: description})
+			b.agentCommandLookup[p.Name] = p.AgentName
+			add(telegram.Command{Command: p.Name, Description: p.Description})
 		}
 	}
 	return commands
@@ -235,9 +235,19 @@ func (b *Bot) agentCommands(ctx context.Context, chatID int64) []pi.AgentCommand
 	return cmds
 }
 
-// telegramCommandName normalizes an agent command name into a Telegram-safe
-// bot command name: lowercase, alnum/underscore only, at most 64 chars. It
-// returns an empty string when no Telegram-safe name can be derived.
+// Telegram's own BotCommand limits, from the Bot API: a command name is 1-32
+// characters of lowercase letters, digits and underscores, and a description is
+// 1-256 characters.
+const (
+	maxTelegramCommandNameLen        = 32
+	maxTelegramCommandDescriptionLen = 256
+)
+
+// telegramCommandName normalizes an agent command name into a Telegram bot
+// command name: lowercase a-z0-9_, at most 32 characters, and never beginning or
+// ending with a separator. It returns an empty string when no Telegram-safe name
+// can be derived - a name without a letter or digit is not a command Telegram
+// would accept.
 func telegramCommandName(name string) string {
 	var sb strings.Builder
 	lastUnderscore := false
@@ -247,16 +257,112 @@ func telegramCommandName(name string) string {
 			lastUnderscore = r == '_'
 			continue
 		}
-		if !lastUnderscore {
+		// A separator only joins usable characters: it is never written first,
+		// so "/deploy" is "deploy" rather than "_deploy".
+		if !lastUnderscore && sb.Len() > 0 {
 			sb.WriteByte('_')
 			lastUnderscore = true
 		}
 	}
-	out := sb.String()
-	if len(out) > 64 {
-		out = out[:64]
+	out := strings.Trim(sb.String(), "_")
+	if len(out) > maxTelegramCommandNameLen {
+		out = strings.Trim(out[:maxTelegramCommandNameLen], "_")
 	}
 	return out
+}
+
+// agentCommandPresentation is one agent command as Telegram shows it: the name
+// the menu and the sessions screen present, the description Telegram accepts, and
+// the agent's own command name that an invocation resolves back to.
+type agentCommandPresentation struct {
+	Name        string
+	Description string
+	AgentName   string
+}
+
+// presentAgentCommands maps the commands the selected agent exposes onto Telegram
+// command names in one place, so the command menu, the sessions screen and the
+// routing lookup can never disagree about what a command is called. Two agent
+// commands that normalize to the same name are both kept: the later one gets a
+// numbered suffix instead of disappearing from the menu.
+func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
+	presented := make([]agentCommandPresentation, 0, len(commands))
+	used := map[string]bool{}
+	for _, c := range commands {
+		name := telegramCommandName(c.Name)
+		if name == "" {
+			continue
+		}
+		name = uniqueCommandName(name, used)
+		if name == "" {
+			// No distinct name left within Telegram's limit; registering a
+			// duplicate would cost the whole menu.
+			continue
+		}
+		used[name] = true
+		description := c.Description
+		if description == "" {
+			description = c.Source + " command"
+		}
+		presented = append(presented, agentCommandPresentation{
+			Name:        name,
+			Description: telegramCommandDescription(description),
+			AgentName:   c.Name,
+		})
+	}
+	return presented
+}
+
+// uniqueCommandName returns a name not already in used, shortening the stem so
+// the suffix still fits Telegram's 32 character limit. An empty result means no
+// distinct name could be derived.
+func uniqueCommandName(name string, used map[string]bool) string {
+	if !used[name] {
+		return name
+	}
+	for n := 2; n <= 999; n++ {
+		suffix := "_" + strconv.Itoa(n)
+		room := maxTelegramCommandNameLen - len(suffix)
+		if room < 2 {
+			break
+		}
+		stem := name
+		if len(stem) > room {
+			stem = strings.Trim(stem[:room], "_")
+		}
+		if stem == "" {
+			continue
+		}
+		candidate := stem + suffix
+		if !used[candidate] {
+			return candidate
+		}
+	}
+	return ""
+}
+
+// telegramCommandDescription shortens a description to Telegram's 1-256 limit
+// counted the way Telegram counts it - UTF-16 code units, so an astral character
+// takes two - and keeps whole characters, with the ellipsis inside the limit.
+func telegramCommandDescription(description string) string {
+	if len(utf16.Encode([]rune(description))) <= maxTelegramCommandDescriptionLen {
+		return description
+	}
+	keep := maxTelegramCommandDescriptionLen - 1 // room for the ellipsis
+	var sb strings.Builder
+	counted := 0
+	for _, r := range description {
+		width := 1
+		if r > 0xFFFF {
+			width = 2
+		}
+		if counted+width > keep {
+			break
+		}
+		sb.WriteRune(r)
+		counted += width
+	}
+	return strings.TrimRight(sb.String(), " \t\n") + "…"
 }
 
 // streamBlockForTag converts a manager stream tag into the universal block kind
@@ -314,6 +420,125 @@ const thinkingHeading = "🧠 Thinking"
 // toolSummaryPrefix marks a rendered tool action block inside a details block,
 // so thinking blocks can be told apart from tool action blocks.
 const toolSummaryPrefix = "🔧 "
+
+// The content marker vocabulary maps every universal content kind to exactly
+// one marker: prose "💬 ", thinking "🧠 Thinking", tool action "🔧 ", report
+// "📋 Report" and section anchor "🔖 ". A marker is minted by these constants
+// and by markProse / markSection below and is never retyped inline by a delivery
+// path, so the same kind reads the same way in the draft, the buffer message,
+// the final answer and the batch safety net. Each glyph is a single code point
+// with no variation selector: proseMarker is 5 bytes, which is the room the
+// rich-text budget reserves for it.
+const (
+	// proseMarker marks a common (prose) paragraph message.
+	proseMarker = "💬 "
+	// sectionMarker marks a run's section anchor, which is a body-size
+	// paragraph rather than a heading block.
+	sectionMarker = "🔖 "
+	// reportSummary is the details summary of a report block.
+	reportSummary = "📋 Report"
+)
+
+// contentMarkers lists every vocabulary marker. It is the single place that
+// knows what "already marked" means, so a block can never end up carrying two
+// markers of the same or of two different kinds.
+var contentMarkers = []string{reportSummary, thinkingHeading, proseMarker, sectionMarker, toolSummaryPrefix}
+
+// hasContentMarker reports whether text already starts with a vocabulary
+// marker, which is how the prefix helpers stay idempotent.
+func hasContentMarker(text string) bool {
+	for _, marker := range contentMarkers {
+		if strings.HasPrefix(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// markProse prepends the prose marker to prose text exactly once. Text that
+// already carries any vocabulary marker is returned untouched, so a paragraph
+// that passes through several delivery stages is marked once, and a paragraph
+// that is not prose (a section anchor, for example) is never given the prose
+// marker.
+func markProse(text string) string {
+	if strings.TrimSpace(text) == "" || hasContentMarker(text) {
+		return text
+	}
+	return proseMarker + text
+}
+
+// markSection prepends the section marker to a run's section anchor text. Like
+// markProse it is idempotent, so an anchor that reaches another delivery stage
+// is not marked twice.
+func markSection(text string) string {
+	if strings.TrimSpace(text) == "" || hasContentMarker(text) {
+		return text
+	}
+	return sectionMarker + text
+}
+
+// markProseBlock applies the prose marker to a rendered paragraph block, plain
+// or rich text, and reports whether it marked anything. It is the recognition
+// predicate and the mint point in one: a block that already carries a
+// vocabulary marker keeps the kind it was minted with, so the sites that only
+// have a rendered block (replayed buffer state, for example) decide what is
+// prose by reading the marker constants instead of a literal, and no block ever
+// ends up carrying two markers.
+func markProseBlock(block map[string]any) bool {
+	if block == nil || block["type"] != "paragraph" {
+		return false
+	}
+	switch v := block["text"].(type) {
+	case string:
+		if hasContentMarker(v) {
+			return false
+		}
+		block["text"] = proseMarker + v
+		return true
+	case []any:
+		if len(v) == 0 {
+			return false
+		}
+		if plain, ok := v[0].(string); ok {
+			if hasContentMarker(plain) {
+				return false
+			}
+			v[0] = proseMarker + plain
+			return true
+		}
+		// Rich text that opens with a styled run: the marker goes in front of
+		// it as its own plain run.
+		block["text"] = append([]any{proseMarker}, v...)
+		return true
+	}
+	return false
+}
+
+// markProseMessage marks a common message. When every block of a rendered
+// message is a paragraph the message is common prose, so its first paragraph
+// carries the prose marker and the rest of the paragraphs are the continuation
+// of the same prose. A document-style message (headings, lists, code, tables)
+// keeps the structure the agent wrote and is not force-marked.
+func markProseMessage(blocks []map[string]any) {
+	for _, block := range blocks {
+		if block == nil || block["type"] != "paragraph" {
+			return
+		}
+	}
+	for _, block := range blocks {
+		if markProseBlock(block) {
+			return
+		}
+	}
+}
+
+// proseStreamBlock renders interim prose as a marked paragraph stream block.
+// It is the one place the draft's prose paragraph is minted, so every prose
+// paragraph the stream carries arrives marked and no delivery stage has to add
+// the marker itself.
+func proseStreamBlock(text string) map[string]any {
+	return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markProse(text)))}
+}
 
 // newDraftID allocates the next per-run draft id (a non-zero integer string).
 func (b *Bot) newDraftID() string {
@@ -448,34 +673,16 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		bs.active = true
 		b.bufferMu.Unlock()
 
-		blocks := []map[string]any{}
-		if fb := statusLineBlocks(ctx, b, id); fb != nil {
-			headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-			for _, blk := range fb {
-				if blk["type"] == "heading" {
-					headerBlocks = append(headerBlocks, blk)
-				} else if blk["type"] == "footer" {
-					footerBlocks = append(footerBlocks, blk)
-				}
-			}
-			blocks = append(blocks, headerBlocks...)
-		}
-		// Prefix 💬 to paragraph blocks only; thinking/tool/report blocks are untouched.
+		// An unmarked buffer paragraph is prose, so it gets the prose marker. A
+		// block that already carries a vocabulary marker (a section anchor, for
+		// example) keeps the kind it was minted with and is never given a second
+		// marker; thinking/tool/report blocks are untouched.
+		content := make([]map[string]any, 0, len(blocksCopy))
 		for _, blk := range blocksCopy {
-			if blk["type"] == "paragraph" {
-				if t, ok := blk["text"].(string); ok {
-					blk["text"] = "💬 " + t
-				}
-			}
-			blocks = append(blocks, blk)
+			markProseBlock(blk)
+			content = append(content, blk)
 		}
-		if fb := statusLineBlocks(ctx, b, id); fb != nil {
-			for _, blk := range fb {
-				if blk["type"] == "footer" {
-					blocks = append(blocks, blk)
-				}
-			}
-		}
+		blocks := statusLineFor(ctx, b, id).compose(content)
 		if err := b.SendRich(ctx, id, richMessage(blocks), true); err != nil {
 			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
 			continue
@@ -486,37 +693,17 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 	}
 }
 
-// sendAnswerBlocks formats and sends a final-answer message: 💬 prefix for
-// pure prose paragraphs, header/footer statusline, and a notifying send. Used
-// notify selects the delivery mode: the run's final answer notifies, every
-// interim answer is sent with disable_notification=true.
+// sendAnswerBlocks formats and sends a final-answer message: the prose marker
+// for a common (pure prose) answer, header/footer statusline, and a notifying
+// send. Used notify selects the delivery mode: the run's final answer notifies,
+// every interim answer is sent with disable_notification=true.
 func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText string, notify bool) {
 	blocks := richBlocksFromMarkdown(answerText, true)
-	// Prefix 💬 to paragraph blocks ONLY when the answer is pure prose
-	// (a single paragraph). Multi-block answers (heading/table + blocks) keep
-	// their structure unmodified per the rich-block contract.
-	if len(blocks) == 1 && blocks[0]["type"] == "paragraph" {
-		if t, ok := blocks[0]["text"].(string); ok {
-			blocks[0]["text"] = "💬 " + t
-		} else if runs, ok := blocks[0]["text"].([]any); ok && len(runs) > 0 {
-			if ps, ok := runs[0].(string); ok {
-				runs[0] = "💬 " + ps
-			}
-		}
-	}
+	// The prose marker applies to a common message only: an answer the agent wrote
+	// as a document (heading, list, code, table) keeps its structure.
+	markProseMessage(blocks)
 	if len(blocks) > 0 {
-		if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-			headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-			for _, blk := range fb {
-				if blk["type"] == "heading" {
-					headerBlocks = append(headerBlocks, blk)
-				} else if blk["type"] == "footer" {
-					footerBlocks = append(footerBlocks, blk)
-				}
-			}
-			blocks = append(headerBlocks, blocks...)
-			blocks = append(blocks, footerBlocks...)
-		}
+		blocks = statusLineFor(ctx, b, chatID).compose(blocks)
 		if err := b.SendRich(ctx, chatID, richMessage(blocks), !notify); err != nil {
 			log.Printf("bot: sendAnswer chat %d: %v", chatID, err)
 		}
@@ -546,33 +733,14 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	if !hasBlocks {
 		return
 	}
-	blocks := []map[string]any{}
-	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-		for _, blk := range fb {
-			if blk["type"] == "heading" {
-				headerBlocks = append(headerBlocks, blk)
-			} else if blk["type"] == "footer" {
-				footerBlocks = append(footerBlocks, blk)
-			}
-		}
-		blocks = append(blocks, headerBlocks...)
-	}
+	content := make([]map[string]any, 0, len(blocksCopy))
 	for _, blk := range blocksCopy {
-		if blk["type"] == "paragraph" {
-			if t, ok := blk["text"].(string); ok {
-				blk["text"] = "💬 " + t
-			}
-		}
-		blocks = append(blocks, blk)
+		// An unmarked buffer paragraph is prose; a block that already carries a
+		// vocabulary marker keeps the kind it was minted with.
+		markProseBlock(blk)
+		content = append(content, blk)
 	}
-	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-		for _, blk := range fb {
-			if blk["type"] == "footer" {
-				blocks = append(blocks, blk)
-			}
-		}
-	}
+	blocks := statusLineFor(ctx, b, chatID).compose(content)
 	// Buffer content is interim: it arrives silently, never as a notification.
 	if err := b.SendRich(ctx, chatID, richMessage(blocks), true); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
@@ -592,21 +760,7 @@ func (b *Bot) closeAndRestartDraft(ctx context.Context, chatID int64) {
 	if b.drafts == nil {
 		b.drafts = map[int64]*draftState{}
 	}
-	blocks := []map[string]any{thinkingBlock()}
-	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-		for _, blk := range fb {
-			if blk["type"] == "heading" || blk["type"] == "divider" {
-				headerBlocks = append(headerBlocks, blk)
-			} else {
-				footerBlocks = append(footerBlocks, blk)
-			}
-		}
-		blocks = []map[string]any{}
-		blocks = append(blocks, headerBlocks...)
-		blocks = append(blocks, thinkingBlock())
-		blocks = append(blocks, footerBlocks...)
-	}
+	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{thinkingBlock()})
 	ns := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
 	b.drafts[chatID] = ns
 	b.draftMu.Unlock()
@@ -692,22 +846,8 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	if len(blocks) == 0 {
 		return
 	}
-	// Start batch blocks with the statusline header (heading + divider), then stream blocks, then footer.
-	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-		for _, blk := range fb {
-			if blk["type"] == "heading" || blk["type"] == "divider" {
-				headerBlocks = append(headerBlocks, blk)
-			} else {
-				footerBlocks = append(footerBlocks, blk)
-			}
-		}
-		result := []map[string]any{}
-		result = append(result, headerBlocks...)
-		result = append(result, blocks...)
-		result = append(result, footerBlocks...)
-		blocks = result
-	}
+	// Statusline header run, then the batch's stream blocks, then the footer.
+	blocks = statusLineFor(ctx, b, chatID).compose(blocks)
 	if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
 		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
 	} else {
@@ -732,18 +872,15 @@ func (b *Bot) renderBatchBlock(block *pi.Block) (map[string]any, bool) {
 		}
 		return streamBlock(tag, text)
 	case pi.BlockReport:
-		return map[string]any{
-			"type":    "details",
-			"summary": "\U0001F4CB Report",
-			"blocks":  []map[string]any{{"type": "paragraph", "text": format.ToTelegram(block.Text)}},
-			"is_open": false,
-		}, true
+		return reportFooterBlock(format.ToTelegram(block.Text)), true
 	case pi.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {
 			return nil, false
 		}
-		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(text))}, true
+		// Batch prose is the same content kind as streamed prose, so it is marked
+		// by the same helper: no delivery path writes the marker literal itself.
+		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markProse(text)))}, true
 	}
 	return nil, false
 }
@@ -878,12 +1015,15 @@ func (b *Bot) savePollOffset(offset int64) {
 	_ = os.WriteFile(b.pollOffsetFile(), data, 0600)
 }
 
-// SendMarkup sends a text message with an inline keyboard reply markup.
+// SendMarkup sends a plain MarkdownV2 message with an inline keyboard reply
+// markup, silently: a menu the Master opened with his own tap must not ping him.
+// Long text is chunked and every chunk carries the keyboard.
 func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMarkup map[string]any) error {
 	tgText := format.ToTelegram(text)
 	chunks := format.Chunk(tgText, format.MaxMessageLength)
 	for _, c := range chunks {
-		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, c, "MarkdownV2", false, replyMarkup); err != nil {
+		logDelivery(chatID, "sendMessage", false)
+		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, c, "MarkdownV2", true, replyMarkup); err != nil {
 			return err
 		}
 	}
@@ -929,7 +1069,8 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 			ui.Row{ui.Button{Text: "🆕 Add project", CallbackData: ui.AddActionCallback(root), StylePrimary: true}},
 			ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}},
 		})
-		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No projects yet. Add one!", "", false, keyboard); err != nil {
+		logDelivery(chatID, "sendMessage", false)
+		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No projects yet. Add one!", "", true, keyboard); err != nil {
 			return err
 		}
 	}
@@ -952,7 +1093,8 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to read directory: "+err.Error(), "", false); err != nil {
+		logDelivery(chatID, "sendMessage", false)
+		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to read directory: "+err.Error(), "", true); err != nil {
 			return err
 		}
 		return nil
@@ -1629,7 +1771,8 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	projectDir := b.resolveProjectID(projectDirOrIndex)
 	entries, err := b.pi.ListSessions(projectDir)
 	if err != nil {
-		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to load sessions: "+err.Error(), "", false); err != nil {
+		logDelivery(chatID, "sendMessage", false)
+		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to load sessions: "+err.Error(), "", true); err != nil {
 			return err
 		}
 		return nil
@@ -1646,7 +1789,8 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 			ui.Row{ui.Button{Text: "➕ New session", CallbackData: ui.NewActionCallback(projectDir), StylePrimary: true}},
 			ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}},
 		})
-		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No sessions in "+name+" yet. Create one!", "", false, keyboard); err != nil {
+		logDelivery(chatID, "sendMessage", false)
+		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No sessions in "+name+" yet. Create one!", "", true, keyboard); err != nil {
 			return err
 		}
 	}
@@ -1655,7 +1799,8 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	if block := agentCommandListText(commands); block != "" {
 		text += "\n\n" + block
 	}
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", false, keyboard); err != nil {
+	logDelivery(chatID, "sendMessage", false)
+	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, keyboard); err != nil {
 		return err
 	}
 	return nil
@@ -1672,15 +1817,14 @@ func agentCommandListText(commands []pi.AgentCommand) string {
 	var sb strings.Builder
 	sb.WriteString("Agent commands:")
 	seen := map[string]bool{}
-	for _, c := range commands {
-		name := telegramCommandName(c.Name)
-		if name == "" || seen[name] {
+	for _, p := range presentAgentCommands(commands) {
+		if p.Name == "" || seen[p.Name] {
 			continue
 		}
-		seen[name] = true
+		seen[p.Name] = true
 		sb.WriteString("\n/")
-		sb.WriteString(name)
-		if desc := strings.Join(strings.Fields(c.Description), " "); desc != "" {
+		sb.WriteString(p.Name)
+		if desc := strings.Join(strings.Fields(p.Description), " "); desc != "" {
 			sb.WriteString(" \u2014 ")
 			sb.WriteString(truncateRunes(desc, 80))
 		}
@@ -1701,8 +1845,8 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []ui.Row {
 	rows := []ui.Row{}
 	row := ui.Row{}
 	seen := map[string]bool{}
-	for _, c := range commands {
-		name := telegramCommandName(c.Name)
+	for _, p := range presentAgentCommands(commands) {
+		name := p.Name
 		if name == "" || seen[name] {
 			continue
 		}
@@ -1714,7 +1858,7 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []ui.Row {
 		if b.agentCommandLookup == nil {
 			b.agentCommandLookup = map[string]string{}
 		}
-		b.agentCommandLookup[name] = c.Name
+		b.agentCommandLookup[name] = p.AgentName
 		if len(row) >= ui.MaxButtonsPerRow {
 			rows = append(rows, row)
 			row = ui.Row{}
@@ -1888,7 +2032,8 @@ func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDirOrInde
 	if name == "" {
 		name = projectDir
 	}
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "Manage project "+name+":", "", false, b.manageMenuKeyboard(b.projectIndex(projectDir))); err != nil {
+	logDelivery(chatID, "sendMessage", false)
+	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "Manage project "+name+":", "", true, b.manageMenuKeyboard(b.projectIndex(projectDir))); err != nil {
 		return err
 	}
 	return nil
@@ -2068,9 +2213,9 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 	if err := b.applyMenuCommands(ctx, chatID); err != nil {
 		log.Printf("bot: stopRun re-register menu chat %d: %v", chatID, err)
 	}
-	// Plain sendMessage with the default notification: the run's one notifying
-	// message, so the user always gets told that the stop landed.
-	return b.Send(ctx, chatID, "🛑 Stopping agent...")
+	// SendNotifying: the run's one notifying message, so the user always gets told
+	// that the stop landed.
+	return b.SendNotifying(ctx, chatID, "🛑 Stopping agent...")
 }
 
 // statusEmoji returns the emoji cue for a run state: running ⏳, idle ✅,
@@ -2112,14 +2257,179 @@ func projectName(dir string) string {
 	return name
 }
 
-// statusLineBlocks builds the statusline blocks for a chat (header and/or footer).
-// It returns nil when the chat's statusline is disabled or there is no content to render.
-// Elements are placed in header or footer blocks based on their configured position.
-func statusLineBlocks(ctx context.Context, b *Bot, chatID int64) []map[string]any {
-	if b.pi == nil || !b.pi.StatusLineEnabled(chatID) {
-		return nil
+// statusLineParts is one chat's statusline split into the two regions a rich
+// message can carry: the header run that sits above the message body (one small
+// plain paragraph plus the divider rule directly under it) and the footer block
+// that sits below it. A region is empty when no enabled element is positioned
+// there, and both are empty when the statusline is off or has nothing to show.
+type statusLineParts struct {
+	header []map[string]any
+	footer []map[string]any
+}
+
+// empty reports whether the statusline contributes no block at all.
+func (p statusLineParts) empty() bool {
+	return len(p.header) == 0 && len(p.footer) == 0
+}
+
+// compose lays out "statusline header run, content, statusline footer". The
+// content blocks are kept untouched and in their original order: compose never
+// inspects their types, because no content block may be a statusline marker. It
+// first folds the report footers the content accumulated, so a message carries
+// one report footer however many report blocks it holds.
+func (p statusLineParts) compose(content []map[string]any) []map[string]any {
+	content = foldReportFooters(content)
+	if p.empty() {
+		return content
 	}
-	state, _ := b.pi.State(ctx, chatID)
+	blocks := make([]map[string]any, 0, len(p.header)+len(content)+len(p.footer))
+	blocks = append(blocks, p.header...)
+	blocks = append(blocks, content...)
+	blocks = append(blocks, p.footer...)
+	return blocks
+}
+
+// refresh re-applies the statusline to blocks accumulated across updates: the
+// statusline applied before is stripped and the current one is put back in its
+// place, so a draft keeps one header run and one footer instead of stacking one
+// pair per update. Agent-authored blocks survive untouched wherever they sit.
+// When the statusline is off nothing is stripped at all, so no content block can
+// be consumed as statusline marker.
+func (p statusLineParts) refresh(blocks []map[string]any) []map[string]any {
+	if p.empty() {
+		return blocks
+	}
+	return p.compose(stripStatusLine(blocks))
+}
+
+// stripStatusLine removes the statusline structure from an accumulated block
+// list. The header is the LEADING run of blocks up to and including the first
+// divider; the footer is EVERY footer block, wherever it sits. A draft appends
+// new content after the footer an earlier update put at the end, so that footer
+// ends up in the middle of the accumulated list: trimming only the tail would
+// strand it and the message would carry one footer per block instead of one
+// footer per message. A list that does not begin with a statusline paragraph
+// followed by its divider has no header run and its content is returned whole:
+// content blocks never carry a divider or a footer block, so a heading, list,
+// table or quote anywhere in the draft is content, never a statusline marker.
+func stripStatusLine(blocks []map[string]any) []map[string]any {
+	start := 0
+	for i, blk := range blocks {
+		if blk["type"] == "divider" {
+			start = i + 1
+			break
+		}
+		if i > 0 || blk["type"] != "paragraph" {
+			break
+		}
+	}
+	out := make([]map[string]any, 0, len(blocks)-start)
+	for _, blk := range blocks[start:] {
+		if blk["type"] == "footer" {
+			continue
+		}
+		out = append(out, blk)
+	}
+	return out
+}
+
+// reportFooterBlock mints the report footer: one collapsible block labeled with
+// the report marker, holding the report text as a body-size paragraph. The batch
+// path and the interim stream path mint it here, so a report reads the same
+// wherever it lands, and it is the only place that labels a report block.
+func reportFooterBlock(richText any) map[string]any {
+	return map[string]any{
+		"type":    "details",
+		"summary": reportSummary,
+		"blocks":  []map[string]any{{"type": "paragraph", "text": richText}},
+		"is_open": false,
+	}
+}
+
+// isReportFooterBlock reports whether a rendered block is a report footer: the
+// collapsible labeled with the report marker.
+func isReportFooterBlock(block map[string]any) bool {
+	if block == nil || block["type"] != "details" {
+		return false
+	}
+	sum, _ := block["summary"].(string)
+	return sum == reportSummary
+}
+
+// foldReportFooters keeps one report footer per message, not one per report
+// block. A message can accumulate several report blocks - a compaction, a retry,
+// a summarization - and each of them is minted as its own collapsible labeled
+// with the report marker. The label belongs to the message: every report footer
+// after the first folds its nested content into the first one, in delivery
+// order, and gives up its own block.
+//
+// Folding never writes through a block map it was given: the same rendered block
+// is shared by the draft and the buffer state, so the footer that receives the
+// folded content is copied first. That also makes folding idempotent - composing
+// the same list twice folds the same footer, never into itself.
+func foldReportFooters(blocks []map[string]any) []map[string]any {
+	if len(blocks) < 2 {
+		return blocks
+	}
+	out := make([]map[string]any, 0, len(blocks))
+	firstIdx := -1
+	folded := false
+	for _, blk := range blocks {
+		if !isReportFooterBlock(blk) {
+			out = append(out, blk)
+			continue
+		}
+		if firstIdx < 0 {
+			firstIdx = len(out)
+			out = append(out, blk)
+			continue
+		}
+		if !folded {
+			out[firstIdx] = copyReportFooter(out[firstIdx])
+			folded = true
+		}
+		dst := out[firstIdx]
+		nested, _ := dst["blocks"].([]map[string]any)
+		extra, _ := blk["blocks"].([]map[string]any)
+		merged := make([]map[string]any, 0, len(nested)+len(extra))
+		merged = append(merged, nested...)
+		merged = append(merged, extra...)
+		dst["blocks"] = merged
+	}
+	return out
+}
+
+// copyReportFooter duplicates a report footer block and its nested block slice,
+// so folding writes to the copy instead of to a block map another message
+// delivery still holds.
+func copyReportFooter(block map[string]any) map[string]any {
+	dup := make(map[string]any, len(block))
+	for k, v := range block {
+		dup[k] = v
+	}
+	if nested, ok := block["blocks"].([]map[string]any); ok {
+		cp := make([]map[string]any, len(nested))
+		copy(cp, nested)
+		dup["blocks"] = cp
+	}
+	return dup
+}
+
+// statusLineFor builds the chat's statusline as its two regions. Both are empty
+// when the chat's statusline is disabled or has nothing to render. Every element
+// keeps the position its owner chose in the settings menu; only the shape of the
+// region that carries them is fixed here: the header is a plain paragraph, never
+// a heading block, because a small statusline line must not outshout the content
+// under it, and the state label carries its state word, not a bare emoji.
+func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
+	var parts statusLineParts
+	if b.pi == nil || !b.pi.StatusLineEnabled(chatID) {
+		return parts
+	}
+	state, err := b.pi.State(ctx, chatID)
+	if err != nil || state == "" {
+		state = "idle"
+	}
 	project := b.pi.LastDir(chatID)
 	name := projectName(project)
 	if name == "" {
@@ -2139,7 +2449,7 @@ func statusLineBlocks(ctx context.Context, b *Bot, chatID int64) []map[string]an
 		switch element {
 		case "state":
 			if b.pi.StatusLineOption(chatID, "state") {
-				part = statusEmoji(state)
+				part = statusEmoji(state) + " " + state
 			}
 		case "project":
 			if b.pi.StatusLineOption(chatID, "project") && name != "" {
@@ -2176,18 +2486,16 @@ func statusLineBlocks(ctx context.Context, b *Bot, chatID int64) []map[string]an
 		}
 	}
 
-	blocks := []map[string]any{}
 	if len(headerParts) > 0 {
-		blocks = append(blocks, telegram.RichBlockHeading(3, telegram.RichText(strings.Join(headerParts, " · "))))
-		blocks = append(blocks, telegram.RichBlockDivider())
+		parts.header = []map[string]any{
+			telegram.RichBlockParagraph(telegram.RichText(strings.Join(headerParts, " · "))),
+			telegram.RichBlockDivider(),
+		}
 	}
 	if len(footerParts) > 0 {
-		blocks = append(blocks, telegram.RichBlockFooter(telegram.RichText(strings.Join(footerParts, " · "))))
+		parts.footer = []map[string]any{telegram.RichBlockFooter(telegram.RichText(strings.Join(footerParts, " · ")))}
 	}
-	if len(blocks) == 0 {
-		return nil
-	}
-	return blocks
+	return parts
 }
 
 // serviceStatusMessage builds the service status message shown on boot or
@@ -2504,22 +2812,7 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	if b.drafts == nil {
 		b.drafts = map[int64]*draftState{}
 	}
-	blocks := []map[string]any{thinkingBlock()}
-	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-		// Place header (heading + divider) as the first element, before thinking.
-		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-		for _, blk := range fb {
-			if blk["type"] == "heading" || blk["type"] == "divider" {
-				headerBlocks = append(headerBlocks, blk)
-			} else {
-				footerBlocks = append(footerBlocks, blk)
-			}
-		}
-		blocks = []map[string]any{}
-		blocks = append(blocks, headerBlocks...)
-		blocks = append(blocks, thinkingBlock())
-		blocks = append(blocks, footerBlocks...)
-	}
+	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{thinkingBlock()})
 	ds := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
 	b.drafts[chatID] = ds
 	// A fresh run follows the normal notification policy again.
@@ -2569,6 +2862,10 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 	}
 	var stream map[string]any
 	var ok bool
+	// proseStream is the buffer's exclusion decision: it is made from the content
+	// KIND the manager produced, which is known before anything is rendered, and
+	// never from the rendered text of a block.
+	proseStream := false
 	switch block.Kind {
 	case pi.BlockToolCall:
 		stream, ok = toolStreamBlock(block)
@@ -2586,16 +2883,19 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 			ok = false
 			stream = nil
 		} else {
-			stream, ok = map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram("💬 " + answerText))}, true
+			stream, ok = proseStreamBlock(answerText), true
+			proseStream = true
 		}
 	}
 	if !ok || stream == nil {
-		// Fallback: prose/paragraph-style blocks that are not thinking/tool/report/answer
-		// heading still carry agent text; give them the 💬 prefix and stream to draft
-		// so they reach the user incrementally and are grouped in the 30s buffer.
+		// Fallback: prose/paragraph-style blocks that are not thinking/tool/report
+		// heading still carry agent text. As far as the vocabulary is concerned they
+		// are prose, so they get the prose marker from the same mint point and
+		// stream to the draft.
 		text := strings.TrimSpace(block.Text)
 		if text != "" {
-			stream, ok = map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram("💬 " + text))}, true
+			stream, ok = proseStreamBlock(text), true
+			proseStream = true
 		}
 	}
 	if !ok || stream == nil {
@@ -2632,36 +2932,11 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 	// the draft incrementally so the user sees the run accumulate in a single
 	// message. The final answer is delivered separately by StreamFinaliseHandler.
 	ds.blocks = append(ds.blocks, stream)
-	// Ensure the statusline header and footer are in the draft: header after
-	// thinking, footer at the end, replacing any existing header/footer.
-	if fb := statusLineBlocks(ctx, b, chatID); fb != nil {
-		headerBlocks, footerBlocks := []map[string]any{}, []map[string]any{}
-		for _, blk := range fb {
-			if blk["type"] == "heading" {
-				headerBlocks = append(headerBlocks, blk)
-			} else if blk["type"] == "footer" {
-				footerBlocks = append(footerBlocks, blk)
-			}
-		}
-		trimmed := make([]map[string]any, 0, len(ds.blocks))
-		for _, blk := range ds.blocks {
-			t := blk["type"]
-			if t != "heading" && t != "divider" && t != "footer" {
-				trimmed = append(trimmed, blk)
-			}
-		}
-		if len(trimmed) == 0 {
-			ds.blocks = fb
-		} else {
-			// header first, then thinking (trimmed[0]), then stream blocks, then footer.
-			result := []map[string]any{}
-			result = append(result, headerBlocks...)
-			result = append(result, trimmed[0])
-			result = append(result, trimmed[1:]...)
-			result = append(result, footerBlocks...)
-			ds.blocks = result
-		}
-	}
+	// Re-apply the statusline: strip the statusline structure it placed before
+	// (the leading header run plus every footer block it left behind) and put the
+	// current one back in its place. Blocks the agent authored are kept untouched
+	// wherever they sit, and the message keeps one footer, not one per block.
+	ds.blocks = statusLineFor(ctx, b, chatID).refresh(ds.blocks)
 	ds.lastUpdated = time.Now()
 
 	// Stream the draft incrementally so private chats see the run grow in a single
@@ -2680,18 +2955,13 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 		if len(bs.blocks) == 0 && stream != nil {
 			bs.windowStart = time.Now()
 		}
-		if stream != nil {
-			// Skip 💬 prose paragraphs: they are delivered immediately via the
-			// draft stream and must NOT be re-sent by the 30s buffer.
-			isProse := false
-			if st := stream["type"]; st == "paragraph" {
-				if t, ok := stream["text"].(string); ok && strings.HasPrefix(t, "💬 ") {
-					isProse = true
-				}
-			}
-			if !isProse {
-				bs.blocks = append(bs.blocks, stream)
-			}
+		if stream != nil && !proseStream {
+			// The buffer collects the interim blocks the draft stream does not deliver
+			// by itself: thinking, tool actions, reports and section anchors. Prose
+			// paragraphs are excluded by their content KIND, which is known before
+			// anything is rendered, so the decision still holds when a paragraph
+			// renders as rich text runs instead of a plain string.
+			bs.blocks = append(bs.blocks, stream)
 		}
 	}
 	b.bufferMu.Unlock()
@@ -2978,10 +3248,11 @@ func leadingSpaces(line string) int {
 }
 
 // richTextLimit is the max rendered rich-text length of one paragraph block
-// before the content is split into several blocks without truncating. We
-// reserve 5 bytes (the "💬 " prefix added to common paragraph messages) so
-// the final block stays within Telegram's 4096-byte limit.
-const richTextLimit = format.MaxMessageLength - 5
+// before the content is split into several blocks without truncating. The
+// budget is derived from the prose marker: len(proseMarker) bytes are held
+// free so that the marker a common paragraph message carries can never push a
+// delivered block past Telegram's 4096-byte limit.
+const richTextLimit = format.MaxMessageLength - len(proseMarker)
 
 // splitRichText splits s into chunks of at most limit characters, preferring
 // line boundaries, so over-long content becomes several blocks instead of one
@@ -3198,25 +3469,77 @@ func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string)
 		return
 	}
 	// On a run the user stopped, the stop acknowledgement already notified, so this
-	// closing delivery arrives without a notification.
-	if _, err := b.tg.SendMessage(ctx, chatID, format.ToTelegram("Agent error: "+text), "MarkdownV2", stopped); err != nil {
-		log.Printf("bot: sendRichMessage error chat %d: %v", chatID, err)
+	// closing delivery arrives without a notification. On a live run the error is the
+	// message that ends the run, so it notifies.
+	var err error
+	if stopped {
+		err = b.Send(ctx, chatID, "Agent error: "+text)
+	} else {
+		err = b.SendNotifying(ctx, chatID, "Agent error: "+text)
+	}
+	if err != nil {
+		log.Printf("bot: agent error delivery chat %d: %v", chatID, err)
 	}
 }
 
-// saveDraft pushes the partial rich message (blocks so far) as a draft.
-// canStop shows the stop button while the run is in flight.
+// draftBlocksContent renders the draft's blocks into a single string used only
+// to tell whether the draft content actually changed since the last push.
 func draftBlocksContent(blocks []map[string]any) string {
 	if len(blocks) == 0 {
 		return ""
 	}
-	parts := make([]string, len(blocks))
-	for i, b := range blocks {
-		parts[i] = fmt.Sprintf("%T:%v", b["type"], b["text"])
+	parts := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		parts = append(parts, blockContentKey(b))
 	}
 	return strings.Join(parts, "|")
 }
 
+// blockContentKey describes one block completely for the draft dedup: its type,
+// its text (plain or rich runs), its summary, and every block nested under it.
+// A collapsible whose summary or nested content changed is different draft
+// content: describing only the type and the top-level text would call two
+// thinking, tool or report blocks identical, and the draft would never be
+// updated with what the agent produced.
+func blockContentKey(block map[string]any) string {
+	if block == nil {
+		return "<nil>"
+	}
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("%T:%v", block["type"], block["text"]))
+	if sum, ok := block["summary"].(string); ok && sum != "" {
+		sb.WriteString("|sum:")
+		sb.WriteString(sum)
+	}
+	switch nested := block["blocks"].(type) {
+	case []map[string]any:
+		if len(nested) > 0 {
+			sb.WriteString("|{")
+			for _, n := range nested {
+				sb.WriteString(blockContentKey(n))
+			}
+			sb.WriteString("}")
+		}
+	case []any:
+		if len(nested) > 0 {
+			sb.WriteString("|{")
+			for _, n := range nested {
+				if m, ok := n.(map[string]any); ok {
+					sb.WriteString(blockContentKey(m))
+				} else {
+					sb.WriteString(fmt.Sprintf("%T:%v", n, n))
+				}
+			}
+			sb.WriteString("}")
+		}
+	}
+	return sb.String()
+}
+
+// saveDraft pushes the partial rich message (blocks so far) as a draft.
+// canStop shows the stop button while the run is in flight. A push whose content
+// is identical to the previous one is skipped, so the draft is not resent for
+// nothing.
 func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *draftState, canStop bool) error {
 	h := draftBlocksContent(ds.blocks)
 	if h == ds.lastDraftHash {
@@ -3241,6 +3564,7 @@ func (b *Bot) finalizeDraft(ctx context.Context, chatID int64, blocks []map[stri
 	if len(blocks) == 0 {
 		return nil
 	}
+	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification, nil)
 	return err
 }
@@ -3354,7 +3678,13 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 	}
 	switch tag {
 	case "heading":
-		return map[string]any{"type": "heading", "size": 2, "text": t}, true
+		// A run's section anchor is content, not chrome: it is minted as a
+		// body-size paragraph carrying the section marker instead of a Telegram
+		// heading block. A heading block is the one rich block type that cannot
+		// sit inside a details block, so minting anchors as plain marked
+		// paragraphs is what makes every interim block placeable: only the run's
+		// opening header and closing footer stay outside a details block.
+		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markSection(t)))}, true
 	case "preformatted":
 		block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, Text: t})
 		if !ok {
@@ -3368,17 +3698,9 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		}
 		return block, true
 	case "paragraph":
-		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(t))}, true
+		return proseStreamBlock(t), true
 	case "report":
-		if t == "" {
-			return nil, false
-		}
-		return map[string]any{
-			"type":    "details",
-			"summary": "\U0001F4CB Report",
-			"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(t))}},
-			"is_open": false,
-		}, true
+		return reportFooterBlock(proseRichText(format.ToTelegram(t))), true
 	default:
 		return nil, false
 	}
@@ -3395,11 +3717,13 @@ func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 
 // SendRich sends a rich formatted message via the sendRichMessage API.
 func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) error {
+	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
 	return err
 }
 
-// SendRichMenu sends a menu (start screen or project list) as a rich message with rich-text buttons.
+// SendRichMenu sends a menu (start screen or project list) as a rich message with
+// rich-text buttons, silently and with the same inline keyboard attached.
 func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []ui.Row) error {
 	blocks := richBlocksFromMarkdown(text, true)
 	if len(blocks) == 0 {
@@ -3415,7 +3739,8 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 		}
 	}
 
-	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, false, replyMarkup)
+	logDelivery(chatID, "sendRichMessage", false)
+	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, true, replyMarkup)
 	return err
 }
 
@@ -3436,11 +3761,41 @@ func buildInlineKeyboard(rows []ui.Row) [][]map[string]any {
 	return out
 }
 
+// logDelivery names the chat, the send method and the notification mode of one
+// delivery, so "exactly one notifying message per interaction" is checkable in
+// the logs: Telegram's own response to a send carries no notification field.
+func logDelivery(chatID int64, method string, notify bool) {
+	mode := "false"
+	if notify {
+		mode = "true"
+	}
+	log.Printf("bot: delivered chat %d method=%s notify=%s", chatID, method, mode)
+}
+
+// SendNotifying delivers a plain reply with notifications enabled. It is reserved
+// for the message that ends a run - the stop acknowledgement and the agent error
+// that caught a live run - because every other bot message arrives silently.
+func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) error {
+	tgText := format.ToTelegram(text)
+	chunks := format.Chunk(tgText, format.MaxMessageLength)
+	for _, c := range chunks {
+		logDelivery(chatID, "sendMessage", true)
+		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Send delivers a plain reply silently: interface replies, command answers, menus
+// and failure strings must not interrupt the Master. Only the message that ends a
+// run notifies, and that delivery goes through SendNotifying.
 func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {
 	tgText := format.ToTelegram(text)
 	chunks := format.Chunk(tgText, format.MaxMessageLength)
 	for _, c := range chunks {
-		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false); err != nil {
+		logDelivery(chatID, "sendMessage", false)
+		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {
 			return err
 		}
 	}

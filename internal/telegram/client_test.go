@@ -196,8 +196,62 @@ func TestSetMyCommandsDelivery(t *testing.T) {
 	if _, ok := gotBody["commands"]; !ok {
 		t.Fatalf("commands missing from body: %v", gotBody)
 	}
-	if len(commands) != 2 {
-		t.Fatalf("unexpected commands: %v", gotBody["commands"])
+	// Assert the object shape Telegram parses. Checking the caller's own slice
+	// cannot fail, which is how a payload that names the command something else
+	// than Telegram's BotCommand shipped: the API answer was
+	// "can't parse BotCommand: Can't find field \"command\"".
+	list, ok := gotBody["commands"].([]any)
+	if !ok {
+		t.Fatalf("commands is not a JSON array: %#v", gotBody["commands"])
+	}
+	if len(list) != len(commands) {
+		t.Fatalf("expected %d commands on the wire, got %#v", len(commands), list)
+	}
+	for i, entry := range list {
+		obj, ok := entry.(map[string]any)
+		if !ok {
+			t.Fatalf("command %d is not an object: %#v", i, entry)
+		}
+		if _, present := obj["name"]; present {
+			t.Fatalf("command %d carries a \"name\" key; BotCommand carries \"command\": %#v", i, obj)
+		}
+		if got := obj["command"]; got != commands[i].Command {
+			t.Fatalf("command %d: expected %q under \"command\", got %#v in %#v", i, commands[i].Command, got, obj)
+		}
+		if got := obj["description"]; got != commands[i].Description {
+			t.Fatalf("command %d: expected %q under \"description\", got %#v", i, commands[i].Description, got)
+		}
+	}
+}
+
+// TestSetMyCommandsEmptyMenuIsExplicit keeps an empty menu an explicit empty
+// list: omitting the command list is a different request from registering none.
+func TestSetMyCommandsEmptyMenuIsExplicit(t *testing.T) {
+	var gotBody map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		if err := json.Unmarshal(body, &gotBody); err != nil {
+			t.Fatalf("unmarshal body: %v", err)
+		}
+		w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer srv.Close()
+
+	c := NewWithBase("TESTTOKEN", srv.URL)
+	if err := c.SetMyCommands(context.Background(), nil); err != nil {
+		t.Fatalf("SetMyCommands: %v", err)
+	}
+
+	list, ok := gotBody["commands"].([]any)
+	if !ok {
+		t.Fatalf("an empty menu must still send a command array, got %#v", gotBody)
+	}
+	if len(list) != 0 {
+		t.Fatalf("expected an empty command array, got %#v", list)
 	}
 }
 

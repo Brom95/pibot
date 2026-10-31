@@ -1467,8 +1467,9 @@ func (m *Manager) LastSession(chatID int64) string {
 }
 
 // SessionName returns the session name for a chat: the text of the session's
-// first user message, truncated to 40 symbols. It returns an empty string when
-// there is no session or no first message.
+// first user message, shortened to 40 symbols and marked with an ellipsis when
+// it had to be shortened. It returns an empty string when there is no session or
+// no first message.
 func (m *Manager) SessionName(chatID int64) string {
 	m.stateMu.Lock()
 	st := m.overlay[chatID]
@@ -1488,14 +1489,16 @@ func (m *Manager) SessionName(chatID int64) string {
 }
 
 // truncate40 returns the first 40 symbols of s, preserving UTF-8 boundaries.
+// When s is longer than 40 symbols the result is marked with an ellipsis so a
+// shortened label reads as shortened, and whitespace at the cut point is dropped
+// so the marker does not sit behind a dangling space.
 func truncate40(s string) string {
-	// Compute symbols as byte-length using utf8.Decoder to handle multi-byte
-	// characters correctly, capping at 40 symbols.
+	// Symbols are counted as runes so multi-byte characters stay intact.
 	r := []rune(s)
 	if len(r) <= 40 {
 		return s
 	}
-	return string(r[:40])
+	return strings.TrimRight(string(r[:40]), " \t") + "…"
 }
 
 // SetRegistered binds a project directory to a chat, persisting it as part of

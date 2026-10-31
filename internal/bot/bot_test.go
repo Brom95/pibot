@@ -1029,7 +1029,10 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 		{"Deploy", "deploy"},
 		{"skill:code-review", "skill_code_review"},
 		{"a b/c", "a_b_c"},
-		{strings.Repeat("x", 80), strings.Repeat("x", 64)},
+		{strings.Repeat("x", 80), strings.Repeat("x", 32)},
+		{"/deploy", "deploy"},
+		{"__edge__", "edge"},
+		{"!!!", ""},
 	}
 	for _, c := range cases {
 		if got := telegramCommandName(c.in); got != c.want {
@@ -1122,6 +1125,26 @@ type fakeHarness struct {
 	agentCommands    []pi.AgentCommand
 	refreshCalls     int
 	promptCalls      []promptCall
+	// statusLine configures the statusline getters the way a chat with saved
+	// statusline state behaves on the real Manager. When it is nil the getters
+	// keep reporting "statusline off", so tests that do not care about the
+	// statusline are unaffected by it.
+	statusLine *fakeStatusLine
+}
+
+// fakeStatusLine is the per-chat statusline configuration used by tests that
+// exercise the statusline regions.
+type fakeStatusLine struct {
+	enabled   bool
+	state     string
+	positions map[string]string
+}
+
+// newStatusLineHarness returns a harness whose statusline is enabled, whose run
+// state is state, and whose element positions are positions (elements not named
+// there default to the footer). All other harness behaviour is unchanged.
+func newStatusLineHarness(state string, positions map[string]string) *fakeHarness {
+	return &fakeHarness{statusLine: &fakeStatusLine{enabled: true, state: state, positions: positions}}
 }
 
 type promptCall struct {
@@ -1163,7 +1186,12 @@ func (f *fakeHarness) Compact(ctx context.Context, chatID int64, instruction str
 	return nil
 }
 
-func (f *fakeHarness) State(ctx context.Context, chatID int64) (string, error) { return "idle", nil }
+func (f *fakeHarness) State(ctx context.Context, chatID int64) (string, error) {
+	if f.statusLine != nil && f.statusLine.state != "" {
+		return f.statusLine.state, nil
+	}
+	return "idle", nil
+}
 
 func (f *fakeHarness) SetDir(ctx context.Context, chatID int64, dir string) error {
 	f.lastDir = dir
@@ -1299,6 +1327,9 @@ type fakeTransport struct {
 	finalizes       []richCapture
 	setCommands     [][]telegram.Command
 	lastSetCommands []telegram.Command
+	// setCommandsErr makes the menu registration fail, so a rejected command set
+	// can be observed instead of assumed.
+	setCommandsErr error
 }
 
 type richCapture struct {
@@ -1316,7 +1347,7 @@ func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bo
 func (f *fakeTransport) SetMyCommands(ctx context.Context, commands []telegram.Command) error {
 	f.setCommands = append(f.setCommands, commands)
 	f.lastSetCommands = commands
-	return nil
+	return f.setCommandsErr
 }
 
 func (f *fakeTransport) GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]telegram.TelegramUpdate, error) {
@@ -1941,19 +1972,18 @@ func TestBlockBuilders(t *testing.T) {
 		t.Errorf("thinking details must be collapsed by default: %v", bq)
 	}
 
-	heading, ok := streamBlock("heading", "Инструменты")
+	headline, ok := streamBlock("heading", "Инструменты")
 	if !ok {
 		t.Fatal("streamBlock heading returned not ok")
 	}
-	if heading["type"] != "heading" {
-		t.Errorf("heading type = %v, want heading", heading["type"])
+	if headline["type"] != "paragraph" {
+		t.Errorf("section anchor type = %v, want a paragraph marked with the section marker at body size", headline["type"])
 	}
-	size, ok := heading["size"].(int)
-	if !ok || size < 1 || size > 6 {
-		t.Errorf("heading size = %v, want an int between 1 and 6", heading["size"])
+	if _, has := headline["size"]; has {
+		t.Errorf("section anchor must not carry a size field: %v", headline)
 	}
-	if _, ok := heading["text"].(string); !ok {
-		t.Errorf("heading text must be a string: %v", heading)
+	if text, ok := headline["text"].(string); !ok || !strings.HasPrefix(text, "\U0001F516 Инструменты") {
+		t.Errorf("section anchor text = %v, want it to start with the bookmark marker followed by the anchor text", headline["text"])
 	}
 }
 
@@ -2241,8 +2271,13 @@ func TestStreamBlockParagraphResolvesRichText(t *testing.T) {
 	if block["type"] != "paragraph" {
 		t.Fatalf("block type=%v want paragraph", block["type"])
 	}
-	if got := block["text"].(string); got != "Use go build ./... now" {
-		t.Fatalf("paragraph text=%q, want resolved rich text %q", got, "💬 Use go build ./... now")
+	got, isPlain := block["text"].(string)
+	if !isPlain {
+		t.Fatalf("paragraph text=%v, want plain resolved rich text", block["text"])
+	}
+	// The "paragraph" tag carries prose, and prose carries the prose marker.
+	if got != "💬 Use go build ./... now" {
+		t.Fatalf("paragraph text=%q, want the prose marker followed by resolved rich text %q", got, "💬 Use go build ./... now")
 	}
 }
 
@@ -2460,19 +2495,28 @@ func (f *fakeHarness) SetStatusLineVisibility(chatID int64, element string, visi
 }
 
 func (f *fakeHarness) StatusLineEnabled(chatID int64) bool {
-	return false
+	if f.statusLine == nil {
+		return false
+	}
+	return f.statusLine.enabled
 }
 
 func (f *fakeHarness) StatusLineOption(chatID int64, option string) bool {
-	return false
+	return f.statusLine != nil
 }
 
 func (f *fakeHarness) StatusLinePosition(chatID int64, element string) string {
-	return ""
+	if f.statusLine == nil {
+		return ""
+	}
+	if pos, ok := f.statusLine.positions[element]; ok {
+		return pos
+	}
+	return "footer"
 }
 
 func (f *fakeHarness) StatusLineVisibility(chatID int64, element string) bool {
-	return false
+	return f.statusLine != nil
 }
 
 func TestBotPollOffsetPersistsAcrossRestart(t *testing.T) {

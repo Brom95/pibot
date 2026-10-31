@@ -1285,3 +1285,42 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 		t.Fatalf("run_end text = %q, want %q", ev.Text, "Final answer.")
 	}
 }
+
+// TestSessionNameMarksShortenedName keeps the session label honest: a first
+// message cut to the session-name limit reads as cut, and one that fits is
+// returned unchanged.
+func TestSessionNameMarksShortenedName(t *testing.T) {
+	dir := t.TempDir()
+	sessionsDir := filepath.Join(dir, "sessions")
+	if err := os.MkdirAll(filepath.Join(sessionsDir, "--p"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeSession := func(name, firstMsg string) string {
+		path := filepath.Join(sessionsDir, "--p", name)
+		line := `{"cwd":"/tmp/p","type":"message","message":{"role":"user","content":[{"type":"text","text":"` + firstMsg + `"}]}}`
+		if err := os.WriteFile(path, []byte(line+"\n"), 0o644); err != nil {
+			t.Fatalf("write session %s: %v", name, err)
+		}
+		return path
+	}
+	// 39 runes then a space: the cut lands on the space, so the marker must not
+	// carry doubled whitespace.
+	longMsg := strings.Repeat("a", 39) + " " + strings.Repeat("b", 10)
+	shortMsg := "short session title"
+
+	m := NewManager("/bin/false", nil, "/tmp", 2)
+	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+	m.overlay = map[int64]*ChatState{
+		1: {Session: writeSession("long.jsonl", longMsg)},
+		2: {Session: writeSession("short.jsonl", shortMsg)},
+	}
+
+	got := m.SessionName(1)
+	want := strings.Repeat("a", 39) + "…"
+	if got != want {
+		t.Fatalf("SessionName of a shortened name = %q, want the shortened name marked: %q", got, want)
+	}
+	if got := m.SessionName(2); got != shortMsg {
+		t.Fatalf("SessionName of a name that fits = %q, want it unchanged with no marker", got)
+	}
+}

@@ -277,7 +277,10 @@ type Command struct {
 func (c *Client) SetMyCommands(ctx context.Context, commands []Command) error {
 	list := make([]map[string]any, 0, len(commands))
 	for _, cmd := range commands {
-		list = append(list, map[string]any{"name": cmd.Command, "description": cmd.Description})
+		// BotCommand names the command "command"; a payload that uses another
+		// key is rejected outright ("can't parse BotCommand: Can't find field
+		// \"command\"") and the whole menu registration is discarded.
+		list = append(list, map[string]any{"command": cmd.Command, "description": cmd.Description})
 	}
 	_, err := c.Call(ctx, "setMyCommands", map[string]any{"commands": list}, nil)
 	return err
