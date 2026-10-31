@@ -127,11 +127,11 @@ then writes — or from the fallback line when there is no agent to inform.
 Session-level roles do exist — `role: "custom"` and system messages that "append instructions"
 (message-types.md) — and an extension could inject one with `pi.sendMessage()` or add a message during
 `before_agent_start` (extensions.md), but that would mean shipping and maintaining a pi-side extension
-to say one sentence. The bridge already speaks RPC, so the notice is sent as a `prompt` with a fixed
-prefix, `pibot bridge notice:`, which marks it as machine context rather than the user's words. That
-prefix is a requirement, not cosmetics: without it the transcript records the bridge speaking as
-though Master had spoken. The extension door is recorded here as the upgrade path if the notice ever
-needs to be a first-class session entry.
+to say one sentence. The pi adapter already speaks RPC, so today its notice is a `prompt` carrying a marker
+that keeps it recognisable as machine context rather than the user's words — the marker's exact wording is
+the adapter's choice, and the requirement is the distinction, not the string: without it the transcript
+records the manager speaking as though Master had spoken. The extension door is recorded here as the upgrade
+path if that notice ever needs to be a first-class session entry instead.
 
 **What the notice is, and what it is not.** The manager says one thing: this session was restarted. It is
 the adapter that words it, in the terms its own agent understands — today `switch_session` then `prompt`,

@@ -30,14 +30,14 @@
       that it was restarted.
 - [ ] 3.2 Red test: the original prompt text is never re-sent on resume, and no answer content kept by the
       ledger is handed to the agent.
-- [ ] 3.3 Implement resume over the existing RPC session binding (`switch_session` semantics), with the
-      continuation prompt stating: establish what is already done before performing any side effect.
+- [ ] 3.3 Implement resume over the existing session binding, with the manager's notice that the session was
+      restarted as the only new content in the agent's context.
 
 ## 4. Composition with the drain
 
 - [ ] 4.1 Red test: a drained restart leaves a terminal record, so reconciliation announces nothing.
-- [ ] 4.2 Red test: a run that outlives the drain window announces using ledger content, not only
-      in-memory content.
+- [ ] 4.2 Red test: a run that outlives the drain window has its outcome recorded in the ledger, so the
+      starting bridge neither repeats that outcome line nor reopens that session again.
 
 ## 5. Live verification
 
