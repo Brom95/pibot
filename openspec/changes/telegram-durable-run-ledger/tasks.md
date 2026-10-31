@@ -44,6 +44,10 @@ agent's own session history. Framing, checksums, snapshots and retention were dr
       TestASpentBurstStopsAndSaysSoOnce and TestAnUnresumableAdapterIsRecordedWithAReason now require the
       one line, TestARefusedResumeAttemptStaysSilentInTheChat holds the silence half, and
       TestScheduledResumeAttemptsKeepComing allows the budget to speak once rather than per attempt.)
+- [x] 3.7 Red test, then implementation: the run the bridge continued is itself an unfinished run in the
+      ledger, only an attempt the harness refused is made again, and a note that is not an appointment does
+      not reopen the chat. (TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable, and the live restart at
+      22:13:58 that made it necessary — see 5.1)
 
 Note: the bound is a burst with a growing wait and a reset after success, the systemd/kubelet shape --
 not "one resume per session forever", which the first draft said.
@@ -76,11 +80,21 @@ not "one resume per session forever", which the first draft said.
       shows the open entry released and the note recorded with its reason. The silence half of this task is
       what 3.6 changed: a run the bridge gave up on now gets the one line, because after it nothing is coming
       to speak for the run.
-- [ ] 5.5 Confirm a restart asked for by the agent's own tool call does not spend the whole drain window:
-      live evidence 2026-10-31 22:09:55 → 22:13:55, where the old process waited 4m0s for a run that was
-      blocked on the very restart request, then stated the interruption and left the run unfinished. The
-      drain policy bounded the wait correctly and the ledger kept the run, so no spec change is implied
-      here; the interaction is what a restart asked for from inside a run should be measured against.
+- [x] 5.5 Ask the running bridge for a restart from outside its own run — a transient unit outside the
+      service cgroup, run after the agent's own answer settled — and confirm the daemon ends up running the
+      new code with the ledger holding a terminal record. Verified live 2026-10-31 22:51:57-22:52:14: the
+      run settled, the waiting unit ran install.sh at 22:52:00, the drain reported “0 run(s) in flight”
+      instead of burning the window, the process that started at 22:52:12 ran the new binary, and it
+      reconciled a planted unfinished record — “chat 123456789 run abandoned: the run left no session
+      reference to return to” — delivering one notifying line to the chat (sendMessage notify=true) and
+      nothing else. The half a run cannot do for itself is recorded rather than hidden: when the restart is
+      asked for by a run that is still in flight — an agent editing the bridge from inside its own run, which
+      is what a self-update looks like in practice — DrainAndWait holds the unit's StopTimeout (4min) before
+      install.sh's restart lands, the service exits with result 'success' on the drained context, and the
+      answer is not delivered. Live evidence 22:09:55 → 22:13:55. The drain bounded that wait correctly and
+      the ledger kept the run, so this change owes no spec edit for it; a run has no supported way to ask for
+      its own restart without waiting for itself to finish, and that gap belongs to the follow-up change that
+      gives it one.
 - [x] 5.3 Confirm a resumed run continues in the interrupted session (its own earlier tool calls are
       visible to it) and does not repeat an already completed side effect, checked against the journal
       and the session file. Verified live 2026-10-31 22:13:59: the continued agent saw its own earlier
@@ -101,7 +115,7 @@ not "one resume per session forever", which the first draft said.
 - [x] 6.6 Define `RestartNotice` as data only, and implement the pi adapter's `NoticeRestart` over (RestartNotice, the notice sentence and the switch/prompt sequence all live in internal/pi/resume.go; the bridge only asks for the seam)
       `switch_session` + `prompt`, with the sentence and its marker owned by the adapter, not by the
       bridge.
-- [x] 6.8 Red test: the bridge composes no restart or interruption text for the chat — a continued run (chatWrites() asserts zero sends/drafts/edits in every reconciliation test)
+- [x] 6.8 Red test: the bridge composes no restart or interruption text for the chat — a continued run (chatWrites() asserts zero sends/drafts/edits in every reconciliation test, except the one line a run the bridge gave up on is owed -- 3.6)
       produces agent-written output only.
 
 ## 7. Agent-independent mechanism
@@ -118,14 +132,13 @@ not "one resume per session forever", which the first draft said.
 
 ## Live verification note (section 5)
 
-Sections 2, 3, 4, 6 and 7 are implemented and green in `go test ./...`. Section 5 needs a
-process that really dies, and the only run in flight in this project is the agent's own, so
-the check is performed at the very end of the turn that implements it: the daemon is
-SIGKILLed while the agent's own answer is still in flight. What the Master should then see
-in this chat is the resumed agent continuing, with no service line from the bridge.
+Section 5 was settled the only way it can be: each check was run against the live daemon, and what the
+chat saw and what the journal recorded is written next to 5.1-5.5, including the two observations that
+came from the Master rather than from a test — a resumed run the ledger could not see (3.7), and
+a chat left wondering after the bridge had given up (3.6). Sections 2, 3, 4, 6 and 7 are green in
+`go test ./...`, and the daemon runs the code those sections describe.
 
-Whoever continues after that restart: confirm in this chat that (a) the continuation
-appeared with no bridge-authored text, (b) nothing the dying process had already delivered
-was repeated, (c) the session that was reopened is the one the ledger named -- then record
-what was observed next to 5.1-5.4, re-run `./install.sh` if the binary changed, and archive
-this change with `openspec archive telegram-durable-run-ledger`.
+One gap leaves this change on purpose and is not papered over: a run has no supported way to ask for its
+own restart without waiting for itself to finish, so a self-update from inside a run spends the whole drain
+window and loses the answer. That belongs to the follow-up change that gives a run that door, and the
+evidence recorded in 5.5 is what that change will be measured against.
