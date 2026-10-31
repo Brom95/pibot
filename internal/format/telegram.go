@@ -13,12 +13,14 @@ var (
 	codeRe       = regexp.MustCompile("`([^`]*)`")
 	boldRe       = regexp.MustCompile("\\*\\*([^*]+)\\*\\*")
 	boldSingleRe = regexp.MustCompile("\\*([^*]+)\\*")
-	italicRe     = regexp.MustCompile("_([^_]+)_")
-	underlineRe  = regexp.MustCompile("__(.+?)__")
 	strikeRe     = regexp.MustCompile("~(.+?)~")
 	spoilerRe    = regexp.MustCompile("\\|\\|(.+?)\\|\\|")
 	linkRe       = regexp.MustCompile("\\[([^\\]]*)\\]\\(([^)]*)\\)")
 )
+
+// Underscore emphasis is not recognised by a regex pair: EmphasisSpans in
+// emphasis.go decides which underscore runs are delimiters, so an identifier is
+// never read as markup.
 
 // ToTelegram converts markdown-ish assistant text into Telegram MarkdownV2
 // compatible text. Telegram supports bold (*text*), italic (_text_),
@@ -94,15 +96,19 @@ func StripMarkdown(text string) string {
 }
 
 // stripInlineMarkers removes inline markdown formatting markers, keeping content.
+// Emphasis is stripped only where EmphasisSpans says a run is a real delimiter, so
+// an identifier keeps its underscores, and code span content is delivered verbatim.
 func stripInlineMarkers(s string) string {
-	s = linkRe.ReplaceAllString(s, "${1}")
-	s = boldRe.ReplaceAllString(s, "${1}")
-	s = boldSingleRe.ReplaceAllString(s, "${1}")
-	s = underlineRe.ReplaceAllString(s, "${1}")
-	s = strikeRe.ReplaceAllString(s, "${1}")
-	s = spoilerRe.ReplaceAllString(s, "${1}")
-	s = italicRe.ReplaceAllString(s, "${1}")
-	s = codeRe.ReplaceAllString(s, "${1}")
+	s = stripEmphasis(s, "__")
+	s = stripEmphasis(s, "_")
+	s = outsideCode(s, func(part string) string {
+		part = linkRe.ReplaceAllString(part, "${1}")
+		part = boldRe.ReplaceAllString(part, "${1}")
+		part = boldSingleRe.ReplaceAllString(part, "${1}")
+		part = strikeRe.ReplaceAllString(part, "${1}")
+		part = spoilerRe.ReplaceAllString(part, "${1}")
+		return part
+	})
 	return s
 }
 
@@ -203,12 +209,12 @@ func formatInline(s string) string {
 			out.WriteString(escapeTelegram(content))
 			out.WriteString("*")
 		case strings.HasPrefix(m, "_") && !strings.HasPrefix(m, "__"):
-			content := italicRe.FindStringSubmatch(m)[1]
+			content := m[1 : len(m)-1]
 			out.WriteString("_")
 			out.WriteString(escapeTelegram(content))
 			out.WriteString("_")
 		case strings.HasPrefix(m, "__"):
-			content := underlineRe.FindStringSubmatch(m)[1]
+			content := m[2 : len(m)-2]
 			out.WriteString("__")
 			out.WriteString(escapeTelegram(content))
 			out.WriteString("__")
@@ -247,8 +253,8 @@ func earliestMatch(s string) []int {
 	consider(codeRe.FindStringIndex(s))
 	consider(boldRe.FindStringIndex(s))
 	consider(boldSingleRe.FindStringIndex(s))
-	consider(italicRe.FindStringIndex(s))
-	consider(underlineRe.FindStringIndex(s))
+	consider(firstSpan(EmphasisSpans(s, "_")))
+	consider(firstSpan(EmphasisSpans(s, "__")))
 	consider(strikeRe.FindStringIndex(s))
 	consider(spoilerRe.FindStringIndex(s))
 	consider(linkRe.FindStringIndex(s))
@@ -306,14 +312,18 @@ func NormalizeBoldMarkers(s string) string {
 // StripProseInline removes inline markdown markers that have no rich-text
 // equivalent (inline code, italics, underline, strikethrough, spoilers, links)
 // from resolved prose text, preserving bold markers that the rich-text conversion
-// consumes. The result therefore carries no leftover markdown syntax.
+// consumes. The result therefore carries no leftover markdown syntax. Underscore
+// runs that are not real delimiters are left alone, and code span content is kept
+// verbatim.
 func StripProseInline(s string) string {
-	s = linkRe.ReplaceAllString(s, "${1}")
-	s = spoilerRe.ReplaceAllString(s, "${1}")
-	s = strikeRe.ReplaceAllString(s, "${1}")
-	s = underlineRe.ReplaceAllString(s, "${1}")
-	s = italicRe.ReplaceAllString(s, "${1}")
-	s = codeRe.ReplaceAllString(s, "${1}")
+	s = stripEmphasis(s, "__")
+	s = stripEmphasis(s, "_")
+	s = outsideCode(s, func(part string) string {
+		part = linkRe.ReplaceAllString(part, "${1}")
+		part = spoilerRe.ReplaceAllString(part, "${1}")
+		part = strikeRe.ReplaceAllString(part, "${1}")
+		return part
+	})
 	return s
 }
 
