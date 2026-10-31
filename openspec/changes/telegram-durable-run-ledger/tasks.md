@@ -26,9 +26,10 @@
 
 ## 3. Bounded resume
 
-- [ ] 3.1 Red test: a resume binds the chat to the recorded session file and sends a continuation
-      prompt, and never re-sends the original prompt.
-- [ ] 3.2 Red test: a run already marked `resumeAttempted` is announced but not resumed.
+- [ ] 3.1 Red test: a resume rebinds the chat to the recorded session reference and informs the agent only
+      that it was restarted.
+- [ ] 3.2 Red test: the original prompt text is never re-sent on resume, and no answer content kept by the
+      ledger is handed to the agent.
 - [ ] 3.3 Implement resume over the existing RPC session binding (`switch_session` semantics), with the
       continuation prompt stating: establish what is already done before performing any side effect.
 

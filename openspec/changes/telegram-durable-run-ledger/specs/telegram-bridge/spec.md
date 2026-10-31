@@ -60,16 +60,14 @@ resumed once
 
 ### Requirement: Resume an interrupted run at most once
 
-The system SHALL continue an interrupted run at most once, by binding the chat to the session file
-recorded for that run and sending a continuation prompt that instructs the agent to establish the
-current state before performing any side effect. The system SHALL NOT send the original prompt again,
-and SHALL NOT resume a run whose record already shows a resume attempt.
-
+The system SHALL continue an interrupted run at most once, by rebinding the chat to the session recorded for
+that run and having the manager inform the agent that it was restarted. The system SHALL NOT send the original
+prompt again, and SHALL NOT resume a run whose record already shows a resume attempt.
 #### Scenario: Resume reuses the recorded transcript
 
 - **WHEN** an interrupted run is resumed
-- **THEN** the agent continues in the session file recorded for that run, carrying what it had already
-done, and its first new context entry is the bridge notice rather than an assumption
+- **THEN** the agent continues in the session recorded for that run, carrying what it had already done, and
+the only new thing in its context is the notice that it was restarted
 
 #### Scenario: The original prompt is not replayed
 

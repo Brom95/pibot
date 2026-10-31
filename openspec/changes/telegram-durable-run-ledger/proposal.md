@@ -41,18 +41,11 @@ runs last minutes to hours, so this is squarely the case where it applies.
   the continuation limits live in the bridge and reach the agent only through the existing `Harness`
   adapter boundary (`internal/pi/manager.go`, documented for future harnesses), so replacing pi with
   another agent needs only an adapter that can reopen a recorded session.
-- **Bounded resume**: an interrupted run is continued at most once, by loading the recorded session
-  transcript (`switch_session`, pi docs/rpc-commands.md) and, after the notice, sending one
-  continuation prompt. The original prompt is never re-sent. The bridge's only door is the RPC
-  `prompt` command (rpc-commands.md exposes `prompt`, `steer` and `follow_up`, and no system- or
-  custom-role injection), so the notice carries an explicit bridge prefix instead of pretending to be
-  the user's words.
-- MODIFIED `Do not re-queue prompts in flight at death`: the no-replay rule stands; a continuation is
-  a new prompt into the recorded transcript, not a queued copy of the old one.
-- MODIFIED `Restart transparently after a death`: a restart with nothing unfinished stays silent; a
-  restart that finds an interrupted run announces it. The silence was the right default while there
-  was no way to know which case it was.
-
+- **Bounded resume**: an interrupted run is reopened at most once, by rebinding the chat to the recorded
+  session reference and having the manager tell that agent it was restarted — nothing else. The original
+  prompt is never re-sent, and no ledger content is handed over with the notice. The bridge's only door is
+  the RPC `prompt` command (rpc-commands.md exposes `prompt`, `steer` and `follow_up`, and no system- or
+  custom-role injection), which is one more reason the adapter owns the sentence and its marker.
 ## Impact
 
 - `internal/bot`: run identifier, ledger writes, reconciliation at startup, resume gating.
