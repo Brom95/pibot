@@ -1,20 +1,28 @@
 # statusline-element-placement Specification
 
 ## Purpose
-Lets users configure statusline elements (state, project, context, tokens, session name) with independent visibility and position (header or footer), rendered as a message heading block or footer block.
+Lets users configure statusline elements (state, project, context, tokens, session name) with independent visibility and position (header or footer), rendered in a statusline header line (a plain paragraph followed by a rule) and/or a footer block.
 
 ## Requirements
 
 ### Requirement: Render a header statusline block for elements positioned in the header
-The system SHALL render a header statusline block when one or more statusline elements are positioned in the header for a chat. The header uses the Telegram `heading` rich block type with size 5.
+The system SHALL render the statusline elements whose stored position is `header` as a statusline header at the top of the rich message: one `paragraph` block carrying the joined element text, immediately followed by one `divider` block. The system SHALL NOT render the statusline header as a `heading` rich block, and SHALL NOT vary the size of the statusline text.
 
 #### Scenario: Header present when elements positioned in header
 - **WHEN** one or more statusline elements are configured with position=header
-- **THEN** the message blocks include a `heading` block (size 5) at the start of the message with the header statusline text
+- **THEN** the message blocks begin with a `paragraph` block carrying the header statusline text followed by a `divider` block
 
 #### Scenario: Header absent when no elements positioned in header
 - **WHEN** no statusline elements are configured with position=header
-- **THEN** no header statusline block is rendered
+- **THEN** no header statusline block and no statusline `divider` block is rendered
+
+#### Scenario: Statusline text is not a heading block
+- **WHEN** the statusline header is rendered
+- **THEN** no `heading` rich block is produced for the statusline, so its text renders at the same size as ordinary paragraph content
+
+#### Scenario: Header elements render in stable order
+- **WHEN** multiple elements are positioned in the header
+- **THEN** they appear in the fixed element order (state, project, context, tokens, session) separated by `·`
 
 ### Requirement: Statusline header text reflects configured header elements
 The system SHALL render header statusline text containing only the elements configured with position=header and visibility=on, separated by `·`.
@@ -42,19 +50,32 @@ The system SHALL render footer statusline text containing only the elements conf
 - **THEN** the footer statusline text includes only those elements
 
 ### Requirement: Render statusline on every agent message with header and footer blocks
-The system SHALL render statusline blocks (header and/or footer) on every rich message in the streaming pipeline: the start draft, each interim stream block, and the final answer message.
+The system SHALL render the statusline header (statusline `paragraph` plus its `divider`) and the statusline footer (`footer` block) on each delivered rich message, at most one of each per message regardless of how many content blocks the message carries. Header and footer are rendered independently, so a chat may show only the header, only the footer, both, or neither. When an interim update re-lays-out the blocks it already delivered, the system SHALL remove every statusline block that layout placed — a footer block wherever it sits, not only the trailing one, and a header run wherever it sits, not only the leading one — before placing the current statusline, so a message never accumulates a statusline block per block or per update.
 
 #### Scenario: Statusline blocks present on start draft
 - **WHEN** a run starts and the start draft is created
-- **THEN** the draft's blocks include header and/or footer statusline blocks based on configuration
+- **THEN** the draft's blocks include the statusline paragraph plus its `divider` and/or a `footer` statusline block based on configuration
 
 #### Scenario: Statusline blocks present on interim stream blocks
 - **WHEN** an interim stream block is delivered
-- **THEN** the delivered rich message includes header and/or footer statusline blocks
+- **THEN** the delivered rich message includes the statusline paragraph plus its `divider` and/or a `footer` statusline block
 
 #### Scenario: Statusline blocks present on final answer
 - **WHEN** the run completes and the final answer is delivered
-- **THEN** the final rich message includes header and/or footer statusline blocks
+- **THEN** the final rich message includes the statusline paragraph plus its `divider` and/or a `footer` statusline block
+
+#### Scenario: Only footer present
+- **WHEN** every enabled element is positioned in the footer
+- **THEN** the delivered rich message has no statusline header, no statusline `divider`, and ends with a `footer` block
+
+#### Scenario: Statusline disabled
+- **WHEN** the statusline master toggle is off
+- **THEN** no statusline paragraph, statusline `divider`, or statusline `footer` block is rendered on any agent message
+
+#### Scenario: An interim update keeps one footer
+- **WHEN** a run streams several blocks into one draft message, every interim update re-applying the statusline
+- **THEN** each delivered draft carries exactly one `footer` statusline block, as the message's last block
+- **AND** no `footer` statusline block is carried among the content blocks
 
 ### Requirement: Expose statusline element submenus with position and visibility toggles
 The system SHALL expose a statusline element submenu for each statusline element (state, project, context, tokens, session), positioned in the statusline menu, each containing a position toggle (header/footer) and a visibility toggle (on/off).
@@ -77,3 +98,37 @@ The system SHALL persist per-chat statusline element visibility and position set
 #### Scenario: Element settings persist across restart
 - **WHEN** the bot restarts
 - **THEN** the per-chat statusline element visibility and position settings are restored
+
+### Requirement: Statusline labels are self-describing
+The system SHALL render every statusline element so that its label identifies what it measures without relying on surrounding context. The state label SHALL combine its state emoji with its state word (for example `⏳ running`, `✅ idle`, `🛑 stopped`) in the statusline header and the statusline footer, and SHALL NOT render the state element as a bare emoji alone.
+
+#### Scenario: State label carries its word in the header
+- **WHEN** the state element is positioned in the header and the agent is processing a prompt
+- **THEN** the statusline paragraph contains `⏳ running` rather than `⏳` alone
+
+#### Scenario: State label carries its word in the footer
+- **WHEN** the state element is positioned in the footer
+- **THEN** the statusline footer text contains the state emoji followed by the state word
+
+#### Scenario: Placement of the state element remains user-configured
+- **WHEN** a user sets the state element position to `footer` in the element submenu
+- **THEN** the state label appears only in the statusline footer and not in the statusline header
+
+### Requirement: Statusline header is delimited by its divider
+The system SHALL delimit the statusline header from message content by the statusline `divider` block, and SHALL NOT identify the statusline header by looking for a `heading` block. Content blocks SHALL NOT contain a `divider` block.
+
+#### Scenario: Header is replaced rather than duplicated
+- **WHEN** a message's blocks are re-emitted with a new statusline header
+- **THEN** the leading run of blocks up to and including the first `divider` is removed and exactly one new statusline header is prepended
+
+#### Scenario: Content after the divider is preserved
+- **WHEN** the blocks of a message are processed for statusline replacement
+- **THEN** every block after the first `divider` is kept unchanged in its relative order
+
+#### Scenario: Absent divider means no statusline header
+- **WHEN** the blocks carry no `divider` block
+- **THEN** no blocks are removed as a statusline header
+
+#### Scenario: Content never produces a divider
+- **WHEN** agent content is rendered into rich blocks (interim stream blocks or the final answer)
+- **THEN** none of the produced blocks is a `divider` block
