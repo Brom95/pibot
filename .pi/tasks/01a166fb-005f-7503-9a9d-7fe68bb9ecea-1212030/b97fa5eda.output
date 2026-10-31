@@ -1,6 +1,0 @@
-panic: telegram api error: map[description:Conflict: terminated by other getUpdates request; make sure that only one bot instance is running error_code:409 ok:false]
-
-goroutine 1 [running]:
-main.main()
-	/media/brom/storage/Projects/personal/pibot/main.go:18 +0x4c
-exit status 2

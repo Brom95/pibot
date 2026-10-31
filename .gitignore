@@ -1,1 +1,6 @@
 reference/
+tmp/
+*.log
+pibot
+.pi/*
+!.pi/skills/

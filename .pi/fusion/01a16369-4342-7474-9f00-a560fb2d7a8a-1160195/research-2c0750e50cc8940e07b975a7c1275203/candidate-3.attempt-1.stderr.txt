@@ -1,1 +1,0 @@
-Extension error (/home/brom/.pi/agent/npm/node_modules/pi-background-tasks/dist/extensions/fusion-child.js): fusion tool-call audit finalized as failed from session_shutdown before agent_settled: 0 unmatched tool start(s)
