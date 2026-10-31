@@ -28,17 +28,23 @@ a crash at the end of the file.
 - **WHEN** the last record in the ledger was cut mid-write by a crash
 - **THEN** the system reads the intact records and ignores the torn one
 
-### Requirement: Announce an interrupted run when the daemon starts
+### Requirement: Announce an interrupted run when the agent cannot be informed
 
-The system SHALL, at startup, mark unfinished ledger records as interrupted, deliver their persisted
-content without notification, and deliver one notifying line per affected chat stating that the run
-was cut by a daemon restart and its answer was not finished. The system SHALL NOT claim a result it
-does not have.
+The system SHALL, at startup, mark unfinished ledger records as interrupted and deliver their persisted
+content without notification. The notifying line for the chat is the fallback for the cases where no
+agent could be informed: the resume was already attempted, the resume was refused or failed, or no
+session can be reopened. The system SHALL NOT claim a result it does not have.
 
-#### Scenario: An interrupted run is announced once
+#### Scenario: An interrupted run with no resumable agent is announced
 
-- **WHEN** the daemon starts and the ledger holds a run that was never finished
+- **WHEN** the daemon starts, the ledger holds a run that was never finished, and its agent cannot be
+informed
 - **THEN** that chat receives the persisted content silently and one notifying interruption line
+
+#### Scenario: An informed agent replaces the boilerplate line
+
+- **WHEN** the daemon starts and the interrupted run's agent is resumed and informed
+- **THEN** the chat receives the agent's own continuation, not the fallback interruption line
 
 #### Scenario: A drained restart announces nothing
 
@@ -61,7 +67,7 @@ and SHALL NOT resume a run whose record already shows a resume attempt.
 
 - **WHEN** an interrupted run is resumed
 - **THEN** the agent continues in the session file recorded for that run, carrying what it had already
-done
+done, and its first new context entry is the bridge notice rather than an assumption
 
 #### Scenario: The original prompt is not replayed
 
@@ -72,6 +78,40 @@ done
 
 - **WHEN** the daemon restarts again after a resume attempt was already recorded
 - **THEN** the system announces the interruption and does not attempt a second resume
+
+### Requirement: Tell the agent that its session was restarted
+
+The system SHALL tell a resumed agent, in its own session and under a bridge prefix, that its run was
+interrupted rather than finished and that it must establish the current state before any side effect.
+The notice SHALL be sent at most once per run and never to an agent whose run survived a drain.
+
+#### Scenario: A resumed agent is informed before it continues
+
+- **WHEN** the bridge resumes a session whose run was interrupted
+- **THEN** the agent receives the bridge-prefixed notice, and any continuation instruction arrives
+after it
+
+#### Scenario: A drained run's agent is not told it restarted
+
+- **WHEN** a restart drained and the agent finished and delivered its answer
+- **THEN** the agent receives no restart notice
+
+#### Scenario: The notice is not the user's prompt
+
+- **WHEN** the bridge informs the agent
+- **THEN** the notice contains no copy of the prompt the interrupted run received and asserts no
+conclusion about the unfinished work
+
+#### Scenario: The notice names what the agent must do first
+
+- **WHEN** the agent reads the notice
+- **THEN** it is told to establish what is already done — its own last messages, the state it changed,
+the work left unfinished — before performing any side effect
+
+#### Scenario: A second restart does not repeat the notice
+
+- **WHEN** the daemon restarts again after a notice was already recorded as sent
+- **THEN** the agent is not notified a second time for the same run
 
 ## MODIFIED Requirements
 

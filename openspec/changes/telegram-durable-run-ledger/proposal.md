@@ -30,10 +30,16 @@ runs last minutes to hours, so this is squarely the case where it applies.
 - **Startup reconciliation**: records left unfinished are marked interrupted, their persisted content
   is delivered silently, and one notifying line per affected chat says the run was cut by a daemon
   restart and that the answer was not finished.
+- **Restart notice to the agent**: the party that actually lost state is the agent, so the restart
+  fact is delivered *into its own resumed session* — a bridge notice telling it that its process was
+  restarted, that its transcript ends mid-run, and that it must establish the current state before any
+  side effect. The chat-facing line is demoted to the fallback used when no agent can be informed.
 - **Bounded resume**: an interrupted run is continued at most once, by loading the recorded session
-  transcript (`switch_session`, pi docs/rpc-commands.md) and sending a continuation prompt that tells
-  the agent to verify the current state before touching anything. The original prompt is never
-  re-sent.
+  transcript (`switch_session`, pi docs/rpc-commands.md) and, after the notice, sending one
+  continuation prompt. The original prompt is never re-sent. The bridge's only door is the RPC
+  `prompt` command (rpc-commands.md exposes `prompt`, `steer` and `follow_up`, and no system- or
+  custom-role injection), so the notice carries an explicit bridge prefix instead of pretending to be
+  the user's words.
 - MODIFIED `Do not re-queue prompts in flight at death`: the no-replay rule stands; a continuation is
   a new prompt into the recorded transcript, not a queued copy of the old one.
 - MODIFIED `Restart transparently after a death`: a restart with nothing unfinished stays silent; a

@@ -44,3 +44,16 @@
 - [ ] 5.3 Confirm a resumed run continues in the interrupted session (its own earlier tool calls are
       visible to it) and does not repeat an already completed side effect, checked against the journal
       and the session file.
+
+## 6. Restart notice to the agent
+
+- [ ] 6.1 Red test: a resumed session receives a notice whose text carries the bridge prefix, names the
+      interruption, and appears before any continuation instruction.
+- [ ] 6.2 Red test: the notice contains no copy of the interrupted run's prompt and asserts no
+      conclusion about the unfinished work.
+- [ ] 6.3 Red test: an agent whose run survived a drain receives no restart notice.
+- [ ] 6.4 Red test: a second restart does not notify the same run twice (the ledger records the notice).
+- [ ] 6.5 Red test: the chat fallback line is sent only when no agent could be informed — resume already
+      attempted, refused, failed, or no session reopenable — and not sent when the agent was informed.
+- [ ] 6.6 Implement the notice over the RPC `prompt` door with the fixed `pibot bridge notice:` prefix,
+      wording it from `get_state` / `get_messages` / `get_last_assistant_text` rather than assumption.

@@ -85,3 +85,38 @@ nothing at all, so the ledger cannot become a source of ping spam.
 | Crash loop re-driving a run that kills the daemon | `resumeAttempted` gate, one attempt per run id |
 | Ledger growth | retention pruning of terminal records, throttled snapshots, bounded snapshot size |
 | Write amplification during a long run | snapshot every N blocks / T seconds, content truncated at a cap |
+
+## Decision 8: the restart fact is told to the agent, and the chat line is the fallback
+
+MyLord's correction is the right shape. Announcing an interrupted run only in the chat produces a
+message a human reads while the party that lost its context stays ignorant: the next prompt would find
+an agent that does not know its own transcript ends mid-run, and its "continuation" would be guesswork.
+So the notice goes into the agent's session, and the chat learns the interruption from what the agent
+then writes — or from the fallback line when there is no agent to inform.
+
+**The door that actually exists.** RPC gives the bridge `prompt`, `steer`, `follow_up` and
+`switch_session`; it has no command that injects a system- or custom-role message (rpc-commands.md).
+Session-level roles do exist — `role: "custom"` and system messages that "append instructions"
+(message-types.md) — and an extension could inject one with `pi.sendMessage()` or add a message during
+`before_agent_start` (extensions.md), but that would mean shipping and maintaining a pi-side extension
+to say one sentence. The bridge already speaks RPC, so the notice is sent as a `prompt` with a fixed
+prefix, `pibot bridge notice:`, which marks it as machine context rather than the user's words. That
+prefix is a requirement, not cosmetics: without it the transcript records the bridge speaking as
+though Master had spoken. The extension door is recorded here as the upgrade path if the notice ever
+needs to be a first-class session entry.
+
+**What the notice must say, and what it must not.** It names: that the daemon restarted, that this
+session's run was interrupted rather than finished, that its transcript ends mid-run, and the
+instruction to establish the current state — its own last messages, the repository state, what it had
+already changed — before performing any side effect. It never re-quotes the interrupted prompt (that is
+the replay this spec forbids) and never states a conclusion about the unfinished work. Before wording
+it the bridge may read what it can know: `get_state`, `get_messages`, `get_last_assistant_text`.
+
+**Truthfulness rule.** The notice is sent only when the agent was in fact restarted — when the bridge
+resumed a session from its recorded file. An agent whose run survived a drain is never told it was
+restarted, because it was not; a run that finished and only failed delivery gets a delivery, not a
+notice. The ledger records the notice as sent, so a further restart cannot repeat it.
+
+**Chat side, narrowed.** The one notifying chat line remains, but only for the cases where no agent
+could be informed: resume already attempted, resume refused or failed, or the content was persisted but
+no session can be reopened. It stays silent for drained restarts and for chats with nothing unfinished.
