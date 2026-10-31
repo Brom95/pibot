@@ -1,0 +1,46 @@
+# Tasks
+
+## 1. Ledger core, tests first
+
+- [ ] 1.1 Red test: a run writes a `started` record before the prompt reaches the agent, carrying chat,
+      session file and run id.
+- [ ] 1.2 Red test: accumulated answer content written at content boundaries is readable after the
+      writer process is gone (write, drop the in-memory buffer, re-read from file).
+- [ ] 1.3 Red test: a torn trailing record does not break the reader, and the intact records are still
+      reconciled.
+- [ ] 1.4 Red test: a delivered answer records the Telegram message identity before the run is marked
+      finished, and a second delivery attempt for the same run does not send again.
+- [ ] 1.5 Implement the ledger (append-only JSONL in the existing state directory, 0600, run id
+      assigned at prompt hand-off, throttled progress snapshots with a size cap, retention pruning).
+
+## 2. Reconciliation and announcement
+
+- [ ] 2.1 Red test: startup with an unfinished record announces once — persisted content silent, one
+      notifying interruption line.
+- [ ] 2.2 Red test: startup with a finished, delivered run announces nothing.
+- [ ] 2.3 Red test: startup with no record for a chat sends nothing to that chat.
+- [ ] 2.4 Implement reconciliation at startup, wired before the poll loop starts.
+
+## 3. Bounded resume
+
+- [ ] 3.1 Red test: a resume binds the chat to the recorded session file and sends a continuation
+      prompt, and never re-sends the original prompt.
+- [ ] 3.2 Red test: a run already marked `resumeAttempted` is announced but not resumed.
+- [ ] 3.3 Implement resume over the existing RPC session binding (`switch_session` semantics), with the
+      continuation prompt stating: establish what is already done before performing any side effect.
+
+## 4. Composition with the drain
+
+- [ ] 4.1 Red test: a drained restart leaves a terminal record, so reconciliation announces nothing.
+- [ ] 4.2 Red test: a run that outlives the drain window announces using ledger content, not only
+      in-memory content.
+
+## 5. Live verification
+
+- [ ] 5.1 Kill the daemon with SIGKILL mid-run and confirm the restarted daemon delivers the persisted
+      partial answer and one announcing line, and that the announcement is not repeated on a further
+      restart.
+- [ ] 5.2 Restart with no run in flight and confirm no chat receives any message.
+- [ ] 5.3 Confirm a resumed run continues in the interrupted session (its own earlier tool calls are
+      visible to it) and does not repeat an already completed side effect, checked against the journal
+      and the session file.
