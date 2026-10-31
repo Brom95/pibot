@@ -236,3 +236,21 @@ with `checkpoint/interrupt(resume_state)` and resumes with `Command(goto="checkp
 store/reopen boundary, and a resume path that re-enters the recorded state instead of replaying the
 trigger.
 
+## Decision 12: resume attempts are bounded the way a supervisor bounds restarts
+
+The first draft said "one resume per session, forever", and MyLord's question exposed it as crude in both
+directions: a host reboot is not the session's fault, and a session that ran well for a week deserves to
+be reopened when it is found unfinished again. Real supervisors do not bound restarts that way.
+
+What authoritative practice actually does:
+
+- systemd grows the delay (`RestartSec` toward `RestartMaxDelaySec` through `RestartSteps`) and limits
+  attempts with `StartLimitBurst` inside `StartLimitIntervalSec` (defaults: 5 attempts within 10s); past
+  that the unit is put into a failed state instead of spinning.
+- kubelet backs a failing container off exponentially (10s, 20s, 40s ...) capped at five minutes, and
+  resets that backoff after ten minutes of successful execution.
+
+So the ledger keeps, per chat, the attempts spent and the time the next one is allowed: a burst of
+`resumeBurst` attempts, delay doubling from `resumeBackoff` up to `resumeBackoffCap`, and `closeRun`
+wiping that budget when the run settles. Spending the burst is a stated outcome, not a silent loop: the
+bridge says once that it stopped, and that is the message the Master acts on.

@@ -18,6 +18,17 @@ import (
 //
 // What happened in the run is not stored here. The agent owns its own session
 // history, and reconciliation reads the outcome there.
+// Resume attempts are bounded the way a supervisor bounds restarts: a burst of
+// attempts per chat, each scheduled later than the previous, and the budget wiped
+// when a run of that chat settles. systemd does 5 attempts within 10s and then puts
+// the unit in a failed state; kubelet backs off 10s, 20s, 40s up to five minutes and
+// resets after ten minutes of success. This is the same shape, sized for a chat run.
+const (
+	resumeBurst      = 3
+	resumeBackoff    = 30 * time.Second
+	resumeBackoffCap = 10 * time.Minute
+)
+
 type runLedger struct {
 	path string
 
@@ -27,8 +38,14 @@ type runLedger struct {
 	open map[int64]openRun
 	// last maps a chat to the identity of the last message the bridge sent there.
 	last map[int64]string
-	// resumed marks the chats whose run already used its one resume.
-	resumed map[int64]bool
+	// resumed holds the resume budget of each chat: attempts spent and when the next
+	// one is allowed.
+	resumed map[int64]resumeMark
+}
+
+type resumeMark struct {
+	Attempts int       `json:"attempts"`
+	Next     time.Time `json:"next"`
 }
 
 type openRun struct {
@@ -42,7 +59,7 @@ func newRunLedger(path string) *runLedger {
 		path:    path,
 		open:    map[int64]openRun{},
 		last:    map[int64]string{},
-		resumed: map[int64]bool{},
+		resumed: map[int64]resumeMark{},
 	}
 }
 
@@ -69,9 +86,9 @@ func (l *runLedger) load() {
 		return
 	}
 	var doc struct {
-		Open    map[int64]openRun `json:"open"`
-		Last    map[int64]string  `json:"last"`
-		Resumed map[int64]bool    `json:"resumed"`
+		Open    map[int64]openRun    `json:"open"`
+		Last    map[int64]string     `json:"last"`
+		Resumed map[int64]resumeMark `json:"resumed"`
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
 		log.Printf("ledger: %s is not readable, starting with nothing open: %v", l.path, err)
@@ -99,9 +116,9 @@ func (l *runLedger) save() {
 	}
 	l.mu.Lock()
 	doc := struct {
-		Open    map[int64]openRun `json:"open"`
-		Last    map[int64]string  `json:"last"`
-		Resumed map[int64]bool    `json:"resumed"`
+		Open    map[int64]openRun    `json:"open"`
+		Last    map[int64]string     `json:"last"`
+		Resumed map[int64]resumeMark `json:"resumed"`
 	}{l.open, l.last, l.resumed}
 	l.mu.Unlock()
 
@@ -176,6 +193,10 @@ func (l *runLedger) closeRun(chatID int64) {
 		return
 	}
 	delete(l.open, chatID)
+	// A run that settled restores the budget: the next unfinished run of this chat is
+	// not charged for what these attempts already cost, which is the reset a supervisor
+	// gives after a period of success.
+	delete(l.resumed, chatID)
 	l.mu.Unlock()
 	l.save()
 }
@@ -231,29 +252,73 @@ func (l *runLedger) openRuns() []openEntry {
 	return out
 }
 
-// alreadyResumed reports whether this chat's run has used its one resume.
-func (l *runLedger) alreadyResumed(chatID int64) bool {
+// resumeAllowed reports whether this chat may be resumed now: its burst is not spent
+// and the wait its previous attempt asked for has passed.
+func (l *runLedger) resumeAllowed(chatID int64) bool {
 	if !l.enabled() {
 		return false
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.resumed[chatID]
+	mark := l.resumed[chatID]
+	if mark.Attempts >= resumeBurst {
+		return false
+	}
+	return mark.Next.IsZero() || !time.Now().Before(mark.Next)
 }
 
-// markResumed spends the run's single resume.
+// burstSpent reports whether the chat has used every attempt it was allowed, which is
+// the moment the bridge stops trying and says so.
+func (l *runLedger) burstSpent(chatID int64) bool {
+	if !l.enabled() {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.resumed[chatID].Attempts >= resumeBurst
+}
+
+// resumeDelay is how long this chat still has to wait before its next attempt.
+func (l *runLedger) resumeDelay(chatID int64) time.Duration {
+	if !l.enabled() {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	mark := l.resumed[chatID]
+	if mark.Next.IsZero() {
+		return 0
+	}
+	if d := time.Until(mark.Next); d > 0 {
+		return d
+	}
+	return 0
+}
+
+// markResumed charges one attempt to the chat's budget and schedules the next one
+// later than this one, so a session that keeps dying is waited for, not spun on.
 func (l *runLedger) markResumed(chatID int64) {
 	if !l.enabled() {
 		return
 	}
 	l.mu.Lock()
-	if l.resumed[chatID] {
-		l.mu.Unlock()
-		return
-	}
-	l.resumed[chatID] = true
+	mark := l.resumed[chatID]
+	mark.Attempts++
+	mark.Next = time.Now().Add(delayFor(mark.Attempts))
+	l.resumed[chatID] = mark
 	l.mu.Unlock()
 	l.save()
+}
+
+func delayFor(attempt int) time.Duration {
+	d := resumeBackoff
+	for i := 1; i < attempt && d < resumeBackoffCap; i++ {
+		d *= 2
+	}
+	if d > resumeBackoffCap {
+		d = resumeBackoffCap
+	}
+	return d
 }
 
 // messageIDOf pulls the delivered message identity out of a Telegram response. It

@@ -32,19 +32,12 @@ owns. A run that reported its end SHALL leave no open entry.
 
 The system SHALL write the ledger as one whole document, made durable by writing a temporary file,
 flushing it, renaming it over the ledger and flushing the directory, so that a process killed while
-writing leaves either the previous complete document or the new one. The system SHALL resume a given
-session no more than once, recording that it has, so a session that keeps dying is not restarted
-without end.
+writing leaves either the previous complete document or the new one.
 
 #### Scenario: A crash mid-write leaves a complete document
 
 - **WHEN** the process is killed while the ledger is being written
 - **THEN** the ledger file is either the previous complete document or the new one, and it parses
-
-#### Scenario: The second death of a resumed session is not resumed again
-
-- **WHEN** a session that was already resumed is found open once more
-- **THEN** the bridge records that it will not resume that session again and leaves it closed
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
 
@@ -76,27 +69,27 @@ resumed once
 - **WHEN** the daemon starts after a restart whose run finished and delivered its answer
 - **THEN** no session is resumed and no message is sent
 
-### Requirement: Resume an interrupted run at most once
+### Requirement: Bound resume attempts the way a supervisor bounds restarts
 
-The system SHALL continue an interrupted run at most once, by rebinding the chat to the session recorded for
-that run and having the manager inform the agent that it was restarted. The system SHALL NOT send the original
-prompt again, and SHALL NOT resume a run whose record already shows a resume attempt.
-#### Scenario: Resume reuses the recorded transcript
+The system SHALL bound resume attempts per chat the way a supervisor bounds restarts: a small burst of
+attempts, each scheduled later than the previous, and a budget that is forgotten once a run of that chat
+has settled. Once the burst is spent the system SHALL stop attempting to resume and SHALL state once
+that it stopped, rather than restarting the same session without end.
 
-- **WHEN** an interrupted run is resumed
-- **THEN** the agent continues in the session recorded for that run, carrying what it had already done, and
-the only new thing in its context is the notice that it was restarted
+#### Scenario: A resumed run that is unfinished again waits longer
 
-#### Scenario: The original prompt is not replayed
+- **WHEN** a run that was resumed is found unfinished again
+- **THEN** the next attempt is scheduled later than the previous one
 
-- **WHEN** an interrupted run is resumed
-- **THEN** the prompt the interrupted run received is not queued or sent again
+#### Scenario: A settled run restores the budget
 
-#### Scenario: A resumed run is not resumed again
+- **WHEN** a run of that chat reports its end
+- **THEN** the chat's spent attempts and its waiting are forgotten
 
-- **WHEN** the daemon restarts again after a resume attempt was already recorded
-- **THEN** the system does not attempt a second resume and records the run as abandoned without writing
-to the chat
+#### Scenario: A spent burst is stated rather than retried
+
+- **WHEN** a chat has used every attempt its burst allows
+- **THEN** the bridge resumes it no further and tells the Master once that it stopped
 
 ### Requirement: Tell a resumed agent only that it was restarted
 

@@ -34,6 +34,13 @@ agent's own session history. Framing, checksums, snapshots and retention were dr
       ledger is handed to the agent.
 - [ ] 3.3 Implement resume over the existing session binding, with the manager's notice that the session was
       restarted as the only new content in the agent's context.
+- [x] 3.4 Red test, then implementation: the resume budget of a chat -- a burst of attempts, each scheduled
+      later than the previous, capped -- is recorded in the ledger and wiped when a run of that chat settles.
+- [ ] 3.5 Use that budget at reconciliation: attempt only what the budget allows, schedule the next attempt
+      for the delay it names, and when the burst is spent say so once instead of trying again.
+
+Note: the bound is a burst with a growing wait and a reset after success, the systemd/kubelet shape --
+not "one resume per session forever", which the first draft said.
 
 ## 4. Composition with the drain
 

@@ -117,20 +117,53 @@ func TestARunThatReportedItsEndLeavesNothingToReconcile(t *testing.T) {
 	}
 }
 
-func TestAChatIsResumedOnlyOnce(t *testing.T) {
+func TestResumeAttemptsAreBoundedWithAGrowingWait(t *testing.T) {
 	b, _ := newLedgerBot(t)
-	b.runs.markResumed(4242)
-	if !b.runs.alreadyResumed(4242) {
-		t.Fatalf("the resume was not recorded")
+	if !b.runs.resumeAllowed(4242) {
+		t.Fatalf("a chat with no attempt spent was not allowed to resume")
 	}
-	if b.runs.alreadyResumed(777) {
-		t.Fatalf("another chat was charged with this resume")
+
+	b.runs.markResumed(4242)
+	if b.runs.resumeAllowed(4242) {
+		t.Fatalf("the same attempt was allowed twice")
+	}
+	first := b.runs.resumeDelay(4242)
+	if first <= 0 {
+		t.Fatalf("the next attempt was not scheduled for later")
+	}
+
+	b.runs.markResumed(4242)
+	second := b.runs.resumeDelay(4242)
+	if second <= first {
+		t.Fatalf("the wait did not grow: %v then %v", first, second)
+	}
+	if b.runs.burstSpent(4242) {
+		t.Fatalf("the burst was spent too early")
+	}
+
+	b.runs.markResumed(4242)
+	if !b.runs.burstSpent(4242) || b.runs.resumeAllowed(4242) {
+		t.Fatalf("a spent burst was not spent: %+v", b.runs.resumed[4242])
+	}
+	if b.runs.resumeAllowed(777) == b.runs.burstSpent(777) {
+		t.Fatalf("another chat was charged with this burst")
 	}
 
 	restarted := newRunLedger(b.runLedgerFile())
 	restarted.load()
-	if !restarted.alreadyResumed(4242) {
-		t.Fatalf("the resume mark did not survive the restart")
+	if !restarted.burstSpent(4242) || restarted.resumeAllowed(4242) {
+		t.Fatalf("the spent burst did not survive the restart: %+v", restarted.resumed[4242])
+	}
+
+	// A run that settles restores the budget, the way a supervisor resets backoff after
+	// a period of success.
+	b.runs.openRun(4242, "session-ref-1")
+	b.runs.closeRun(4242)
+	if !b.runs.resumeAllowed(4242) || b.runs.burstSpent(4242) {
+		t.Fatalf("a settled run did not restore the budget: %+v", b.runs.resumed[4242])
+	}
+	if delayFor(1) >= delayFor(2) || delayFor(9) > resumeBackoffCap {
+		t.Fatalf("the backoff is not a growing wait with a cap: %v %v %v", delayFor(1), delayFor(2), delayFor(9))
 	}
 }
 
