@@ -64,3 +64,11 @@ Red first: each defect gets a test that fails on the current code before any fix
       re-apply is logged without breaking the run.
 - [x] 6.3 Green: the same test now shows `total=10 bot=10 agent=0` followed by
       `total=11 bot=10 agent=1`.
+
+## Live proof (after the daemon picked up the new binary)
+
+- [x] 4.3 Live check: the journal for this chat shows the run-start re-registration
+      firing in production — `19:01:56 menu registered chat=123456789 total=10 bot=10
+      agent=0` at startup, then `19:01:57 menu registered chat=123456789 total=45
+      bot=10 agent=35` one second after the prompt reached the live agent. The menu
+      now carries the agent's commands without any manual restart.
