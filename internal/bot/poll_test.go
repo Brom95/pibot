@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,18 +29,36 @@ const webhookPollError = "telegram api error: method=getUpdates ok=false error_c
 // asked for, so a test can see whether the bridge kept polling and from where.
 type conflictTransport struct {
 	*fakeTransport
-	fail    int
-	reason  string
+	fail   int
+	reason string
+
+	// mu guards offsets because the bridge polls on its own goroutine while a test reads what it
+	// polled. Without it the race detector reports exactly that pair, and the test fails under load
+	// even when nobody runs it with -race.
+	mu      sync.Mutex
 	offsets []int64
 }
 
 func (c *conflictTransport) GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]telegram.TelegramUpdate, error) {
+	c.mu.Lock()
 	c.offsets = append(c.offsets, offset)
-	if c.fail > 0 {
+	failed := c.fail > 0
+	if failed {
 		c.fail--
+	}
+	c.mu.Unlock()
+	if failed {
 		return nil, errors.New(c.reason)
 	}
 	return c.fakeTransport.GetUpdates(ctx, offset, limit, timeoutSec, allowedUpdates)
+}
+
+// polledOffsets returns a copy, so a test reading it while the bridge is still polling reads a
+// snapshot rather than a slice being appended to.
+func (c *conflictTransport) polledOffsets() []int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]int64(nil), c.offsets...)
 }
 
 // newPollBot builds a bridge with the poll retry delay lowered so a retry test does not sleep in
@@ -78,8 +97,8 @@ func TestAPollFailureIsRetriedAndDoesNotEndTheBridge(t *testing.T) {
 	case <-time.After(150 * time.Millisecond):
 	}
 
-	if len(ct.offsets) < 3 {
-		t.Fatalf("the bridge gave up after %d polls; a transient Telegram failure must be retried", len(ct.offsets))
+	if len(ct.polledOffsets()) < 3 {
+		t.Fatalf("the bridge gave up after %d polls; a transient Telegram failure must be retried", len(ct.polledOffsets()))
 	}
 
 	cancel()
@@ -92,7 +111,7 @@ func TestAPollFailureIsRetriedAndDoesNotEndTheBridge(t *testing.T) {
 		t.Fatal("the poll loop did not stop when the shutdown context was cancelled")
 	}
 
-	for i, offset := range ct.offsets {
+	for i, offset := range ct.polledOffsets() {
 		if offset != 41 {
 			t.Fatalf("poll %d asked for offset %d, but the bridge had already reached 41: a retry must not re-consume or reset the offset", i+1, offset)
 		}
@@ -171,7 +190,7 @@ func TestAStartupMenuFailureDoesNotRefuseToRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("the poll loop reported an error after shutdown: %v", err)
 	}
-	if len(ct.offsets) == 0 {
+	if len(ct.polledOffsets()) == 0 {
 		t.Fatal("the bridge never polled")
 	}
 }

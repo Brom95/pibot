@@ -786,7 +786,12 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	b.streamCh = make(chan contract.Event, 8)
 	ctx := context.Background()
 	h.OutputBus().Subscribe(b.streamCh)
-	go b.streamLoop(ctx)
+	// The loop runs once, and this is the goroutine whose exit the test waits for. It used to run
+	// twice — once here and once further down — and the first one kept writing to the fake transport
+	// while the test read its records. The race detector named that pair, and the test failed under a
+	// loaded `go test ./...` even without -race.
+	loopDone := make(chan struct{})
+	go func() { b.streamLoop(ctx); close(loopDone) }()
 	defer func() { h.OutputBus().Unsubscribe(b.streamCh) }()
 
 	out := make(chan contract.Event, 8)
@@ -808,12 +813,10 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	// handles what it already holds and returns: every write to the fake transport happens
 	// before this goroutine reads its records, and the test reports what the bridge did
 	// instead of racing it.
-	done := make(chan struct{})
-	go func() { b.streamLoop(ctx); close(done) }()
 	h.OutputBus().Unsubscribe(b.streamCh)
 	close(b.streamCh)
 	select {
-	case <-done:
+	case <-loopDone:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the stream loop did not finish the event it was handed")
 	}
