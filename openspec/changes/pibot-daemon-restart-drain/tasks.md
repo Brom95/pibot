@@ -105,3 +105,16 @@ turn so the answer it already wrote is delivered. Decision 8 records why the req
       are `drain: 1 run(s) still in flight after 15s of grace, asking the manager to end their turns`
       followed by `pibot: drain finished, the answer being written was delivered` — and in the chat, the
       run's own answer with the restart named in its outcome line rather than a drain-timeout notice.
+
+- [x] 5.7 The install that first carries drain code cannot be its own live test, and the install of
+      09:04 proved why. The process being drained is the one that was already running, and that is the
+      *previous* binary: `install.sh` built and installed the new binary at 09:04:16, and the process it
+      then signalled (pid 430876) was the one started at 08:39, which has no grace-and-ask path.
+      Its journal: `received signal terminated` and `drain requested` at 09:04:16, `drain: waiting up to
+      4m0s for 1 run(s) in flight` at 09:04:30, `drain timeout after 4m0s with 1 run(s) still in flight`
+      at 09:08:30, then one notifying `sendMessage` — and only then systemd's cleanup at 09:08:31, which
+      SIGKILLed what was left (the agent's `bash`, `timeout`, `tail`, `ripwire`, and the installer's own
+      blocked `systemctl`) after the bridge had already decided and delivered. `TimeoutStopSec=300` held
+      and no `stop-sigterm` timeout appeared, so the bridge again decided before systemd did. The
+      successor, pid 442395, started at 09:08:31 and is the first process that carries the
+      grace-then-ask order, so the live test of 6.5 belongs to the restart that *follows* the install.
