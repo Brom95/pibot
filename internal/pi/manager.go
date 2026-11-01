@@ -127,7 +127,7 @@ func (m *Manager) overlayEntryLocked(chatID int64) *ChatState {
 	}
 	st := m.overlay[chatID]
 	if st == nil {
-		st = &ChatState{}
+		st = manager.NewChatState()
 		m.overlay[chatID] = st
 	}
 	return st
@@ -395,12 +395,7 @@ func (m *Manager) setDirOverlay(chatID int64, dir string) {
 	if m.overlay == nil {
 		m.overlay = map[int64]*ChatState{}
 	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = &ChatState{}
-		m.overlay[chatID] = st
-	}
-	st.Dir = dir
+	m.overlayEntryLocked(chatID).Dir = dir
 	m.persistLocked()
 }
 
@@ -423,12 +418,7 @@ func (m *Manager) captureSession(ctx context.Context, chatID int64) {
 	if m.overlay == nil {
 		m.overlay = map[int64]*ChatState{}
 	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = &ChatState{}
-		m.overlay[chatID] = st
-	}
-	st.Session = sessionPath
+	m.overlayEntryLocked(chatID).Session = sessionPath
 	m.persistLocked()
 }
 
@@ -1286,12 +1276,7 @@ func (m *Manager) SetRegistered(chatID int64, dir string) error {
 	if dir == "" {
 		delete(m.overlay, chatID)
 	} else {
-		st := m.overlay[chatID]
-		if st == nil {
-			st = &ChatState{}
-			m.overlay[chatID] = st
-		}
-		st.Dir = dir
+		m.overlayEntryLocked(chatID).Dir = dir
 	}
 	m.persistLocked()
 	return nil

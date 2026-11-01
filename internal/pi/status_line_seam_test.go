@@ -38,15 +38,18 @@ func TestTheTwoStatusLineNamesAreOnePathAndAnUnknownNameIsRefused(t *testing.T) 
 	if m.StatusLineOption(chat, "context") {
 		t.Fatal("the two names disagree about the same element")
 	}
-	// Pinned, not praised: once a chat has a record, that record reports what it holds,
-	// so an element the reader never touched reads as hidden. The documented default
-	// (status line on, every element visible) only applies while the chat has no record
-	// at all, and binding a project writes one. internal/pi/state_golden_test.go shows the
-	// same shape in the live document for a chat that never configured anything. Changing
-	// this is a decision about what a chat that never chose should display, recorded as
-	// open in openspec/changes/layered-module-architecture/tasks.md rather than made here.
-	if m.StatusLineVisibility(chat, "tokens") {
-		t.Fatal("a record written by one settings press reported an element it does not hold")
+	// How a chat that never configured anything must look is known in advance: one setting
+	// for every chat, so a record written while binding a project starts from the
+	// documented shape, not from an empty one. An element the reader hid stays hidden; an
+	// element the reader never touched stays visible.
+	if !m.StatusLineVisibility(chat, "tokens") {
+		t.Fatal("the reader hid one element and the elements they never touched went hidden with it")
+	}
+	if !m.StatusLineVisibility(chat, "state") || !m.StatusLineVisibility(chat, "project") {
+		t.Fatal("a record written by a settings press starts with elements hidden that nobody hid")
+	}
+	if !m.StatusLineEnabled(chat) {
+		t.Fatal("a chat that never turned its status line off has it off")
 	}
 
 	if err := m.SetStatusLinePosition(chat, "tokens", "header"); err != nil {
@@ -71,7 +74,5 @@ func TestTheTwoStatusLineNamesAreOnePathAndAnUnknownNameIsRefused(t *testing.T) 
 	if got := m.StatusLinePosition(chat, "state"); got != "footer" {
 		t.Fatalf("the refused position still moved the element to %q", got)
 	}
-	if m.StatusLineEnabled(chat) {
-		t.Fatal("a record created by a settings press reads as on; today only a missing record reads as on")
-	}
+
 }

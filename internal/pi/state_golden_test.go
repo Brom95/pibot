@@ -23,6 +23,18 @@ import (
 // goldenStateDocument is the document today's Manager writes for two chats: the
 // Master's chat (statusline partially configured) and a second chat that was only
 // ever registered.
+//
+// The shape was re-pinned on 2026-11-02, in the same change that made a brand-new record
+// start from the documented status-line defaults. Two things moved, and both are the
+// reader's rule rather than the writer's convenience: how a chat's output looks is one
+// setting across all chats, so a chat that never configured anything is written the way a
+// configured chat reads, and every position the reader never moved is now written as
+// "footer" instead of an empty string. Reading is unchanged — an empty position already
+// meant the footer — so this is a document that now says what the chat does rather than
+// leaving it implied.
+//
+// The key set is unchanged, and TestStateDocumentKeySetMatchesTheLiveFile keeps it pinned
+// to the key set read out of the running daemon's own file.
 const goldenStateDocument = `{
   "chats": {
     "123456789": {
@@ -36,24 +48,24 @@ const goldenStateDocument = `{
       "statusLineShowSession": false,
       "statusLinePositionState": "header",
       "statusLinePositionProject": "footer",
-      "statusLinePositionContext": "",
-      "statusLinePositionTokens": "",
-      "statusLinePositionSession": ""
+      "statusLinePositionContext": "footer",
+      "statusLinePositionTokens": "footer",
+      "statusLinePositionSession": "footer"
     },
     "999999": {
       "dir": "/srv/other",
       "session": "",
-      "statusLineEnabled": false,
-      "statusLineShowState": false,
-      "statusLineShowProject": false,
-      "statusLineShowContext": false,
-      "statusLineShowTokens": false,
-      "statusLineShowSession": false,
-      "statusLinePositionState": "",
-      "statusLinePositionProject": "",
-      "statusLinePositionContext": "",
-      "statusLinePositionTokens": "",
-      "statusLinePositionSession": ""
+      "statusLineEnabled": true,
+      "statusLineShowState": true,
+      "statusLineShowProject": true,
+      "statusLineShowContext": true,
+      "statusLineShowTokens": true,
+      "statusLineShowSession": true,
+      "statusLinePositionState": "footer",
+      "statusLinePositionProject": "footer",
+      "statusLinePositionContext": "footer",
+      "statusLinePositionTokens": "footer",
+      "statusLinePositionSession": "footer"
     }
   }
 }`
@@ -221,6 +233,19 @@ func TestStateDocumentChatIDsSortAsText(t *testing.T) {
 // value back. The second manager stands for the process that comes after a restart.
 func TestStateDocumentReaderTakesWhatTheWriterWrote(t *testing.T) {
 	path := writeStateDocument(t)
+
+	// "Written off stays off" is the half of the rule that seeding defaults could blur, so
+	// it is produced on purpose: a chat that has the status line off in the document is a
+	// chat that was told to have it off, not a chat whose record happened to be empty.
+	w := NewManager("/bin/false", nil, "/tmp", 2)
+	w.SetStateFile(path)
+	w.stateMu.Lock()
+	w.loadOverlayLocked()
+	w.stateMu.Unlock()
+	if err := w.SetStatusLineEnabled(999999, false); err != nil {
+		t.Fatalf("turning 999999's statusline off: %v", err)
+	}
+
 	m2 := NewManager("/bin/false", nil, "/tmp", 2)
 	m2.SetStateFile(path)
 	m2.stateMu.Lock()
@@ -251,9 +276,11 @@ func TestStateDocumentReaderTakesWhatTheWriterWrote(t *testing.T) {
 	if got := m2.StatusLinePosition(123456789, "context"); got != "footer" {
 		t.Errorf("an unset position read back as %q; today the centre defaults an element to the footer", got)
 	}
-	// A chat that was written reports what was written, even when that is off. A chat
-	// that was never written reports the centre's default. The distinction is real and
-	// a storage move must not blur it.
+	// A chat that was written reports what was written, even when what was written is off.
+	// A chat whose record was written by binding a project starts from the centre's
+	// defaults, because what a chat's output looks like is known in advance. A chat with no
+	// record at all gets the same defaults. A stored document is never re-seeded on read,
+	// and that is what keeps a reader's own choice intact across a restart.
 	if m2.StatusLineEnabled(999999) {
 		t.Errorf("chat 999999 was written with the statusline off and read back on")
 	}

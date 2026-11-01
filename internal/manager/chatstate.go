@@ -96,6 +96,25 @@ const (
 	StatusLineDefaultPosition StatusPosition = PositionFooter
 )
 
+// NewChatState returns a record for a chat that has configured nothing: status line on,
+// every element visible, every element in the footer.
+//
+// This exists because a record is written for a chat long before the reader touches the
+// settings menu — binding a project to a chat writes one — and a record built as an empty
+// value reports every element hidden and the status line off. That made a chat the reader
+// never configured look unlike the one they did, and what a chat's output looks like is
+// something the reader is entitled to know in advance. A chat that has a stored document
+// keeps what the document says (loadChatStates reads it verbatim); this is only what a
+// brand-new record starts as.
+func NewChatState() *ChatState {
+	c := &ChatState{StatusLineEnabled: StatusLineDefaultEnabled}
+	for _, el := range StatusElements() {
+		c.SetVisible(el, StatusLineDefaultVisible)
+		c.SetPosition(el, StatusLineDefaultPosition)
+	}
+	return c
+}
+
 // IsEnabled reports whether this chat's status line is on.
 func (c *ChatState) IsEnabled() bool { return c.StatusLineEnabled }
 

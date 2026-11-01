@@ -42,6 +42,42 @@ func TestAStoredRecordSaysWhatItSaysAndAnUnknownNameKeepsTheDefault(t *testing.T
 	}
 }
 
+// TestANewRecordStartsFromTheDocumentedShape is what a chat that never configured anything
+// looks like: the reader knows in advance how a chat's output reads, so a record written
+// while binding a project starts on-and-visible-at-the-footer rather than empty. An older
+// stored document is read verbatim; this is only what a new record starts as.
+func TestANewRecordStartsFromTheDocumentedShape(t *testing.T) {
+	c := NewChatState()
+	if !c.IsEnabled() {
+		t.Fatal("a brand-new record starts with the status line off")
+	}
+	for _, el := range StatusElements() {
+		if !c.Visible(el) {
+			t.Fatalf("element %q starts hidden in a chat nobody hid it in", el)
+		}
+		if got := c.Position(el); got != StatusLineDefaultPosition {
+			t.Fatalf("element %q starts at %q, want %q", el, got, StatusLineDefaultPosition)
+		}
+	}
+	// A choice made on such a record is stored, not remembered only in memory.
+	c.SetVisible(ElementContext, false)
+	c.SetPosition(ElementTokens, PositionHeader)
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatalf("the record cannot be stored: %v", err)
+	}
+	var back ChatState
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("the stored record cannot be read back: %v", err)
+	}
+	if back.Visible(ElementContext) || back.Position(ElementTokens) != PositionHeader {
+		t.Fatalf("the choices made on a new record were not stored: %+v", back)
+	}
+	if !back.Visible(ElementProject) {
+		t.Fatal("hiding one element hid the elements nobody hid")
+	}
+}
+
 // TestTheStatusLineMenuOrderIsFixed pins the order a reader sees the elements in, and
 // the names the settings menu sends. A menu whose rows move, or an element renamed on
 // one side only, is a press that changes something else.
