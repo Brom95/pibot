@@ -97,23 +97,40 @@ type AgentCommand struct {
 	Source      string
 }
 
-// ChatState is the persisted per-chat binding: the project directory, the
-// last session file path captured from the pi session store, the statusline
-// enabled flag, and the statusline element visibility and position toggles.
-type ChatState struct {
-	Dir                       string `json:"dir"`
-	Session                   string `json:"session"`
-	StatusLineEnabled         bool   `json:"statusLineEnabled"`
-	StatusLineShowState       bool   `json:"statusLineShowState"`
-	StatusLineShowProject     bool   `json:"statusLineShowProject"`
-	StatusLineShowContext     bool   `json:"statusLineShowContext"`
-	StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
-	StatusLineShowSession     bool   `json:"statusLineShowSession"`
-	StatusLinePositionState   string `json:"statusLinePositionState"`
-	StatusLinePositionProject string `json:"statusLinePositionProject"`
-	StatusLinePositionContext string `json:"statusLinePositionContext"`
-	StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
-	StatusLinePositionSession string `json:"statusLinePositionSession"`
+// ChatState is the centre's per-chat record, bound here: which project the reader works
+// in, which agent session the chat is bound to, and how the reader wants the status line
+// to read. The record's shape is the shape of the state document the daemon writes, and
+// the rules attached to it — which element is which, where an element may sit, what an
+// unset stored value means — are the centre's, so this package no longer carries its own
+// copy of them. internal/manager/chatstate_test.go pins the stored key names, and
+// internal/pi/state_golden_test.go pins the document.
+type ChatState = manager.ChatState
+
+// statusLineSetting resolves an element name a menu or a command sent, and answers with
+// the wording the bridge is served today when the name holds nothing.
+func statusLineSetting(element string) (manager.StatusElement, error) {
+	el, ok := manager.ParseStatusElement(element)
+	if !ok {
+		return "", fmt.Errorf("unknown statusline element: %s", element)
+	}
+	return el, nil
+}
+
+// overlayEntryLocked returns the chat's record, creating the entry when the chat has none
+// yet. Callers hold stateMu.
+//
+// This replaced six copies of the same get-or-create block. Repeated blocks like that are
+// where a new method forgets the lock its caller already holds.
+func (m *Manager) overlayEntryLocked(chatID int64) *ChatState {
+	if m.overlay == nil {
+		m.overlay = map[int64]*ChatState{}
+	}
+	st := m.overlay[chatID]
+	if st == nil {
+		st = &ChatState{}
+		m.overlay[chatID] = st
+	}
+	return st
 }
 
 // sessionKeyEntry maps a short Telegram callback key to a session file path and
@@ -1312,9 +1329,9 @@ func (m *Manager) StatusLineEnabled(chatID int64) bool {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
 	if st := m.overlay[chatID]; st != nil {
-		return st.StatusLineEnabled
+		return st.IsEnabled()
 	}
-	return true
+	return manager.StatusLineDefaultEnabled
 }
 
 // StatusLineVisibility returns whether a statusline element should be visible
@@ -1324,21 +1341,9 @@ func (m *Manager) StatusLineVisibility(chatID int64, element string) bool {
 	defer m.stateMu.Unlock()
 	st := m.overlay[chatID]
 	if st == nil {
-		return true
+		return manager.StatusLineDefaultVisible
 	}
-	switch element {
-	case "state":
-		return st.StatusLineShowState
-	case "project":
-		return st.StatusLineShowProject
-	case "context":
-		return st.StatusLineShowContext
-	case "tokens":
-		return st.StatusLineShowTokens
-	case "session":
-		return st.StatusLineShowSession
-	}
-	return true
+	return st.Visible(manager.StatusElement(element))
 }
 
 // StatusLinePosition returns the position ("header" or "footer") of a statusline
@@ -1348,65 +1353,21 @@ func (m *Manager) StatusLinePosition(chatID int64, element string) string {
 	defer m.stateMu.Unlock()
 	st := m.overlay[chatID]
 	if st == nil {
-		return "footer"
+		return string(manager.StatusLineDefaultPosition)
 	}
-	switch element {
-	case "state":
-		if st.StatusLinePositionState == "" {
-			return "footer"
-		}
-		return st.StatusLinePositionState
-	case "project":
-		if st.StatusLinePositionProject == "" {
-			return "footer"
-		}
-		return st.StatusLinePositionProject
-	case "context":
-		if st.StatusLinePositionContext == "" {
-			return "footer"
-		}
-		return st.StatusLinePositionContext
-	case "tokens":
-		if st.StatusLinePositionTokens == "" {
-			return "footer"
-		}
-		return st.StatusLinePositionTokens
-	case "session":
-		if st.StatusLinePositionSession == "" {
-			return "footer"
-		}
-		return st.StatusLinePositionSession
-	}
-	return "footer"
+	return string(st.Position(manager.StatusElement(element)))
 }
 
 // SetStatusLineVisibility sets the visibility of a statusline element for a chat,
 // persisting the change as part of the overlay.
 func (m *Manager) SetStatusLineVisibility(chatID int64, element string, visible bool) error {
+	el, err := statusLineSetting(element)
+	if err != nil {
+		return err
+	}
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = &ChatState{}
-		m.overlay[chatID] = st
-	}
-	switch element {
-	case "state":
-		st.StatusLineShowState = visible
-	case "project":
-		st.StatusLineShowProject = visible
-	case "context":
-		st.StatusLineShowContext = visible
-	case "tokens":
-		st.StatusLineShowTokens = visible
-	case "session":
-		st.StatusLineShowSession = visible
-	default:
-		return fmt.Errorf("unknown statusline element: %s", element)
-	}
+	m.overlayEntryLocked(chatID).SetVisible(el, visible)
 	m.persistLocked()
 	return nil
 }
@@ -1414,33 +1375,17 @@ func (m *Manager) SetStatusLineVisibility(chatID int64, element string, visible 
 // SetStatusLinePosition sets the position of a statusline element for a chat,
 // persisting the change as part of the overlay.
 func (m *Manager) SetStatusLinePosition(chatID int64, element string, position string) error {
-	if position != "header" && position != "footer" {
+	pos, ok := manager.ParseStatusPosition(position)
+	if !ok {
 		return fmt.Errorf("invalid statusline position: %s", position)
+	}
+	el, err := statusLineSetting(element)
+	if err != nil {
+		return err
 	}
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = &ChatState{}
-		m.overlay[chatID] = st
-	}
-	switch element {
-	case "state":
-		st.StatusLinePositionState = position
-	case "project":
-		st.StatusLinePositionProject = position
-	case "context":
-		st.StatusLinePositionContext = position
-	case "tokens":
-		st.StatusLinePositionTokens = position
-	case "session":
-		st.StatusLinePositionSession = position
-	default:
-		return fmt.Errorf("unknown statusline element: %s", element)
-	}
+	m.overlayEntryLocked(chatID).SetPosition(el, pos)
 	m.persistLocked()
 	return nil
 }
@@ -1450,66 +1395,22 @@ func (m *Manager) SetStatusLinePosition(chatID int64, element string, position s
 func (m *Manager) SetStatusLineEnabled(chatID int64, enabled bool) error {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = &ChatState{}
-		m.overlay[chatID] = st
-	}
-	st.StatusLineEnabled = enabled
+	m.overlayEntryLocked(chatID).SetEnabled(enabled)
 	m.persistLocked()
 	return nil
 }
 
+// StatusLineOption is the bridge's other name for the same visibility the settings menu
+// reads, and SetStatusLineOption is its setter. They used to be a second copy of the same
+// element switch and the same default, with a setter that accepted a name holding nothing
+// without saying so. Both names stay because both are called; the code is one path, and an
+// unknown name now reaches the caller as the error it always was.
 func (m *Manager) StatusLineOption(chatID int64, option string) bool {
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	st := m.overlay[chatID]
-	if st == nil {
-		return true
-	}
-	switch option {
-	case "state":
-		return st.StatusLineShowState
-	case "project":
-		return st.StatusLineShowProject
-	case "context":
-		return st.StatusLineShowContext
-	case "tokens":
-		return st.StatusLineShowTokens
-	case "session":
-		return st.StatusLineShowSession
-	}
-	return true
+	return m.StatusLineVisibility(chatID, option)
 }
 
 func (m *Manager) SetStatusLineOption(chatID int64, option string, enabled bool) error {
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = &ChatState{}
-		m.overlay[chatID] = st
-	}
-	switch option {
-	case "state":
-		st.StatusLineShowState = enabled
-	case "project":
-		st.StatusLineShowProject = enabled
-	case "context":
-		st.StatusLineShowContext = enabled
-	case "tokens":
-		st.StatusLineShowTokens = enabled
-	case "session":
-		st.StatusLineShowSession = enabled
-	}
-	m.persistLocked()
-	return nil
+	return m.SetStatusLineVisibility(chatID, option, enabled)
 }
 
 // SessionTokenStats answers how much this conversation's agent says it has spent. What the
