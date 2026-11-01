@@ -576,3 +576,32 @@ in which a keyboard carries an *index or token into state the interface already 
 `ProjectSessionsCallback(index)` already does for the projects list and why its comment says the callback stays
 under the limit "regardless of project path length". That mapping belongs to the screens, so it moves with them.
 
+## 15. What bounds a run that never ended (measured before 5.1 moved the rules to the centre)
+
+The bridge had a resume ladder it described to itself in a comment: a burst of attempts per
+chat, each one scheduled later than the previous, budget returned by a run that settled. The
+comment named systemd and kubelet. Before moving the ladder into the centre I checked what
+those two actually document, because a rule that names supervisors should match them.
+
+- **systemd** (systemd.unit(5), the rate-limit knobs and StartRetry): a unit that keeps
+  restarting is stopped by a *count inside a window* - the unit is placed in a failed state
+  once it restarts too often, and it must be reset before it starts again. The point is not
+  the number: it is that giving up is **announced** (a failed unit is visible) rather than
+  expressed as a silent long wait.
+- **kubelet** (Kubernetes docs on container restart backoff): the wait grows exponentially
+  from a small first value to a cap, and the backoff is **reset** once the container has run
+  successfully long enough.
+
+Both shapes are what this tree needed, and 5.1 keeps both: `ResumePolicy` states a burst
+(`DefaultResumeBurst = 3`), a first wait (`DefaultResumeUnit = 30s`), a cap
+(`DefaultResumeCap = 10m`), and `CloseRun` returns the budget when a run settled. The
+announcement half is already in the tree: `Abandon` keeps a reason, the bridge prints
+`run abandoned for chat %d: %s`, and 7.3's reader reports `run %s never reported its end:`
+followed by that reason, so a chat that was given up on is visible to the person who would
+otherwise wait for it.
+
+One difference worth keeping in mind for 6.x: systemd bounds *starts* and kubelet bounds
+*waits between attempts*. The ledger bounds attempts, and it does not limit how many runs a
+chat may begin in an hour. If a session keeps dying quickly, the bridge spends a burst, says
+so, and stops - it does not meter the rate of new runs. Nothing today asks for that meter, and
+the restart command is a person asking, which is a different question.
