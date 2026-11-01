@@ -192,6 +192,15 @@
     the first colon, so a path with a colon in it is not reliably parseable either. Full findings in research.md §14,
     including the reason the fix is a key mapping through state the interface already holds — the form
     `ProjectSessionsCallback(index)` already uses — and why that mapping has to move together with the screens.
+  - One more place found by reading the call sites rather than the search results, and it is worse than the ones above
+    because it does not even go through the adapter: `detailLevelKeyboard` (`internal/bot/bot.go:2145`) assembles a
+    Telegram inline keyboard **by hand** — `map[string]any` literals for `"text"`, `"callback_data"` and `"inline_keyboard"`,
+    keys built as `fmt.Sprintf("detail:%s:%s", stream, l)` and the literal `"detail:menu"`, with the label `"◀ Назад"`
+    spelled in the centre. It bypasses `telegram/ui`'s `ui.Button` and `BuildInlineKeyboard` entirely, so the wire shape
+    exists in two places today, and the second one is the centre. `agentCommandRows` is half the same fault: the keys
+    (`"agentcmd:" + name`, `bot.go:2291`) and their 64-byte check are minted in the centre and only then handed to
+    `ui.Button` (`:2304`), so the centre owns key minting for one menu family while `navigation.go` owns it for the rest.
+    4.3 has to end that split, not relocate it.
 - [ ] 4.4 Move draft assembly, batch cadence, the 30-second buffer, coalescing and rich-block rendering with entity encoding into `internal/ui/telegram`, and verify the streaming, coalescing and statusline rendering tests pass there unchanged
 - [ ] 4.5 Move message delivery with its retry-once and notification rules, the delivery record and the poll loop with its offset store into `internal/ui/telegram`, keeping today's offset file path, and verify the delivery tests pass and a restart test shows the offset is carried across a restart
 - [ ] 4.6 Move user-facing sentences (attachments unsupported, a run cut short by a daemon restart, refusals with their reason) into a wording table in `internal/ui/telegram` keyed by code, and verify a source-scan test fails while any user-facing sentence remains in the centre or the agent adapter and passes once they are gone
