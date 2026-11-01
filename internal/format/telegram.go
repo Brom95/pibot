@@ -5,8 +5,6 @@ import (
 	"strings"
 )
 
-const MaxMessageLength = 4096
-
 // Telegram MarkdownV2 entity patterns. Group 1 holds the inner text for
 // single-entity patterns; link patterns carry label and url in groups 1 and 2.
 var (
@@ -389,7 +387,9 @@ func isTableSeparator(cells []string) bool {
 // pre-formatted blocks without balance errors.
 func Chunk(text string, limit int) []string {
 	if limit <= 0 {
-		limit = MaxMessageLength
+		// No budget supplied. Chunk does not invent one: the message length Telegram
+		// imposes is declared in internal/telegram, and the caller passes it.
+		limit = len(text)
 	}
 	text = strings.TrimSpace(text)
 	if text == "" {

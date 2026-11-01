@@ -12,13 +12,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/telegram"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/format"
 )
 
 // richTextOf renders a block's rich text as plain text for assertions: a plain
@@ -416,9 +416,9 @@ func TestSplitRichTextKeepsMarkerOnFirstChunk(t *testing.T) {
 		if blk["type"] != "paragraph" {
 			t.Fatalf("chunk %d = %v, want paragraph blocks", i, blk)
 		}
-		if n := richTextByteLen(blk); n > format.MaxMessageLength {
+		if n := richTextByteLen(blk); n > telegram.MessageTextMaxLen {
 			t.Errorf("chunk %d carries %d bytes, over Telegram's %d-byte block limit: the split budget richTextLimit=%d holds room for the 5-byte prose marker",
-				i, n, format.MaxMessageLength, richTextLimit)
+				i, n, telegram.MessageTextMaxLen, richTextLimit)
 		}
 		if i == 0 && richTextByteLen(blk)-len(proseMarker) > richTextLimit {
 			t.Errorf("chunk 0 carries %d bytes of prose on top of the marker, over the %d-byte budget", richTextByteLen(blk)-len(proseMarker), richTextLimit)
@@ -445,9 +445,9 @@ func TestRichTextLimitDerivedFromProseMarker(t *testing.T) {
 	if strings.ContainsRune(proseMarker, '️') {
 		t.Fatalf("proseMarker %q carries a variation selector, which would make the budget wrong", proseMarker)
 	}
-	if richTextLimit != format.MaxMessageLength-len(proseMarker) {
+	if richTextLimit != telegram.MessageTextMaxLen-len(proseMarker) {
 		t.Fatalf("richTextLimit = %d, want Telegram's %d minus the %d-byte marker it must leave room for",
-			richTextLimit, format.MaxMessageLength, len(proseMarker))
+			richTextLimit, telegram.MessageTextMaxLen, len(proseMarker))
 	}
 }
 

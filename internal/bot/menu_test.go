@@ -15,6 +15,7 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/telegram"
 )
 
 // These tests pin the command-menu contract with Telegram: the names and
@@ -298,8 +299,8 @@ func TestRegisteredMenuStaysInsideTelegramCommandCountLimit(t *testing.T) {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
 	registered := registeredNames(ft)
-	if len(ft.lastSetCommands) > maxTelegramMenuCommands {
-		t.Fatalf("registered %d commands, Telegram accepts at most %d", len(ft.lastSetCommands), maxTelegramMenuCommands)
+	if len(ft.lastSetCommands) > telegram.MenuCommandsMax {
+		t.Fatalf("registered %d commands, Telegram accepts at most %d", len(ft.lastSetCommands), telegram.MenuCommandsMax)
 	}
 	for _, own := range []string{"start", "help", "new", "project", "info", "logs", "status", "compact", "stop", "detach"} {
 		if _, ok := registered[own]; !ok {

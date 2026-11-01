@@ -115,7 +115,7 @@ func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 		}
 		count := 0
 		for _, set := range ft.setCommands {
-			if len(set) > maxTelegramMenuCommands {
+			if len(set) > telegram.MenuCommandsMax {
 				t.Fatalf("%s: the menu grew past the Telegram entry limit: %d", tc.name, len(set))
 			}
 			for _, c := range set {

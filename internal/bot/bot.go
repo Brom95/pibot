@@ -153,11 +153,6 @@ const (
 	commandSetSession = "session"
 )
 
-// maxTelegramMenuCommands is Telegram's own limit for one command scope:
-// setMyCommands accepts at most 100 BotCommand entries and rejects a longer list
-// outright, which would leave the bot with no registered menu at all.
-const maxTelegramMenuCommands = 100
-
 // homeCommands is the contextual command set for chats without a bound session.
 var homeCommands = []telegram.Command{
 	{Command: "start", Description: "Start the bot"},
@@ -227,13 +222,13 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	}
 
 	resolved := b.menuCommands(ctx, chatID, commands)
-	if len(resolved) > maxTelegramMenuCommands {
-		// Telegram accepts at most maxTelegramMenuCommands entries per scope and
+	if len(resolved) > telegram.MenuCommandsMax {
+		// Telegram accepts at most telegram.MenuCommandsMax entries per scope and
 		// rejects a longer list outright, which would leave the bot with no menu
 		// at all. menuCommands places the contextual commands first and never
 		// lets an agent command shadow one, so cutting at the limit drops agent
 		// commands only.
-		resolved = resolved[:maxTelegramMenuCommands]
+		resolved = resolved[:telegram.MenuCommandsMax]
 	}
 
 	signature := menuCommandSignature(resolved)
@@ -334,8 +329,7 @@ func (b *Bot) agentCommands(ctx context.Context, chatID int64) []pi.AgentCommand
 // characters of lowercase letters, digits and underscores, and a description is
 // 1-256 characters.
 const (
-	maxTelegramCommandNameLen        = 32
-	maxTelegramCommandDescriptionLen = 256
+	maxTelegramCommandNameLen = 32
 )
 
 // telegramCommandName normalizes an agent command name into a Telegram bot
@@ -440,10 +434,10 @@ func uniqueCommandName(name string, used map[string]bool) string {
 // counted the way Telegram counts it - UTF-16 code units, so an astral character
 // takes two - and keeps whole characters, with the ellipsis inside the limit.
 func telegramCommandDescription(description string) string {
-	if len(utf16.Encode([]rune(description))) <= maxTelegramCommandDescriptionLen {
+	if len(utf16.Encode([]rune(description))) <= telegram.CommandDescriptionMaxLen {
 		return description
 	}
-	keep := maxTelegramCommandDescriptionLen - 1 // room for the ellipsis
+	keep := telegram.CommandDescriptionMaxLen - 1 // room for the ellipsis
 	var sb strings.Builder
 	counted := 0
 	for _, r := range description {
@@ -1457,7 +1451,7 @@ func (b *Bot) ledgerDraftRef(chatID int64) string {
 // Long text is chunked and every chunk carries the keyboard.
 func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMarkup map[string]any) error {
 	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, format.MaxMessageLength)
+	chunks := format.Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, c, "MarkdownV2", true, replyMarkup); err != nil {
@@ -3810,7 +3804,7 @@ func headingSize(line string) int {
 // budget is derived from the prose marker: len(proseMarker) bytes are held
 // free so that the marker a common paragraph message carries can never push a
 // delivered block past Telegram's 4096-byte limit.
-const richTextLimit = format.MaxMessageLength - len(proseMarker)
+const richTextLimit = telegram.MessageTextMaxLen - len(proseMarker)
 
 // splitRichText splits s into chunks of at most limit characters, preferring
 // line boundaries, so over-long content becomes several blocks instead of one
@@ -4261,7 +4255,7 @@ func logDelivery(chatID int64, method string, notify bool) {
 // that caught a live run - because every other bot message arrives silently.
 func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) error {
 	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, format.MaxMessageLength)
+	chunks := format.Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", true)
 		resp, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false)
@@ -4278,7 +4272,7 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) erro
 // run notifies, and that delivery goes through SendNotifying.
 func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {
 	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, format.MaxMessageLength)
+	chunks := format.Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {

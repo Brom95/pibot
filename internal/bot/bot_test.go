@@ -15,7 +15,6 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -2282,8 +2281,8 @@ func TestStreamFinaliseAnswerLongProseSplitsIntoParagraphs(t *testing.T) {
 		if typ, _ := blk["type"].(string); typ != "paragraph" {
 			t.Fatalf("answer block %d type=%v want paragraph", i, typ)
 		}
-		if got := blk["text"].(string); len(got) > format.MaxMessageLength {
-			t.Errorf("answer block %d text len=%d exceeds telegram limit %d", i, len(got), format.MaxMessageLength)
+		if got := blk["text"].(string); len(got) > telegram.MessageTextMaxLen {
+			t.Errorf("answer block %d text len=%d exceeds telegram limit %d", i, len(got), telegram.MessageTextMaxLen)
 		}
 	}
 }
@@ -2307,8 +2306,8 @@ func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
 		if typ, _ := nb["type"].(string); typ != "paragraph" {
 			t.Fatalf("thinking nested block %d type=%v want paragraph", i, typ)
 		}
-		if got := nb["text"].(string); len(got) > format.MaxMessageLength {
-			t.Errorf("thinking nested paragraph %d text len=%d exceeds telegram limit %d", i, len(got), format.MaxMessageLength)
+		if got := nb["text"].(string); len(got) > telegram.MessageTextMaxLen {
+			t.Errorf("thinking nested paragraph %d text len=%d exceeds telegram limit %d", i, len(got), telegram.MessageTextMaxLen)
 		}
 	}
 }
