@@ -133,14 +133,6 @@ func (m *Manager) overlayEntryLocked(chatID int64) *ChatState {
 	return st
 }
 
-// sessionKeyEntry maps a short Telegram callback key to a session file path and
-// its project directory.
-type sessionKeyEntry struct {
-	Key  string
-	Path string
-	Dir  string
-}
-
 type Manager struct {
 	mu          sync.Mutex
 	sessions    map[int64]*Session
@@ -215,8 +207,10 @@ type Manager struct {
 	// project directory, and the reverse. Telegram callback_data is limited to
 	// 64 bytes, so the raw (often long) session path is never embedded in a
 	// callback; a short key is used instead and resolved back on click.
-	sessionKeysByPath map[string]sessionKeyEntry
-	sessionKeysByKey  map[string]sessionKeyEntry
+	// sessionKeys is the centre mapping from a session file to the short key a press
+	// carries. This package asks for a key and resolves one back; it holds no table of its
+	// own.
+	sessionKeys *manager.SessionKeys
 }
 
 func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Manager {
@@ -232,6 +226,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		cwd:         cwd,
 		idle:        manager.NewIdlePolicy(0),
 		runRefs:     manager.NewRunRefs(),
+		sessionKeys: manager.NewSessionKeys(),
 		projects:    manager.NewProjectRegistry(),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
@@ -616,34 +611,13 @@ func (m *Manager) SessionCount() int {
 // resolved back to the path (and its project directory) on click. Keys are
 // assigned in first-seen order and reused thereafter.
 func (m *Manager) SessionKey(path, dir string) string {
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	if m.sessionKeysByPath == nil {
-		m.sessionKeysByPath = map[string]sessionKeyEntry{}
-	}
-	if m.sessionKeysByKey == nil {
-		m.sessionKeysByKey = map[string]sessionKeyEntry{}
-	}
-	if e, ok := m.sessionKeysByPath[path]; ok {
-		return e.Key
-	}
-	n := len(m.sessionKeysByKey) + 1
-	key := fmt.Sprintf("s%d", n)
-	e := sessionKeyEntry{Key: key, Path: path, Dir: dir}
-	m.sessionKeysByPath[path] = e
-	m.sessionKeysByKey[key] = e
-	return key
+	return m.sessionKeys.KeyFor(path, dir)
 }
 
 // SessionFromKey resolves a short session key back to its file path and project
 // directory. The third return value reports whether the key is known.
 func (m *Manager) SessionFromKey(key string) (path, dir string, ok bool) {
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	if e, ok := m.sessionKeysByKey[key]; ok {
-		return e.Path, e.Dir, true
-	}
-	return "", "", false
+	return m.sessionKeys.Resolve(key)
 }
 
 // SessionEntry is one session in a project's session store. FirstMsg holds the
