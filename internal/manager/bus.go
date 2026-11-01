@@ -22,11 +22,18 @@ import (
 type Hub[T any] struct {
 	mu          sync.Mutex
 	subscribers map[chan T]struct{}
+
+	// dropped counts the events this broadcast threw away because a subscriber's
+	// buffer was full. It exists because the dropping is silent by design: without a
+	// count, a reader quietly starving is indistinguishable from a reader keeping up.
+	// The total survives every subscriber that leaves.
+	dropped      map[chan T]int
+	droppedTotal int
 }
 
 // NewHub returns an empty broadcast with no subscribers.
 func NewHub[T any]() *Hub[T] {
-	return &Hub[T]{subscribers: map[chan T]struct{}{}}
+	return &Hub[T]{subscribers: map[chan T]struct{}{}, dropped: map[chan T]int{}}
 }
 
 // Publish hands e to every subscriber that is on the bus while the event is handed out,
@@ -50,6 +57,8 @@ func (h *Hub[T]) Publish(e T) {
 			// A subscriber that is full loses this event. The publisher keeps going,
 			// including to the subscribers after this one in the list: one stalled
 			// reader must not cost every other reader their event.
+			h.dropped[ch]++
+			h.droppedTotal++
 		}
 	}
 }
@@ -70,6 +79,28 @@ func (h *Hub[T]) Unsubscribe(ch chan T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.subscribers, ch)
+	// What the reader missed while it was here is already inside Dropped. Its own entry
+	// is dropped with it, so a long-running daemon does not accumulate a count per
+	// session that ended.
+	delete(h.dropped, ch)
+}
+
+// Dropped reports how many events this broadcast threw away since it was created, for
+// every subscriber, including subscribers that have since left. A publish that found no
+// subscriber on the bus is not a loss: nothing was thrown away from anyone.
+func (h *Hub[T]) Dropped() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.droppedTotal
+}
+
+// DroppedFrom reports how many events a subscriber that is on the bus right now has
+// missed. A channel that already left is answered with 0 and its misses stay in
+// Dropped: a per-subscriber history is kept only while that subscriber is here.
+func (h *Hub[T]) DroppedFrom(ch chan T) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.dropped[ch]
 }
 
 // OutputHub is the bus universal run output is published on: the centre publishes, an

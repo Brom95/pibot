@@ -356,3 +356,78 @@ func TestASubscriberThatLeftIsNotSentToEvenUnderAWidePublish(t *testing.T) {
 		t.Fatalf("a subscriber that left the bus was handed %d events from publishes that had already decided to send to it: %v", len(caught), caught[:min(len(caught), 6)])
 	}
 }
+
+// TestABoundedSubscriberMakesTheBusCountWhatItThrewAway is the half of 5.3 the old bus
+// never had: it drops non-blocking, but nothing ever reported what it dropped, so a
+// reader quietly starving looked exactly like a reader keeping up.
+func TestABoundedSubscriberMakesTheBusCountWhatItThrewAway(t *testing.T) {
+	h := NewHub[contract.Event]()
+	full := make(chan contract.Event, 2)
+	h.Subscribe(full)
+
+	for i := 0; i < 5; i++ {
+		h.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationID("7")})
+	}
+
+	if buffered := len(full); buffered != 2 {
+		t.Fatalf("a buffer of 2 holds %d events after five publishes, want 2", buffered)
+	}
+	if got := h.Dropped(); got != 3 {
+		t.Fatalf("the bus says it threw away %d events, want 3", got)
+	}
+	if got := h.DroppedFrom(full); got != 3 {
+		t.Fatalf("the bus attributes %d misses to the stalled subscriber, want 3", got)
+	}
+
+	// A subscriber that leaves stops being tracked on its own, but what it missed stays
+	// in the total: a later health readout has to say how much output this bus lost,
+	// not only how much the readers still on it lost.
+	h.Unsubscribe(full)
+	if got := h.Dropped(); got != 3 {
+		t.Fatalf("the total reads %d after the stalled subscriber left, want 3", got)
+	}
+	if got := h.DroppedFrom(full); got != 0 {
+		t.Fatalf("a subscriber that left is counted per-subscriber as %d, want 0", got)
+	}
+}
+
+// TestOneFullSubscriberDoesNotCostAnotherItsEventsNamesTheRuleTheBusExistsFor, and
+// counts it per reader: a stalled reader may not make another reader lose its stream.
+func TestOneFullSubscriberDoesNotCostAnotherItsEventsAndEachIsCountedApart(t *testing.T) {
+	h := NewHub[contract.Event]()
+	stalled := make(chan contract.Event, 1)
+	keeping := make(chan contract.Event, 8)
+	h.Subscribe(stalled)
+	h.Subscribe(keeping)
+
+	for i := 0; i < 4; i++ {
+		h.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationID("8")})
+	}
+
+	if got := len(keeping); got != 4 {
+		t.Fatalf("the reader that kept up received %d of 4 events, want 4", got)
+	}
+	if got := len(stalled); got != 1 {
+		t.Fatalf("the stalled reader holds %d events, want its buffer of 1", got)
+	}
+	if got := h.Dropped(); got != 3 {
+		t.Fatalf("the bus reports %d events thrown away, want 3", got)
+	}
+	if got := h.DroppedFrom(keeping); got != 0 {
+		t.Fatalf("the reader that kept up is charged %d misses, want 0", got)
+	}
+	if got := h.DroppedFrom(stalled); got != 3 {
+		t.Fatalf("the stalled reader is charged %d misses, want 3", got)
+	}
+}
+
+// TestPublishingToNobodyIsNotAGdrop states the semantic the counter has to honour: a
+// publish with no subscriber on the bus lost nothing, and counting it as a loss would
+// make an idle daemon look broken.
+func TestPublishingToNobodyIsNotALoss(t *testing.T) {
+	h := NewHub[contract.Event]()
+	h.Publish(contract.Event{Kind: contract.RunStart, Conversation: contract.ConversationID("9")})
+	if got := h.Dropped(); got != 0 {
+		t.Fatalf("a publish with no subscriber is counted as %d losses, want 0", got)
+	}
+}
