@@ -1,0 +1,272 @@
+# Design
+
+## Context
+
+See proposal.md - Why. The state that constrains the approach:
+
+- The system is one Go binary (`main.go`, 51 lines) wiring `internal/config`, `internal/pi` (16 files,
+  ~7000 lines incl. tests) and `internal/bot` (15 files, ~11000 lines incl. tests). `internal/telegram`
+  is a clean protocol-only package and stays as it is.
+- `internal/pi` holds the centre, the vocabulary and the contracts, all under the type `Manager`
+  (`internal/pi/manager.go`: 2612 lines, 105 methods), which also speaks pi's RPC protocol: it decodes
+  pi event names, formats pi prompts, reads pi's session files and composes pi's command lines.
+- The `Harness` interface in that same file has 42 methods; `internal/bot` implements 30 of them and
+  consumes 16, and `internal/bot/bot_test.go` stubs 44 methods. The Telegram bridge carries run
+  bookkeeping, the resume budget, the drain state machine, the drain's unit-escape fallback, systemd
+  unit construction and the rebuild directory.
+- The archived change `2026-10-26-manager-ui-layering` already specified this split and marked all of
+  its tasks done; what it actually delivered was the concept split (blocks, drafts, coalescing,
+  statusline, a `Harness` seam), not a package split. Architectural claims lived in a `design.md` and
+  that change has no `specs/` at all, so nothing in the repo could fail when the boundary drifted.
+  `layer-boundaries` exists to make the claim checkable.
+- Persisted state that must survive unchanged: `pibot-state.json` (bindings, per-chat settings incl.
+  ten statusline fields, queue), `pibot-runs.json` (run facts plus the delivery record), the poll
+  offset file, `pibot.env`, `pibot.install.dir`, pi's own session tree under `~/.pi/agent`.
+- Behavior is specified by five specs (`telegram-bridge` 86 requirements, `agent-message-streaming` 25,
+  `chat-detail-settings` 15, `telegram-ui-menu` 11, `statusline-element-placement` 9,
+  `message-slot-coalescing` 4, `prompt-steering` 4, `telegram-typing-status` 4) and by ~11000 lines of
+  characterization tests that mostly drive exported bridge behavior.
+- Internet check of the target pattern (OpenSpec is a planning tool, so the reference is the
+  architecture itself): hexagonal architecture describes ports as the application's own inputs/outputs
+  and adapters as the implementations depending on them; Go guidance (Go blog "Share string for
+  error message", `package main` composition, `internal/` visibility) is to declare interfaces where
+  they are *used* and keep the concrete dependency at the wiring. Both support the shape chosen below:
+  the centre owns the abstractions, adapters implement them, and only `main` knows implementations.
+
+## Goals / Non-Goals
+
+**Goals**
+
+- One physical package per layer, so a boundary violation is visible in a compiler error, not in a doc.
+- Every concept declared in the layer that explains it; the shared vocabulary limited to what both
+  sides must see.
+- Adapters replaceable independently: an agent adapter that lacks a capability degrades instead of
+  failing the daemon.
+- The split lands without changing any specified behavior and without changing any persisted value or
+  key format.
+- Behavior preserved by moving code with its tests, and by tests added *before* a move when a
+  responsibility changes owner.
+
+**Non-Goals**
+
+- No new user-visible feature, no new command, no new screen, no change to what pi is invoked with.
+- No change to `internal/telegram` (protocol only) or `internal/config`.
+- No DI framework, no reflection-based wiring, no plugin registry, no runtime adapter discovery.
+- No rewrite of rendering, menu, session-list or ledger logic: relocation only, except where a
+  responsibility's owner genuinely changes (run facts, resume budget, drain waiting, restart issue).
+
+## Decisions
+
+### D1. Packages: `contract` / `agent` + `agent/pi` / `ui` + `ui/telegram` / `manager` / `app`
+
+`internal/agent` and `internal/ui` are abstraction modules — they hold the concepts and the ports, and
+no implementation of another layer. Concrete implementations sit one level below them
+(`internal/agent/pi`, `internal/ui/telegram`) and depend on their own abstraction plus `contract`.
+`internal/manager` implements `ui.Host` and `agent.Reporter` and consumes `agent` ports.
+`internal/app` is the only package allowed to import implementations.
+
+```
+contract  ← agent ← agent/pi
+contract  ← ui    ← ui/telegram
+contract  ← manager
+agent,ui  ← manager            (manager consumes abstraction modules only)
+everything ← app                (composition root; the only place naming pi.Client or the telegram transport)
+```
+
+*Why this over the alternatives.* (a) Keeping one `Harness` god-interface: cheapest, but it is what
+already let the layering claim rot, and the model feature would become its 43rd method. (b) Letting
+the manager own UI and agent concepts (today's shape): rejected by the ownership rule - the manager
+would then know Telegram's byte limits and pi's session layout. (c) Putting every concept in
+`contract`: rejected because it forwards each layer's private vocabulary to the other layer
+transitively, which is the same coupling under a better name.
+
+### D2. Ports are capability-sized and are *probed*, not assumed
+
+The 42-method `Harness` is replaced by capability interfaces: seven agent ports
+(`RunDriver`, `SessionCatalog`, `ProjectSource`, `CommandSource`, `RuntimeFacts`, `ModelCatalog`,
+`Resumer`) plus `RestartDoor`, and one presentation-facing `Host` (~14 methods: commands, nav,
+settings, run posting, restart request). Each adapter's capability is expressed by implementing the
+port; the centre asks for it with a type assertion once, at wiring time, and stores the result as an
+optional field.
+
+*Why.* Adding a capability then touches exactly one adapter and never the other layer: this is what
+makes the model feature cheap (D9). Adding a required method to one big interface is exactly the cost
+this design removes. **Alternative considered:** one fat interface per adapter, i.e. 42 methods split
+into 21+21 - rejected: adapters would still have to implement methods that belong to the other side
+(`AvailableCommands`, `CommandOwner`, `DraftID`, `RegisterDraft`), and each new fake would still carry
+them.
+
+### D3. Ports return data; they do not receive callbacks
+
+An agent port answers with values (`Prompt` → `RunResult`; `ResumeRun` → accepted/refused-with-reason)
+and the adapter *pushes* into the one door the centre exposes (`agent.Reporter`). No port takes a
+callback or an event sink as a parameter, and nothing imports anything upward.
+
+*Why.* A callback-registration port (`SetEventHandler`, today's `SetEventCallback`) inverts the
+dependency the moment a handler closure captures adapter state - this is the shape `wireEvents` has
+today, and it is why `internal/pi` currently both drives and renders. **Alternative considered:** keep
+callback registration for streaming. Rejected on the ground that the router variant (the agent adapter
+pushes onto the centre's reporter; the centre pushes onto the presentation `Presenter`) keeps every
+arrow pointing at abstractions, which is what hexagonal ports-and-adapters prescribes: the application
+owns the port, the adapter implements it.
+
+### D4. Two typed buses with explicit overflow policy
+
+`manager.Bus` (centre → presentation, ~90k chars/sec today) and `manager.AgentBus` (adapter → centre,
+4096 events). Both keep today's non-blocking-with-overflow behavior: `TryEmit` drops and counts,
+`TryEnqueue` bumps the draft revision and keeps the newest content (the "newest snapshot wins" rule
+already specified in `agent-message-streaming`). The manager coalesces the agent bus by tool call id /
+item id exactly as today. The bus is owned by the centre; the transports are its two ends.
+
+*Why.* These are already the two seams that carry every observable stream today, and keeping them
+bounded keeps the daemon's memory flat. **Alternative:** drop the buses and let the presentation layer
+pull. Rejected: delivery cadence and backpressure are observable behavior (draft edits every ~5s,
+buffer flush at 30s) and pulling would move cadence decisions into the wrong owner.
+
+### D5. Identities, and what stays opaque
+
+`contract` carries: `ConversationID` (decimal string, identical to today's `chatID` values),
+`RunRef` (the centre's run identity; the Telegram draft id stays in `internal/ui` as `DraftRef`),
+`TraceID`, `Provenance`, `Block`/`BlockKind`, `ToolAction`, `Event`, `EventKind`, `MediaRef`, and two
+opaque tokens: `DeliveryRef` (the interface layer's delivery identity) and `StopCause`. The interface
+layer stamps provenance (`[telegram]` for non-commands, none for slash commands, per the existing
+requirement); the centre relays it; the agent adapter may render it as text.
+
+*Why opaque tokens.* Today `RunInfo.Delivery` (`messageID`/`chatID`/`partialSent`/`textSig`/…),
+`pi.Session` and `pi.RpcResponse` all cross the centre. Naming a transport message id or an agent
+process handle in the shared vocabulary is the leak this spec forbids; an opaque token keeps the
+guarantee ("a run cut short must not be re-sent", "a partial answer is not re-delivered") without
+letting either side read the other's vocabulary. **Alternative:** a fully typed `Delivery` struct in
+`contract`. Rejected: it is Telegram's vocabulary, and it forced `fakeHarness` and the ledger tests to
+know it.
+
+### D6. Persistence: one document per owner, opaque sections carried by the centre
+
+`pibot-state.json` keeps its current keys and values; the ten statusline fields and the detail level
+move from manager-typed fields into a `ui`-owned settings blob the centre stores opaquely per
+conversation. `pibot-runs.json` keeps its current keys; the delivery record becomes an opaque section
+the centre carries, and the resume budget fields move to the centre's own fields. The poll-offset file
+moves to the interface layer, defaulting to the same path derived from the data dir. `pibot.env` and
+`pibot.install.dir` move to `internal/app`.
+
+*Why.* A daemon mid-upgrade reads a file written by the previous daemon; every key and value format
+that exists today must still be readable. Therefore no value or key format changes, no migration step
+is written, and a byte-level test pins today's JSON before anything moves. **Alternative:** a fresh
+schema (`schema_version: 1`) with a migration - rejected: it adds a migration path and a state-loss
+risk for no behavioral gain.
+
+### D7. Wording ownership: the centre stores keys
+
+The centre keeps no user-facing sentence: `pi`'s `capabilityMissingEnglish` ("Attachments are not
+supported in this channel.") and `pi`'s `runCutShortEnglish` move to `internal/ui/telegram`, and
+capability absence is expressed as a code (`agent.Capability`). pi-worded things (model and reasoning
+level identifiers, `default`, pi tool names, pi's own command list) come from `internal/agent/pi` as
+`agent.ModelRef`/`agent.ThinkingLevel`/`agent.CommandSpec.Owner`. The `Capabilities` struct + 12
+`Capability*` constants in `internal/pi` collapse into `agent.Capability` (agent-owned), because today
+the same fact is carried twice.
+
+*Why.* Every spec requirement about wording is satisfied by the layer that renders it, and a wording
+change stops requiring a change in the centre or the agent adapter. **Alternative:** keep manager-owned
+sentences. Rejected: it is a concept-ownership violation the new spec would flag.
+
+### D8. Deployment knowledge moves to the composition root; drain ownership moves to the centre
+
+`internal/app` owns: systemd-run unit construction (`pibot-restart-<nonce>`), the `install.sh`
+directory record, `pibot.env` read/write, the drain window (90s grace of 30s + 60s) as a deployment
+choice passed to the centre, and SIGTERM/SIGINT handling. The centre owns the drain *state machine*:
+what it waits for, when it asks the agent to end a turn, when the restart request may be issued, and
+what counts as an unsettled run (end reported but record not closed).
+
+*Why.* The spec requirement "Restart the daemon service on command" today embeds a systemd mechanism
+in the bridge and makes the bridge the arbiter of its own waiting. Keeping the mechanism in `app` and
+the decision in the centre is what lets an interface adapter be replaced without dragging deployment
+with it, and it matches the archived change's own rule ("no layer other than main may name a concrete
+implementation"). **Risk accepted:** this is the one place where behavior could silently change, so the
+drain and restart sequencing tests are moved to the centre *before* the code moves (tasks §5).
+
+### D9. The model feature plugs into `agent.ModelCatalog`
+
+`internal/agent` declares `ModelRef`, `ThinkingLevel`, `ModelCatalog` (`AvailableModels`,
+`CurrentModel`, `SetModel`, `SetThinkingLevel`, `DefaultModel`) and `Usage`/`TokenStats`
+(`ContextUsed`, `ContextWindow`, `InputTokens`, `OutputTokens`, `CostUsual`). `internal/agent/pi`
+implements them from data the rpc client already reads (`get_available_models`, `set_model`,
+`set_thinking_level`, `get_available_thinking_levels`, `model_changed`, `model_update`, `usage` in
+turn results, `Session.ContextWindow`). The centre exposes them through `Host` to the interface layer;
+`internal/ui/telegram` composes the picker.
+
+*Why now, in this change:* the abstraction has to exist before a feature is added to it, otherwise the
+feature becomes the reason the boundary fails. Declaring it here costs types only — no pi call is
+added, and `internal/agent/pi` wires only calls that already exist in `internal/pi/client.go`.
+**Alternative:** defer the port to the model change. Rejected: the model change would then have to
+both create the abstraction and use it, which is where a 43rd method would have landed.
+
+### D10. Enforcement is code, not prose
+
+Three checks in the repo: (1) a dependency check (`go list -deps`) asserting the arrow rules, run as a
+test in `internal/app/boundary_test.go`; (2) a concept-leak test asserting `contract` and the two
+abstraction modules name no transport or agent-protocol identifier and carry no implementation type;
+(3) the existing characterization tests, moved with their subject. Where a responsibility changes
+owner (D8), a test is written against the new owner first (red), then the code moves (green), per the
+project's bugfix rule.
+
+*Why.* The archived refactor's failure mode was a claim with no check. **Alternative:** a linter or CI
+rule only. Rejected as insufficient on its own: a Go test travels with the code and cannot be skipped
+by forgetting a config.
+
+## Risks / Trade-offs
+
+- **[40+ files move at once; a silent behavior change hides in the move]** → Legs are ordered by
+  dependency (contract → pi → ui → manager → app) and each leg ends with the full test suite green plus
+  `./install.sh` and a live `is-active` check. No leg mixes a move with a behavior change except leg 5,
+  which is preceded by new tests against the new owner.
+- **[The JSON layout changes and a running daemon loses state]** → Byte-level golden test on
+  `pibot-state.json` and `pibot-runs.json` written *before* any storage code moves; opaque sections are
+  added as new keys, never replacing existing ones; the resume budget fields are the only fields that
+  change owner, and they keep their key names.
+- **[Replacing `fakeHarness` loses coverage that only the fake provided]** → Enumerate what
+  `fakeHarness` is used to prove today (its 44 stubs, its scripted events, its call counters) before
+  deleting it, and re-establish each use as a per-port fake in the package that now owns the test.
+- **[The agent adapter pushes events into the centre; a deadlock appears where today a callback closed
+  over bridge state]** → The reporter door is a bounded queue with the current overflow semantics; the
+  drain test set (nine drain tests) and the tool-emitter tests run in the same leg the bus moves.
+- **[Manager's 105 functions are not all classified correctly]** → The classification table in tasks §1
+  is produced by reading every function (not sampling), and each leg re-derives ownership from the
+  concept a function needs, verified by the concept-leak test rather than by review.
+- **[Two vocabularies grow near-duplicates (`BlockKind` vs `DraftKind`, `EventKind` vs
+  `DraftUpdate`)]** → Accepted trade-off: a deliberate mapping function per boundary, with a test
+  asserting every shared kind maps to a presentation kind and back, rather than sharing one enum and
+  letting both layers depend on it.
+- **[A big refactor lands on a live daemon]** → Each leg ships a working daemon (reinstall + live check),
+  so any leg can be stopped and the daemon left running the last good binary; rollback is `git revert`
+  of the leg plus `./install.sh`.
+
+## Migration Plan
+
+1. **L1 `contract`** — extract vocabulary, identities, blocks, events, opaque types. No behavior change.
+2. **L2 `agent` + `agent/pi`** — declare agent concepts and ports; move pi protocol code, session-store
+   reading, client, `wireEvents` decoding. `Harness` deleted; per-port fakes replace `fakeHarness`.
+3. **L3 `ui` + `ui/telegram`** — declare presentation concepts and `Host`; move menus, drafts, batches,
+   buffer, rendering, callback keys, delivery, poll loop, statusline composition, wording; move the poll
+   offset store and interface settings blob.
+4. **L4 `manager`** — the centre as its own package implementing `Host` + `Reporter`; run facts, queue,
+   idle policy, detail policy, registry, settings storage, both buses, draft-id issuance.
+5. **L5 ownership moves** — resume budget, drain state machine, restart serialization move to the centre;
+   the systemd runner, rebuild directory, env record and signal handling move to `internal/app`;
+   wording moves to `internal/ui/telegram`; the delivery record becomes opaque. Regression tests written
+   against the new owner first.
+6. **L6 `app` + enforcement** — `internal/app` composition root, `main.go` reduced to wiring, dependency
+   test and concept-leak test added, dead shared helpers removed (the duplication pass the project rules
+   require), docs/specs cross-references refreshed.
+
+Each leg ends with: full test suite green, `./install.sh`, `systemctl --user is-active pibot.service`
+active. Rollback is per-leg `git revert` plus reinstall; state files are never rewritten by a leg, so a
+revert restores a daemon that can still read them.
+
+## Open Questions
+
+- Whether the presentation abstraction lives at `internal/ui` or `internal/presentation` (naming only;
+  no dependency or concept changes).
+- Whether `internal/agent/pi`'s session-store reader stays a package-level service or becomes an injected
+  component inside the adapter — internal to one adapter either way.
+- Whether the per-chat "detail level" blob is keyed by the interface layer or the centre after the
+  wording move; both keep the same JSON key, so the choice can wait until L3/L4 land.

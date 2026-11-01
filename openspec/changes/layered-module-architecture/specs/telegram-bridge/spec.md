@@ -1,0 +1,133 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
+
+The centre SHALL reconcile unfinished ledger records when the daemon starts, without waiting for a new user message, and SHALL send no restart or interruption message to the chat. What the ledger holds about the unfinished run is given to the agent instead. A run that cannot be continued is recorded and never completed by invention.
+
+#### Scenario: Reconciliation starts the continuation on its own
+
+- **WHEN** the daemon starts with an unfinished run in the ledger
+- **THEN** the centre resumes that run's session and prompts the agent through the agent adapter without waiting for the chat to say anything
+
+#### Scenario: No bridge message about the restart reaches the chat
+
+- **WHEN** the daemon reconciles an interrupted run
+- **THEN** the chat receives no restart line, no interruption line, and no copy of the run's partial content
+
+#### Scenario: An unrecoverable run is recorded rather than narrated
+
+- **WHEN** an interrupted run cannot be continued — its session cannot be reopened, or it was already resumed once
+- **THEN** the ledger and the journal record why, and the chat receives no message about it
+
+#### Scenario: A drained restart reconciles nothing
+
+- **WHEN** the daemon starts after a restart whose run finished and delivered its answer
+- **THEN** no session is resumed and no message is sent
+
+### Requirement: Bound resume attempts the way a supervisor bounds restarts
+
+The centre SHALL bound resume attempts per chat the way a supervisor bounds restarts: a small burst of attempts, each scheduled later than the previous, and a budget that is forgotten once a run of that chat has settled. Once the burst is spent the centre SHALL stop attempting to resume and SHALL say once in the chat that it stopped, rather than restarting the same session without end or leaving the chat to wonder whether anything is still coming.
+
+#### Scenario: A resumed run that is unfinished again waits longer
+
+- **WHEN** a run that was resumed is found unfinished again
+- **THEN** the next attempt is scheduled later than the previous one
+
+#### Scenario: A settled run restores the budget
+
+- **WHEN** a run of that chat reports its end
+- **THEN** the chat's spent attempts and its waiting are forgotten
+
+#### Scenario: A spent burst is stated rather than retried
+
+- **WHEN** a chat has used every attempt its burst allows
+- **THEN** the centre resumes it no further and says once, in the chat and in the ledger, that it stopped, naming the reason it stopped for
+
+#### Scenario: Silence holds only while the bridge still means to continue
+
+- **WHEN** an attempt was refused and the centre intends to make another one
+- **THEN** the chat receives nothing about that refusal, because a continued run is still coming
+
+#### Scenario: An accepted resume is left to work
+
+- **WHEN** the agent adapter has accepted the return to the recorded session
+- **THEN** the centre makes no further attempt while that run works, and the continued run itself is recorded as unfinished so that its own end settles it and its death is reconciled by a later start
+
+### Requirement: Restart the daemon service on command
+
+The system SHALL expose an interface-handled command that rebuilds and restarts the service, reached through a seam of the centre, and SHALL NOT give a run the ability to restart the process that owns it. The command is handled by the interface layer and available only on the chat that interface answers; the centre decides when it may be issued, and the mechanism that performs it is supplied by the composition root and lives outside the service's own cgroup.
+
+#### Scenario: The command restarts when nothing is in flight
+
+- **WHEN** the restart command arrives and no run of any chat is in flight
+- **THEN** the centre issues the restart immediately and the interface tells the chat what it started
+
+#### Scenario: The command asks for the restart only after the run's end is recorded
+
+- **WHEN** the restart command arrives while a run is in flight
+- **THEN** the centre holds the request until that run's own end is recorded and only then issues it. Delivery and the stop path themselves belong to the drain requirement, and this command adds no second way to stop the daemon
+
+#### Scenario: A run cannot restart its own process
+
+- **WHEN** a run is working through an interface
+- **THEN** no capability given to that run restarts the service, and no prompt, tool or composed text hands the interface's rebuild-and-restart command to the agent
+
+#### Scenario: The request is issued outside the service cgroup
+
+- **WHEN** a restart is issued
+- **THEN** it starts as a separate transient unit through the mechanism the composition root supplied, rather than signalling or killing its own process, so the interface is still alive to finish what it was delivering
+
+#### Scenario: Repeated requests collapse
+
+- **WHEN** another restart request arrives while one is already pending or already issued
+- **THEN** no second restart is queued and the chat is told the restart is already underway
+
+#### Scenario: No runner, no silent self-kill
+
+- **WHEN** the restart cannot be issued because the composition root supplied no runner
+- **THEN** the chat is told the restart was not issued, the reason is recorded, and neither the centre nor the interface terminates the process as a substitute
+
+#### Scenario: The command is registered as an online command
+
+- **WHEN** the interface registers the chat's contextual command set
+- **THEN** the restart command is part of that set, within the menu's entry limit, deduplicated against the agent's own commands like every other command
+
+### Requirement: The drain asks the manager to end a run it cannot wait for
+
+The centre SHALL, once a drain has given a run in flight a short grace and that run has not ended, ask the agent adapter to end that run's turn and then wait for that run's delivery inside the remaining drain window. A run that ends during the grace SHALL NOT be aborted. The flush-and-announce fallback applies only when a run is still in flight when the drain window closes, and the notifying line of a run the drain ended names the daemon restart.
+
+#### Scenario: A run blocked in the command that requested the restart
+
+- **WHEN** the drain waits for a run whose agent is blocked inside the command that requested the restart
+- **THEN** the centre asks the agent adapter to end that run's turn, the answer the run had already written is delivered through the run's normal delivery path, and the process exits inside its drain window
+
+#### Scenario: A run that finishes on its own is left alone
+
+- **WHEN** a run in flight ends during the grace the drain gave it
+- **THEN** no abort is sent for that run and the drain finishes with that answer delivered
+
+#### Scenario: The request does not end the run
+
+- **WHEN** the centre asked the agent adapter and the run is still in flight when the drain window closes
+- **THEN** the accumulated content is delivered silently and one notifying line says the run was cut
+
+#### Scenario: The chat is told which restart cut it
+
+- **WHEN** a run ends because the drain asked the agent adapter to end its turn
+- **THEN** that run's single notifying message names the daemon restart
+
+### Requirement: A drain does not end the process before a run it ended is recorded
+
+The system SHALL keep a draining process alive until every run it waited for, or asked the agent adapter to end, has delivered its answer and had its run record closed by the centre. A run that has reported its end but has not finished that bookkeeping counts as unsettled for the drain.
+
+#### Scenario: A run that reported its end is still owed its record
+
+- **WHEN** a run reports its end while the drain waits, and its delivery and its run record have not finished
+- **THEN** the drain keeps waiting for it, and the process exits only after that run's record closed
+
+#### Scenario: A run the drain ended leaves nothing to resume
+
+- **WHEN** the drain asked the agent adapter to end a run, that run delivered its answer, and the drain then finished
+- **THEN** the ledger records that run as ended before the process exits, and the process that starts next finds nothing in this chat to resume
