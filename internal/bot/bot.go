@@ -1404,34 +1404,19 @@ func (b *Bot) pollOffsetFile() string {
 
 // loadPollOffset reads the last processed Telegram update id from the state
 // file so the bot can resume polling after a restart.
+// loadPollOffset reads the last processed Telegram update id from the state file so the
+// bot can resume polling after a restart. The file and its shape belong to the transport;
+// see PollOffsetStore.
 func (b *Bot) loadPollOffset() int64 {
-	data, err := os.ReadFile(b.pollOffsetFile())
-	if err != nil {
-		return 0
-	}
-	var state struct {
-		Offset int64 `json:"offset"`
-	}
-	if err := json.Unmarshal(data, &state); err != nil {
-		return 0
-	}
-	if state.Offset <= 0 {
-		return 0
-	}
-	return state.Offset
+	return telegram.NewPollOffsetStore(b.pollOffsetFile()).Load()
 }
 
 // savePollOffset persists the last processed Telegram update id so the bot
 // can resume polling from the correct point after a restart.
+// savePollOffset persists the last processed Telegram update id so the bot can resume
+// polling from the correct point after a restart. The write itself lives in the transport.
 func (b *Bot) savePollOffset(offset int64) {
-	if offset <= 0 {
-		return
-	}
-	data, err := json.Marshal(struct{ Offset int64 }{Offset: offset})
-	if err != nil {
-		return
-	}
-	_ = os.WriteFile(b.pollOffsetFile(), data, 0600)
+	telegram.NewPollOffsetStore(b.pollOffsetFile()).Save(offset)
 }
 
 // ledgerDraftRef returns the draft a chat's run streamed into, as an opaque

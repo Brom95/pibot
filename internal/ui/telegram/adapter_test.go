@@ -134,7 +134,6 @@ func TestTheCentreBuildsNoTelegramKeyboardOrKey(t *testing.T) {
 	}
 }
 
-
 // testCallbackLimit and testKeyCheck stand in for the transport rule. The presentation must not
 // name a Telegram budget of its own, so the test supplies one and the presentation only calls it.
 const testCallbackLimit = 64
