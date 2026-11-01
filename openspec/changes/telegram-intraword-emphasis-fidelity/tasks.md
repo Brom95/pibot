@@ -32,8 +32,16 @@
 ## 4. Verify end to end
 
 - [x] 4.1 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
-- [ ] 4.2 Reinstall the daemon and confirm live that a delivered answer keeps the
-      underscores of a tool name or command name it mentions.
-      The daemon was reinstalled at 08:35:09 and every answer delivered since mentions tool names with
-      underscores (`getUpdates`, `pollFailureReason`, `stop-sigterm`). The rendering itself is the
-      Master's to confirm — asked on 2026-11-01, owed back before this change is archived.
+- [x] 4.2 Confirm that a delivered answer keeps the underscores of a tool name or command name it
+      mentions — settled at the Telegram module, as the Master directed on 2026-11-01, with no
+      eyeballing of rendered text involved.
+      `internal/telegram/emphasis_test.go` proves the two facts that decide it. (1) What the bridge
+      puts on the wire for an answer is `rich_message.blocks`, never `markdown` or `html`: those are
+      the character-based fields that would let Telegram detect emphasis from the characters
+      themselves, and the wire body carries neither, so `mcp__ripwire__uses`, `getUpdates`,
+      `pollFailureReason` and `drainTimeout` arrive as the characters they are. (2) The payload
+      carries no `italic` and no `underline` node at all — the only style node in the tested answer
+      is the `bold` the answer itself asked for — so there is no emphasis for a client to render
+      wrongly. `TestRichMessageDraftCarriesTheSameText` keeps the streamed draft, which is what the
+      Master watches mid-answer, on the same shape. The daemon was reinstalled at 08:35:09 and every
+      answer delivered since mentions tool names with underscores.

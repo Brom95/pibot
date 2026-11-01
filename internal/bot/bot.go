@@ -80,6 +80,13 @@ type Bot struct {
 	// drainTimeout bounds how long a drain waits for a run in flight. Zero selects
 	// defaultDrainTimeout.
 	drainTimeout time.Duration
+	// drainGrace is how long a drain lets a run in flight finish on its own before it asks the
+	// manager to end that run's turn. Zero selects defaultDrainGrace, and the grace is always
+	// capped at a third of the drain window so the delivery after the request has room to finish.
+	drainGrace time.Duration
+	// drainCutChats remembers the chats whose run this drain ended, so that run's outcome line can
+	// name the restart that cut it. The run that ends consumes the mark.
+	drainCutChats map[int64]bool
 }
 
 // bufferState holds buffer progress state for a chat: the start time of the
@@ -1049,6 +1056,12 @@ func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 // it finishes, and says what it could not finish, before systemd acts.
 const defaultDrainTimeout = 4 * time.Minute
 
+// defaultDrainGrace is how long a drain lets a run in flight finish on its own before it asks the
+// manager to end that run's turn. It is a grace for a nearly-finished answer, not a wait budget,
+// and finishDrain caps it at a third of the drain window so the delivery after the request still
+// has most of the window left.
+const defaultDrainGrace = 15 * time.Second
+
 // BeginDrain requests a graceful restart: stop polling the live chat stream and let
 // the current run finish its delivery before the process exits. It is idempotent, so
 // a repeated signal cannot start a second drain.
@@ -1083,38 +1096,123 @@ func (b *Bot) activeRunCount() int {
 	return n
 }
 
-// finishDrain is what the poll loop does once a restart is requested. It has already
-// stopped fetching updates, and the updates Telegram had queued for those polls stay
-// unacknowledged, so the process that starts next receives them. Then it waits for
-// the answer being written, and only a run that outlives the wait is announced as
-// cut.
+// finishDrain is what the poll loop does once a restart is requested. It has already stopped
+// fetching updates, and the updates Telegram had queued for those polls stay unacknowledged, so
+// the process that starts next receives them. Then it gives the answer being written a short
+// grace to finish on its own, asks the manager to end the turn of any run that cannot, and waits
+// for that run's delivery. A run blocked inside the command that requested the restart can never
+// reach its end on its own — the run waits for the daemon to exit while the drain waits for the
+// run — so the request is what breaks the deadlock, and only a run that outlives the whole window
+// is announced as cut.
 func (b *Bot) finishDrain(ctx context.Context) error {
 	timeout := b.drainTimeout
 	if timeout <= 0 {
 		timeout = defaultDrainTimeout
 	}
-	log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", timeout, b.activeRunCount())
-	deadline := time.Now().Add(timeout)
-	for b.activeRunCount() > 0 && time.Now().Before(deadline) {
-		if ctx.Err() != nil {
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
+	grace := b.drainGrace
+	if grace <= 0 {
+		grace = defaultDrainGrace
+	}
+	// A grace for a nearly-finished answer, not a wait budget: it is capped so the delivery that
+	// follows the request still has most of the window left.
+	if capped := timeout / 3; grace > capped {
+		grace = capped
 	}
 	if n := b.activeRunCount(); n > 0 {
-		log.Printf("pibot: drain timeout after %v with %d run(s) still in flight", timeout, n)
-		b.interruptRuns(ctx, n, timeout)
-	} else {
-		log.Printf("pibot: drain finished, the answer being written was delivered")
+		log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", timeout, n)
+		deadline := time.Now().Add(timeout)
+		b.waitForRuns(ctx, deadline, grace)
+		if n := b.activeRunCount(); n > 0 && time.Now().Before(deadline) {
+			log.Printf("pibot: drain: %d run(s) still in flight after %v of grace, asking the manager to end their turns", n, grace)
+			b.askManagerToFinish(ctx, deadline)
+			b.waitForRuns(ctx, deadline, 0)
+		}
+		if b.activeRunCount() == 0 {
+			log.Printf("pibot: drain finished, the answer being written was delivered")
+		} else {
+			log.Printf("pibot: drain timeout after %v with %d run(s) still in flight", timeout, b.activeRunCount())
+			b.interruptRuns(ctx, b.activeRunCount(), timeout)
+		}
 	}
-	// The bridge owns its agent processes, so it closes them itself once the
-	// delivery decision is made. With KillMode=mixed systemd never signals them, and
-	// closing here is what lets them end cleanly instead of being killed at the stop
-	// deadline with an answer still inside.
+	// The sessions are closed after the delivery decision, whatever it was.
 	if b.pi != nil {
 		b.pi.CloseAll(ctx)
 	}
 	return nil
+}
+
+// waitForRuns waits for every run in flight to end, stopping at the drain deadline or when
+// maxWait elapses, whichever comes first. A maxWait of zero means the rest of the window.
+func (b *Bot) waitForRuns(ctx context.Context, deadline time.Time, maxWait time.Duration) {
+	end := deadline
+	if maxWait > 0 {
+		if until := time.Now().Add(maxWait); until.Before(end) {
+			end = until
+		}
+	}
+	for b.activeRunCount() > 0 && time.Now().Before(end) {
+		if ctx.Err() != nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// askManagerToFinish asks the agent manager to end the turn of every run still in flight. It is a
+// request to the manager and not a message to the agent: a steering message reaches a run only
+// after the tool calls of its current turn finish, so it could never unblock a run that is blocked
+// in a tool call. The abort itself waits for the session to become idle, so each chat is asked in
+// its own goroutine and each request is bounded by what is left of the drain window.
+func (b *Bot) askManagerToFinish(ctx context.Context, deadline time.Time) {
+	if b.pi == nil {
+		return
+	}
+	b.bufferMu.Lock()
+	chats := make([]int64, 0, len(b.bufferStates))
+	for id, bs := range b.bufferStates {
+		if bs != nil && bs.active {
+			chats = append(chats, id)
+		}
+	}
+	b.bufferMu.Unlock()
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		return
+	}
+	for _, id := range chats {
+		b.markDrainCut(id)
+		go func(chatID int64) {
+			reqCtx, cancel := context.WithTimeout(ctx, remaining)
+			defer cancel()
+			if err := b.pi.Abort(reqCtx, chatID); err != nil {
+				log.Printf("pibot: drain could not ask the manager to end chat %d's turn: %v", chatID, err)
+			}
+		}(id)
+	}
+}
+
+// markDrainCut records that the drain is the one ending this chat's run, so the outcome line that
+// run ends with can name the restart instead of an unexplained interruption.
+func (b *Bot) markDrainCut(chatID int64) {
+	b.drainMu.Lock()
+	defer b.drainMu.Unlock()
+	if b.drainCutChats == nil {
+		b.drainCutChats = map[int64]bool{}
+	}
+	b.drainCutChats[chatID] = true
+}
+
+// takeDrainCut consumes that mark: the run ending now is the one the restart cut, and the next run
+// in this chat must not be told about a restart it never saw.
+func (b *Bot) takeDrainCut(chatID int64) bool {
+	b.drainMu.Lock()
+	defer b.drainMu.Unlock()
+	if b.drainCutChats == nil {
+		return false
+	}
+	cut := b.drainCutChats[chatID]
+	delete(b.drainCutChats, chatID)
+	return cut
 }
 
 // interruptRuns delivers what a drain could not wait for: each cut run's accumulated
@@ -3368,8 +3466,13 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	}
 	if outcome == outcomeInterrupted {
 		// The one message that must interrupt the Master: the answer he waits for is not
-		// coming, and that has to be said plainly.
-		if err := b.SendNotifying(ctx, chatID, interruptionNotice); err != nil {
+		// coming, and that has to be said plainly. A run the drain ended also gets told what cut
+		// it, because the Master is watching the reinstall that caused it.
+		notice := interruptionNotice
+		if b.takeDrainCut(chatID) {
+			notice = drainInterruptionNotice
+		}
+		if err := b.SendNotifying(ctx, chatID, notice); err != nil {
 			log.Printf("bot: interruption notice chat %d: %v", chatID, err)
 		}
 	}
@@ -3392,6 +3495,11 @@ const (
 // interruptionNotice is the plain outcome line for an interrupted run: one short
 // sentence, no formatting markers, and it carries the interruption notification.
 const interruptionNotice = "\u26a0\ufe0f The run was interrupted before its answer finished. Send your message again to continue."
+
+// drainInterruptionNotice is the outcome line of a run the drain ended by asking the manager to
+// finish it. It names the daemon restart, because a chat that is watching a reinstall happen is
+// not served by an unexplained interruption.
+const drainInterruptionNotice = "\u26a0\ufe0f The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue."
 
 // synthesizedStopMarker is the system line the agent harness writes into the streamed
 // text when it cut the run. It is harness bookkeeping, not answer text, so it never

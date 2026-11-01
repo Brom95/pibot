@@ -39,9 +39,10 @@ stays as fast as it is now.
 
 ## Decision 3: bounded and overridable
 
-The drain timeout is a setting (default five minutes, bounded by the unit's
-`TimeoutStopSec`), and `install.sh --immediate` keeps the old kill-now behaviour
-for deliberate emergency restarts.
+The drain timeout is a bounded default (four minutes, inside the unit's `TimeoutStopSec`) with a
+per-bot override the tests use — no key was added to `internal/config` — and a run that refuses to finish inside it is ended by the manager rather than waited out (Decision 8). The
+`install.sh --immediate` flag this proposal once promised was never implemented; the bounded window is
+the escape hatch, and that is recorded here so the artifacts do not claim a feature that does not exist.
 
 ## Risks
 
@@ -92,3 +93,57 @@ The bridge drained exactly as designed. It was defeated by two unit facts, both 
 
 The bridge then closes its own agent sessions (`CloseAll`) once the delivery decision is made, so
 nothing is left for systemd to kill with an answer still inside.
+
+## Decision 8: the drain asks the manager to end the run it cannot wait for
+
+The second live test, 2026-11-01, reproduced the case the drain could not serve. The restart was
+issued by the run itself (`install.sh`, blocked in `systemctl --user restart`), so the run could not
+reach its end no matter how long the bridge waited:
+
+```
+08:35:10 pibot: drain requested, the poll loop will stop fetching new updates
+08:35:28 pibot: drain: waiting up to 4m0s for 1 run(s) in flight
+08:39:28 pibot: drain timeout after 4m0s with 1 run(s) still in flight
+```
+
+A run blocked inside the command that requested the restart is a deadlock, not a slow run: the run
+waits for the daemon to exit and the drain waits for the run. Waiting cannot resolve it. The Master
+chose the other side of the choice this change recorded, and the research below is what decides how
+the request is made.
+
+**What the agent seam actually offers** (pi's own RPC reference, `docs/rpc-commands.md`, and the RPC
+mode contract in `docs/rpc.md`):
+
+- `abort` — "Abort the current operation **and wait for the session to become idle before
+  responding**". It is a request to end the turn, and its response is the proof the turn ended. In
+  the implementation it marks the run as abort-requested, aborts any retry/compaction in progress,
+  aborts the run's signal — which is the signal tool handlers receive (`docs/extensions.md`,
+  `docs/codemode.md`: every tool handler is given `signal: AbortSignal`) — and then waits for idle.
+  So the request reaches an in-flight tool call, which is exactly the blocked case.
+- `prompt` with `streamingBehavior: "steer"` — "delivered **after the current assistant turn finishes
+  executing its tool calls**". Asking the agent politely in conversation is therefore useless here:
+  a steering message lands behind the very tool call that is blocking. The request has to go to the
+  manager, not into the transcript.
+- Closing stdin is an *orderly* shutdown that "completes after the current command or after the
+  active run emits `agent_settled`" — so `CloseAll` cannot end a blocked run either, and it belongs
+  after the abort, which is where it already sits.
+- The bridge's own `rpcTimeout = 120 * time.Second` exists precisely because `abort` does not return
+  until the session is idle.
+
+**The general shape** (graceful-shutdown practice: stop admitting work, drain in-flight work with a
+deadline, then cancel what refuses to finish) is what the drain already did in its first two steps; the
+missing step was the third one — cancelling the unit of work that will never finish on its own.
+
+**The decision, as implemented:** a short grace for a run that would otherwise finish naturally (so a
+nearly-finished answer is never aborted), capped at a third of the drain window; then
+`Harness.Abort(chatID)` for every run still in flight, concurrently, each bounded by the remaining
+window; then the wait for that run's delivery to complete, which is the normal delivery path with its
+normal single notifying message; and only then the existing flush-and-announce fallback. The run the
+drain ended gets an outcome line that names the daemon restart, because "the run was interrupted"
+without saying by what is a half-truth in a chat that is watching a reinstall happen.
+
+**Why this is safe for the installer that triggered it:** the abort may kill the very command that
+asked for the restart, and by then the restart has already been delivered — `install.sh` builds into
+`~/.local/bin/pibot` at line 50, writes the unit with `TimeoutStopSec=300` and `KillMode=mixed`
+before line 132, and only then calls `systemctl --user restart` at line 134. What a drain-cut abort
+can cost is the installer's trailing smoke check, never the installation.

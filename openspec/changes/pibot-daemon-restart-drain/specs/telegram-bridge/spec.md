@@ -55,3 +55,36 @@ made.
 - **THEN** the agent process shall not receive the stop signal, the bridge shall have made its
 delivery decision before the unit stop deadline, and the agent processes shall be closed by the
 bridge afterwards
+
+### Requirement: The drain asks the manager to end a run it cannot wait for
+
+The system SHALL, when a drain has given a run in flight a short grace and that run has not ended,
+ask the agent manager to end that run's turn and then wait for that run's delivery inside the
+remaining drain window.
+
+A run that ends during the grace SHALL NOT be aborted.
+
+The flush-and-announce fallback applies only when a run is still in flight when the drain window
+closes, and the notifying line of a run the drain ended names the daemon restart.
+
+#### Scenario: A run blocked in the command that requested the restart
+
+- **WHEN** the drain waits for a run whose agent is blocked inside the command that requested the
+  restart
+- **THEN** the bridge asks the manager to end that run's turn, the answer the run had already written
+  is delivered through the run's normal delivery path, and the process exits inside its drain window
+
+#### Scenario: A run that finishes on its own is left alone
+
+- **WHEN** a run in flight ends during the grace the drain gave it
+- **THEN** no abort is sent for that run and the drain finishes with that answer delivered
+
+#### Scenario: The request does not end the run
+
+- **WHEN** the manager was asked and the run is still in flight when the drain window closes
+- **THEN** the accumulated content is delivered silently and one notifying line says the run was cut
+
+#### Scenario: The chat is told which restart cut it
+
+- **WHEN** a run ends because the drain asked the manager to end its turn
+- **THEN** that run's single notifying message names the daemon restart

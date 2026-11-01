@@ -35,9 +35,9 @@
       Ran on 2026-11-01 at 08:35, with this run itself in flight: the daemon came back on the new
       binary (built 08:35:09, up at 08:39:29, `active`) — but the answer did not arrive. The drain
       waited the full `4m0s` and gave up (`drain timeout after 4m0s with 1 run(s) still in flight`),
-      and what reached the chat was the cutover notice, not the answer. Kept open: the installer's
-      restart is initiated from inside the run it is draining, which is the case this design cannot
-      serve (see 5.6 and 6.1).
+      and what reached the chat was the cutover notice, not the answer. Kept open then: the installer's
+      restart is initiated from inside the run it is draining. That case is what 6.2 and 6.3 now serve,
+      and this line is closed by the live install written up in 6.5.
 
 ## 5. Live findings that changed the design
 
@@ -70,11 +70,38 @@
       reached, the cutover notice was delivered at 08:39:29 with the message identity the Master
       received, and the resumed run carried on from the ledger.
 
-## 6. What this change leaves for the next one
+## 6. The drain asks the manager to end the run it cannot wait for
 
-- [ ] 6.1 Decide what a drain does with a run that cannot finish on its own. Waiting for an agent that
-      is blocked inside the command that triggered the restart only spends the whole drain window and
-      then cuts the same agent. The two candidate answers — asking the manager to end the run's turn so
-      the answer it has already written is delivered, or delivering the partial answer deliberately
-      instead of a bare cutover notice — are a design decision of their own, and neither belongs in
-      this change.
+The choice recorded in 5.6 was decided by the Master on 2026-11-01: ask the manager to end the run's
+turn so the answer it already wrote is delivered. Decision 8 records why the request has to be an
+`abort` and not a message to the agent.
+
+- [x] 6.1 Red tests first, in `internal/bot/drain_manager_test.go`: a drain that cannot wait a run out
+      must ask the manager to end that run's turn; a run that finishes during the grace must not be
+      aborted; a run the manager ended must be delivered without the drain-timeout notice; and when
+      the request does not end the run, the flush-and-announce fallback must still fire.
+      Red first, honestly: before the seam existed `TestDrainDeliversTheAnswerOfTheRunTheManagerEnded`
+      failed with "the run was still in flight past its grace and the manager was never asked to end
+      it" after waiting its full 5s window, and `TestDrainAsksTheManagerToFinishTheRunItCannotWaitFor`
+      failed the same way. The one test that needs the new seam by name — the outcome line — was held
+      out of the red run because it cannot compile against code that does not exist yet, and was put
+      back with the implementation.
+- [x] 6.2 `internal/bot`: a grace for a run that would finish naturally, capped at a third of the drain
+      window, then the request to the manager (`Harness.Abort` per chat in flight, concurrently, each
+      bounded by the remaining window), then the wait for that run's delivery inside the same window.
+      `finishDrain` now runs grace → request → wait → decide, with `waitForRuns` and
+      `askManagerToFinish` as its two parts and `defaultDrainGrace` (15s) as the grace. The request is
+      a `Harness.Abort` per chat in its own goroutine because that call waits for the session to become
+      idle, and it is not a message to the agent, which could only land after the blocking tool call.
+- [x] 6.3 The outcome line of a run the drain ended names the daemon restart, and it stays that run's
+      single notifying message. `drainInterruptionNotice` is chosen by `takeDrainCut`, which consumes
+      the mark so the next run in the same chat is not told about a restart it never saw.
+- [x] 6.4 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
+- [ ] 6.5 Close 4.2 and 5.5 with the install this change makes: the journal must show the request to
+      the manager and `drain finished, the answer being written was delivered`, and the chat must
+      receive the run's own answer instead of a drain-timeout notice.
+      Live-install slot: the install that first carries this code is itself the test, because the
+      restart is issued from inside the run being drained. The journal lines to quote when it is done
+      are `drain: 1 run(s) still in flight after 15s of grace, asking the manager to end their turns`
+      followed by `pibot: drain finished, the answer being written was delivered` — and in the chat, the
+      run's own answer with the restart named in its outcome line rather than a drain-timeout notice.
