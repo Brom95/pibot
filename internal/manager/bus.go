@@ -29,15 +29,21 @@ func NewHub[T any]() *Hub[T] {
 	return &Hub[T]{subscribers: map[chan T]struct{}{}}
 }
 
-// Publish hands e to every current subscriber without waiting for any of them.
+// Publish hands e to every subscriber that is on the bus while the event is handed out,
+// without waiting for any of them.
+//
+// The lock is held for the whole delivery rather than only for the list-building. A snapshot
+// taken under the lock and delivered after releasing it leaves a window where a subscriber
+// that already left is handed the event anyway. For a reader that is a wrong answer: "I left,
+// why is this still arriving?" For the daemon it is worse than wrong in one ordinary case: a
+// run that finished unsubscribes and then closes its own channel, and a send on a closed
+// channel is a Go runtime panic — the process dies over one event nobody is reading. Holding
+// the lock across the send costs nothing here because every send is non-blocking: the bus
+// still never waits for a reader, which is the rule this type exists to keep.
 func (h *Hub[T]) Publish(e T) {
 	h.mu.Lock()
-	subs := make([]chan T, 0, len(h.subscribers))
+	defer h.mu.Unlock()
 	for ch := range h.subscribers {
-		subs = append(subs, ch)
-	}
-	h.mu.Unlock()
-	for _, ch := range subs {
 		select {
 		case ch <- e:
 		default:

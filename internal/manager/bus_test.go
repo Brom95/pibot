@@ -3,6 +3,7 @@ package manager
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -176,6 +177,11 @@ func TestHubSurvivesConcurrentPublishingAndSubscribing(t *testing.T) {
 	joiner := make(chan int, 8)
 	h.Subscribe(joiner)
 	h.Unsubscribe(joiner)
+	// Whatever the publishers delivered while this reader was still on the bus is its to
+	// keep, and it is still sitting in the buffer. Counting it as "after I left" would be a
+	// test lying about its own scheduling, so it is set aside here and only what arrives from
+	// now on is the assertion.
+	drain(joiner)
 	for n := 0; n < 20; n++ {
 		h.Publish(n % 50)
 	}
@@ -195,5 +201,158 @@ func drain(ch chan int) []int {
 		default:
 			return out
 		}
+	}
+}
+
+// TestASubscriberThatLeftTheBusIsNotSentToAfterItLeft drives the window the current
+// implementation leaves open. Publish takes its list of subscribers under the lock and then
+// hands the event to each of them after releasing it, so a subscriber that unsubscribes in
+// between is still handed what that publish decided to send. The test counts only what lands
+// after Unsubscribe returned and the channel was drained, which is what a reader would call
+// "an event after I left".
+//
+// What this test proves is the guarantee, not the window. Stated plainly: on the previous
+// implementation (snapshot the subscribers under the lock, deliver after releasing it) this
+// test passed, because the window it closes is a few instructions wide and this drive does not
+// land in it on purpose. The window is what TestASubscriberThatLeftTheBusIsNotSentToAfterItLeft
+// describes in the fix, and what TestASubscriberThatLeftIsNotSentToEvenUnderAWidePublish below
+// forces open instead of hoping to hit.
+func TestASubscriberThatLeftTheBusIsNotSentToAfterItLeft(t *testing.T) {
+	h := NewHub[int]()
+	const publishers = 4
+	const capacity = 4096 // big enough that a delivery is never lost to a full buffer
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for p := 0; p < publishers; p++ {
+		wg.Add(1)
+		go func(p int) {
+			defer wg.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				h.Publish(p*1000 + i%1000)
+			}
+		}(p)
+	}
+
+	leaver := make(chan int, capacity)
+	h.Subscribe(leaver)
+	h.Unsubscribe(leaver)
+
+	// Everything that is already on its way is drained away here. After this point the
+	// channel is empty, and anything found in it is something the bus chose to send to a
+	// subscriber that is no longer on it.
+	drained := drain(leaver)
+	select {
+	case v := <-leaver:
+		t.Fatalf("a subscriber that left the bus was handed event %d after the bus was drained (%d events drained at Unsubscribe)", v, len(drained))
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(stop)
+	wg.Wait()
+
+	if left := drain(leaver); len(left) > 0 {
+		t.Fatalf("a subscriber that left the bus was handed %d events after it left: %v", len(left), left[:min(len(left), 8)])
+	}
+}
+
+// TestAChannelClosedByASubscriberThatLeftIsNotSentTo is the same window and the reason it is
+// not academic. A subscriber that leaves and then closes its own channel is an ordinary thing
+// for a run that finished to do, and a send on a closed channel is a Go runtime panic: the
+// daemon dies over one event nobody is reading. The bus is loaded with a crowd so the publish
+// that already decided to include this reader is still walking when the channel closes.
+//
+// Honest scope: nothing in this tree closes a bus channel today (the harness only calls
+// Unsubscribe), so this hazard is latent rather than live. The test is here so that the first
+// subscriber that ever does close one does not find the window waiting for it.
+func TestAChannelClosedByASubscriberThatLeftIsNotSentTo(t *testing.T) {
+	h := NewHub[int]()
+	const crowd = 2000
+	for i := 0; i < crowd; i++ {
+		h.Subscribe(make(chan int))
+	}
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for p := 0; p < 2; p++ {
+		wg.Add(1)
+		go func(p int) {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				h.Publish(p * 1000)
+			}
+		}(p)
+	}
+
+	for round := 0; round < 20; round++ {
+		dead := make(chan int, 64)
+		h.Subscribe(dead)
+		h.Unsubscribe(dead)
+		drain(dead)
+		close(dead) // the run that owned this channel is over, mid-publish or not
+		time.Sleep(time.Millisecond)
+	}
+	close(stop)
+	wg.Wait()
+}
+
+// TestASubscriberThatLeftIsNotSentToEvenUnderAWidePublish forces the window open instead of
+// trying to fall into it. The bus carries enough subscribers that one publish takes long enough
+// to walk, so a reader that leaves during a publish leaves in the middle of a delivery that had
+// already decided to include it. Rounds are repeated because one attempt is a coin flip about
+// where in the walk the reader left; the point is that the bus never hands an event to someone
+// who is not on it, not that a particular schedule was caught.
+func TestASubscriberThatLeftIsNotSentToEvenUnderAWidePublish(t *testing.T) {
+	h := NewHub[int]()
+	const crowd = 2000
+	// Unbuffered channels nobody reads: every send to them is dropped on the spot, so the
+	// crowd costs the publish its walking time and nothing else.
+	for i := 0; i < crowd; i++ {
+		h.Subscribe(make(chan int))
+	}
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for p := 0; p < 2; p++ {
+		wg.Add(1)
+		go func(p int) {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				h.Publish(p * 1000)
+			}
+		}(p)
+	}
+
+	const capacity = 4096
+	var caught []int
+	for round := 0; round < 20; round++ {
+		left := make(chan int, capacity)
+		h.Subscribe(left)
+		h.Unsubscribe(left)
+		drain(left) // what it got while it was on the bus is its to keep
+		time.Sleep(time.Millisecond)
+		if got := drain(left); len(got) > 0 {
+			caught = append(caught, got...)
+		}
+	}
+	close(stop)
+	wg.Wait()
+
+	if len(caught) > 0 {
+		t.Fatalf("a subscriber that left the bus was handed %d events from publishes that had already decided to send to it: %v", len(caught), caught[:min(len(caught), 6)])
 	}
 }
