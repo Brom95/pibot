@@ -56,8 +56,10 @@ type DraftUpdate struct {
 
 	Blocks []contract.Block
 
-	// CanStop reports that this draft may offer the reader a way to end the generation.
-	CanStop bool
+	// CanEnd reports that this draft may offer the reader a way to end the generation. Telegram
+	// calls this knob can_stop and answers a press with a stopped_message_generation update; the
+	// wire spelling stays in the interface adapter that has to honour it, not in the shared concept.
+	CanEnd bool
 }
 
 // MessageRef is a handle to a message the interface layer already delivered. It is issued by the

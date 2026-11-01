@@ -100,16 +100,25 @@ func memberBase(name string) string {
 // declares, plus the string value of every constant.
 func collectDeclaredNames(t *testing.T) []declaredName {
 	t.Helper()
+	return collectDeclaredNamesFrom(t, ".", "agent")
+}
+
+// collectDeclaredNamesFrom parses one directory's non-test sources and returns every name it
+// declares, plus the string value of every constant. It takes a directory so that a guard meant
+// for several packages can walk each of them with one walker instead of each package growing its
+// own copy, which is how a leak guard quietly stops covering anything.
+func collectDeclaredNamesFrom(t *testing.T, dir, pkgName string) []declaredName {
+	t.Helper()
 	fset := token.NewFileSet()
-	pkg, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool {
+	pkg, err := parser.ParseDir(fset, dir, func(fi os.FileInfo) bool {
 		return strings.HasSuffix(fi.Name(), ".go") && !strings.HasSuffix(fi.Name(), "_test.go")
 	}, 0)
 	if err != nil {
-		t.Fatalf("parse internal/agent: %v", err)
+		t.Fatalf("parse %s: %v", dir, err)
 	}
-	obj := pkg["agent"]
+	obj := pkg[pkgName]
 	if obj == nil || len(obj.Files) == 0 {
-		t.Fatal("internal/agent declares nothing at all")
+		t.Fatalf("%s declares nothing at all", dir)
 	}
 	var out []declaredName
 	add := func(kind, name, value string, pos token.Pos) {
