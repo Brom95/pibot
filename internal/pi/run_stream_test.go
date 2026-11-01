@@ -1,0 +1,196 @@
+package pi
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/brom/pibot/internal/contract"
+
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+)
+
+// streamEvent builds one of pi's streaming message events for a test that must
+// drive a conversation through the real event path rather than the reconstruction's
+// own unit tests.
+func streamEvent(index int, kind, delta string) map[string]any {
+	ame := map[string]any{"type": kind, "contentIndex": float64(index)}
+	if delta != "" {
+		ame["delta"] = delta
+	}
+	return map[string]any{"type": "message_update", "assistantMessageEvent": ame}
+}
+
+func agentEndWith(messages ...any) map[string]any {
+	return map[string]any{"type": "agent_end", "messages": messages}
+}
+
+func assistantMessage(text, stopReason string) map[string]any {
+	return map[string]any{
+		"role":       "assistant",
+		"stopReason": stopReason,
+		"content":    []any{map[string]any{"type": "text", "text": text}},
+	}
+}
+
+// runEndOn waits for the run's outcome on the output bus.
+func runEndOn(t *testing.T, out chan contract.Event) contract.Event {
+	t.Helper()
+	select {
+	case ev := <-out:
+		if ev.Kind != contract.RunEnd {
+			t.Fatalf("event kind = %v, want %v", ev.Kind, contract.RunEnd)
+		}
+		return ev
+	case <-time.After(2 * time.Second):
+		t.Fatal("no run_end reached the output bus")
+	}
+	return contract.Event{}
+}
+
+// TestMessageUpdateEndMarkerWithoutDeltasKeepsTheConversationAlive is the bridge
+// half of the regression test for a crash found while the run's reconstruction moved
+// into internal/agent/pi: pi closed a content block with an end marker whose deltas
+// never arrived, and this bridge read the block's text before checking the block
+// existed. That panicked the goroutine draining a conversation's agent events, which
+// is how a conversation stops replying. The conversation must keep streaming after a
+// marker that carried nothing.
+func TestMessageUpdateEndMarkerWithoutDeltasKeepsTheConversationAlive(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+	out := make(chan contract.Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{ChatID: 71, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[71] = s
+	s.startStream()
+
+	s.handleEvent(streamEvent(3, "text_end", ""))
+	s.handleEvent(streamEvent(4, "thinking_end", ""))
+	s.handleEvent(streamEvent(5, "text_delta", "still streaming"))
+	s.handleEvent(streamEvent(5, "text_end", ""))
+
+	for i := 0; i < 4; i++ {
+		var ev contract.Event
+		select {
+		case ev = <-out:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the streamed answer never reached the output bus: the event path died on an empty end marker")
+		}
+		if ev.Kind == contract.RunBlock && ev.Block != nil && ev.Block.Text == "still streaming" {
+			return
+		}
+	}
+	t.Fatal(`no answer block after a run streamed past empty end markers`)
+}
+
+// TestFinishCarriesTheAnswerWhenTheLiveStreamProducedNone is the regression test for
+// an answer dropped in silence: a run whose answer block was closed by a marker that
+// carried no text still counted as "answered live", and the answer extracted from the
+// run's own messages was then thrown away — so the run's outcome carried nothing,
+// which is exactly the dependence on the draft state the streamed-answer carry exists
+// to remove.
+func TestFinishCarriesTheAnswerWhenTheLiveStreamProducedNone(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan contract.Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{ChatID: 72, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
+	m.sessions[72] = s
+	s.draftID = "1"
+
+	s.handleEvent(streamEvent(0, "text_end", ""))
+	s.finish(agentEndWith(assistantMessage("Recovered answer.", "stop")))
+
+	if ev := runEndOn(t, out); ev.Text != "Recovered answer." {
+		t.Fatalf("run_end text = %q, want the answer the run produced", ev.Text)
+	}
+}
+
+// TestFinishDoesNotRepeatAnAnswerThatStreamedLive guards the other half of the same
+// rule: an answer the reader already saw as a streamed block must not be appended a
+// second time, and the run's outcome must carry the streamed text rather than the
+// duplicate.
+func TestFinishDoesNotRepeatAnAnswerThatStreamedLive(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan contract.Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{ChatID: 73, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
+	m.sessions[73] = s
+	s.draftID = "1"
+
+	s.handleEvent(streamEvent(0, "text_delta", "The answer "))
+	s.handleEvent(streamEvent(0, "text_end", ""))
+	s.finish(agentEndWith(assistantMessage("The answer is here.", "stop")))
+
+	var block *contract.Block
+	var ev contract.Event
+	for i := 0; i < 2; i++ {
+		select {
+		case got := <-out:
+			if got.Kind == contract.RunBlock {
+				block = got.Block
+				continue
+			}
+			if got.Kind == contract.RunEnd {
+				ev = got
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("the streamed answer and the run outcome never both reached the output bus")
+		}
+	}
+	if block == nil || block.Kind != contract.BlockAnswer || block.Text != "The answer" {
+		t.Fatalf("streamed block = %+v, want the answer as it streamed", block)
+	}
+	if ev.Text != "The answer" {
+		t.Fatalf("run_end text = %q, want the streamed answer the reader already saw", ev.Text)
+	}
+}
+
+// TestSummaryLevelRunCollapsesItsOwnToolLedger pins that a run's actions are counted
+// from the run itself: two tool actions in one run surface as one line at the run's
+// end, and the next run does not inherit them.
+func TestSummaryLevelRunCollapsesItsOwnToolLedger(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailSummary}})
+	out := make(chan contract.Event, 16)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+
+	s := &Session{ChatID: 74, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[74] = s
+	s.startStream()
+
+	for _, tool := range []string{"bash", "read"} {
+		s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": tool, "args": map[string]any{}})
+	}
+	s.finish(agentEndWith(assistantMessage("done", "stop")))
+
+	var found bool
+	deadline := time.After(2 * time.Second)
+	for i := 0; i < 2; i++ {
+		select {
+		case ev := <-out:
+			if ev.Kind == contract.RunBlock && ev.Block != nil && ev.Block.Text == "ran 2 actions" {
+				found = true
+			}
+		case <-deadline:
+			t.Fatal("the run's tool actions never collapsed onto the output bus")
+		}
+	}
+	if !found {
+		t.Fatal("no collapsed tool-action line for the run's two actions")
+	}
+
+	if count := s.runStream.ToolCount(); count != 2 {
+		t.Fatalf("run tool count = %d, want the run keeping its own ledger", count)
+	}
+	s.startStream()
+	if count := s.runStream.ToolCount(); count != 0 {
+		t.Fatalf("new run tool count = %d, want a fresh run to start with an empty ledger", count)
+	}
+}

@@ -20,11 +20,6 @@ import (
 	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
-// toolSummaryMaxLen bounds the length of a tool-argument summary shown in the
-// tool-action surface. It is intentionally small so a single action stays on
-// one visual line.
-const toolSummaryMaxLen = 60
-
 // DefaultIdleTimeout is the default window a detached session is kept alive
 // after the agent settles before it is cleaned up.
 const DefaultIdleTimeout = 10 * time.Minute
@@ -173,11 +168,6 @@ type Manager struct {
 	// detailStore holds the global detail levels for the thinking and tool-action
 	// streams. It is nil until SetDetailStore is called.
 	detailStore *DetailStore
-
-	// toolActionAccum buffers tool actions for chats at the summary level so
-	// they can be collapsed into a single status. Guarded by toolActionMu.
-	toolActionMu sync.Mutex
-	toolActions  map[int64][]ToolAction
 
 	// agentCommandsMu guards agentCommands; it is separate from mu so that
 	// harness-facing agent knowledge reads do not contend with session locks.
@@ -1997,30 +1987,12 @@ type Session struct {
 	// bus; unsub stops the bus subscription itself.
 	clientUnsub func()
 
-	// streamBlobs reconstructs the assistant's own output from pi's incremental
-	// message_update deltas, keyed by contentIndex. Each blob accumulates its
-	// block's text until the end marker flushes it through emitBlock, so blocks
-	// interleave with tool actions in arrival order.
-	streamBlobs map[int]*assistantBlob
-	// streamAnswer records that the answer was emitted live (text_end), so
-	// finalise does not append it a second time.
-	streamAnswer bool
-	// lastAnswerText holds the final answer text streamed during the current
-	// run (written on each answer flush). It lets finalise carry a final answer
-	// on the run-end outcome even when the bridge's draft answer is not
-	// available, so a produced answer is never dropped at finalisation time.
-	lastAnswerText string
-	// streamThinking records that reasoning was emitted live (thinking_end);
-	// finish() emits it as a fallback only when the live deltas never arrived.
-	streamThinking bool
-}
-
-// assistantBlob reconstructs one assistant content block from pi's incremental
-// message_update deltas. kind is "thinking" or "answer"; text accumulates
-// until the block's end marker flushes it through emitBlock.
-type assistantBlob struct {
-	kind string
-	text string
+	// runStream is this run's reconstruction of what the agent produced — its text
+	// as it streamed in, and the tool actions it performed — carried by
+	// internal/agent/pi. This side decides from it what a reader may see and what
+	// the run's outcome carries; the reconstruction itself is not this bridge's
+	// business, and a new run starts a new one.
+	runStream *agentpi.RunStream
 }
 
 func (s *Session) handleEvent(ev map[string]any) {
@@ -2078,7 +2050,7 @@ func (s *Session) startStream() {
 	}
 	s.mu.Lock()
 	s.draftID = s.Manager.nextDraftID()
-	s.lastAnswerText = ""
+	s.runStream = agentpi.NewRunStream()
 	s.mu.Unlock()
 	s.Manager.EmitRunStart(s.ChatID, s.draftID, s.promptText, contract.TraceIDFrom(s.ctx))
 }
@@ -2089,23 +2061,34 @@ func (s *Session) startStream() {
 //   - full:     one preformatted block per action.
 //   - summary:  buffered and collapsed into a single status at agent_end.
 func (s *Session) onToolExecutionStart(ev map[string]any) {
-	toolName, _ := ev["toolName"].(string)
-	if toolName == "" {
+	action, ok := agentpi.ToolActionFromEvent(ev)
+	if !ok {
 		return
 	}
 	level := s.detailLevel(streamToolAction)
 	if level == DetailOff {
 		return
 	}
+	rs := s.ensureRunStream()
 	if level == DetailSummary {
-		s.Manager.accumulateToolAction(s.ChatID, ToolAction{Name: toolName})
+		// Summary level keeps the ledger but not its detail: the run's actions are
+		// counted and phrased as one line at the run's end.
+		rs.ToolStarted(ToolAction{Name: action.Name})
 		return
 	}
-	action := ToolAction{Name: toolName, Raw: agentpi.RawToolCallJSON(ev["args"])}
-	if summary := agentpi.ToolActionSummary(ev["args"], toolSummaryMaxLen); summary != "" {
-		action.Summary = summary
+	rs.ToolStarted(action)
+	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: action.Name, Summary: action.Summary})
+}
+
+// ensureRunStream returns the run's reconstruction, starting one if an event
+// reached the session before agent_start did.
+func (s *Session) ensureRunStream() *agentpi.RunStream {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.runStream == nil {
+		s.runStream = agentpi.NewRunStream()
 	}
-	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: toolName, Summary: action.Summary})
+	return s.runStream
 }
 
 // finish finalises a run. Reasoning and the answer are streamed live via
@@ -2121,11 +2104,20 @@ func (s *Session) finish(ev map[string]any) {
 	s.Status = "idle"
 	messages, _ := ev["messages"].([]any)
 	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
-	streamThinkingLive := s.streamThinking
-	streamAnswerLive := s.streamAnswer
-	lastAnswerText := s.lastAnswerText
 	draftID := s.draftID
+	rs := s.runStream
 	s.mu.Unlock()
+
+	streamThinkingLive := false
+	streamAnswerLive := false
+	liveAnswer := ""
+	toolCount := 0
+	if rs != nil {
+		streamThinkingLive = rs.ThoughtLive()
+		streamAnswerLive = rs.AnsweredLive()
+		liveAnswer = rs.LiveAnswer()
+		toolCount = rs.ToolCount()
+	}
 
 	// Reasoning is streamed live via thinking_end. Emit it here only as a
 	// fallback for runs whose deltas never arrived, so no reasoning is
@@ -2143,22 +2135,24 @@ func (s *Session) finish(ev map[string]any) {
 
 	// Collapse buffered tool actions for summary-level chats and surface them
 	// before the final answer so they read as context, not noise.
-	if s.detailLevel(streamToolAction) == DetailSummary && s.Manager != nil {
-		if collapsed := s.Manager.flushToolActions(s.ChatID); collapsed != "" {
-			s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: collapsed})
-		}
+	if s.detailLevel(streamToolAction) == DetailSummary && toolCount > 0 {
+		s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: collapsedToolActions(toolCount)})
 	}
 
 	// The answer is streamed live via text_end. Finalise without re-appending
 	// it (empty text) so it is not duplicated; append the extracted answer only
 	// when live streaming produced no answer block.
+	// A run whose answer streamed live is finalised from the streamed text, so the
+	// draft and the run-end outcome agree. When streaming produced no text — a
+	// block closed by a marker that carried nothing — the answer extracted from the
+	// run's messages is used instead of being dropped.
 	finaliseText := text
-	if streamAnswerLive {
+	if streamAnswerLive && liveAnswer != "" {
 		// The answer was streamed live during this run, so the bridge finalises it
 		// from the draft answer. Carry the streamed answer text onto the run-end
 		// outcome as well, so final delivery does not depend solely on the bridge's
 		// draft state and an answer the engine produced is never dropped.
-		finaliseText = lastAnswerText
+		finaliseText = liveAnswer
 	}
 
 	if s.Manager != nil {
@@ -2260,105 +2254,31 @@ func (s *Session) emitBlock(block *contract.Block) {
 	s.Manager.EmitRunBlock(s.ChatID, draftID, block, contract.TraceIDFrom(s.ctx))
 }
 
-// messageUpdate handles pi's message_update event: incremental deltas of the
-// assistant's own output. Pi streams thinking and answer text as
-// thinking_delta/text_delta pairs, each closed by an end marker (…_end), keyed
-// by contentIndex. The agent layer owns this reconstruction and emits each
-// block once, at its end marker, so it interleaves with tool actions in
-// arrival order. Tool-call deltas are intentionally ignored here — tool
-// actions arrive via tool_execution_start.
+// messageUpdate folds one of pi's incremental message events into the run's
+// reconstruction and emits the block it completed. Which deltas belong to which
+// block, and when a block is finished, is internal/agent/pi's business; this side
+// decides whether a block may reach a reader and how much of it they may see.
+// Blocks reach the reader in the order their pieces finished, which is what lets
+// them interleave with tool actions. Tool-call deltas are not part of the
+// reconstruction at all — a tool action is announced by its own event.
 func (s *Session) messageUpdate(ev map[string]any) {
-	ame, _ := ev["assistantMessageEvent"].(map[string]any)
-	if ame == nil {
+	rs := s.runStream
+	if rs == nil {
 		return
 	}
-	idx := contentIndex(ame["contentIndex"])
-	if idx < 0 {
-		return
-	}
-	delta, _ := ame["delta"].(string)
-
-	switch {
-	case typeIs(ame["type"], "thinking_delta"):
-		s.ingestBlob(idx, "thinking", delta)
-	case typeIs(ame["type"], "text_delta"):
-		s.ingestBlob(idx, "answer", delta)
-	case typeIs(ame["type"], "thinking_end"):
-		s.flushBlob(idx, "thinking")
-	case typeIs(ame["type"], "text_end"):
-		s.flushBlob(idx, "answer")
-	}
-}
-
-// contentIndex converts a JSON number (float64) content index to an int,
-// returning -1 when the value is absent or not a number.
-func contentIndex(v any) int {
-	n, ok := v.(float64)
+	block, ok := rs.MessageUpdate(ev)
 	if !ok {
-		return -1
-	}
-	return int(n)
-}
-
-// typeIs reports whether v is the string s. JSON numbers decode to float64 in
-// map[string]any; the delta type is always a string, so a plain assertion
-// suffices but typeIs keeps the call sites in messageUpdate readable.
-func typeIs(v any, s string) bool {
-	got, _ := v.(string)
-	return got == s
-}
-
-// ingestBlob accumulates a delta into the blob for its contentIndex, creating
-// the blob on first arrival.
-func (s *Session) ingestBlob(idx int, kind, delta string) {
-	s.mu.Lock()
-	if s.streamBlobs == nil {
-		s.streamBlobs = map[int]*assistantBlob{}
-	}
-	blob := s.streamBlobs[idx]
-	if blob == nil {
-		blob = &assistantBlob{kind: kind}
-		s.streamBlobs[idx] = blob
-	}
-	blob.text += delta
-	s.mu.Unlock()
-}
-
-// flushBlob emits the accumulated blob for its contentIndex and drops it.
-func (s *Session) flushBlob(idx int, kind string) {
-	s.mu.Lock()
-	blob := s.streamBlobs[idx]
-	delete(s.streamBlobs, idx)
-	switch kind {
-	case "answer":
-		s.streamAnswer = true
-		s.lastAnswerText = strings.TrimSpace(blob.text)
-	case "thinking":
-		s.streamThinking = true
-	}
-	s.mu.Unlock()
-
-	if blob == nil || strings.TrimSpace(blob.text) == "" {
 		return
 	}
-
-	text := blob.text
-	var block *contract.Block
-	switch kind {
-	case "answer":
-		text = strings.TrimSpace(blob.text)
-		block = &contract.Block{Kind: contract.BlockAnswer, Text: text}
-	case "thinking":
+	if block.Kind == contract.BlockThinking {
 		switch s.detailLevel(streamThinking) {
 		case DetailOff:
 			return
 		case DetailSummary:
-			text = truncateThinking(text)
+			block.Text = truncateThinking(block.Text)
 		}
-		block = &contract.Block{Kind: contract.BlockThinking, Text: text}
 	}
-
-	s.emitBlock(block)
+	s.emitBlock(&block)
 }
 
 // detailLevel returns the global detail level for a stream, defaulting to off.
@@ -2373,33 +2293,14 @@ func (s *Session) detailLevel(stream string) DetailLevel {
 	return levels.ToolAction
 }
 
-// accumulateToolAction appends a tool action to the chat's summary buffer.
-func (m *Manager) accumulateToolAction(chatID int64, action ToolAction) {
-	m.toolActionMu.Lock()
-	defer m.toolActionMu.Unlock()
-	if m.toolActions == nil {
-		m.toolActions = map[int64][]ToolAction{}
-	}
-	m.toolActions[chatID] = append(m.toolActions[chatID], action)
-}
-
-// flushToolActions collapses the run's buffered tool actions into a single
-// summary line ("ran 1 action" / "ran N actions") and clears the buffer. It
-// returns an empty string when nothing was buffered.
-func (m *Manager) flushToolActions(chatID int64) string {
-	m.toolActionMu.Lock()
-	actions := m.toolActions[chatID]
-	delete(m.toolActions, chatID)
-	m.toolActionMu.Unlock()
-	if len(actions) == 0 {
-		return ""
-	}
-	switch len(actions) {
-	case 1:
+// collapsedToolActions phrases a run's tool ledger for a chat shown the count
+// rather than each action. The count comes from the run's own ledger in
+// internal/agent/pi; the wording is what a reader sees, so it is decided here.
+func collapsedToolActions(count int) string {
+	if count == 1 {
 		return "ran 1 action"
-	default:
-		return fmt.Sprintf("ran %d actions", len(actions))
 	}
+	return fmt.Sprintf("ran %d actions", count)
 }
 
 // truncateThinking reduces a thinking block to a short lead paragraph for the
