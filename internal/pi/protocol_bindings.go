@@ -1,6 +1,10 @@
 package pi
 
-import agentpi "github.com/brom/pibot/internal/agent/pi"
+import (
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+
+	"github.com/brom/pibot/internal/manager"
+)
 
 // These are bindings, not declarations: each name below is another spelling of
 // one declaration that now lives in internal/agent/pi, kept only so the shrinking
@@ -23,6 +27,39 @@ var (
 	errStopped       = agentpi.ErrStopped
 	errRPCTimeout    = agentpi.ErrRPCTimeout
 )
+
+// The detail policy is the centre's now (task 5.1): the levels a chat shows, the
+// names of the two intermediate streams, and the store that keeps them across a
+// restart. The aliases below are the same declarations, and the seam that reads and
+// changes them — Manager.DetailLevels, Manager.SetDetailLevel — stays here until
+// group 5 moves the sessions with it. The stream names are bound as constants so
+// the session code that reads a level keeps saying streamThinking, streamToolAction.
+type (
+	DetailLevel  = manager.DetailLevel
+	DetailLevels = manager.DetailLevels
+	DetailStore  = manager.DetailStore
+)
+
+const (
+	DetailOff     = manager.DetailOff
+	DetailSummary = manager.DetailSummary
+	DetailFull    = manager.DetailFull
+
+	streamThinking   = manager.StreamThinking
+	streamToolAction = manager.StreamToolAction
+)
+
+var (
+	DetailLevelFromString = manager.DetailLevelFromString
+	DefaultDetailLevels   = manager.DefaultDetailLevels
+	LoadDetailStore       = manager.LoadDetailStore
+)
+
+// The stream block tags this package used to carry alongside the detail levels
+// ("preformatted", "blockquote", "paragraph", "heading") are gone rather than
+// bound: nothing in this package read them, and the bridge names the tags it
+// renders with on its own. Carrying an unread copy would be a second spelling of
+// the same vocabulary, which is what 9.1 exists to delete.
 
 // IdleWindow names a rule that left this package, and it is left named here rather
 // than carried as a constant. The harness still starts the timer, still stops the

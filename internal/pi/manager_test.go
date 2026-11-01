@@ -692,7 +692,7 @@ type streamCall struct {
 // reuse that same id, and a tool action arrives as a preformatted block.
 func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
@@ -773,7 +773,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 // NOT appended a second time on finalise (empty finalise text).
 func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
@@ -888,7 +888,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 // the finalise text came up empty.
 func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
@@ -962,7 +962,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 // blockquote ahead of the finalised answer.
 func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)

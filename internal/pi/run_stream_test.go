@@ -57,7 +57,7 @@ func runEndOn(t *testing.T, out chan contract.Event) contract.Event {
 // marker that carried nothing.
 func TestMessageUpdateEndMarkerWithoutDeltasKeepsTheConversationAlive(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
+	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
@@ -156,7 +156,7 @@ func TestFinishDoesNotRepeatAnAnswerThatStreamedLive(t *testing.T) {
 // end, and the next run does not inherit them.
 func TestSummaryLevelRunCollapsesItsOwnToolLedger(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailSummary}})
+	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailSummary))
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)

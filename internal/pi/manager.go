@@ -1193,7 +1193,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		// Park the prompt for retry after the run completes, keeping the delivery
 		// correlation id it was parked with so the eventual handoff stays
 		// traceable to the Telegram update that produced it.
-		s.queue.Park(manager.Prompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
+		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
 		Trace(ctx, chatID, "park", text)
 		return nil
 	}
@@ -1207,7 +1207,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
 	if err != nil || resp == nil || !resp.Success {
-		s.queue.Park(manager.Prompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
+		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
 		s.Status = "idle"
 		return nil
 	}
@@ -1900,7 +1900,7 @@ func (s *Session) finish(ev map[string]any) {
 	s.mu.Unlock()
 	if hasNext {
 		go func() {
-			deliverCtx := contract.WithTraceID(s.ctx, next.TraceID)
+			deliverCtx := contract.WithTraceID(s.ctx, next.Trace)
 			_ = s.Manager.SendPrompt(deliverCtx, s.ChatID, s.Dir, next.Text, nil, nil)
 			Trace(deliverCtx, s.ChatID, "handoff", next.Text)
 		}()
