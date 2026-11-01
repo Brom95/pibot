@@ -406,3 +406,28 @@ of pretending the abstraction and the old seam cannot collide. `LastQAEntries` r
 of pre-rendered question/answer pairs (`manager.go:1029-1075`): the centre composing a reader's
 layout, which is why `SessionCatalog.History` answers with `[]agent.QAExchange` and 3.6 has to
 prove the layout moved.
+
+## 8. What "the running daemon carries this code" can actually be proven from
+
+Reinstalled evidence, checked against the running process rather than against an
+assumption: `pibot.service` is `active`, `ExecMainPID=489226`, started 12:48:45, and
+`/proc/489226/exe` resolves to `~/.local/bin/pibot` with hash `a5690cb2…` — the running
+image and the installed file are the same bytes. A fresh `go build` of HEAD is
+`812bd31e…`: **different bytes, identical code** — same file size, and `go tool nm`
+symbol tables that `diff` reports as equal (8347 symbols each).
+
+Measured, not assumed: two consecutive `go build` runs of one unchanged tree produce
+identical hashes (deterministic linking), and appending a **comment-only** line to
+`internal/format/emphasis.go` changes the hash (`183d261c…`), while restoring the file
+restores `812bd31e…`. Go embeds each package's source content in the binary, so a
+hash comparison answers "did any source byte the build read differ", not "does the
+running process execute different code". The two checks therefore do different jobs and
+the boundary work in groups 3 to 7 needs both:
+
+- `sha256sum ~/.local/bin/pibot` against a fresh build proves the daemon was installed
+  from *this exact tree* — which is what `install.sh` is for, and why every group that
+  moves code ends by reinstalling rather than trusting a hash.
+- `go tool nm` symbol tables against a fresh build prove the running process carries the
+  same *named* code even when hashes drift over doc-only edits, which is the honest
+  reading of today's state: the daemon carries `internal/contract` and everything else
+  HEAD links, and does not yet carry `internal/agent` because nothing imports it.
