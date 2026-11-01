@@ -1,11 +1,5 @@
 package pi
 
-import (
-	"sync"
-
-	"github.com/brom/pibot/internal/contract"
-)
-
 // The two buses and what travels on them.
 //
 // The shared vocabulary itself lives in internal/contract; this file keeps only what
@@ -52,74 +46,14 @@ type AgentEvent struct {
 	Raw     map[string]any
 }
 
-// OutputHub is the pub/sub hub the manager publishes universal run output to and an
-// interface subscribes to. Publish is non-blocking: a slow subscriber drops the event
-// rather than stalling the publisher (for example the agent read-loop goroutine).
-type OutputHub interface {
-	Publish(e contract.Event)
-	Subscribe(ch chan contract.Event)
-	Unsubscribe(ch chan contract.Event)
-}
-
-// AgentHub is the pub/sub hub the agent boundary publishes raw events to and the
-// manager's event loop subscribes to. Same non-blocking rule as the output hub.
+// The buses themselves are the centre's now (task 5.1): the broadcast, its
+// non-blocking rule, and the output bus built from it are internal/manager.Bus /
+// NewBus, bound here as OutputHub and Bus. What stays in this package is AgentHub,
+// because the events it carries are this package's AgentEvent, which names a Session
+// and moves only when the sessions move. Both buses are implemented by the same
+// centre broadcast: one broadcast, two buses, no second copy.
 type AgentHub interface {
 	Publish(e AgentEvent)
 	Subscribe(ch chan AgentEvent)
 	Unsubscribe(ch chan AgentEvent)
-}
-
-// Bus is the transitional name for the output hub, kept so the packages that have not
-// been repointed yet keep compiling. It is an alias, not a second interface: there is
-// one vocabulary and one hub type behind it.
-type Bus = OutputHub
-
-// hub is the in-memory implementation shared by both buses.
-type hub[T any] struct {
-	mu          sync.Mutex
-	subscribers map[chan T]struct{}
-}
-
-// newHub returns an empty hub.
-func newHub[T any]() *hub[T] {
-	return &hub[T]{subscribers: map[chan T]struct{}{}}
-}
-
-// Publish broadcasts e to every subscriber without blocking.
-func (h *hub[T]) Publish(e T) {
-	h.mu.Lock()
-	subs := make([]chan T, 0, len(h.subscribers))
-	for ch := range h.subscribers {
-		subs = append(subs, ch)
-	}
-	h.mu.Unlock()
-	for _, ch := range subs {
-		select {
-		case ch <- e:
-		default:
-			// A slow subscriber drops this event rather than stalling the publisher.
-			// The manager's single event loop is fast, so this only happens under
-			// pathological back-pressure.
-		}
-	}
-}
-
-// Subscribe registers ch to receive future events.
-func (h *hub[T]) Subscribe(ch chan T) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.subscribers[ch] = struct{}{}
-}
-
-// Unsubscribe removes ch from the hub.
-func (h *hub[T]) Unsubscribe(ch chan T) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.subscribers, ch)
-}
-
-// NewBus returns an empty in-memory output hub. It is exported so tests in other
-// packages can build a runnable pub/sub without a real Manager.
-func NewBus() Bus {
-	return newHub[contract.Event]()
 }

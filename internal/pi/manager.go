@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -156,10 +155,12 @@ type Manager struct {
 	agentBus  AgentHub
 	outputBus OutputHub
 
-	// draftSeq generates the per-run draft id. It is a monotonically increasing
-	// non-zero integer so Telegram animates the stream instead of replacing the
-	// message on every update.
-	draftSeq uint64
+	// runRefs issues the per-run identity. It is the centre's issuer (task 5.1): the
+	// id is what the streamed message, the log line and the run's own events all use
+	// to mean the same run, so the allocation is not this package's private counter
+	// any more. The ids stay monotonically increasing non-zero integers, which is
+	// what makes Telegram animate the stream instead of replacing the message.
+	runRefs *manager.RunRefs
 
 	// idle is the centre's rule for an unused session: how long the wait is and
 	// when it has ended. This package still starts the timer and still stops the
@@ -211,11 +212,12 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		args:        args,
 		cwd:         cwd,
 		idle:        manager.NewIdlePolicy(0),
+		runRefs:     manager.NewRunRefs(),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
 		},
-		agentBus:      newHub[AgentEvent](),
-		outputBus:     newHub[contract.Event](),
+		agentBus:      manager.NewHub[AgentEvent](),
+		outputBus:     manager.NewHub[contract.Event](),
 		agentCommands: map[string][]AgentCommand{},
 	}
 }
@@ -1955,12 +1957,11 @@ func (m *Manager) EmitRunError(chatID int64, draftID string, text string, traceI
 	log.Printf("pibot: emit run_error chat=%d draft=%q text=%q trace=%q", chatID, draftID, text, traceID)
 }
 
-// nextDraftID allocates the next per-run draft id (a non-zero integer).
+// nextDraftID is the transitional seam that still hands a session its draft id as a
+// string. The allocation itself is the centre's: RunRefs.Next decides what a run
+// identity is, and this call converts it for the session code that has not moved yet.
 func (m *Manager) nextDraftID() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.draftSeq++
-	return strconv.FormatUint(m.draftSeq, 10)
+	return string(m.runRefs.Next())
 }
 
 // emitBlock emits one interim block for the current run, skipping when no run

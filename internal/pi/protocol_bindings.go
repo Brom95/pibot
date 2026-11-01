@@ -61,6 +61,15 @@ var (
 // renders with on its own. Carrying an unread copy would be a second spelling of
 // the same vocabulary, which is what 9.1 exists to delete.
 
+// The output bus and the broadcast behind it left with the centre (task 5.1). The
+// aliases keep every existing subscriber and publisher compiling unchanged.
+type (
+	OutputHub = manager.OutputHub
+	Bus       = manager.OutputHub
+)
+
+var NewBus = manager.NewBus
+
 // IdleWindow names a rule that left this package, and it is left named here rather
 // than carried as a constant. The harness still starts the timer, still stops the
 // client, and still exposes SetIdleTimeout to the bridge; internal/manager decides
