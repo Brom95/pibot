@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// TestTelegramImposedBudgetsAreDeclaredHere is the guard for Decision 15: a size Telegram
-// itself imposes is declared once, in the transport, and nowhere else. A budget copied into
-// the bridge or into a formatting helper drifts when Telegram changes, and a reader cannot
-// tell which copy is authoritative.
+// TestTelegramImposedBudgetsAreDeclaredHere is the guard for Decision 15: a size Telegram itself
+// imposes is declared once, in the transport, and nowhere else. A budget copied into the bridge or
+// into a formatting helper drifts when Telegram changes, and a reader cannot tell which copy is
+// authoritative.
 func TestTelegramImposedBudgetsAreDeclaredHere(t *testing.T) {
 	if MessageTextMaxLen != 4096 {
 		t.Fatalf("%d is not Telegram message length", MessageTextMaxLen)
@@ -23,21 +23,23 @@ func TestTelegramImposedBudgetsAreDeclaredHere(t *testing.T) {
 	if CommandDescriptionMaxLen != 256 {
 		t.Fatalf("%d is not Telegram command description length", CommandDescriptionMaxLen)
 	}
-	for _, read := range []struct {
+	copies := []struct {
 		label string
 		path  string
 		must  []string
 	}{
 		{"the formatting helper", "../format/telegram.go", []string{"4096"}},
-		{"the bridge", "../bot/bot.go", []string{"const maxTelegramMenuCommands", "maxTelegramCommandDescriptionLen = 256", "format.MaxMessageLength"}},
-	} {
+		{"the presentation", "../ui/telegram/wire.go", []string{"MaxCallbackBytes", "func CheckCallbackKey"}},
+		{"the bridge", "../bot/bot.go", []string{"const maxTelegramMenuCommands", "maxTelegramCommandDescriptionLen = 256", "format.MaxMessageLength", "tui.CheckCallbackKey"}},
+	}
+	for _, read := range copies {
 		data, err := os.ReadFile(read.path)
 		if err != nil {
 			t.Fatalf("cannot read %s: %v", read.path, err)
 		}
 		for _, needle := range read.must {
 			if strings.Contains(string(data), needle) {
-				t.Fatalf("%s still declares %s", read.label, needle)
+				t.Fatalf("%s still holds %s", read.label, needle)
 			}
 		}
 	}

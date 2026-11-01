@@ -2150,7 +2150,7 @@ func (b *Bot) replyMarkup(rows []tui.Row) map[string]any {
 // not deliver is a button the reader can press and get nothing from, and until the key mapping lands
 // that is the only place the fact appears.
 func (b *Bot) keyboard(rows []tui.Row) map[string]any {
-	payload, reports := tui.Assemble(rows)
+	payload, reports := tui.Assemble(rows, telegram.CheckCallbackKey)
 	for _, r := range reports {
 		log.Printf("pibot: keyboard %s: %s — %s", r.Kind, r.Subject, r.Reason)
 	}
@@ -2297,7 +2297,7 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []tui.Row {
 			continue
 		}
 		callback := tui.AgentCommandCallback(name)
-		if err := tui.CheckCallbackKey(callback); err != nil {
+		if err := telegram.CheckCallbackKey(callback); err != nil {
 			log.Printf("pibot: agent command key refused: %v", err)
 			continue
 		}

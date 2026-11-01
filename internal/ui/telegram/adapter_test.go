@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -8,22 +9,23 @@ import (
 	"testing"
 )
 
-// What this file holds is the interface adapter's own limit rule: Telegram's callback byte limit is
-// enforced here, at the one place a keyboard is put together, and reported when it takes a button off.
-// 4.3 measured the state before this: the byte rule was checked in one build site out of many, and
-// layout.go's keyboard validator had no caller at all.
+// What this file holds is the interface adapter's report rule: a keyboard is checked at the one place it
+// is put together, and a refused key is reported instead of dropped. The byte rule itself no longer
+// lives here - Decision 15 moved it to the transport beside the budget it enforces, and the bridge
+// hands the check in as a parameter. The fixtures below mirror the transport rule so the presentation
+// test can prove the funnel reports without naming a Telegram number of its own.
 
 // TestAssembleRefusesAnOverLongCallbackKey is the byte-limit test. Telegram counts callback_data in
 // bytes, not runes, and a key over the limit is not a shorter button but a button that answers nothing.
 func TestAssembleRefusesAnOverLongCallbackKey(t *testing.T) {
-	long := AgentCommandCallback(strings.Repeat("x", MaxCallbackBytes)) // one byte over the limit
-	if n := len([]byte(long)); n <= MaxCallbackBytes {
+	long := AgentCommandCallback(strings.Repeat("x", testCallbackLimit)) // one byte over the limit
+	if n := len([]byte(long)); n <= testCallbackLimit {
 		t.Fatalf("the test is not building an over-long key: %d bytes", n)
 	}
 	payload, refused := Assemble([]Row{{
 		Button{Text: "Good", CallbackData: PageCallback(ScreenProjects, "x", 1)},
 		Button{Text: "TooLong", CallbackData: long},
-	}})
+	}}, testKeyCheck)
 	if len(refused) != 1 {
 		t.Fatalf("an over-long key produced %d reports, want 1: %v", len(refused), refused)
 	}
@@ -34,8 +36,8 @@ func TestAssembleRefusesAnOverLongCallbackKey(t *testing.T) {
 		t.Fatalf("the report names the wrong button: %+v", refused[0])
 	}
 	wantBytes := strconv.Itoa(len([]byte(long)))
-	if !strings.Contains(refused[0].Reason, strconv.Itoa(MaxCallbackBytes)) || !strings.Contains(refused[0].Reason, wantBytes) {
-		t.Fatalf("the report does not name the limit %d and the key's %s bytes: %s", MaxCallbackBytes, wantBytes, refused[0].Reason)
+	if !strings.Contains(refused[0].Reason, strconv.Itoa(testCallbackLimit)) || !strings.Contains(refused[0].Reason, wantBytes) {
+		t.Fatalf("the report does not name the limit %d and the key's %s bytes: %s", testCallbackLimit, wantBytes, refused[0].Reason)
 	}
 	// Today the over-long key is still shown, because that is what the tree does until the key mapping
 	// lands. The test pins both halves: the defect is reported, and it is not silently dropped.
@@ -54,7 +56,7 @@ func TestAssembleCarriesNoRefusalForAKeyboardWithinTheLimit(t *testing.T) {
 		{Button{Text: "Levels", CallbackData: DetailLevelCallback("thinking", "full")}},
 		{Button{Text: "Cancel", CallbackData: BackToProjectsCallback()}},
 	}
-	payload, refused := Assemble(rows)
+	payload, refused := Assemble(rows, testKeyCheck)
 	if len(refused) != 0 {
 		t.Fatalf("buttons Telegram accepts were reported: %+v", refused)
 	}
@@ -80,7 +82,7 @@ func TestLayoutValidatorIsNotATelegramLimit(t *testing.T) {
 	if err := Validate(over); err == nil {
 		t.Fatalf("Validate accepts %d rows while it declares a limit of %d", len(over), MaxRows)
 	}
-	payload, reports := Assemble(over)
+	payload, reports := Assemble(over, testKeyCheck)
 	shape := 0
 	for _, r := range reports {
 		if r.Kind == ReportKeyboardShape {
@@ -130,4 +132,16 @@ func TestTheCentreBuildsNoTelegramKeyboardOrKey(t *testing.T) {
 		t.Fatalf("the bridge builds Telegram keyboards or mints callback keys itself in %d place(s) — that is this package's job:\n%s",
 			len(found), strings.Join(found, "\n"))
 	}
+}
+
+
+// testCallbackLimit and testKeyCheck stand in for the transport rule. The presentation must not
+// name a Telegram budget of its own, so the test supplies one and the presentation only calls it.
+const testCallbackLimit = 64
+
+func testKeyCheck(key string) error {
+	if n := len([]byte(key)); n > testCallbackLimit {
+		return fmt.Errorf("callback data over Telegram's limit: %d bytes for %q, limit %d", n, key, testCallbackLimit)
+	}
+	return nil
 }

@@ -1,27 +1,8 @@
 package telegram
 
 import (
-	"errors"
 	"fmt"
 )
-
-// MaxCallbackBytes is Telegram's own limit on callback_data. research.md §14 records it as a hard
-// rule, and it is the reason a key built out of a live directory path can produce a button that does
-// nothing at all: the send succeeds and the press never arrives.
-const MaxCallbackBytes = 64
-
-// ErrCallbackTooLong is what a key over Telegram's limit is refused with. It is exported so the
-// centre can report a refusal rather than discover it as a dead button in chat.
-var ErrCallbackTooLong = errors.New("callback data over Telegram's limit")
-
-// CheckCallbackKey refuses a key Telegram will not deliver, naming the key and its byte length. The
-// count is in bytes, not runes, because Telegram's limit is in bytes.
-func CheckCallbackKey(key string) error {
-	if n := len([]byte(key)); n > MaxCallbackBytes {
-		return fmt.Errorf("%w: %d bytes for %q, limit %d", ErrCallbackTooLong, n, key, MaxCallbackBytes)
-	}
-	return nil
-}
 
 // AgentCommandCallback mints the key for one of the selected agent's own commands. The spelling lives
 // here and nowhere else: today the centre builds it itself and checks the byte limit itself, which is
@@ -75,23 +56,30 @@ const ReportKeyboardShape = "keyboard_shape"
 // and removing it is the job of the key mapping 4.3 names, which needs the screen state group 5 lands.
 // Before this funnel, the byte rule was checked at one build site out of many and the shape rule was
 // checked nowhere.
-func Assemble(rows []Row) (map[string]any, []Report) {
-	return assemble(rows, BuildInlineKeyboard(rows))
+func Assemble(rows []Row, check KeyCheck) (map[string]any, []Report) {
+	return assemble(rows, BuildInlineKeyboard(rows), check)
 }
 
-// Assemble reports what it found beside the payload it built.
-func assemble(rows []Row, payload map[string]any) (map[string]any, []Report) {
-	return payload, reportsFor(rows)
+// KeyCheck is the byte rule a keyboard is checked against. The presentation holds no Telegram
+// number: the rule arrives from the module that owns the API, and the bridge passes it in.
+type KeyCheck func(string) error
+
+// assemble builds the payload and reports what it found.
+func assemble(rows []Row, payload map[string]any, check KeyCheck) (map[string]any, []Report) {
+	return payload, reportsFor(rows, check)
 }
 
-func reportsFor(rows []Row) []Report {
+func reportsFor(rows []Row, check KeyCheck) []Report {
 	var reports []Report
 	if err := Validate(rows); err != nil {
 		reports = append(reports, Report{Kind: ReportKeyboardShape, Subject: fmt.Sprintf("%d rows", len(rows)), Reason: err.Error()})
 	}
 	for i, row := range rows {
 		for j, btn := range row {
-			if err := CheckCallbackKey(btn.CallbackData); err != nil {
+			if check == nil {
+				continue
+			}
+			if err := check(btn.CallbackData); err != nil {
 				label := btn.Text
 				if label == "" {
 					label = fmt.Sprintf("row %d button %d", i, j)
