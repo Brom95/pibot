@@ -112,7 +112,35 @@
     same leak, recorded rather than left as a surprise: the centre still holds and drives the adapter's `Client`
     (`SessionInfo`, `Send`, `Subscribe`, `SetOnExit`, `Stop`, and the command ask through it), and 3.3 moved that client's
     *type* into the adapter while the *driving* of it is still the centre's. Moving the driving is group 5's work.
-- [ ] 3.7 Reinstall the daemon with `./install.sh` and verify `systemctl --user is-active pibot.service` is active and a chat prompt still streams and finalises
+- [x] 3.7 Reinstall the daemon with `./install.sh` and verify `systemctl --user is-active pibot.service` is active and a chat prompt still streams and finalises
+  - The reinstall happened through the bridge's own door, on the Master's `/restart`, and the deferral is visible in the journal:
+    `16:08:15 pi: service restart requested` while a run was live, then `16:08:16 pibot: restart unit pibot-restart-1793538495
+    started, the service will come back up on the rebuilt binary` from the *outgoing* process, alongside `shutdown signal
+    received, draining the run in progress` and `drain requested, the poll loop will stop fetching new updates`. The run in
+    progress was cut at the settle boundary rather than mid-stream, and the bridge's own notice — whose text the Master pasted
+    back, naming the identity of the last message it delivered in that chat, 14426 — is the other half of that fact.
+  - Provenance of the binary, stated in the form research.md §8 allows: `~/.local/bin/pibot` carries mtime `2026-11-01
+    16:08:16.265066794 +0300`, the commit it was built from is `1f77914` at `16:06:38` with a clean working tree, and the new
+    process' first journal line is `16:08:33 pibot: /restart rebuilds in /media/brom/storage/Projects/personal/pibot`. That
+    proves the running process was built from this session's committed code, in the project directory; it proves nothing about
+    which functions a later request happens to execute, and no claim beyond that is made here.
+  - Service state after the restart, as asked: `systemctl --user is-active pibot.service` = `active`, `MainPID=554111`,
+    `ExecMainStartTimestamp=Sun 2026-11-01 16:08:33`, `ExecStart=/home/brom/.local/bin/pibot` — a daemon under systemd, not a
+    manually started process.
+  - A chat prompt streams and finalises under that binary, measured by the Telegram calls the new process itself made after
+    16:08:33 (method census over the unit's journal, responses `ok:true`): `sendRichMessageDraft` x7 — draft updates carrying
+    the run's blocks — `sendRichMessage` x5 — **the finalised real messages that replace a draft** — plus `sendMessage` x3,
+    `getUpdates` x3 (the poll loop is fetching), `setMyCommands` x1 (the chat's command menu is applied on startup),
+    `sendChatAction` x1, `deleteWebhook` x1. The bridge's own debug lines name the same run's blocks going into one draft:
+    `emit run_block chat=123456789 draft="1" block=&{Kind:thinking …}` and `Kind:tool_call …`. This is a live run of the code
+    this change produced, not a test of it.
+  - Two boundaries kept explicit instead of papered over. (a) What the journal does *not* prove is footer content: the bridge
+    logs no footer or statusline composition line, and a Telegram response proves only that a message was accepted and what id
+    it got. Footer and statusline composition remain proven by the suite's golden tests, not by this restart. (b) `install.sh`'s
+    smoke check is a step in the script, not a daemon log line — `install.sh:142-149` calls `getMe` over curl and fails the
+    install if the token is invalid — so a completed install implies the smoke passed, and looking for a `getMe` line in the
+    daemon's journal would find the daemon's own startup calls instead. Nothing in this tree was left manually started, and no
+    unit file was edited by hand: `install.sh` writes it.
 
 ## 4. The presentation abstraction and its Telegram adapter
 
