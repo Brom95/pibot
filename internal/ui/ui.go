@@ -1,0 +1,283 @@
+// Package ui declares what an interface layer is, without being one.
+//
+// This package names the concepts a presentation layer works with — a draft, a message the
+// interface already produced, a screen, a pane, a button key, a row of a list, the shape of a
+// run as a reader sees it — and the two seams around them: Host, what an interface may ask the
+// centre for, and Presenter, what the centre may deliver to an interface. It declares no
+// Telegram button, no agent command, no conversation registry, and no policy about what a
+// reader is shown: the Telegram rendering is internal/ui/telegram's job when it exists, the
+// agent's answers are an adapter's, and which streams to surface is the centre's policy.
+//
+// The dependency rule is the point of this package, not a side effect of it: go list -deps
+// ./internal/ui shows contract and the standard library and nothing else, so a concept here
+// cannot smuggle a piece of the harness or the Telegram client into a presentation. The test
+// in this package enumerates the package's own imports and asserts it.
+//
+// The concepts are named after the shapes this tree already builds, because a concept invented
+// away from the code it replaces is a concept nobody moves into. Each declaration says which
+// today's shape it stands for and where the behaviour that shape carries will go.
+package ui
+
+import (
+	"context"
+
+	"github.com/brom/pibot/internal/contract"
+)
+
+// DraftRef is a handle to a draft the interface layer is showing. It is issued by the interface
+// adapter and nothing may interpret it: what a draft id means is Telegram's business, and today
+// the rule behind it is Telegram's — a draft id must be non-zero, updates that reuse the same id
+// are animated in place, and a different id replaces the draft without animation.
+//
+// It stands for today's bot.draftID string, the one produced by newDraftID and the one the
+// delivery ledger remembers in ledgerDraftRef.
+type DraftRef string
+
+// DraftKind says what a draft is in the act of being. This package names the type and no value:
+// which kinds exist is decided by the interface adapter that has to render them, the same way
+// agent.ThinkingLevel names a type whose values belong to an agent.
+//
+// Today the distinction is implicit in bot code paths — a draft that is streaming a run, a draft
+// that is showing the "thinking" placeholder, a draft that has been left as the reader's last
+// visible progress. Naming the type is what lets those paths disagree out loud instead of by
+// accident.
+type DraftKind string
+
+// DraftUpdate is what the centre may hand an interface about one draft: which draft, what it is
+// carrying, the blocks it should now show, and whether the reader may ask for the generation to
+// stop. Telegram's own constraints ride on it and are the adapter's to honour — a draft is a
+// temporary preview that has to be re-pushed to stay alive and must be finalised as a real
+// message to persist, and a draft may not upload new files.
+//
+// It stands for today's draftState plus the saveDraft call that pushes it.
+type DraftUpdate struct {
+	Ref  DraftRef
+	Kind DraftKind
+
+	Blocks []contract.Block
+
+	// CanStop reports that this draft may offer the reader a way to end the generation.
+	CanStop bool
+}
+
+// MessageRef is a handle to a message the interface layer already delivered. It is issued by the
+// interface adapter, and a layer that holds one may point at it — edit it, refer to it, replace
+// it — but never read inside it.
+//
+// It stands for today's bot.sentMessage and openRun.lastMessage bookkeeping, which carries
+// Telegram's own message id inside the bridge.
+type MessageRef string
+
+// Screen is one view a reader can be shown for one conversation: a menu, a list, a settings
+// page. Name is what the interface calls it, not what a reader reads — the wording a screen is
+// rendered with is the interface adapter's wording table.
+//
+// It stands for today's handful of ad hoc screens in the bridge: the start menu, the statusline
+// menu and its element page, the detail menu and its per-stream page, the session list, the
+// manage page.
+type Screen struct {
+	Name  string
+	Title string
+	Panes []Pane
+}
+
+// Pane is one section inside a screen: a titled run of rows, and whether the rows of this pane
+// are buttons the reader can press. A screen is a list of panes because that is what today's
+// keyboards actually are — a header line, a group of entries, and a row of navigation buttons.
+type Pane struct {
+	Title string
+	Rows  []Row
+
+	// Navigable reports that this pane carries the reader's way in or out, which a rendering
+	// layer typically puts apart from the content rows.
+	Navigable bool
+}
+
+// Row is one entry of a pane, as a reader sees it: a label, an optional short right-hand figure
+// set, and the key its button carries if pressing it does something.
+//
+// A row never carries a path, a session file name, or anything else a callback key cannot
+// legally hold: a Telegram button key is 1 to 64 bytes of UTF-8, which is why an over-long
+// label has to be shortened and a pointer has to be an index into state the interface already
+// holds.
+type Row struct {
+	Label  string
+	Detail string
+	Key    CallbackKey
+}
+
+// Menu is the set of commands a conversation can be offered, in the order a reader should see
+// them, with the entry limit already applied by the interface layer that owns the limit.
+//
+// It stands for today's applyMenuCommands and agentCommandPresentation: the sanitising of a
+// derived name, the dedupe that keeps two colliding agent commands instead of losing one, and
+// the truncation Telegram's command-list limit forces are interface concerns, not agent ones.
+type Menu struct {
+	Entries []MenuEntry
+}
+
+// MenuEntry is one command a reader is offered: the name as a reader types it and the short
+// description as a reader reads it. The command's origin — which agent exposed it and where the
+// agent found it — stays with the agent adapter, which is why it is not here.
+type MenuEntry struct {
+	Name        string
+	Description string
+}
+
+// CallbackKey is the value a button carries. It is opaque to the centre: the interface adapter
+// builds it, owns its byte budget, and reads it back.
+type CallbackKey string
+
+// CallbackOwner says which part of the interface a key belongs to, so a key that arrives back can
+// be routed without any other layer guessing what it meant. This package names the type and no
+// value: the owners are the interface adapter's own screens.
+type CallbackOwner string
+
+// MarkupIntent is what an interface is trying to put in front of a reader — a screen, a menu, a
+// confirmation — stated without any Telegram object. Rendering it into Telegram's keyboard and
+// rich-message shapes is the interface adapter's job, and only its job.
+type MarkupIntent struct {
+	Screen  *Screen
+	Menu    *Menu
+	Rows    []Row
+	Owner   CallbackOwner
+	Replace bool
+}
+
+// RunView is one run as a reader sees it: which run it is, how far it has got, what the reader
+// is being shown of it, and whether the reader can ask for it to end.
+//
+// It stands for what today's bridge composes out of manager events, draft state and openRun
+// bookkeeping, and it is the value a presentation layer needs in order to stop reaching into run
+// state it has no business reading.
+type RunView struct {
+	Run    contract.RunRef
+	Kind   DraftKind
+	Blocks []contract.Block
+	Active bool
+	CanEnd bool
+
+	// Truncated reports that the reader is seeing less than the run produced, and why is the
+	// centre's verbosity policy — which streams exist to show is decided elsewhere.
+	Truncated bool
+}
+
+// SessionRow is one session in the reader's session list: the row's label, the session handle
+// the interface may act on, and what the row says about the session without naming a file.
+//
+// It stands for today's sessionListKeyboard entry rendering over pi.SessionEntry, where a
+// session's label is the agent's own name when the agent was given one and the first message
+// otherwise.
+type SessionRow struct {
+	Label   string
+	Ref     string
+	Active  bool
+	Summary string
+}
+
+// ModelRow is one model a reader could be told to run, in the agent's own identifiers.
+//
+// It is declared before any model menu exists in this tree, on purpose: the row carries an
+// agent.ModelRef-shaped identity — provider and id as the agent names them, with the agent's own
+// label for display — and a presentation layer must not be the place that constructs one. There
+// is no model menu today, so nothing renders this yet, and that is stated instead of implied.
+type ModelRow struct {
+	Provider string
+	ID       string
+	Label    string
+
+	// Current reports that this is what the conversation is answering with now.
+	Current bool
+}
+
+// DetailRow is one verbosity choice a reader can make about a stream: the stream's name, the
+// levels offered for it, and which one is in force.
+//
+// It stands for today's detailMenuKeyboard and detailLevelKeyboard over pi.DetailLevels, where
+// the level names are the centre's own vocabulary and the reader's wording for them is the
+// interface's.
+type DetailRow struct {
+	Stream string
+	Levels []string
+	Active string
+}
+
+// Host is what an interface layer may ask the centre for. It is the interface's side of the seam,
+// declared now so the centre that answers it in group 5 is answering a written ask rather than
+// whatever the bridge happened to reach for.
+//
+// Every ask here is about a conversation the centre owns or a run inside one. An interface never
+// asks for an agent: it asks for what the centre already knows about the conversation the agent
+// is serving.
+type Host interface {
+	// Screens answers which views this conversation can be shown right now.
+	Screens(ctx context.Context, c contract.ConversationID) ([]Screen, error)
+
+	// Menu answers which commands this conversation can be offered, with the interface's entry
+	// limit already applied by whoever composes the answer.
+	Menu(ctx context.Context, c contract.ConversationID) (Menu, error)
+
+	// Sessions answers the rows of this conversation's session list.
+	Sessions(ctx context.Context, c contract.ConversationID) ([]SessionRow, error)
+
+	// Details answers what this conversation can be made to show, stream by stream.
+	Details(ctx context.Context, c contract.ConversationID) ([]DetailRow, error)
+
+	// SetDetail changes how much of one stream this conversation shows.
+	SetDetail(ctx context.Context, c contract.ConversationID, stream string, level string) error
+
+	// StatusChoices answers which statusline choices exist and which are in force.
+	StatusChoices(ctx context.Context, c contract.ConversationID) ([]Row, error)
+
+	// SetStatusChoice changes one statusline choice.
+	SetStatusChoice(ctx context.Context, c contract.ConversationID, key CallbackKey, value string) error
+
+	// Submit hands the centre what a reader said, with the media the reader attached already
+	// resolved to handles an interface is allowed to hand over.
+	Submit(ctx context.Context, c contract.ConversationID, text string, media []contract.MediaRef) error
+
+	// EndRun asks the centre to stop what this conversation is generating.
+	EndRun(ctx context.Context, c contract.ConversationID, run contract.RunRef) error
+
+	// StartRun asks the centre to begin a new conversation turn of its own kind — today's /new.
+	StartRun(ctx context.Context, c contract.ConversationID) error
+
+	// ForgetSession asks the centre to drop one session it owns for this conversation.
+	ForgetSession(ctx context.Context, c contract.ConversationID, ref string) error
+
+	// Pressed hands back a key a reader pressed, and asks the centre to act on what it means.
+	Pressed(ctx context.Context, c contract.ConversationID, key CallbackKey) error
+}
+
+// Presenter is what the centre may deliver to an interface. It is the only direction in which
+// presentation moves: the centre decides what a run produced and which of it a reader is shown,
+// and the interface decides how that becomes something a reader can read.
+//
+// No method here takes a Telegram object, an agent value, or a piece of run state an interface
+// has no business reading — a delivery is a view, and a view is already cut for a reader.
+type Presenter interface {
+	// ShowRun delivers the current shape of a run, in the cadence the interface layer owns.
+	ShowRun(ctx context.Context, c contract.ConversationID, view RunView) error
+
+	// ShowDraft delivers one draft update.
+	ShowDraft(ctx context.Context, c contract.ConversationID, update DraftUpdate) error
+
+	// EndDraft closes a draft, delivering what it stands for as a message when it has to persist.
+	EndDraft(ctx context.Context, c contract.ConversationID, ref DraftRef, persist bool) error
+
+	// ShowMessage delivers a message the centre has content for, and says whether it may notify.
+	ShowMessage(ctx context.Context, c contract.ConversationID, text string, notify bool) error
+
+	// ReplaceMessage delivers a new body for a message the interface already delivered.
+	ReplaceMessage(ctx context.Context, c contract.ConversationID, at MessageRef, text string) error
+
+	// ShowScreen delivers a screen to present.
+	ShowScreen(ctx context.Context, c contract.ConversationID, screen Screen) error
+
+	// ShowIntent delivers a markup intent the interface adapter renders in its own objects.
+	ShowIntent(ctx context.Context, c contract.ConversationID, intent MarkupIntent) error
+
+	// ShowRefusal tells a reader an action did not happen, carrying the reason the centre has;
+	// the sentence a reader reads is built by the interface adapter, not here.
+	ShowRefusal(ctx context.Context, c contract.ConversationID, reason string) error
+}

@@ -501,3 +501,37 @@ callers are served today, and the binding must be incapable of producing a figur
 not report: it may re-cut fields, it may not compute a percentage, total, or model name of its
 own.
 
+## 13. What a Telegram draft actually is (research for group 4)
+
+Group 4 moves streaming into an interface layer, so the draft rules Telegram documents are load-
+bearing for what `internal/ui` may declare. Checked against the Bot API method page for
+`sendRichMessageDraft` (core.telegram.org `#sendrichmessagedraft`, mirrored by aiogram 3.31 and
+GramIO, which describe the same method and the same parameters):
+
+* A draft is **streaming a partial message while the message is being generated**, and it is
+  **ephemeral: a temporary 30-second preview**. Once the output is final the bot **must** send the
+  complete message (`sendRichMessage`) to persist it in the chat. This is why the bridge re-pushes
+  a draft on a cadence and why finalising a run is a separate act from updating a draft — neither
+  is an invention of this repo.
+* **`draft_id` must be non-zero**, and **changes to drafts with the same identifier are animated;
+  a different identifier replaces the draft without animation**. That is the whole meaning of
+  `ui.DraftRef`: an interface-issued handle, never interpreted by another layer.
+* **`can_stop`** shows the reader a button to stop further drafts, and pressing it reaches the bot
+  as a **`stopped_message_generation` update**; **`keep_on_stop`** keeps the draft visible when the
+  button is pressed, but the draft **still disappears after a short time or when the bot sends a
+  message** — keeping it fully means sending it as a new message. These are the only two knobs a
+  presentation value may carry about stopping, which is why `ui.DraftUpdate` has `CanStop` and no
+  more.
+* A draft's `rich_message` **does not support direct upload of new files or explicit upload by
+  URL**. Media has to be resolved to a handle the interface already holds before a draft carries
+  it — which is why `ui.Host.Submit` takes `[]contract.MediaRef` rather than anything a reader
+  attached raw.
+* `sendMessageDraft` is the plain-text sibling with the same `draft_id` semantics, documented the
+  same way by the same sources.
+
+Together with §2 (`callback_data` is 1 to 64 bytes of UTF-8; command names are 1 to 32 characters
+of `a-z0-9_`; `setMyCommands` accepts at most 100 commands per scope), this is what the concepts
+declared in `internal/ui` are built on: a row carries a short key and never a path, a menu carries
+the entries a reader is offered and not the agent's provenance, and a draft carries the blocks to
+show plus whether the reader may ask for the generation to end.
+

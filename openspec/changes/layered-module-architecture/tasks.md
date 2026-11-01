@@ -116,8 +116,38 @@
 
 ## 4. The presentation abstraction and its Telegram adapter
 
-- [ ] 4.1 Create `internal/ui` concepts (`DraftRef`, `DraftUpdate`, `DraftKind`, `MessageRef`, `Menu`, `Screen`, `Pane`, `CallbackKey`, `CallbackOwner`, `MarkupIntent`, `RunView`, `SessionRow`, `ModelRow`, `DetailRow`) and verify `go list -deps ./internal/ui` shows `contract` only
-- [ ] 4.2 Declare `ui.Host` (the methods an interface may ask for) and `ui.Presenter` (what the centre may deliver), and verify a compile-time assertion test that the centre implements both once group 5 lands, skipping until then with a documented placeholder test
+- [x] 4.1 Create `internal/ui` concepts (`DraftRef`, `DraftUpdate`, `DraftKind`, `MessageRef`, `Menu`, `Screen`, `Pane`, `CallbackKey`, `CallbackOwner`, `MarkupIntent`, `RunView`, `SessionRow`, `ModelRow`, `DetailRow`) and verify `go list -deps ./internal/ui` shows `contract` only
+- [x] 4.2 Declare `ui.Host` (the methods an interface may ask for) and `ui.Presenter` (what the centre may deliver), and verify a compile-time assertion test that the centre implements both once group 5 lands, skipping until then with a documented placeholder test
+  - Declared in `internal/ui/ui.go`: `DraftRef`, `DraftKind`, `DraftUpdate`, `MessageRef`, `Menu`, `MenuEntry`, `Screen`,
+    `Pane`, `Row`, `CallbackKey`, `CallbackOwner`, `MarkupIntent`, `RunView`, `SessionRow`, `ModelRow`, `DetailRow`. Each one
+    names the shape it stands for today — `DraftRef` for `bot.draftID`/`newDraftID`/`ledgerDraftRef`, `MessageRef` for
+    `sentMessage`/`openRun.lastMessage`, `Menu`/`MenuEntry` for `applyMenuCommands`/`agentCommandPresentation`, `Screen`/`Pane`
+    for the start, statusline, detail, session-list and manage keyboards, `SessionRow` for `sessionListKeyboard` over
+    `pi.SessionEntry`, `DetailRow` for `detailMenuKeyboard`/`detailLevelKeyboard` over `pi.DetailLevels` — so the move in 4.3
+    to 4.5 replaces shapes that exist rather than inventing a vocabulary nothing will fill.
+  - `go list -deps ./internal/ui` prints exactly one module package: `github.com/brom/pibot/internal/contract` (command run and
+    output quoted in the commit). The same rule is asserted inside the package by `TestUIModuleImportsOnlyContractAndStdlib`,
+    which parses the package's own non-test files and rejects any import that is not `internal/contract` or the standard
+    library, and by `TestSeamMethodsSpeakOnlyContractAndOwnConcepts`, which reads the method signatures of the two seams and
+    rejects a qualified type that is not `contract.` or `context.` — so a Telegram button type or a pi value cannot enter the
+    seam later without this test failing. `TestTheChangeConceptsAreAllDeclaredHere` pins the inventory 4.1 names.
+  - 4.1's concepts are faithful to Telegram's documented rules, not to a guess (research.md §13): a draft id must be
+    non-zero and same-id updates animate, a draft is a temporary preview that must be re-pushed and finalised to persist, a
+    draft may not upload new files, a draft may carry a stop button whose press arrives as a `stopped_message_generation`
+    update, and a button key is 1 to 64 bytes of UTF-8 — which is why `Row` carries a `CallbackKey` and never a path, and why
+    `CallbackOwner` exists so a key can be routed without another layer guessing its meaning.
+  - 4.2: `ui.Host` is declared with the twelve asks an interface may make (screens, menu, sessions, details, set detail,
+    status choices, set status choice, submit, end run, start run, forget session, pressed) and `ui.Presenter` with the eight
+    deliveries the centre may make (run view, draft update, end draft, message, replace message, screen, markup intent,
+    refusal with its reason). `TestHostAndPresenterAreNotYetImplementedByAnythingInThisTree` pins both method sets by name so
+    the centre written in 5.2 has to answer a written ask.
+  - 4.2's compile-time assertion is held in its documented placeholder state, per the task. `TestTheCentreSatisfiesTheSeamsOnce-
+    GroupFiveLands` skips *because* `internal/manager` does not exist yet — it asserts that fact (`os.Stat("../manager")`)
+    rather than hiding a failure, and carries the exact assertion to be written once group 5 lands (`var _ ui.Host =
+    (*managerCentre)(nil)`, `var _ ui.Presenter = (*telegramPresenter)(nil)`, written in this package so a lost method fails at
+    compile time). Nothing in this tree implements either seam today, and the test says so instead of letting anyone claim the
+    seam is satisfied.
+
 - [ ] 4.3 Move menus, screens, navigation, callback-key mapping with the 64-byte limit and its collision test, and contextual command registration with dedupe and the menu entry limit into `internal/ui/telegram`, and verify the menu tests pass and the byte-limit test still fails on an over-long key
 - [ ] 4.4 Move draft assembly, batch cadence, the 30-second buffer, coalescing and rich-block rendering with entity encoding into `internal/ui/telegram`, and verify the streaming, coalescing and statusline rendering tests pass there unchanged
 - [ ] 4.5 Move message delivery with its retry-once and notification rules, the delivery record and the poll loop with its offset store into `internal/ui/telegram`, keeping today's offset file path, and verify the delivery tests pass and a restart test shows the offset is carried across a restart
