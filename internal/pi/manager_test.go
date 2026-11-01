@@ -13,6 +13,48 @@ import (
 	"github.com/brom/pibot/internal/contract"
 )
 
+// TestStatsAndModelBindingsCarryOnlyWhatTheAgentReported pins the ceiling on what this centre
+// may say about a conversation: the figures a reader is shown come out of the agent's own
+// TokenStats and ModelRef values, unchanged. A zero stays the abstraction's meaning of "the
+// agent did not report it", and an agent that named no model stays nameless instead of being
+// given one here.
+func TestStatsAndModelBindingsCarryOnlyWhatTheAgentReported(t *testing.T) {
+	reported := agent.TokenStats{
+		ContextUsed:    60000,
+		ContextWindow:  200000,
+		ContextPercent: 30,
+		Input:          50000,
+		Output:         10000,
+		Total:          105000,
+		Cost:           0.45,
+	}
+	if in, out, total := tokenTotalsOf(reported); in != 50000 || out != 10000 || total != 105000 {
+		t.Errorf("tokenTotalsOf = %d/%d/%d, want the agent's totals carried across unchanged", in, out, total)
+	}
+	if used, window, percent := contextUsageOf(reported); used != 60000 || window != 200000 || percent != 30 {
+		t.Errorf("contextUsageOf = %d/%d/%g, want the agent's estimate carried across unchanged", used, window, percent)
+	}
+
+	// The agent that has not measured yet: an unreported figure stays unreported, and no
+	// percentage is computed here out of two numbers that happen to be present.
+	unreported := agent.TokenStats{Input: 120, Output: 40}
+	if used, window, percent := contextUsageOf(unreported); used != 0 || window != 0 || percent != 0 {
+		t.Errorf("contextUsageOf = %d/%d/%g, want zeros meaning this agent reported nothing", used, window, percent)
+	}
+
+	if _, _, total := tokenTotalsOf(agent.TokenStats{Input: 7, Output: 3}); total != 0 {
+		t.Errorf("tokenTotalsOf total = %d, want no total composed here from the agent's parts", total)
+	}
+
+	ref := agent.ModelRef{Provider: "anthropic", ID: "claude-sonnet-4-20250514", Label: "Claude Sonnet 4"}
+	if provider, id := modelIdentifiersOf(ref); provider != "anthropic" || id != "claude-sonnet-4-20250514" {
+		t.Errorf("modelIdentifiersOf = %q/%q, want the identifiers the agent named", provider, id)
+	}
+	if provider, id := modelIdentifiersOf(agent.ModelRef{}); provider != "" || id != "" {
+		t.Errorf("modelIdentifiersOf = %q/%q, want no model where the agent named none", provider, id)
+	}
+}
+
 // TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands keeps the seam honest about where a
 // command's identity comes from: the centre re-cuts the agent's own values, it does not
 // compose them out of a wire answer.

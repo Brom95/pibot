@@ -383,7 +383,8 @@ func (m *Manager) setDirOverlay(chatID int64, dir string) {
 	m.persistLocked()
 }
 
-// captureSession reads the current session file path via get_state and stores
+// captureSession reads the current session file path from what the agent adapter reports
+// about the live session and stores
 // it in the overlay, persisting the change.
 func (m *Manager) captureSession(ctx context.Context, chatID int64) {
 	m.mu.Lock()
@@ -1486,110 +1487,65 @@ func (m *Manager) SetStatusLineOption(chatID int64, option string, enabled bool)
 	return nil
 }
 
-// jsonInt extracts an int from a JSON value that may be int, int64, or float64.
-func jsonInt(v any) (int, bool) {
-	if i, ok := v.(int); ok {
-		return i, true
+// SessionTokenStats answers how much this conversation's agent says it has spent. What the
+// agent reported is read by the agent adapter as an agent.TokenStats value; this is the
+// binding that hands the totals to the bridge in the shape it is served today.
+func (m *Manager) SessionTokenStats(chatID int64) (int, int, int) {
+	stats, ok := m.sessionStats(chatID)
+	if !ok {
+		return 0, 0, 0
 	}
-	if i, ok := v.(int64); ok {
-		return int(i), true
-	}
-	if f, ok := v.(float64); ok {
-		return int(f), true
-	}
-	if f, ok := v.(float32); ok {
-		return int(f), true
-	}
-	return 0, false
+	return tokenTotalsOf(stats)
 }
 
-func (m *Manager) SessionTokenStats(chatID int64) (int, int, int) {
+// sessionStats asks the chat's live agent what it reports about itself. The answer is the
+// agent's value; a session with no live agent, or an agent that refused to answer, is reported
+// to the caller as "nothing to say" rather than as a figure.
+func (m *Manager) sessionStats(chatID int64) (agent.TokenStats, bool) {
 	s, err := m.Get(chatID)
 	if err != nil || s == nil {
-		return 0, 0, 0
+		return agent.TokenStats{}, false
 	}
 	s.mu.Lock()
 	client := s.Client
 	ctx := s.ctx
 	s.mu.Unlock()
 	if client == nil || ctx == nil {
-		return 0, 0, 0
+		return agent.TokenStats{}, false
 	}
-	resp, err := client.GetSessionStats(ctx)
-	if err != nil || resp == nil || !resp.Success {
-		return 0, 0, 0
+	stats, err := client.SessionStats(ctx)
+	if err != nil {
+		log.Printf("[stats] SessionStats chat=%d: %v", chatID, err)
+		return agent.TokenStats{}, false
 	}
-	data := resp.Data
-	if data == nil {
-		return 0, 0, 0
-	}
-	inTok, outTok, total := 0, 0, 0
-	if t, ok := data["tokens"].(map[string]any); ok {
-		if v, ok := jsonInt(t["input"]); ok {
-			inTok = v
-		}
-		if v, ok := jsonInt(t["output"]); ok {
-			outTok = v
-		}
-		if v, ok := jsonInt(t["total"]); ok {
-			total = v
-		} else if inTok > 0 && outTok > 0 && total == 0 {
-			total = inTok + outTok
-		}
-	} else {
-		// fallback: flat keys
-		if v, ok := jsonInt(data["tokens"]); ok {
-			total = v
-		}
-		if v, ok := jsonInt(data["total_tokens"]); ok {
-			total = v
-		}
-		if v, ok := jsonInt(data["input_tokens"]); ok {
-			inTok = v
-		}
-		if v, ok := jsonInt(data["output_tokens"]); ok {
-			outTok = v
-		}
-		if inTok > 0 && outTok > 0 && total == 0 {
-			total = inTok + outTok
-		}
-	}
-	return inTok, outTok, total
+	return stats, true
+}
+
+// tokenTotalsOf binds the agent's reported totals to what the bridge is served today, carrying
+// nothing it did not report.
+func tokenTotalsOf(stats agent.TokenStats) (int, int, int) {
+	return int(stats.Input), int(stats.Output), int(stats.Total)
+}
+
+// contextUsageOf binds the agent's reported context estimate the same way. A zero stays a zero
+// meaning "the agent did not report one"; that is agent.TokenStats' own reading of a zero
+// context figure, and how to say it to a reader is the interface side's call.
+func contextUsageOf(stats agent.TokenStats) (int, int, float64) {
+	return stats.ContextUsed, stats.ContextWindow, stats.ContextPercent
 }
 
 func (m *Manager) SessionContextUsage(chatID int64) (int, int, float64) {
-	s, err := m.Get(chatID)
-	if err != nil || s == nil {
-		return 0, 0, 0
-	}
-	s.mu.Lock()
-	client := s.Client
-	ctx := s.ctx
-	s.mu.Unlock()
-	if client == nil || ctx == nil {
-		return 0, 0, 0
-	}
-	resp, err := client.GetSessionStats(ctx)
-	if err != nil || resp == nil || !resp.Success {
-		return 0, 0, 0
-	}
-	data := resp.Data
-	if data == nil {
-		return 0, 0, 0
-	}
-	cu, ok := data["contextUsage"].(map[string]any)
+	stats, ok := m.sessionStats(chatID)
 	if !ok {
 		return 0, 0, 0
 	}
-	tokens, _ := jsonInt(cu["tokens"])
-	window, _ := jsonInt(cu["contextWindow"])
-	pct, ok := cu["percent"].(float64)
-	if !ok {
-		pct = 0
-	}
-	return tokens, window, pct
+	return contextUsageOf(stats)
 }
 
+// SessionModel answers which model this conversation's agent is answering with. The
+// identifiers are read by the agent adapter as an agent.ModelRef value carrying pi's own
+// provider and id; this is the binding that hands them to the bridge in the pair it is served
+// today, and it composes nothing itself.
 func (m *Manager) SessionModel(chatID int64) (string, string) {
 	s, err := m.Get(chatID)
 	if err != nil || s == nil {
@@ -1602,21 +1558,18 @@ func (m *Manager) SessionModel(chatID int64) (string, string) {
 	if client == nil || ctx == nil {
 		return "", ""
 	}
-	resp, err := client.GetState(ctx)
-	if err != nil || resp == nil || !resp.Success {
+	ref, err := client.ModelState(ctx)
+	if err != nil {
+		log.Printf("[state] SessionModel chat=%d: %v", chatID, err)
 		return "", ""
 	}
-	data := resp.Data
-	if data == nil {
-		return "", ""
-	}
-	model, ok := data["model"].(map[string]any)
-	if !ok {
-		return "", ""
-	}
-	provider, _ := model["provider"].(string)
-	modelId, _ := model["id"].(string)
-	return provider, modelId
+	return modelIdentifiersOf(ref)
+}
+
+// modelIdentifiersOf binds the agent's own model identifiers to the pair the bridge is served
+// today. An agent that named no model stays nameless here rather than being given one.
+func modelIdentifiersOf(ref agent.ModelRef) (string, string) {
+	return ref.Provider, ref.ID
 }
 
 func (m *Manager) Abort(ctx context.Context, chatID int64) error {

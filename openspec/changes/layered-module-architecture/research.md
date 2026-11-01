@@ -463,3 +463,41 @@ binding they need lives where conversations are held. Today that is the bridge's
 group 5. The store side — listing one project's sessions, finding one by reference, reading a transcript, deleting
 finished ones, and reading the name the agent recorded — is the adapter's and has been since `aec86ec` and this
 leg.
+
+## 12. What pi reports about a live session, and what it refuses to report
+
+The usage and model facts a reader is shown come from two rpc asks, and both have documented
+gaps that a layer displaying them must not paper over.
+
+**`get_session_stats`** (rpc-commands.md) answers with `tokens: { input, output, cacheRead,
+cacheWrite, total }`, a `cost` number, and `contextUsage: { tokens, contextWindow, percent }`.
+`tokens` and `cost` cover the whole session including tool usage and compaction/branch-summary
+generation; `contextUsage` is the current window estimate pi itself uses for compaction and
+footer display. Two gaps matter: **`contextUsage` is omitted entirely when no model or context
+window is available**, and **`contextUsage.tokens` and `.percent` are `null` immediately after
+compaction until a fresh post-compaction assistant response provides valid usage data**. So a
+zero context figure is not a measurement of zero, and the design already says so —
+`agent.TokenStats` documents "a zero ContextWindow means the agent did not report a limit, and
+a zero percentage means it did not compute one", and adds that a displaying layer has to
+distinguish zero from unknown in its own wording. `agent.TokenStats` names no field for the
+cache halves pi reports, so they are not carried, and it names `Turns`, which this adapter
+leaves zero: pi counts messages, and a message count is not a turn count.
+
+**`get_state`** answers with the session's state including `thinkingLevel`, `sessionName` (the
+name set via `set_session_name`, omitted if unset), and `model`, which pi documents as **a full
+Model object or omitted when no model is selected**. The Model object is `id`, `name`, `api`,
+`provider`, `baseUrl`, `reasoning`, `input`, `contextWindow`, `maxTokens`, and `cost` as a
+per-million-tokens rate in US dollars — a published rate, not a measured spend. It maps onto
+`agent.ModelRef` as Provider/ID/Label/Reasoning/ContextWindow/MaxOutput; costs are not carried
+because `agent.ModelRef` names no field for them. A state with no model selected is a state,
+not a failure, so an adapter must answer it with no model and no error rather than inventing a
+model or reporting a breakdown.
+
+**Consequence for the layering.** Both readings are pi's — which key names the estimate, which
+spelling carries the totals, when a figure is absent by design — so they live in
+`internal/agent/pi`, and a centre that read them would be composing agent facts out of a wire
+map. What a centre may keep is the *binding* from the agent's value to whatever shape its
+callers are served today, and the binding must be incapable of producing a figure the agent did
+not report: it may re-cut fields, it may not compute a percentage, total, or model name of its
+own.
+
