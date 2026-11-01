@@ -17,7 +17,13 @@ import (
 
 // chatWrites reports everything the bridge wrote to the chat: plain messages,
 // drafts and edits. Reconciliation must write none of them.
+//
+// It takes the recorder's lock because a bridge can still be writing when a test looks:
+// a scheduled resume fires from a timer goroutine, and a test that reads while that
+// goroutine is live is reading a slice someone may be appending to.
 func chatWrites(f *fakeTransport) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	out := append([]string{}, f.sentTexts...)
 	for range f.drafts {
 		out = append(out, "draft")

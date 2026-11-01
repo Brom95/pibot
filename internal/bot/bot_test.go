@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1323,7 +1324,15 @@ func (f *fakeHarness) OutputBus() pi.Bus {
 	return f.outputBus
 }
 
+// type fakeTransport records what the bridge wrote to the chat. The lock is not
+// decoration: the bridge legitimately calls a transport from more than one goroutine —
+// a run's own goroutine, a scheduled resume firing from a timer, a callback handler —
+// and an unsynchronised recorder makes go test -race fail or pass depending on which
+// goroutine won, which is a suite that cannot be trusted either way.
 type fakeTransport struct {
+	// mu guards every recorded field below, because the bridge writes through this
+	// transport from several goroutines at once.
+	mu                   sync.Mutex
 	sentTexts            []string
 	editedTexts          []string
 	editedRich           []map[string]any
@@ -1356,25 +1365,37 @@ type richCapture struct {
 	markup map[string]any
 }
 
-func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error { return nil }
+func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return nil
+}
 
 func (f *fakeTransport) SetMyCommands(ctx context.Context, commands []telegram.Command) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.setCommands = append(f.setCommands, commands)
 	f.lastSetCommands = commands
 	return f.setCommandsErr
 }
 
 func (f *fakeTransport) GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]telegram.TelegramUpdate, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return nil, nil
 }
 
 func (f *fakeTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.sentTexts = append(f.sentTexts, text)
 	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification})
 	return map[string]any{"message_id": 1}, nil
 }
 
 func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool, replyMarkup map[string]any) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.sentTexts = append(f.sentTexts, text)
 	f.lastMarkup = replyMarkup
 	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification, markup: replyMarkup})
@@ -1382,25 +1403,35 @@ func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64,
 }
 
 func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
 	return nil, nil
 }
 
 func (f *fakeTransport) SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.drafts = append(f.drafts, richCapture{draftID: draftID, canStop: canStop, rm: richMessage})
 	return nil, nil
 }
 
 func (f *fakeTransport) EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.editedTexts = append(f.editedTexts, text)
 	return nil
 }
 
 func (f *fakeTransport) DownloadFile(ctx context.Context, fileID string, destPath string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return nil
 }
 
 func (f *fakeTransport) AnswerCallbackQuery(ctx context.Context, callbackID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.answeredCallbackIDs == nil {
 		f.answeredCallbackIDs = map[string]bool{}
 	}
@@ -2444,12 +2475,16 @@ func TestToolStreamBlockRendersJSONAsCodeBlock(t *testing.T) {
 }
 
 func (f *fakeTransport) EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.editedRich = append(f.editedRich, richMessage)
 	f.editedRichMarkup = append(f.editedRichMarkup, replyMarkup)
 	return nil
 }
 
 func (f *fakeTransport) EditRichMessage(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.editedRichMessages = append(f.editedRichMessages, richMessage)
 	return nil
 }
@@ -2463,6 +2498,8 @@ func (f *failingSendTransport) SendChatAction(ctx context.Context, chatID int64,
 }
 
 func (f *fakeTransport) SendChatAction(ctx context.Context, chatID int64, action string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.chatActions++
 	f.lastChatActionChatID = chatID
 	f.lastChatActionAction = action
