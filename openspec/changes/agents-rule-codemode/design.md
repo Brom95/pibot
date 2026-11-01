@@ -6,7 +6,7 @@ Skills are loaded on demand for a matching task; a standing working rule must be
 
 ## Decision 2: the rule states the batch shape, not only the tool name
 
-"Say " + bt + "use codemode"` without saying why produces single-call scripts that gain nothing. The rule names the three cases where batching pays: independent calls in one `Promise.allSettled`, a measurement that feeds the next call in one script, and large output filtered inside the script instead of being pasted into the conversation.
+Writing only the words "use codemode" produces single-call scripts that gain nothing. The rule names the three cases where batching pays: independent calls in one `Promise.allSettled`, a measurement that feeds the next call in one script, and large output filtered inside the script instead of being pasted into the conversation.
 
 ## Decision 3: the rule names the failure modes worth knowing
 
