@@ -535,3 +535,44 @@ declared in `internal/ui` are built on: a row carries a short key and never a pa
 the entries a reader is offered and not the agent's provenance, and a draft carries the blocks to
 show plus whether the reader may ask for the generation to end.
 
+## 14. What the callback keys in this tree actually carry today (measured before group 4 moves them)
+
+4.3 names "callback-key mapping with the 64-byte limit and its collision test". Before moving anything, the
+existing key construction was read at the call sites rather than assumed. What is there today:
+
+* **One site enforces the limit, and it is the site that knows it needs to.** `internal/bot/bot.go:2292` in
+  `agentCommandRows`: a command key is built as `"agentcmd:" + name` and `if len(callback) > 64 { continue }`
+  drops the button. The comment on the function says why — a command whose callback data "would not fit
+  Telegram's callback limit" is skipped. So the 64-byte rule is already load-bearing in this tree, in one place.
+* **The navigation builders do not enforce it, and several of them carry raw filesystem paths.** In
+  `internal/telegram/ui/navigation.go`: `NewActionCallback(dir)` → `"nav:action:new:" + dir`,
+  `AddActionCallback(root)`, `DirActionCallback(abs)`, `ChooseDirActionCallback(root)`,
+  `CreateNewDirActionCallback(parent)`, `NewFolderActionCallback(parent)`, `UpDirActionCallback(parent)` all
+  concatenate a caller-supplied path with no length check. Their call sites in `internal/bot/bot.go` pass live
+  directories: line 1478 (`NewActionCallback(dir)`), 1507 and 1588 (`AddActionCallback(root)`), 1550
+  (`DirActionCallback(d)`), 1552 and 1553 (`ChooseDirActionCallback(root)`, `CreateNewDirActionCallback(root)`),
+  1555 (`UpDirActionCallback(parent)`), 2227 and 2338 (`NewActionCallback(projectDir)`). A `nav:action:new:`
+  prefix is 15 bytes, which leaves 49 for the path: with this deployment's working directory already at 41
+  characters, a sub-directory more than a handful of characters deeper produces a callback Telegram will refuse,
+  and the button simply does nothing. That is the shape of the bug 4.3 has to remove, and it is local to this
+  deployment rather than hypothetical.
+* **The collision the task names is real in one builder.** `SessionActionCallback(project, sessionID)` accepts a
+  project and ignores it — the body is `"nav:action:sessions:" + sessionID` — so two projects whose session keys
+  agree produce identical callback data, and a press resolves through whatever the bridge happened to remember.
+  A test that names this is what 4.3 asks for ("its collision test").
+* **`internal/telegram/ui`'s own keyboard validator has no callers.** `layout.go` declares `MaxRows = 5`,
+  `MaxButtonsPerRow = 10` and `Validate(rows) error`, and nothing in `internal/bot` or `internal/pi` calls it —
+  the row packing is done by hand at each build site (for example the `ui.MaxButtonsPerRow` check inside
+  `agentCommandRows`). So the one place a byte rule and a duplicate-key rule could be enforced for every keyboard
+  at once is already there and unused. 4.3 has to decide deliberately: wire it as the funnel every keyboard goes
+  through, or delete it rather than keep a safety net nobody walks through.
+* **The parsing side splits on the first colon.** `internal/bot/bot.go:2538`, `splitCallbackData`, returns
+  everything after the first `:` as one remainder, and navigation keys are then split again. A directory name
+  containing a colon is therefore ambiguous the moment a path rides in a key — which is the same fact as the one
+  above, seen from the other side: keys that carry paths are not only too long, they are not reliably parseable.
+
+The conclusion group 4 has to act on: the fix is not a length check sprinkled on the builders, it is a key mapping
+in which a keyboard carries an *index or token into state the interface already holds* — which is what
+`ProjectSessionsCallback(index)` already does for the projects list and why its comment says the callback stays
+under the limit "regardless of project path length". That mapping belongs to the screens, so it moves with them.
+

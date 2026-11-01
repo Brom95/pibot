@@ -177,6 +177,21 @@
     seam is satisfied.
 
 - [ ] 4.3 Move menus, screens, navigation, callback-key mapping with the 64-byte limit and its collision test, and contextual command registration with dedupe and the menu entry limit into `internal/ui/telegram`, and verify the menu tests pass and the byte-limit test still fails on an over-long key
+  - Read before moved, because the shape of what has to move decides the move. The 64-byte rule is already load-bearing
+    here in exactly one place — `internal/bot/bot.go:2292`, where `agentCommandRows` drops a command whose
+    `"agentcmd:" + name` key is over 64 bytes — and the navigation builders enforce nothing:
+    `internal/telegram/ui/navigation.go` concatenates raw caller-supplied paths into keys (`NewActionCallback`,
+    `AddActionCallback`, `DirActionCallback`, `ChooseDirActionCallback`, `CreateNewDirActionCallback`,
+    `NewFolderActionCallback`, `UpDirActionCallback`) and the bridge hands them live directories (`bot.go:1478`,
+    `:1507`, `:1550`, `:1552`, `:1553`, `:1555`, `:1588`, `:2227`, `:2338`). With a 15-byte prefix and this
+    deployment's 41-character working directory, a deeper sub-directory yields a callback Telegram refuses and a
+    button that does nothing. `SessionActionCallback(project, sessionID)` ignores `project` and keys on
+    `sessionID` alone, which is the collision 4.3 names. `internal/telegram/ui/layout.go`'s `Validate` — 5 rows by
+    10 buttons — has no callers at all, so it is either wired as the funnel every keyboard passes through or
+    deleted, and that is a decision this task has to make out loud. `splitCallbackData` (`bot.go:2538`) splits on
+    the first colon, so a path with a colon in it is not reliably parseable either. Full findings in research.md §14,
+    including the reason the fix is a key mapping through state the interface already holds — the form
+    `ProjectSessionsCallback(index)` already uses — and why that mapping has to move together with the screens.
 - [ ] 4.4 Move draft assembly, batch cadence, the 30-second buffer, coalescing and rich-block rendering with entity encoding into `internal/ui/telegram`, and verify the streaming, coalescing and statusline rendering tests pass there unchanged
 - [ ] 4.5 Move message delivery with its retry-once and notification rules, the delivery record and the poll loop with its offset store into `internal/ui/telegram`, keeping today's offset file path, and verify the delivery tests pass and a restart test shows the offset is carried across a restart
 - [ ] 4.6 Move user-facing sentences (attachments unsupported, a run cut short by a daemon restart, refusals with their reason) into a wording table in `internal/ui/telegram` keyed by code, and verify a source-scan test fails while any user-facing sentence remains in the centre or the agent adapter and passes once they are gone
