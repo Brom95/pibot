@@ -60,6 +60,28 @@
     references across ten bridge test files) can only be replaced once those ports are what the centre holds. The seam guard
     stays as the interim: it keeps the fatness from growing while the ports land.
 - [ ] 3.6 Replace manager-composed pi strings with agent-owned values (model and level identifiers, command specs, usage reports) and verify the footer, session-list and model tests assert agent-supplied values rather than strings built by the centre
+  - The command half landed. `internal/agent/pi/commands.go` now asks pi which commands it exposes (`Client.AgentCommandSpecs`)
+    and answers in `agent.CommandSpec` values: name, description, `Kind` ← pi's own `source` word (an unclassified command
+    keeps the standing `"agent"` classification a reader's fallback wording has always been built on), and `sourceInfo.path`,
+    `.scope`, `.origin` → `SourcePath`/`Scope`/`Origin`, which `agent.CommandSpec` declares adapter-readable only. The reading
+    separates "pi refused" (error carrying pi's reason, no list beside it) from "pi answered with nothing" (empty list, never a
+    nil a caller has to suspect). Pinned red-first in `internal/agent/pi/commands_test.go`
+    (`TestCommandSpecsReadTheAgentsOwnCommandAnswer`, `TestCommandSpecsCarryWhereTheAgentFoundTheCommand`,
+    `TestCommandSpecsOfAnAgentThatSaysNothing`, `TestCommandClassifiesACommandInTheAgentsOwnWords`,
+    `TestCommandSpecsFromAnAgentThatRefusedToAnswer`), which is `TestParseAgentCommands` **moved** to the package that does the
+    reading, with the wire cases it pinned kept and the sourceInfo cases added from pi's documented `get_commands` shape.
+    `parseAgentCommands` is gone from `internal/pi/manager.go`, no `get_commands`/`sourceInfo`/"commands" key is read in the
+    centre any more (verified by grep, quoted above), and the centre keeps one small transitional binding,
+    `agentCommandsFrom([]agent.CommandSpec) []AgentCommand`, asserted by `TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands`
+    to carry the agent's words across, fill nothing in, and invent no classification.
+  - 3.6 stays open because two of its three named groups have not moved: the **model and level identifiers** (the footer a run
+    ends with and the `/model` menu are still composed from what the centre reads off pi's state) and the **usage reports**
+    (`SessionContextUsage`, `SessionTokenStats` hand back numbers the centre pulled out of a pi `get_state` answer rather than
+    values the adapter produced). Both need the session-state reading to sit behind `agent.ModelCatalog`/`RuntimeFacts`, which
+    is where the centre's `Session.Client` handle — still the adapter's `Client`, held by the centre and driven from it
+    (`GetCommands`, `SessionInfo`, `Send`, `Subscribe`, `SetOnExit`, `Stop`) — stops being a centre possession. That leak is
+    recorded here rather than left for a later surprise: 3.3 moved the client *type* into the adapter, and the *driving* of it
+    is still the centre's.
 - [ ] 3.7 Reinstall the daemon with `./install.sh` and verify `systemctl --user is-active pibot.service` is active and a chat prompt still streams and finalises
 
 ## 4. The presentation abstraction and its Telegram adapter

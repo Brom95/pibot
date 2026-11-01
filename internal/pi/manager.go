@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 
 	agentpi "github.com/brom/pibot/internal/agent/pi"
@@ -227,10 +228,10 @@ func (m *Manager) OutputBus() OutputHub {
 	return m.outputBus
 }
 
-// AgentCommands returns the commands available to the currently selected
-// agent kind, resolving them through the harness via the get_commands RPC and
-// caching the result per agent kind. The cached set is reused until refreshed
-// through SetAgentCommands or RefreshAgentCommands.
+// AgentCommands returns the commands available to the currently selected agent
+// kind. Which commands exist is answered by the agent adapter in agent.CommandSpec
+// values; this cache holds this centre's binding over that answer, per agent kind, and it is
+// reused until refreshed through SetAgentCommands or RefreshAgentCommands.
 func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error) {
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
@@ -270,15 +271,12 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 		log.Printf("[agentcmd] AgentCommands chat=%d s==nil or s.Client==nil dir=%q", chatID, dir)
 		return []AgentCommand{}, nil
 	}
-	resp, err := s.Client.GetCommands(ctx)
+	specs, err := s.Client.AgentCommandSpecs(ctx)
 	if err != nil {
-		log.Printf("[agentcmd] AgentCommands chat=%d GetCommands err=%v", chatID, err)
+		log.Printf("[agentcmd] AgentCommands chat=%d AgentCommandSpecs err=%v", chatID, err)
 		return nil, err
 	}
-	if !resp.Success {
-		return nil, fmt.Errorf("pi get_commands failed: %s", resp.Error)
-	}
-	commands := parseAgentCommands(resp.Data)
+	commands := agentCommandsFrom(specs)
 	if len(commands) == 0 {
 		// The agent answered with nothing parseable. Leave the kind unresolved so a
 		// later opportunity asks the agent again instead of keeping an empty set as
@@ -326,29 +324,19 @@ func (m *Manager) RefreshAgentCommands(ctx context.Context, chatID int64) error 
 	return nil
 }
 
-// parseAgentCommands converts a pi get_commands response payload into a
-// normalized agent command list.
-func parseAgentCommands(data map[string]any) []AgentCommand {
-	raw, ok := data["commands"].([]any)
-	if !ok || len(raw) == 0 {
-		return []AgentCommand{}
-	}
-	commands := []AgentCommand{}
-	for _, item := range raw {
-		m, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, _ := m["name"].(string)
-		if name == "" {
-			continue
-		}
-		description, _ := m["description"].(string)
-		source, _ := m["source"].(string)
-		if source == "" {
-			source = "agent"
-		}
-		commands = append(commands, AgentCommand{Name: name, Description: description, Source: source})
+// agentCommandsFrom is this centre's transitional binding over the command values the
+// agent adapter produced. The name, the description and the classification are the agent's
+// answer; this only re-cuts them into the shape the bridge is served today. When the command
+// inventory moves behind agent.CommandSource (group 5), the cache moves with it and this
+// binding, and AgentCommand with it.
+func agentCommandsFrom(specs []agent.CommandSpec) []AgentCommand {
+	commands := make([]AgentCommand, 0, len(specs))
+	for _, spec := range specs {
+		commands = append(commands, AgentCommand{
+			Name:        spec.Name,
+			Description: spec.Description,
+			Source:      spec.Kind,
+		})
 	}
 	return commands
 }

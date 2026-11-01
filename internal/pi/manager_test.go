@@ -9,30 +9,32 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
-func TestParseAgentCommands(t *testing.T) {
-	data := map[string]any{
-		"commands": []any{
-			map[string]any{"name": "deploy", "description": "Deploy the service", "source": "extension"},
-			map[string]any{"name": "skill:code-review", "source": "skill"},
-			map[string]any{"description": "no name here"},
-			"not-a-map",
-		},
+// TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands keeps the seam honest about where a
+// command's identity comes from: the centre re-cuts the agent's own values, it does not
+// compose them out of a wire answer.
+func TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands(t *testing.T) {
+	commands := agentCommandsFrom([]agent.CommandSpec{
+		{Name: "deploy", Description: "Deploy the service", Kind: "extension"},
+		{Name: "skill:code-review", Kind: "skill"},
+		{Name: "unclassified"},
+	})
+	if len(commands) != 3 {
+		t.Fatalf("agentCommandsFrom = %d commands, want one per spec the agent answered: %+v", len(commands), commands)
 	}
-	cmds := parseAgentCommands(data)
-	if len(cmds) != 2 {
-		t.Fatalf("expected 2 parsed commands, got %d: %v", len(cmds), cmds)
+	if commands[0].Name != "deploy" || commands[0].Description != "Deploy the service" || commands[0].Source != "extension" {
+		t.Errorf("first command = %+v, want the agent's name, description and classification carried across", commands[0])
 	}
-	if cmds[0].Name != "deploy" || cmds[0].Description != "Deploy the service" || cmds[0].Source != "extension" {
-		t.Fatalf("unexpected first command: %+v", cmds[0])
+	if commands[1].Description != "" {
+		t.Errorf("second command = %+v, want a missing description carried as missing, not filled in", commands[1])
 	}
-	if cmds[1].Name != "skill:code-review" || cmds[1].Source != "skill" || cmds[1].Description != "" {
-		t.Fatalf("unexpected second command: %+v", cmds[1])
+	if commands[2].Source != "" {
+		t.Errorf("third command = %+v, want no classification invented where the agent named none", commands[2])
 	}
 }
-
 func TestSetAgentCommandsStoresForSelectedAgentKind(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 8)
 	if err := m.SetAgentCommands(context.Background(), 42, []AgentCommand{{Name: "deploy", Description: "Deploy", Source: "extension"}}); err != nil {
