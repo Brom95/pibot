@@ -46,6 +46,19 @@
     conversation-facing methods stay open for the same reason as before, now with the constraint named: they need a
     session a conversation is on, which 5.x settles.
 - [ ] 3.5 Delete `Harness` and `fakeHarness`, giving each test package the per-port fakes it needs, and verify `grep -rn "fakeHarness\|Harness interface"` returns nothing and `go test ./...` passes
+  - The seam is now measured rather than remembered, and the measurement changed the seam: `internal/pi/harness_seam_test.go`
+    (`TestHarnessSeamHasNoMemberTheBridgeNeverAsksFor`) parses the `Harness` interface out of `manager.go` and every call site
+    in `internal/bot`'s non-test sources that goes through a value of the seam type, and fails while a declared member has no
+    such call site. Written red first it named five: `Close`, `Init`, `SessionModel`, `SetAgentCommands`, `SetStatusLineEnabled`
+    — so the seam went from **42 members to 37**, with `Manager` keeping all five for the centre's own use (the bridge calls
+    `Init` on the concrete manager it built at startup, which is the centre talking to itself, not a demand on a harness).
+    The exemption mechanism is in the test and is currently empty.
+  - What that measurement settles for 3.5 is worth recording before attempting it: **37 of the 42 members are genuinely asked
+    for by the bridge today**. `Harness` therefore cannot be deleted by trimming it — the fat seam is fat because the centre
+    today asks an agent for sessions, settings, statusline state, usage figures and commands through one boundary. Deleting
+    it means the centre asking through `agent` ports instead, which is group 5's work, and `fakeHarness` (one type, 85
+    references across ten bridge test files) can only be replaced once those ports are what the centre holds. The seam guard
+    stays as the interim: it keeps the fatness from growing while the ports land.
 - [ ] 3.6 Replace manager-composed pi strings with agent-owned values (model and level identifiers, command specs, usage reports) and verify the footer, session-list and model tests assert agent-supplied values rather than strings built by the centre
 - [ ] 3.7 Reinstall the daemon with `./install.sh` and verify `systemctl --user is-active pibot.service` is active and a chat prompt still streams and finalises
 

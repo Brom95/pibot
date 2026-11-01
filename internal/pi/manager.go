@@ -26,23 +26,30 @@ const DefaultIdleTimeout = 10 * time.Minute
 // Stream block text for the final-answer heading a run surfaces before the
 // answer is finalised.
 
-// Harness is the agent harness adapter boundary used by the telegram bridge.
-// The concrete *Manager implements it; future harnesses (for example Qwen Code)
-// implement the same interface behind the bridge.
+// Harness is the seam the telegram bridge asks an agent harness through. The concrete
+// *Manager implements it, and a future harness (for example Qwen Code) would implement the
+// same members behind the bridge.
+//
+// The seam is measured, not remembered: TestHarnessSeamHasNoMemberTheBridgeNeverAsksFor
+// parses this interface and the bridge's own call sites, and fails while a declared member
+// has no call site through a value of the seam type. Five members were removed that way —
+// Close, Init, SessionModel, SetAgentCommands and SetStatusLineEnabled. They remain on
+// *Manager, where the centre and its tests use them (the bridge calls Init on the concrete
+// manager it constructed at startup, which is the centre talking to itself and says nothing
+// about what a harness owes a bridge), but a capability no bridge ever asks a harness for
+// does not belong on the boundary a harness must honour.
 type Harness interface {
 	SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error
 	Abort(ctx context.Context, chatID int64) error
 	Compact(ctx context.Context, chatID int64, instruction string) error
 	State(ctx context.Context, chatID int64) (string, error)
 	SetDir(ctx context.Context, chatID int64, dir string) error
-	Close(ctx context.Context, chatID int64) error
 	CloseAll(ctx context.Context)
 	GetOrCreate(ctx context.Context, chatID int64, dir string) (*Session, error)
 	Create(ctx context.Context, chatID int64, dir string) (*Session, error)
 	LastDir(chatID int64) string
 	Detach(ctx context.Context, chatID int64) error
 	Reattach(ctx context.Context, chatID int64, dir string) (*Session, error)
-	Init(ctx context.Context) error
 	SetRegistered(chatID int64, dir string) error
 	ProjectDirs() []string
 	MergedProjectDirs() []string
@@ -57,7 +64,6 @@ type Harness interface {
 	DetailLevels(chatID int64) DetailLevels
 	SetDetailLevel(chatID int64, stream string, level DetailLevel)
 	StatusLineEnabled(chatID int64) bool
-	SetStatusLineEnabled(chatID int64, enabled bool) error
 	StatusLineOption(chatID int64, option string) bool
 	SetStatusLineOption(chatID int64, option string, enabled bool) error
 	StatusLineVisibility(chatID int64, element string) bool
@@ -66,10 +72,8 @@ type Harness interface {
 	SetStatusLinePosition(chatID int64, element string, position string) error
 	SessionTokenStats(chatID int64) (input int, output int, total int)
 	SessionContextUsage(chatID int64) (tokens int, window int, percent float64)
-	SessionModel(chatID int64) (provider string, model string)
 	LastQAEntries(sessionPath string, limit int) ([]string, error)
 	AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error)
-	SetAgentCommands(ctx context.Context, chatID int64, commands []AgentCommand) error
 	// RefreshAgentCommands drops the cached command set of the currently
 	// selected agent kind so the next AgentCommands call re-resolves it through
 	// the harness instead of reusing a stale entry.
