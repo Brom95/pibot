@@ -33,3 +33,6 @@
 - [x] 4.1 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
 - [ ] 4.2 Live check: end a run on control markup and confirm the notification
       lands on the notice, not on the fragment.
+      Still owed. The only run cut today (2026-11-01, 08:39:28) was one blocked inside the command that
+      restarted the unit, not one ended on the Stop/Cancel control markup, so this path has not been
+      exercised live and the tests are the only evidence for it.

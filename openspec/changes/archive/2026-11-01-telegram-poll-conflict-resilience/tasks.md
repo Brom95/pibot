@@ -58,8 +58,17 @@
 - [x] 4.1 The suite is green (`go test ./...` with `-count=1` on the new tests first): bot, config,
   format, pi, telegram, telegram/ui. `gofmt -l` clean. The drain behaviour the restart change depends
   on is unchanged and its tests are in the same green run.
-- [ ] 4.2 After `./install.sh`: the journal of the restart contains no panic, and the poll loop
+- [x] 4.2 After `./install.sh`: the journal of the restart contains no panic, and the poll loop
   survives the overlap of the process being replaced and the one replacing it.
+  Verified for the first half. The binary built at 08:35:09 was installed and the service came back at
+  08:39:29 (`active`, `Result=success`, `NRestarts=0`); from 08:35:30 onward the journal for the unit
+  contains no `panic:` line and no goroutine dump — the process left through the drain path, not a
+  crash. The second half has no live observation yet, and that is the honest state: the predecessor
+  stopped polling at 08:35:10 and the successor only started at 08:39:29, so Telegram never had two
+  consumers of the token at once and never returned 409. The conflict path is covered by the tests in
+  `internal/bot/poll_test.go`, and if a live conflict ever happens it will now read in the journal as
+  `pibot: poll failed: Telegram refused the poll because another consumer polls this bot (409); …`
+  followed by another poll, with the bridge still running.
 
 ## 5. What this change deliberately does not do
 

@@ -32,6 +32,12 @@
 - [x] 4.1 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
 - [ ] 4.2 Live check: run the installer while a reply is being written and confirm
       the answer arrives and the daemon comes back on the new binary.
+      Ran on 2026-11-01 at 08:35, with this run itself in flight: the daemon came back on the new
+      binary (built 08:35:09, up at 08:39:29, `active`) — but the answer did not arrive. The drain
+      waited the full `4m0s` and gave up (`drain timeout after 4m0s with 1 run(s) still in flight`),
+      and what reached the chat was the cutover notice, not the answer. Kept open: the installer's
+      restart is initiated from inside the run it is draining, which is the case this design cannot
+      serve (see 5.6 and 6.1).
 
 ## 5. Live findings that changed the design
 
@@ -49,3 +55,26 @@
 - [ ] 5.5 Live check of the drain end to end after the unit change: a restart while a run is in
       flight must deliver that run's answer, log `drain finished, the answer being written was
       delivered`, and never log a `stop-sigterm` timeout.
+      No `stop-sigterm` timeout appeared, and the drain honoured the poll half exactly as designed
+      (`shutdown signal received, draining the run in progress` → `drain requested, the poll loop will
+      stop fetching new updates` at 08:35:10, and the successor started only after the predecessor
+      exited, so Telegram never had two consumers and never answered 409). The delivery half was not
+      met: the last log line was `drain timeout after 4m0s with 1 run(s) still in flight` at 08:39:28,
+      not `drain finished, the answer being written was delivered`. Kept open for the same reason as 4.2.
+
+- [x] 5.6 Live finding, 2026-11-01 08:35:10 - 08:39:29: a drain cannot finish when the restart is
+      initiated by the run's own tool call. The bridge drained correctly, waited 4m0s for the one run
+      in flight, and timed out — because that run was an agent sitting inside the very command that
+      restarted the unit, so it could not reach its own end no matter how long the bridge waited. The
+      journal for that window contains no panic and no goroutine dump, `TimeoutStopSec=300` was never
+      reached, the cutover notice was delivered at 08:39:29 with the message identity the Master
+      received, and the resumed run carried on from the ledger.
+
+## 6. What this change leaves for the next one
+
+- [ ] 6.1 Decide what a drain does with a run that cannot finish on its own. Waiting for an agent that
+      is blocked inside the command that triggered the restart only spends the whole drain window and
+      then cuts the same agent. The two candidate answers — asking the manager to end the run's turn so
+      the answer it has already written is delivered, or delivering the partial answer deliberately
+      instead of a bare cutover notice — are a design decision of their own, and neither belongs in
+      this change.

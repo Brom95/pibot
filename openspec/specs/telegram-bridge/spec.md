@@ -1196,3 +1196,82 @@ restart is refused with its reason instead of being claimed.
 - **WHEN** the bridge's working directory differs from the directory the installer installed from
 - **THEN** the restart does not silently rebuild in the working directory, and the rebuild happens in the
   recorded one
+
+### Requirement: The runtime configuration file has one authority
+
+The system SHALL keep the configuration file a `Config` was loaded from as the only file that
+configuration can be written to, and SHALL NOT write configuration to a file it was not loaded from.
+A configuration that was loaded from no file is not written anywhere, and the refusal is recorded.
+
+#### Scenario: A bridge built over a configuration with no file of its own cannot rewrite the deployment's
+
+- **WHEN** the bridge is built over a configuration that was not loaded from a file, handling an
+  update makes it want to record something, and the deployment's runtime file exists
+- **THEN** that file is left exactly as it was, the refusal is logged with its reason, and the value
+  is still held for the process that learned it
+
+#### Scenario: Loading a configuration that needs nothing does not rewrite it
+
+- **WHEN** the runtime configuration is loaded and every value in it is already usable
+- **THEN** the file is not rewritten, so loading a stale file cannot turn it into a wrong one
+
+#### Scenario: Reconciling credentials remains the only ordinary reason to write
+
+- **WHEN** the loaded configuration is missing a credential or the allowed user that the
+  authoritative credential source provides
+- **THEN** the loaded configuration is corrected, and the file is written because something actually
+  changed
+
+### Requirement: An unusable recorded path does not become the deployment's path
+
+The system SHALL NOT trust a working directory, state file or ledger path recorded in the runtime
+configuration when that path cannot be used, and SHALL fall back to the deployment's own location for
+it, recording the substitution.
+
+#### Scenario: A recorded directory that no longer exists
+
+- **WHEN** the runtime configuration names a working directory or a state file in a directory that
+  does not exist
+- **THEN** the bridge uses the deployment default for it, logs which location it chose and why, and
+  the state file and the run ledger stay writable
+
+#### Scenario: A recorded path that is usable is respected
+
+- **WHEN** the runtime configuration names a path that exists and can be written
+- **THEN** the bridge uses that path and does not substitute the default
+
+### Requirement: The bridge survives a Telegram poll failure
+
+The system SHALL treat a failed `getUpdates` poll as a transient condition: the bridge stays
+running, the poll is retried after a bounded wait, and the poll loop is ended only by a drain or by
+a cancelled shutdown. The reason reported for a conflict names the collision with another consumer
+of the same bot.
+
+#### Scenario: A conflict with another consumer does not end the bridge
+
+- **WHEN** Telegram answers a poll with 409 Conflict because another consumer of the same bot is
+  polling it
+- **THEN** the bridge stays up, logs that another consumer is polling this bot and what to check for,
+  waits, and polls again
+
+#### Scenario: A poll failure is followed by another poll
+
+- **WHEN** a poll fails for a transient reason while the bridge is not draining
+- **THEN** the bridge waits no longer than its retry ceiling and polls again from the offset it
+  already reached, without consuming again what it had acknowledged
+
+#### Scenario: Shutdown remains a clean stop
+
+- **WHEN** a poll fails after a shutdown has been requested or while the shutdown context is
+  cancelled
+- **THEN** the poll loop stops waiting, returns without an error, and does not retry
+
+#### Scenario: The reason the bridge ended is stated rather than dumped
+
+- **WHEN** the bridge ends because of a failure it could not recover from
+- **THEN** the process logs the reason and exits with a failing status, without a goroutine dump
+
+#### Scenario: A menu that could not be set at startup does not refuse to run
+
+- **WHEN** setting the bot's command menu fails at startup
+- **THEN** the failure is logged and the bridge polls anyway

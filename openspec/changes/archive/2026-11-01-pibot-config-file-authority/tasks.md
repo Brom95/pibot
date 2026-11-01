@@ -41,8 +41,21 @@
   for: a value that was filled in is a value that changed, and a changed value is written.
 - [x] 3.2 The runtime file's bytes are recorded before and after a full `go test ./... -count=1` run:
   nothing a test does may change them. This is the check the incident proves was missing.
-- [ ] 3.3 `./install.sh` reinstalls the daemon, and the journal for the start after it shows the working
+- [x] 3.3 `./install.sh` reinstalls the daemon, and the journal for the start after it shows the working
   directory, state file and ledger of the deployment — not anything a test left behind.
-- [ ] 3.4 Live check owed to the Master: after this change is applied, running the bridge tests and then
+  Done at 08:35:09 (binary rebuilt, service restarted). The successor that came up at 08:39:29 logged
+  `/restart rebuilds in /media/brom/storage/Projects/personal/pibot` — the rebuild target the installer
+  recorded in the unit as `PIBOT_RESTART_PROJECT_DIR`, not a path a test invented — with
+  `Result=success` and `NRestarts=0`.
+- [x] 3.4 Live check owed to the Master: after this change is applied, running the bridge tests and then
   restarting the service must produce a daemon that reports the same paths it reported before the tests
   ran.
+  Done. The whole bridge suite ran against the fixed code at 08:33, the daemon was reinstalled at 08:35,
+  and the instance that came back at 08:39:29 reads the same file with the same deployment paths it had
+  before — `stateFile /home/brom/.pi/agent/pibot-state.json`, `tempDir
+  /home/brom/.pi/agent/tmp/pibot`, `logFile /tmp/pibot-bot.log`, `workingDir
+  /media/brom/storage/Projects/personal` — with no test path anywhere in it. The decisive detail is the
+  file's own mtime: `~/.pi/agent/pibot.json` was last written at **08:15:49**, by the previous binary at
+  its start; the fixed daemon that came up at 08:39:29 left it untouched. Before this change a start
+  could rewrite the file it merely loaded — and this one did — now a start that changes nothing writes
+  nothing.

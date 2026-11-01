@@ -34,3 +34,6 @@
 - [x] 4.1 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
 - [ ] 4.2 Reinstall the daemon and confirm live that a delivered answer keeps the
       underscores of a tool name or command name it mentions.
+      The daemon was reinstalled at 08:35:09 and every answer delivered since mentions tool names with
+      underscores (`getUpdates`, `pollFailureReason`, `stop-sigterm`). The rendering itself is the
+      Master's to confirm — asked on 2026-11-01, owed back before this change is archived.
