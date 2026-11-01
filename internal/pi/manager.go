@@ -2,7 +2,6 @@ package pi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -181,6 +180,9 @@ type Manager struct {
 	stateMu     sync.Mutex
 	stateFile   string
 	sessionsDir string
+	// stateStore is the centre's reader and writer of the state document. The harness
+	// decides when it is called; what the document looks like is not decided here.
+	stateStore *manager.StateStore
 
 	// detailStore holds the global detail levels for the thinking and tool-action
 	// streams. It is nil until SetDetailStore is called.
@@ -202,6 +204,9 @@ type Manager struct {
 	// the unlocked read in Merge came from.
 	projects *manager.ProjectRegistry
 	loaded   bool
+	// stateWriteFailed remembers that the reader has already been told the state file
+	// cannot be written, so the log says it once instead of once per prompt.
+	stateWriteFailed bool
 
 	// sessionKeys maps a session file path to a short callback key plus its
 	// project directory, and the reverse. Telegram callback_data is limited to
@@ -377,6 +382,7 @@ func (m *Manager) SetStateFile(path string) {
 	}
 	m.stateFile = path
 	if path != "" {
+		m.stateStore = manager.NewStateStore(path)
 		m.sessionsDir = filepath.Join(filepath.Dir(path), "sessions")
 		// Detail levels live next to the state file so they survive restarts.
 		ds, err := LoadDetailStore(filepath.Join(filepath.Dir(path), "pibot-detail-levels.json"))
@@ -422,113 +428,51 @@ func (m *Manager) captureSession(ctx context.Context, chatID int64) {
 	m.persistLocked()
 }
 
-// loadOverlay reads the persisted overlay from the state file.
+// loadOverlay reads the persisted overlay through the centre's store. A file that is not
+// there yet is a daemon that has not remembered anything; a file the centre cannot
+// understand is said out loud, because the alternative is a daemon that drops every chat
+// binding between restarts in silence.
 func (m *Manager) loadOverlayLocked() {
-	if m.stateFile == "" {
+	if m.stateStore == nil {
 		return
 	}
-	data, err := os.ReadFile(m.stateFile)
+	stored, err := m.stateStore.Load()
 	if err != nil {
+		log.Printf("pibot: the state document could not be read and no chat binding was restored: %v", err)
 		return
 	}
-	var stored struct {
-		Chats map[int64]struct {
-			Dir                       string `json:"dir"`
-			Session                   string `json:"session"`
-			StatusLineEnabled         bool   `json:"statusLineEnabled"`
-			StatusLineShowState       bool   `json:"statusLineShowState"`
-			StatusLineShowProject     bool   `json:"statusLineShowProject"`
-			StatusLineShowContext     bool   `json:"statusLineShowContext"`
-			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
-			StatusLineShowSession     bool   `json:"statusLineShowSession"`
-			StatusLinePositionState   string `json:"statusLinePositionState"`
-			StatusLinePositionProject string `json:"statusLinePositionProject"`
-			StatusLinePositionContext string `json:"statusLinePositionContext"`
-			StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
-			StatusLinePositionSession string `json:"statusLinePositionSession"`
-		} `json:"chats"`
-	}
-	if err := json.Unmarshal(data, &stored); err != nil {
+	if len(stored) == 0 {
 		return
 	}
 	if m.overlay == nil {
 		m.overlay = map[int64]*ChatState{}
 	}
-	for chat, p := range stored.Chats {
-		m.overlay[chat] = &ChatState{
-			Dir: p.Dir, Session: p.Session, StatusLineEnabled: p.StatusLineEnabled,
-			StatusLineShowState:       p.StatusLineShowState,
-			StatusLineShowProject:     p.StatusLineShowProject,
-			StatusLineShowContext:     p.StatusLineShowContext,
-			StatusLineShowTokens:      p.StatusLineShowTokens,
-			StatusLineShowSession:     p.StatusLineShowSession,
-			StatusLinePositionState:   p.StatusLinePositionState,
-			StatusLinePositionProject: p.StatusLinePositionProject,
-			StatusLinePositionContext: p.StatusLinePositionContext,
-			StatusLinePositionTokens:  p.StatusLinePositionTokens,
-			StatusLinePositionSession: p.StatusLinePositionSession,
+	for chat, state := range stored {
+		if state == nil {
+			continue
 		}
+		m.overlay[chat] = state
 	}
 }
 
-// persist writes the overlay to the state file. Callers must hold stateMu.
+// persist writes the overlay through the centre's store. Callers must hold stateMu.
+//
+// A failed write is reported once per process rather than on every call: the harness used
+// to drop the error entirely, which made a daemon that cannot write its state file look
+// exactly like a daemon that has nothing to remember. Saying it once is enough for the
+// reader to know, and saying it on every prompt would bury the rest of the log.
 func (m *Manager) persistLocked() {
-	if m.stateFile == "" {
+	if m.stateStore == nil {
 		return
 	}
-	stored := make(map[int64]struct {
-		Dir                       string `json:"dir"`
-		Session                   string `json:"session"`
-		StatusLineEnabled         bool   `json:"statusLineEnabled"`
-		StatusLineShowState       bool   `json:"statusLineShowState"`
-		StatusLineShowProject     bool   `json:"statusLineShowProject"`
-		StatusLineShowContext     bool   `json:"statusLineShowContext"`
-		StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
-		StatusLineShowSession     bool   `json:"statusLineShowSession"`
-		StatusLinePositionState   string `json:"statusLinePositionState"`
-		StatusLinePositionProject string `json:"statusLinePositionProject"`
-		StatusLinePositionContext string `json:"statusLinePositionContext"`
-		StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
-		StatusLinePositionSession string `json:"statusLinePositionSession"`
-	}, len(m.overlay))
-	for chat, st := range m.overlay {
-		stored[chat] = struct {
-			Dir                       string `json:"dir"`
-			Session                   string `json:"session"`
-			StatusLineEnabled         bool   `json:"statusLineEnabled"`
-			StatusLineShowState       bool   `json:"statusLineShowState"`
-			StatusLineShowProject     bool   `json:"statusLineShowProject"`
-			StatusLineShowContext     bool   `json:"statusLineShowContext"`
-			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
-			StatusLineShowSession     bool   `json:"statusLineShowSession"`
-			StatusLinePositionState   string `json:"statusLinePositionState"`
-			StatusLinePositionProject string `json:"statusLinePositionProject"`
-			StatusLinePositionContext string `json:"statusLinePositionContext"`
-			StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
-			StatusLinePositionSession string `json:"statusLinePositionSession"`
-		}{Dir: st.Dir, Session: st.Session, StatusLineEnabled: st.StatusLineEnabled, StatusLineShowState: st.StatusLineShowState, StatusLineShowProject: st.StatusLineShowProject, StatusLineShowContext: st.StatusLineShowContext, StatusLineShowTokens: st.StatusLineShowTokens, StatusLineShowSession: st.StatusLineShowSession, StatusLinePositionState: st.StatusLinePositionState, StatusLinePositionProject: st.StatusLinePositionProject, StatusLinePositionContext: st.StatusLinePositionContext, StatusLinePositionTokens: st.StatusLinePositionTokens, StatusLinePositionSession: st.StatusLinePositionSession}
-	}
-	data, err := json.MarshalIndent(struct {
-		Chats map[int64]struct {
-			Dir                       string `json:"dir"`
-			Session                   string `json:"session"`
-			StatusLineEnabled         bool   `json:"statusLineEnabled"`
-			StatusLineShowState       bool   `json:"statusLineShowState"`
-			StatusLineShowProject     bool   `json:"statusLineShowProject"`
-			StatusLineShowContext     bool   `json:"statusLineShowContext"`
-			StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
-			StatusLineShowSession     bool   `json:"statusLineShowSession"`
-			StatusLinePositionState   string `json:"statusLinePositionState"`
-			StatusLinePositionProject string `json:"statusLinePositionProject"`
-			StatusLinePositionContext string `json:"statusLinePositionContext"`
-			StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
-			StatusLinePositionSession string `json:"statusLinePositionSession"`
-		} `json:"chats"`
-	}{stored}, "", "  ")
-	if err != nil {
+	if err := m.stateStore.Save(m.overlay); err != nil {
+		if !m.stateWriteFailed {
+			m.stateWriteFailed = true
+			log.Printf("pibot: chat state could not be written to %s: %v", m.stateStore.Path(), err)
+		}
 		return
 	}
-	_ = os.WriteFile(m.stateFile, data, 0600)
+	m.stateWriteFailed = false
 }
 
 // PiSessionDirs reports the working directories the agent has sessions in. Reading
