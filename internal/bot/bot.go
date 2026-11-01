@@ -65,6 +65,11 @@ type Bot struct {
 	// by drainMu.
 	draining bool
 	drainMu  sync.Mutex
+	// restartPending marks an operator's restart request that is waiting for a run to
+	// settle. One request at a time: a second request is reported as already underway
+	// instead of queueing a second restart. Guarded by restartMu.
+	restartPending bool
+	restartMu      sync.Mutex
 	// drainTimeout bounds how long a drain waits for a run in flight. Zero selects
 	// defaultDrainTimeout.
 	drainTimeout time.Duration
@@ -142,6 +147,7 @@ var homeCommands = []telegram.Command{
 	{Command: "project", Description: "Manage projects"},
 	{Command: "info", Description: "Show working directory info"},
 	{Command: "logs", Description: "Show logs tail"},
+	{Command: restartCommandName, Description: "Rebuild and restart the service"},
 }
 
 // sessionCommands is the contextual command set shown while a session is bound.
@@ -152,6 +158,7 @@ var sessionCommands = []telegram.Command{
 	{Command: "stop", Description: "Stop the agent"},
 	{Command: "detach", Description: "Detach session"},
 	{Command: "logs", Description: "Show logs tail"},
+	{Command: restartCommandName, Description: "Rebuild and restart the service"},
 }
 
 // commandSet picks the contextual command set from the chat's session state.
@@ -623,6 +630,10 @@ func New(cfg *config.Config) (*Bot, error) {
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
 	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	// Only a real bridge gets a runner that can actually bring the service back up, and
+	// it is the manager that holds it: the bridge's command handler asks, the manager
+	// performs, and no run is given either one.
+	wireRestartRunner(b, cfg)
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.load()
 	ctx := context.Background()
@@ -684,6 +695,10 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		// cannot read out of its own session history.
 		b.runs.sentMessage(ev.ChatID, b.ledgerDraftRef(ev.ChatID))
 		b.runs.closeRun(ev.ChatID)
+		// A restart the operator asked for is issued here, after this run's record closed:
+		// the restart never overtakes the answer it was waiting behind, and it never travels
+		// through the drain window.
+		b.firePendingRestart(ctx, ev.ChatID)
 	case pi.RunError:
 		b.StreamErrorHandler(ctx, ev.ChatID, ev.Text)
 	}
@@ -2816,6 +2831,10 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	}
 	cmd, args := parseCommand(msg.Text)
 	switch cmd {
+	case restartCommandName:
+		// The operator's door. It is handled here, by the bridge, and is never handed to
+		// a run: what a run can reach does not include bringing down its own host.
+		return b.handleRestartCommand(ctx, msg.Chat.ID)
 	case "start", "help":
 		err := b.SendRichMenu(ctx, msg.Chat.ID, startMenuText, b.StartScreenRows(msg.Chat.ID))
 		if err != nil {
@@ -2945,6 +2964,9 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	pi.Trace(ctx, msg.Chat.ID, "dispatch", text)
 	if err := b.pi.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
 		b.runs.closeRun(msg.Chat.ID)
+		// The record closed without a run ever starting, so this is the settle point this
+		// chat has: a restart waiting for it is issued here.
+		b.firePendingRestart(ctx, msg.Chat.ID)
 		return b.Send(ctx, msg.Chat.ID, "Failed to send prompt: "+err.Error())
 	}
 	// Name the session the harness runs this chat in. The bridge carries it as an

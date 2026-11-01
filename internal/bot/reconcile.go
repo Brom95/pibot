@@ -126,6 +126,10 @@ func (b *Bot) giveUpRun(ctx context.Context, chatID int64, reason string) {
 	if err := b.SendNotifying(ctx, chatID, notice); err != nil {
 		log.Printf("bot: given-up notice chat %d: %v", chatID, err)
 	}
+	// The record closed here too, whatever closed it, so this is the settle point this chat
+	// has: a restart the operator asked for is issued after the bridge said what it stopped
+	// doing, never before.
+	b.firePendingRestart(ctx, chatID)
 }
 
 // runLive reports whether this chat has a run whose delivery is in progress right now,

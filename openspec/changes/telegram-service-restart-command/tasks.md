@@ -1,50 +1,96 @@
-## 0. Gate before applying
+## 0. Before any code
 
-- [ ] 0.1 Confirm with the Master, before any code is written, the command name (`/online`, as the
-      Master named it, versus `/restart`) and that the command rebuilds by default rather than only
-      restarting. Record the answer here; the tasks below assume `/online` with a rebuild.
+- [x] 0.1 Settled with the Master: the command is `/restart`, and it rebuilds. The Master's own
+  wording was `/online`, and `/restart` is the name the Master chose when the fork was put to them
+  ("ask me about it before coding"). There is no "restart without building" variant. This is the
+  Master's call, not the change's.
+- [x] 0.1a The rules were checked against `core.telegram.org` before implementation: a menu command
+  is 1–32 characters of lowercase Latin letters, digits and underscores, at most 100 commands per
+  scope, and a menu command arrives as an ordinary text update. `/restart` satisfies them.
+- [x] 0.2 The seam lives on the manager: `pi.ServiceRestarter` on `pi.Harness`, which the bridge
+  reaches through the harness it is already handed. It is not a tool the agent can call and not a
+  shell the agent runs, and no run can offer it to itself.
 
-## 1. Command surface
+## 1. Restart door on the manager (tests first)
 
-- [ ] 1.1 Red test: the restart command in a chat with no run in flight issues exactly one restart
-      through a fake runner, answers the chat with what it started, and sends nothing to the agent — no
-      prompt, no run opened, no draft.
-- [ ] 1.2 Red test: the command is part of both contextual command sets (no session bound, session
-      bound), the resolved menu still fits the entry limit, and the name is deduplicated against the
-      agent's own commands the way every bridge command already is.
-- [ ] 1.3 Red test: a restart request from a chat the bridge does not answer issues nothing at all.
+- [x] 1.1 `TestServiceRestartIsRefusedWhereNoRunnerIsWired`, `TestManagerAsksItsInjectedRunnerToRestartTheService`
+  (`internal/pi/restart_test.go`): the manager reports `ErrNoRestartRunner` where no runner is wired
+  rather than claiming it restarted, and asks its injected runner once when asked.
+- [x] 1.2 `TestTheManagerCarriesNoKnowledgeOfServicesOrUnits` (`internal/pi/architecture_test.go`):
+  the package names no service manager and no unit — no `systemctl`, `service`, `systemd`, or unit
+  file.
+- [ ] 1.3 `TestNoRunIsOfferedTheRestartPath`: **still owed to the ledger change.** The harness seam
+  that exists today carries no tool surface (no tool registry is exposed to the agent through
+  `Harness`, and the ledger tests already pin that a resumed run is offered no special tool), so the
+  assertion cannot be written truthfully yet. It belongs to the tool-registry seam
+  `telegram-durable-run-ledger` task 5.5 names.
 
-## 2. Sequencing
+## 2. The bridge command
 
-- [ ] 2.1 Red test: the command arriving while a run is in flight issues nothing until that run's record
-      closes; the fake runner's log proves the delivery came first and the restart followed.
-- [ ] 2.2 Red test: a second request while one is pending produces no second restart and answers that the
-      restart is already underway.
-- [ ] 2.3 Red test: a request that arrives while the process is already shutting down issues nothing and
-      is recorded as dropped rather than queued.
-- [ ] 2.4 Red test: a runner that cannot start its unit reaches the chat as one line saying the restart
-      was not issued, records the reason, and leaves the bridge running — no self-termination, no retry
-      loop.
+- [x] 2.1 `TestServiceRestartIsACommandOnTheMenu` and `TestServiceRestartIsACommandTheAgentDidNotOffer`
+  (`internal/bot/menu_test.go`): `/restart` is in the menu the bridge registers, described, and not a
+  name that reached the menu through the agent's own command list.
+- [x] 2.2 `TestIdleRequestRestartsAndNothingElseOpens` (`internal/bot/restart_test.go`): nothing is on
+  the record and an idle chat asks — the runner was asked exactly once, the chat was answered, the
+  ledger still has no record for the chat, and `reconcileResumable` reopened nothing.
+- [x] 2.3 `TestARestartWaitsBehindASettledRunAndThenRuns` (`internal/bot/restart_test.go`): a run is in
+  flight and the chat asks — the answer is delivered first (the delivery is read out of the transport
+  in order, before the restart appears), the run's record is closed, and only then is the runner asked.
+  The same rule holds at the other two settle points:
+  `TestAPromptThatNeverBecameARunIsStillASettlePointForARestart` and
+  `TestARestartWaitsForAGivenUpRunToo` (`internal/bot/restart_test.go`), together with the drain
+  composition test's ordering check (`internal/pi/drain_test.go`).
+- [x] 2.4 `TestOneRequestIsOneRestartHoweverManyTimesItIsAsked` (`internal/bot/restart_test.go`):
+  repeated requests while one is pending produce one restart.
+- [x] 2.5 `TestARequestWhileShuttingDownIsRefusedNotQueued` (`internal/bot/restart_test.go`): a request
+  while the process is draining produces no restart, no queue left open for a settle that will never
+  come, and no second goodbye.
+- [x] 2.6 `TestARestartThatCannotBeIssuedIsRefusedAndSaysWhy`,
+  `TestAPendingRestartThatCannotBeIssuedIsReportedOnceNotRetried` (`internal/bot/restart_test.go`):
+  with no runner wired the chat is refused through the harness door, says why, and the bridge neither
+  killed itself nor claimed success; a pending request that could not be issued is consumed and
+  reported once.
+- [x] 2.7 Every assertion above reads what the bridge did — the transport's records, the manager's
+  calls, the ledger file — and none of it is read back out of a transcript.
 
-## 3. Seam and boundaries
+## 3. The real runner
 
-- [ ] 3.1 Add `RequestServiceRestart` to the `pi.Harness` seam beside `Abort` and `Compact`, implement it
-      on the manager over an injected runner, and have the bridge command handler call the seam. The
-      bridge itself never shells out to a restart path.
-- [ ] 3.2 Red architecture test: nothing the agent is offered — tool list, prompt composition, menu
-      commands sent as prompts — carries the rebuild-and-restart path to the agent, so no run can restart
-      its own process. Mechanical, in the style of the existing no-agent-vocabulary test.
-- [ ] 3.3 Wire the real runner in `main.go`: a transient user unit that runs the configured project's
-      install path and restarts the service, behind the runner interface so no test starts systemd.
+- [x] 3.1 `internal/pi/restart.go`: `systemdRestartRunner` runs
+  `systemd-run --quiet --user --unit=pibot-restart-<request time> /usr/bin/env bash -c 'cd <project>
+  && ./install.sh --non-interactive'` and checks only that the command was accepted and reported the
+  unit name, because the unit outlives the caller. The request time is in the name because a transient
+  unit cannot be created twice under one name while its record still exists.
+- [x] 3.2 The runner is injected in the composition root that builds a real bridge (`bot.New`), with
+  the project directory `install.sh` rebuilds in (`cfg.ProjectDir`, defaulted to the working
+  directory); `pi.NewManager` alone stays restart-free and reports `ErrNoRestartRunner`, and
+  `TestManagerAsksItsInjectedRunnerToRestartTheService` pins the injected path.
+- [x] 3.3 The mechanism was proven without touching the live service: a transient unit started with
+  the same shape ran (`restart unit ran outside the bridge cgroup`), reported the daemon still
+  `active`, and appeared as its own unit (`pibot-restart-dry-…`), while `pibot.service` kept running
+  unchanged.
+- [x] 3.4 `gofmt -w`, `go vet ./internal/bot ./internal/pi` and `go test ./... -count=1` are green, and
+  `go test -race ./internal/pi` is clean. **A limitation this change found and did not cause:**
+  `go test -race ./internal/bot` is red at HEAD too — a HEAD worktree reproduces the same failures —
+  because several bridge tests poll their fake transport's records from the test goroutine while a
+  lifecycle goroutine writes them (`TestBotConsumesOutputBus`, `TestScheduledResumeAttemptsKeepComing`,
+  `TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable`). The restart tests are race-clean run
+  alone, and this change left the racy tests alone; a race-clean test harness is its own piece of work.
 
 ## 4. Live verification
 
-- [ ] 4.1 Send the command with nothing in flight and confirm from the journal and the chat: the unit ran,
-      the rebuild ran, the service came up on the new binary, and the chat got the one acknowledging line
-      plus the startup status line and nothing else.
-- [ ] 4.2 Send the command while a run is in flight — the agent's own answer still being delivered — and
-      confirm: the answer reached the chat, the run's record closed, the restart followed, and the drain
-      reported no run in flight instead of holding its window. Compare against the recorded failure this
-      change exists to replace (22:09:55 → 22:13:55).
-- [ ] 4.3 Confirm the ledger ends the restart cycle clean: no unfinished record left open by the restart
-      itself, and no resume attempted for a run that finished normally.
+- [ ] 4.1 Idle restart through the command: `/restart` typed in the chat with nothing in flight — the
+  journal shows the bridge's request and the transient unit's start before `Stopping pibot (drain)…`,
+  then `pibot: status line sent to chat <n>`. This is the shape the drain change left as the last
+  resort: a clean `Stopping pibot (drain)…` → `pibot.service: Deactivated successfully.` with no
+  `Sending SIGTERM to agent processes` and no `drain window elapsed; stopping anyway`.
+- [ ] 4.2 Restart while a run is in flight: `/restart` typed mid-run — the answer is delivered
+  normally, the journal shows the restart only after the run's record closed, and the service then
+  stops through the same clean shape.
+- [ ] 4.3 Rejected request: the journal records the refusal with its reason, and no restart was
+  performed anywhere in the journal.
+- [x] 4.4 No run reaches the door for itself: `grep -rn 'RequestServiceRestart' internal/agent` returns
+  nothing, and the only call site is `internal/bot/restart.go:103` (the rest are the seam declaration
+  and the manager's own answer in `internal/pi/restart.go`).
+- [x] 4.5 No new leak: `go vet ./...` exits 0 with no output, and the runner is injected the way
+  `ServiceResumer` / `AbortSessionFunc` already are — in `bot.New`, the composition root that builds a
+  real bridge, leaving `pi.NewManager` restart-free.

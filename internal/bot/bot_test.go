@@ -802,9 +802,19 @@ func TestBotConsumesOutputBus(t *testing.T) {
 		t.Fatal("timed out waiting for run_start on the output bus")
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for len(ft.drafts) == 0 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	// The bridge's stream loop is what must carry the event from its own subscription onto
+	// the draft. Routing to the subscription is stopped and the channel closed, so the loop
+	// handles what it already holds and returns: every write to the fake transport happens
+	// before this goroutine reads its records, and the test reports what the bridge did
+	// instead of racing it.
+	done := make(chan struct{})
+	go func() { b.streamLoop(ctx); close(done) }()
+	h.OutputBus().Unsubscribe(b.streamCh)
+	close(b.streamCh)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream loop did not finish the event it was handed")
 	}
 	if len(ft.drafts) != 1 || !ft.drafts[0].canStop {
 		t.Fatalf("expected start draft with can_stop=true via the bus, got %+v", ft.drafts)
@@ -1762,19 +1772,24 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	b.streamCh = make(chan pi.Event, 32)
 	m.OutputBus().Subscribe(b.streamCh)
 	defer m.OutputBus().Unsubscribe(b.streamCh)
-	defer close(b.streamCh)
 	ctx := context.Background()
-	go b.streamLoop(ctx)
 
 	m.EmitRunStart(100, "1", "Привет", "")
 	m.EmitRunBlock(100, "1", &pi.Block{Kind: pi.BlockHeading, Text: "Ответ"}, "")
 	m.EmitRunEnd(100, "1", "Final answer.", "stop", "")
 
-	// The real chain must deliver: interim heading (silent) + final answer (notify).
-	// The stream loop is a goroutine, so give it a moment to drain the bus.
-	deadline := time.Now().Add(2 * time.Second)
-	for len(ft.finalizes) == 0 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	// The real chain must deliver: interim heading (silent) + final answer (notify). The
+	// stream loop is stopped the same way the tests stop it everywhere else: routing is
+	// unsubscribed, the channel is closed, and the loop returns after handling what it
+	// already holds, so the fake transport is read only after every write to it is done.
+	done := make(chan struct{})
+	go func() { b.streamLoop(ctx); close(done) }()
+	m.OutputBus().Unsubscribe(b.streamCh)
+	close(b.streamCh)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream loop did not finish the events it was handed")
 	}
 	if len(ft.finalizes) != 2 {
 		t.Fatalf("expected 2 final deliveries through the real chain (interim heading + final answer), got %d", len(ft.finalizes))

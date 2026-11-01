@@ -141,6 +141,11 @@ type Manager struct {
 	// switchSession fakes the pi session switch RPC for tests; nil means the
 	// real client-backed switch runs.
 	switchSession func(ctx context.Context, chatID int64, sessionPath string) error
+	// restartFunc is the injected runner a service restart request is handed to, and
+	// restartMu guards it. The manager performs no restart of its own and knows nothing
+	// about how a service is started: without a runner it reports that it cannot restart.
+	restartFunc RestartFunc
+	restartMu   sync.Mutex
 	// agentBus and outputBus are the two pub/sub hubs of the manager. The agent
 	// bus carries raw agent lifecycle events published by the agent layer (routed
 	// by runID); the manager consumes it in its event loop and republishes universal

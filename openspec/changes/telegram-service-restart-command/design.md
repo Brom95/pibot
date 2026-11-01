@@ -34,26 +34,32 @@ already has `/stop`, `/compact` and `/status` — an operator command the bot ha
 
 ## Decision 1: the door is on the manager, and it is not an agent capability
 
-`pi.Harness` gains `RequestServiceRestart(ctx, chatID) error`, sitting beside `Abort`, `Compact` and
-`State`. The bridge's command handler calls it. It is deliberately **not** a tool the agent can call and
+`pi.Harness` grows a capability seam — `ServiceRestarter.RequestServiceRestart(ctx) error` — beside the
+resume seam, and the bridge's command handler reaches it the way it reaches any other manager capability.
+The manager performs nothing itself: it is injected with a `RestartFunc` and reports `ErrNoRestartRunner`
+when none is wired, so a bridge with no deployment says it cannot restart instead of inventing a way. It is deliberately **not** a tool the agent can call and
 not a shell command the agent is expected to run: the process that owns a run must not be the one that
 decides when it dies. That is the whole difference between the two measurements above, and it is the
 Master's decision, not an implementation convenience.
 
 ## Decision 2: a request is a fact, not an action in place
 
-`/online` records a pending restart on the Bot and answers the chat with what will happen. The action is
-issued where the bridge already knows a run is finished — the point at which the run's record closes —
-and immediately when nothing is in flight. This is what keeps the drain window out of the picture: the
+`/restart` records a pending restart on the Bot and answers the chat with what will happen. The action is
+issued at the points where a run's record closes — the run reporting its end, a prompt that never became a
+run, a run the bridge gave up on — and immediately when nothing is on the record. This is what keeps the drain window out of the picture: the
 restart is never issued into a live run, so `DrainAndWait` is not the mechanism that carries it.
 
 One pending request at a time. A second request while one is pending is answered as "already underway"
-and does not queue a second restart. A request that arrives while the process is already shutting down
-is dropped with a journal line rather than queued forever.
+and does not queue a second restart. A request that arrives while the process is already draining is
+dropped with a journal line rather than queued for a settle that will never come. A request that could not
+be issued is consumed: it is reported once, not retried on every settled run.
 
 ## Decision 3: the runner lives outside the service cgroup
 
-The real runner is injected from `main.go` and starts a transient unit:
+The runner is injected into the manager by the composition root that builds a real bridge (`bot.New`),
+because the manager must not know how a service is started. It starts a transient unit, with the request
+time in the unit name because a transient unit cannot be created twice under one name while its record
+still exists — which is what a restart followed by another restart would hit:
 
 ```
 systemd-run --user --unit=pibot-restart … <shell> -c 'cd <project> && ./install.sh'
@@ -67,15 +73,15 @@ because that fallback is the drain-burning path this change exists to replace.
 
 ## Decision 4: what the chat hears
 
-`/online` answers once, saying what was scheduled (rebuild, then restart) and whether it is happening
+`/restart` answers once, saying what was started (the rebuild and the restart) and whether it is happening
 now or after the current answer. The service coming back is already announced by the startup status
 line, so the bridge does not announce the same event twice. Nothing is said about the run that was in
 flight: the ledger and the drain policy own that, and `telegram-durable-run-ledger` already specifies
 what a chat hears about a run.
 
-## Open fork held for the Master
+## Held for the Master, and settled
 
-The name (`/online` as the Master proposed, versus `/restart`, which reads more literally) and whether
-the command should rebuild by default rather than only restart. The default chosen here is the Master's
-wording and the rebuild, because a restart that keeps the old binary does not close the gap. Either can
-be vetoed before the tasks are applied.
+The Master chose the name: `/restart`, and `/online` is not registered. The rebuild is part of the command
+by default, because a restart that keeps the binary the daemon already had does not close the gap this
+change exists to close. There is no "restart without building" variant: if the Master wants one, it is a
+separate small command, not a flag to guess at.
