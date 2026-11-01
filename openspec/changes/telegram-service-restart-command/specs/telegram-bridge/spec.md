@@ -12,10 +12,12 @@ mechanism outside the service's own cgroup.
 - **WHEN** the restart command arrives and no run of any chat is in flight
 - **THEN** the bridge issues the restart immediately and tells the chat what it started
 
-#### Scenario: The command waits for the answer, not the other way round
+#### Scenario: The command asks for the restart only after the run's end is recorded
 
 - **WHEN** the restart command arrives while a run is in flight
-- **THEN** the run's answer is delivered, its record is closed, and only then is the restart issued
+- **THEN** the bridge waits for that run's own end to be recorded and only then asks for the restart. Delivery
+  and the stop path themselves belong to the drain requirement, and this command adds no second way to stop
+  the daemon
 
 #### Scenario: A run cannot restart its own process
 
@@ -45,3 +47,20 @@ mechanism outside the service's own cgroup.
 - **WHEN** the bridge registers the chat's contextual command set
 - **THEN** the restart command is part of that set, within the menu's entry limit, deduplicated against
   the agent's own commands like every other bridge command
+
+### Requirement: The rebuild happens in the directory the deployment recorded
+
+The system SHALL rebuild in the project directory the installer recorded for this deployment and SHALL NOT infer
+that directory from the bridge's working directory. Where no directory carrying the installer is recorded, the
+restart is refused with its reason instead of being claimed.
+
+#### Scenario: A directory without the installer is not a rebuild
+
+- **WHEN** the only directory the bridge could rebuild in carries no `install.sh`
+- **THEN** the chat is told the restart was not issued and why, and no unit is started that could only fail
+
+#### Scenario: The working directory is not taken for the project
+
+- **WHEN** the bridge's working directory differs from the directory the installer installed from
+- **THEN** the restart does not silently rebuild in the working directory, and the rebuild happens in the
+  recorded one

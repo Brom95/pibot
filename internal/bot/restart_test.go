@@ -1,10 +1,12 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -381,5 +383,121 @@ func TestAPromptThatNeverBecameARunIsStillASettlePointForARestart(t *testing.T) 
 	}
 	if got := len(b.runs.openRuns()); got != 0 {
 		t.Fatalf("the record is still open after a prompt that never became a run: %d", got)
+	}
+}
+
+// A directory that carries no installer is not a rebuild. The runner refuses before it starts
+// anything, so a chat is never told "Restarting:" about a unit that could only fail — which is
+// what the live deployment would do today, because the bridge's working directory
+// (/media/brom/storage/Projects/personal) carries no install.sh.
+func TestARebuildDirectoryWithoutAnInstallerIsRefused(t *testing.T) {
+	empty := t.TempDir()
+
+	err := transientUnitRestart(empty)(context.Background())
+
+	if err == nil {
+		t.Fatalf("a rebuild directory with no install.sh was accepted and a unit was started for it: %s", empty)
+	}
+	if !strings.Contains(err.Error(), "install.sh") {
+		t.Fatalf("the refusal does not name what is missing: %v", err)
+	}
+}
+
+// The rebuild happens in the directory the deployment recorded, and in no other. The installer
+// records it in the unit it writes (PIBOT_RESTART_PROJECT_DIR); the bridge's working directory is
+// never the rebuild target and never a fallback.
+func TestTheRebuildDirectoryIsTheOneTheDeploymentRecorded(t *testing.T) {
+	project := t.TempDir()
+	plain := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, "install.sh"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
+		t.Fatalf("write the installer: %v", err)
+	}
+
+	dir, ok := resolveRestartProjectDir(func(string) string { return project })
+	if !ok || dir != project {
+		t.Fatalf("the recorded directory was not the rebuild target: ok=%v dir=%q", ok, dir)
+	}
+
+	if got, taken := resolveRestartProjectDir(func(string) string { return plain }); taken {
+		t.Fatalf("a directory carrying no install.sh was taken as a rebuild target: %q", got)
+	}
+
+	// No record is never filled in with wherever the bridge happens to be working. That is
+	// exactly the mistake this deployment shipped with.
+	if got, taken := resolveRestartProjectDir(func(string) string { return "" }); taken || got != "" {
+		t.Fatalf("the working directory was used as a fallback for a missing record: ok=%v dir=%q", taken, got)
+	}
+}
+
+// A bridge whose deployment recorded no usable rebuild directory wires no runner, and the chat
+// hears the refusal through the manager door rather than a restart that could not happen. Nothing
+// is started, so no unit is left failing in the user's session manager.
+func TestAProjectWithNoUsableRebuildDirectoryIsRefusedToTheChat(t *testing.T) {
+	plain := t.TempDir()
+	t.Setenv(restartEnvVar, plain)
+
+	b := restartBot(t, pi.NewManager("", nil, "", 2))
+	wireRestartRunner(b)
+
+	if b.restartProjectDir != "" {
+		t.Fatalf("a directory with no install.sh was recorded as the rebuild target: %q", b.restartProjectDir)
+	}
+
+	dispatchChat(b, "/restart")
+
+	writes := chatWrites(b.tg.(*fakeTransport))
+	joined := strings.ToLower(strings.Join(writes, " | "))
+	if !strings.Contains(joined, "not issued") {
+		t.Fatalf("the chat was not told the restart was refused: %+v", writes)
+	}
+	if units := restartUnitsFor(t, plain); units != "" {
+		t.Fatalf("a unit was started for a rebuild directory that cannot rebuild: %s", units)
+	}
+}
+
+// restartUnitsFor asks systemd whether any transient restart unit carrying this directory in
+// its command line exists. A refusal that means what it says leaves none.
+func restartUnitsFor(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.Command("systemctl", "--user", "list-units", "--all", "--no-pager", "pibot-restart-*").CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.Contains(line, dir) {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
+// The exact shape of both poisonings of the Master's daemon configuration: a bridge built over a
+// hand-made Config with no allowed user handles one private text update, and the path it takes
+// (registerAllowedUserFrom → config.Save) ends in a write. The runtime file the deployment reads
+// must be left exactly as it was.
+func TestAChatUpdateCannotRewriteTheRuntimeConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	runtimeFile := filepath.Join(dir, "pibot.json")
+	seeded := []byte(`{"workingDir":"/media/brom/storage/Projects/personal","stateFile":"` +
+		filepath.Join(dir, "pibot-state.json") + `","telegramAllowedUserId":0}`)
+	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
+	}
+	t.Setenv("PI_CONFIG_FILE", runtimeFile)
+
+	h := &restarterHarness{}
+	b := restartBot(t, h)
+	if b.cfg.TelegramAllowedUserID > 0 {
+		t.Fatalf("the harness configuration already has an allowed user, so the test proves nothing")
+	}
+
+	dispatchChat(b, "a message from a user the bridge has not seen")
+
+	got, err := os.ReadFile(runtimeFile)
+	if err != nil {
+		t.Fatalf("read the runtime file back: %v", err)
+	}
+	if !bytes.Equal(got, seeded) {
+		t.Fatalf("handling a chat update rewrote the runtime configuration:\n%s", got)
 	}
 }

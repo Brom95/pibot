@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/pi"
 )
 
@@ -103,6 +104,43 @@ func (b *Bot) issueRestart(ctx context.Context, chatID int64, restarter pi.Servi
 	return restarter.RequestServiceRestart(ctx)
 }
 
+// restartEnvVar is the record the installer leaves in the unit it writes: the directory it
+// installed from, which is the only directory a rebuild can happen in. systemd hands it to the
+// bridge in the service environment, so the bridge never has to guess, and install.sh keeps its
+// standing rule of never touching the settings file.
+const restartEnvVar = "PIBOT_RESTART_PROJECT_DIR"
+
+// rebuildDirProblem says what makes a directory unusable as a rebuild directory, or nil when a
+// rebuild can actually happen there. A directory without the installer is not a rebuild
+// directory, and starting a unit for one only produces a restart the chat was told about and
+// that never happens.
+func rebuildDirProblem(dir string) error {
+	if strings.TrimSpace(dir) == "" {
+		return fmt.Errorf("no rebuild directory is recorded: the service carries no %s", restartEnvVar)
+	}
+	info, err := os.Stat(filepath.Join(dir, "install.sh"))
+	if err != nil || info.IsDir() {
+		return fmt.Errorf("%s carries no install.sh, so it is not a rebuild directory", dir)
+	}
+	return nil
+}
+
+// resolveRestartProjectDir reads the rebuild directory out of the deployment record. It never
+// falls back to the bridge's working directory: where the bridge works and where the installer
+// installed from are different things, and this deployment proves it -- workingDir is
+// /media/brom/storage/Projects/personal while install.sh is in …/personal/pibot.
+func resolveRestartProjectDir(lookup func(string) string) (string, bool) {
+	dir := strings.TrimSpace(lookup(restartEnvVar))
+	if dir == "" {
+		return "", false
+	}
+	if err := rebuildDirProblem(dir); err != nil {
+		log.Printf("pibot: %v", err)
+		return "", false
+	}
+	return dir, true
+}
+
 // transientUnitRestart performs the restart outside this process, in a transient systemd
 // user unit that rebuilds the daemon through its own install path and then restarts the
 // service. It lives outside this process's cgroup, so the bridge is still alive to finish
@@ -113,6 +151,14 @@ func (b *Bot) issueRestart(ctx context.Context, chatID int64, restarter pi.Servi
 // under one name while its record still exists.
 func transientUnitRestart(dir string) pi.RestartFunc {
 	return func(ctx context.Context) error {
+		// The refusal happens before anything is started: a unit that could only fail is not
+		// a restart, and the chat must not be told the service is coming back up on a rebuilt
+		// binary because systemd accepted a unit.
+		if err := rebuildDirProblem(dir); err != nil {
+			log.Printf("pibot: restart refused, %v", err)
+			return err
+		}
+
 		unit := "pibot-restart-" + strconv.FormatInt(time.Now().Unix(), 10)
 		script := "cd " + strconv.Quote(dir) + " && ./install.sh --non-interactive"
 		out, err := exec.CommandContext(ctx, "systemd-run", "--quiet", "--user", "--unit="+unit,
@@ -125,13 +171,20 @@ func transientUnitRestart(dir string) pi.RestartFunc {
 	}
 }
 
-// wireRestartRunner gives a real bridge the only runner a real deployment has. A bridge
-// built by a test has none, and reports that honestly instead of pretending.
-func wireRestartRunner(b *Bot, cfg *config.Config) {
-	if cfg == nil || cfg.WorkingDir == "" {
+// wireRestartRunner gives a real bridge the only runner a real deployment has, and wires it to
+// the directory the deployment recorded for itself. A bridge built by a test has none, and a
+// bridge whose deployment recorded no installer directory gets none either: the chat then hears
+// the refusal the manager already produces, which is the truth, instead of a restart that was
+// never going to happen.
+func wireRestartRunner(b *Bot) {
+	dir, ok := resolveRestartProjectDir(os.Getenv)
+	b.restartProjectDir = dir
+	if !ok {
+		log.Printf("pibot: /restart will refuse: %s is not recorded as a directory carrying install.sh", restartEnvVar)
 		return
 	}
 	if m, ok := b.pi.(*pi.Manager); ok {
-		m.SetRestartFunc(transientUnitRestart(cfg.WorkingDir))
+		m.SetRestartFunc(transientUnitRestart(dir))
+		log.Printf("pibot: /restart rebuilds in %s", dir)
 	}
 }

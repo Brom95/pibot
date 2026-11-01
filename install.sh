@@ -30,6 +30,9 @@ done
 
 SERVICE_NAME="pibot"
 SERVICE_DESCRIPTION="pi Telegram bot bridge"
+# The directory this installer was run from. It is recorded in the unit below because it is the
+# only directory a rebuild can happen in, and this installer is the only component that knows it.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}"
 CONFIG_FILE="${CONFIG_DIR}/pibot.json"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -116,6 +119,9 @@ RestartSec=5
 KillMode=mixed
 KillSignal=SIGTERM
 TimeoutStopSec=300
+# The rebuild target, recorded by the installer rather than guessed by the bridge: /restart runs
+# install.sh in this directory. The bridge never falls back to its own working directory.
+Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"
 
 [Install]
 WantedBy=default.target

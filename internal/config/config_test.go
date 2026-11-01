@@ -1,6 +1,9 @@
 package config
 
 import (
+	"bytes"
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -23,13 +26,149 @@ func TestDefaultConfigTelegramProjectRootFromEnv(t *testing.T) {
 	}
 }
 
+// A value Load fills in is a value it changed, and a changed value is written: that is the one
+// ordinary reason Load writes the runtime file at all. The configuration is seeded as a file rather
+// than saved, because a configuration nobody loaded from a file has no file to save to.
 func TestLoadPersistsTelegramProjectRoot(t *testing.T) {
-	t.Setenv("PI_CONFIG_FILE", filepath.Join(t.TempDir(), "pibot.json"))
-	c := &Config{TelegramProjectRoot: "/media/brom/storage/Projects"}
-	if err := Save(c); err != nil {
-		t.Fatalf("Save: %v", err)
+	path := filepath.Join(t.TempDir(), "pibot.json")
+	if err := os.WriteFile(path, []byte(`{"workingDir":"","telegramProjectRoot":""}`), 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
 	}
-	if loaded := Load(); loaded.TelegramProjectRoot != "/media/brom/storage/Projects" {
+	t.Setenv("PI_CONFIG_FILE", path)
+	t.Setenv("TELEGRAM_PROJECT_ROOT", "/media/brom/storage/Projects")
+
+	loaded := Load()
+	if loaded.TelegramProjectRoot != "/media/brom/storage/Projects" {
 		t.Fatalf("loaded TelegramProjectRoot = %q, want /media/brom/storage/Projects", loaded.TelegramProjectRoot)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the runtime file back: %v", err)
+	}
+	if !bytes.Contains(data, []byte("/media/brom/storage/Projects")) {
+		t.Fatalf("Load filled the value in but did not persist it:\n%s", data)
+	}
+}
+
+// A Config that was not loaded from a file has no file to save to, and the deployment's runtime
+// file is not a substitute for one. This is how the Master's live daemon configuration was poisoned
+// twice on 2026-11-01: a hand-built Config was saved, and Save wrote the file the daemon reads.
+func TestASavedConfigNeverWritesAFileItWasNotLoadedFrom(t *testing.T) {
+	dir := t.TempDir()
+	runtimeFile := filepath.Join(dir, "pibot.json")
+	seeded := []byte(`{"workingDir":"/media/brom/storage/Projects/personal","stateFile":"` +
+		filepath.Join(dir, "pibot-state.json") + `","telegramAllowedUserId":0}`)
+	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
+	}
+	t.Setenv("PI_CONFIG_FILE", runtimeFile)
+
+	c := &Config{
+		WorkingDir: filepath.Join(dir, "somewhere-else"),
+		StateFile:  filepath.Join(dir, "somewhere-else", "pibot-state.json"),
+	}
+	if err := Save(c); !errors.Is(err, ErrNoConfigFile) {
+		t.Fatalf("Save refused for the wrong reason: %v", err)
+	}
+
+	got, err := os.ReadFile(runtimeFile)
+	if err != nil {
+		t.Fatalf("read the runtime file back: %v", err)
+	}
+	if !bytes.Equal(got, seeded) {
+		t.Fatalf("saving an unrelated configuration changed the runtime file:\n%s", got)
+	}
+}
+
+// Loading a configuration that needs nothing must not rewrite it. The unconditional save at the end
+// of Load is what turned one test's leftovers into the daemon's own settings, and it silently drops
+// anything the struct does not know about.
+func TestLoadDoesNotRewriteAConfigurationItChangedNothing(t *testing.T) {
+	dir := t.TempDir()
+	runtimeFile := filepath.Join(dir, "pibot.json")
+	seeded := []byte(`{"workingDir":"` + dir + `","stateFile":"` + filepath.Join(dir, "pibot-state.json") +
+		`","tempDir":"` + filepath.Join(dir, "tmp") + `","logFile":"` + filepath.Join(dir, "pibot.log") +
+		`","telegramProjectRoot":"` + dir + `","maxSessions":8,"piCliPath":"pi","someKeyTheStructDoesNotKnow":true}`)
+	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PI_CONFIG_FILE", runtimeFile)
+
+	before, err := os.ReadFile(runtimeFile)
+	if err != nil {
+		t.Fatalf("read the runtime file: %v", err)
+	}
+
+	loaded := Load()
+
+	after, err := os.ReadFile(runtimeFile)
+	if err != nil {
+		t.Fatalf("read the runtime file back: %v", err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatalf("Load rewrote a configuration it changed nothing in.\nbefore: %s\nafter:  %s", before, after)
+	}
+	if loaded.StateFile != filepath.Join(dir, "pibot-state.json") {
+		t.Fatalf("Load did not keep the recorded state file: %q", loaded.StateFile)
+	}
+}
+
+// A path recorded in the runtime file that cannot be used is not the deployment's path. Trusting
+// one is what made the ledger unwritable (…/pibot-runs.json.tmp: no such file or directory) and
+// left the daemon working in a deleted test directory.
+func TestARecordedPathThatDoesNotExistIsNotUsed(t *testing.T) {
+	dir := t.TempDir()
+	gone := filepath.Join(dir, "a-test-directory-since-deleted")
+	runtimeFile := filepath.Join(dir, "pibot.json")
+	seeded := []byte(`{"workingDir":"` + gone + `","stateFile":"` + filepath.Join(gone, "pibot-state.json") +
+		`","maxSessions":8,"piCliPath":"pi","telegramProjectRoot":"` + dir + `"}`)
+	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PI_CONFIG_FILE", runtimeFile)
+
+	c := Load()
+	defaults := defaultConfig()
+
+	if c.WorkingDir == gone {
+		t.Fatalf("the daemon accepted a working directory that does not exist: %q", c.WorkingDir)
+	}
+	if c.WorkingDir != defaults.WorkingDir {
+		t.Fatalf("the substitution was not the deployment default: got %q, want %q", c.WorkingDir, defaults.WorkingDir)
+	}
+	if c.StateFile == filepath.Join(gone, "pibot-state.json") {
+		t.Fatalf("the daemon accepted a state file in a directory that does not exist: %q", c.StateFile)
+	}
+	if err := os.MkdirAll(filepath.Dir(c.StateFile), 0o700); err != nil {
+		t.Fatalf("the substituted state file's directory is not creatable: %v", err)
+	}
+	if c.StateFile != defaults.StateFile {
+		t.Fatalf("the substituted state file is not the deployment default: got %q, want %q", c.StateFile, defaults.StateFile)
+	}
+}
+
+// The fallback is for paths that cannot be used, not a preference for defaults: a recorded path that
+// exists and is writable is used exactly as recorded.
+func TestAUsableRecordedPathIsRespected(t *testing.T) {
+	dir := t.TempDir()
+	runtimeFile := filepath.Join(dir, "pibot.json")
+	seeded := []byte(`{"workingDir":"` + dir + `","stateFile":"` + filepath.Join(dir, "pibot-state.json") +
+		`","tempDir":"` + filepath.Join(dir, "tmp") + `","logFile":"` + filepath.Join(dir, "pibot.log") +
+		`","telegramProjectRoot":"` + dir + `","maxSessions":8,"piCliPath":"pi"}`)
+	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PI_CONFIG_FILE", runtimeFile)
+
+	c := Load()
+	if c.WorkingDir != dir {
+		t.Fatalf("a usable recorded working directory was replaced: got %q, want %q", c.WorkingDir, dir)
+	}
+	if c.StateFile != filepath.Join(dir, "pibot-state.json") {
+		t.Fatalf("a usable recorded state file was replaced: got %q", c.StateFile)
 	}
 }

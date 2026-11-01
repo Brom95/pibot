@@ -2,13 +2,19 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
 
+// Config is the bridge's runtime configuration. configPath is where this particular Config came
+// from, remembered on the Config itself rather than looked up again later: the file a configuration
+// was loaded from is the only file it may be written back to, and a configuration that was loaded
+// from no file has no file to write to at all. It is unexported so it never enters the JSON.
 type Config struct {
 	TelegramBotToken      string   `json:"telegramBotToken"`
 	TelegramAllowedUserID int64    `json:"telegramAllowedUserId"`
@@ -22,6 +28,8 @@ type Config struct {
 	StateFile             string   `json:"stateFile"`
 	TempDir               string   `json:"tempDir"`
 	LogFile               string   `json:"logFile"`
+
+	configPath string
 }
 
 // ConfigFile is the location of the pibot runtime configuration inside the
@@ -36,9 +44,14 @@ func ConfigFile() string {
 }
 
 func Load() *Config {
+	path := ConfigFile()
 	defaults := defaultConfig()
 	c := defaultConfig()
-	data, err := os.ReadFile(ConfigFile())
+	// changed is what decides whether the file is written at the end of Load. Loading a file that
+	// needs nothing leaves it alone; the unconditional rewrite is what turned one test's leftovers
+	// into the daemon's own settings.
+	changed := false
+	data, err := os.ReadFile(path)
 	if err == nil {
 		if err := json.Unmarshal(data, c); err == nil {
 			// pibot.json can hold stale or corrupted non-credential values.
@@ -46,30 +59,47 @@ func Load() *Config {
 			// respect env vars) so the bot keeps working across reboots.
 			if c.PiCLIPath == "" {
 				c.PiCLIPath = defaults.PiCLIPath
+				changed = true
 			}
 			if c.WorkingDir == "" || c.WorkingDir == "/tmp" {
 				c.WorkingDir = defaults.WorkingDir
+				changed = true
+			} else if !usableDir(c.WorkingDir) {
+				log.Printf("pibot: config records workingDir %q, which cannot be used as a directory; the deployment default %q is used instead", c.WorkingDir, defaults.WorkingDir)
+				c.WorkingDir = defaults.WorkingDir
+				changed = true
 			}
 			if c.MaxSessions <= 0 {
 				c.MaxSessions = defaults.MaxSessions
+				changed = true
 			}
 			if c.TelegramProjectRoot == "" {
 				c.TelegramProjectRoot = defaults.TelegramProjectRoot
+				changed = true
 			}
 			if c.StateFile == "" {
 				c.StateFile = defaults.StateFile
+				changed = true
+			} else if !usableDir(filepath.Dir(c.StateFile)) {
+				log.Printf("pibot: config records stateFile %q in a directory that cannot be used; the deployment default %q is used instead, and the run ledger written beside it", c.StateFile, defaults.StateFile)
+				c.StateFile = defaults.StateFile
+				changed = true
 			}
 			if c.TempDir == "" {
 				c.TempDir = defaults.TempDir
+				changed = true
 			}
 			if c.LogFile == "" {
 				c.LogFile = defaults.LogFile
+				changed = true
 			}
 		} else {
 			c = defaults
+			changed = true
 		}
 	} else {
 		c = defaults
+		changed = true
 	}
 	// telegram.json is the authoritative source for credentials and the
 	// allowed user id. Always reconcile pibot.json against it so the bot
@@ -78,8 +108,9 @@ func Load() *Config {
 	if td, rerr := os.ReadFile(tgCfg); rerr == nil {
 		tc := map[string]any{}
 		if uerr := json.Unmarshal(td, &tc); uerr == nil {
-			if t, ok := tc["botToken"].(string); ok && t != "" {
+			if t, ok := tc["botToken"].(string); ok && t != "" && t != c.TelegramBotToken {
 				c.TelegramBotToken = t
+				changed = true
 			}
 			if val, ok := tc["allowedUserId"]; ok {
 				u := int64(0)
@@ -91,24 +122,54 @@ func Load() *Config {
 				case float64:
 					u = int64(v)
 				}
-				if u > 0 {
+				if u > 0 && u != c.TelegramAllowedUserID {
 					c.TelegramAllowedUserID = u
+					changed = true
 				}
 			}
 		}
 	}
-	if serr := Save(c); serr != nil {
-		fmt.Printf("pibot: config Save failed: %v\n", serr)
+	c.configPath = path
+	if changed {
+		if serr := Save(c); serr != nil {
+			log.Printf("pibot: config Save failed: %v", serr)
+		}
 	}
 	return c
 }
 
+// usableDir says whether a recorded directory can actually be used as one. A path recorded in the
+// runtime file is only a promise about the past: a test's temporary directory, a mount that is gone,
+// or a directory that was simply deleted all satisfy "recorded", and none of them can be worked in,
+// written to, or used to keep a run ledger beside the state file.
+func usableDir(dir string) bool {
+	if strings.TrimSpace(dir) == "" {
+		return false
+	}
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir()
+}
+
+// ErrNoConfigFile is what Save reports for a configuration that was never loaded from a file. It is
+// exported because a caller needs to tell that refusal apart from a write that genuinely failed: one
+// is the guard working, the other is a deployment that cannot persist what it was asked to persist.
+var ErrNoConfigFile = errors.New("this configuration was not loaded from a file, so it has no file to save to and nothing was written")
+
+// Save writes the configuration back to the file it was loaded from, and to no other file. A
+// configuration that was not loaded from a file has no destination, and inventing one because a
+// caller asked is exactly how a test's throwaway configuration became the daemon's own settings.
 func Save(c *Config) error {
+	if c == nil {
+		return fmt.Errorf("no configuration to save")
+	}
+	if c.configPath == "" {
+		return ErrNoConfigFile
+	}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(ConfigFile(), data, 0600)
+	return os.WriteFile(c.configPath, data, 0600)
 }
 
 func defaultConfig() *Config {

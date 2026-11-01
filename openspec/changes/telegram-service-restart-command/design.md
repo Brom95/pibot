@@ -65,6 +65,8 @@ still exists — which is what a restart followed by another restart would hit:
 systemd-run --user --unit=pibot-restart … <shell> -c 'cd <project> && ./install.sh'
 ```
 
+Which `<project>` is — Decision 5. It is not the bridge's working directory.
+
 The unit does the rebuild and the restart; the bridge keeps running until systemd stops it, which by
 then is after its own answer. The seam is an interface so the tests use a fake runner and no test ever
 touches systemd. If the runner cannot be started — no `systemd-run`, no user session — the chat is told
@@ -78,6 +80,22 @@ now or after the current answer. The service coming back is already announced by
 line, so the bridge does not announce the same event twice. Nothing is said about the run that was in
 flight: the ledger and the drain policy own that, and `telegram-durable-run-ledger` already specifies
 what a chat hears about a run.
+
+## Decision 5: the rebuild target is recorded by the deployment, not guessed
+
+The runner as shipped rebuilds in `cfg.WorkingDir`. The live deployment has `workingDir =
+/media/brom/storage/Projects/personal` while `install.sh` lives in
+`/media/brom/storage/Projects/personal/pibot`, and `Config` has no `ProjectDir` field, so the command would
+answer "Restarting:" and rebuild nothing — the runner only checks that `systemd-run` accepted the unit, not
+that the script inside the unit could run.
+
+The installer is the only component that knows the directory it installed from, and `install.sh` has a
+standing rule never to touch the settings file (it reports "Settings file already exists … leaving untouched").
+So the record goes where the installer already writes: the unit it generates carries
+`Environment=PIBOT_RESTART_PROJECT_DIR=<the installer's own directory>`, and `wireRestartRunner` wires the
+runner only to a directory that actually carries `install.sh`. Where no such directory is recorded nothing is
+wired, and the chat hears the refusal `ErrNoRestartRunner` already produces instead of a restart that was never
+going to happen.
 
 ## Held for the Master, and settled
 

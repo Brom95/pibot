@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -69,7 +70,10 @@ type Bot struct {
 	// settle. One request at a time: a second request is reported as already underway
 	// instead of queueing a second restart. Guarded by restartMu.
 	restartPending bool
-	restartMu      sync.Mutex
+	// restartProjectDir is the directory this deployment recorded for a rebuild, empty when it
+	// recorded none. It is what /restart rebuilds in, never the bridge's working directory.
+	restartProjectDir string
+	restartMu         sync.Mutex
 	// drainTimeout bounds how long a drain waits for a run in flight. Zero selects
 	// defaultDrainTimeout.
 	drainTimeout time.Duration
@@ -633,7 +637,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	// Only a real bridge gets a runner that can actually bring the service back up, and
 	// it is the manager that holds it: the bridge's command handler asks, the manager
 	// performs, and no run is given either one.
-	wireRestartRunner(b, cfg)
+	wireRestartRunner(b)
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.load()
 	ctx := context.Background()
@@ -2324,13 +2328,25 @@ func splitCallbackData(data string) (string, string) {
 }
 
 // registerAllowedUserFrom records the first seen Telegram user as the only
-// allowed user when no explicit allowlist is configured.
+// allowed user when no explicit allowlist is configured. Remembering it in the
+// runtime file is what makes it survive a restart, and only the configuration the
+// daemon loaded from that file may write it there. A refusal that is the guard
+// working - a configuration with no file of its own - is logged and does not abort
+// the update: the value is still held for this process, and an update is never
+// dropped over a write that was never allowed to happen.
 func (b *Bot) registerAllowedUserFrom(userID int64) error {
 	if b.cfg == nil || b.cfg.TelegramAllowedUserID > 0 {
 		return nil
 	}
 	b.cfg.TelegramAllowedUserID = userID
-	return config.Save(b.cfg)
+	if err := config.Save(b.cfg); err != nil {
+		if errors.Is(err, config.ErrNoConfigFile) {
+			log.Printf("pibot: allowed user %d remembered for this process only: %v", userID, err)
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 // HandleStoppedGeneration handles the update about a user asking the bot to stop
