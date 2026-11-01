@@ -266,3 +266,143 @@ Test counts as of this leg: **325** test functions (309 baseline + 13 golden fro
 vocabulary guards), `go build ./...`, `go vet ./...` and `go test ./...` all exit 0, and
 the per-file `t.Fatal`/`t.Error` counts are identical to HEAD in every repointed file, so
 no assertion was weakened while the vocabulary moved.
+
+## 6. The pi protocol as the agent layer must actually see it (research for group 3)
+
+Sources read on the installed version: `@earendil-works/pi-coding-agent/docs/rpc.md`,
+`rpc-commands.md`, `json.md`, `session-format.md`, `rpc-extension-ui.md`. They are the
+authority for tasks 3.1–3.6 and for design decision D9.
+
+**Protocol families and framing.** Four record families: stdin commands, stdout
+`response`, stdout session events, and the extension-UI records going both ways. Strict
+JSONL: one object per record terminated by LF; split **only** on LF and strip an optional
+preceding CR; `U+2028`/`U+2029` are legal inside JSON strings and are *not* record
+boundaries, which is why a generic line reader is wrong here. Stdout is reserved for
+protocol records; diagnostics go to stderr and must never be parsed as protocol data. A
+reader that stops consuming stalls pi when the pipe buffer fills. Commands are
+asynchronous and correlate by the optional `id`; `extension_ui_response` reuses the id of
+its request and produces no normal response. Malformed input yields
+`{"type":"response","command":"parse","success":false,…}` with no id. Orderly shutdown is
+closing stdin, and an extension-requested shutdown completes only after the active run
+emits `agent_settled` — the fact the drain (6.3, 6.4) leans on.
+
+**Run lifecycle, which is what `RunOutcome` is for.** A successful `prompt` response means
+accepted, queued, or handled — `data.disposition` is `"started"`, `"queued"` or
+`"handled"`, and when it is `"handled"` **no run started, so the client must not wait for
+`agent_settled`**. `agent_end` closes one *low-level* run while retry, overflow recovery,
+compaction retry, steering or follow-up work can still follow; `agent_settled` — with
+`aborted: true` when it ended because it was aborted — is the only record that says pi
+will not continue automatically. Subscribe before prompting or a fast completion is lost.
+
+**Stream reconstruction, which is what 3.3 moves.** `message_update` records are
+delta-only: the wire omits the cumulative `partial` snapshots to stay linear. The nested
+`assistantMessageEvent` is `start`/`text_start`/`text_delta`/`text_end`/`thinking_start`/
+`thinking_delta`/`thinking_end`/`toolcall_start`/`toolcall_delta`/`toolcall_end`/`done`/
+`error`, keyed by `contentIndex`. The rule is explicit: buffer `delta` for live display
+but **replace reconstructed data with the completed content** in `text_end`,
+`thinking_end` or `toolcall_end`, and replace the whole partial message with
+`message_end.message`, which is called the authoritative final message. Top-level `usage`
+is cumulative and **can stay zero until completion** when a provider does not report usage
+while streaming — a footer built before `message_end` cannot claim token numbers. Tools
+correlate by `toolCallId`; `partialResult` replaces or extends an earlier update depending
+on that tool's own contract, and `durationMs` is absent when the tool did not run.
+`compaction_end` carries `result` only on success, `aborted: true` if aborted, and
+`errorMessage` with `aborted: false` if it failed; `willRetry: true` on successful overflow
+recovery precedes the retry. `queue_update` carries the **complete** queues,
+`session_info_changed` with an absent `name` means the name was cleared, and
+`thinking_level_changed` carries the new level. `get_state` returns `model`,
+`thinkingLevel`, `isStreaming`, `isCompacting`, `steeringMode`, `followUpMode`,
+`sessionFile`, `sessionId`, `sessionName`, `autoCompactionEnabled`, `messageCount`,
+`pendingMessageCount`; `new_session` returns only `{cancelled}` — which confirms the
+existing code comment that the session reference has to be captured through `get_state`
+instead. `get_commands` returns `{name, description, source, sourceInfo{path, source,
+scope, origin}}`, which is the shape `CommandSpec` must carry for D9.
+
+**What today's adapter honors and what it does not** (read from the code, not assumed):
+framing is right (`client.go:107` splits on LF with `bufio.Reader.ReadString('\n')`,
+`client.go:120` strips the CR and skips blank lines), and stderr is captured to a buffer
+rather than parsed (`client.go:85`). But: `disposition` appears nowhere in `internal/pi`,
+so a prompt consumed by an extension command is waited on as if it had started a run;
+`message_end` is not handled at all (`manager.go:2049` switches on `agent_start`,
+`tool_execution_start`, `message_update`, `agent_end`, `agent_settled`, `compaction_start`
+and the retry events only), so the authoritative final message is never used and the final
+text comes from `agent_end.messages` through `extractAssistantText`; `aborted` on
+`agent_settled` is ignored, as are `willRetry`, `usage`, `tool_execution_update`,
+`tool_execution_end`, `queue_update`, `session_info_changed`, `thinking_level_changed`,
+`compaction_end`, `extension_error` and `bash_execution_update`; and a malformed record is
+dropped in silence (`client.go:125` returns on a JSON error with no report). These are
+recorded as the adapter's own business: they belong to `internal/agent/pi` and to the
+agent-owned `RunOutcome`, `Usage`, `AgentStatus` and `StopReason`, not to the centre, and
+this change does not silently rewrite them — 3.1 gives them names, 3.3 moves them, and the
+behavior itself is fixed only where a task says so.
+
+## 7. What the pi protocol actually says, and three decisions that had to be corrected
+
+Read before `internal/agent` was written, against the docs of the pi this tree talks to
+(`@earendil-works/pi-coding-agent`, `docs/rpc-commands.md`, `docs/json.md`,
+`docs/message-types.md`, `docs/virtual-models.md`).
+
+**A prompt response says how the prompt was taken, never what came of it.** `data.disposition`
+is `"handled"` (an extension command or input handler consumed it), `"queued"` (queued during a
+run) or `"started"` (accepted to start a run), and the docs add that it "describes the submitted
+prompt, not independent work started by an extension or a guarantee of completion". `success:
+true` means accepted, queued or handled; "failures after acceptance are reported through the
+normal event and message stream, not as a second `response` for the same request id". That is the
+authority for `agent.RunResult` carrying a `PromptDisposition` and nothing else, and for the
+dispositions being named by the abstraction (`started`, `queued`, `consumed`, `unknown`) with the
+adapter doing the mapping: `consumed` is the abstraction's word for "something else took it", so
+no protocol spelling enters `internal/agent`.
+
+**An agent's account of why a run ended is a closed set, and it is a field, not an event.**
+`AssistantMessage.stopReason` is `"pending" | "stop" | "length" | "toolUse" | "error" | "aborted"
+| "deferred"`, with `"pending"` meaning a partial message still streaming and never persisted,
+and `rawStopReason` / `endTurn` preserving provider detail. So `agent.StopReason` is declared as
+a type with **no** constants: the spellings are pi's, only `internal/agent/pi` may read them, and
+the one fact every other layer needs — the work was cut short rather than finished — is
+`RunOutcome.Aborted`, a boolean the adapter derives. This is also what `contract.StopCause` is
+for: an agent cannot report that a bridge restarted mid-run.
+
+**Model identity has two sides, and usage figures follow the answering model.** The Model object
+carries `id`, `name`, `api`, `provider`, `baseUrl`, `reasoning`, `input`, `contextWindow`,
+`maxTokens` and a `cost` block, with "costs in US dollars per million tokens" — so `ModelRef`
+carries provider, id, label, reasoning support and the two limits, and a cost is a **rate**, never
+a measured spend. `get_available_thinking_levels` returns the levels the **current model**
+supports and `["off"]` for a model without reasoning support, so `AvailableLevels` is per
+conversation and a no-reasoning model genuinely has one level. Virtual models select a
+`(model, level)` pair and dispatch a different physical pair per request, recorded as
+`model_change` / `thinking_level_change` session entries, and "context usage uses the limits of
+the physical model that produced the latest response". Hence `ModelModeRef` carries `Selection`,
+`Dispatched` and `Routed`, and `TokenStats` documents that its window is the answering model's.
+
+**Three things the first draft of this change claimed the tree has, and does not.** Found while
+checking every name before writing types, and corrected in `design.md` (D2, D3, D4, D7, D9):
+
+1. There is no `Capabilities` struct, no `Capability*` constant, no `capabilityMissingEnglish`
+   and no `runCutShortEnglish` at HEAD, and `git log -S` finds none in the history either. Real
+   today: the bridge's given-up sentence in `giveUpRun` (`internal/bot/reconcile.go:122`), the
+   sentences it composes around errors (`"Failed to reattach: "+err.Error()`, `bot.go:3050`), and
+   the `"default"` argument spelling compared at `bot.go:1616`. Capability absence is expressed
+   today only by a type assertion (`pi.ServiceRestarter`, asserted in `internal/bot/restart.go`)
+   and an error value — so `agent.Capability` is a new name for a real need, and 5.5 must prove it
+   earns its place rather than claiming a consolidation.
+2. There is no `model_changed` or `model_update` **event** in these docs (they are session-format
+   entry types), and `Session` has no `ContextWindow` field. Today's figures come from
+   `get_session_stats`: `data["tokens"]{input, output, total}` (`manager.go:1789-1812`) and
+   `data["contextUsage"]{tokens, contextWindow, percent}` (`manager.go:1846-1849`).
+3. There is no `manager.Bus`/`AgentBus`, no `TryEmit`, no `TryEnqueue` and no `wireEvents`. The
+   buses are one generic `hub[T]` (`internal/pi/vocabulary.go:78`) with `Publish`/`Subscribe`/
+   `Unsubscribe`, and `Publish` already drops for a subscriber whose buffer is full
+   (`vocabulary.go:95-103`). It does **not** count what it dropped, and the "newest snapshot wins"
+   rule is the bridge's draft/batch machinery (`saveDraft`, `addBatchBlock`, `flushBatch`), not a
+   bus property — so 5.3 has to add the counter instead of inheriting it.
+
+**What the 42-method seam really is, measured rather than remembered.** `Harness`
+(`internal/pi/manager.go:47-120`) declares exactly 42 methods, listed in D2; the bridge calls 37
+of them (`b.pi.X` inventory: `StatusLineOption` 5, `SetRegistered` 5, `LastDir` 5,
+`MergedProjectDirs` 4, `LastSession` 4, then down to one). `pi.Resumer` (`internal/pi/resume.go:21`)
+is the only capability seam the tree has today — the pattern the other eight ports generalize —
+which is why `TestConceptsAreDeclaredOnceInTheTree` pins it as the single accepted overlap instead
+of pretending the abstraction and the old seam cannot collide. `LastQAEntries` returns `[]string`
+of pre-rendered question/answer pairs (`manager.go:1029-1075`): the centre composing a reader's
+layout, which is why `SessionCatalog.History` answers with `[]agent.QAExchange` and 3.6 has to
+prove the layout moved.

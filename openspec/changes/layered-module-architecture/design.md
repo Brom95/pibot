@@ -87,7 +87,16 @@ The 42-method `Harness` is replaced by capability interfaces: seven agent ports
 `Resumer`) plus `RestartDoor`, and one presentation-facing `Host` (~14 methods: commands, nav,
 settings, run posting, restart request). Each adapter's capability is expressed by implementing the
 port; the centre asks for it with a type assertion once, at wiring time, and stores the result as an
-optional field.
+optional field. The 42 methods being replaced are the ones `Harness` really declares today (`SendPrompt`,
+`Abort`, `Compact`, `State`, `SetDir`, `Close`, `CloseAll`, `GetOrCreate`, `Create`, `LastDir`, `Detach`,
+`Reattach`, `Init`, `SetRegistered`, `ProjectDirs`, `MergedProjectDirs`, `LastSession`, `SessionName`,
+`SessionKey`, `SessionFromKey`, `ListSessions`, `SessionEntryByPath`, `DeleteCompletedSessions`,
+`SwitchSession`, `DetailLevels`, `SetDetailLevel`, `StatusLineEnabled`, `SetStatusLineEnabled`,
+`StatusLineOption`, `SetStatusLineOption`, `StatusLineVisibility`, `SetStatusLineVisibility`,
+`StatusLinePosition`, `SetStatusLinePosition`, `SessionTokenStats`, `SessionContextUsage`, `SessionModel`,
+`LastQAEntries`, `AgentCommands`, `SetAgentCommands`, `RefreshAgentCommands`, `SessionCount`), and the
+probe is already the shape one capability uses today: `pi.ServiceRestarter` is asserted in
+`internal/bot/restart.go` before a restart is issued.
 
 *Why.* Adding a capability then touches exactly one adapter and never the other layer: this is what
 makes the model feature cheap (D9). Adding a required method to one big interface is exactly the cost
@@ -102,9 +111,10 @@ An agent port answers with values (`Prompt` → `RunResult`; `ResumeRun` → acc
 and the adapter *pushes* into the one door the centre exposes (`agent.Reporter`). No port takes a
 callback or an event sink as a parameter, and nothing imports anything upward.
 
-*Why.* A callback-registration port (`SetEventHandler`, today's `SetEventCallback`) inverts the
-dependency the moment a handler closure captures adapter state - this is the shape `wireEvents` has
-today, and it is why `internal/pi` currently both drives and renders. **Alternative considered:** keep
+*Why.* A callback-registration port inverts the dependency the moment a handler closure captures
+adapter state - this is the shape today's subscription has: `Client.Subscribe` (`internal/pi/client.go:173`)
+and `Client.SetOnExit` (`client.go:189`) take closures from the caller, and the handler they invoke is the
+session's own method. **Alternative considered:** keep
 callback registration for streaming. Rejected on the ground that the router variant (the agent adapter
 pushes onto the centre's reporter; the centre pushes onto the presentation `Presenter`) keeps every
 arrow pointing at abstractions, which is what hexagonal ports-and-adapters prescribes: the application
@@ -112,9 +122,14 @@ owns the port, the adapter implements it.
 
 ### D4. Two typed buses with explicit overflow policy
 
-`manager.Bus` (centre → presentation, ~90k chars/sec today) and `manager.AgentBus` (adapter → centre,
-4096 events). Both keep today's non-blocking-with-overflow behavior: `TryEmit` drops and counts,
-`TryEnqueue` bumps the draft revision and keeps the newest content (the "newest snapshot wins" rule
+One bus from the centre to the presentation and one from the adapter to the centre. Today both are the
+same generic `hub[T]` (`internal/pi/vocabulary.go:78`) with `Publish`/`Subscribe`/`Unsubscribe`, and
+`Publish` is already non-blocking with a `select`/`default` that drops the event for a subscriber whose
+buffer is full (`vocabulary.go:95-103`) — the rule this design keeps, with the payloads separated (2.2).
+Two things the first draft claimed today has are corrected here: the hub does **not** count what it
+dropped, and the "newest snapshot wins" rule is not in the bus at all — it is the bridge's draft and
+batch machinery (`saveDraft`, `addBatchBlock`, `flushBatch` in `internal/bot/bot.go`), which is why 5.3
+has to add the counter instead of inheriting it.
 already specified in `agent-message-streaming`). The manager coalesces the agent bus by tool call id /
 item id exactly as today. The bus is owned by the centre; the transports are its two ends.
 
@@ -157,13 +172,20 @@ risk for no behavioral gain.
 
 ### D7. Wording ownership: the centre stores keys
 
-The centre keeps no user-facing sentence: `pi`'s `capabilityMissingEnglish` ("Attachments are not
-supported in this channel.") and `pi`'s `runCutShortEnglish` move to `internal/ui/telegram`, and
-capability absence is expressed as a code (`agent.Capability`). pi-worded things (model and reasoning
-level identifiers, `default`, pi tool names, pi's own command list) come from `internal/agent/pi` as
-`agent.ModelRef`/`agent.ThinkingLevel`/`agent.CommandSpec.Owner`. The `Capabilities` struct + 12
-`Capability*` constants in `internal/pi` collapse into `agent.Capability` (agent-owned), because today
-the same fact is carried twice.
+The centre keeps no user-facing sentence. A correction is owed, because this decision was first written
+against names that do not exist in this tree or in its history: there is no `Capabilities` struct, no
+`Capability*` constant, no `capabilityMissingEnglish` and no `runCutShortEnglish` at HEAD or in
+`git log -S`. What is real, and what this decision therefore actually moves: the bridge's given-up
+sentence (`giveUpRun`, `internal/bot/reconcile.go:122`, "⚠️ I stopped trying to continue your run in this
+chat (%s)…"), the sentences the bridge composes around errors (`"Failed to reattach: "+err.Error()`,
+`bot.go:3050`, and its neighbours), and the `"default"` argument spelling the bridge compares against at
+`bot.go:1616`. Capability absence is expressed today only by a type assertion (`pi.ServiceRestarter`) and
+by an error value, so `agent.Capability` is a **new** name for a real need rather than a consolidation of
+an existing duplicate, and 5.5 has to prove it earns its place. The adapter side already does the right
+thing: the sentence the agent is told lives in the adapter (`restartNotice`, `internal/pi/resume.go:29`),
+and that is the pattern the rest follows. pi-worded things (model and reasoning-level identifiers, pi tool
+names, pi's own command list) come from `internal/agent/pi` as
+`agent.ModelRef`/`agent.ThinkingLevel`/`agent.CommandSpec`.
 
 *Why.* Every spec requirement about wording is satisfied by the layer that renders it, and a wording
 change stops requiring a change in the centre or the agent adapter. **Alternative:** keep manager-owned
@@ -189,10 +211,15 @@ drain and restart sequencing tests are moved to the centre *before* the code mov
 `internal/agent` declares `ModelRef`, `ThinkingLevel`, `ModelCatalog` (`AvailableModels`,
 `CurrentModel`, `SetModel`, `SetThinkingLevel`, `DefaultModel`) and `Usage`/`TokenStats`
 (`ContextUsed`, `ContextWindow`, `InputTokens`, `OutputTokens`, `CostUsual`). `internal/agent/pi`
-implements them from data the rpc client already reads (`get_available_models`, `set_model`,
-`set_thinking_level`, `get_available_thinking_levels`, `model_changed`, `model_update`, `usage` in
-turn results, `Session.ContextWindow`). The centre exposes them through `Host` to the interface layer;
-`internal/ui/telegram` composes the picker.
+implements them from data the rpc client already reads: `get_available_models`, `set_model`,
+`set_thinking_level`, `get_available_thinking_levels` (`internal/pi/client.go:322-338`), `get_state`
+(`client.go:275`, whose `model` and `thinkingLevel` fields the installed pi docs define), and
+`get_session_stats`, which is where today's figures actually come from — `data["tokens"]{input, output,
+total}` (`manager.go:1789-1812`) and `data["contextUsage"]{tokens, contextWindow, percent}`
+(`manager.go:1846-1849`), read today by `SessionTokenStats` and `SessionContextUsage`. Two claims the
+first draft of this decision made are invented and are not implemented: the installed pi docs define
+**no** `model_changed` or `model_update` event, and `Session` has no `ContextWindow` field today. The
+centre exposes them through `Host` to the interface layer; `internal/ui/telegram` composes the picker.
 
 *Why now, in this change:* the abstraction has to exist before a feature is added to it, otherwise the
 feature becomes the reason the boundary fails. Declaring it here costs types only — no pi call is
@@ -244,7 +271,8 @@ by forgetting a config.
 
 1. **L1 `contract`** — extract vocabulary, identities, blocks, events, opaque types. No behavior change.
 2. **L2 `agent` + `agent/pi`** — declare agent concepts and ports; move pi protocol code, session-store
-   reading, client, `wireEvents` decoding. `Harness` deleted; per-port fakes replace `fakeHarness`.
+   reading, client, and the event decoding that runs today as `Session.handleEvent`. `Harness` deleted;
+   per-port fakes replace `fakeHarness`.
 3. **L3 `ui` + `ui/telegram`** — declare presentation concepts and `Host`; move menus, drafts, batches,
    buffer, rendering, callback keys, delivery, poll loop, statusline composition, wording; move the poll
    offset store and interface settings blob.
