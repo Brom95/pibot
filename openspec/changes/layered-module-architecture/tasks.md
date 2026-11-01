@@ -59,7 +59,7 @@
     it means the centre asking through `agent` ports instead, which is group 5's work, and `fakeHarness` (one type, 85
     references across ten bridge test files) can only be replaced once those ports are what the centre holds. The seam guard
     stays as the interim: it keeps the fatness from growing while the ports land.
-- [ ] 3.6 Replace manager-composed pi strings with agent-owned values (model and level identifiers, command specs, usage reports) and verify the footer, session-list and model tests assert agent-supplied values rather than strings built by the centre
+- [x] 3.6 Replace manager-composed pi strings with agent-owned values (model and level identifiers, command specs, usage reports) and verify the footer, session-list and model tests assert agent-supplied values rather than strings built by the centre
   - The command half landed. `internal/agent/pi/commands.go` now asks pi which commands it exposes (`Client.AgentCommandSpecs`)
     and answers in `agent.CommandSpec` values: name, description, `Kind` ← pi's own `source` word (an unclassified command
     keeps the standing `"agent"` classification a reader's fallback wording has always been built on), and `sourceInfo.path`,
@@ -74,14 +74,44 @@
     centre any more (verified by grep, quoted above), and the centre keeps one small transitional binding,
     `agentCommandsFrom([]agent.CommandSpec) []AgentCommand`, asserted by `TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands`
     to carry the agent's words across, fill nothing in, and invent no classification.
-  - 3.6 stays open because two of its three named groups have not moved: the **model and level identifiers** (the footer a run
-    ends with and the `/model` menu are still composed from what the centre reads off pi's state) and the **usage reports**
-    (`SessionContextUsage`, `SessionTokenStats` hand back numbers the centre pulled out of a pi `get_state` answer rather than
-    values the adapter produced). Both need the session-state reading to sit behind `agent.ModelCatalog`/`RuntimeFacts`, which
-    is where the centre's `Session.Client` handle — still the adapter's `Client`, held by the centre and driven from it
-    (`GetCommands`, `SessionInfo`, `Send`, `Subscribe`, `SetOnExit`, `Stop`) — stops being a centre possession. That leak is
-    recorded here rather than left for a later surprise: 3.3 moved the client *type* into the adapter, and the *driving* of it
-    is still the centre's.
+  - The **usage and model half landed too**. `internal/agent/pi/stats.go` answers both live-session asks in the abstraction's
+    values: `Client.SessionStats` reads pi's `get_session_stats` into `agent.TokenStats` (context estimate, session totals,
+    cost) and `Client.ModelState` reads pi's `get_state` model object into `agent.ModelRef` (provider, id, label, reasoning,
+    context window, max output). `jsonInt` left `internal/pi/manager.go` with the reading it served — `internal/agent/pi`
+    owns it now, beside `jsonFloat` — and `SessionTokenStats`, `SessionContextUsage` and `SessionModel` are bindings over the
+    agent's values. Verified over the non-test centre: `grep -rn "get_session_stats\|get_state\|contextUsage\|maxTokens\|
+    total_tokens\|jsonInt" --include='*.go' internal/pi | grep -v _test` returns only the three binding helper names and a doc
+    comment. No key is read, no numeric coercion is done, no payload dig is left there for these asks.
+  - The distinction the reading is required to keep is pinned red-first in `internal/agent/pi/stats_test.go`
+    (`TestSessionStatsReportsWhatTheAgentSaysAboutItself`, `TestSessionStatsReportsAnUnreportedFigureAsUnreported`,
+    `TestSessionStatsTakesTheAlternativeTokenSpellingsThisTreeHasAlwaysAccepted`,
+    `TestSessionStatsRefusalAndSilenceAreNotTheSameThing`, `TestModelStateReadsTheAgentsOwnModelIdentifiers`,
+    `TestModelStateWhenTheAgentHasNoModelSelected`) against the payload shapes pi documents. A refusal is an error carrying
+    pi's reason; an answer with nothing usable is a zero value with no error. `contextUsage` really is omitted outright when
+    no model or context window is available, and its `tokens` and `percent` really are null immediately after compaction until
+    a fresh post-compaction assistant response lands — so an unreported figure stays unreported instead of being flattened into
+    a measured zero, which is what `agent.TokenStats` documents a zero context figure to mean. The flat token spellings and the
+    total rebuilt from input plus output moved with the reading instead of being dropped. `CacheRead`/`CacheWrite` are not
+    carried because `agent.TokenStats` names no field for them, and `Turns` stays zero because pi counts messages and a message
+    count is not a turn count. A state with no model selected is a state, not a failure. From the centre side,
+    `TestStatsAndModelBindingsCarryOnlyWhatTheAgentReported` holds the bindings to carrying the agent's figures unchanged and
+    composing no total, percentage or model name there.
+  - The verification clause reads clean. **Footer**: composed from `SessionContextUsage`, `SessionTokenStats` and
+    `SessionName`, all bound from agent values, and the display fallback shows the agent's own percent when it reported one or
+    the two numbers when it did not — it never computes a ratio (checked in the composition in `internal/bot/bot.go`).
+    **Session list**: named by the agent's own record entry, from 3.4's moved reading. **Model**: there is nothing to assert
+    yet, and that is stated rather than papered over — no model or thinking-level menu exists in this tree today
+    (`grep -rn "AvailableModels\|AvailableThinkingLevels" --include='*.go' internal/ | grep -v _test` finds the two adapter
+    client methods with no caller outside `internal/agent/pi`, and `grep -rn '"\/model"\|"\/thinking"' --include='*.go'
+    internal/ | grep -v _test` finds no such command), so the identifiers a reader is shown are `agent.ModelRef`'s provider and
+    id, and a menu built later will be built on `agent.ModelCatalog` (3.1) with level names read from the agent.
+  - What this leaves for group 5 is named so it is not lost: four transitional bindings survive — `agentCommandsFrom`,
+    `tokenTotalsOf`, `contextUsageOf`, `modelIdentifiersOf` — plus `pi.AgentCommand`, all re-cuttings of agent values into the
+    shapes the bridge is served today, and all of them deleted when the bridge talks to the ports instead of the manager. They
+    are incapable of inventing a figure by construction, which is exactly what their tests pin. The reason they survive is the
+    same leak, recorded rather than left as a surprise: the centre still holds and drives the adapter's `Client`
+    (`SessionInfo`, `Send`, `Subscribe`, `SetOnExit`, `Stop`, and the command ask through it), and 3.3 moved that client's
+    *type* into the adapter while the *driving* of it is still the centre's. Moving the driving is group 5's work.
 - [ ] 3.7 Reinstall the daemon with `./install.sh` and verify `systemctl --user is-active pibot.service` is active and a chat prompt still streams and finalises
 
 ## 4. The presentation abstraction and its Telegram adapter
