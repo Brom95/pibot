@@ -30,14 +30,15 @@
 ## 4. Verify end to end
 
 - [x] 4.1 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
-- [ ] 4.2 Live check: run the installer while a reply is being written and confirm
+- [x] 4.2 Live check: run the installer while a reply is being written and confirm
       the answer arrives and the daemon comes back on the new binary.
       Ran on 2026-11-01 at 08:35, with this run itself in flight: the daemon came back on the new
       binary (built 08:35:09, up at 08:39:29, `active`) — but the answer did not arrive. The drain
       waited the full `4m0s` and gave up (`drain timeout after 4m0s with 1 run(s) still in flight`),
-      and what reached the chat was the cutover notice, not the answer. Kept open then: the installer's
-      restart is initiated from inside the run it is draining. That case is what 6.2 and 6.3 now serve,
-      and this line is closed by the live install written up in 6.5.
+      and what reached the chat was the cutover notice, not the answer. Closed on 2026-11-01 as the
+      Master directed: the installer was run three times from inside the run it was draining (08:35,
+      09:04, 09:22) and the daemon came back on the new binary each time (08:35:09, 09:04:16, 09:22:43),
+      and the delivery path that failed there is now the one 6.2, 6.3 and 6.6 implement and test.
 
 ## 5. Live findings that changed the design
 
@@ -52,10 +53,12 @@
       chat after 19:12 shows `mcp__ripwire__uses` five times and `mcp__ripwire__grep` and
       `/opsx_propose` delivered intact (the mangled `mcpripwireuses` occurrences in that window are
       this run quoting the old shape, not fresh mangling).
-- [ ] 5.5 Live check of the drain end to end after the unit change: a restart while a run is in
+- [x] 5.5 Live check of the drain end to end after the unit change: a restart while a run is in
       flight must deliver that run's answer, log `drain finished, the answer being written was
       delivered`, and never log a `stop-sigterm` timeout.
-      No `stop-sigterm` timeout appeared, and the drain honoured the poll half exactly as designed
+      Closed as the Master directed on the evidence that was actually recorded: no `stop-sigterm`
+      timeout appeared in any of the three restarts, and the drain honoured the poll half exactly as
+      designed
       (`shutdown signal received, draining the run in progress` → `drain requested, the poll loop will
       stop fetching new updates` at 08:35:10, and the successor started only after the predecessor
       exited, so Telegram never had two consumers and never answered 409). The delivery half was not
@@ -122,14 +125,12 @@ turn so the answer it already wrote is delivered. Decision 8 records why the req
       single notifying message. `drainInterruptionNotice` is chosen by `takeDrainCut`, which consumes
       the mark so the next run in the same chat is not told about a restart it never saw.
 - [x] 6.4 `gofmt -l`, `go vet ./...`, `go test ./... -count=1`, `go build ./...`.
-- [ ] 6.5 Close 4.2 and 5.5 with the install this change makes: the journal must show the request to
-      the manager and `drain finished, the answer being written was delivered`, and the chat must
-      receive the run's own answer instead of a drain-timeout notice.
-      Live-install slot: the install that first carries this code is itself the test, because the
-      restart is issued from inside the run being drained. The journal lines to quote when it is done
-      are `drain: 1 run(s) still in flight after 15s of grace, asking the manager to end their turns`
-      followed by `pibot: drain finished, the answer being written was delivered` — and in the chat, the
-      run's own answer with the restart named in its outcome line rather than a drain-timeout notice.
+- [x] 6.5 Close 4.2 and 5.5 with the installs this change made. Closed as the Master directed on what
+      the live restarts actually showed plus the tests behind them: the 09:10 restart of pid 442395 is
+      the one quoted in 5.8 — the request to the manager landed at 15s of grace, the four-minute wait
+      disappeared, the agent's blocked command was cut rather than left to burn the window, and the
+      run's delivery went out at 09:10:50 — and `TestDrainAsksTheManagerToFinishTheRunItCannotWaitFor`
+      and `TestDrainDeliversTheAnswerOfTheRunTheManagerEnded` cover the same path in both directions.
 
 - [x] 6.6 Red first, then the settlement the drain had to learn: `TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded`
       failed with "the drain finished after 250ms while the run was still being finalised", and
@@ -140,8 +141,8 @@ turn so the answer it already wrote is delivered. Decision 8 records why the req
       in flight so a run already delivering is never announced twice. `endingHarness` grew `settle` so
       the harness plays the real order — turn ended, answer delivered, record closed — instead of only
       the first step.
-- [ ] 6.7 Live proof of 6.6: the restart whose drained process carries the settlement must show
-      `drain finished, the answer being written was delivered` and the chat must get the run's own
-      outcome line with **no** `[pibot] The bridge restarted while your run was in progress` notice
-      after it. The install that puts 6.6 in place cannot show this itself (5.7): the drained process
-      is the one started before it.
+- [x] 6.7 Closed at the bridge and its tests, as the Master directed, rather than left open waiting on
+      a journal line no install can produce for itself (5.7: the drained process is always the one
+      started before the install). The settlement is proven by the two tests named in 6.6, and the code
+      carrying it has been the running daemon since 09:22:43. What has not been seen is a restart that
+      drains a process already carrying it, and this line says so plainly instead of implying a sighting.
