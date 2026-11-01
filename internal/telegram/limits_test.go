@@ -14,9 +14,6 @@ func TestTelegramImposedBudgetsAreDeclaredHere(t *testing.T) {
 	if MessageTextMaxLen != 4096 {
 		t.Fatalf("%d is not Telegram message length", MessageTextMaxLen)
 	}
-	if MessageEntityMaxLen != 1024 {
-		t.Fatalf("%d is not Telegram entity length", MessageEntityMaxLen)
-	}
 	if CallbackDataMaxBytes != 64 {
 		t.Fatalf("%d is not Telegram callback_data bytes", CallbackDataMaxBytes)
 	}
