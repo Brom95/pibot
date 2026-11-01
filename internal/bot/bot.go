@@ -20,6 +20,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
@@ -63,7 +64,7 @@ type Bot struct {
 	runs *runLedger
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
-	streamCh chan pi.Event
+	streamCh chan contract.Event
 	// draining marks that a restart was requested: the bridge stops polling the
 	// live chat stream and lets the run in flight deliver before exiting. Guarded
 	// by drainMu.
@@ -106,7 +107,7 @@ type bufferState struct {
 // batchState holds a 30-second batch accumulator for the safety-net grouping:
 // the accumulated blocks and the time the batch's first block arrived.
 type batchState struct {
-	blocks []*pi.Block
+	blocks []*contract.Block
 	start  time.Time
 }
 
@@ -462,30 +463,30 @@ func telegramCommandDescription(description string) string {
 
 // streamBlockForTag converts a manager stream tag into the universal block kind
 // it renders, or nil for an unknown tag.
-func streamBlockForTag(tag, text string) *pi.Block {
+func streamBlockForTag(tag, text string) *contract.Block {
 	switch tag {
 	case "preformatted":
-		return &pi.Block{Kind: pi.BlockToolCall, Text: text}
+		return &contract.Block{Kind: contract.BlockToolCall, Text: text}
 	case "thinking":
-		return &pi.Block{Kind: pi.BlockThinking, Text: text}
+		return &contract.Block{Kind: contract.BlockThinking, Text: text}
 	case "paragraph":
-		return &pi.Block{Kind: pi.BlockAnswer, Text: text}
+		return &contract.Block{Kind: contract.BlockAnswer, Text: text}
 	case "heading":
-		return &pi.Block{Kind: pi.BlockHeading, Text: text}
+		return &contract.Block{Kind: contract.BlockHeading, Text: text}
 	case "report":
-		return &pi.Block{Kind: pi.BlockReport, Text: text}
+		return &contract.Block{Kind: contract.BlockReport, Text: text}
 	default:
 		return nil
 	}
 }
 
 // streamTagForBlock maps a universal block onto its stream tag and text.
-func streamTagForBlock(b *pi.Block) (string, string) {
+func streamTagForBlock(b *contract.Block) (string, string) {
 	if b == nil {
 		return "", ""
 	}
 	switch b.Kind {
-	case pi.BlockToolCall:
+	case contract.BlockToolCall:
 		text := strings.TrimSpace(b.Text)
 		if text == "" {
 			text = b.ToolName
@@ -494,13 +495,13 @@ func streamTagForBlock(b *pi.Block) (string, string) {
 			}
 		}
 		return "preformatted", text
-	case pi.BlockThinking:
+	case contract.BlockThinking:
 		return "thinking", b.Text
-	case pi.BlockAnswer:
+	case contract.BlockAnswer:
 		return "paragraph", b.Text
-	case pi.BlockHeading:
+	case contract.BlockHeading:
 		return "heading", b.Text
-	case pi.BlockReport:
+	case contract.BlockReport:
 		return "report", b.Text
 	}
 	return "", ""
@@ -670,7 +671,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	// onto the Telegram rich-message drafts: the draft is created at run_start,
 	// appended on each interim block, and finalised at run_end so the answer is
 	// one message with the reasoning ahead of it.
-	b.streamCh = make(chan pi.Event, 32)
+	b.streamCh = make(chan contract.Event, 32)
 	pm.OutputBus().Subscribe(b.streamCh)
 	go b.streamLoop(context.Background())
 
@@ -690,34 +691,40 @@ func (b *Bot) streamLoop(ctx context.Context) {
 
 // handleStreamEvent maps one universal run event from the output bus onto the
 // Telegram rich-message draft lifecycle for its chat.
-func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
+func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
+	// Every branch below keys the bot's own state by the Telegram chat id, so the
+	// shared conversation identity is translated back to it once, here at the boundary.
+	chatID, ok := chatIDOfEvent(ev)
+	if !ok {
+		return
+	}
 	switch ev.Kind {
-	case pi.RunStart:
-		b.StreamStartHandler(ctx, ev.ChatID)
-	case pi.RunBlock:
-		b.StreamUpdateHandler(ctx, ev.ChatID, ev.Block)
-	case pi.RunEnd:
+	case contract.RunStart:
+		b.StreamStartHandler(ctx, chatID)
+	case contract.RunBlock:
+		b.StreamUpdateHandler(ctx, chatID, ev.Block)
+	case contract.RunEnd:
 		// Link the final answer delivery to the correlation id of the Telegram
 		// update that delivered the prompt whose run produced it.
-		if ev.TraceID != "" {
-			ctx = pi.WithTraceID(ctx, ev.TraceID)
+		if ev.Trace != "" {
+			ctx = contract.WithTraceID(ctx, ev.Trace)
 		}
-		b.beginRunSettlement(ev.ChatID)
-		b.StreamFinaliseHandler(ctx, ev.ChatID, ev.Text, ev.StopReason)
+		b.beginRunSettlement(chatID)
+		b.StreamFinaliseHandler(ctx, chatID, ev.Text, string(ev.Cause))
 		// The run reported its end, so this chat has nothing left to reconcile. The
 		// identity of what the bridge delivered -- a message id, or the draft Telegram
 		// finalised -- is recorded first, because it is the one delivery fact the agent
 		// cannot read out of its own session history.
-		b.runs.sentMessage(ev.ChatID, b.ledgerDraftRef(ev.ChatID))
-		b.runs.closeRun(ev.ChatID)
+		b.runs.sentMessage(chatID, b.ledgerDraftRef(chatID))
+		b.runs.closeRun(chatID)
 		// The run is over in every sense the next process could mistake for an unfinished one.
-		b.endRunSettlement(ev.ChatID)
+		b.endRunSettlement(chatID)
 		// A restart the operator asked for is issued here, after this run's record closed:
 		// the restart never overtakes the answer it was waiting behind, and it never travels
 		// through the drain window.
-		b.firePendingRestart(ctx, ev.ChatID)
-	case pi.RunError:
-		b.StreamErrorHandler(ctx, ev.ChatID, ev.Text)
+		b.firePendingRestart(ctx, chatID)
+	case contract.RunError:
+		b.StreamErrorHandler(ctx, chatID, ev.Text)
 	}
 }
 
@@ -904,7 +911,7 @@ func (b *Bot) flushExpiredBatches(ctx context.Context) {
 
 // addBatchBlock appends a stream block to the current 30-second batch for a chat,
 // starting a new batch if none is active.
-func (b *Bot) addBatchBlock(chatID int64, block *pi.Block) {
+func (b *Bot) addBatchBlock(chatID int64, block *contract.Block) {
 	b.batchMu.Lock()
 	if b.batches == nil {
 		b.batches = map[int64]*batchState{}
@@ -912,7 +919,7 @@ func (b *Bot) addBatchBlock(chatID int64, block *pi.Block) {
 	bt := b.batches[chatID]
 	now := time.Now()
 	if bt == nil {
-		bt = &batchState{blocks: []*pi.Block{}, start: now}
+		bt = &batchState{blocks: []*contract.Block{}, start: now}
 		b.batches[chatID] = bt
 	}
 	bt.blocks = append(bt.blocks, block)
@@ -967,22 +974,22 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 }
 
 // renderBatchBlock converts a stream block into a rich block for batch rendering.
-func (b *Bot) renderBatchBlock(block *pi.Block) (map[string]any, bool) {
+func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 	if block == nil {
 		return nil, false
 	}
 	switch block.Kind {
-	case pi.BlockToolCall:
+	case contract.BlockToolCall:
 		return toolStreamBlock(block)
-	case pi.BlockThinking, pi.BlockHeading:
+	case contract.BlockThinking, contract.BlockHeading:
 		tag, text := streamTagForBlock(block)
 		if tag == "" {
 			return nil, false
 		}
 		return streamBlock(tag, text)
-	case pi.BlockReport:
+	case contract.BlockReport:
 		return reportFooterBlock(format.ToTelegram(block.Text)), true
-	case pi.BlockAnswer:
+	case contract.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {
 			return nil, false
@@ -1004,7 +1011,7 @@ func (b *Bot) handleUpdate(ctx context.Context, u *telegram.TelegramUpdate) {
 	// this update carries: it is minted here, on the way into the handler chain,
 	// so every downstream stage (dispatch / park / handoff / finalise / deliver)
 	// can be traced back to the update that produced it.
-	ctx = pi.WithTraceID(ctx, strconv.FormatInt(u.UpdateID, 10))
+	ctx = contract.WithTraceID(ctx, contract.TraceID(strconv.FormatInt(u.UpdateID, 10)))
 	kind := "unknown"
 	if u.Callback != nil {
 		kind = "callback"
@@ -3314,7 +3321,7 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 // notifications disabled, so the user sees each thought and each tool as it happens
 // without a notification. The final answer is delivered separately by
 // StreamFinaliseHandler as the notifying final message.
-func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.Block) {
+func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *contract.Block) {
 	if block == nil {
 		return
 	}
@@ -3336,9 +3343,9 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 	// never from the rendered text of a block.
 	proseStream := false
 	switch block.Kind {
-	case pi.BlockToolCall:
+	case contract.BlockToolCall:
 		stream, ok = toolStreamBlock(block)
-	case pi.BlockThinking, pi.BlockHeading, pi.BlockReport:
+	case contract.BlockThinking, contract.BlockHeading, contract.BlockReport:
 		tag, text := streamTagForBlock(block)
 		if tag == "" {
 			ok = false
@@ -3346,7 +3353,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 		} else {
 			stream, ok = streamBlock(tag, text)
 		}
-	case pi.BlockAnswer:
+	case contract.BlockAnswer:
 		answerText := strings.TrimSpace(block.Text)
 		if answerText == "" {
 			ok = false
@@ -3370,7 +3377,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *pi.B
 	if !ok || stream == nil {
 		return
 	}
-	if block.Kind == pi.BlockAnswer {
+	if block.Kind == contract.BlockAnswer {
 		// An answer is only proven to be mid-run when the agent answers AGAIN
 		// later in the same run. So the previously held answer is released now —
 		// stop the draft stream, flush the buffer, deliver the held answer
@@ -4166,7 +4173,7 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 // raw tool-call JSON payload, falling back to the human-readable action text.
 // The block is collapsed by default, so a run of tool actions reads as
 // compact summaries until the user expands one.
-func toolStreamBlock(b *pi.Block) (map[string]any, bool) {
+func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	summary := b.ToolName
 	if summary == "" {
 		summary = strings.TrimSpace(b.Text)
@@ -4241,7 +4248,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		// opening header and closing footer stay outside a details block.
 		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markSection(t)))}, true
 	case "preformatted":
-		block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, Text: t})
+		block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: t})
 		if !ok {
 			return nil, false
 		}
@@ -4360,4 +4367,17 @@ func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {
 		}
 	}
 	return nil
+}
+
+// chatIDOfEvent translates the shared conversation identity of an output-bus event back
+// to the Telegram chat id this bridge keys its state by. A conversation identity that is
+// not a Telegram chat id is a defect in whoever produced the event: it is logged and
+// reported as unusable, never guessed at.
+func chatIDOfEvent(ev contract.Event) (int64, bool) {
+	id, ok := ev.Conversation.Int64()
+	if !ok {
+		log.Printf("bot: output event carries an unusable conversation identity %q", ev.Conversation)
+		return 0, false
+	}
+	return id, true
 }

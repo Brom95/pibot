@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/format"
-	"github.com/brom/pibot/internal/pi"
 )
 
 // richTextOf renders a block's rich text as plain text for assertions: a plain
@@ -173,7 +173,7 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("heading", "Инструменты"))
 	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("thinking", "let me think"))
 	b.StreamUpdateHandler(ctx, 55, streamBlockForTag("preformatted", "read /a: read /a"))
-	b.StreamUpdateHandler(ctx, 55, &pi.Block{Kind: pi.BlockKind("paragraph"), Text: "a **bold** note"})
+	b.StreamUpdateHandler(ctx, 55, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "a **bold** note"})
 	b.StreamFinaliseHandler(ctx, 55, "the answer", "stop")
 
 	if len(ft.drafts) == 0 {
@@ -232,11 +232,11 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 }
 
 // TestStreamBlockForTagKeepsHeadingKind: the block KIND of an anchor stays
-// pi.BlockHeading even though it now renders as a marked paragraph.
+// contract.BlockHeading even though it now renders as a marked paragraph.
 func TestStreamBlockForTagKeepsHeadingKind(t *testing.T) {
 	block := streamBlockForTag("heading", "Инструменты")
-	if block == nil || block.Kind != pi.BlockHeading || block.Text != "Инструменты" {
-		t.Fatalf("streamBlockForTag heading = %v, want pi.BlockHeading", block)
+	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Инструменты" {
+		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
 	}
 	tag, text := streamTagForBlock(block)
 	if tag != "heading" || text != "Инструменты" {
@@ -288,7 +288,7 @@ func TestProseParagraphIsMarkedExactlyOnce(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 61)
-	b.StreamUpdateHandler(ctx, 61, &pi.Block{Kind: pi.BlockKind("paragraph"), Text: "a plain note"})
+	b.StreamUpdateHandler(ctx, 61, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "a plain note"})
 	backdateBufferWindow(b, 61)
 	b.emitBufferMessages(ctx)
 
@@ -325,7 +325,7 @@ func TestBufferDoesNotReSendBoldProseParagraph(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 62)
-	b.StreamUpdateHandler(ctx, 62, &pi.Block{Kind: pi.BlockKind("paragraph"), Text: "notes about **bold** things"})
+	b.StreamUpdateHandler(ctx, 62, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "notes about **bold** things"})
 	backdateBufferWindow(b, 62)
 	b.emitBufferMessages(ctx)
 
@@ -357,7 +357,7 @@ func TestReportSummaryIsIdenticalInBothPaths(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
 
-	batch, ok := b.renderBatchBlock(&pi.Block{Kind: pi.BlockReport, Text: "run report"})
+	batch, ok := b.renderBatchBlock(&contract.Block{Kind: contract.BlockReport, Text: "run report"})
 	if !ok {
 		t.Fatal("renderBatchBlock report returned not ok")
 	}
@@ -462,7 +462,7 @@ func TestBufferCarriesInterimKindsAndNoProse(t *testing.T) {
 
 	b.StreamStartHandler(ctx, 62)
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("heading", "Инструменты"))
-	b.StreamUpdateHandler(ctx, 62, &pi.Block{Kind: pi.BlockKind("paragraph"), Text: "prose the draft already delivered"})
+	b.StreamUpdateHandler(ctx, 62, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "prose the draft already delivered"})
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("thinking", "quiet reasoning"))
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("preformatted", "read /a: read /a"))
 	backdateBufferWindow(b, 62)

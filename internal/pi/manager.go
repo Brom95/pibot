@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/brom/pibot/internal/contract"
 )
 
 const TelegramPrefix = "[telegram]"
@@ -151,8 +153,8 @@ type Manager struct {
 	// by runID); the manager consumes it in its event loop and republishes universal
 	// run output on the output bus for the ui layer (and any future transport). The
 	// manager owns both and depends on neither.
-	agentBus  Bus
-	outputBus Bus
+	agentBus  AgentHub
+	outputBus OutputHub
 
 	// draftSeq generates the per-run draft id. It is a monotonically increasing
 	// non-zero integer so Telegram animates the stream instead of replacing the
@@ -214,21 +216,21 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
 		},
-		agentBus:      NewBus(),
-		outputBus:     NewBus(),
+		agentBus:      newHub[AgentEvent](),
+		outputBus:     newHub[contract.Event](),
 		agentCommands: map[string][]AgentCommand{},
 	}
 }
 
 // AgentBus returns the agent bus: the hub the agent layer publishes raw agent
 // lifecycle events to, and the manager consumes in its event loop.
-func (m *Manager) AgentBus() Bus {
+func (m *Manager) AgentBus() AgentHub {
 	return m.agentBus
 }
 
 // OutputBus returns the output bus: the hub the manager publishes universal
 // run output to, and the ui layer subscribes to.
-func (m *Manager) OutputBus() Bus {
+func (m *Manager) OutputBus() OutputHub {
 	return m.outputBus
 }
 
@@ -1232,7 +1234,7 @@ func (m *Manager) onProcessExit(s *Session) {
 		}
 		// A dead process surfaces as a run error: the ui answers the user with a
 		// plain message instead of a half-finished stream.
-		m.EmitRunError(s.ChatID, draftID, "Agent process exited unexpectedly", TraceID(s.ctx))
+		m.EmitRunError(s.ChatID, draftID, "Agent process exited unexpectedly", contract.TraceIDFrom(s.ctx))
 		return
 	}
 	if status != "running" || draftID == "" {
@@ -1246,7 +1248,7 @@ func (m *Manager) onProcessExit(s *Session) {
 	s.mu.Lock()
 	s.Status = "idle"
 	s.mu.Unlock()
-	m.EmitRunEnd(s.ChatID, draftID, "", "", TraceID(s.ctx))
+	m.EmitRunEnd(s.ChatID, draftID, "", "", contract.TraceIDFrom(s.ctx))
 }
 
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
@@ -1309,7 +1311,7 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 	}
 	s.Client = cli
 	if s.Client != nil {
-		s.agentCh = make(chan Event, 32)
+		s.agentCh = make(chan AgentEvent, 32)
 		// The session channel must be a subscriber of the agent bus, otherwise the
 		// bus fans the agent events out to nobody and the dispatcher below never
 		// receives them: the run would never reach agent_end -> finish -> emit
@@ -1324,7 +1326,7 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 			}
 		}()
 		s.clientUnsub = s.Client.Subscribe(func(ev map[string]any) {
-			m.agentBus.Publish(Event{Kind: agentBusEventKind(ev), Session: s, Raw: ev})
+			m.agentBus.Publish(AgentEvent{Kind: agentBusEventKind(ev), Session: s, Raw: ev})
 		})
 		s.Client.SetOnExit(func() { m.onProcessExit(s) })
 	}
@@ -1426,7 +1428,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		// Park the prompt for retry after the run completes, keeping the delivery
 		// correlation id it was parked with so the eventual handoff stays
 		// traceable to the Telegram update that produced it.
-		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: TraceID(ctx)})
+		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
 		Trace(ctx, chatID, "park", text)
 		return nil
 	}
@@ -1454,7 +1456,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
 	if err != nil || resp == nil || !resp.Success {
-		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: TraceID(ctx)})
+		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
 		s.Status = "idle"
 		return nil
 	}
@@ -1996,7 +1998,7 @@ func toImagesJSON(images []ImageContent) []map[string]any {
 // be traced back to the Telegram update that delivered it.
 type queuedPrompt struct {
 	Text    string
-	TraceID string
+	TraceID contract.TraceID
 }
 
 type Session struct {
@@ -2015,7 +2017,7 @@ type Session struct {
 	promptText string
 	// agentCh is the session's subscription channel on the manager agent bus;
 	// the dispatcher goroutine below drains it into the session handlers.
-	agentCh chan Event
+	agentCh chan AgentEvent
 	// clientUnsub stops the raw client listener that publishes into the agent
 	// bus; unsub stops the bus subscription itself.
 	clientUnsub func()
@@ -2086,14 +2088,14 @@ func (s *Session) handleEvent(ev map[string]any) {
 }
 
 // handleReportEvent converts a pi CLI mid-run status event into a manager-domain
-// BlockReport and emits it through the output bus.
+// contract.BlockReport and emits it through the output bus.
 func (s *Session) handleReportEvent(ev map[string]any) {
 	t, _ := ev["type"].(string)
 	text := reportText(t, ev)
 	if text == "" {
 		return
 	}
-	s.emitBlock(&Block{Kind: BlockReport, Text: text})
+	s.emitBlock(&contract.Block{Kind: contract.BlockReport, Text: text})
 }
 
 // reportText renders a human-readable report string from a pi CLI status event.
@@ -2137,7 +2139,7 @@ func (s *Session) startStream() {
 	s.draftID = s.Manager.nextDraftID()
 	s.lastAnswerText = ""
 	s.mu.Unlock()
-	s.Manager.EmitRunStart(s.ChatID, s.draftID, s.promptText, TraceID(s.ctx))
+	s.Manager.EmitRunStart(s.ChatID, s.draftID, s.promptText, contract.TraceIDFrom(s.ctx))
 }
 
 // onToolExecutionStart fires for every tool the agent runs. It surfaces the
@@ -2162,7 +2164,7 @@ func (s *Session) onToolExecutionStart(ev map[string]any) {
 	if summary := toolActionSummary(ev["args"], toolSummaryMaxLen); summary != "" {
 		action.Summary = summary
 	}
-	s.emitBlock(&Block{Kind: BlockToolCall, Text: formatToolAction(action), ToolName: toolName, Summary: action.Summary})
+	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: formatToolAction(action), ToolName: toolName, Summary: action.Summary})
 }
 
 // finish finalises a run. Reasoning and the answer are streamed live via
@@ -2191,9 +2193,9 @@ func (s *Session) finish(ev map[string]any) {
 		if thinking := extractThinking(messages); thinking != "" {
 			switch s.detailLevel(streamThinking) {
 			case DetailSummary:
-				s.emitBlock(&Block{Kind: BlockThinking, Text: truncateThinking(thinking)})
+				s.emitBlock(&contract.Block{Kind: contract.BlockThinking, Text: truncateThinking(thinking)})
 			default: // DetailFull
-				s.emitBlock(&Block{Kind: BlockThinking, Text: thinking})
+				s.emitBlock(&contract.Block{Kind: contract.BlockThinking, Text: thinking})
 			}
 		}
 	}
@@ -2202,7 +2204,7 @@ func (s *Session) finish(ev map[string]any) {
 	// before the final answer so they read as context, not noise.
 	if s.detailLevel(streamToolAction) == DetailSummary && s.Manager != nil {
 		if collapsed := s.Manager.flushToolActions(s.ChatID); collapsed != "" {
-			s.emitBlock(&Block{Kind: BlockToolCall, Text: collapsed})
+			s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: collapsed})
 		}
 	}
 
@@ -2219,7 +2221,7 @@ func (s *Session) finish(ev map[string]any) {
 	}
 
 	if s.Manager != nil {
-		traceID := TraceID(s.ctx)
+		traceID := contract.TraceIDFrom(s.ctx)
 		if errMsg != "" {
 			// A failed run surfaces as a first-class error event, distinct from
 			// the run's streamed output: the error text travels on the error event
@@ -2237,7 +2239,7 @@ func (s *Session) finish(ev map[string]any) {
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
 		go func() {
-			deliverCtx := WithTraceID(s.ctx, next.TraceID)
+			deliverCtx := contract.WithTraceID(s.ctx, next.TraceID)
 			_ = s.Manager.SendPrompt(deliverCtx, s.ChatID, s.Dir, next.Text, nil, nil)
 			Trace(deliverCtx, s.ChatID, "handoff", next.Text)
 		}()
@@ -2248,7 +2250,7 @@ func (s *Session) finish(ev map[string]any) {
 
 // agentBusEventKind maps a raw pi agent event type onto the agent-bus event
 // kind. Unknown types map to the empty kind and are ignored by the dispatcher.
-func agentBusEventKind(ev map[string]any) EventKind {
+func agentBusEventKind(ev map[string]any) agentEventKind {
 	t, _ := ev["type"].(string)
 	switch t {
 	case "agent_start":
@@ -2267,30 +2269,30 @@ func agentBusEventKind(ev map[string]any) EventKind {
 
 // EmitRunStart publishes a run_start on the output bus for the chat: the run's
 // first streamed text together with the draft id the ui binds the live draft to.
-func (m *Manager) EmitRunStart(chatID int64, draftID string, firstText string, traceID string) {
-	m.outputBus.Publish(Event{Kind: RunStart, ChatID: chatID, DraftID: draftID, Text: firstText, TraceID: traceID})
+func (m *Manager) EmitRunStart(chatID int64, draftID string, firstText string, traceID contract.TraceID) {
+	m.outputBus.Publish(contract.Event{Kind: contract.RunStart, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Text: firstText, Trace: contract.TraceID(traceID)})
 	log.Printf("pibot: emit run_start chat=%d draft=%q text=%q trace=%q", chatID, draftID, firstText, traceID)
 }
 
 // EmitRunBlock publishes one interim universal block of a run on the output
 // bus, carrying the draft the streamed message belongs to.
-func (m *Manager) EmitRunBlock(chatID int64, draftID string, block *Block, traceID string) {
-	m.outputBus.Publish(Event{Kind: RunBlock, ChatID: chatID, DraftID: draftID, Block: block, TraceID: traceID})
+func (m *Manager) EmitRunBlock(chatID int64, draftID string, block *contract.Block, traceID contract.TraceID) {
+	m.outputBus.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)})
 	log.Printf("pibot: emit run_block chat=%d draft=%q block=%+v trace=%q", chatID, draftID, block, traceID)
 }
 
 // EmitRunEnd publishes the run's final outcome on the output bus: the final
 // answer text (empty when the answer was streamed live) and the stop reason.
-func (m *Manager) EmitRunEnd(chatID int64, draftID string, text, stopReason string, traceID string) {
-	m.outputBus.Publish(Event{Kind: RunEnd, ChatID: chatID, DraftID: draftID, Text: text, StopReason: stopReason, TraceID: traceID})
+func (m *Manager) EmitRunEnd(chatID int64, draftID string, text, stopReason string, traceID contract.TraceID) {
+	m.outputBus.Publish(contract.Event{Kind: contract.RunEnd, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(stopReason), Trace: contract.TraceID(traceID)})
 	log.Printf("pibot: emit run_end chat=%d draft=%q text=%q stop=%q trace=%q", chatID, draftID, text, stopReason, traceID)
 }
 
 // EmitRunError publishes a run error on the output bus: a first-class error
 // outcome distinct from the run's streamed output, carrying the error text the
 // ui layer surfaces to the user as a plain message.
-func (m *Manager) EmitRunError(chatID int64, draftID string, text string, traceID string) {
-	m.outputBus.Publish(Event{Kind: RunError, ChatID: chatID, DraftID: draftID, Text: text, TraceID: traceID})
+func (m *Manager) EmitRunError(chatID int64, draftID string, text string, traceID contract.TraceID) {
+	m.outputBus.Publish(contract.Event{Kind: contract.RunError, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Text: text, Trace: contract.TraceID(traceID)})
 	log.Printf("pibot: emit run_error chat=%d draft=%q text=%q trace=%q", chatID, draftID, text, traceID)
 }
 
@@ -2304,7 +2306,7 @@ func (m *Manager) nextDraftID() string {
 
 // emitBlock emits one interim block for the current run, skipping when no run
 // is in flight or the bridge did not register an update handler.
-func (s *Session) emitBlock(block *Block) {
+func (s *Session) emitBlock(block *contract.Block) {
 	if s.Manager == nil || block == nil {
 		return
 	}
@@ -2314,7 +2316,7 @@ func (s *Session) emitBlock(block *Block) {
 	if draftID == "" {
 		return
 	}
-	s.Manager.EmitRunBlock(s.ChatID, draftID, block, TraceID(s.ctx))
+	s.Manager.EmitRunBlock(s.ChatID, draftID, block, contract.TraceIDFrom(s.ctx))
 }
 
 // messageUpdate handles pi's message_update event: incremental deltas of the
@@ -2400,11 +2402,11 @@ func (s *Session) flushBlob(idx int, kind string) {
 	}
 
 	text := blob.text
-	var block *Block
+	var block *contract.Block
 	switch kind {
 	case "answer":
 		text = strings.TrimSpace(blob.text)
-		block = &Block{Kind: BlockAnswer, Text: text}
+		block = &contract.Block{Kind: contract.BlockAnswer, Text: text}
 	case "thinking":
 		switch s.detailLevel(streamThinking) {
 		case DetailOff:
@@ -2412,7 +2414,7 @@ func (s *Session) flushBlob(idx int, kind string) {
 		case DetailSummary:
 			text = truncateThinking(text)
 		}
-		block = &Block{Kind: BlockThinking, Text: text}
+		block = &contract.Block{Kind: contract.BlockThinking, Text: text}
 	}
 
 	s.emitBlock(block)

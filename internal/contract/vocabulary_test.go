@@ -1,0 +1,332 @@
+package contract
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// This file is the boundary the shared vocabulary is not allowed to cross.
+//
+// contract is the vocabulary every layer shares, so a word from one side's protocol
+// that lands here becomes everybody's word: the day `message_update` or `setMyCommands`
+// appears in contract, the centre and every other interface are forced to speak Telegram
+// or the pi wire, and the layering this change exists to build is gone. The guard below
+// is deliberately mechanical: it inspects what the package declares, not what its
+// comments happen to discuss. Prose may name a foreign word in order to forbid it; a
+// declaration may not.
+
+// transportVocabulary are identifiers that belong to the transport side: Telegram Bot
+// API method names and wire field names, spelled exactly as the Bot API spells them,
+// because a leak arrives spelled that way.
+var transportVocabulary = []string{
+	"getMe", "getUpdates", "sendMessage", "sendMessageDraft", "editMessageText",
+	"deleteMessage", "answerCallbackQuery", "setMyCommands", "sendChatAction",
+	"ChatID", "chat_id", "message_id", "messageId", "callback_query", "callbackQuery",
+	"callback_data", "inline_keyboard", "reply_markup", "parse_mode", "MarkdownV2",
+	"draft_id", "draftId", "update_id", "updateId", "ChatAction", "Poll",
+}
+
+// agentProtocolVocabulary are identifiers that belong to the agent side: the pi JSON
+// wire's event types and field names, which the agent adapter reads and nobody else may.
+var agentProtocolVocabulary = []string{
+	"message_update", "message_end", "tool_execution_start", "tool_execution_end",
+	"agent_start", "agent_end", "agent_settled", "agent_exit", "agent_state",
+	"extension_ui_request", "assistantMessageEvent", "stopReason", "toolName",
+	"thinkingLevel", "setSession", "switchSession", "GetState",
+}
+
+// transportWords are the transport's own nouns, matched case-insensitively as
+// substrings. They catch a leak that arrives renamed -- MessageRef, DraftHandle,
+// ChatKey, PollCursor -- which an exact-match table would let through.
+var transportWords = []string{
+	"telegram", "message", "callback", "keyboard", "inline", "draft",
+	"chat", "poll", "update", "markup", "draft_id",
+}
+
+// exemptNames are shared-vocabulary names that resemble a foreign identifier yet name a
+// shared concept. They are recorded openly rather than quietly tolerated.
+//
+// ToolName and ToolAction name "the tool the agent used", which the centre and every
+// interface share; the pi wire's spelling of that field is `toolName`, and that spelling
+// stays banned above. What matters is the spelling and the owner, not the idea.
+var exemptNames = map[string]string{
+	"ToolName":   "shared concept; the wire spelling toolName is banned",
+	"ToolAction": "shared concept; the wire spelling tool_execution_start is banned",
+}
+
+// declaredName is one name the package declares: where it came from, and for a constant,
+// the literal text it carries (a constant's value smuggles a foreign word in as easily as
+// its name does).
+type declaredName struct {
+	kind  string
+	name  string
+	value string
+	site  string
+}
+
+// foreignLeak is one declaration that carries a word belonging to another layer.
+type foreignLeak struct {
+	decl declaredName
+	word string
+	list string
+}
+
+// checkVocabulary reports every declaration whose name or constant value carries a word
+// from a transport or agent protocol. It is a pure function so the guard itself can be
+// tested with synthetic declarations, not only against the package's real ones.
+func checkVocabulary(decls []declaredName) []foreignLeak {
+	var leaks []foreignLeak
+	for _, d := range decls {
+		base := memberBase(d.name)
+		if why, exempt := exemption(d.name, base); exempt {
+			_ = why
+			continue
+		}
+		for _, pair := range []struct{ list, label string }{
+			{strings.Join(transportVocabulary, "\n"), "transport"},
+			{strings.Join(agentProtocolVocabulary, "\n"), "agent protocol"},
+		} {
+			for _, word := range strings.Split(pair.list, "\n") {
+				if word == "" {
+					continue
+				}
+				if base == word || strings.EqualFold(base, word) {
+					leaks = append(leaks, foreignLeak{decl: d, word: word, list: pair.label + " identifier"})
+				} else if d.value != "" && strings.EqualFold(d.value, word) {
+					leaks = append(leaks, foreignLeak{decl: d, word: word, list: pair.label + " constant value"})
+				}
+			}
+		}
+		for _, word := range transportWords {
+			if strings.Contains(strings.ToLower(d.name), word) || strings.Contains(strings.ToLower(d.value), word) {
+				leaks = append(leaks, foreignLeak{decl: d, word: word, list: "transport word"})
+			}
+		}
+	}
+	return leaks
+}
+
+// memberBase strips the owner prefix from a field or method name.
+func memberBase(name string) string {
+	if i := strings.LastIndex(name, "."); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
+// exemption reports whether a name is a recorded exemption, and why.
+func exemption(name, base string) (string, bool) {
+	for _, candidate := range []string{name, base} {
+		if why, ok := exemptNames[candidate]; ok {
+			return why, true
+		}
+	}
+	return "", false
+}
+
+// collectDeclaredNames parses the package's own non-test sources and returns every name
+// it declares -- types, functions and methods, constants and variables, struct fields and
+// interface members -- plus the string value of every constant. Test files are excluded
+// because the guard's own tables contain the foreign words it forbids.
+func collectDeclaredNames(t *testing.T) []declaredName {
+	t.Helper()
+	fset := token.NewFileSet()
+	pkg, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool {
+		return strings.HasSuffix(fi.Name(), ".go") && !strings.HasSuffix(fi.Name(), "_test.go")
+	}, 0)
+	if err != nil {
+		t.Fatalf("parse internal/contract: %v", err)
+	}
+	pkgObj := pkg["contract"]
+	if pkgObj == nil || len(pkgObj.Files) == 0 {
+		t.Fatal("internal/contract declares nothing at all")
+	}
+
+	var out []declaredName
+	add := func(kind, name, value string, pos token.Pos) {
+		out = append(out, declaredName{kind: kind, name: name, value: value, site: fset.Position(pos).String()})
+	}
+
+	for _, f := range pkgObj.Files {
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				recv := ""
+				if d.Recv != nil && len(d.Recv.List) > 0 {
+					recv = exprName(d.Recv.List[0].Type) + "."
+				}
+				add("func", recv+d.Name.Name, "", d.Pos())
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch s := spec.(type) {
+					case *ast.ValueSpec:
+						value := ""
+						for _, v := range s.Values {
+							if lit, ok := v.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+								value = strings.Trim(lit.Value, "`\"")
+								break
+							}
+						}
+						for _, n := range s.Names {
+							add(d.Tok.String(), n.Name, value, s.Pos())
+						}
+					case *ast.TypeSpec:
+						add("type", s.Name.Name, "", s.Pos())
+						collectMemberNames(fset, s.Type, s.Name.Name, &out)
+					}
+				}
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	return out
+}
+
+// collectMemberNames walks a type expression collecting struct fields and interface
+// methods, including members nested inside a field's own anonymous type.
+func collectMemberNames(fset *token.FileSet, expr ast.Expr, owner string, out *[]declaredName) {
+	switch t := expr.(type) {
+	case *ast.StructType:
+		if t.Fields == nil {
+			return
+		}
+		for _, f := range t.Fields.List {
+			for _, n := range f.Names {
+				*out = append(*out, declaredName{kind: "field", name: owner + "." + n.Name, site: fset.Position(f.Pos()).String()})
+			}
+			collectMemberNames(fset, f.Type, owner, out)
+		}
+	case *ast.InterfaceType:
+		if t.Methods == nil {
+			return
+		}
+		for _, m := range t.Methods.List {
+			for _, n := range m.Names {
+				*out = append(*out, declaredName{kind: "method", name: owner + "." + n.Name, site: fset.Position(m.Pos()).String()})
+			}
+			collectMemberNames(fset, m.Type, owner, out)
+		}
+	case *ast.ArrayType:
+		collectMemberNames(fset, t.Elt, owner, out)
+	case *ast.MapType:
+		collectMemberNames(fset, t.Value, owner, out)
+	case *ast.StarExpr:
+		collectMemberNames(fset, t.X, owner, out)
+	}
+}
+
+// exprName renders a receiver type for a method name.
+func exprName(expr ast.Expr) string {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name
+	case *ast.StarExpr:
+		return exprName(t.X)
+	}
+	return "?"
+}
+
+// TestSharedVocabularyNamesNoForeignProtocol is the guard: not one name or constant value
+// declared in internal/contract may belong to a transport or an agent protocol.
+func TestSharedVocabularyNamesNoForeignProtocol(t *testing.T) {
+	decls := collectDeclaredNames(t)
+	if len(decls) < 30 {
+		t.Fatalf("only %d declarations collected; the collector is broken", len(decls))
+	}
+	leaks := checkVocabulary(decls)
+	if len(leaks) > 0 {
+		t.Fatalf("%d of %d declarations carry a foreign protocol word:\n%s",
+			len(leaks), len(decls), renderLeaks(leaks))
+	}
+	t.Logf("checked %d declarations in internal/contract; none names a transport or agent protocol identifier", len(decls))
+}
+
+// TestVocabularyGuardRejectsForeignNames proves the guard actually rejects the leaks it
+// claims to reject, without editing the package: the synthetic declarations below are
+// exactly what a later leg might be tempted to add.
+func TestVocabularyGuardRejectsForeignNames(t *testing.T) {
+	synthetic := []declaredName{
+		{kind: "const", name: "BlockLeak", value: "message_update", site: "synthetic"},
+		{kind: "func", name: "setMyCommands", site: "synthetic"},
+		{kind: "field", name: "Event.message_id", site: "synthetic"},
+		{kind: "field", name: "Event.toolName", site: "synthetic"},
+		{kind: "type", name: "MessageRef", site: "synthetic"},
+		{kind: "type", name: "DraftHandle", site: "synthetic"},
+		{kind: "type", name: "ChatKey", site: "synthetic"},
+		{kind: "const", name: "RunLeak", value: "agent_end", site: "synthetic"},
+		{kind: "method", name: "Port.GetUpdates", site: "synthetic"},
+		{kind: "field", name: "Event.ChatID", site: "synthetic"},
+		{kind: "field", name: "Block.draftId", site: "synthetic"},
+	}
+	leaks := checkVocabulary(synthetic)
+	want := map[string]bool{
+		"BlockLeak": false, "setMyCommands": false, "Event.message_id": false,
+		"Event.toolName": false, "MessageRef": false, "DraftHandle": false,
+		"ChatKey": false, "RunLeak": false, "Port.GetUpdates": false,
+		"Event.ChatID": false, "Block.draftId": false,
+	}
+	for _, l := range leaks {
+		want[l.decl.name] = true
+	}
+	for name, caught := range want {
+		if !caught {
+			t.Errorf("the guard let %q through; it must report it", name)
+		}
+	}
+	// And the exemptions must be real, not blanket: ToolAction is shared vocabulary.
+	for _, leak := range checkVocabulary([]declaredName{
+		{kind: "type", name: "ToolAction", site: "synthetic"},
+		{kind: "field", name: "Block.ToolName", site: "synthetic"},
+	}) {
+		t.Errorf("exempted name reported as a leak: %s (%s: %q)", leak.decl.name, leak.list, leak.word)
+	}
+}
+
+// TestSharedVocabularySurfaceIsWhatTheDesignLists pins the shared vocabulary to the list
+// task 2.1 names, so an addition cannot slip in as "obviously shared".
+func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
+	want := map[string]bool{
+		"ConversationID": true, "ConversationIDFromInt64": true, "ConversationID.Int64": true,
+		"ConversationID.String": true, "RunRef": true, "TraceID": true, "WithTraceID": true,
+		"TraceIDFrom": true, "Provenance": true, "ProvenanceUnknown": true,
+		"ProvenanceCommand": true, "ProvenanceInterface": true, "MediaRef": true,
+		"DeliveryRef": true, "StopCause": true, "Block": true, "BlockKind": true,
+		"BlockGroup": true, "ToolAction": true, "Event": true, "EventKind": true,
+		"traceIDKey":    true,
+		"BlockThinking": true, "BlockToolCall": true, "BlockAnswer": true,
+		"BlockHeading": true, "BlockReport": true,
+		"RunStart": true, "RunBlock": true, "RunEnd": true, "RunError": true,
+		"Block.Kind": true, "Block.Text": true, "Block.ToolName": true, "Block.Summary": true,
+		"ToolAction.Name": true, "ToolAction.Summary": true, "ToolAction.Raw": true,
+		"BlockGroup.Run": true, "BlockGroup.Kind": true, "BlockGroup.Blocks": true,
+		"BlockGroup.Actions": true,
+		"Event.Kind":         true, "Event.Conversation": true, "Event.Run": true,
+		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,
+		"Event.Trace": true, "Event.Provenance": true,
+	}
+	for _, d := range collectDeclaredNames(t) {
+		if !want[d.name] {
+			t.Errorf("internal/contract declares %s (%s) at %s, which task 2.1 does not list", d.kind, d.name, d.site)
+		}
+		want[d.name] = false
+	}
+	for name, missing := range want {
+		if missing {
+			t.Errorf("internal/contract is missing %s, which task 2.1 lists", name)
+		}
+	}
+}
+
+func renderLeaks(leaks []foreignLeak) string {
+	var b strings.Builder
+	for _, l := range leaks {
+		fmt.Fprintf(&b, "  %s %s at %s carries %s: %q\n", l.decl.kind, l.decl.name, l.decl.site, l.list, l.word)
+	}
+	return b.String()
+}

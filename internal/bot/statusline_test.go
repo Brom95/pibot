@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // countBlocksOfType counts the blocks of a given type in a delivered message.
@@ -458,7 +458,7 @@ func TestContentBlocksNeverContainDivider(t *testing.T) {
 
 	// A streamed tool action renders as a collapsible details block; its nested
 	// content must not carry a divider either.
-	if blk, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, ToolName: "bash", Text: "ls -la"}); ok {
+	if blk, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "bash", Text: "ls -la"}); ok {
 		if nested, ok := blk["blocks"].([]map[string]any); ok {
 			if n := countBlocksOfType(nested, "divider"); n != 0 {
 				t.Fatalf("tool details nested blocks carry %d divider(s): %v", n, blk)

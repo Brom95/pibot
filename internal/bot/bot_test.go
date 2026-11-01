@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
@@ -782,20 +783,20 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &fakeHarness{}
 	b := &Bot{cfg: &config.Config{}, tg: ft, pi: h, drafts: map[int64]*draftState{}}
-	b.streamCh = make(chan pi.Event, 8)
+	b.streamCh = make(chan contract.Event, 8)
 	ctx := context.Background()
 	h.OutputBus().Subscribe(b.streamCh)
 	go b.streamLoop(ctx)
 	defer func() { h.OutputBus().Unsubscribe(b.streamCh) }()
 
-	out := make(chan pi.Event, 8)
+	out := make(chan contract.Event, 8)
 	h.OutputBus().Subscribe(out)
 	defer h.OutputBus().Unsubscribe(out)
 
-	h.OutputBus().Publish(pi.Event{Kind: pi.RunStart, ChatID: 100, DraftID: "1", Text: "hi"})
+	h.OutputBus().Publish(contract.Event{Kind: contract.RunStart, Conversation: contract.ConversationIDFromInt64(100), Run: contract.RunRef("1"), Text: "hi"})
 	select {
 	case ev := <-out:
-		if ev.Kind != pi.RunStart || ev.ChatID != 100 {
+		if ev.Kind != contract.RunStart || chatID(ev) != 100 {
 			t.Fatalf("expected run_start for chat 100, got %+v", ev)
 		}
 	case <-time.After(2 * time.Second):
@@ -824,7 +825,7 @@ func TestBotConsumesOutputBus(t *testing.T) {
 func TestHandleStreamEventRunErrorSendsPlainText(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft, pi: &fakeHarness{}}
-	b.handleStreamEvent(context.Background(), pi.Event{Kind: pi.RunError, ChatID: 42, Text: "boom"})
+	b.handleStreamEvent(context.Background(), contract.Event{Kind: contract.RunError, Conversation: contract.ConversationIDFromInt64(42), Text: "boom"})
 	if len(ft.sentTexts) != 1 || ft.sentTexts[0] == "" {
 		t.Fatalf("expected one plain-text error message, got %v", ft.sentTexts)
 	}
@@ -1769,13 +1770,13 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m.SetDetailStore(ds)
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft, pi: m, drafts: map[int64]*draftState{}}
-	b.streamCh = make(chan pi.Event, 32)
+	b.streamCh = make(chan contract.Event, 32)
 	m.OutputBus().Subscribe(b.streamCh)
 	defer m.OutputBus().Unsubscribe(b.streamCh)
 	ctx := context.Background()
 
 	m.EmitRunStart(100, "1", "Привет", "")
-	m.EmitRunBlock(100, "1", &pi.Block{Kind: pi.BlockHeading, Text: "Ответ"}, "")
+	m.EmitRunBlock(100, "1", &contract.Block{Kind: contract.BlockHeading, Text: "Ответ"}, "")
 	m.EmitRunEnd(100, "1", "Final answer.", "stop", "")
 
 	// The real chain must deliver: interim heading (silent) + final answer (notify). The
@@ -2004,8 +2005,8 @@ func TestBlockBuilders(t *testing.T) {
 
 func TestStreamBlockForTagHeading(t *testing.T) {
 	block := streamBlockForTag("heading", "Инструменты")
-	if block == nil || block.Kind != pi.BlockHeading || block.Text != "Инструменты" {
-		t.Fatalf("streamBlockForTag heading = %v, want pi.BlockHeading", block)
+	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Инструменты" {
+		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
 	}
 	tag, text := streamTagForBlock(block)
 	if tag != "heading" || text != "Инструменты" {
@@ -2315,7 +2316,7 @@ func TestStreamBlockPreformattedResolvesNestedRichText(t *testing.T) {
 }
 
 func TestToolStreamBlockUsesRichText(t *testing.T) {
-	block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, Text: "Run: *bold* now!"})
+	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: "Run: *bold* now!"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2402,7 +2403,7 @@ func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 }
 
 func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
-	block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, ToolName: "read", Summary: "read the file"})
+	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "read", Summary: "read the file"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2416,7 +2417,7 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 }
 
 func TestToolStreamBlockRendersJSONAsCodeBlock(t *testing.T) {
-	block, ok := toolStreamBlock(&pi.Block{Kind: pi.BlockToolCall, ToolName: "bash", Text: `{"command":"ls -la"}`})
+	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "bash", Text: `{"command":"ls -la"}`})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2713,7 +2714,7 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 
 	// Emit a 💬 prose block: kind "paragraph" is unhandled by the switch,
 	// so it hits the fallback that prefixes 💬 and streams to draft.
-	proseBlock := &pi.Block{Kind: "paragraph", Text: "Lord — let me check the logs."}
+	proseBlock := &contract.Block{Kind: "paragraph", Text: "Lord — let me check the logs."}
 	b.StreamUpdateHandler(ctx, 100, proseBlock)
 
 	// Draft should contain the 💬 prose exactly once.
@@ -3105,5 +3106,13 @@ func trackedDraftID(t *testing.T, b *Bot, chatID int64) int64 {
 	if err != nil {
 		t.Fatalf("tracked draft id %q is not numeric: %v", ds.draftID, err)
 	}
+	return id
+}
+
+// chatID reads an output-bus event's conversation identity as the numeric Telegram chat
+// id these fixtures key bot state by. The identities come from events the fixtures
+// themselves published with a chat id, so a parse failure is a broken fixture.
+func chatID(ev contract.Event) int64 {
+	id, _ := chatIDOfEvent(ev)
 	return id
 }

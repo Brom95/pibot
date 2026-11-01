@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
@@ -177,11 +178,11 @@ func TestARestartWaitsForTheAnswerAndThenFollows(t *testing.T) {
 
 	// The run is live: its draft exists, the operator asks while the agent is working,
 	// and only then does the run report its end.
-	b.handleStreamEvent(context.Background(), pi.Event{
-		Kind:       pi.RunStart,
-		ChatID:     42,
-		DraftID:    "draft-1",
-		StopReason: "",
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.RunStart,
+		Conversation: contract.ConversationIDFromInt64(42),
+		Run:          contract.RunRef("draft-1"),
+		Cause:        contract.StopCause(""),
 	})
 
 	dispatchChat(b, "/restart")
@@ -189,11 +190,11 @@ func TestARestartWaitsForTheAnswerAndThenFollows(t *testing.T) {
 		t.Fatalf("the restart was issued into a run in flight: %d requests", h.requests)
 	}
 
-	b.handleStreamEvent(context.Background(), pi.Event{
-		Kind:       pi.RunEnd,
-		ChatID:     42,
-		Text:       "the answer the Master was waiting for",
-		StopReason: "end_turn",
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.RunEnd,
+		Conversation: contract.ConversationIDFromInt64(42),
+		Text:         "the answer the Master was waiting for",
+		Cause:        contract.StopCause("end_turn"),
 	})
 
 	if h.requests != 1 {
@@ -243,17 +244,17 @@ func TestTwoRestartRequestsAreOneRestart(t *testing.T) {
 	if h.requests != 0 {
 		t.Fatalf("a request was issued into a run in flight: %d", h.requests)
 	}
-	b.handleStreamEvent(context.Background(), pi.Event{
-		Kind:       pi.RunEnd,
-		ChatID:     42,
-		Text:       "settled",
-		StopReason: "end_turn",
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.RunEnd,
+		Conversation: contract.ConversationIDFromInt64(42),
+		Text:         "settled",
+		Cause:        contract.StopCause("end_turn"),
 	})
-	b.handleStreamEvent(context.Background(), pi.Event{
-		Kind:       pi.RunEnd,
-		ChatID:     42,
-		Text:       "settled again",
-		StopReason: "end_turn",
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.RunEnd,
+		Conversation: contract.ConversationIDFromInt64(42),
+		Text:         "settled again",
+		Cause:        contract.StopCause("end_turn"),
 	})
 	if h.requests != 1 {
 		t.Fatalf("the pending restart fired more than once: %d requests", h.requests)
@@ -269,11 +270,11 @@ func TestARestartAskedDuringShutdownIsDropped(t *testing.T) {
 
 	dispatchChat(b, "/restart")
 
-	b.handleStreamEvent(context.Background(), pi.Event{
-		Kind:       pi.RunEnd,
-		ChatID:     42,
-		Text:       "settled during shutdown",
-		StopReason: "end_turn",
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.RunEnd,
+		Conversation: contract.ConversationIDFromInt64(42),
+		Text:         "settled during shutdown",
+		Cause:        contract.StopCause("end_turn"),
 	})
 	if h.requests != 0 {
 		t.Fatalf("a restart was issued while the bridge was already draining: %d", h.requests)
@@ -298,11 +299,11 @@ func TestARefusedRestartIsToldAndNotRetried(t *testing.T) {
 	}
 
 	b.runs.openRun(42, "session-ref-1")
-	b.handleStreamEvent(context.Background(), pi.Event{
-		Kind:       pi.RunEnd,
-		ChatID:     42,
-		Text:       "settled",
-		StopReason: "end_turn",
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.RunEnd,
+		Conversation: contract.ConversationIDFromInt64(42),
+		Text:         "settled",
+		Cause:        contract.StopCause("end_turn"),
 	})
 	if h.requests != 1 {
 		t.Fatalf("a refused restart is retried on every settled run: %d", h.requests)

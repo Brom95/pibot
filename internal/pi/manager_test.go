@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/brom/pibot/internal/contract"
 )
 
 func TestParseAgentCommands(t *testing.T) {
@@ -661,7 +663,7 @@ func TestExtractAssistantText(t *testing.T) {
 
 type streamCall struct {
 	draftID string
-	block   *Block
+	block   *contract.Block
 }
 
 // TestStreamLifecycleReuseDraftID drives a run through the manager event bus and
@@ -671,7 +673,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
 
-	out := make(chan Event, 16)
+	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
@@ -679,37 +681,37 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 
 	// agent_start -> run_start on the output bus with a non-zero draft id.
 	s.handleEvent(map[string]any{"type": "agent_start"})
-	var startEv Event
+	var startEv contract.Event
 	select {
 	case startEv = <-out:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for run_start event")
 	}
-	if startEv.Kind != RunStart || startEv.ChatID != 42 || startEv.DraftID == "" || startEv.DraftID == "0" {
-		t.Fatalf("run_start = %+v, want kind=%v chat=%d draft=%q", startEv, RunStart, 42, startEv.DraftID)
+	if startEv.Kind != contract.RunStart || chatIDOf(startEv) != 42 || string(startEv.Run) == "" || string(startEv.Run) == "0" {
+		t.Fatalf("run_start = %+v, want kind=%v chat=%d draft=%q", startEv, contract.RunStart, 42, string(startEv.Run))
 	}
-	startDraftID := startEv.DraftID
+	startDraftID := string(startEv.Run)
 
 	// tool_execution_start -> one preformatted tool block reusing the draft id.
 	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
 	var updates []streamCall
 	for i := 0; i < 1; i++ {
-		var ev Event
+		var ev contract.Event
 		select {
 		case ev = <-out:
 		case <-time.After(2 * time.Second):
 			t.Fatalf("timed out waiting for run_block event %d", i)
 		}
-		if ev.Kind != RunBlock {
+		if ev.Kind != contract.RunBlock {
 			t.Fatalf("expected run_block, got %v", ev.Kind)
 		}
-		updates = append(updates, streamCall{draftID: ev.DraftID, block: ev.Block})
+		updates = append(updates, streamCall{draftID: string(ev.Run), block: ev.Block})
 	}
 	if len(updates) != 1 {
 		t.Fatalf("expected 1 update (preformatted tool block), got %d", len(updates))
 	}
-	if updates[0].draftID != startDraftID || updates[0].block.Kind != BlockToolCall {
-		t.Fatalf("tool update draft/kind = %q/%v, want %q/%v", updates[0].draftID, updates[0].block.Kind, startDraftID, BlockToolCall)
+	if updates[0].draftID != startDraftID || updates[0].block.Kind != contract.BlockToolCall {
+		t.Fatalf("tool update draft/kind = %q/%v, want %q/%v", updates[0].draftID, updates[0].block.Kind, startDraftID, contract.BlockToolCall)
 	}
 
 	// agent_end -> finalise reusing the same draft id with the answer (no answer
@@ -726,11 +728,11 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 			},
 		},
 	})
-	var endEv Event
+	var endEv contract.Event
 	select {
 	case endEv = <-out:
-		if endEv.Kind != RunEnd || endEv.DraftID != startDraftID {
-			t.Fatalf("run_end = %+v, want kind=%v draft=%q", endEv, RunEnd, startDraftID)
+		if endEv.Kind != contract.RunEnd || string(endEv.Run) != startDraftID {
+			t.Fatalf("run_end = %+v, want kind=%v draft=%q", endEv, contract.RunEnd, startDraftID)
 		}
 		if endEv.Text != "Final answer." {
 			t.Fatalf("run_end text = %q, want %q", endEv.Text, "Final answer.")
@@ -752,21 +754,21 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
 
-	out := make(chan Event, 16)
+	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
 	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
-	var startEv Event
+	var startEv contract.Event
 	select {
 	case startEv = <-out:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for run_start event")
 	}
-	if startEv.Kind != RunStart || startEv.DraftID == "" {
-		t.Fatalf("run_start = %+v, want kind=%v draft=%q", startEv, RunStart, startEv.DraftID)
+	if startEv.Kind != contract.RunStart || string(startEv.Run) == "" {
+		t.Fatalf("run_start = %+v, want kind=%v draft=%q", startEv, contract.RunStart, string(startEv.Run))
 	}
 	var updates []streamCall
 
@@ -810,16 +812,16 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	// The live stream delivered thinking, tool, and answer blocks in arrival
 	// order; collect them before the final answer heading arrives.
 	for i := 0; i < 3; i++ {
-		var ev Event
+		var ev contract.Event
 		select {
 		case ev = <-out:
 		case <-time.After(2 * time.Second):
 			t.Fatalf("timed out waiting for run_block event %d", i)
 		}
-		if ev.Kind != RunBlock {
+		if ev.Kind != contract.RunBlock {
 			t.Fatalf("expected run_block, got %v", ev.Kind)
 		}
-		updates = append(updates, streamCall{draftID: ev.DraftID, block: ev.Block})
+		updates = append(updates, streamCall{draftID: string(ev.Run), block: ev.Block})
 	}
 
 	// agent_end: the answer was already streamed live, so the final outcome must
@@ -838,10 +840,10 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 			},
 		},
 	})
-	var endEv Event
+	var endEv contract.Event
 	select {
 	case endEv = <-out:
-		if endEv.Kind != RunEnd {
+		if endEv.Kind != contract.RunEnd {
 			t.Fatalf("expected run_end, got %v", endEv.Kind)
 		}
 		if endEv.Text != "The answer is 42." {
@@ -853,7 +855,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	if len(updates) != 3 {
 		t.Fatalf("expected 3 live updates, got %d: %+v", len(updates), updates)
 	}
-	if updates[0].block.Kind != BlockThinking || updates[1].block.Kind != BlockToolCall || updates[2].block.Kind != BlockAnswer {
+	if updates[0].block.Kind != contract.BlockThinking || updates[1].block.Kind != contract.BlockToolCall || updates[2].block.Kind != contract.BlockAnswer {
 		t.Fatalf("unexpected update kinds: %+v", updates)
 	}
 }
@@ -867,7 +869,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
 
-	out := make(chan Event, 16)
+	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
@@ -911,16 +913,16 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 
 	// The streamed answer flushes as a run_block, then agent_end surfaces the
 	// terminal run_end outcome (no answer heading anymore).
-	var endEv Event
+	var endEv contract.Event
 	select {
 	case endEv = <-out:
-		if endEv.Kind != RunBlock {
+		if endEv.Kind != contract.RunBlock {
 			t.Fatalf("expected run_block, got %v", endEv.Kind)
 		}
 	}
 	select {
 	case endEv = <-out:
-		if endEv.Kind != RunEnd {
+		if endEv.Kind != contract.RunEnd {
 			t.Fatalf("expected run_end, got %v", endEv.Kind)
 		}
 	case <-time.After(2 * time.Second):
@@ -941,36 +943,36 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetDetailStore(&DetailStore{levels: DetailLevels{Thinking: DetailFull, ToolAction: DetailFull}})
 
-	out := make(chan Event, 16)
+	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
 	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
-	var startEv Event
+	var startEv contract.Event
 	select {
 	case startEv = <-out:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for run_start event")
 	}
-	if startEv.Kind != RunStart {
-		t.Fatalf("run_start = %+v, want kind=%v", startEv, RunStart)
+	if startEv.Kind != contract.RunStart {
+		t.Fatalf("run_start = %+v, want kind=%v", startEv, contract.RunStart)
 	}
 	var updates []streamCall
 
 	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
 	for i := 0; i < 1; i++ {
-		var ev Event
+		var ev contract.Event
 		select {
 		case ev = <-out:
 		case <-time.After(2 * time.Second):
 			t.Fatalf("timed out waiting for run_block event %d", i)
 		}
-		if ev.Kind != RunBlock {
+		if ev.Kind != contract.RunBlock {
 			t.Fatalf("expected run_block, got %v", ev.Kind)
 		}
-		updates = append(updates, streamCall{draftID: ev.DraftID, block: ev.Block})
+		updates = append(updates, streamCall{draftID: string(ev.Run), block: ev.Block})
 	}
 
 	s.handleEvent(map[string]any{
@@ -986,14 +988,14 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 		},
 	})
 
-	var endEv Event
+	var endEv contract.Event
 	for i := 0; i < 1; i++ {
 		select {
 		case endEv = <-out:
-			if endEv.Kind != RunBlock {
+			if endEv.Kind != contract.RunBlock {
 				t.Fatalf("expected run_block, got %v", endEv.Kind)
 			}
-			updates = append(updates, streamCall{draftID: endEv.DraftID, block: endEv.Block})
+			updates = append(updates, streamCall{draftID: string(endEv.Run), block: endEv.Block})
 		case <-time.After(2 * time.Second):
 			t.Fatalf("timed out waiting for run_block event %d", i)
 		}
@@ -1001,16 +1003,16 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	if len(updates) != 2 {
 		t.Fatalf("expected 2 updates (tool, reasoning fallback), got %d: %+v", len(updates), updates)
 	}
-	if updates[0].block.Kind != BlockToolCall {
+	if updates[0].block.Kind != contract.BlockToolCall {
 		t.Fatalf("updates = %+v, want first update to be the tool call", updates)
 	}
-	if updates[1].block.Kind != BlockThinking {
+	if updates[1].block.Kind != contract.BlockThinking {
 		t.Fatalf("updates = %+v, want second update to be the reasoning fallback thinking", updates)
 	}
-	var endEv2 Event
+	var endEv2 contract.Event
 	select {
 	case endEv2 = <-out:
-		if endEv2.Kind != RunEnd {
+		if endEv2.Kind != contract.RunEnd {
 			t.Fatalf("expected run_end, got %v", endEv2.Kind)
 		}
 		if endEv2.Text != "Final answer." {
@@ -1035,7 +1037,7 @@ func kinds(cs []streamCall) []string {
 // output, carrying the error text for the ui to surface to the user.
 func TestFinishPublishesRunError(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	out := make(chan Event, 8)
+	out := make(chan contract.Event, 8)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 	s := &Session{ChatID: 5, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "7"}
@@ -1043,7 +1045,7 @@ func TestFinishPublishesRunError(t *testing.T) {
 	s.finish(map[string]any{"messages": []any{map[string]any{"role": "assistant", "stopReason": "error", "errorMessage": "boom"}}})
 	select {
 	case ev := <-out:
-		if ev.Kind != RunError || ev.ChatID != 5 || ev.Text != "boom" {
+		if ev.Kind != contract.RunError || chatIDOf(ev) != 5 || ev.Text != "boom" {
 			t.Fatalf("expected run error event, got %+v", ev)
 		}
 	case <-time.After(2 * time.Second):
@@ -1056,14 +1058,14 @@ func TestFinishPublishesRunError(t *testing.T) {
 // plain message instead of a half-finished stream.
 func TestOnProcessExitPublishesRunError(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	out := make(chan Event, 8)
+	out := make(chan contract.Event, 8)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 	s := &Session{ChatID: 9, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "3", detached: true}
 	m.onProcessExit(s)
 	select {
 	case ev := <-out:
-		if ev.Kind != RunError || ev.ChatID != 9 || ev.Text == "" {
+		if ev.Kind != contract.RunError || chatIDOf(ev) != 9 || ev.Text == "" {
 			t.Fatalf("expected run error event, got %+v", ev)
 		}
 	case <-time.After(2 * time.Second):
@@ -1081,7 +1083,7 @@ func TestOnProcessExitPublishesRunError(t *testing.T) {
 // delivers the final answer instead of hanging on a stuck stream.
 func TestOnProcessExitFinalizesRunningSession(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	out := make(chan Event, 8)
+	out := make(chan contract.Event, 8)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 	s := &Session{ChatID: 7, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "5"}
@@ -1095,7 +1097,7 @@ func TestOnProcessExitFinalizesRunningSession(t *testing.T) {
 	}
 	select {
 	case ev := <-out:
-		if ev.Kind != RunEnd || ev.ChatID != 7 || ev.DraftID != "5" {
+		if ev.Kind != contract.RunEnd || chatIDOf(ev) != 7 || string(ev.Run) != "5" {
 			t.Fatalf("expected run_end event for draft %q, got %+v", "5", ev)
 		}
 	case <-time.After(2 * time.Second):
@@ -1178,7 +1180,7 @@ func TestAbortClearsStuckRunningStatus(t *testing.T) {
 // drain.
 func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	out := make(chan Event, 16)
+	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
@@ -1198,19 +1200,19 @@ func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
 		},
 	})
 
-	var endEv Event
+	var endEv contract.Event
 	for i := 0; i < 2; i++ {
 		select {
 		case endEv = <-out:
 		case <-time.After(2 * time.Second):
 			t.Fatalf("timed out waiting for run_end after abort: the final answer was dropped")
 		}
-		if endEv.Kind == RunEnd {
+		if endEv.Kind == contract.RunEnd {
 			break
 		}
 	}
-	if endEv.Kind != RunEnd || endEv.DraftID != "7" {
-		t.Fatalf("run_end = %+v, want kind=%v draft=%q", endEv, RunEnd, "7")
+	if endEv.Kind != contract.RunEnd || string(endEv.Run) != "7" {
+		t.Fatalf("run_end = %+v, want kind=%v draft=%q", endEv, contract.RunEnd, "7")
 	}
 	if endEv.Text != "Final answer." {
 		t.Fatalf("run_end text = %q, want %q", endEv.Text, "Final answer.")
@@ -1274,7 +1276,7 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 		t.Fatalf("GetSession: session agentCh = %v, want a live channel", s.agentCh)
 	}
 
-	out := make(chan Event, 16)
+	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
@@ -1294,14 +1296,14 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 		},
 	})
 
-	var ev Event
+	var ev contract.Event
 	select {
 	case ev = <-out:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for run_end on the output bus: agent event never reached the session dispatcher")
 	}
-	if ev.Kind != RunEnd {
-		t.Fatalf("event kind = %v, want %v", ev.Kind, RunEnd)
+	if ev.Kind != contract.RunEnd {
+		t.Fatalf("event kind = %v, want %v", ev.Kind, contract.RunEnd)
 	}
 	if ev.Text != "Final answer." {
 		t.Fatalf("run_end text = %q, want %q", ev.Text, "Final answer.")
@@ -1345,4 +1347,12 @@ func TestSessionNameMarksShortenedName(t *testing.T) {
 	if got := m.SessionName(2); got != shortMsg {
 		t.Fatalf("SessionName of a name that fits = %q, want it unchanged with no marker", got)
 	}
+}
+
+// chatIDOf reads an output-bus event's conversation identity as the numeric chat id these
+// fixtures key sessions by. The identity comes from a chat id the test itself passed in,
+// so a parse failure here is a broken fixture, not a runtime case.
+func chatIDOf(e contract.Event) int64 {
+	id, _ := e.Conversation.Int64()
+	return id
 }
