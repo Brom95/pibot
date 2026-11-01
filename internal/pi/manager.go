@@ -1,7 +1,6 @@
 package pi
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -528,6 +527,12 @@ func (m *Manager) persistLocked() {
 	_ = os.WriteFile(m.stateFile, data, 0600)
 }
 
+// PiSessionDirs reports the working directories the agent has sessions in. Reading
+// them from the agent's store is internal/agent/pi's; this side only reaches it.
+func (m *Manager) PiSessionDirs() (map[string]struct{}, error) {
+	return m.sessionStore().ProjectDirs()
+}
+
 // Merge reads the pi session store and merges it with the overlay into the
 // merged working set of project directories used by the Telegram flows.
 func (m *Manager) Merge(ctx context.Context) error {
@@ -617,6 +622,10 @@ func (m *Manager) SessionFromKey(key string) (path, dir string, ok bool) {
 // SessionEntry is one session in a project's session store. FirstMsg holds the
 // text of the session's first user message (used for a human-readable label),
 // and LastMsgTime is when the session was last active.
+// SessionEntry is one session shown in this bridge's session listing. It is built from
+// what internal/agent/pi can say about a stored session, plus Active — whether a running
+// conversation is on that session now, which only a centre holding conversations knows,
+// and which is what protects a live session from being cleared.
 type SessionEntry struct {
 	Path        string
 	ID          string
@@ -625,137 +634,42 @@ type SessionEntry struct {
 	LastMsgTime time.Time
 }
 
-// sessionFile is one .jsonl session file read from the store, with its recorded
-// cwd, last-modified time, the first user message text, and the timestamp of the
-// last message entry.
-type sessionFile struct {
-	path         string
-	cwd          string
-	mtime        time.Time
-	firstUserMsg string
-	lastMsgTime  time.Time
-}
-
-// readSessionFiles walks the pi session store and returns every .jsonl session
-// file together with its recorded cwd and last-modified time. It mirrors the
-// traversal PiSessionDirs used to do so both stay in sync.
-func (m *Manager) readSessionFiles() ([]sessionFile, error) {
-	if m.sessionsDir == "" {
-		return nil, nil
+// sessionEntry builds this bridge's listing entry from a record the agent's store
+// reported, marking it active when one of this bridge's chats is on it.
+func sessionEntry(record agentpi.SessionRecord, active map[string]struct{}) SessionEntry {
+	_, isActive := active[record.Path]
+	return SessionEntry{
+		Path:        record.Path,
+		ID:          record.ID,
+		Active:      isActive,
+		FirstMsg:    record.FirstMsg,
+		LastMsgTime: record.LastMsgTime,
 	}
-	entries, err := os.ReadDir(m.sessionsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var out []sessionFile
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		group := filepath.Join(m.sessionsDir, e.Name())
-		files, err := os.ReadDir(group)
-		if err != nil {
-			continue
-		}
-		for _, f := range files {
-			if !strings.HasSuffix(f.Name(), ".jsonl") {
-				continue
-			}
-			p := filepath.Join(group, f.Name())
-			cwd, firstUserMsg, lastMsgTime, err := parseSessionMeta(p)
-			if err != nil || cwd == "" {
-				continue
-			}
-			var mtime time.Time
-			if info, err := os.Stat(p); err == nil {
-				mtime = info.ModTime()
-			}
-			if lastMsgTime.IsZero() {
-				lastMsgTime = mtime
-			}
-			out = append(out, sessionFile{path: p, cwd: cwd, mtime: mtime, firstUserMsg: firstUserMsg, lastMsgTime: lastMsgTime})
-		}
-	}
-	return out, nil
-}
-
-// PiSessionDirs returns the set of project directories that have at least one
-// pi session file, read from the pi session store.
-func (m *Manager) PiSessionDirs() (map[string]struct{}, error) {
-	files, err := m.readSessionFiles()
-	if err != nil {
-		return nil, err
-	}
-	dirs := map[string]struct{}{}
-	for _, f := range files {
-		dirs[f.cwd] = struct{}{}
-	}
-	return dirs, nil
 }
 
 // ListSessions returns the sessions of the given project directory, read from
-// the pi session store, ordered most-recent-first by last-modified time.
+// The store reading itself is internal/agent/pi's: this side asks it for one project's
+// sessions and adds what only a centre that holds conversations can know — which of them
+// a conversation is on now, so a running session is protected from being cleared.
 func (m *Manager) ListSessions(projectDir string) ([]SessionEntry, error) {
-	files, err := m.readSessionFiles()
+	records, err := m.sessionStore().Sessions(projectDir)
 	if err != nil {
 		return nil, err
 	}
-	var relevant []sessionFile
-	for _, f := range files {
-		if f.cwd != projectDir {
-			continue
-		}
-		relevant = append(relevant, f)
-	}
-	sort.SliceStable(relevant, func(i, j int) bool {
-		return relevant[i].mtime.After(relevant[j].mtime)
-	})
-	entries := make([]SessionEntry, 0, len(relevant))
-	for _, f := range relevant {
-		entries = append(entries, SessionEntry{
-			Path:        f.path,
-			ID:          strings.TrimSuffix(filepath.Base(f.path), ".jsonl"),
-			FirstMsg:    f.firstUserMsg,
-			LastMsgTime: f.lastMsgTime,
-		})
-	}
 	active := m.activeSessionPaths()
-	for i := range entries {
-		if _, ok := active[entries[i].Path]; ok {
-			entries[i].Active = true
-		}
+	entries := make([]SessionEntry, 0, len(records))
+	for _, record := range records {
+		entries = append(entries, sessionEntry(record, active))
 	}
 	return entries, nil
 }
 
 func (m *Manager) SessionEntryByPath(path string) (*SessionEntry, error) {
-	files, err := m.readSessionFiles()
-	if err != nil {
+	record, err := m.sessionStore().SessionByPath(path)
+	if err != nil || record == nil {
 		return nil, err
 	}
-	var entry SessionEntry
-	for _, f := range files {
-		if f.path != path {
-			continue
-		}
-		entry = SessionEntry{
-			Path:        f.path,
-			ID:          strings.TrimSuffix(filepath.Base(f.path), ".jsonl"),
-			FirstMsg:    f.firstUserMsg,
-			LastMsgTime: f.lastMsgTime,
-		}
-		break
-	}
-	if entry.Path == "" {
-		return nil, nil
-	}
-	active := m.activeSessionPaths()
-	if _, ok := active[path]; ok {
-		entry.Active = true
-	}
+	entry := sessionEntry(*record, m.activeSessionPaths())
 	return &entry, nil
 }
 
@@ -778,114 +692,12 @@ func (m *Manager) activeSessionPaths() map[string]struct{} {
 // directory that are not in active (i.e. have no active pi instance). It never
 // touches sessions of other projects or sessions listed in active.
 func (m *Manager) DeleteCompletedSessions(projectDir string, active map[string]struct{}) error {
-	files, err := m.readSessionFiles()
-	if err != nil {
-		return err
-	}
-	for _, f := range files {
-		if f.cwd != projectDir {
-			continue
-		}
-		if _, ok := active[f.path]; ok {
-			continue
-		}
-		if err := os.Remove(f.path); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("delete session %s: %w", f.path, err)
-		}
-	}
-	return nil
+	return m.sessionStore().DeleteFinished(projectDir, active)
 }
 
 // HasSession verifies a session exists for the given directory in the pi store.
 func (m *Manager) HasSession(dir string) (bool, error) {
-	dirs, err := m.PiSessionDirs()
-	if err != nil {
-		return false, err
-	}
-	_, ok := dirs[dir]
-	return ok, nil
-}
-
-// sessionCwd reads the cwd field from the first JSON line of a session file.
-func sessionCwd(path string) (string, error) {
-	cwd, _, _, err := parseSessionMeta(path)
-	return cwd, err
-}
-
-// parseSessionMeta reads a pi session jsonl once and returns its recorded cwd,
-// the text of the first user message (empty when there is none), and the
-// timestamp of the last message entry (zero when it could not be determined).
-// It backs the human-readable session labels.
-func parseSessionMeta(path string) (cwd, firstUserMsg string, lastMsgTime time.Time, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
-	defer f.Close()
-
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(strings.TrimSpace(string(line))) == 0 {
-			continue
-		}
-		var entry map[string]any
-		if err := json.Unmarshal(line, &entry); err != nil {
-			continue
-		}
-		if cwd == "" {
-			if c, ok := entry["cwd"].(string); ok && c != "" {
-				cwd = c
-			}
-		}
-		if entry["type"] == "message" {
-			if firstUserMsg == "" {
-				if text := firstUserMessageText(entry); text != "" {
-					firstUserMsg = text
-				}
-			}
-			if ts, ok := entry["timestamp"].(string); ok {
-				if t, perr := time.Parse(time.RFC3339Nano, ts); perr == nil {
-					lastMsgTime = t
-				}
-			}
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return cwd, firstUserMsg, lastMsgTime, err
-	}
-	return cwd, firstUserMsg, lastMsgTime, nil
-}
-
-// firstUserMessageText returns the joined text of the first user message in a
-// session entry, or "" when the entry is not a user message or has no text.
-func firstUserMessageText(entry map[string]any) string {
-	msg, ok := entry["message"].(map[string]any)
-	if !ok {
-		return ""
-	}
-	if msg["role"] != "user" {
-		return ""
-	}
-	content, ok := msg["content"].([]any)
-	if !ok {
-		return ""
-	}
-	var parts []string
-	for _, c := range content {
-		block, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-		if block["type"] == "text" {
-			if t, ok := block["text"].(string); ok && t != "" {
-				parts = append(parts, t)
-			}
-		}
-	}
-	full := strings.Join(parts, " ")
-	return strings.TrimSpace(strings.TrimPrefix(full, agentpi.TelegramPrefix))
+	return m.sessionStore().HasProjectDir(dir)
 }
 
 func (m *Manager) Init(ctx context.Context) error {
@@ -1014,77 +826,26 @@ func (m *Manager) attachPersisted(ctx context.Context, chatID int64, dir string,
 	return s, nil
 }
 
-// LastQAEntries reads the pi session file at path and returns the last
-// question/answer pairs formatted as "Q: ...\nA: ...", in chronological order,
-// up to limit entries. The question is the user message that preceded the
-// assistant answer; pairs without a preceding question are skipped.
+// LastQAEntries returns the last exchanges a recorded session holds, laid out the way
+// this bridge shows them. Which exchanges the session holds, and what counts as an
+// exchange, is internal/agent/pi's reading of its own record.
 func (m *Manager) LastQAEntries(path string, limit int) ([]string, error) {
-	if limit <= 0 {
-		limit = 2
-	}
-	var pairs []string
-	var lastQ string
-	f, err := os.Open(path)
+	exchanges, err := m.sessionStore().History(path, limit)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(strings.TrimSpace(string(line))) == 0 {
-			continue
-		}
-		var entry map[string]any
-		if err := json.Unmarshal(line, &entry); err != nil {
-			continue
-		}
-		if entry["type"] != "message" {
-			continue
-		}
-		msg, ok := entry["message"].(map[string]any)
-		if !ok {
-			continue
-		}
-		role, _ := msg["role"].(string)
-		content, ok := msg["content"].([]any)
-		if !ok {
-			continue
-		}
-		var parts []string
-		for _, c := range content {
-			block, ok := c.(map[string]any)
-			if !ok {
-				continue
-			}
-			if b, ok := block["type"].(string); ok && b == "text" {
-				if t, ok := block["text"].(string); ok && t != "" {
-					parts = append(parts, t)
-				}
-			}
-		}
-		text := strings.TrimSpace(strings.Join(parts, "\n"))
-		switch role {
-		case "user":
-			if text != "" {
-				lastQ = text
-			}
-		case "assistant":
-			if text == "" || lastQ == "" {
-				continue
-			}
-			pairs = append(pairs, fmt.Sprintf("Q: %s\nA: %s", lastQ, text))
-			lastQ = ""
-		}
+	out := make([]string, 0, len(exchanges))
+	for _, e := range exchanges {
+		out = append(out, fmt.Sprintf("Q: %s\nA: %s", e.Question, e.Answer))
 	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
-	if len(pairs) > limit {
-		pairs = pairs[len(pairs)-limit:]
-	}
-	return pairs, nil
+	return out, nil
+}
+
+// sessionStore is the agent's own session store as this bridge reaches it. The location
+// of the store is part of the agent's state this bridge was configured with, so the
+// store is derived from it rather than held separately.
+func (m *Manager) sessionStore() agentpi.SessionStore {
+	return agentpi.SessionStore{Dir: m.sessionsDir}
 }
 
 // Create starts a new session for a chat in the given directory, replacing any
