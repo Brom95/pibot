@@ -308,3 +308,24 @@ The Master's rule: budgets live in the Telegram module. Applied literally to the
 - The presentation layer still receives the numbers as parameters, not as imports. `architecture_test.go` forbids `internal/ui/telegram` from importing `internal/telegram`, and the existing call sites already pass limits as arguments (`internal/ui/telegram/keyboard.go:24` takes a `LayoutLimits` value, `internal/ui/telegram/assemble.go:35` takes an `AssembleLimits` value, and `internal/bot/bot.go:2592` builds both). So the bridge reads the budget from the transport and hands it down; the presentation never names a Telegram limit.
 - Two numbers are ours and not Telegram's, and the rule does not hide that: the 100 rows and 100 buttons per row are our own layout ceiling, and the 60-character tool summary at `internal/agent/pi/stream.go:13` is our own choice of how much of a call fits one line. Telegram does not impose either. They stay with the layer that chose them, and the code says so at each declaration.
 - Verification this decision requires: one place per number (a source-grep guard for the Telegram-imposed ones), the limit probe run against a live daemon to prove the chosen paragraph budget end-to-end, and a test that an entity longer than 1024 characters cannot be produced by the renderer - the last one needs a measurement first, because the bridge today only trims total rendered length and has never checked per-entity length.
+
+### Path map, measured 2026-07-02, so an older note is not read as the current tree
+
+This change was proposed against a tree that has since moved under it. The names below appear in
+this change's own proposal, design, research and tasks notes, and in archived changes, and a reader
+who follows them today lands on a path that is not there. The archives are left as written - a record
+of what was measured at the time - but this change states the map once, here.
+
+| name a doc uses | what the tree holds today |
+|---|---|
+| internal/telegram/ui (14 mentions in this change alone) | internal/ui/telegram - keyboard.go, layout.go, list.go, navigation.go, pagination.go, wire.go, wording.go |
+| internal/telegram/ui/navigation, /keyboard, /layout, /pagination | the same single package: internal/ui/telegram/navigation.go and friends |
+| internal/pi/client | no such file. The Telegram transport is internal/telegram (client.go, retry.go, offset.go, callback.go, limits.go, types.go) |
+| internal/pi/detail | no such file. internal/pi holds manager.go, restart.go, resume.go, trace.go, vocabulary.go, protocol_bindings.go and tests |
+| internal/format/entities | no such directory. internal/format is one package (telegram.go, table_helpers_test.go and friends) |
+| internal/app, internal/transport, internal/presentation, internal/telemetry | proposed names this change has not created. internal/ today is: agent, bot, config, contract, format, manager, pi, telegram, ui |
+| internal/bot, internal/pi, internal/format as final homes | dissolved by task 9.3, not deleted yet |
+
+Archived changes under openspec/changes/archive keep their own stale paths untouched on purpose: they
+record what was true when they were archived, and rewriting a measurement would make it a fiction.
+
