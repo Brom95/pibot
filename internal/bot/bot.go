@@ -27,12 +27,15 @@ import (
 )
 
 type Bot struct {
-	cfg                *config.Config
-	tg                 telegram.Transport
-	pi                 pi.Harness
-	drafts             map[int64]*draftState
-	draftMu            sync.Mutex
-	lastChat           int64
+	cfg      *config.Config
+	tg       telegram.Transport
+	pi       pi.Harness
+	drafts   map[int64]*draftState
+	draftMu  sync.Mutex
+	lastChat int64
+	// pollRetryDelay is the base wait before polling again after a failed poll. Zero means the
+	// production default of one second, doubling up to pollRetryCeiling.
+	pollRetryDelay     time.Duration
 	lastMenuCommands   string
 	agentCommandLookup map[string]string
 	draftSeq           int64
@@ -1164,9 +1167,12 @@ func (b *Bot) Run(ctx context.Context) error {
 	b.draftMu.Unlock()
 	if lastChat != 0 {
 		if err := b.applyMenuCommands(ctx, lastChat); err != nil {
-			return err
+			// A menu that could not be set is not a reason to refuse to run: the menu is set again
+			// on the next delivery, and a bridge that sits down here serves nobody.
+			log.Printf("pibot: menu commands could not be set at startup: %v", pollFailureReason(err))
 		}
 	}
+	failures := 0
 	for {
 		if b.isDraining() {
 			return b.finishDrain(ctx)
@@ -1177,8 +1183,23 @@ func (b *Bot) Run(ctx context.Context) error {
 				log.Printf("pibot: shutdown context cancelled, exiting poll loop")
 				return nil
 			}
-			return err
+			// One poll that did not work is one request that did not work. Telegram answers 409
+			// when another consumer of the same bot token starts polling - which is exactly the
+			// overlap between a process being replaced and the one replacing it - and three daemons
+			// died with this on 2026-11-01 because this loop handed the error to main, which
+			// panicked. The offset is left alone, so nothing already acknowledged is re-consumed.
+			failures++
+			wait := b.pollRetryWait(failures)
+			log.Printf("pibot: poll failed: %s; retrying in %s (failure %d)", pollFailureReason(err), wait, failures)
+			select {
+			case <-ctx.Done():
+				log.Printf("pibot: shutdown while waiting to poll again, exiting poll loop")
+				return nil
+			case <-time.After(wait):
+			}
+			continue
 		}
+		failures = 0
 		if ctx.Err() != nil {
 			log.Printf("pibot: shutdown context cancelled, skipping batch")
 			return nil
@@ -1192,6 +1213,46 @@ func (b *Bot) Run(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// pollRetryCeiling is the longest the poll loop waits before polling again. A bridge that cannot
+// reach Telegram polls slowly rather than hammering the API, and a long outage is bounded by
+// Telegram's own rule that queued updates are kept for 24 hours at most.
+const pollRetryCeiling = 15 * time.Second
+
+// pollRetryWait is how long the poll loop waits after a failed poll: the base delay doubled per
+// consecutive failure up to the ceiling. Tests lower the base so a retry is visible at once.
+func (b *Bot) pollRetryWait(failure int) time.Duration {
+	base := b.pollRetryDelay
+	if base <= 0 {
+		base = time.Second
+	}
+	wait := base
+	for i := 1; i < failure && wait < pollRetryCeiling; i++ {
+		wait *= 2
+	}
+	if wait > pollRetryCeiling {
+		wait = pollRetryCeiling
+	}
+	return wait
+}
+
+// pollFailureReason says what a failed poll means in terms whoever reads the journal can act on.
+// Telegram's 409 is not a network fault: something else consumes this bot's updates, and the two
+// 409 descriptions ask for different things - stop the other poller, or delete the webhook holding
+// the updates. Any other failure keeps its own detail.
+func pollFailureReason(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "error_code=409") || strings.Contains(msg, "Conflict:") {
+		if strings.Contains(msg, "webhook") {
+			return "Telegram refused the poll because a webhook holds this bot's updates (409); delete the webhook before polling"
+		}
+		return "Telegram refused the poll because another consumer polls this bot (409); check whether a second pibot is running by hand and stop it, otherwise this is the overlap between the process being replaced and the one replacing it"
+	}
+	return msg
 }
 
 // pollOffsetFile returns the path to the poll offset state file.

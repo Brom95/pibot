@@ -20,7 +20,8 @@ func main() {
 	b, err := bot.Run(ctx, cfg)
 	if err != nil {
 		cancel()
-		panic(err)
+		log.Printf("pibot: the bridge could not start: %v", err)
+		os.Exit(1)
 	}
 
 	var shutdownOnce sync.Once
@@ -56,7 +57,10 @@ func main() {
 
 	if err := b.Run(ctx); err != nil {
 		cancel()
-		panic(err)
+		// A goroutine dump in the journal reads like a defect even when the cause is outside this
+		// process. The bridge says why it ended, and systemd still sees a failing status.
+		log.Printf("pibot: the bridge ended: %v", err)
+		os.Exit(1)
 	}
 	log.Printf("pibot: run loop exited gracefully")
 }
