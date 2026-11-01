@@ -159,6 +159,37 @@ therefore has to exclude process stdout (`grep -avE "pibot\[[0-9]+]:"`) or it
 returns megabytes of the assistant's own messages. Later legs must filter this
 way and must not treat the bot's own chat text as evidence.
 
+### The first reinstall actually executed (after task 2.2, 2026-11-01 12:37)
+
+`./install.sh -n` ran while a run of this assistant was in progress, so it is evidence
+for the drain (6.3, 6.4) and the restart serialization (6.6) rather than a hypothetical:
+
+- the unit began `Stopping…` at 12:37:14 and reached `Stopped` only at 12:41:39 — the
+  drain waited for the in-flight run to settle and its record to close, four and a half
+  minutes, with systemd's own `Killing process 451035 (ripwire) with signal SIGKILL`
+  hitting the child left after that window; `Consumed 39min 31.893s CPU time` is the
+  unit's accounting, not a fault.
+- `Started pibot.service` at 12:41:39, `active`/`running` since, `pid=487009`,
+  `ExecStart=/home/brom/.local/bin/pibot`.
+- the installed binary is byte-identical to a fresh build of the committed tree:
+  `sha256 4e5ff1704d17753b212763467793f473685ef7e51bd0c39dbea7d2e52fe904eb` for both
+  `/home/brom/.local/bin/pibot` and a `go build` of HEAD, which is the check that the
+  running daemon really carries the `internal/contract` code rather than the old one.
+- the documents after the restart match what the golden tests pin: `~/.pi/agent/`
+  holds `pibot-state.json` (one chat, thirteen keys), `pibot-runs.json` with `open`
+  holding only the **new** run (`started_at` 12:41:43), `last` = `"14245"` — the
+  identity the resume notice quoted to the chat — and `resumed` =
+  `{attempts: 1, next: 12:42:11}`, so the run cut by the restart was resumed once and
+  continued; `pibot-poll.json` carried its offset across (`{"Offset":988561646}`, file
+  rewritten at 12:41), and **no leftover `.tmp`** exists, which the ledger golden test
+  calls a defect. `notes` still holds `reason: "resume attempts exhausted"` dated
+  08:15:43, an older event, not this restart.
+
+The install's own smoke check output (`getMe`) was lost because the restart ended the
+assistant's tool call, not because it failed: the daemon polled and delivered this
+run's messages afterwards, which requires the same authenticated call. A later gate must
+capture `getMe` output directly (task 7.3).
+
 ## 4. `fakeHarness` inventory (task 1.5)
 
 44 methods, grouped by the seam each one stands for. Each group names the test
