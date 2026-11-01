@@ -3534,17 +3534,17 @@ const (
 
 // interruptionNotice is the plain outcome line for an interrupted run: one short
 // sentence, no formatting markers, and it carries the interruption notification.
-const interruptionNotice = "\u26a0\ufe0f The run was interrupted before its answer finished. Send your message again to continue."
+var interruptionNotice = tui.Sentence(tui.RunInterrupted)
 
 // drainInterruptionNotice is the outcome line of a run the drain ended by asking the manager to
 // finish it. It names the daemon restart, because a chat that is watching a reinstall happen is
 // not served by an unexplained interruption.
-const drainInterruptionNotice = "\u26a0\ufe0f The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue."
+var drainInterruptionNotice = tui.Sentence(tui.DaemonRestarted)
 
 // synthesizedStopMarker is the system line the agent harness writes into the streamed
 // text when it cut the run. It is harness bookkeeping, not answer text, so it never
 // reaches the Master as part of an answer.
-const synthesizedStopMarker = "Generation stopped"
+var synthesizedStopMarker = tui.Sentence(tui.GenerationStopped)
 
 // classifyRunStop decides what kind of ending this is. "stop" is what the live agent
 // reports for every finished run, so that is the normal case; a stop the agent itself
