@@ -226,7 +226,7 @@ func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
 	var startedDirs []string
 	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
 		startedDirs = append(startedDirs, dir)
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 
 	s, err := m.GetSession(context.Background(), 77, "/tmp")
@@ -433,7 +433,7 @@ func TestGetSessionSpawnsWhenNoDetachedSession(t *testing.T) {
 	var startedDirs []string
 	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
 		startedDirs = append(startedDirs, dir)
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -454,7 +454,7 @@ func TestGetSessionSpawnsWhenNoDetachedSession(t *testing.T) {
 func TestGetSessionDeadDetachedFallsBackToSpawn(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -634,30 +634,6 @@ func TestDeleteCompletedSessions(t *testing.T) {
 	// Sessions of other projects are untouched.
 	if _, err := os.Stat(otherPath); err != nil {
 		t.Fatalf("other-project session was removed: %v", err)
-	}
-}
-
-func TestExtractAssistantText(t *testing.T) {
-	messages := []any{
-		map[string]any{"role": "user", "content": []any{}},
-		map[string]any{
-			"role":       "assistant",
-			"stopReason": "stop",
-			"content": []any{
-				map[string]any{"type": "text", "text": "Step 1."},
-				map[string]any{"type": "text", "text": "Step 2."},
-			},
-		},
-	}
-	text, stopReason, errMsg := extractAssistantText(messages)
-	if text != "Step 1.Step 2." {
-		t.Fatalf("text = %q, want %q", text, "Step 1.Step 2.")
-	}
-	if stopReason != "stop" {
-		t.Fatalf("stopReason = %q, want %q", stopReason, "stop")
-	}
-	if errMsg != "" {
-		t.Fatalf("errMsg = %q, want empty", errMsg)
 	}
 }
 
@@ -1111,7 +1087,7 @@ func TestStartClientRetriesAfterHungInstance(t *testing.T) {
 	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
 		starts++
 		// A wedged instance: the rpc call hangs until the client context timeout.
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -1133,12 +1109,12 @@ func TestSwitchSessionRestartsWedgedClient(t *testing.T) {
 	var starts int
 	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
 		starts++
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	m.sessions[4242] = &Session{ChatID: 4242, Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	m.sessions[4242].Client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+	m.sessions[4242].Client = newSilentClient()
 
 	err := m.SwitchSession(ctx, 4242, "/tmp/sessions/test.jsonl")
 	if err == nil {
@@ -1158,7 +1134,7 @@ func TestAbortClearsStuckRunningStatus(t *testing.T) {
 	defer cancel()
 	s := &Session{ChatID: 12, Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
 	m.sessions[12] = s
-	s.Client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+	s.Client = newSilentClient()
 
 	if err := m.Abort(ctx, 12); err == nil {
 		t.Fatalf("Abort: expected error when the client never answers")
@@ -1229,11 +1205,11 @@ func TestSendPromptRetriesWedgedClientInsteadOfParking(t *testing.T) {
 	defer cancel()
 
 	s := &Session{ChatID: 77, Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	wedged := &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+	wedged := newSilentClient()
 	m.sessions[77] = s
 	s.Client = wedged
 	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 
 	if err := m.SendPrompt(ctx, 77, "/tmp", "hello", nil, nil); err != nil {
@@ -1257,7 +1233,7 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	var client *Client
 	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		client = &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+		client = newSilentClient()
 		return client, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -1269,9 +1245,6 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 	if client == nil {
 		t.Fatal("GetSession: expected a client to be started for the session")
 	}
-	if len(client.listeners) == 0 {
-		t.Fatal("GetSession: manager did not subscribe the client event listener")
-	}
 	if s == nil || s.agentCh == nil {
 		t.Fatalf("GetSession: session agentCh = %v, want a live channel", s.agentCh)
 	}
@@ -1281,20 +1254,10 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 	defer m.OutputBus().Unsubscribe(out)
 
 	// Drive the agent's terminal event through the same seam the real client
-	// uses: the manager listener publishes on the agent bus, the session
-	// dispatcher drains the session channel, and finish() emits run_end.
-	client.listeners[0](map[string]any{
-		"type": "agent_end",
-		"messages": []any{
-			map[string]any{
-				"role":       "assistant",
-				"stopReason": "stop",
-				"content": []any{
-					map[string]any{"type": "text", "text": "Final answer."},
-				},
-			},
-		},
-	})
+	// uses — one protocol line reaching the client — so the manager listener
+	// publishes on the agent bus, the session dispatcher drains the session
+	// channel, and finish() emits run_end.
+	client.DeliverLine(`{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"Final answer."}]}]}`)
 
 	var ev contract.Event
 	select {

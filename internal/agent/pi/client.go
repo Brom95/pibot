@@ -14,12 +14,12 @@ import (
 	"time"
 )
 
-var errStopped = errors.New("pi client stopped")
-var errRPCTimeout = errors.New("pi rpc timeout")
+var ErrStopped = errors.New("pi client stopped")
+var ErrRPCTimeout = errors.New("pi rpc timeout")
 
 // rpcTimeout bounds a single pi rpc call (prompt, abort, get_state, ...).
 // Long agent generations — reasoning, tool loops, context compaction — routinely
-// exceed the previous 30s ceiling, which made Send fail with errRPCTimeout and
+// exceed the previous 30s ceiling, which made Send fail with ErrRPCTimeout and
 // the manager queue the prompt instead of running it.
 const rpcTimeout = 120 * time.Second
 
@@ -39,7 +39,6 @@ type RpcResponse struct {
 }
 
 type Client struct {
-	ctx       context.Context
 	cmd       *exec.Cmd
 	stdin     io.WriteCloser
 	stdout    io.Reader
@@ -53,27 +52,47 @@ type Client struct {
 	onExit func()
 }
 
-func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error) {
-	c := &Client{
-		ctx:       ctx,
-		pending:   map[string]chan *RpcResponse{},
-		listeners: []func(map[string]any){},
-	}
+// NewSilentClient builds a Client with no pi behind it: it holds the state a
+// client has before any process is attached to it, so a request goes out to
+// nothing and comes back only when the caller's own deadline gives up. A wedged
+// or dead client is a state a live conversation really passes through, so the
+// adapter offers the shape openly instead of letting a test reach into the
+// struct's internals to rebuild it.
+func NewSilentClient() *Client {
+	return &Client{pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+}
+
+// piCommand composes the process pi is started as. "--mode rpc" is the adapter's
+// own requirement — it is what makes the protocol speak — and never a caller's
+// choice, so it comes before any arguments the caller supplied. A cliPath ending
+// in .js is a pi checkout run through node, which is how that install is laid
+// out: node is resolved and the script becomes the first argument. The working
+// directory is the project the conversation works in.
+func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *exec.Cmd {
 	if cliPath == "" {
 		cliPath = "pi"
 	}
-	nodePath := "/home/brom/.nvm/versions/node/v24.22.0/bin/node"
-	if p, err := exec.LookPath("node"); err == nil && p != "" {
-		nodePath = p
-	}
-	var cmd *exec.Cmd
-	var err error
+	exe := cliPath
+	argv := append([]string{"--mode", "rpc"}, args...)
 	if strings.HasSuffix(cliPath, ".js") {
-		cmd = exec.CommandContext(ctx, nodePath, append([]string{cliPath, "--mode", "rpc"}, args...)...)
-	} else {
-		cmd = exec.CommandContext(ctx, cliPath, append([]string{"--mode", "rpc"}, args...)...)
+		nodePath := "/home/brom/.nvm/versions/node/v24.22.0/bin/node"
+		if p, err := exec.LookPath("node"); err == nil && p != "" {
+			nodePath = p
+		}
+		exe = nodePath
+		argv = append([]string{cliPath}, argv...)
 	}
+	cmd := exec.CommandContext(ctx, exe, argv...)
 	cmd.Dir = cwd
+	return cmd
+}
+
+func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error) {
+	c := &Client{
+		pending:   map[string]chan *RpcResponse{},
+		listeners: []func(map[string]any){},
+	}
+	cmd := piCommand(ctx, cliPath, args, cwd)
 	stdinPipe, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -116,6 +135,14 @@ func (c *Client) readLoop(r io.Reader) {
 		}
 	}
 }
+
+// DeliverLine hands one protocol line to the client exactly as the read loop
+// would. A response resolves the request it carries and anything else reaches the
+// subscribers, so a caller can exercise what its own wiring does with pi's events
+// — the routing of an event into a conversation, or what happens when a client
+// stops answering — without spawning pi and without reaching into the client's
+// fields from another package.
+func (c *Client) DeliverLine(line string) { c.handleLine(line) }
 
 func (c *Client) handleLine(line string) {
 	line = strings.TrimRight(line, "\r\n")
@@ -206,7 +233,7 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
-		return nil, errStopped
+		return nil, ErrStopped
 	}
 	c.mu.Unlock()
 	c.mu.Lock()
@@ -225,7 +252,7 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
-		return nil, errStopped
+		return nil, ErrStopped
 	}
 	ch := make(chan *RpcResponse, 1)
 	c.pending[id] = ch
@@ -241,7 +268,7 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 	case resp := <-ch:
 		return resp, nil
 	case <-ctxTimeout.Done():
-		return nil, errRPCTimeout
+		return nil, ErrRPCTimeout
 	}
 }
 
@@ -283,11 +310,11 @@ func (c *Client) SessionInfo(ctx context.Context) (sessionPath string, sessionID
 	if err != nil {
 		return "", "", err
 	}
-	return parseSessionInfo(resp)
+	return ParseSessionInfo(resp)
 }
 
 // parseSessionInfo extracts the session file path and id from a get_state response.
-func parseSessionInfo(resp *RpcResponse) (string, string, error) {
+func ParseSessionInfo(resp *RpcResponse) (string, string, error) {
 	if !resp.Success {
 		return "", "", fmt.Errorf("pi get_state failed: %s", resp.Error)
 	}

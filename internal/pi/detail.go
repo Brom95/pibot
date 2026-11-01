@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strconv"
-	"strings"
 	"sync"
 )
 
@@ -90,21 +88,6 @@ const (
 	// streamBlockHeading is a section heading within the run's stream.
 	streamBlockHeading = "heading"
 )
-
-// ToolAction describes a single tool invocation the agent performed during a
-// turn. It is delivered through the manager's stream callback so the bot can
-// surface it as a Preformatted block in the streamed message.
-type ToolAction struct {
-	// Name is the tool name, e.g. "read", "edit", "bash".
-	Name string
-	// Summary is a short human-readable hint about what was acted on, when
-	// available (for example a file path or command). It may be empty.
-	Summary string
-	// Raw carries the full raw tool-call payload (JSON) for the tool action,
-	// when the arguments are known. It is surfaced verbatim in the stream so the
-	// chat sees the complete tool call, not just a human-friendly hint.
-	Raw string
-}
 
 // DetailStore loads and persists the global detail levels as JSON on disk so
 // they survive restarts. It is safe for concurrent use.
@@ -211,35 +194,4 @@ func (ds *DetailStore) persistLocked() {
 		return
 	}
 	_ = os.WriteFile(ds.path, data, 0600)
-}
-
-// conciseArgValue renders a tool argument value as a short string. Strings are
-// truncated to maxLen runes; scalars are formatted directly; complex values are
-// JSON-encoded and then truncated. Empty results collapse to "".
-func conciseArgValue(v any, maxLen int) string {
-	var s string
-	switch t := v.(type) {
-	case string:
-		s = t
-	case bool:
-		s = strconv.FormatBool(t)
-	case float64:
-		s = strconv.FormatFloat(t, 'f', -1, 64)
-	case int:
-		s = strconv.Itoa(t)
-	case nil:
-		return ""
-	default:
-		b, err := json.Marshal(v)
-		if err != nil {
-			return ""
-		}
-		s = string(b)
-	}
-	s = strings.TrimSpace(s)
-	if maxLen > 0 && len([]rune(s)) > maxLen {
-		r := []rune(s)
-		s = string(r[:maxLen])
-	}
-	return s
 }

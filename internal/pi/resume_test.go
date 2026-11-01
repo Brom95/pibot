@@ -50,7 +50,7 @@ func TestResumingAColdChatGivesItASessionFirst(t *testing.T) {
 	var started []string
 	m.startClientFreshFn = func(ctx context.Context, d string) (*Client, error) {
 		started = append(started, d)
-		return &Client{ctx: ctx, pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}, nil
+		return newSilentClient(), nil
 	}
 	// No switch fake here: the point is the real path that failed live, the one that
 	// asks for a session the cold chat does not have yet.

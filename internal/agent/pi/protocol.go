@@ -1,0 +1,277 @@
+package pi
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/brom/pibot/internal/contract"
+)
+
+// TelegramPrefix marks a message pi receives as text the interface layer
+// delivered from Telegram, so the agent can tell a reader's words from its own
+// instructions. It is pi-facing knowledge and lives here for that reason: the
+// centre hands over text and says who it came from, and this package decides
+// how that is written so pi's own command detection keeps working.
+const TelegramPrefix = "[telegram]"
+
+// AgentFacingMessage composes the message pi is given for one delivered text.
+//
+// The pi agent's prompt-template and slash-command detection requires the
+// message to start with "/". The [telegram] prefix breaks that detection, so it
+// is kept off the agent-facing message for commands and used only for non-command
+// text. Saved attachments are listed by path so the agent can open them: the
+// bytes themselves travel through the session's working directory, not the
+// message.
+func AgentFacingMessage(text string, attachments []string) string {
+	message := ""
+	if strings.HasPrefix(text, "/") {
+		message = text
+	} else {
+		message = TelegramPrefix + " " + text
+	}
+	if len(attachments) > 0 {
+		message += "\n\nTelegram attachments were saved locally:\n- " + strings.Join(attachments, "\n- ")
+	}
+	return message
+}
+
+// ImagesJSON renders delivered images as pi's image payload objects, returning
+// nil when there are none so the command carries no images field content.
+func ImagesJSON(images []ImageContent) []map[string]any {
+	if len(images) == 0 {
+		return nil
+	}
+	converted := make([]map[string]any, 0, len(images))
+	for _, img := range images {
+		converted = append(converted, map[string]any{"type": img.Type, "data": img.Data, "mimeType": img.MimeType})
+	}
+	return converted
+}
+
+// PromptCommand builds pi's prompt command for one composed message and its
+// images. It is the only place the prompt wire shape is written.
+func PromptCommand(message string, images []ImageContent) map[string]any {
+	return map[string]any{
+		"type":    "prompt",
+		"message": message,
+		"images":  ImagesJSON(images),
+	}
+}
+
+// ReportBlock decodes a pi CLI mid-run status event into a report block, or
+// returns nil when the event carries nothing a reader needs. Compaction, retries
+// and summarization attempts are pi's own machinery surfacing as events, and they
+// reach a reader as reports rather than as the run's answer.
+func ReportBlock(ev map[string]any) *contract.Block {
+	t, _ := ev["type"].(string)
+	text := reportText(t, ev)
+	if text == "" {
+		return nil
+	}
+	return &contract.Block{Kind: contract.BlockReport, Text: text}
+}
+
+// reportText renders a human-readable report string from a pi CLI status event.
+func reportText(t string, ev map[string]any) string {
+	switch t {
+	case "compaction_start":
+		reason, _ := ev["reason"].(string)
+		if reason == "" {
+			reason = "threshold"
+		}
+		return fmt.Sprintf("Context compacted (reason: %s)", reason)
+	case "auto_retry_start":
+		attempt := 1
+		if n, isN := ev["attempt"].(float64); isN {
+			attempt = int(n)
+		}
+		errMsg, _ := ev["errorMessage"].(string)
+		if errMsg == "" {
+			return fmt.Sprintf("Retrying (attempt %d)", attempt)
+		}
+		return fmt.Sprintf("Retrying (attempt %d): %s", attempt, errMsg)
+	case "auto_retry_end":
+		return "Retry completed"
+	case "summarization_retry_scheduled":
+		return "Summarization retry scheduled"
+	case "summarization_retry_attempt_start":
+		return "Summarization retry attempt started"
+	case "summarization_retry_finished":
+		return "Summarization retry finished"
+	}
+	return ""
+}
+
+// ToolAction describes one tool invocation pi performed during a run. It is what
+// decoding a pi tool event yields, before any layer decides whether a reader sees
+// it or how it is rendered.
+type ToolAction struct {
+	// Name is the tool name, e.g. "read", "edit", "bash".
+	Name string
+	// Summary is a short human-readable hint about what was acted on, when
+	// available (for example a file path or command). It may be empty.
+	Summary string
+	// Raw carries the full raw tool-call payload (JSON) for the tool action,
+	// when the arguments are known. It is surfaced verbatim in the stream so the
+	// chat sees the complete tool call, not just a human-friendly hint.
+	Raw string
+}
+
+// FormatToolAction renders a tool action as the block text shown during a run.
+// A tool action that carries a raw payload (full raw tool-call JSON) uses it
+// verbatim; otherwise it falls back to the human-readable "Name: Summary" line.
+func FormatToolAction(a ToolAction) string {
+	if a.Raw != "" {
+		return a.Raw
+	}
+	if a.Summary != "" {
+		return a.Name + ": " + a.Summary
+	}
+	return a.Name
+}
+
+// RawToolCallJSON renders tool arguments as a compact JSON string carrying the
+// full raw tool-call payload for the stream. It returns "" when no arguments are
+// available so callers fall back to the human-readable summary.
+func RawToolCallJSON(args any) string {
+	if args == nil {
+		return ""
+	}
+	data, err := json.Marshal(args)
+	if err != nil {
+		return ""
+	}
+	raw := string(data)
+	if raw == "null" || raw == "" {
+		return ""
+	}
+	return raw
+}
+
+// ToolActionSummary extracts a short human-readable hint from tool arguments by
+// checking a prioritized list of common argument keys and returning the first
+// non-empty value, truncated to maxLen runes. It returns "" when nothing fits.
+func ToolActionSummary(args any, maxLen int) string {
+	m, ok := args.(map[string]any)
+	if !ok {
+		return ""
+	}
+	keys := []string{"path", "file", "filePath", "command", "cmd", "query", "pattern", "name", "url", "id"}
+	for _, k := range keys {
+		v, ok := m[k]
+		if !ok || v == nil {
+			continue
+		}
+		if s := ConciseArgValue(v, maxLen); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// ConciseArgValue renders a tool argument value as a short string. Strings are
+// truncated to maxLen runes; scalars are formatted directly; complex values are
+// JSON-encoded and then truncated. Empty results collapse to "".
+func ConciseArgValue(v any, maxLen int) string {
+	var s string
+	switch t := v.(type) {
+	case string:
+		s = t
+	case bool:
+		s = strconv.FormatBool(t)
+	case float64:
+		s = strconv.FormatFloat(t, 'f', -1, 64)
+	case int:
+		s = strconv.Itoa(t)
+	case nil:
+		return ""
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return ""
+		}
+		s = string(b)
+	}
+	s = strings.TrimSpace(s)
+	if maxLen > 0 && len([]rune(s)) > maxLen {
+		r := []rune(s)
+		s = string(r[:maxLen])
+	}
+	return s
+}
+
+// ExtractAssistantText decodes pi's agent_end messages into the run's answer
+// text, the assistant's own stop reason and an error message when one was
+// recorded. It reads pi's assistant-message shape — role, stopReason,
+// errorMessage and content blocks — and nothing else.
+func ExtractAssistantText(messages []any) (string, string, string) {
+	var lastText string
+	stopReason := ""
+	var errMsg string
+	for _, mRaw := range messages {
+		m, ok := mRaw.(map[string]any)
+		if !ok {
+			continue
+		}
+		role, _ := m["role"].(string)
+		if role != "assistant" {
+			continue
+		}
+		sr, _ := m["stopReason"].(string)
+		stopReason = sr
+		if em, ok := m["errorMessage"].(string); ok {
+			errMsg = em
+		}
+		content, ok := m["content"].([]any)
+		if !ok {
+			continue
+		}
+		for _, cRaw := range content {
+			c, ok := cRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if t, ok := c["type"].(string); ok && t == "text" {
+				if ts, ok := c["text"].(string); ok {
+					lastText += ts
+				}
+			}
+		}
+	}
+	return lastText, stopReason, errMsg
+}
+
+// ExtractThinking concatenates every thinking block of the run's assistant
+// messages into a single string, preserving order. It returns "" when the run
+// produced no thinking.
+func ExtractThinking(messages []any) string {
+	var b strings.Builder
+	for _, mRaw := range messages {
+		m, ok := mRaw.(map[string]any)
+		if !ok {
+			continue
+		}
+		content, ok := m["content"].([]any)
+		if !ok {
+			continue
+		}
+		for _, cRaw := range content {
+			c, ok := cRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if c["type"] != "thinking" {
+				continue
+			}
+			if txt, ok := c["thinking"].(string); ok && txt != "" {
+				if b.Len() > 0 {
+					b.WriteString("\n\n")
+				}
+				b.WriteString(txt)
+			}
+		}
+	}
+	return strings.TrimSpace(b.String())
+}

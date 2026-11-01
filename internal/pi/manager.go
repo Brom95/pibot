@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/contract"
-)
 
-const TelegramPrefix = "[telegram]"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+)
 
 // toolSummaryMaxLen bounds the length of a tool-argument summary shown in the
 // tool-action surface. It is intentionally small so a single action stays on
@@ -895,7 +895,7 @@ func firstUserMessageText(entry map[string]any) string {
 		}
 	}
 	full := strings.Join(parts, " ")
-	return strings.TrimSpace(strings.TrimPrefix(full, TelegramPrefix))
+	return strings.TrimSpace(strings.TrimPrefix(full, agentpi.TelegramPrefix))
 }
 
 func (m *Manager) Init(ctx context.Context) error {
@@ -1404,7 +1404,7 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, command map[string
 	if err == nil {
 		return resp, nil
 	}
-	if !errors.Is(err, errRPCTimeout) {
+	if !errors.Is(err, agentpi.ErrRPCTimeout) {
 		return resp, err
 	}
 	_ = s.Client.Stop(ctx)
@@ -1434,24 +1434,10 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	}
 	s.Status = "running"
 	s.textBuf.Reset()
-	// The pi agent's prompt-template and slash-command detection requires the
-	// message to start with "/". The [telegram] prefix breaks that detection,
-	// so keep it off the agent-facing message for commands and only use it for
-	// non-command text.
-	message := ""
-	if strings.HasPrefix(text, "/") {
-		message = text
-	} else {
-		message = TelegramPrefix + " " + text
-	}
-	if len(attachments) > 0 {
-		message += "\n\nTelegram attachments were saved locally:\n- " + strings.Join(attachments, "\n- ")
-	}
-	resp, err := m.sendPrompt(ctx, s, map[string]any{
-		"type":    "prompt",
-		"message": message,
-		"images":  toImagesJSON(images),
-	})
+	// The message pi is given — the prefix rule that keeps pi's slash-command
+	// detection working, and the list of saved attachments — is pi-facing
+	// composition, so it lives in internal/agent/pi.
+	resp, err := m.sendPrompt(ctx, s, agentpi.PromptCommand(agentpi.AgentFacingMessage(text, attachments), images))
 	// On any send failure, queue the prompt for retry instead of returning an
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
@@ -1982,17 +1968,6 @@ func (m *Manager) runIdleCleanup(s *Session) {
 	}
 }
 
-func toImagesJSON(images []ImageContent) []map[string]any {
-	if len(images) == 0 {
-		return nil
-	}
-	converted := make([]map[string]any, 0, len(images))
-	for _, img := range images {
-		converted = append(converted, map[string]any{"type": img.Type, "data": img.Data, "mimeType": img.MimeType})
-	}
-	return converted
-}
-
 // queuedPrompt is one prompt parked while the agent is running. It keeps the
 // delivery correlation id it was parked with, so the run it eventually becomes can
 // be traced back to the Telegram update that delivered it.
@@ -2090,43 +2065,9 @@ func (s *Session) handleEvent(ev map[string]any) {
 // handleReportEvent converts a pi CLI mid-run status event into a manager-domain
 // contract.BlockReport and emits it through the output bus.
 func (s *Session) handleReportEvent(ev map[string]any) {
-	t, _ := ev["type"].(string)
-	text := reportText(t, ev)
-	if text == "" {
-		return
+	if block := agentpi.ReportBlock(ev); block != nil {
+		s.emitBlock(block)
 	}
-	s.emitBlock(&contract.Block{Kind: contract.BlockReport, Text: text})
-}
-
-// reportText renders a human-readable report string from a pi CLI status event.
-func reportText(t string, ev map[string]any) string {
-	switch t {
-	case "compaction_start":
-		reason, _ := ev["reason"].(string)
-		if reason == "" {
-			reason = "threshold"
-		}
-		return fmt.Sprintf("Context compacted (reason: %s)", reason)
-	case "auto_retry_start":
-		attempt := 1
-		if n, isN := ev["attempt"].(float64); isN {
-			attempt = int(n)
-		}
-		errMsg, _ := ev["errorMessage"].(string)
-		if errMsg == "" {
-			return fmt.Sprintf("Retrying (attempt %d)", attempt)
-		}
-		return fmt.Sprintf("Retrying (attempt %d): %s", attempt, errMsg)
-	case "auto_retry_end":
-		return "Retry completed"
-	case "summarization_retry_scheduled":
-		return "Summarization retry scheduled"
-	case "summarization_retry_attempt_start":
-		return "Summarization retry attempt started"
-	case "summarization_retry_finished":
-		return "Summarization retry finished"
-	}
-	return ""
 }
 
 // startStream begins a run's rich-message draft. It allocates a per-run draft id
@@ -2160,11 +2101,11 @@ func (s *Session) onToolExecutionStart(ev map[string]any) {
 		s.Manager.accumulateToolAction(s.ChatID, ToolAction{Name: toolName})
 		return
 	}
-	action := ToolAction{Name: toolName, Raw: rawToolCallJSON(ev["args"])}
-	if summary := toolActionSummary(ev["args"], toolSummaryMaxLen); summary != "" {
+	action := ToolAction{Name: toolName, Raw: agentpi.RawToolCallJSON(ev["args"])}
+	if summary := agentpi.ToolActionSummary(ev["args"], toolSummaryMaxLen); summary != "" {
 		action.Summary = summary
 	}
-	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: formatToolAction(action), ToolName: toolName, Summary: action.Summary})
+	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: toolName, Summary: action.Summary})
 }
 
 // finish finalises a run. Reasoning and the answer are streamed live via
@@ -2179,7 +2120,7 @@ func (s *Session) finish(ev map[string]any) {
 	s.mu.Lock()
 	s.Status = "idle"
 	messages, _ := ev["messages"].([]any)
-	text, stopReason, errMsg := extractAssistantText(messages)
+	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
 	streamThinkingLive := s.streamThinking
 	streamAnswerLive := s.streamAnswer
 	lastAnswerText := s.lastAnswerText
@@ -2190,7 +2131,7 @@ func (s *Session) finish(ev map[string]any) {
 	// fallback for runs whose deltas never arrived, so no reasoning is
 	// silently lost.
 	if !streamThinkingLive && s.detailLevel(streamThinking) != DetailOff {
-		if thinking := extractThinking(messages); thinking != "" {
+		if thinking := agentpi.ExtractThinking(messages); thinking != "" {
 			switch s.detailLevel(streamThinking) {
 			case DetailSummary:
 				s.emitBlock(&contract.Block{Kind: contract.BlockThinking, Text: truncateThinking(thinking)})
@@ -2420,37 +2361,6 @@ func (s *Session) flushBlob(idx int, kind string) {
 	s.emitBlock(block)
 }
 
-// formatToolAction renders a tool action as the block text shown during a run.
-// A tool action that carries a raw payload (full raw tool-call JSON) uses it
-// verbatim; otherwise it falls back to the human-readable "Name: Summary" line.
-func formatToolAction(a ToolAction) string {
-	if a.Raw != "" {
-		return a.Raw
-	}
-	if a.Summary != "" {
-		return a.Name + ": " + a.Summary
-	}
-	return a.Name
-}
-
-// rawToolCallJSON renders tool arguments as a compact JSON string carrying
-// the full raw tool-call payload for the stream. It returns "" when no arguments
-// are available so callers fall back to the human-readable summary.
-func rawToolCallJSON(args any) string {
-	if args == nil {
-		return ""
-	}
-	data, err := json.Marshal(args)
-	if err != nil {
-		return ""
-	}
-	raw := string(data)
-	if raw == "null" || raw == "" {
-		return ""
-	}
-	return raw
-}
-
 // detailLevel returns the global detail level for a stream, defaulting to off.
 func (s *Session) detailLevel(stream string) DetailLevel {
 	if s.Manager == nil || s.Manager.detailStore == nil {
@@ -2520,95 +2430,4 @@ func truncateRunes(s string, maxLen int) string {
 		return string(r[:maxLen])
 	}
 	return string(r[:maxLen-3]) + "..."
-}
-
-func extractAssistantText(messages []any) (string, string, string) {
-	var lastText string
-	stopReason := ""
-	var errMsg string
-	for _, mRaw := range messages {
-		m, ok := mRaw.(map[string]any)
-		if !ok {
-			continue
-		}
-		role, _ := m["role"].(string)
-		if role != "assistant" {
-			continue
-		}
-		sr, _ := m["stopReason"].(string)
-		stopReason = sr
-		if em, ok := m["errorMessage"].(string); ok {
-			errMsg = em
-		}
-		content, ok := m["content"].([]any)
-		if !ok {
-			continue
-		}
-		for _, cRaw := range content {
-			c, ok := cRaw.(map[string]any)
-			if !ok {
-				continue
-			}
-			if t, ok := c["type"].(string); ok && t == "text" {
-				if ts, ok := c["text"].(string); ok {
-					lastText += ts
-				}
-			}
-		}
-	}
-	return lastText, stopReason, errMsg
-}
-
-// extractThinking concatenates every thinking block of the run's assistant
-// messages into a single string, preserving order. It returns "" when the run
-// produced no thinking.
-func extractThinking(messages []any) string {
-	var b strings.Builder
-	for _, mRaw := range messages {
-		m, ok := mRaw.(map[string]any)
-		if !ok {
-			continue
-		}
-		content, ok := m["content"].([]any)
-		if !ok {
-			continue
-		}
-		for _, cRaw := range content {
-			c, ok := cRaw.(map[string]any)
-			if !ok {
-				continue
-			}
-			if c["type"] != "thinking" {
-				continue
-			}
-			if txt, ok := c["thinking"].(string); ok && txt != "" {
-				if b.Len() > 0 {
-					b.WriteString("\n\n")
-				}
-				b.WriteString(txt)
-			}
-		}
-	}
-	return strings.TrimSpace(b.String())
-}
-
-// toolActionSummary extracts a short human-readable hint from tool arguments by
-// checking a prioritized list of common argument keys and returning the first
-// non-empty value, truncated to maxLen runes. It returns "" when nothing fits.
-func toolActionSummary(args any, maxLen int) string {
-	m, ok := args.(map[string]any)
-	if !ok {
-		return ""
-	}
-	keys := []string{"path", "file", "filePath", "command", "cmd", "query", "pattern", "name", "url", "id"}
-	for _, k := range keys {
-		v, ok := m[k]
-		if !ok || v == nil {
-			continue
-		}
-		if s := conciseArgValue(v, maxLen); s != "" {
-			return s
-		}
-	}
-	return ""
 }
