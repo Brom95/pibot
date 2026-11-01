@@ -94,7 +94,9 @@ func (c *Client) Call(ctx context.Context, method string, body map[string]any, f
 			}
 			continue
 		}
-		if attempt >= 3 || ctx.Err() != nil {
+		// A failure Telegram produced is repeated only when its code says repeating it
+		// can help; see retryableCode. A transport-side failure is always retried.
+		if attempt >= maxCallRetries || ctx.Err() != nil || !retryableError(err) {
 			return nil, err
 		}
 		select {
