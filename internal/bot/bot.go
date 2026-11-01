@@ -10,7 +10,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -3649,12 +3648,12 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 			}
 		}
 	}
-	var list *richListState
+	var list *tui.ListRun
 	flushList := func() {
 		if list == nil {
 			return
 		}
-		if b := list.block(resolve); b != nil {
+		if b := richListBlock(list, resolve); b != nil {
 			blocks = append(blocks, b)
 		}
 		list = nil
@@ -3723,18 +3722,13 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 			blocks = append(blocks, telegram.RichBlockHeading(size, telegram.RichText(unescapeRichText(resolve(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))))
 			continue
 		}
-		if item, ok := parseListItem(trimmed); ok {
-			indent := leadingSpaces(trimmed)
-			if list == nil || list.ordered != item.ordered || indent < list.baseIndent {
+		if item, ok := tui.ParseListItem(trimmed); ok {
+			indent := item.Indent
+			if list == nil || !list.Accepts(item, indent) {
 				flushList()
-				list = &richListState{ordered: item.ordered, baseIndent: indent}
+				list = &tui.ListRun{Ordered: item.Ordered, BaseIndent: indent}
 			}
-			if indent > list.baseIndent && len(list.items) > 0 {
-				last := &list.items[len(list.items)-1]
-				last.text = strings.TrimSpace(last.text + "\n" + item.text)
-				continue
-			}
-			list.items = append(list.items, richListItem{text: item.text, task: item.task, checked: item.checked})
+			list.Add(item, indent)
 			continue
 		}
 		flushList()
@@ -3809,15 +3803,6 @@ func headingSize(line string) int {
 		return 0
 	}
 	return level
-}
-
-// leadingSpaces counts the leading spaces of a line, i.e. its indentation.
-func leadingSpaces(line string) int {
-	n := 0
-	for n < len(line) && line[n] == ' ' {
-		n++
-	}
-	return n
 }
 
 // richTextLimit is the max rendered rich-text length of one paragraph block
@@ -3900,87 +3885,27 @@ func unescapeRichText(s string) string {
 	return b.String()
 }
 
-// parsedListItem is one markdown list item parsed from a list line.
-type parsedListItem struct {
-	ordered bool
-	indent  int
-	text    string
-	task    bool
-	checked bool
-}
-
-// taskListRe matches a task-list item: "- [ ] do thing" / "- [x] done".
-var taskListRe = regexp.MustCompile(`^[-*+]\s+\[([ xX])\]\s+(.*)$`)
-
-// parseListItem reports whether a line is a markdown list item and describes
-// it (text, task/checkbox state, ordered flag, indentation).
-func parseListItem(line string) (parsedListItem, bool) {
-	t := strings.TrimRight(line, " \t")
-	indent := leadingSpaces(t)
-	rest := strings.TrimSpace(t[indent:])
-	if rest == "" {
-		return parsedListItem{}, false
-	}
-	if m := taskListRe.FindStringSubmatch(rest); m != nil {
-		return parsedListItem{ordered: false, indent: indent, text: strings.TrimSpace(m[2]), task: true, checked: m[1] == "x" || m[1] == "X"}, true
-	}
-	ordered := false
-	body := rest
-	if len(rest) > 0 && (rest[0] == '-' || rest[0] == '*' || rest[0] == '+') {
-		// A list marker must be followed by a space: "- item" / "* item".
-		// "*PHP:*" is bold text, not a list item.
-		if len(rest) < 2 || rest[1] != ' ' {
-			return parsedListItem{}, false
-		}
-		body = rest[1:]
-	} else if len(rest) > 2 && rest[0] >= '0' && rest[0] <= '9' && (rest[1] == '.' || rest[1] == ')') {
-		if len(rest) < 3 || rest[2] != ' ' {
-			return parsedListItem{}, false
-		}
-		ordered = true
-		body = rest[2:]
-	} else {
-		return parsedListItem{}, false
-	}
-	body = strings.TrimSpace(body)
-	if body == "" {
-		return parsedListItem{}, false
-	}
-	return parsedListItem{ordered: ordered, indent: indent, text: body}, true
-}
-
-// richListItem is one parsed markdown list item awaiting block emission.
-type richListItem struct {
-	text    string
-	task    bool
-	checked bool
-}
-
-// richListState accumulates the items of the markdown list currently being read.
-type richListState struct {
-	ordered    bool
-	baseIndent int
-	items      []richListItem
-}
-
-// block renders the accumulated list items as a Telegram rich list block.
-func (l *richListState) block(resolve func(string) string) map[string]any {
-	if len(l.items) == 0 {
+// richListBlock renders a finished list run as a Telegram rich list block. The run
+// already holds the items, their style and their checkbox state: this is the one place
+// that turns them into Telegram block dictionaries, and it stays in the bridge until 4.4
+// moves the rendering itself, because these dictionaries are transport shapes.
+func richListBlock(l *tui.ListRun, resolve func(string) string) map[string]any {
+	if l == nil || len(l.Items) == 0 {
 		return nil
 	}
-	items := make([]any, 0, len(l.items))
-	for i := range l.items {
-		if strings.TrimSpace(l.items[i].text) == "" {
+	items := make([]any, 0, len(l.Items))
+	for i := range l.Items {
+		if strings.TrimSpace(l.Items[i].Text) == "" {
 			continue
 		}
 		item := map[string]any{
-			"blocks": []map[string]any{telegram.RichBlockParagraph(proseRichText(resolve(l.items[i].text)))},
+			"blocks": []map[string]any{telegram.RichBlockParagraph(proseRichText(resolve(l.Items[i].Text)))},
 		}
-		if l.items[i].task {
+		if l.Items[i].Task {
 			item["has_checkbox"] = true
-			item["is_checked"] = l.items[i].checked
+			item["is_checked"] = l.Items[i].Checked
 		}
-		if l.ordered {
+		if l.Ordered {
 			item["type"] = "1"
 			item["value"] = i + 1
 		}
