@@ -431,3 +431,35 @@ the boundary work in groups 3 to 7 needs both:
   same *named* code even when hashes drift over doc-only edits, which is the honest
   reading of today's state: the daemon carries `internal/contract` and everything else
   HEAD links, and does not yet carry `internal/agent` because nothing imports it.
+
+## 11. What the agent records about a session's name (3.4)
+
+The open 3.4 question was whether pi records a session name at all, and what `agent.SessionMeta.Name`
+therefore means. Both answers come from pi's own documentation, and both changed what the adapter does.
+
+- **A name is a record entry, not a derived label.** `docs/session-format.md` defines a `SessionInfoEntry`:
+  `{"type":"session_info","id":"…","parentId":"…","timestamp":"…","name":"Refactor auth module"}`, written by
+  `/name`, `--name`/`-n`, or `pi.setSessionName()` in extensions. So a name is read from the record the agent
+  wrote, never reconstructed from a first message.
+- **The last name entry wins, and a name can be cleared.** `docs/json.md` documents `session_info_changed` with
+  the note *"An absent `name` means it was cleared."* A rename appends another entry, so the name in force is the
+  one the last such entry carries — and an entry carrying no name is the agent saying the name is gone, not a gap
+  to paper over with an older name. The adapter reads it that way, and `TestTheLatestSessionNameEntryWins` pins
+  both halves: a renamed record reports the later name, a cleared record reports none.
+- **pi displays the name in place of the first message.** `docs/session-format.md`: "The session name is displayed
+  in the session selector (`/resume`) instead of the first message when set." The bridge's session keyboard now
+  follows the same rule (`TestSessionLabelShowsTheAgentsOwnName`), with the name still capped so a button stays
+  within Telegram's 64-rune limit (`research.md` §2).
+- **Naming a session is an action on a live one.** `docs/rpc-commands.md` gives `{"type":"set_session_name","name":
+  "…"}` for *the current session*, with the current value readable from `get_state.sessionName`. There is no
+  documented command that renames a session the agent is not running. So `SessionCatalog.NameSession` is
+  implementable for a session a conversation is on, and **the adapter must not rewrite a finished session's
+  record by hand** — editing pi's own file is not an API, and a rename there is not something this bridge may
+  fake. A named-but-unopened session stays unrenamed.
+
+What is still open for 3.4 is therefore narrower than it looked, and it is open for a reason: `CurrentSession`,
+`SetSession`, `ClearSettled` and `NameSession` all take a `contract.ConversationID`, and the conversation-to-session
+binding they need lives where conversations are held. Today that is the bridge's overlay; the design moves it with
+group 5. The store side — listing one project's sessions, finding one by reference, reading a transcript, deleting
+finished ones, and reading the name the agent recorded — is the adapter's and has been since `aec86ec` and this
+leg.

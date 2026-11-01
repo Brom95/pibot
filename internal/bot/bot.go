@@ -2374,7 +2374,13 @@ var monthAbbrev = []string{"янг", "фг", "мар", "апр", "май", "юн
 // active session is marked with the busy indicator.
 func sessionLabel(e pi.SessionEntry) string {
 	label := "🕐 " + sessionTimeLabel(e.LastMsgTime)
-	if title := truncateRunes(e.FirstMsg, 44); title != "" {
+	// The agent's own rule, kept: a session that was named is shown by that name, and
+	// the first message is what an unnamed one is shown by.
+	title := e.FirstMsg
+	if e.Name != "" {
+		title = e.Name
+	}
+	if title := truncateRunes(title, 44); title != "" {
 		label += " — " + title
 	}
 	if e.Active {

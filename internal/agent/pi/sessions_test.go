@@ -11,14 +11,21 @@ import (
 // agent's own store uses: a per-project group directory holding .jsonl records.
 func writeStoreRecord(t *testing.T, storeDir, group, name, cwd string, modTime time.Time) string {
 	t.Helper()
+	body := `{"type":"session","id":"` + name + `","cwd":"` + cwd + `"}` + "\n" +
+		`{"type":"message","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"first question"}]}}` + "\n" +
+		`{"type":"message","timestamp":"2026-10-23T16:36:10.100Z","message":{"role":"assistant","content":[{"type":"text","text":"first answer"}]}}` + "\n"
+	return writeStoreRecordBody(t, storeDir, group, name, body, modTime)
+}
+
+// writeStoreRecordBody writes one record with an exact body, for a test that has to say
+// what the agent wrote in it rather than what a fixture wrote for it.
+func writeStoreRecordBody(t *testing.T, storeDir, group, name, body string, modTime time.Time) string {
+	t.Helper()
 	dir := filepath.Join(storeDir, group)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", group, err)
 	}
 	path := filepath.Join(dir, name)
-	body := `{"type":"session","id":"` + name + `","cwd":"` + cwd + `"}` + "\n" +
-		`{"type":"message","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"first question"}]}}` + "\n" +
-		`{"type":"message","timestamp":"2026-10-23T16:36:10.100Z","message":{"role":"assistant","content":[{"type":"text","text":"first answer"}]}}` + "\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatalf("write %s: %v", name, err)
 	}
@@ -229,5 +236,64 @@ func TestAStoreThatIsNotThereReportsNothing(t *testing.T) {
 	missing := SessionStore{Dir: filepath.Join(t.TempDir(), "not-created")}
 	if entries, err := missing.Sessions("/tmp/any"); err != nil || len(entries) != 0 {
 		t.Fatalf("Sessions with no store directory = %v, %v, want nothing and no error", entries, err)
+	}
+}
+
+// TestSessionRecordReportsTheAgentsOwnName pins what the agent calls a session when the
+// person named it: pi records a name as a session_info entry, and shows that name in its
+// own session picker instead of the first message. Reading a session is the adapter's
+// business, so the name has to arrive here rather than be reconstructed from a first line.
+func TestSessionRecordReportsTheAgentsOwnName(t *testing.T) {
+	store := SessionStore{Dir: t.TempDir()}
+	body := `{"type":"session","id":"named","cwd":"/tmp/proj-a"}` + "\n" +
+		`{"type":"session_info","id":"k1l2m3n4","parentId":"abc","timestamp":"2026-10-23T17:00:00.000Z","name":"Refactor auth module"}` + "\n" +
+		`{"type":"message","timestamp":"2026-10-23T17:01:00.000Z","message":{"role":"user","content":[{"type":"text","text":"first question"}]}}` + "\n"
+	path := writeStoreRecordBody(t, store.Dir, "--proj-a", "named.jsonl", body, time.Time{})
+
+	records, err := store.Sessions("/tmp/proj-a")
+	if err != nil {
+		t.Fatalf("Sessions: %v", err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("len(records) = %d, want the one record", len(records))
+	}
+	if records[0].Name != "Refactor auth module" {
+		t.Fatalf("Name = %q, want the name the agent recorded for this session", records[0].Name)
+	}
+	if byPath, err := store.SessionByPath(path); err != nil || byPath == nil || byPath.Name != "Refactor auth module" {
+		t.Fatalf("SessionByPath = %+v, %v, want the same name found by path", byPath, err)
+	}
+}
+
+// TestTheLatestSessionNameEntryWins pins pi's own rule about its name entries: a rename
+// appends another session_info entry, so the name in force is the last one written, and a
+// later entry without a name is a *cleared* name — not an absence to be papered over with
+// an older one.
+func TestTheLatestSessionNameEntryWins(t *testing.T) {
+	store := SessionStore{Dir: t.TempDir()}
+	renamed := writeStoreRecordBody(t, store.Dir, "--proj-a", "renamed.jsonl",
+		`{"type":"session","id":"r","cwd":"/tmp/proj-a"}`+"\n"+
+			`{"type":"session_info","id":"n1","timestamp":"2026-10-23T10:00:00.000Z","name":"First name"}`+"\n"+
+			`{"type":"session_info","id":"n2","timestamp":"2026-10-23T11:00:00.000Z","name":"Second name"}`+"\n",
+		time.Time{})
+	cleared := writeStoreRecordBody(t, store.Dir, "--proj-a", "cleared.jsonl",
+		`{"type":"session","id":"c","cwd":"/tmp/proj-a"}`+"\n"+
+			`{"type":"session_info","id":"n1","timestamp":"2026-10-23T10:00:00.000Z","name":"Was named"}`+"\n"+
+			`{"type":"session_info","id":"n2","timestamp":"2026-10-23T11:00:00.000Z"}`+"\n",
+		time.Time{})
+
+	records, err := store.Sessions("/tmp/proj-a")
+	if err != nil {
+		t.Fatalf("Sessions: %v", err)
+	}
+	got := map[string]SessionRecord{}
+	for _, r := range records {
+		got[filepath.Base(r.Path)] = r
+	}
+	if r := got["renamed.jsonl"]; r.Name != "Second name" {
+		t.Fatalf("renamed record Name = %q, want the last name entry the agent wrote (%s)", r.Name, renamed)
+	}
+	if r := got[filepath.Base(cleared)]; r.Name != "" {
+		t.Fatalf("cleared record %s Name = %q, want no name: the agent recorded a clearing, not a gap", cleared, r.Name)
 	}
 }

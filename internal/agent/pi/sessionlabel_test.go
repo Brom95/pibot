@@ -27,7 +27,8 @@ func TestParseSessionMeta(t *testing.T) {
 	if err := os.WriteFile(p, []byte(sampleSession(t)), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	cwd, firstUserMsg, lastMsgTime, err := parseSessionMeta(p)
+	meta, err := parseSessionMeta(p)
+	cwd, firstUserMsg, lastMsgTime := meta.cwd, meta.firstUserMsg, meta.lastMsgTime
 	if err != nil {
 		t.Fatalf("parseSessionMeta: %v", err)
 	}
@@ -51,7 +52,8 @@ func TestParseSessionMetaFirstUserMessageSkipsSystem(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.jsonl")
 	_ = os.WriteFile(p, []byte(strings.Join(records, "\n")+"\n"), 0o644)
-	_, firstUserMsg, _, err := parseSessionMeta(p)
+	meta, err := parseSessionMeta(p)
+	firstUserMsg := meta.firstUserMsg
 	if err != nil {
 		t.Fatalf("parseSessionMeta: %v", err)
 	}
@@ -67,7 +69,8 @@ func TestParseSessionMetaNoUserMessage(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.jsonl")
 	_ = os.WriteFile(p, []byte(strings.Join(records, "\n")+"\n"), 0o644)
-	_, firstUserMsg, lastMsgTime, err := parseSessionMeta(p)
+	meta, err := parseSessionMeta(p)
+	firstUserMsg, lastMsgTime := meta.firstUserMsg, meta.lastMsgTime
 	if err != nil {
 		t.Fatalf("parseSessionMeta: %v", err)
 	}

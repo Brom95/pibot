@@ -24,6 +24,11 @@ type SessionRecord struct {
 	// uses for it.
 	ID string
 
+	// Name is what the agent calls this session when the person working with it gave it
+	// a name. An empty Name means no name, and a name that was cleared counts as cleared
+	// rather than as an older name still standing.
+	Name string
+
 	// FirstMsg is the first thing a user said in this session, which is what a session
 	// with no other name is labelled by.
 	FirstMsg string
@@ -48,11 +53,9 @@ type SessionStore struct {
 // last-modified time, the first thing a user said in it, and the timestamp of its last
 // message entry.
 type sessionFile struct {
-	path         string
-	cwd          string
-	mtime        time.Time
-	firstUserMsg string
-	lastMsgTime  time.Time
+	path  string
+	meta  sessionMeta
+	mtime time.Time
 }
 
 // readFiles walks the store and returns every session record it holds.
@@ -82,18 +85,18 @@ func (s SessionStore) readFiles() ([]sessionFile, error) {
 				continue
 			}
 			p := filepath.Join(group, f.Name())
-			cwd, firstUserMsg, lastMsgTime, err := parseSessionMeta(p)
-			if err != nil || cwd == "" {
+			meta, err := parseSessionMeta(p)
+			if err != nil || meta.cwd == "" {
 				continue
 			}
 			var mtime time.Time
 			if info, err := os.Stat(p); err == nil {
 				mtime = info.ModTime()
 			}
-			if lastMsgTime.IsZero() {
-				lastMsgTime = mtime
+			if meta.lastMsgTime.IsZero() {
+				meta.lastMsgTime = mtime
 			}
-			out = append(out, sessionFile{path: p, cwd: cwd, mtime: mtime, firstUserMsg: firstUserMsg, lastMsgTime: lastMsgTime})
+			out = append(out, sessionFile{path: p, meta: meta, mtime: mtime})
 		}
 	}
 	return out, nil
@@ -107,7 +110,7 @@ func (s SessionStore) ProjectDirs() (map[string]struct{}, error) {
 	}
 	dirs := map[string]struct{}{}
 	for _, f := range files {
-		dirs[f.cwd] = struct{}{}
+		dirs[f.meta.cwd] = struct{}{}
 	}
 	return dirs, nil
 }
@@ -130,7 +133,7 @@ func (s SessionStore) Sessions(projectDir string) ([]SessionRecord, error) {
 	}
 	var relevant []sessionFile
 	for _, f := range files {
-		if f.cwd != projectDir {
+		if f.meta.cwd != projectDir {
 			continue
 		}
 		relevant = append(relevant, f)
@@ -177,7 +180,7 @@ func (s SessionStore) DeleteFinished(projectDir string, keep map[string]struct{}
 		return err
 	}
 	for _, f := range files {
-		if f.cwd != projectDir {
+		if f.meta.cwd != projectDir {
 			continue
 		}
 		if _, ok := keep[f.path]; ok {
@@ -259,18 +262,29 @@ func (s SessionStore) entry(f sessionFile) SessionRecord {
 	return SessionRecord{
 		Path:        f.path,
 		ID:          strings.TrimSuffix(filepath.Base(f.path), ".jsonl"),
-		FirstMsg:    f.firstUserMsg,
-		LastMsgTime: f.lastMsgTime,
+		Name:        f.meta.name,
+		FirstMsg:    f.meta.firstUserMsg,
+		LastMsgTime: f.meta.lastMsgTime,
 	}
 }
 
-// parseSessionMeta reads a session record once and returns its recorded working
-// directory, the text of the first user message (empty when there is none), and the
-// timestamp of the last message entry (zero when it could not be determined).
-func parseSessionMeta(path string) (cwd, firstUserMsg string, lastMsgTime time.Time, err error) {
+// sessionMeta is what one session record can say about itself.
+type sessionMeta struct {
+	cwd          string
+	firstUserMsg string
+	name         string
+	lastMsgTime  time.Time
+}
+
+// parseSessionMeta reads a session record once and reports its recorded working
+// directory, the text of its first user message (empty when there is none), the name the
+// agent gives it (empty when it has none or when the name was cleared), and the timestamp
+// of its last message entry (zero when it could not be determined).
+func parseSessionMeta(path string) (sessionMeta, error) {
+	var meta sessionMeta
 	f, err := os.Open(path)
 	if err != nil {
-		return "", "", time.Time{}, err
+		return meta, err
 	}
 	defer f.Close()
 
@@ -285,28 +299,38 @@ func parseSessionMeta(path string) (cwd, firstUserMsg string, lastMsgTime time.T
 		if err := json.Unmarshal(line, &entry); err != nil {
 			continue
 		}
-		if cwd == "" {
+		if meta.cwd == "" {
 			if c, ok := entry["cwd"].(string); ok && c != "" {
-				cwd = c
+				meta.cwd = c
+			}
+		}
+		// A name is recorded, not remembered: the agent appends a session_info entry for
+		// every naming, so the name in force is the one the last such entry carries, and
+		// an entry that carries none is the agent saying the name was cleared.
+		if entry["type"] == "session_info" {
+			if named, ok := entry["name"].(string); ok {
+				meta.name = strings.TrimSpace(named)
+			} else {
+				meta.name = ""
 			}
 		}
 		if entry["type"] == "message" {
-			if firstUserMsg == "" {
+			if meta.firstUserMsg == "" {
 				if text := firstUserMessageText(entry); text != "" {
-					firstUserMsg = text
+					meta.firstUserMsg = text
 				}
 			}
 			if ts, ok := entry["timestamp"].(string); ok {
 				if t, perr := time.Parse(time.RFC3339Nano, ts); perr == nil {
-					lastMsgTime = t
+					meta.lastMsgTime = t
 				}
 			}
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return cwd, firstUserMsg, lastMsgTime, err
+		return meta, err
 	}
-	return cwd, firstUserMsg, lastMsgTime, nil
+	return meta, nil
 }
 
 // firstUserMessageText returns the joined text of the first user message in a session

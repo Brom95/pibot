@@ -626,10 +626,18 @@ func (m *Manager) SessionFromKey(key string) (path, dir string, ok bool) {
 // what internal/agent/pi can say about a stored session, plus Active — whether a running
 // conversation is on that session now, which only a centre holding conversations knows,
 // and which is what protects a live session from being cleared.
+// SessionEntry is one session as this bridge lists it: a record the agent's store
+// reported, plus which conversation is on it now.
 type SessionEntry struct {
-	Path        string
-	ID          string
-	Active      bool
+	Path   string
+	ID     string
+	Active bool
+	// Name is what the agent calls this session when the person working with it named it.
+	// An empty Name means it has none, and a name that was cleared counts as none rather
+	// than as an older name still standing.
+	Name string
+	// FirstMsg is the first user message in the session, with the [telegram] marker
+	// stripped. It is the visible title while there is no name.
 	FirstMsg    string
 	LastMsgTime time.Time
 }
@@ -642,12 +650,13 @@ func sessionEntry(record agentpi.SessionRecord, active map[string]struct{}) Sess
 		Path:        record.Path,
 		ID:          record.ID,
 		Active:      isActive,
+		Name:        record.Name,
 		FirstMsg:    record.FirstMsg,
 		LastMsgTime: record.LastMsgTime,
 	}
 }
 
-// ListSessions returns the sessions of the given project directory, read from
+// ListSessions returns the sessions of the given project directory.
 // The store reading itself is internal/agent/pi's: this side asks it for one project's
 // sessions and adds what only a centre that holds conversations can know — which of them
 // a conversation is on now, so a running session is protected from being cleared.
