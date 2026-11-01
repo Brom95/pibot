@@ -77,10 +77,10 @@ func TestSendPromptParkKeepsCorrelationID(t *testing.T) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.queue) != 1 {
-		t.Fatalf("parked queue len = %d, want 1", len(s.queue))
+	if s.queue.Len() != 1 {
+		t.Fatalf("parked queue len = %d, want 1", s.queue.Len())
 	}
-	if s.queue[0].TraceID != "777" {
-		t.Fatalf("parked prompt trace id = %q, want %q", s.queue[0].TraceID, "777")
+	if got := s.queue.Pending()[0].TraceID; got != "777" {
+		t.Fatalf("parked prompt trace id = %q, want %q", got, "777")
 	}
 }

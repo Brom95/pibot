@@ -1193,7 +1193,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		// Park the prompt for retry after the run completes, keeping the delivery
 		// correlation id it was parked with so the eventual handoff stays
 		// traceable to the Telegram update that produced it.
-		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
+		s.queue.Park(manager.Prompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
 		Trace(ctx, chatID, "park", text)
 		return nil
 	}
@@ -1207,7 +1207,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
 	if err != nil || resp == nil || !resp.Success {
-		s.queue = append(s.queue, queuedPrompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
+		s.queue.Park(manager.Prompt{Text: text, TraceID: contract.TraceIDFrom(ctx)})
 		s.Status = "idle"
 		return nil
 	}
@@ -1685,24 +1685,24 @@ func (m *Manager) runIdleCleanup(s *Session) {
 	}
 }
 
-// queuedPrompt is one prompt parked while the agent is running. It keeps the
-// delivery correlation id it was parked with, so the run it eventually becomes can
-// be traced back to the Telegram update that delivered it.
-type queuedPrompt struct {
-	Text    string
-	TraceID contract.TraceID
-}
+// The parked prompt is the centre's type now: manager.Prompt, carrying the delivery
+// correlation id so the run it eventually becomes stays traceable to the Telegram
+// update that delivered it. What used to be spelled queuedPrompt here is that one
+// declaration, and this package holds no second copy of it.
 
 type Session struct {
-	ChatID     int64
-	Dir        string
-	Client     *Client
-	Manager    *Manager
-	ctx        context.Context
-	Status     string
-	mu         sync.Mutex
-	textBuf    strings.Builder
-	queue      []queuedPrompt
+	ChatID  int64
+	Dir     string
+	Client  *Client
+	Manager *Manager
+	ctx     context.Context
+	Status  string
+	mu      sync.Mutex
+	textBuf strings.Builder
+	// queue is the centre's record of prompts waiting for their turn. The session
+	// still decides when a prompt is parked; the order it comes back in is the
+	// centre's, and it is not a detail of how this slice happens to be appended.
+	queue      manager.PromptQueue
 	unsub      func()
 	detached   bool
 	draftID    string
@@ -1896,17 +1896,14 @@ func (s *Session) finish(ev map[string]any) {
 
 	// Drain queued prompts in order, each as its own run.
 	s.mu.Lock()
-	if n := len(s.queue); n > 0 {
-		next := s.queue[0]
-		s.queue = s.queue[1:]
-		s.mu.Unlock()
+	next, hasNext := s.queue.Next()
+	s.mu.Unlock()
+	if hasNext {
 		go func() {
 			deliverCtx := contract.WithTraceID(s.ctx, next.TraceID)
 			_ = s.Manager.SendPrompt(deliverCtx, s.ChatID, s.Dir, next.Text, nil, nil)
 			Trace(deliverCtx, s.ChatID, "handoff", next.Text)
 		}()
-	} else {
-		s.mu.Unlock()
 	}
 }
 
