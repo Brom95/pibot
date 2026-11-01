@@ -13,7 +13,7 @@ import (
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
-	"github.com/brom/pibot/internal/telegram/ui"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // delivered is one message the bot handed to the transport, with the mode the
@@ -168,7 +168,7 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 	t.Run("rich menu", func(t *testing.T) {
 		ft := &fakeTransport{}
 		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft, pi: h}
-		rows := []ui.Row{ui.Row{ui.Button{Text: "📁 project", CallbackData: ui.DirActionCallback(dir), StylePrimary: true}}}
+		rows := []tui.Row{tui.Row{tui.Button{Text: "📁 project", CallbackData: tui.DirActionCallback(dir), StylePrimary: true}}}
 		if err := b.SendRichMenu(ctx, 42, "Choose a project:", rows); err != nil {
 			t.Fatalf("SendRichMenu: %v", err)
 		}
@@ -185,7 +185,7 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 	t.Run("markup submenu", func(t *testing.T) {
 		ft := &fakeTransport{}
 		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft, pi: h}
-		keyboard := ui.BuildInlineKeyboard([]ui.Row{ui.Row{ui.Button{Text: "📊 Tokens", CallbackData: "detail:0", StylePrimary: true}}})
+		keyboard := tui.BuildInlineKeyboard([]tui.Row{tui.Row{tui.Button{Text: "📊 Tokens", CallbackData: "detail:0", StylePrimary: true}}})
 		if err := b.SendMarkup(ctx, 42, "Statusline:", keyboard); err != nil {
 			t.Fatalf("SendMarkup: %v", err)
 		}
@@ -377,7 +377,7 @@ func TestNotifyModeIsLogged(t *testing.T) {
 	if err := b.Send(ctx, 42, "a silent interface reply"); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if err := b.SendRichMenu(ctx, 42, "Choose a project:", []ui.Row{ui.Row{ui.Button{Text: "📁 project", CallbackData: ui.DirActionCallback("/home/user/project"), StylePrimary: true}}}); err != nil {
+	if err := b.SendRichMenu(ctx, 42, "Choose a project:", []tui.Row{tui.Row{tui.Button{Text: "📁 project", CallbackData: tui.DirActionCallback("/home/user/project"), StylePrimary: true}}}); err != nil {
 		t.Fatalf("SendRichMenu: %v", err)
 	}
 	b.sendAnswerBlocks(ctx, 42, "💬 the final answer", true)

@@ -1,4 +1,4 @@
-package ui
+package telegram
 
 // Pagination holds pagination state for a list.
 type Pagination struct {

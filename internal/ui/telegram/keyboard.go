@@ -1,4 +1,4 @@
-package ui
+package telegram
 
 // Button represents a Telegram inline keyboard button.
 type Button struct {
@@ -23,6 +23,9 @@ func BuildInlineKeyboard(rows []Row) map[string]any {
 				"text":          btn.Text,
 				"callback_data": btn.CallbackData,
 			})
+		}
+		if len(telegramRow) == 0 {
+			continue
 		}
 		keyboard = append(keyboard, telegramRow)
 	}

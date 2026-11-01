@@ -17,7 +17,7 @@ import (
 	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
-	"github.com/brom/pibot/internal/telegram/ui"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 func TestParseCommand(t *testing.T) {
@@ -271,7 +271,7 @@ func TestHandleCallbackQueryProjectsOpensBrowser(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{dirs: []string{"/tmp/alpha"}}}
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
-		Data: ui.ProjectsListCallback(),
+		Data: tui.ProjectsListCallback(),
 		Message: &telegram.TelegramMessage{
 			ID:   7,
 			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
@@ -659,8 +659,8 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 	if _, ok := found["Tools: off"]; !ok {
 		t.Fatalf("the settings menu must show the tool action stream level, got %v", found)
 	}
-	if got := found["◀ Back"]; got != ui.BackCallback(ui.ScreenStart) {
-		t.Fatalf("settings menu back button callback = %q, want %q", got, ui.BackCallback(ui.ScreenStart))
+	if got := found["◀ Back"]; got != tui.BackCallback(tui.ScreenStart) {
+		t.Fatalf("settings menu back button callback = %q, want %q", got, tui.BackCallback(tui.ScreenStart))
 	}
 }
 
@@ -675,7 +675,7 @@ func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
 
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
-		Data: ui.BackCallback(ui.ScreenStart),
+		Data: tui.BackCallback(tui.ScreenStart),
 		Message: &telegram.TelegramMessage{
 			ID:   7,
 			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
@@ -2782,8 +2782,8 @@ func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
 		{ID: "20261024-110000-xyz987654321", Path: "/home/user/go/project-x/20261024-110000-xyz987654321.jsonl", Active: false},
 	}, 1, cmds)
 	rows := sessionRows(t, kb)
-	if len(rows) > ui.MaxRows {
-		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), ui.MaxRows)
+	if len(rows) > tui.MaxRows {
+		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), tui.MaxRows)
 	}
 	labels := ""
 	callbacks := []string{}
@@ -2831,8 +2831,8 @@ func TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows(t *te
 	}
 	kb := b.sessionListKeyboard("/home/user/go/project-x", sessions, 1, cmds)
 	rows := sessionRows(t, kb)
-	if len(rows) > ui.MaxRows {
-		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), ui.MaxRows)
+	if len(rows) > tui.MaxRows {
+		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), tui.MaxRows)
 	}
 	commandButtons := 0
 	for _, row := range rows {
@@ -3056,24 +3056,24 @@ func TestStreamStartHandlerSetsTypingStatus(t *testing.T) {
 
 // sessionRows reads the rows out of a rendered keyboard, failing the test when
 // the markup is not an inline keyboard.
-func sessionRows(t *testing.T, kb map[string]any) [][]ui.Button {
+func sessionRows(t *testing.T, kb map[string]any) [][]tui.Button {
 	t.Helper()
 	return keyboardRows(t, kb)
 }
 
-func keyboardRows(t *testing.T, kb map[string]any) [][]ui.Button {
+func keyboardRows(t *testing.T, kb map[string]any) [][]tui.Button {
 	t.Helper()
 	rows, ok := kb["inline_keyboard"].([][]map[string]any)
 	if !ok {
 		t.Fatalf("expected inline keyboard markup, got %T", kb["inline_keyboard"])
 	}
-	out := [][]ui.Button{}
+	out := [][]tui.Button{}
 	for _, r := range rows {
-		row := []ui.Button{}
+		row := []tui.Button{}
 		for _, btn := range r {
 			text, _ := btn["text"].(string)
 			data, _ := btn["callback_data"].(string)
-			row = append(row, ui.Button{Text: text, CallbackData: data})
+			row = append(row, tui.Button{Text: text, CallbackData: data})
 		}
 		out = append(out, row)
 	}

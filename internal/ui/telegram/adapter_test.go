@@ -1,0 +1,133 @@
+package telegram
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// What this file holds is the interface adapter's own limit rule: Telegram's callback byte limit is
+// enforced here, at the one place a keyboard is put together, and reported when it takes a button off.
+// 4.3 measured the state before this: the byte rule was checked in one build site out of many, and
+// layout.go's keyboard validator had no caller at all.
+
+// TestAssembleRefusesAnOverLongCallbackKey is the byte-limit test. Telegram counts callback_data in
+// bytes, not runes, and a key over the limit is not a shorter button but a button that answers nothing.
+func TestAssembleRefusesAnOverLongCallbackKey(t *testing.T) {
+	long := AgentCommandCallback(strings.Repeat("x", MaxCallbackBytes)) // one byte over the limit
+	if n := len([]byte(long)); n <= MaxCallbackBytes {
+		t.Fatalf("the test is not building an over-long key: %d bytes", n)
+	}
+	payload, refused := Assemble([]Row{{
+		Button{Text: "Good", CallbackData: PageCallback(ScreenProjects, "x", 1)},
+		Button{Text: "TooLong", CallbackData: long},
+	}})
+	if len(refused) != 1 {
+		t.Fatalf("an over-long key produced %d reports, want 1: %v", len(refused), refused)
+	}
+	if refused[0].Kind != ReportCallbackKey {
+		t.Fatalf("the report is filed under %q, want %q", refused[0].Kind, ReportCallbackKey)
+	}
+	if refused[0].Subject != "TooLong" {
+		t.Fatalf("the report names the wrong button: %+v", refused[0])
+	}
+	wantBytes := strconv.Itoa(len([]byte(long)))
+	if !strings.Contains(refused[0].Reason, strconv.Itoa(MaxCallbackBytes)) || !strings.Contains(refused[0].Reason, wantBytes) {
+		t.Fatalf("the report does not name the limit %d and the key's %s bytes: %s", MaxCallbackBytes, wantBytes, refused[0].Reason)
+	}
+	// Today the over-long key is still shown, because that is what the tree does until the key mapping
+	// lands. The test pins both halves: the defect is reported, and it is not silently dropped.
+	rows, ok := payload["inline_keyboard"].([][]map[string]any)
+	if !ok || len(rows) != 1 || len(rows[0]) != 2 {
+		t.Fatalf("the keyboard is not the one the rows describe: %v", payload)
+	}
+}
+
+// TestAssembleCarriesNoRefusalForAKeyboardWithinTheLimit keeps the funnel from removing what Telegram
+// accepts. The keyboard-shape limit in layout.go is pibot's own packing rule, so a keyboard over it is
+// still a keyboard Telegram accepts and must not be truncated here.
+func TestAssembleCarriesNoRefusalForAKeyboardWithinTheLimit(t *testing.T) {
+	rows := []Row{
+		{Button{Text: "Open", CallbackData: SessionActionCallback("/some/project", "sess-1")}},
+		{Button{Text: "Levels", CallbackData: DetailLevelCallback("thinking", "full")}},
+		{Button{Text: "Cancel", CallbackData: BackToProjectsCallback()}},
+	}
+	payload, refused := Assemble(rows)
+	if len(refused) != 0 {
+		t.Fatalf("buttons Telegram accepts were reported: %+v", refused)
+	}
+	keyboard, ok := payload["inline_keyboard"].([][]map[string]any)
+	if !ok || len(keyboard) != 3 {
+		t.Fatalf("payload is not the keyboard the rows describe: %v", payload)
+	}
+	if _, ok := keyboard[0][0]["callback_data"].(string); !ok {
+		t.Fatalf("button carries no callback_data: %v", keyboard[0][0])
+	}
+}
+
+// TestLayoutValidatorIsNotATelegramLimit records the distinction the funnel rests on. layout.go's
+// MaxRows by MaxButtonsPerRow is this project's own packing rule — Telegram publishes no such limit —
+// so Assemble does not enforce it, and a keyboard over it is refused by nobody but the menu that built
+// it. Wiring Validate as a hard refusal would have dropped the start menu, which is wider than MaxRows
+// today.
+func TestLayoutValidatorIsNotATelegramLimit(t *testing.T) {
+	over := make([]Row, MaxRows+1)
+	for i := range over {
+		over[i] = Row{Button{Text: "b", CallbackData: PageCallback(ScreenProjects, "p", i+1)}}
+	}
+	if err := Validate(over); err == nil {
+		t.Fatalf("Validate accepts %d rows while it declares a limit of %d", len(over), MaxRows)
+	}
+	payload, reports := Assemble(over)
+	shape := 0
+	for _, r := range reports {
+		if r.Kind == ReportKeyboardShape {
+			shape++
+		}
+	}
+	if shape != 1 {
+		t.Fatalf("a keyboard over pibot's own row limit produced %d shape reports, want 1: %+v", shape, reports)
+	}
+	rows, ok := payload["inline_keyboard"].([][]map[string]any)
+	if !ok || len(rows) != len(over) {
+		t.Fatalf("Assemble truncated a keyboard Telegram accepts: %d rows of %d", len(rows), len(over))
+	}
+}
+
+// TestTheCentreBuildsNoTelegramKeyboardOrKey is 4.3's other half. Before this move the centre spelled
+// "inline_keyboard" and "callback_data" out by hand in four places, carried a second keyboard formatter
+// of its own beside the one here, and minted two key prefixes itself.
+func TestTheCentreBuildsNoTelegramKeyboardOrKey(t *testing.T) {
+	dir := filepath.Join("..", "..", "bot")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("cannot read the bridge package to check its wire shape: %v", err)
+	}
+	forbidden := []string{
+		`"inline_keyboard"`, `"callback_data"`, `"agentcmd:`, `"confirm-delete:`,
+		`"back:projects"`, `"detail:"`,
+	}
+	var found []string
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasSuffix(entry.Name(), "_test.go") || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		src, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatalf("cannot read %s: %v", entry.Name(), err)
+		}
+		for lineNo, line := range strings.Split(string(src), "\n") {
+			for _, needle := range forbidden {
+				if strings.Contains(line, needle) {
+					found = append(found, entry.Name()+":"+strconv.Itoa(lineNo+1)+": "+strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+	if len(found) > 0 {
+		t.Fatalf("the bridge builds Telegram keyboards or mints callback keys itself in %d place(s) — that is this package's job:\n%s",
+			len(found), strings.Join(found, "\n"))
+	}
+}

@@ -24,7 +24,7 @@ import (
 	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
-	"github.com/brom/pibot/internal/telegram/ui"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 type Bot struct {
@@ -1469,16 +1469,16 @@ func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMa
 }
 
 // StartScreenRows returns the rows for the Telegram start screen menu.
-func (b *Bot) StartScreenRows(chatID int64) []ui.Row {
+func (b *Bot) StartScreenRows(chatID int64) []tui.Row {
 	dir := b.CurrentProject(chatID)
 	if dir == "" {
 		dir = b.cfg.WorkingDir
 	}
-	rows := []ui.Row{
-		ui.Row{ui.Button{Text: "🚀 New session", CallbackData: ui.NewActionCallback(dir), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "🗂 Projects", CallbackData: ui.ProjectsListCallback(), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "🕐 Last working session", CallbackData: ui.LastActionCallback(), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "⚙️ Settings", CallbackData: ui.ForwardCallback(ui.ScreenDetail, ""), StylePrimary: true}},
+	rows := []tui.Row{
+		tui.Row{tui.Button{Text: "🚀 New session", CallbackData: tui.NewActionCallback(dir), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "🗂 Projects", CallbackData: tui.ProjectsListCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "🕐 Last working session", CallbackData: tui.LastActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "⚙️ Settings", CallbackData: tui.ForwardCallback(tui.ScreenDetail, ""), StylePrimary: true}},
 	}
 	return rows
 }
@@ -1486,7 +1486,7 @@ func (b *Bot) StartScreenRows(chatID int64) []ui.Row {
 // StartScreenKeyboard builds the start-screen inline keyboard for the given chat.
 func (b *Bot) StartScreenKeyboard(chatID int64) map[string]any {
 	rows := b.StartScreenRows(chatID)
-	return map[string]any{"inline_keyboard": buildInlineKeyboard(rows)}
+	return b.keyboard(rows)
 }
 
 // SendProjectList sends the inline keyboard directory browser for the given root.
@@ -1503,9 +1503,9 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	// have a pi session, plus any project registered through the overlay.
 	dirs := b.pi.MergedProjectDirs()
 	if len(dirs) == 0 {
-		keyboard := ui.BuildInlineKeyboard([]ui.Row{
-			ui.Row{ui.Button{Text: "🆕 Add project", CallbackData: ui.AddActionCallback(root), StylePrimary: true}},
-			ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}},
+		keyboard := b.keyboard([]tui.Row{
+			tui.Row{tui.Button{Text: "🆕 Add project", CallbackData: tui.AddActionCallback(root), StylePrimary: true}},
+			tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
 		})
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No projects yet. Add one!", "", true, keyboard); err != nil {
@@ -1544,16 +1544,16 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 		}
 	}
 	sortDirs(dirs)
-	rows := []ui.Row{}
+	rows := []tui.Row{}
 	for _, d := range dirs {
 		name := filepath.Base(d)
-		rows = append(rows, ui.Row{ui.Button{Text: "📁 " + name, CallbackData: ui.DirActionCallback(d), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: "📁 " + name, CallbackData: tui.DirActionCallback(d), StylePrimary: false}})
 	}
-	rows = append(rows, ui.Row{ui.Button{Text: "Choose current directory", CallbackData: ui.ChooseDirActionCallback(root), StylePrimary: true}})
-	rows = append(rows, ui.Row{ui.Button{Text: "🆕 Create new dir", CallbackData: ui.CreateNewDirActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: "Choose current directory", CallbackData: tui.ChooseDirActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: "🆕 Create new dir", CallbackData: tui.CreateNewDirActionCallback(root), StylePrimary: true}})
 	parent := filepath.Dir(root)
-	rows = append(rows, ui.Row{ui.Button{Text: "⬀ ../", CallbackData: ui.UpDirActionCallback(parent), StylePrimary: true}})
-	rows = append(rows, ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: "⬀ ../", CallbackData: tui.UpDirActionCallback(parent), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
 	return b.SendRichMenu(ctx, chatID, selectDirText, rows)
 }
 
@@ -1566,8 +1566,8 @@ func sortDirs(dirs []string) {
 
 // projectListRows builds the project selector menu rows: one project per
 // row, an "Add project" row and a "back" row that returns to the start menu.
-func (b *Bot) projectListRows(root string, dirs []string, page int) []ui.Row {
-	p := ui.GeneralPagination(len(dirs), page)
+func (b *Bot) projectListRows(root string, dirs []string, page int) []tui.Row {
+	p := tui.GeneralPagination(len(dirs), page)
 	start := 0
 	end := len(dirs)
 	if p.TotalPages > 1 {
@@ -1580,17 +1580,17 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []ui.Row {
 			end = len(dirs)
 		}
 	}
-	rows := []ui.Row{}
+	rows := []tui.Row{}
 	for i, d := range dirs[start:end] {
 		name := filepath.Base(d)
-		rows = append(rows, ui.Row{ui.Button{Text: "📁 " + name, CallbackData: ui.ProjectSessionsCallback(start + i), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: "📁 " + name, CallbackData: tui.ProjectSessionsCallback(start + i), StylePrimary: false}})
 	}
-	rows = append(rows, ui.Row{ui.Button{Text: "🆕 Add project", CallbackData: ui.AddActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: "🆕 Add project", CallbackData: tui.AddActionCallback(root), StylePrimary: true}})
 	if p.HasPagination() {
-		pageCb := func(pg int) string { return ui.PageCallback(ui.ScreenProjects, "", pg) }
-		rows = append(rows, ui.PaginationRow(p, pageCb, nil))
+		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenProjects, "", pg) }
+		rows = append(rows, tui.PaginationRow(p, pageCb, nil))
 	}
-	rows = append(rows, ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}})
 	return rows
 }
 
@@ -1778,38 +1778,38 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 	if err := b.tg.AnswerCallbackQuery(ctx, cb.ID); err != nil {
 		log.Printf("pibot: failed to answer nav callback id=%q: %v", cb.ID, err)
 	}
-	n := ui.ParseNavCallback(cb.Data)
+	n := tui.ParseNavCallback(cb.Data)
 	log.Printf("pibot: parsed nav action=%q screen=%q id=%q page=%d", n.Action, n.Screen, n.ID, n.Page)
 	switch n.Action {
-	case ui.NavBack:
-		if n.Screen == ui.ScreenProjects {
+	case tui.NavBack:
+		if n.Screen == tui.ScreenProjects {
 			return b.editToProjectList(ctx, cb, b.projectRoot())
 		}
 		return b.editToStartMenu(ctx, cb)
-	case ui.NavForward:
+	case tui.NavForward:
 		switch n.Screen {
-		case ui.ScreenProjects:
+		case tui.ScreenProjects:
 			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, 1)
-		case ui.ScreenSessions:
+		case tui.ScreenSessions:
 			return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
-		case ui.ScreenManage:
+		case tui.ScreenManage:
 			return b.SendManageMenu(ctx, cb.Message.Chat.ID, n.ID)
-		case ui.ScreenDetail:
+		case tui.ScreenDetail:
 			return b.SendDetailMenu(ctx, cb.Message.Chat.ID)
 		}
-	case ui.NavPage:
-		if n.Screen == ui.ScreenProjects {
+	case tui.NavPage:
+		if n.Screen == tui.ScreenProjects {
 			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, n.Page)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, n.Page)
-	case ui.NavActionC:
+	case tui.NavActionC:
 		return b.HandleNavAction(ctx, cb, n)
 	}
 	return nil
 }
 
 // HandleNavAction routes a unified nav:action callback (new, last, add, delete-all, detail).
-func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallbackQuery, n ui.NavCallback) error {
+func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallbackQuery, n tui.NavCallback) error {
 	switch n.Screen {
 	case "new":
 		if _, err := b.pi.Create(ctx, cb.Message.Chat.ID, n.ID); err != nil {
@@ -1954,9 +1954,8 @@ func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallback
 	richMessage := map[string]any{"blocks": blocks}
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
-		inlineRows := buildInlineKeyboard(rows)
-		if len(inlineRows) > 0 {
-			replyMarkup = map[string]any{"inline_keyboard": inlineRows}
+		if markup := b.replyMarkup(rows); markup != nil {
+			replyMarkup = markup
 		}
 	}
 	return b.tg.EditMessageTextRich(ctx, cb.Message.Chat.ID, cb.Message.ID, richMessage, replyMarkup)
@@ -2015,22 +2014,22 @@ func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, eleme
 // position toggle, the visibility toggle, plus a back button.
 func (b *Bot) statuslineElementMenuKeyboard(element string, position string, visible bool) map[string]any {
 	posButton := "Footer: off"
-	posCallback := ui.StatuslinePositionActionCallback(element, "header")
+	posCallback := tui.StatuslinePositionActionCallback(element, "header")
 	if position == "header" {
 		posButton = "Header: on"
-		posCallback = ui.StatuslinePositionActionCallback(element, "footer")
+		posCallback = tui.StatuslinePositionActionCallback(element, "footer")
 	}
 	visButton := "Visibility: " + statusToggleText(visible)
-	visCallback := ui.StatuslineVisibilityActionCallback(element, "off")
+	visCallback := tui.StatuslineVisibilityActionCallback(element, "off")
 	if visible {
-		visCallback = ui.StatuslineVisibilityActionCallback(element, "on")
+		visCallback = tui.StatuslineVisibilityActionCallback(element, "on")
 	}
-	rows := []ui.Row{
-		ui.Row{ui.Button{Text: posButton, CallbackData: posCallback, StylePrimary: true}},
-		ui.Row{ui.Button{Text: visButton, CallbackData: visCallback, StylePrimary: true}},
-		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.StatuslineActionCallback(), StylePrimary: true}},
+	rows := []tui.Row{
+		tui.Row{tui.Button{Text: posButton, CallbackData: posCallback, StylePrimary: true}},
+		tui.Row{tui.Button{Text: visButton, CallbackData: visCallback, StylePrimary: true}},
+		tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
 	}
-	return ui.BuildInlineKeyboard(rows)
+	return b.keyboard(rows)
 }
 
 // statusToggleText returns "on" or "off" for a boolean.
@@ -2044,16 +2043,16 @@ func statusToggleText(on bool) string {
 // statuslineMenuKeyboard builds the statusline submenu keyboard: the enabled
 // toggle, element submenu buttons, plus a back button.
 func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
-	rows := []ui.Row{
-		ui.Row{ui.Button{Text: "Enabled: " + statusToggleText(enabled), CallbackData: ui.StatuslineActionCallback(), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "State ▸", CallbackData: ui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "Project ▸", CallbackData: ui.StatuslineSubmenuActionCallback("project"), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "Context ▸", CallbackData: ui.StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "Tokens ▸", CallbackData: ui.StatuslineSubmenuActionCallback("tokens"), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "Session ▸", CallbackData: ui.StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenDetail), StylePrimary: true}},
+	rows := []tui.Row{
+		tui.Row{tui.Button{Text: "Enabled: " + statusToggleText(enabled), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "State ▸", CallbackData: tui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "Project ▸", CallbackData: tui.StatuslineSubmenuActionCallback("project"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "Context ▸", CallbackData: tui.StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "Tokens ▸", CallbackData: tui.StatuslineSubmenuActionCallback("tokens"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "Session ▸", CallbackData: tui.StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}},
 	}
-	return ui.BuildInlineKeyboard(rows)
+	return b.keyboard(rows)
 }
 
 // handleStatuslineOption toggles a statusline detail option for the chat.
@@ -2119,15 +2118,15 @@ func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
 // detailMenuKeyboard builds the top-level settings keyboard: one link per
 // stream showing its current level, the statusline submenu, plus a back button.
 func (b *Bot) detailMenuKeyboard(levels pi.DetailLevels) map[string]any {
-	rows := []ui.Row{
-		ui.Row{
-			ui.Button{Text: "Thinking: " + levelLabel(levels.Thinking), CallbackData: ui.DetailActionCallback(detailStreamThinking), StylePrimary: false},
-			ui.Button{Text: "Tools: " + levelLabel(levels.ToolAction), CallbackData: ui.DetailActionCallback(detailStreamToolAction), StylePrimary: false},
+	rows := []tui.Row{
+		tui.Row{
+			tui.Button{Text: "Thinking: " + levelLabel(levels.Thinking), CallbackData: tui.DetailActionCallback(detailStreamThinking), StylePrimary: false},
+			tui.Button{Text: "Tools: " + levelLabel(levels.ToolAction), CallbackData: tui.DetailActionCallback(detailStreamToolAction), StylePrimary: false},
 		},
-		ui.Row{ui.Button{Text: "Status line ▸", CallbackData: ui.StatuslineActionCallback(), StylePrimary: true}},
-		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenStart), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "Status line ▸", CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
 	}
-	return ui.BuildInlineKeyboard(rows)
+	return b.keyboard(rows)
 }
 
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
@@ -2142,27 +2141,44 @@ func (b *Bot) SendDetailLevelMenu(ctx context.Context, chatID int64, stream stri
 }
 
 // detailLevelKeyboard builds the off/summary/full selector for one stream.
+// replyMarkup shows a keyboard only when there are rows to show, and shows it through the same funnel
+// keyboard uses. A nil result means "no markup at all", which is what the rich-message edit paths need
+// to tell apart from an empty keyboard.
+func (b *Bot) replyMarkup(rows []tui.Row) map[string]any {
+	if len(rows) == 0 {
+		return nil
+	}
+	return b.keyboard(rows)
+}
+
+// keyboard is the only way this bridge turns rows into a Telegram reply markup. It goes through the
+// interface adapter's funnel, which looks at Telegram's callback byte limit for every button and at this
+// project's own row limits for the keyboard. What it finds is logged: a button whose key Telegram will
+// not deliver is a button the reader can press and get nothing from, and until the key mapping lands
+// that is the only place the fact appears.
+func (b *Bot) keyboard(rows []tui.Row) map[string]any {
+	payload, reports := tui.Assemble(rows)
+	for _, r := range reports {
+		log.Printf("pibot: keyboard %s: %s — %s", r.Kind, r.Subject, r.Reason)
+	}
+	return payload
+}
+
+// detailLevelKeyboard builds the detail-level picker for one stream. It used to assemble a Telegram
+// inline keyboard by hand — map literals for text, callback_data and inline_keyboard, the key spelled
+// out with Sprintf and the label spelled in Russian here — which put the wire shape in two places and
+// the second one in the centre. The keys and the assembly belong to the interface adapter now.
 func (b *Bot) detailLevelKeyboard(stream string, current pi.DetailLevel) map[string]any {
-	rows := [][]map[string]any{}
-	row := []map[string]any{}
+	row := tui.Row{}
 	for _, l := range []pi.DetailLevel{pi.DetailOff, pi.DetailSummary, pi.DetailFull} {
 		label := string(l)
 		if l == current {
 			label += " ✓"
 		}
-		row = append(row, map[string]any{
-			"text":          label,
-			"callback_data": fmt.Sprintf("detail:%s:%s", stream, l),
-		})
+		row = append(row, tui.Button{Text: label, CallbackData: tui.DetailLevelCallback(stream, string(l)), StylePrimary: false})
 	}
-	rows = append(rows, row)
-	rows = append(rows, []map[string]any{
-		{
-			"text":          "◀ Назад",
-			"callback_data": "detail:menu",
-		},
-	})
-	return map[string]any{"inline_keyboard": rows}
+	row = append(row, tui.Button{Text: "◀ Назад", CallbackData: tui.DetailBackCallback(), StylePrimary: false})
+	return b.keyboard([]tui.Row{row})
 }
 
 // detailLevelText renders the header for a single-stream level submenu.
@@ -2195,9 +2211,8 @@ func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallba
 	richMessage := map[string]any{"blocks": blocks}
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
-		inlineRows := buildInlineKeyboard(rows)
-		if len(inlineRows) > 0 {
-			replyMarkup = map[string]any{"inline_keyboard": inlineRows}
+		if markup := b.replyMarkup(rows); markup != nil {
+			replyMarkup = markup
 		}
 	}
 	return b.tg.EditMessageTextRich(ctx, cb.Message.Chat.ID, cb.Message.ID, richMessage, replyMarkup)
@@ -2223,9 +2238,9 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	// carries them as controls and the screen text explains what each one does.
 	commands := b.agentCommands(ctx, chatID)
 	if len(entries) == 0 {
-		keyboard := ui.BuildInlineKeyboard([]ui.Row{
-			ui.Row{ui.Button{Text: "➕ New session", CallbackData: ui.NewActionCallback(projectDir), StylePrimary: true}},
-			ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}},
+		keyboard := b.keyboard([]tui.Row{
+			tui.Row{tui.Button{Text: "➕ New session", CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}},
+			tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 		})
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No sessions in "+name+" yet. Create one!", "", true, keyboard); err != nil {
@@ -2271,25 +2286,26 @@ func agentCommandListText(commands []pi.AgentCommand) string {
 }
 
 // agentCommandRows packs the selected agent's commands into keyboard rows, packed
-// per ui.MaxButtonsPerRow, and skips a command whose callback data would not fit
+// per tui.MaxButtonsPerRow, and skips a command whose callback data would not fit
 // Telegram's callback limit. Labels stay short - the command name - because the
 // descriptions belong in the screen text, not on the buttons. It also records the
 // Telegram-safe name -> agent command mapping so a press resolves back to the
 // command the agent actually exposes.
-func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []ui.Row {
+func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []tui.Row {
 	if len(commands) == 0 {
 		return nil
 	}
-	rows := []ui.Row{}
-	row := ui.Row{}
+	rows := []tui.Row{}
+	row := tui.Row{}
 	seen := map[string]bool{}
 	for _, p := range presentAgentCommands(commands) {
 		name := p.Name
 		if name == "" || seen[name] {
 			continue
 		}
-		callback := "agentcmd:" + name
-		if len(callback) > 64 {
+		callback := tui.AgentCommandCallback(name)
+		if err := tui.CheckCallbackKey(callback); err != nil {
+			log.Printf("pibot: agent command key refused: %v", err)
 			continue
 		}
 		seen[name] = true
@@ -2297,11 +2313,11 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []ui.Row {
 			b.agentCommandLookup = map[string]string{}
 		}
 		b.agentCommandLookup[name] = p.AgentName
-		if len(row) >= ui.MaxButtonsPerRow {
+		if len(row) >= tui.MaxButtonsPerRow {
 			rows = append(rows, row)
-			row = ui.Row{}
+			row = tui.Row{}
 		}
-		row = append(row, ui.Button{Text: "/" + name, CallbackData: callback, StylePrimary: false})
+		row = append(row, tui.Button{Text: "/" + name, CallbackData: callback, StylePrimary: false})
 	}
 	if len(row) > 0 {
 		rows = append(rows, row)
@@ -2313,16 +2329,16 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []ui.Row {
 // selected agent's commands as inline controls, the session entries, and one
 // controls row (Prev/Back/Manage/Next when paginated, a single Back otherwise).
 // Session pagination shrinks to whatever the remaining row budget allows so the
-// keyboard stays inside ui.MaxRows; if not even one session row would fit, the
+// keyboard stays inside tui.MaxRows; if not even one session row would fit, the
 // command controls are dropped rather than emitting a keyboard Telegram rejects.
 func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, page int, commands []pi.AgentCommand) map[string]any {
 	commandRows := b.agentCommandRows(commands)
-	perPage := ui.MaxRows - 2 - len(commandRows)
+	perPage := tui.MaxRows - 2 - len(commandRows)
 	if perPage < 1 {
 		commandRows = nil
-		perPage = ui.MaxRows - 2
+		perPage = tui.MaxRows - 2
 	}
-	p := ui.PaginateSessions(len(entries), page, perPage)
+	p := tui.PaginateSessions(len(entries), page, perPage)
 	start := 0
 	end := len(entries)
 	if p.TotalPages > 1 {
@@ -2335,11 +2351,11 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 			end = len(entries)
 		}
 	}
-	rows := []ui.Row{ui.Row{ui.Button{Text: "➕ New session", CallbackData: ui.NewActionCallback(projectDir), StylePrimary: true}}}
+	rows := []tui.Row{tui.Row{tui.Button{Text: "➕ New session", CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}}}
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
-		rows = append(rows, ui.Row{ui.Button{Text: label, CallbackData: ui.SessionActionCallback(projectDir, b.pi.SessionKey(e.Path, projectDir)), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.pi.SessionKey(e.Path, projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
 		dirs := b.pi.MergedProjectDirs()
@@ -2350,21 +2366,21 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 				break
 			}
 		}
-		pageCb := func(pg int) string { return ui.PageCallback(ui.ScreenSessions, idxStr, pg) }
-		controls := ui.Row{}
+		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenSessions, idxStr, pg) }
+		controls := tui.Row{}
 		if p.Page > 1 {
-			controls = append(controls, ui.Button{Text: "⬅ Prev", CallbackData: pageCb(p.Page - 1), StylePrimary: false})
+			controls = append(controls, tui.Button{Text: "⬅ Prev", CallbackData: pageCb(p.Page - 1), StylePrimary: false})
 		}
-		controls = append(controls, ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true})
-		controls = append(controls, ui.Button{Text: "⚙ Manage", CallbackData: ui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true})
+		controls = append(controls, tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true})
+		controls = append(controls, tui.Button{Text: "⚙ Manage", CallbackData: tui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true})
 		if p.Page < p.TotalPages {
-			controls = append(controls, ui.Button{Text: "➡ Next", CallbackData: pageCb(p.Page + 1), StylePrimary: false})
+			controls = append(controls, tui.Button{Text: "➡ Next", CallbackData: pageCb(p.Page + 1), StylePrimary: false})
 		}
 		rows = append(rows, controls)
 	} else {
-		rows = append(rows, ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}})
+		rows = append(rows, tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
 	}
-	return ui.BuildInlineKeyboard(rows)
+	return b.keyboard(rows)
 }
 
 var monthAbbrev = []string{"янг", "фг", "мар", "апр", "май", "юн", "юл", "авг", "сен", "окт", "ноя", "дек"}
@@ -2462,11 +2478,11 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 
 // manageMenuKeyboard builds the project management menu keyboard.
 func (b *Bot) manageMenuKeyboard(index int) map[string]any {
-	rows := []ui.Row{
-		ui.Row{ui.Button{Text: "🗑 Delete all sessions", CallbackData: ui.DeleteAllActionCallback(index), StylePrimary: false}},
-		ui.Row{ui.Button{Text: "◀ Back", CallbackData: ui.BackCallback(ui.ScreenProjects), StylePrimary: true}},
+	rows := []tui.Row{
+		tui.Row{tui.Button{Text: "🗑 Delete all sessions", CallbackData: tui.DeleteAllActionCallback(index), StylePrimary: false}},
+		tui.Row{tui.Button{Text: "◀ Back", CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 	}
-	return ui.BuildInlineKeyboard(rows)
+	return b.keyboard(rows)
 }
 
 // SendManageMenu sends the project management menu.
@@ -2485,21 +2501,11 @@ func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDirOrInde
 
 // confirmDelete opens the delete confirmation dialog.
 func (b *Bot) confirmDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDir string) error {
-	keyboard := [][]map[string]any{
-		[]map[string]any{
-			{
-				"text":          "▸ Удалить",
-				"callback_data": "confirm-delete:" + projectDir,
-			},
-		},
-		[]map[string]any{
-			{
-				"text":          "Отмена",
-				"callback_data": "back:projects",
-			},
-		},
+	rows := []tui.Row{
+		{tui.Button{Text: "▸ Удалить", CallbackData: tui.ConfirmDeleteCallback(projectDir), StylePrimary: true}},
+		{tui.Button{Text: "Отмена", CallbackData: tui.BackToProjectsCallback(), StylePrimary: false}},
 	}
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Удалить все завершённые сессии проекта? Активные сессии сохранятся.", "", map[string]any{"inline_keyboard": keyboard})
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Удалить все завершённые сессии проекта? Активные сессии сохранятся.", "", b.keyboard(rows))
 }
 
 // doDelete removes completed sessions and confirms on the current message.
@@ -4295,7 +4301,7 @@ func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string
 
 // SendRichMenu sends a menu (start screen or project list) as a rich message with
 // rich-text buttons, silently and with the same inline keyboard attached.
-func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []ui.Row) error {
+func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []tui.Row) error {
 	blocks := richBlocksFromMarkdown(text, true)
 	if len(blocks) == 0 {
 		blocks = []map[string]any{telegram.RichBlockParagraph(proseRichText(strings.TrimSpace(text)))}
@@ -4304,32 +4310,14 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
-		inlineRows := buildInlineKeyboard(rows)
-		if len(inlineRows) > 0 {
-			replyMarkup = map[string]any{"inline_keyboard": inlineRows}
+		if markup := b.replyMarkup(rows); markup != nil {
+			replyMarkup = markup
 		}
 	}
 
 	logDelivery(chatID, "sendRichMessage", false)
 	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, true, replyMarkup)
 	return err
-}
-
-func buildInlineKeyboard(rows []ui.Row) [][]map[string]any {
-	out := [][]map[string]any{}
-	for _, row := range rows {
-		kr := []map[string]any{}
-		for _, btn := range row {
-			kr = append(kr, map[string]any{
-				"text":          btn.Text,
-				"callback_data": btn.CallbackData,
-			})
-		}
-		if len(kr) > 0 {
-			out = append(out, kr)
-		}
-	}
-	return out
 }
 
 // logDelivery names the chat, the send method and the notification mode of one
