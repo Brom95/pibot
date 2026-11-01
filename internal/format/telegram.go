@@ -43,7 +43,7 @@ func ToTelegram(text string) string {
 	}
 	for _, line := range lines {
 		trimmed := strings.TrimRight(line, " \t")
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+		if IsFenceStart(line) {
 			if strings.HasPrefix(trimmed, "~~~") {
 				fenceMarker = "~~~"
 			}
@@ -334,7 +334,7 @@ func StripMarkdownTables(s string) string {
 	for _, line := range lines {
 		t := strings.TrimRight(line, " \t")
 		trimmed := strings.TrimSpace(t)
-		if !strings.HasPrefix(trimmed, "|") {
+		if !IsTableRow(line) {
 			out = append(out, t)
 			continue
 		}
@@ -349,18 +349,41 @@ func StripMarkdownTables(s string) string {
 
 // splitTableRow splits a markdown table row into trimmed content cells,
 // dropping the empty cells produced by the wrapping pipes.
-func splitTableRow(line string) []string {
-	s := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(line, "|"), "|"))
-	parts := strings.Split(s, "|")
+// IsTableRow reports whether a line is a markdown table row: after surrounding whitespace it
+// starts with a pipe. One home for the concept, asked the same way by the renderer that turns a
+// table into a Telegram rich block and by the stripper that flattens a table into text, which
+// used to each write their own pipe test.
+func IsTableRow(line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), "|")
+}
+
+// TableCells splits one markdown table row into its trimmed content cells, dropping the empty
+// cells the wrapping pipes produce. "| a | b |" yields [a b]; "| --- | :-- |" yields [--- :--].
+// A row with leading spaces is still a row: the line is trimmed before the pipes are stripped,
+// which is what one of the two copies did and the other forgot to.
+func TableCells(line string) []string {
+	body := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "|"), "|"))
+	parts := strings.Split(body, "|")
 	cells := make([]string, 0, len(parts))
 	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			cells = append(cells, p)
+		if c := strings.TrimSpace(p); c != "" {
+			cells = append(cells, c)
 		}
 	}
 	return cells
 }
+
+// IsFenceStart reports whether a line opens a code fence: a run of three or more backticks or
+// tildes, optionally tagged with a language. A single backtick is inline code, not a fence.
+// Trailing spaces after the marker do not stop it being a marker.
+func IsFenceStart(line string) bool {
+	t := strings.TrimRight(line, " \t")
+	return strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")
+}
+
+// splitTableRow splits a markdown table row into trimmed content cells. It is TableCells under
+// the name this file already used: the concept has one home.
+func splitTableRow(line string) []string { return TableCells(line) }
 
 // isTableSeparator reports whether table cells form a separator row (dashes
 // with optional colons), which markdown uses to separate the header row.
@@ -418,7 +441,7 @@ func Chunk(text string, limit int) []string {
 
 	for _, line := range lines {
 		trimmed := strings.TrimRight(line, " \t")
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+		if IsFenceStart(line) {
 			flushProse()
 			if !inCode {
 				inCode = true

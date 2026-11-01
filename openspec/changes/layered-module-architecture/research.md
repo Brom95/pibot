@@ -605,3 +605,16 @@ One difference worth keeping in mind for 6.x: systemd bounds *starts* and kubele
 chat may begin in an hour. If a session keeps dying quickly, the bridge spends a burst, says
 so, and stops - it does not meter the rate of new runs. Nothing today asks for that meter, and
 the restart command is a person asking, which is a different question.
+
+## §15 — the 5 × 10 keyboard grid is ours, not Telegram's (measured 2026-07-02)
+
+Two pages were read, flattened to text and searched for a documented inline-keyboard shape limit:
+
+| page searched | "5 rows" | "10 buttons" | "no more than" | "maximum of" | "six buttons" |
+|---|---|---|---|---|---|
+| core.telegram.org/bots/api | 0 | 0 | 3 (voice size, poll close date) | 0 | 0 |
+| core.telegram.org/api/buttons | 0 | 0 | 0 | 0 | 0 |
+
+What the Bot API page states about keyboards is structural, not dimensional: "inline_keyboard Array of Array of InlineKeyboardButton — Array of button rows, each represented by an Array of InlineKeyboardButton objects". The dimensional limit it does state for the same object is on the key, not the shape: callback_data "1-64 bytes".
+
+Decision, recorded out loud because 4.3 asks for one: MaxRows = 5 and MaxButtonsPerRow = 10 in internal/ui/telegram/layout.go are pibot's own packing rule, so they stay in the presentation that uses them and are not moved into internal/telegram/limits.go, which holds only numbers Telegram states and cites. The comments that called them Telegram's limits were rewritten to say what they are and where the measurement came from. Assemble reports a keyboard over the rule instead of refusing it, because the start menu is wider than 5 rows today and a refusal would delete a keyboard that delivers.

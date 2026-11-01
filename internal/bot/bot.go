@@ -3730,24 +3730,18 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 // it must start with a pipe. Table rows are detected outside code fences so
 // that a final answer renders them as a native rich table block instead of
 // leaking raw pipe markers into prose.
-func isTableRowLine(line string) bool {
-	return strings.HasPrefix(strings.TrimSpace(line), "|")
-}
+// isTableRowLine reports whether a line is a markdown table row. Table rows are detected outside
+// code fences so that a final answer renders them as a native rich table block instead of leaking raw
+// pipe markers into prose. The test itself is internal/format's, shared with the stripper.
+func isTableRowLine(line string) bool { return format.IsTableRow(line) }
 
 // splitTableRowCells splits one markdown table row into its trimmed cells,
 // dropping the empty wrappers produced by the leading and trailing pipes. A
 // row such as "| a | b |" yields [a b]; "| --- | :-- |" yields [--- :--].
-func splitTableRowCells(line string) []string {
-	body := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "|"), "|"))
-	parts := strings.Split(body, "|")
-	cells := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if c := strings.TrimSpace(p); c != "" {
-			cells = append(cells, c)
-		}
-	}
-	return cells
-}
+// splitTableRowCells splits one markdown table row into its trimmed cells. The concept lives in
+// internal/format now; the bridge reads the one utility instead of carrying its own copy of the pipe
+// stripping.
+func splitTableRowCells(line string) []string { return format.TableCells(line) }
 
 // isTableSeparatorRow reports whether the cells form a GFM separator row:
 // every cell holds only dashes and alignment colons (for example --- or :--).
@@ -3899,9 +3893,10 @@ func richListBlock(l *tui.ListRun, resolve func(string) string) map[string]any {
 // isFenceStart reports whether a line opens a code fence. Fences use a run of
 // three or more backticks or tildes as the marker, optionally tagged with a
 // language. A single backtick is inline code, not a fence start.
-func isFenceStart(line string) bool {
-	return strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~")
-}
+// isFenceStart reports whether a line opens a code fence. The rule is internal/format's, shared with
+// the markdown stripper: a run of three or more backticks or tildes, optionally tagged with a
+// language. A single backtick is inline code, not a fence start.
+func isFenceStart(line string) bool { return format.IsFenceStart(line) }
 
 // isFenceEnd reports whether a line closes a code fence: a bare run of fence
 // marker characters (backticks and/or tildes).
