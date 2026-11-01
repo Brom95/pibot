@@ -83,6 +83,18 @@
       successor, pid 442395, started at 09:08:31 and is the first process that carries the
       grace-then-ask order, so the live test of 6.5 belongs to the restart that *follows* the install.
 
+- [x] 5.8 The live restart of 09:10 proved the ask path works and exposed what it still left open.
+      Journal (pid 442395, the first process carrying 6.2/6.3): `received signal terminated` and
+      `drain requested` at 09:10:20, `drain: waiting up to 4m0s for 1 run(s) in flight` at 09:10:35,
+      `drain: 1 run(s) still in flight after 15s of grace, asking the manager to end their turns` at
+      09:10:50 — no four-minute wait, and the agent's command was cut (`Command aborted`) instead of
+      burning the window. The run's delivery went out at 09:10:50. And the chat still received
+      `[pibot] The bridge restarted while your run was in progress. The last message the bridge
+      delivered in this chat carried the identity 14086.` The reason is in `handleStreamEvent`: the
+      run stops being in flight **before** the answer is delivered and **before** `closeRun` writes
+      the record, so a drain waiting on the in-flight count exits mid-finalisation and leaves the
+      record open — which is precisely the state the successor reads as a run to resume.
+
 ## 6. The drain asks the manager to end the run it cannot wait for
 
 The choice recorded in 5.6 was decided by the Master on 2026-11-01: ask the manager to end the run's
@@ -119,3 +131,17 @@ turn so the answer it already wrote is delivered. Decision 8 records why the req
       followed by `pibot: drain finished, the answer being written was delivered` — and in the chat, the
       run's own answer with the restart named in its outcome line rather than a drain-timeout notice.
 
+- [x] 6.6 Red first, then the settlement the drain had to learn: `TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded`
+      failed with "the drain finished after 250ms while the run was still being finalised", and
+      `TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded` failed with the record still open
+      after 2.25s. Both now pass. `beginRunSettlement` / `endRunSettlement` are the two ends of what
+      a reported end owes, `bufferState.settling` is the mark between them, `unsettledRunCount` is
+      what `waitForRuns` and `finishDrain` decide on, and `interruptRuns` still counts only runs truly
+      in flight so a run already delivering is never announced twice. `endingHarness` grew `settle` so
+      the harness plays the real order — turn ended, answer delivered, record closed — instead of only
+      the first step.
+- [ ] 6.7 Live proof of 6.6: the restart whose drained process carries the settlement must show
+      `drain finished, the answer being written was delivered` and the chat must get the run's own
+      outcome line with **no** `[pibot] The bridge restarted while your run was in progress` notice
+      after it. The install that puts 6.6 in place cannot show this itself (5.7): the drained process
+      is the one started before it.

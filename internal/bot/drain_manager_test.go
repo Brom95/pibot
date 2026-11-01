@@ -33,12 +33,15 @@ func (h *recordingHarness) abortedChats() []int64 {
 	return append([]int64{}, h.aborted...)
 }
 
-// endingHarness plays a manager that does what it was asked: it ends the run's turn, which
-// is what lets the run's normal delivery finish. after is how long the run takes to settle.
+// endingHarness plays a manager that does what it was asked: it ends the run's turn, which is
+// what lets the run's normal delivery finish. after is how long the turn takes to end, and
+// settle is how long the bridge then takes to deliver the answer and close the run's record --
+// the order a reported end really takes, which the drain must outlast.
 type endingHarness struct {
 	recordingHarness
-	b     *Bot
-	after time.Duration
+	b      *Bot
+	after  time.Duration
+	settle time.Duration
 }
 
 func (h *endingHarness) Abort(ctx context.Context, chatID int64) error {
@@ -47,11 +50,11 @@ func (h *endingHarness) Abort(ctx context.Context, chatID int64) error {
 	}
 	go func() {
 		time.Sleep(h.after)
-		h.b.bufferMu.Lock()
-		if bs := h.b.bufferStates[chatID]; bs != nil {
-			bs.active = false
-		}
-		h.b.bufferMu.Unlock()
+		h.b.beginRunSettlement(chatID)
+		time.Sleep(h.settle)
+		h.b.runs.sentMessage(chatID, "14086")
+		h.b.runs.closeRun(chatID)
+		h.b.endRunSettlement(chatID)
 	}()
 	return nil
 }

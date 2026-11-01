@@ -95,7 +95,12 @@ type Bot struct {
 type bufferState struct {
 	windowStart time.Time
 	active      bool
-	blocks      []map[string]any
+	// settling means the run reported its end but the bridge has not finished with it: the
+	// answer is still being delivered and the run's record in the ledger is still open. A drain
+	// that ignores this lets the process exit mid-finalisation, and the record it leaves open is
+	// what makes the next process resume a chat whose run already ended.
+	settling bool
+	blocks   []map[string]any
 }
 
 // batchState holds a 30-second batch accumulator for the safety-net grouping:
@@ -697,11 +702,7 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		if ev.TraceID != "" {
 			ctx = pi.WithTraceID(ctx, ev.TraceID)
 		}
-		b.bufferMu.Lock()
-		if bs := b.bufferStates[ev.ChatID]; bs != nil {
-			bs.active = false
-		}
-		b.bufferMu.Unlock()
+		b.beginRunSettlement(ev.ChatID)
 		b.StreamFinaliseHandler(ctx, ev.ChatID, ev.Text, ev.StopReason)
 		// The run reported its end, so this chat has nothing left to reconcile. The
 		// identity of what the bridge delivered -- a message id, or the draft Telegram
@@ -709,6 +710,8 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev pi.Event) {
 		// cannot read out of its own session history.
 		b.runs.sentMessage(ev.ChatID, b.ledgerDraftRef(ev.ChatID))
 		b.runs.closeRun(ev.ChatID)
+		// The run is over in every sense the next process could mistake for an unfinished one.
+		b.endRunSettlement(ev.ChatID)
 		// A restart the operator asked for is issued here, after this run's record closed:
 		// the restart never overtakes the answer it was waiting behind, and it never travels
 		// through the drain window.
@@ -1096,6 +1099,42 @@ func (b *Bot) activeRunCount() int {
 	return n
 }
 
+// beginRunSettlement marks the moment a run stops being in flight without being finished: its
+// answer is still being delivered and its record in the ledger is still open. Every path that
+// reports a run's end goes through this, so a drain waiting for unsettled runs is waiting for what
+// the bridge itself declared, not for a flag a caller happens to set.
+func (b *Bot) beginRunSettlement(chatID int64) {
+	b.bufferMu.Lock()
+	defer b.bufferMu.Unlock()
+	if bs := b.bufferStates[chatID]; bs != nil {
+		bs.active = false
+		bs.settling = true
+	}
+}
+
+// endRunSettlement clears the mark once the answer is delivered and the run's record is closed.
+func (b *Bot) endRunSettlement(chatID int64) {
+	b.bufferMu.Lock()
+	defer b.bufferMu.Unlock()
+	if bs := b.bufferStates[chatID]; bs != nil {
+		bs.settling = false
+	}
+}
+
+// unsettledRunCount counts the runs a drain may not walk away from: still in flight, or reported
+// ended with its answer still being delivered and its ledger record still open.
+func (b *Bot) unsettledRunCount() int {
+	b.bufferMu.Lock()
+	defer b.bufferMu.Unlock()
+	n := 0
+	for _, bs := range b.bufferStates {
+		if bs != nil && (bs.active || bs.settling) {
+			n++
+		}
+	}
+	return n
+}
+
 // finishDrain is what the poll loop does once a restart is requested. It has already stopped
 // fetching updates, and the updates Telegram had queued for those polls stay unacknowledged, so
 // the process that starts next receives them. Then it gives the answer being written a short
@@ -1118,19 +1157,22 @@ func (b *Bot) finishDrain(ctx context.Context) error {
 	if capped := timeout / 3; grace > capped {
 		grace = capped
 	}
-	if n := b.activeRunCount(); n > 0 {
+	if n := b.unsettledRunCount(); n > 0 {
 		log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", timeout, n)
 		deadline := time.Now().Add(timeout)
 		b.waitForRuns(ctx, deadline, grace)
-		if n := b.activeRunCount(); n > 0 && time.Now().Before(deadline) {
-			log.Printf("pibot: drain: %d run(s) still in flight after %v of grace, asking the manager to end their turns", n, grace)
+		if n := b.unsettledRunCount(); n > 0 && time.Now().Before(deadline) {
+			log.Printf("pibot: drain: %d run(s) still unsettled after %v of grace, asking the manager to end their turns", n, grace)
 			b.askManagerToFinish(ctx, deadline)
+			// The run the manager ended still owes its delivery and its ledger record, and the
+			// process may not leave before it paid them: that is the difference between a chat
+			// that reads its own outcome line and a chat that is told a run is missing.
 			b.waitForRuns(ctx, deadline, 0)
 		}
-		if b.activeRunCount() == 0 {
+		if b.unsettledRunCount() == 0 {
 			log.Printf("pibot: drain finished, the answer being written was delivered")
 		} else {
-			log.Printf("pibot: drain timeout after %v with %d run(s) still in flight", timeout, b.activeRunCount())
+			log.Printf("pibot: drain timeout after %v with %d run(s) still unsettled", timeout, b.unsettledRunCount())
 			b.interruptRuns(ctx, b.activeRunCount(), timeout)
 		}
 	}
@@ -1141,8 +1183,9 @@ func (b *Bot) finishDrain(ctx context.Context) error {
 	return nil
 }
 
-// waitForRuns waits for every run in flight to end, stopping at the drain deadline or when
-// maxWait elapses, whichever comes first. A maxWait of zero means the rest of the window.
+// waitForRuns waits for every run to settle — ended, delivered, and recorded — stopping at the
+// drain deadline or when maxWait elapses, whichever comes first. A maxWait of zero means the rest
+// of the window.
 func (b *Bot) waitForRuns(ctx context.Context, deadline time.Time, maxWait time.Duration) {
 	end := deadline
 	if maxWait > 0 {
@@ -1150,7 +1193,7 @@ func (b *Bot) waitForRuns(ctx context.Context, deadline time.Time, maxWait time.
 			end = until
 		}
 	}
-	for b.activeRunCount() > 0 && time.Now().Before(end) {
+	for b.unsettledRunCount() > 0 && time.Now().Before(end) {
 		if ctx.Err() != nil {
 			return
 		}

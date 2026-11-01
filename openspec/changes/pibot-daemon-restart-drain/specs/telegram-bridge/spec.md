@@ -88,3 +88,22 @@ closes, and the notifying line of a run the drain ended names the daemon restart
 
 - **WHEN** a run ends because the drain asked the manager to end its turn
 - **THEN** that run's single notifying message names the daemon restart
+
+### Requirement: A drain does not end the process before a run it ended is recorded
+
+The system SHALL keep a draining process alive until every run it waited for, or asked the manager
+to end, has delivered its answer and closed its own record in the bridge's ledger. A run that has
+reported its end but has not finished that bookkeeping counts as unsettled for the drain.
+
+#### Scenario: A run that reported its end is still owed its record
+
+- **WHEN** a run reports its end while the drain waits, and its delivery and its ledger record have
+  not finished
+- **THEN** the drain keeps waiting for it, and the process exits only after that run's record closed
+
+#### Scenario: A run the drain ended leaves nothing to resume
+
+- **WHEN** the drain asked the manager to end a run, that run delivered its answer, and the drain
+  then finished
+- **THEN** the ledger records that run as ended before the process exits, and the process that starts
+  next finds nothing in this chat to resume
