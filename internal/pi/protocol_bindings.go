@@ -23,3 +23,9 @@ var (
 	errStopped       = agentpi.ErrStopped
 	errRPCTimeout    = agentpi.ErrRPCTimeout
 )
+
+// IdleWindow names a rule that left this package, and it is left named here rather
+// than carried as a constant. The harness still starts the timer, still stops the
+// client, and still exposes SetIdleTimeout to the bridge; internal/manager decides
+// what the window is and when it has passed. Before 5.1 the number and the
+// comparison lived here, and nothing outside could see that they were a rule.

@@ -33,6 +33,11 @@ var finalArrows = map[string][]string{
 	"internal/agent/pi":    {"internal/agent", "internal/contract"},
 	"internal/ui":          {"internal/contract"},
 	"internal/ui/telegram": {"internal/ui", "internal/contract"},
+	// The centre, created by 5.1. The row is the ceiling 8.1 asks the guard to assert — the centre may
+	// reach the shared vocabulary, the agent port it drives and the presentation port it answers to —
+	// and it is a ceiling rather than a description: the package imports none of them yet, because only
+	// the idle policy has arrived. The tasks that have to fill it are 5.1 to 5.5.
+	"internal/manager": {"internal/agent", "internal/contract", "internal/ui"},
 }
 
 // transitionalArrows is what the tree is allowed to import right now, package by package, with the
@@ -50,8 +55,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
 	// bounded and re-checked below. 9.3 deletes this package.
 	"internal/pi": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract"},
-		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then",
+		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract", "internal/manager"},
+		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then. It also asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too",
 	},
 	"internal/config": {
 		imports: nil,

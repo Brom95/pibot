@@ -16,13 +16,14 @@ import (
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
 
 	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
-// DefaultIdleTimeout is the default window a detached session is kept alive
-// after the agent settles before it is cleaned up.
-const DefaultIdleTimeout = 10 * time.Minute
+// The idle window is the centre's rule, not this package's: DefaultIdleTimeout
+// below is a binding to manager.IdlePolicy's default, and NewIdlePolicy is what
+// applies a configured one. The window itself is decided in internal/manager.
 
 // Stream block text for the final-answer heading a run surfaces before the
 // answer is finalised.
@@ -160,7 +161,10 @@ type Manager struct {
 	// message on every update.
 	draftSeq uint64
 
-	idleTimeout time.Duration
+	// idle is the centre's rule for an unused session: how long the wait is and
+	// when it has ended. This package still starts the timer and still stops the
+	// client, because 5.1 has moved the rule and not yet the loop that applies it.
+	idle manager.IdlePolicy
 
 	// stateMu guards the persisted state and the merged working set. It is
 	// separate from mu so that RPC calls made while persisting do not hold the
@@ -206,7 +210,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		cliPath:     cliPath,
 		args:        args,
 		cwd:         cwd,
-		idleTimeout: DefaultIdleTimeout,
+		idle:        manager.NewIdlePolicy(0),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
 		},
@@ -748,13 +752,21 @@ func (m *Manager) SetDetailLevel(chatID int64, stream string, level DetailLevel)
 	ds.SetLevel(stream, level)
 }
 
+// SetIdleTimeout keeps the seam the bridge already uses and hands the decision to
+// the centre: the number arrives here, and NewIdlePolicy is what decides that an
+// unset or negative number means the default window.
 func (m *Manager) SetIdleTimeout(d time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if d <= 0 {
-		d = DefaultIdleTimeout
-	}
-	m.idleTimeout = d
+	m.idle = manager.NewIdlePolicy(d)
+}
+
+// IdleWindow is how long this harness will wait before it lets go of an unused
+// session, read from the centre's policy rather than from a local constant.
+func (m *Manager) IdleWindow() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.idle.Window()
 }
 
 func (m *Manager) GetOrCreate(ctx context.Context, chatID int64, dir string) (*Session, error) {
@@ -1650,13 +1662,13 @@ func (m *Manager) OnSessionSettled(s *Session) {
 
 func (m *Manager) runIdleCleanup(s *Session) {
 	m.mu.Lock()
-	idleTimeout := m.idleTimeout
+	window := m.idle.Window()
 	_, stillDetached := m.detached[s.ChatID]
 	m.mu.Unlock()
 	if !stillDetached {
 		return
 	}
-	timer := time.NewTimer(idleTimeout)
+	timer := time.NewTimer(window)
 	defer timer.Stop()
 	<-timer.C
 	m.mu.Lock()

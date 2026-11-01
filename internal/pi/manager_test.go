@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/manager"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1362,4 +1363,27 @@ func TestSessionNameMarksShortenedName(t *testing.T) {
 func chatIDOf(e contract.Event) int64 {
 	id, _ := e.Conversation.Int64()
 	return id
+}
+
+// TestIdleWindowComesFromTheCentrePolicy is the seam 5.1 opens: the harness still
+// runs the timer, but the number and the decision are the centre's. If the harness
+// kept its own copy of the window, this test would still pass while the rule had
+// quietly stayed behind, so it checks both directions — the default the centre
+// supplies, and a window asked for by the bridge reaching the harness unchanged.
+func TestIdleWindowComesFromTheCentrePolicy(t *testing.T) {
+	m := NewManager("/bin/false", nil, t.TempDir(), 8)
+	if got, want := m.IdleWindow(), manager.DefaultIdleWindow; got != want {
+		t.Fatalf("the harness applies %s, the centre's default is %s", got, want)
+	}
+	m.SetIdleTimeout(30 * time.Second)
+	if got := m.IdleWindow(); got != 30*time.Second {
+		t.Fatalf("a window of 30s reached the harness as %s", got)
+	}
+	// The centre's own rule about an unset number, seen through the harness rather
+	// than only in the centre's tests: asking for no window must not mean hanging up
+	// a session at once.
+	m.SetIdleTimeout(0)
+	if got := m.IdleWindow(); got != manager.DefaultIdleWindow {
+		t.Fatalf("an unset window reached the harness as %s, want %s", got, manager.DefaultIdleWindow)
+	}
 }
