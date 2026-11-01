@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -188,9 +187,12 @@ type Manager struct {
 	// selectedAgentKind is the agent kind currently selected for the bridge.
 	selectedAgentKind string
 
-	overlay     map[int64]*ChatState
-	workingDirs map[string]struct{}
-	loaded      bool
+	overlay map[int64]*ChatState
+	// projects is the centre's merged list of projects a reader can work in (task
+	// 5.1). It used to be a map this package filled and read by hand, which is where
+	// the unlocked read in Merge came from.
+	projects *manager.ProjectRegistry
+	loaded   bool
 
 	// sessionKeys maps a session file path to a short callback key plus its
 	// project directory, and the reverse. Telegram callback_data is limited to
@@ -213,6 +215,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		cwd:         cwd,
 		idle:        manager.NewIdlePolicy(0),
 		runRefs:     manager.NewRunRefs(),
+		projects:    manager.NewProjectRegistry(),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
 		},
@@ -532,21 +535,34 @@ func (m *Manager) PiSessionDirs() (map[string]struct{}, error) {
 	return m.sessionStore().ProjectDirs()
 }
 
-// Merge reads the pi session store and merges it with the overlay into the
-// merged working set of project directories used by the Telegram flows.
+// Merge reads the agent session store and merges it with the overlay into the
+// centre's project registry.
+//
+// The overlay is read under stateMu, the lock every writer of it holds. It used to be
+// walked unlocked here, and that pairing — a run binding a chat's project directory
+// (setDirOverlay, captureSession, SetRegistered, all under stateMu) against a chat
+// opening the project menu (MergedProjectDirs, which calls Merge) — is a concurrent
+// map read and map write. Go treats that as a fatal error, so the daemon would die
+// rather than answer wrongly, and it would do it at the moment a reader was choosing a
+// project. TestMergedProjectDirsDoesNotReadTheOverlayWhileAnotherGoroutineBindsAChat is
+// the regression test for that crash.
+//
+// The snapshot is taken under the lock and the merge is done outside it, so the
+// registry's own lock is never held while the session state lock is, and never inside
+// it.
 func (m *Manager) Merge(ctx context.Context) error {
 	dirs, err := m.PiSessionDirs()
 	if err != nil {
 		dirs = map[string]struct{}{}
 	}
+	m.stateMu.Lock()
 	for _, st := range m.overlay {
 		if st.Dir != "" {
 			dirs[st.Dir] = struct{}{}
 		}
 	}
-	m.stateMu.Lock()
-	m.workingDirs = dirs
 	m.stateMu.Unlock()
+	m.projects.Replace(dirs)
 	return nil
 }
 
@@ -554,19 +570,14 @@ func (m *Manager) Merge(ctx context.Context) error {
 //   - projects that have at least one session (sessions-derived), and
 //   - projects tracked in the manager's overlay meta list without sessions.
 //
-// It ensures the merge is up to date before returning.
+// It ensures the merge is up to date before returning, then reads the sorted list from
+// the centre's registry rather than walking the merged map here: the ordering is the
+// registry's rule, and this package is one of its readers.
 func (m *Manager) MergedProjectDirs() []string {
 	if err := m.Merge(context.Background()); err != nil {
 		log.Printf("pibot: manager merge failed: %v", err)
 	}
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	out := make([]string, 0, len(m.workingDirs))
-	for d := range m.workingDirs {
-		out = append(out, d)
-	}
-	sort.Strings(out)
-	return out
+	return m.projects.Sorted()
 }
 
 // ProjectDirs returns the sorted merged working set of project directories.
