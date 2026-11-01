@@ -118,7 +118,7 @@ func writeStateDocument(t *testing.T) string {
 		t.Fatalf("SetStatusLinePosition(project): %v", err)
 	}
 	m.stateMu.Lock()
-	m.overlay[123456789].Session = "/media/brom/storage/Projects/personal/pibot/2026-11-01T09-41-00-abcdef.jsonl"
+	m.bindings.Get(123456789).BindSession("/media/brom/storage/Projects/personal/pibot/2026-11-01T09-41-00-abcdef.jsonl")
 	m.persistLocked()
 	m.stateMu.Unlock()
 	return path

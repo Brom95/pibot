@@ -40,12 +40,9 @@ func TestTheNoticeClaimsNoMoreThanTheBridgeKnows(t *testing.T) {
 func TestResumingAColdChatGivesItASessionFirst(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager("", nil, dir, 2)
-	m.stateMu.Lock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	m.overlay[4242] = &ChatState{Dir: dir, Session: "/recorded/session-ref"}
-	m.stateMu.Unlock()
+	m.bindings.Replace(map[int64]*ChatState{
+		4242: {Dir: dir, Session: "/recorded/session-ref"},
+	})
 
 	var started []string
 	m.startClientFreshFn = func(ctx context.Context, d string) (*Client, error) {

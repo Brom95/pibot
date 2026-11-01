@@ -262,7 +262,7 @@ func TestLastQAEntries(t *testing.T) {
 // overlay gets attached to that session instead of starting a fresh one.
 func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	m.overlay = map[int64]*ChatState{77: {Dir: "/tmp", Session: "/tmp/sess.jsonl"}}
+	m.bindings.Replace(map[int64]*ChatState{77: {Dir: "/tmp", Session: "/tmp/sess.jsonl"}})
 	var switchedTo string
 	m.switchSession = func(ctx context.Context, chatID int64, sessionPath string) error {
 		switchedTo = sessionPath
@@ -551,7 +551,7 @@ func TestListSessionsMostRecentFirstAndActiveFlag(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
 	// sess-mid is attached to chat 1, so it is the active session.
-	m.overlay = map[int64]*ChatState{1: {Dir: projectDir, Session: filepath.Join(group, "sess-mid.jsonl")}}
+	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: filepath.Join(group, "sess-mid.jsonl")}})
 
 	entries, err := m.ListSessions(projectDir)
 	if err != nil {
@@ -628,7 +628,7 @@ func TestSessionEntryByPath(t *testing.T) {
 	}
 
 	// Active.
-	m.overlay = map[int64]*ChatState{1: {Dir: projectDir, Session: path}}
+	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: path}})
 	entry2, err := m.SessionEntryByPath(path)
 	if err != nil {
 		t.Fatalf("SessionEntryByPath: %v", err)
@@ -1342,10 +1342,10 @@ func TestSessionNameMarksShortenedName(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-	m.overlay = map[int64]*ChatState{
+	m.bindings.Replace(map[int64]*ChatState{
 		1: {Session: writeSession("long.jsonl", longMsg)},
 		2: {Session: writeSession("short.jsonl", shortMsg)},
-	}
+	})
 
 	got := m.SessionName(1)
 	want := strings.Repeat("a", 39) + "…"

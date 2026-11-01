@@ -115,23 +115,6 @@ func statusLineSetting(element string) (manager.StatusElement, error) {
 	return el, nil
 }
 
-// overlayEntryLocked returns the chat's record, creating the entry when the chat has none
-// yet. Callers hold stateMu.
-//
-// This replaced six copies of the same get-or-create block. Repeated blocks like that are
-// where a new method forgets the lock its caller already holds.
-func (m *Manager) overlayEntryLocked(chatID int64) *ChatState {
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	st := m.overlay[chatID]
-	if st == nil {
-		st = manager.NewChatState()
-		m.overlay[chatID] = st
-	}
-	return st
-}
-
 type Manager struct {
 	mu          sync.Mutex
 	sessions    map[int64]*Session
@@ -198,7 +181,14 @@ type Manager struct {
 	// selectedAgentKind is the agent kind currently selected for the bridge.
 	selectedAgentKind string
 
-	overlay map[int64]*ChatState
+	// bindings is the centre's registry of what each chat is bound to. The harness kept
+	// this map itself until now; the records inside it are the centre's too.
+	//
+	// It is held as a value, not a pointer, because its zero value means "nothing bound" and
+	// needs no setup: a Manager assembled by a test, or by a call path that forgot an init,
+	// gets a working registry instead of a nil dereference. That is the same choice the detail
+	// and project registries made for the same reason.
+	bindings manager.Bindings
 	// projects is the centre's merged list of projects a reader can work in (task
 	// 5.1). It used to be a map this package filled and read by hand, which is where
 	// the unlocked read in Merge came from.
@@ -398,10 +388,7 @@ func (m *Manager) SetStateFile(path string) {
 func (m *Manager) setDirOverlay(chatID int64, dir string) {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	m.overlayEntryLocked(chatID).Dir = dir
+	m.bindings.Ensure(chatID).BindDir(dir)
 	m.persistLocked()
 }
 
@@ -421,10 +408,7 @@ func (m *Manager) captureSession(ctx context.Context, chatID int64) {
 	}
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
-	m.overlayEntryLocked(chatID).Session = sessionPath
+	m.bindings.Ensure(chatID).BindSession(sessionPath)
 	m.persistLocked()
 }
 
@@ -441,18 +425,14 @@ func (m *Manager) loadOverlayLocked() {
 		log.Printf("pibot: the state document could not be read and no chat binding was restored: %v", err)
 		return
 	}
-	if len(stored) == 0 {
-		return
-	}
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
+	kept := make(map[int64]*manager.ChatState, len(stored))
 	for chat, state := range stored {
 		if state == nil {
 			continue
 		}
-		m.overlay[chat] = state
+		kept[chat] = state
 	}
+	m.bindings.Replace(kept)
 }
 
 // persist writes the overlay through the centre's store. Callers must hold stateMu.
@@ -465,7 +445,7 @@ func (m *Manager) persistLocked() {
 	if m.stateStore == nil {
 		return
 	}
-	if err := m.stateStore.Save(m.overlay); err != nil {
+	if err := m.stateStore.Save(m.bindings.All()); err != nil {
 		if !m.stateWriteFailed {
 			m.stateWriteFailed = true
 			log.Printf("pibot: chat state could not be written to %s: %v", m.stateStore.Path(), err)
@@ -501,13 +481,9 @@ func (m *Manager) Merge(ctx context.Context) error {
 	if err != nil {
 		dirs = map[string]struct{}{}
 	}
-	m.stateMu.Lock()
-	for _, st := range m.overlay {
-		if st.Dir != "" {
-			dirs[st.Dir] = struct{}{}
-		}
+	for dir := range m.bindings.BoundDirs() {
+		dirs[dir] = struct{}{}
 	}
-	m.stateMu.Unlock()
 	m.projects.Replace(dirs)
 	return nil
 }
@@ -621,15 +597,7 @@ func (m *Manager) SessionEntryByPath(path string) (*SessionEntry, error) {
 // attached to a chat (referenced by overlay.Session). A session with an active
 // pi instance is protected from deletion.
 func (m *Manager) activeSessionPaths() map[string]struct{} {
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	active := make(map[string]struct{})
-	for _, st := range m.overlay {
-		if st.Session != "" {
-			active[st.Session] = struct{}{}
-		}
-	}
-	return active
+	return m.bindings.BoundSessions()
 }
 
 // DeleteCompletedSessions deletes the .jsonl session files of the given project
@@ -726,7 +694,7 @@ func (m *Manager) GetSession(ctx context.Context, chatID int64, dir string) (*Se
 	m.mu.Unlock()
 
 	m.stateMu.Lock()
-	st := m.overlay[chatID]
+	st := m.bindings.Get(chatID)
 	m.stateMu.Unlock()
 	m.mu.Lock()
 	if s, ok := m.takeDetachedLocked(ctx, chatID, dir); ok && s != nil {
@@ -735,7 +703,7 @@ func (m *Manager) GetSession(ctx context.Context, chatID int64, dir string) (*Se
 		return s, nil
 	}
 	m.mu.Unlock()
-	if st != nil && st.Session != "" {
+	if st != nil && st.BoundSession() != "" {
 		return m.attachPersisted(ctx, chatID, dir, st)
 	}
 
@@ -771,7 +739,7 @@ func (m *Manager) attachPersisted(ctx context.Context, chatID int64, dir string,
 	if err != nil {
 		return nil, err
 	}
-	if err := m.SwitchSession(ctx, chatID, st.Session); err != nil {
+	if err := m.SwitchSession(ctx, chatID, st.BoundSession()); err != nil {
 		m.removeLocked(ctx, s)
 		return nil, err
 	}
@@ -1157,8 +1125,8 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 func (m *Manager) LastDir(chatID int64) string {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if st := m.overlay[chatID]; st != nil {
-		return st.Dir
+	if st := m.bindings.Get(chatID); st != nil {
+		return st.BoundDir()
 	}
 	return ""
 }
@@ -1167,8 +1135,8 @@ func (m *Manager) LastDir(chatID int64) string {
 func (m *Manager) LastSession(chatID int64) string {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if st := m.overlay[chatID]; st != nil {
-		return st.Session
+	if st := m.bindings.Get(chatID); st != nil {
+		return st.BoundSession()
 	}
 	return ""
 }
@@ -1179,10 +1147,10 @@ func (m *Manager) LastSession(chatID int64) string {
 // no first message.
 func (m *Manager) SessionName(chatID int64) string {
 	m.stateMu.Lock()
-	st := m.overlay[chatID]
+	st := m.bindings.Get(chatID)
 	sessionPath := ""
 	if st != nil {
-		sessionPath = st.Session
+		sessionPath = st.BoundSession()
 	}
 	m.stateMu.Unlock()
 	if sessionPath == "" {
@@ -1214,13 +1182,10 @@ func truncate40(s string) string {
 func (m *Manager) SetRegistered(chatID int64, dir string) error {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if m.overlay == nil {
-		m.overlay = map[int64]*ChatState{}
-	}
 	if dir == "" {
-		delete(m.overlay, chatID)
+		m.bindings.Unbind(chatID)
 	} else {
-		m.overlayEntryLocked(chatID).Dir = dir
+		m.bindings.Ensure(chatID).BindDir(dir)
 	}
 	m.persistLocked()
 	return nil
@@ -1231,7 +1196,7 @@ func (m *Manager) SetRegistered(chatID int64, dir string) error {
 func (m *Manager) StatusLineEnabled(chatID int64) bool {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	if st := m.overlay[chatID]; st != nil {
+	if st := m.bindings.Get(chatID); st != nil {
 		return st.IsEnabled()
 	}
 	return manager.StatusLineDefaultEnabled
@@ -1242,7 +1207,7 @@ func (m *Manager) StatusLineEnabled(chatID int64) bool {
 func (m *Manager) StatusLineVisibility(chatID int64, element string) bool {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	st := m.overlay[chatID]
+	st := m.bindings.Get(chatID)
 	if st == nil {
 		return manager.StatusLineDefaultVisible
 	}
@@ -1254,7 +1219,7 @@ func (m *Manager) StatusLineVisibility(chatID int64, element string) bool {
 func (m *Manager) StatusLinePosition(chatID int64, element string) string {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	st := m.overlay[chatID]
+	st := m.bindings.Get(chatID)
 	if st == nil {
 		return string(manager.StatusLineDefaultPosition)
 	}
@@ -1270,7 +1235,7 @@ func (m *Manager) SetStatusLineVisibility(chatID int64, element string, visible 
 	}
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	m.overlayEntryLocked(chatID).SetVisible(el, visible)
+	m.bindings.Ensure(chatID).SetVisible(el, visible)
 	m.persistLocked()
 	return nil
 }
@@ -1288,7 +1253,7 @@ func (m *Manager) SetStatusLinePosition(chatID int64, element string, position s
 	}
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	m.overlayEntryLocked(chatID).SetPosition(el, pos)
+	m.bindings.Ensure(chatID).SetPosition(el, pos)
 	m.persistLocked()
 	return nil
 }
@@ -1298,7 +1263,7 @@ func (m *Manager) SetStatusLinePosition(chatID int64, element string, position s
 func (m *Manager) SetStatusLineEnabled(chatID int64, enabled bool) error {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	m.overlayEntryLocked(chatID).SetEnabled(enabled)
+	m.bindings.Ensure(chatID).SetEnabled(enabled)
 	m.persistLocked()
 	return nil
 }

@@ -71,7 +71,7 @@ func TestANewRecordStartsFromTheDocumentedShape(t *testing.T) {
 		t.Fatalf("the stored record cannot be read back: %v", err)
 	}
 	if back.Visible(ElementContext) || back.Position(ElementTokens) != PositionHeader {
-		t.Fatalf("the choices made on a new record were not stored: %+v", back)
+		t.Fatalf("the choices made on a new record were not stored: context visible=%v, tokens position=%s", back.Visible(ElementContext), back.Position(ElementTokens))
 	}
 	if !back.Visible(ElementProject) {
 		t.Fatal("hiding one element hid the elements nobody hid")
@@ -166,7 +166,7 @@ func TestAReadersChoiceSurvivesTheDocumentIsWrittenAndReadBack(t *testing.T) {
 		t.Fatalf("the stored record cannot be read back: %v", err)
 	}
 	if back.Dir != "/srv/work" || !back.IsEnabled() {
-		t.Fatalf("the binding or the switch was lost: %+v", back)
+		t.Fatalf("the binding or the switch was lost: dir=%q, enabled=%v", back.BoundDir(), back.IsEnabled())
 	}
 	if back.Visible(ElementContext) {
 		t.Fatal("the reader hid the context element and the choice did not survive the document")

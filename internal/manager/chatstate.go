@@ -1,5 +1,7 @@
 package manager
 
+import "sync"
+
 // ChatState is the centre's record of one chat: which project the reader is working
 // in, which agent session that chat is bound to, and how the reader wants the status
 // line of that chat to read.
@@ -14,7 +16,19 @@ package manager
 // they are pinned by internal/pi/state_golden_test.go rather than being free to
 // change. A reader who toggled a status-line element keeps that choice across a
 // restart, and the only reason they keep it is that this document is what is read back.
+// ChatState is the persisted per-chat binding: which project directory a chat is bound to,
+// which session file its conversation is on, and what its status line looks like. The JSON
+// tags are the shape of the state document, so the record and the document are one
+// definition, not three copies kept in step by hand (manager.StateStore writes them).
+//
+// Every field is reached through a method. A record is shared: the harness holds it in its
+// registry, a run writes its session, a menu press writes a visibility flag, and a status
+// line is composed while a run is still producing output. A record whose fields can be
+// touched directly is a record where two of those writers race, so the lock belongs to the
+// record itself rather than to whoever happens to be holding it.
 type ChatState struct {
+	mu sync.Mutex
+
 	Dir                       string `json:"dir"`
 	Session                   string `json:"session"`
 	StatusLineEnabled         bool   `json:"statusLineEnabled"`
@@ -107,7 +121,8 @@ const (
 // keeps what the document says (loadChatStates reads it verbatim); this is only what a
 // brand-new record starts as.
 func NewChatState() *ChatState {
-	c := &ChatState{StatusLineEnabled: StatusLineDefaultEnabled}
+	c := &ChatState{}
+	c.SetEnabled(StatusLineDefaultEnabled)
 	for _, el := range StatusElements() {
 		c.SetVisible(el, StatusLineDefaultVisible)
 		c.SetPosition(el, StatusLineDefaultPosition)
@@ -116,15 +131,56 @@ func NewChatState() *ChatState {
 }
 
 // IsEnabled reports whether this chat's status line is on.
-func (c *ChatState) IsEnabled() bool { return c.StatusLineEnabled }
+func (c *ChatState) IsEnabled() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.StatusLineEnabled
+}
 
 // SetEnabled turns the chat's status line on or off.
-func (c *ChatState) SetEnabled(on bool) { c.StatusLineEnabled = on }
+func (c *ChatState) SetEnabled(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.StatusLineEnabled = on
+}
+
+// BoundDir is the project directory this chat is bound to, or "" when the record holds
+// no binding. An empty binding is a real answer, not a missing one: unbinding a chat
+// keeps the record (its settings) and clears the binding.
+func (c *ChatState) BoundDir() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Dir
+}
+
+// BindDir sets the project directory this chat works in.
+func (c *ChatState) BindDir(dir string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Dir = dir
+}
+
+// BoundSession is the session file this chat's conversation is on, or "" when the record
+// names none.
+func (c *ChatState) BoundSession() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Session
+}
+
+// BindSession names the session file this chat's conversation is on.
+func (c *ChatState) BindSession(path string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Session = path
+}
 
 // Visible reports whether an element shows in this chat's status line. An element the
 // record does not name is visible: a reader who never chose otherwise is seeing the
 // default, and an unrecognised name is not a reason to hide something.
 func (c *ChatState) Visible(el StatusElement) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch el {
 	case ElementState:
 		return c.StatusLineShowState
@@ -144,6 +200,8 @@ func (c *ChatState) Visible(el StatusElement) bool {
 // SetVisible sets one element's visibility. It reports whether the element is one this
 // record can hold, so the caller can say no to a name it was given.
 func (c *ChatState) SetVisible(el StatusElement, visible bool) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch el {
 	case ElementState:
 		c.StatusLineShowState = visible
@@ -164,6 +222,8 @@ func (c *ChatState) SetVisible(el StatusElement, visible bool) bool {
 // Position reports where an element sits. A stored empty value and an element this
 // record does not name both answer the default.
 func (c *ChatState) Position(el StatusElement) StatusPosition {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	var stored string
 	switch el {
 	case ElementState:
@@ -189,6 +249,8 @@ func (c *ChatState) Position(el StatusElement) StatusPosition {
 // hold; an invalid position never reaches here, because ParseStatusPosition is the gate
 // a caller goes through first.
 func (c *ChatState) SetPosition(el StatusElement, pos StatusPosition) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	value := string(pos)
 	switch el {
 	case ElementState:
