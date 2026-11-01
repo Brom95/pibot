@@ -57,8 +57,8 @@ func TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce(t
 	if open := after.openRuns(); len(open) != 0 {
 		t.Fatalf("unfinished runs after the refusal = %d, want 0: the record must close with its reason: %+v", len(open), open)
 	}
-	if note := after.notes[4242]; !strings.Contains(note.Reason, "cannot return to a recorded session") {
-		t.Fatalf("the closed record carries %q, want the capability it was refused for", note.Reason)
+	if note := after.stopReason(4242); !strings.Contains(note, "cannot return to a recorded session") {
+		t.Fatalf("the closed record carries %q, want the capability it was refused for", note)
 	}
 }
 

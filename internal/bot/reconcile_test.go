@@ -232,8 +232,7 @@ func TestResumeHandsTheAdapterNoPromptAndNoAnswerContent(t *testing.T) {
 	b, _ := newReconcileBot(t, h)
 	b.runs.openRun(4242, "session-ref-1")
 	b.runs.markResumed(4242) // the wait is what a second attempt must respect
-	b.runs.resumed[4242] = resumeMark{Attempts: 0}
-	b.runs.save()
+	b.runs.setResumeBudget(4242, 0, time.Time{})
 
 	b.ReconcileRuns(context.Background())
 
@@ -475,9 +474,8 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 	b.runs.openRun(4242, "session-ref-1")
 	// The shape a restarted bridge inherits from the process that died: one attempt
 	// already paid for, its short wait ending in 40ms, the run still unfinished.
-	b.runs.backoffUnit = 40 * time.Millisecond
-	b.runs.resumed[4242] = resumeMark{Attempts: 1, Next: time.Now().Add(40 * time.Millisecond)}
-	b.runs.save()
+	b.runs.setBackoffUnit(40 * time.Millisecond)
+	b.runs.setResumeBudget(4242, 1, time.Now().Add(40*time.Millisecond))
 
 	b.ReconcileRuns(context.Background())
 
@@ -511,7 +509,7 @@ func TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable(t *testing.T) {
 	h := &resumingHarness{}
 	b, dir := newReconcileBot(t, h)
 	b.runs.openRun(4242, "session-ref-1")
-	b.runs.backoffUnit = 40 * time.Millisecond
+	b.runs.setBackoffUnit(40 * time.Millisecond)
 	b.runs.save()
 
 	b.ReconcileRuns(context.Background())

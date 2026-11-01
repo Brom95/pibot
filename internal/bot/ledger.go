@@ -8,49 +8,74 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"time"
+
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
 )
 
 // runLedger is the bridge's whole memory of runs that never reported their end. It
 // holds two facts and nothing else: which session is running a run that has not
 // settled, and the identity of the last message the bridge delivered to a chat.
 //
-// What happened in the run is not stored here. The agent owns its own session
-// history, and reconciliation reads the outcome there.
-// Resume attempts are bounded the way a supervisor bounds restarts: a burst of
-// attempts per chat, each scheduled later than the previous, and the budget wiped
-// when a run of that chat settles. systemd does 5 attempts within 10s and then puts
-// the unit in a failed state; kubelet backs off 10s, 20s, 40s up to five minutes and
-// resets after ten minutes of success. This is the same shape, sized for a chat run.
+// What happened in the run is not stored here. The agent owns its own session history,
+// and reconciliation reads the outcome there.
+//
+// The rules - what an open run is, how a resume budget is spent, how long the next
+// attempt waits, how many stop reasons are kept - are the centre's, in
+// internal/manager/runledger.go. What stays here is the file: the document shape 8.3
+// pinned, the atomic write that keeps a crash from leaving a half record, and how a
+// delivered message identity is read out of a Telegram response. The constants below
+// name the centre's values under the names this package and its tests already use, so
+// the ladder the bridge applies cannot drift from the ladder the centre states.
 const (
-	resumeBurst      = 3
-	resumeBackoff    = 30 * time.Second
-	resumeBackoffCap = 10 * time.Minute
+	resumeBurst      = manager.DefaultResumeBurst
+	resumeBackoff    = manager.DefaultResumeUnit
+	resumeBackoffCap = manager.DefaultResumeCap
+	noteLimit        = manager.DefaultStopNoteLimit
 )
 
 type runLedger struct {
 	path string
 
-	mu sync.Mutex
-	// open maps a chat to the run it is running that has not settled, naming the
-	// session the agent runs in once the harness knows it.
-	open map[int64]openRun
-	// last maps a chat to the identity of the last message the bridge sent there.
-	// backoffUnit scales the resume ladder. It is a field so a test can watch the whole
-	// ladder instead of waiting ten minutes for it.
-	backoffUnit time.Duration
-	last        map[int64]string
-	// resumed holds the resume budget of each chat: attempts spent and when the next
-	// one is allowed.
-	resumed map[int64]resumeMark
-	// notes holds why a run was given up on, for whoever inspects the ledger later.
-	// It is not a history of runs: only the reasons the bridge stopped for.
-	notes map[int64]stopNote
+	// ledger is the centre's memory of open runs, stop reasons and resume budgets.
+	ledger manager.RunLedger
+	// deliveries is the centre's registry of the last message identity per chat.
+	deliveries manager.DeliveryRefs
+	// policy is held here only so a test can shorten the ladder it is watching.
+	policy manager.ResumePolicy
 }
 
-// noteLimit bounds the reasons the ledger keeps: the newest ones only.
-const noteLimit = 16
+func newRunLedger(path string) *runLedger {
+	l := &runLedger{path: path, policy: manager.DefaultResumePolicy()}
+	l.ledger.SetPolicy(l.policy)
+	l.ledger.SetStopNoteLimit(noteLimit)
+	return l
+}
+
+// runLedgerFile returns the ledger path: beside the poll offset and the chat state
+// file, in the same state directory, with the same privacy.
+func (b *Bot) runLedgerFile() string {
+	return filepath.Join(filepath.Dir(b.cfg.StateFile), "pibot-runs.json")
+}
+
+func (l *runLedger) enabled() bool { return l != nil && l.path != "" }
+
+// setBackoffUnit shortens the ladder so a test can watch the whole of it without
+// waiting out ten minutes. The ladder itself stays the centre's rule.
+func (l *runLedger) setBackoffUnit(d time.Duration) {
+	l.policy.Unit = d
+	l.ledger.SetPolicy(l.policy)
+}
+
+// delayFor is the centre's ladder, reached under the name this package's tests use.
+func delayFor(attempt int, unit time.Duration) time.Duration {
+	return manager.ResumePolicy{Unit: unit}.Delay(attempt)
+}
+
+// The three record shapes below are the document 8.3 pinned. They stay in this
+// package because the file they describe is the bridge's own, and the centre's
+// records are converted into them here and nowhere else.
 
 type stopNote struct {
 	Reason string    `json:"reason"`
@@ -68,28 +93,18 @@ type openRun struct {
 	StartedAt  time.Time `json:"started_at"`
 }
 
-func newRunLedger(path string) *runLedger {
-	return &runLedger{
-		path:        path,
-		open:        map[int64]openRun{},
-		last:        map[int64]string{},
-		resumed:     map[int64]resumeMark{},
-		notes:       map[int64]stopNote{},
-		backoffUnit: resumeBackoff,
-	}
+// ledgerDoc is the document shape 8.3 pinned. The keys stay numeric because that is
+// what the file holds today; the centre's identities are converted at this boundary.
+type ledgerDoc struct {
+	Open    map[int64]openRun    `json:"open"`
+	Last    map[int64]string     `json:"last"`
+	Resumed map[int64]resumeMark `json:"resumed"`
+	Notes   map[int64]stopNote   `json:"notes"`
 }
-
-// runLedgerFile returns the ledger path: beside the poll offset and the chat state
-// file, in the same state directory, with the same privacy.
-func (b *Bot) runLedgerFile() string {
-	return filepath.Join(filepath.Dir(b.cfg.StateFile), "pibot-runs.json")
-}
-
-func (l *runLedger) enabled() bool { return l != nil && l.path != "" }
 
 // load reads the document a previous process left. An unreadable or malformed file
-// starts the bridge with nothing open, which is the safe direction: it cannot make
-// the bridge resend or reopen something on a guess.
+// starts the bridge with nothing open, which is the safe direction: it cannot make the
+// bridge resend or reopen something on a guess.
 func (l *runLedger) load() {
 	if !l.enabled() {
 		return
@@ -101,47 +116,82 @@ func (l *runLedger) load() {
 		}
 		return
 	}
-	var doc struct {
-		Open    map[int64]openRun    `json:"open"`
-		Last    map[int64]string     `json:"last"`
-		Resumed map[int64]resumeMark `json:"resumed"`
-		Notes   map[int64]stopNote   `json:"notes"`
-	}
+	var doc ledgerDoc
 	if err := json.Unmarshal(data, &doc); err != nil {
 		log.Printf("ledger: %s is not readable, starting with nothing open: %v", l.path, err)
 		return
 	}
-	l.mu.Lock()
-	if doc.Open != nil {
-		l.open = doc.Open
+	runs := map[contract.ConversationID]manager.OpenRun{}
+	for id, run := range doc.Open {
+		chat := contract.ConversationIDFromInt64(id)
+		runs[chat] = manager.OpenRun{Chat: chat, SessionRef: run.SessionRef, StartedAt: run.StartedAt}
 	}
-	if doc.Last != nil {
-		l.last = doc.Last
+	l.ledger.LoadOpenRuns(runs)
+	refs := map[contract.ConversationID]contract.DeliveryRef{}
+	for id, ref := range doc.Last {
+		refs[contract.ConversationIDFromInt64(id)] = contract.DeliveryRef(ref)
 	}
-	if doc.Resumed != nil {
-		l.resumed = doc.Resumed
+	l.deliveries.Load(refs)
+	marks := map[contract.ConversationID]manager.ResumeMark{}
+	for id, mark := range doc.Resumed {
+		marks[contract.ConversationIDFromInt64(id)] = manager.ResumeMark{Attempts: mark.Attempts, Next: mark.Next}
 	}
-	if doc.Notes != nil {
-		l.notes = doc.Notes
+	l.ledger.LoadResumeMarks(marks)
+	notes := map[contract.ConversationID]manager.StopNote{}
+	for id, note := range doc.Notes {
+		notes[contract.ConversationIDFromInt64(id)] = manager.StopNote{Reason: note.Reason, At: note.At}
 	}
-	l.mu.Unlock()
+	l.ledger.LoadStopNotes(notes)
 }
 
-// save replaces the document atomically: temp file, flush, rename, flush directory.
-// A crash therefore leaves either the previous complete document or the new one, and
-// no half-written record ever needs interpreting.
+// save replaces the document atomically: temp file, flush, rename, flush directory. A
+// crash therefore leaves either the previous complete document or the new one, and no
+// half-written record ever needs interpreting.
 func (l *runLedger) save() {
 	if !l.enabled() {
 		return
 	}
-	l.mu.Lock()
-	doc := struct {
-		Open    map[int64]openRun    `json:"open"`
-		Last    map[int64]string     `json:"last"`
-		Resumed map[int64]resumeMark `json:"resumed"`
-		Notes   map[int64]stopNote   `json:"notes"`
-	}{l.open, l.last, l.resumed, l.notes}
-	l.mu.Unlock()
+	doc := ledgerDoc{
+		Open:    map[int64]openRun{},
+		Last:    map[int64]string{},
+		Resumed: map[int64]resumeMark{},
+		Notes:   map[int64]stopNote{},
+	}
+	// Identities come back as numbers because the document's keys are numbers. A chat
+	// identity that is not decimal could not be named in this file at all, so it is
+	// reported rather than dropped quietly.
+	for chat, run := range l.ledger.OpenRecords() {
+		id, ok := chat.Int64()
+		if !ok {
+			log.Printf("ledger: open run for chat %q is not a decimal chat identity", string(chat))
+			continue
+		}
+		doc.Open[id] = openRun{SessionRef: run.SessionRef, ChatID: id, StartedAt: run.StartedAt}
+	}
+	for chat, ref := range l.deliveries.Records() {
+		id, ok := chat.Int64()
+		if !ok {
+			log.Printf("ledger: delivery reference for chat %q is not a decimal chat identity", string(chat))
+			continue
+		}
+		doc.Last[id] = string(ref)
+	}
+	for chat, mark := range l.ledger.ResumeRecords() {
+		id, ok := chat.Int64()
+		if !ok {
+			log.Printf("ledger: resume budget for chat %q is not a decimal chat identity", string(chat))
+			continue
+		}
+		doc.Resumed[id] = resumeMark{Attempts: mark.Attempts, Next: mark.Next}
+	}
+	for chat, note := range l.ledger.NoteRecords() {
+		id, ok := chat.Int64()
+		if !ok {
+			log.Printf("ledger: stop reason for chat %q is not a decimal chat identity", string(chat))
+			continue
+		}
+		doc.Notes[id] = stopNote{Reason: note.Reason, At: note.At}
+	}
 
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -179,9 +229,7 @@ func (l *runLedger) openRun(chatID int64, sessionRef string) {
 	if !l.enabled() {
 		return
 	}
-	l.mu.Lock()
-	l.open[chatID] = openRun{SessionRef: sessionRef, ChatID: chatID, StartedAt: time.Now()}
-	l.mu.Unlock()
+	l.ledger.OpenRun(contract.ConversationIDFromInt64(chatID), sessionRef, time.Now())
 	l.save()
 }
 
@@ -190,35 +238,22 @@ func (l *runLedger) setSession(chatID int64, sessionRef string) {
 	if !l.enabled() || sessionRef == "" {
 		return
 	}
-	l.mu.Lock()
-	run, ok := l.open[chatID]
-	if !ok || run.SessionRef == sessionRef {
-		l.mu.Unlock()
+	if !l.ledger.SetSession(contract.ConversationIDFromInt64(chatID), sessionRef) {
 		return
 	}
-	run.SessionRef = sessionRef
-	l.open[chatID] = run
-	l.mu.Unlock()
 	l.save()
 }
 
-// closeRun removes the chat from the open set: its run reported its end, or the
-// bridge never got a run going at all.
+// closeRun removes the chat from the open set: its run reported its end, or the bridge
+// never got a run going at all. The budget a chat paid for those attempts is returned
+// by a run that settled, and that is the centre's rule, not this file's.
 func (l *runLedger) closeRun(chatID int64) {
 	if !l.enabled() {
 		return
 	}
-	l.mu.Lock()
-	if _, ok := l.open[chatID]; !ok {
-		l.mu.Unlock()
+	if _, ok := l.ledger.CloseRun(contract.ConversationIDFromInt64(chatID)); !ok {
 		return
 	}
-	delete(l.open, chatID)
-	// A run that settled restores the budget: the next unfinished run of this chat is
-	// not charged for what these attempts already cost, which is the reset a supervisor
-	// gives after a period of success.
-	delete(l.resumed, chatID)
-	l.mu.Unlock()
 	l.save()
 }
 
@@ -227,25 +262,19 @@ func (l *runLedger) sentMessage(chatID int64, messageID string) {
 	if !l.enabled() || messageID == "" {
 		return
 	}
-	l.mu.Lock()
-	if l.last[chatID] == messageID {
-		l.mu.Unlock()
+	if !l.deliveries.Record(contract.ConversationIDFromInt64(chatID), contract.DeliveryRef(messageID)) {
 		return
 	}
-	l.last[chatID] = messageID
-	l.mu.Unlock()
 	l.save()
 }
 
-// lastMessage returns the identity of the last message the bridge delivered to a
-// chat, including one delivered by a process that no longer exists.
+// lastMessage returns the identity of the last message the bridge delivered to a chat,
+// including one delivered by a process that no longer exists.
 func (l *runLedger) lastMessage(chatID int64) string {
 	if !l.enabled() {
 		return ""
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.last[chatID]
+	return string(l.deliveries.Last(contract.ConversationIDFromInt64(chatID)))
 }
 
 // openEntry is one chat with a run that never reported its end.
@@ -259,16 +288,13 @@ func (l *runLedger) openRuns() []openEntry {
 	if !l.enabled() {
 		return nil
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	out := make([]openEntry, 0, len(l.open))
-	for _, run := range l.open {
-		out = append(out, openEntry{SessionRef: run.SessionRef, Run: run})
-	}
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j].Run.StartedAt.Before(out[j-1].Run.StartedAt); j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
+	runs := l.ledger.OpenRuns()
+	out := make([]openEntry, 0, len(runs))
+	for _, run := range runs {
+		out = append(out, openEntry{
+			SessionRef: run.SessionRef,
+			Run:        openRun{SessionRef: run.SessionRef, ChatID: chatIDOfOpenRun(run.Chat), StartedAt: run.StartedAt},
+		})
 	}
 	return out
 }
@@ -278,32 +304,17 @@ func (l *runLedger) stopReason(chatID int64) string {
 	if !l.enabled() {
 		return ""
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.notes[chatID].Reason
+	return l.ledger.StopReason(contract.ConversationIDFromInt64(chatID))
 }
 
 // abandon closes the record of a run the bridge will not attempt again and keeps the
-// reason it stopped for. The burst is marked spent too, so a chat left abandoned is
-// not reopened by a later restart that forgot why it stopped.
+// reason it stopped for. The burst is marked spent too, so a chat left abandoned is not
+// reopened by a later restart that forgot why it stopped.
 func (l *runLedger) abandon(chatID int64, reason string) {
 	if !l.enabled() {
 		return
 	}
-	l.mu.Lock()
-	delete(l.open, chatID)
-	l.resumed[chatID] = resumeMark{Attempts: resumeBurst, Next: time.Now().Add(delayFor(resumeBurst, l.backoffUnit))}
-	l.notes[chatID] = stopNote{Reason: reason, At: time.Now()}
-	for len(l.notes) > noteLimit {
-		oldest := chatID
-		for id, note := range l.notes {
-			if note.At.Before(l.notes[oldest].At) {
-				oldest = id
-			}
-		}
-		delete(l.notes, oldest)
-	}
-	l.mu.Unlock()
+	l.ledger.Abandon(contract.ConversationIDFromInt64(chatID), reason, time.Now())
 	l.save()
 }
 
@@ -312,25 +323,16 @@ func (l *runLedger) hasOpenRun(chatID int64) bool {
 	if !l.enabled() {
 		return false
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.open[chatID]
-	return ok
+	return l.ledger.HasOpenRun(contract.ConversationIDFromInt64(chatID))
 }
 
-// resumeAllowed reports whether this chat may be resumed now: its burst is not spent
-// and the wait its previous attempt asked for has passed.
+// resumeAllowed reports whether this chat may be resumed now. The rule - a burst that
+// is not spent and a wait that has passed - is the centre's.
 func (l *runLedger) resumeAllowed(chatID int64) bool {
 	if !l.enabled() {
 		return false
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	mark := l.resumed[chatID]
-	if mark.Attempts >= resumeBurst {
-		return false
-	}
-	return mark.Next.IsZero() || !time.Now().Before(mark.Next)
+	return l.ledger.ResumeAllowed(contract.ConversationIDFromInt64(chatID), time.Now())
 }
 
 // burstSpent reports whether the chat has used every attempt it was allowed, which is
@@ -339,9 +341,7 @@ func (l *runLedger) burstSpent(chatID int64) bool {
 	if !l.enabled() {
 		return false
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.resumed[chatID].Attempts >= resumeBurst
+	return l.ledger.BurstSpent(contract.ConversationIDFromInt64(chatID))
 }
 
 // resumeDelay is how long this chat still has to wait before its next attempt.
@@ -349,45 +349,27 @@ func (l *runLedger) resumeDelay(chatID int64) time.Duration {
 	if !l.enabled() {
 		return 0
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	mark := l.resumed[chatID]
-	if mark.Next.IsZero() {
-		return 0
-	}
-	if d := time.Until(mark.Next); d > 0 {
-		return d
-	}
-	return 0
+	return l.ledger.ResumeDelay(contract.ConversationIDFromInt64(chatID), time.Now())
 }
 
-// markResumed charges one attempt to the chat's budget and schedules the next one
-// later than this one, so a session that keeps dying is waited for, not spun on.
+// markResumed charges one attempt to the chat's budget and schedules the next one later
+// than this one, so a session that keeps dying is waited for, not spun on.
 func (l *runLedger) markResumed(chatID int64) {
 	if !l.enabled() {
 		return
 	}
-	l.mu.Lock()
-	mark := l.resumed[chatID]
-	mark.Attempts++
-	mark.Next = time.Now().Add(delayFor(mark.Attempts, l.backoffUnit))
-	l.resumed[chatID] = mark
-	l.mu.Unlock()
+	l.ledger.ChargeResume(contract.ConversationIDFromInt64(chatID), time.Now())
 	l.save()
 }
 
-func delayFor(attempt int, unit time.Duration) time.Duration {
-	if unit <= 0 {
-		unit = resumeBackoff
+// setResumeBudget writes a chat budget directly, reaching the centre rule. It is the
+// seam a test uses to begin from a budget already partly spent.
+func (l *runLedger) setResumeBudget(chatID int64, attempts int, next time.Time) {
+	if !l.enabled() {
+		return
 	}
-	d := unit
-	for i := 1; i < attempt && d < resumeBackoffCap; i++ {
-		d *= 2
-	}
-	if d > resumeBackoffCap {
-		d = resumeBackoffCap
-	}
-	return d
+	l.ledger.SetResumeBudget(contract.ConversationIDFromInt64(chatID), manager.ResumeMark{Attempts: attempts, Next: next})
+	l.save()
 }
 
 // resumeAttempts reports how many resume attempts this chat has already paid for.
@@ -395,13 +377,11 @@ func (l *runLedger) resumeAttempts(chatID int64) int {
 	if !l.enabled() {
 		return 0
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.resumed[chatID].Attempts
+	return l.ledger.ResumeAttempts(contract.ConversationIDFromInt64(chatID))
 }
 
-// messageIDOf pulls the delivered message identity out of a Telegram response. It
-// lives here because the ledger is what remembers it.
+// messageIDOf pulls the delivered message identity out of a Telegram response. It lives
+// here because reading a Telegram response is the interface's job.
 func messageIDOf(resp any) string {
 	switch v := resp.(type) {
 	case map[string]any:
@@ -428,7 +408,18 @@ func idFromFields(fields map[string]any) string {
 	return ""
 }
 
-// newRunID builds an identifier used only to name a hand-off in the logs.
+// chatIDOfOpenRun reads the numeric identity back out of a chat identity the centre
+// named. An open run entered this file as a number, so a value that is not decimal means
+// the document and the registry disagree, and 0 is what such a disagreement looks like
+// from this side.
+func chatIDOfOpenRun(id contract.ConversationID) int64 {
+	n, _ := id.Int64()
+	return n
+}
+
+// newRunID builds an identifier used only to name a hand-off in the logs. Run identity
+// is issued by the centre (manager.RunRefs); this name is not a run identity and nothing
+// in the tree compares the two.
 func newRunID() string {
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {

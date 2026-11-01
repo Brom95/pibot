@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
@@ -143,7 +144,7 @@ func TestResumeAttemptsAreBoundedWithAGrowingWait(t *testing.T) {
 
 	b.runs.markResumed(4242)
 	if !b.runs.burstSpent(4242) || b.runs.resumeAllowed(4242) {
-		t.Fatalf("a spent burst was not spent: %+v", b.runs.resumed[4242])
+		t.Fatalf("a spent burst was not spent: %d attempts already paid for", b.runs.resumeAttempts(4242))
 	}
 	if b.runs.resumeAllowed(777) == b.runs.burstSpent(777) {
 		t.Fatalf("another chat was charged with this burst")
@@ -152,7 +153,7 @@ func TestResumeAttemptsAreBoundedWithAGrowingWait(t *testing.T) {
 	restarted := newRunLedger(b.runLedgerFile())
 	restarted.load()
 	if !restarted.burstSpent(4242) || restarted.resumeAllowed(4242) {
-		t.Fatalf("the spent burst did not survive the restart: %+v", restarted.resumed[4242])
+		t.Fatalf("the spent burst did not survive the restart: %d attempts already paid for", restarted.resumeAttempts(4242))
 	}
 
 	// A run that settles restores the budget, the way a supervisor resets backoff after
@@ -160,10 +161,68 @@ func TestResumeAttemptsAreBoundedWithAGrowingWait(t *testing.T) {
 	b.runs.openRun(4242, "session-ref-1")
 	b.runs.closeRun(4242)
 	if !b.runs.resumeAllowed(4242) || b.runs.burstSpent(4242) {
-		t.Fatalf("a settled run did not restore the budget: %+v", b.runs.resumed[4242])
+		t.Fatalf("a settled run did not restore the budget: %d attempts left paid for", b.runs.resumeAttempts(4242))
 	}
 	if delayFor(1, resumeBackoff) >= delayFor(2, resumeBackoff) || delayFor(9, resumeBackoff) > resumeBackoffCap {
 		t.Fatalf("the backoff is not a growing wait with a cap: %v %v %v", delayFor(1, resumeBackoff), delayFor(2, resumeBackoff), delayFor(9, resumeBackoff))
+	}
+}
+
+// TestResumeRulesComeFromTheCentrePolicy states who owns the ladder the bridge applies.
+// Before this move the burst, the unit, the cap and the doubling lived in this package;
+// they are the centre's now, and the names here are the centre's values. The test checks
+// both halves: the names cannot drift, and what the bridge reports for a chat is what the
+// centre's policy computes.
+func TestResumeRulesComeFromTheCentrePolicy(t *testing.T) {
+	if resumeBurst != manager.DefaultResumeBurst {
+		t.Fatalf("the bridge keeps a burst of %d while the centre states %d", resumeBurst, manager.DefaultResumeBurst)
+	}
+	if resumeBackoff != manager.DefaultResumeUnit || resumeBackoffCap != manager.DefaultResumeCap {
+		t.Fatalf("the bridge waits %v up to %v while the centre states %v up to %v", resumeBackoff, resumeBackoffCap, manager.DefaultResumeUnit, manager.DefaultResumeCap)
+	}
+	if noteLimit != manager.DefaultStopNoteLimit {
+		t.Fatalf("the bridge keeps %d stop reasons while the centre states %d", noteLimit, manager.DefaultStopNoteLimit)
+	}
+
+	b, _ := newLedgerBot(t)
+	b.runs.openRun(4242, "session-1")
+	b.runs.markResumed(4242)
+
+	policy := manager.DefaultResumePolicy()
+	first := b.runs.resumeDelay(4242)
+	if first <= 0 || first > policy.Delay(1) {
+		t.Fatalf("the wait after the first attempt is %v, want no more than the centre's %v", first, policy.Delay(1))
+	}
+	if got := b.runs.resumeAttempts(4242); got != 1 {
+		t.Fatalf("the ledger charged %d attempts for one resume, want 1", got)
+	}
+	if b.runs.resumeAllowed(4242) {
+		t.Fatalf("the attempt just charged is allowed again")
+	}
+
+	// A test that shortens the ladder goes through the centre's policy, not through a
+	// number this package keeps to itself. A chat whose wait has not passed is refused,
+	// and the refusal says how long is left.
+	b.runs.setBackoffUnit(5 * time.Millisecond)
+	b.runs.setResumeBudget(4242, 1, time.Now().Add(5*time.Millisecond))
+	if b.runs.resumeAllowed(4242) {
+		t.Fatalf("a chat with a wait still running was allowed to resume")
+	}
+	if left := b.runs.resumeDelay(4242); left <= 0 || left > 5*time.Millisecond {
+		t.Fatalf("the wait the centre scheduled reads %v, want at most 5ms", left)
+	}
+	if spent := b.runs.burstSpent(4242); spent {
+		t.Fatalf("a chat with 1 attempt out of %d was reported as spent", resumeBurst)
+	}
+	time.Sleep(7 * time.Millisecond)
+	if !b.runs.resumeAllowed(4242) {
+		t.Fatalf("the chat is refused after its wait passed: %v left", b.runs.resumeDelay(4242))
+	}
+
+	b.runs.openRun(4242, "session-2")
+	b.runs.closeRun(4242)
+	if !b.runs.resumeAllowed(4242) || b.runs.resumeAttempts(4242) != 0 {
+		t.Fatalf("a run that settled left %d paid attempts behind: the centre returns the budget", b.runs.resumeAttempts(4242))
 	}
 }
 
