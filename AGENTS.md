@@ -45,6 +45,28 @@ rendering), and gather best practices. State the key findings in your plan.
 Never implement from knowledge alone when the behaviour is API-specific or
 edge-case-dependent.
 
+## Script-first tool use
+
+Batch tool calls that do not depend on each other into one codemode script run, chain a
+measurement into the call that consumes it inside one script, and filter large output inside
+the script instead of carrying it into the conversation. A single tool call is fine for one
+file read or one edit - the rule is about batches, not about wrapping everything.
+
+The sandbox has no file system, no network and no Node APIs of its own: file and shell work
+goes through the tools the script calls.
+
+Three limits worth knowing before writing a long script:
+
+- A script that generates shell text through a heredoc inside a JavaScript string template
+  fails on shell substitution ($VAR and command substitution are expanded too early). Write
+  the payload with a file-writing tool and run it in a separate call.
+- A script is killed at 200000 characters of generated script text and at a wall-clock cap.
+  Long work is split into several calls rather than looped inside one. Commits and tool calls
+  already made are not undone by the kill.
+- A call cancelled by a bridge or daemon restart is not retried blindly: the tool calls it
+  already made were not undone, so read the tree state before running the same work again.
+
+
 ## OpenSpec workflow
 
 Any change to this project — code, specs, or docs — must go through the full
