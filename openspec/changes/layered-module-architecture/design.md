@@ -374,3 +374,35 @@ This is what makes rows 4.9 and 4.10 one piece of work rather than two renamings
 sit on both ends of the chain: the scan that forbids a reader-facing sentence inside the agent adapter, and
 the scan that forbids the agent's event names inside the package that does the wording. A chain that only
 exists in prose would let a sentence back in from either side without a test noticing.
+
+## Decision: what a plugin can ask a chat for, and where that stops
+
+The Master asked what this solution lacks so that extensions like pi-goal-x work through the bridge. Two of the
+gaps turned out to be plumbing and one turned out to be a wall, and the three are written down separately because
+they are answered differently.
+
+What already works is the part that needed a protocol: a slash command reaches pi unchanged (the facing-message
+rule hands over a message starting with `/` verbatim specifically so pi recognises it), pi states that extension
+commands execute immediately even while a run is streaming, and the four blocking dialog methods - select,
+confirm, input, editor - are already decoded by the agent adapter into the same dialog the bridge renders for an
+agent tool question. A plugin that asks is therefore already legible to a Telegram reader.
+
+What is missing cheaply: the fire-and-forget half of the same subprotocol. The decoder answers four method names
+and answers every other name by refusing to carry it, so a notification, a status line, a widget or a title from an
+extension is dropped. The extension measured here uses that half constantly - it says "the draft was discarded",
+"a draft is already active; resuming it", "No open goals" through notifications, and a reader of Telegram hears
+none of it. Rows 4.11 and 4.12 carry those into the report concept the same chain already moves, and the wording
+table words them: a plugin message is agent-side content, so the adapter may only name it, never phrase it.
+
+What is missing as a fact of the transport: pi exposes no command that lists the slash commands a session has.
+The bridge cannot learn that `/goal` exists, so the command list an interface advertises has to be declared rather
+than discovered - and declaring it inside the bridge would be the kind of knowledge this change exists to move out
+of the bridge.
+
+Where the wall is, named instead of wished away: RPC degrades the terminal-owned surface. `custom()` returns
+undefined, `onTerminalInput()` is a no-op unsubscribe, working-message and indicator controls, footer, header and
+autocomplete providers are unavailable, `getEditorText()` returns empty and theme switching refuses. The extension
+measured here builds its richest interaction on exactly that surface - a modal owning keyboard input, keybinding
+hints, a widget - so the keyboard-driven goal dialog has no Telegram form. What a bridge can honestly offer is a
+button and a line of text. Writing the wall down matters: a bridge that pretended otherwise would ship a plugin
+integration that works only as long as nobody looks at it.

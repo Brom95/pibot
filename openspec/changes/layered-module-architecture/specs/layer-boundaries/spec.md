@@ -8,6 +8,38 @@ the service is deployed lives.
 
 ## ADDED Requirements
 
+### Requirement: One-way extension requests reach the chat as concepts
+
+The agent adapter SHALL name every extension request it can recognize, including the methods that ask
+for no answer, and SHALL NOT carry wording for them. An interface decides which of them its reader is
+shown and how often, so a status restated every turn does not arrive as a stack of identical messages.
+A method the adapter cannot name is refused and named as refused, never carried as something else.
+
+#### Scenario: An extension reports something without waiting
+- **WHEN** the asking side notifies a reader without expecting a reply
+- **THEN** the concept reaches the centre with its kind and values and no sentence attached
+
+#### Scenario: A status is restated every turn
+- **WHEN** the asking side sets the same status repeatedly while a run goes on
+- **AND** the reader of that interface is not sent one message per restatement
+
+### Requirement: The commands an interface advertises are declared
+
+The commands offered to a reader SHALL come from a declared list, and the bridge SHALL NOT guess which
+commands exist. A command added by an extension is offered as a control only because it was declared;
+an extension that is not loaded adds no dead entry, and a command the transport cannot list is not
+invented from what a bridge supposes is installed.
+
+#### Scenario: An extension command reaches the menu
+- **WHEN** a declared list includes a command that lives only in an extension
+- **THEN** a reader is offered that command as a control, and choosing it reaches the extension
+
+#### Scenario: An extension is absent
+- **WHEN** the declared list names a command whose extension is not loaded
+- **AND** no control is offered for it
+
+
+
 ### Requirement: One centre with two replaceable adapters
 
 The system SHALL run as one centre that owns orchestration, one agent adapter, one interface adapter
