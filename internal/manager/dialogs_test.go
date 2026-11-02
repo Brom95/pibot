@@ -90,13 +90,31 @@ func TestAnAnswerAppliesToTheOneQuestionItBelongsTo(t *testing.T) {
 	go func() {
 		first <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-1", Kind: agent.DialogChoice, Prompt: "First?", Options: []string{"a", "b"}})
 	}()
-	hub.next(t)
+	firstEvent := hub.next(t)
 	go func() {
 		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-2", Kind: agent.DialogChoice, Prompt: "Second?", Options: []string{"c", "d"}})
 	}()
+	// A chat is shown one question at a time: the centre holds the second question, it is not put in front
+	// of the reader while the first one is still open.
+	select {
+	case late := <-hub.events:
+		t.Fatalf("the second question was shown while the first one was still open: %q", late.Text)
+	default:
+	}
+	if !ledger.Answer(conv, firstEvent.AnswerToken, "a") {
+		t.Fatalf("the answer to the question the chat was shown was refused")
+	}
+	select {
+	case got := <-first:
+		if got.Value != "a" {
+			t.Fatalf("the first question resolved as %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the first question stayed open after its own answer arrived")
+	}
 	event := hub.next(t)
 	if event.Text != "Second?" || event.AnswerToken == "" {
-		t.Fatalf("the second question was published as %q on token %q", event.Text, event.AnswerToken)
+		t.Fatalf("the question that took its turn in front of the chat arrived as %q on token %q", event.Text, event.AnswerToken)
 	}
 
 	if ledger.Answer(conv, "no-such-handle", "a") {
@@ -250,16 +268,42 @@ func TestTheChatMessageAnswersTheOneOpenTextQuestion(t *testing.T) {
 	go func() {
 		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-2", Kind: agent.DialogText, Prompt: "First?"})
 	}()
+	showing := hub.next(t)
+	if showing.Text != "First?" {
+		t.Fatalf("the question the chat was shown in its own turn arrived as %q", showing.Text)
+	}
 	go func() {
 		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-3", Kind: agent.DialogText, Prompt: "Second?"})
 	}()
-	hub.next(t)
-	hub.next(t)
-	if _, ok := ledger.AnswerSoleTextQuestion(conv, "guessed"); ok {
-		t.Fatalf("a message was guessed onto one of two open questions")
+	waitOpenCount(t, ledger, conv, 2)
+	select {
+	case late := <-hub.events:
+		t.Fatalf("the second question was shown while the first one was still open: %q", late.Text)
+	default:
 	}
-	if got := len(ledger.OpenQuestions(conv)); got != 2 {
-		t.Fatalf("%d questions left open after a refused guess, want both still open", got)
+	if got := ledger.OpenCount(conv); got != 2 {
+		t.Fatalf("%d questions held open, want both held while only one is shown", got)
+	}
+	taken, ok := ledger.AnswerSoleTextQuestion(conv, "the words the reader typed")
+	if !ok || taken.Prompt != "First?" {
+		t.Fatalf("the typed message was not taken for the question the chat was shown: ok=%v taken=%+v", ok, taken)
+	}
+	late := hub.next(t)
+	if late.Text != "Second?" {
+		t.Fatalf("the question that took its turn in front of the chat arrived as %q", late.Text)
+	}
+	if _, ok := ledger.AnswerSoleTextQuestion(conv, "the words meant for the second"); !ok {
+		t.Fatalf("the question shown in its own turn could not take the words written for it")
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case got := <-second:
+			if got.Value == "" {
+				t.Fatalf("a question resolved without the words written for it: %+v", got)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("a question was left waiting past the words written for it")
+		}
 	}
 }
 
@@ -281,9 +325,14 @@ func TestAChatWithTwoOpenQuestionsKeepsTheOtherAnswerableAfterOneIsAnswered(t *t
 	go func() {
 		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-9b", Kind: agent.DialogText, Prompt: "Second?"})
 	}()
-	secondEvent := hub.next(t)
+	waitOpenCount(t, ledger, conv, 2)
+	select {
+	case late := <-hub.events:
+		t.Fatalf("the second question was shown while the first one was still open: %q", late.Text)
+	default:
+	}
 	if got := ledger.OpenCount(conv); got != 2 {
-		t.Fatalf("%d questions open for one chat, want both of them open: %q then %q", got, firstEvent.Text, secondEvent.Text)
+		t.Fatalf("%d questions held open for one chat, want both held while only one is shown: %q then the question waiting its turn", got, firstEvent.Text)
 	}
 
 	if !ledger.AnswerIndex(conv, firstEvent.AnswerToken, 1) {
@@ -296,6 +345,10 @@ func TestAChatWithTwoOpenQuestionsKeepsTheOtherAnswerableAfterOneIsAnswered(t *t
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatalf("the first question stayed open after its own answer arrived")
+	}
+	secondEvent := hub.next(t)
+	if secondEvent.Text != "Second?" {
+		t.Fatalf("the question that took the place of the answered one arrived as %q", secondEvent.Text)
 	}
 	if got := ledger.OpenCount(conv); got != 1 {
 		t.Fatalf("%d questions left open, want the second one still open and answerable", got)
@@ -341,7 +394,14 @@ func TestAClosedQuestionRefusesWithAReasonNamingWhatClosedIt(t *testing.T) {
 	go func() {
 		closed <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "c-1", Kind: agent.DialogText, Prompt: "Close me?"})
 	}()
-	hub.next(t)
+	waitOpenCount(t, ledger, conv, 2)
+	// Held rather than shown: this chat already holds a question in front of the reader, so the new one
+	// waits its turn and is closed by the end of the conversation without ever reaching the chat.
+	select {
+	case late := <-hub.events:
+		t.Fatalf("a second question was shown while the first one was still open: %q", late.Text)
+	default:
+	}
 	endedConv := contract.ConversationID("chat-7-wait")
 	endedCtx, cancelEnded := context.WithCancel(context.Background())
 	go func() {
@@ -379,4 +439,115 @@ func TestAClosedQuestionRefusesWithAReasonNamingWhatClosedIt(t *testing.T) {
 	if got := ledger.OpenCount(endedConv); got != 0 {
 		t.Fatalf("%d questions still open in the conversation whose wait ended, want none", got)
 	}
+}
+
+// TestAChatIsShownOneQuestionAtATime is the rule the Master gave on 2026-11-02: the reader is shown a
+// single question at a time. The centre still holds every question the asking side asked - row 2.1 keeps
+// that - but a second question is not put in front of the chat until the first one is answered, refused
+// or closed. A chat holding two questions at once is a chat that has to work out which one its own next
+// message will answer.
+func TestAChatIsShownOneQuestionAtATime(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-queue")
+	first := make(chan agent.DialogAnswer, 1)
+	second := make(chan agent.DialogAnswer, 1)
+	go func() {
+		first <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "q-1", Kind: agent.DialogText, Prompt: "First question"})
+	}()
+	e1 := hub.next(t)
+	go func() {
+		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "q-2", Kind: agent.DialogText, Prompt: "Second question"})
+	}()
+	time.Sleep(300 * time.Millisecond)
+	select {
+	case late := <-hub.events:
+		t.Fatalf("the second question was shown while the first one was still open: %q", late.Text)
+	default:
+	}
+	if got := ledger.OpenCount(conv); got != 2 {
+		t.Fatalf("%d questions held open, want both held while only one is shown", got)
+	}
+
+	if !ledger.Answer(conv, e1.AnswerToken, "the first answer") {
+		t.Fatalf("the answer to the shown question was refused")
+	}
+	select {
+	case got := <-first:
+		if got.Value != "the first answer" {
+			t.Fatalf("the first question resolved as %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the first question stayed open after its own answer")
+	}
+	e2 := hub.next(t)
+	if e2.Text != "Second question" || e2.AnswerToken == "" {
+		t.Fatalf("the question that took the place of the answered one arrived as %q on token %q", e2.Text, e2.AnswerToken)
+	}
+	if !ledger.Answer(conv, e2.AnswerToken, "the second answer") {
+		t.Fatalf("the question that was shown second was not answerable")
+	}
+	select {
+	case got := <-second:
+		if got.Value != "the second answer" {
+			t.Fatalf("the second question resolved as %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the second question never took the answer written for it")
+	}
+}
+
+// TestATypedMessageAnswersTheQuestionTheChatWasShown: the words a chat typed belong to the question that
+// chat was actually shown, not to whichever text question the centre happens to hold open.
+func TestATypedMessageAnswersTheQuestionTheChatWasShown(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-typed")
+	shown := make(chan agent.DialogAnswer, 1)
+	hidden := make(chan agent.DialogAnswer, 1)
+	go func() {
+		shown <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "t-1", Kind: agent.DialogText, Prompt: "Shown question"})
+	}()
+	hub.next(t)
+	go func() {
+		hidden <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "t-2", Kind: agent.DialogText, Prompt: "Hidden question"})
+	}()
+	time.Sleep(300 * time.Millisecond)
+
+	open, ok := ledger.AnswerSoleTextQuestion(conv, "the words the reader typed")
+	if !ok {
+		t.Fatalf("the centre refused to take the typed message for the one question the chat was shown")
+	}
+	if open.Prompt != "Shown question" {
+		t.Fatalf("the typed message was taken for %q instead of the question the chat was shown", open.Prompt)
+	}
+	select {
+	case got := <-shown:
+		if got.Value != "the words the reader typed" {
+			t.Fatalf("the shown question resolved as %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the shown question never took the typed answer")
+	}
+	select {
+	case got := <-hidden:
+		t.Fatalf("a question the chat was never shown was answered by a message meant for another: %+v", got)
+	default:
+	}
+	if got := ledger.OpenCount(conv); got != 1 {
+		t.Fatalf("%d questions still open, want the hidden one held for its own turn in front of the chat", got)
+	}
+}
+
+// waitOpenCount waits until the centre holds the wanted number of questions for one chat: a test that asks
+// a question in its own goroutine must not read the book before the question was written into it.
+func waitOpenCount(t *testing.T, l *DialogLedger, conv contract.ConversationID, want int) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if l.OpenCount(conv) == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the centre holds %d questions for %q, want %d", l.OpenCount(conv), conv, want)
 }

@@ -38,6 +38,14 @@ The bridge SHALL route an answer to the open question it was given, and only tha
 - **WHEN** two dialogs are open in the same chat and the reader answers one
 - **THEN** only that dialog is resolved, and the other stays open and remains answerable
 
+#### Scenario: a chat is shown one question at a time
+
+- **WHEN** a question is asked while the chat already holds a question it was shown
+- **THEN** the centre holds the new question and does not put it in front of the reader until the question
+  the chat was shown is answered, refused, or closed
+- **AND** a message the chat types answers the question the chat was shown, not a question the chat never saw
+- **AND** a question that is held stays answerable by the handle the centre issued for it
+
 #### Scenario: an answer arrives after the run ended
 
 - **WHEN** the reader answers a dialog whose run has already ended

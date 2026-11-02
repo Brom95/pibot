@@ -16,6 +16,10 @@ type openDialog struct {
 	token  string
 	dialog agent.Dialog
 	done   chan agent.DialogAnswer
+	// shown says this question has been put in front of the chat. A chat is shown one question at a time:
+	// the centre keeps every question the asking side asked, but a second question waits its turn instead
+	// of joining the first one in front of the reader.
+	shown bool
 }
 
 // DialogLedger keeps the questions this daemon has been asked and not yet answered. It exists because
@@ -55,9 +59,11 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 	l.open[token] = opened
 	l.byConv[conv] = append(l.byConv[conv], opened)
 	hub := l.hub
+	show := l.nextToShowLocked(conv) == opened
+	opened.shown = show
 	l.mu.Unlock()
 
-	if hub != nil {
+	if show && hub != nil {
 		hub.Publish(contract.Event{
 			Kind:         contract.QuestionAsked,
 			Conversation: conv,
@@ -75,6 +81,53 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 		l.close(opened, RefusalWaitEnded)
 		return agent.DialogAnswer{Refused: true, Reason: RefusalWaitEnded}
 	}
+}
+
+// nextToShowLocked returns the question that should take the chat now, or nil when the chat already holds
+// a question it was shown. Call it with l.mu held. Questions are taken in the order they arrived, so a
+// question asked while another is open is not skipped and not answered on the reader behalf - it is simply
+// next in line.
+func (l *DialogLedger) nextToShowLocked(conv contract.ConversationID) *openDialog {
+	var next *openDialog
+	for _, one := range l.byConv[conv] {
+		select {
+		case <-one.done:
+			continue
+		default:
+		}
+		if one.shown {
+			return nil
+		}
+		if next == nil {
+			next = one
+		}
+	}
+	return next
+}
+
+// askedEvent is the report a question makes when it reaches the chat.
+func askedEvent(conv contract.ConversationID, opened *openDialog) contract.Event {
+	return contract.Event{
+		Kind:         contract.QuestionAsked,
+		Conversation: conv,
+		Text:         opened.dialog.Prompt,
+		Options:      opened.dialog.Options,
+		Recommended:  opened.dialog.Recommended,
+		AnswerToken:  opened.token,
+	}
+}
+
+// showNextLocked marks the question next in line as shown and hands back the report it owes the chat. Call
+// it with l.mu held and publish the event once the lock is let go: a hub that hands a report to a
+// subscriber must not be doing it while the centre own book is closed.
+func (l *DialogLedger) showNextLocked(conv contract.ConversationID) *contract.Event {
+	next := l.nextToShowLocked(conv)
+	if next == nil || l.hub == nil {
+		return nil
+	}
+	next.shown = true
+	event := askedEvent(conv, next)
+	return &event
 }
 
 // The refusal reasons the centre names. A refusal is one shape to the asking side - no value, and a
@@ -107,6 +160,11 @@ func (l *DialogLedger) OpenQuestions(conv contract.ConversationID) []OpenQuestio
 	defer l.mu.Unlock()
 	var out []OpenQuestion
 	for _, one := range l.byConv[conv] {
+		// Only a question the chat was shown is named: a question still waiting its turn is nothing the
+		// reader can answer, and naming it would invite an answer aimed at a question the chat cannot see.
+		if !one.shown {
+			continue
+		}
 		select {
 		case <-one.done:
 			continue
@@ -220,8 +278,13 @@ func (l *DialogLedger) resolve(conv contract.ConversationID, token string, answe
 			break
 		}
 	}
+	next := l.showNextLocked(conv)
+	hub := l.hub
 	l.mu.Unlock()
 	opened.done <- answer
+	if next != nil {
+		hub.Publish(*next)
+	}
 	return true
 }
 
@@ -244,6 +307,11 @@ func (l *DialogLedger) close(opened *openDialog, reason string) {
 			break
 		}
 	}
+	next := l.showNextLocked(opened.conv)
+	hub := l.hub
 	l.mu.Unlock()
 	opened.done <- agent.DialogAnswer{Refused: true, Reason: reason}
+	if next != nil {
+		hub.Publish(*next)
+	}
 }
