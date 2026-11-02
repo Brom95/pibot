@@ -28,7 +28,9 @@ var (
 // that director over the records this bridge keeps, and saying the one line a chat gets when the centre
 // stops trying.
 func (b *Bot) ReconcileRuns(ctx context.Context) {
-	b.resumeDirector().ReconcileAll(ctx)
+	if director := b.resumeDirector(); director != nil {
+		director.ReconcileAll(ctx)
+	}
 }
 
 // resumeDirector builds the centre's orchestrator over this bridge's records: the run ledger and
@@ -42,6 +44,11 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 // file again - drops the old director's appointments instead of letting two directors spend one
 // chat's budget.
 func (b *Bot) resumeDirector() *manager.ResumeDirector {
+	// A bridge with no records has no run to bring back to a session: what the director reads are
+	// this bridge's records, and a bridge built without them has nothing for it to read.
+	if b.runs == nil {
+		return nil
+	}
 	b.resumeMu.Lock()
 	defer b.resumeMu.Unlock()
 

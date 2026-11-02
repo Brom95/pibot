@@ -51,10 +51,27 @@ func (h *restarterHarness) RequestServiceRestart(ctx context.Context) error {
 	return h.err
 }
 
+// restartBot builds a bridge and hands it the door the composition root would hand it. In the running
+// program that door is built in package main and reaches the rebuild mechanism there; here it is an
+// adapter over the test harness, so a test can count requests and make the door refuse. The bridge
+// itself never builds one.
 func restartBot(t *testing.T, h pi.Harness) *Bot {
 	t.Helper()
 	b, _ := newReconcileBot(t, h)
+	if restarter, ok := h.(pi.ServiceRestarter); ok {
+		b.SetRestartDoor(testRestartDoor{restarter: restarter})
+	}
 	return b
+}
+
+// testRestartDoor is a test-only adapter: it turns a harness that answers RequestServiceRestart into
+// the door the bridge is handed.
+type testRestartDoor struct {
+	restarter pi.ServiceRestarter
+}
+
+func (d testRestartDoor) RequestRestart(ctx context.Context, cause contract.StopCause) error {
+	return d.restarter.RequestServiceRestart(ctx)
 }
 
 // dispatchChat hands the bridge one private text update, the way the poll loop would.
@@ -314,9 +331,10 @@ func TestARefusedRestartIsToldAndNotRetried(t *testing.T) {
 // path exists only in the runner file; no prompt composition, menu text or agent-facing
 // surface carries it anywhere else.
 func TestNoRunIsOfferedTheRestartPath(t *testing.T) {
-	allowed := map[string]bool{
-		"restart.go": true,
-	}
+	// Nothing in these directories is allowed to carry the path: the mechanism lives at the
+	// composition root (restart.go in package main) and the bridge reaches it only through the door it
+	// was handed.
+	allowed := map[string]bool{}
 	sentinels := []string{"install.sh", "systemd-run", "systemctl"}
 
 	for _, dir := range []string{".", "../pi"} {
@@ -387,62 +405,17 @@ func TestAPromptThatNeverBecameARunIsStillASettlePointForARestart(t *testing.T) 
 	}
 }
 
-// A directory that carries no installer is not a rebuild. The runner refuses before it starts
-// anything, so a chat is never told "Restarting:" about a unit that could only fail — which is
-// what the live deployment would do today, because the bridge's working directory
-// (/media/brom/storage/Projects/personal) carries no install.sh.
-func TestARebuildDirectoryWithoutAnInstallerIsRefused(t *testing.T) {
-	empty := t.TempDir()
+// What the composition root's door says when the deployment recorded no directory a rebuild can
+// happen in, quoted here so the chat-facing half of that refusal is tested where the chat is: a
+// bridge whose door refuses tells the chat it refused, in the words the door used, and never announces
+// a restart that could not happen.
+const unrebuildableDirReason = " carries no install.sh, so it is not a rebuild directory"
 
-	err := transientUnitRestart(empty)(context.Background())
-
-	if err == nil {
-		t.Fatalf("a rebuild directory with no install.sh was accepted and a unit was started for it: %s", empty)
-	}
-	if !strings.Contains(err.Error(), "install.sh") {
-		t.Fatalf("the refusal does not name what is missing: %v", err)
-	}
-}
-
-// The rebuild happens in the directory the deployment recorded, and in no other. The installer
-// records it in the unit it writes (PIBOT_RESTART_PROJECT_DIR); the bridge's working directory is
-// never the rebuild target and never a fallback.
-func TestTheRebuildDirectoryIsTheOneTheDeploymentRecorded(t *testing.T) {
-	project := t.TempDir()
-	plain := t.TempDir()
-	if err := os.WriteFile(filepath.Join(project, "install.sh"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("write the installer: %v", err)
-	}
-
-	dir, ok := resolveRestartProjectDir(func(string) string { return project })
-	if !ok || dir != project {
-		t.Fatalf("the recorded directory was not the rebuild target: ok=%v dir=%q", ok, dir)
-	}
-
-	if got, taken := resolveRestartProjectDir(func(string) string { return plain }); taken {
-		t.Fatalf("a directory carrying no install.sh was taken as a rebuild target: %q", got)
-	}
-
-	// No record is never filled in with wherever the bridge happens to be working. That is
-	// exactly the mistake this deployment shipped with.
-	if got, taken := resolveRestartProjectDir(func(string) string { return "" }); taken || got != "" {
-		t.Fatalf("the working directory was used as a fallback for a missing record: ok=%v dir=%q", taken, got)
-	}
-}
-
-// A bridge whose deployment recorded no usable rebuild directory wires no runner, and the chat
-// hears the refusal through the manager door rather than a restart that could not happen. Nothing
-// is started, so no unit is left failing in the user's session manager.
+// A bridge whose door refuses because the recorded directory cannot rebuild passes that refusal
+// through to the chat. Nothing is started, and no unit is left failing in the user's session manager.
 func TestAProjectWithNoUsableRebuildDirectoryIsRefusedToTheChat(t *testing.T) {
 	plain := t.TempDir()
-	t.Setenv(restartEnvVar, plain)
-
-	b := restartBot(t, pi.NewManager("", nil, "", 2))
-	wireRestartRunner(b)
-
-	if b.restartProjectDir != "" {
-		t.Fatalf("a directory with no install.sh was recorded as the rebuild target: %q", b.restartProjectDir)
-	}
+	b := restartBot(t, &restarterHarness{err: errors.New(plain + unrebuildableDirReason)})
 
 	dispatchChat(b, "/restart")
 
@@ -450,6 +423,11 @@ func TestAProjectWithNoUsableRebuildDirectoryIsRefusedToTheChat(t *testing.T) {
 	joined := strings.ToLower(strings.Join(writes, " | "))
 	if !strings.Contains(joined, "not issued") {
 		t.Fatalf("the chat was not told the restart was refused: %+v", writes)
+	}
+	// The reason is checked in the words the door used, not byte for byte: what the bridge
+	// sends is Telegram-escaped text, and a punctuation mark in a sentence arrives escaped.
+	if !strings.Contains(joined, "install") || !strings.Contains(joined, "rebuild directory") {
+		t.Fatalf("the refusal did not carry the door's own reason: %+v", writes)
 	}
 	if units := restartUnitsFor(t, plain); units != "" {
 		t.Fatalf("a unit was started for a rebuild directory that cannot rebuild: %s", units)

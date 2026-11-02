@@ -71,10 +71,12 @@ var transitionalArrows = map[string]transitionalRow{
 		because: "the inherited formatting helpers are transitional and dissolved by 9.3",
 	},
 	// The composition root. It is the one place a concrete adapter may be named, and it names none
-	// yet — it names the transitional bridge instead.
+	// yet — it names the transitional bridge instead, plus the abstraction it wires a restart door to
+	// and the contract that door speaks: since 6.4 the mechanism that can bring the service back up
+	// lives here and nowhere else, and the bridge reaches it only through agent.RestartDoor.
 	"": {
-		imports: []string{"internal/bot", "internal/config"},
-		because: "the composition root wires what it is given; 5.5 gives it the adapters to wire and this row changes to name them",
+		imports: []string{"internal/agent", "internal/bot", "internal/config", "internal/contract"},
+		because: "the composition root wires what it is given; 5.5 gives it the adapters to wire and this row changes to name them. Since 6.4 it also holds the unit-escape mechanism, which is the one place the rule allows it",
 	},
 }
 

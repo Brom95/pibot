@@ -83,9 +83,10 @@ func TestAHarnessWithoutTheRestartCapabilityIsRefusedWithItsReason(t *testing.T)
 	if !strings.Contains(writes[0], "cannot reach a service restart") {
 		t.Fatalf("the refusal did not name its reason: %q", writes[0])
 	}
-	b.restartMu.Lock()
-	defer b.restartMu.Unlock()
-	if b.restartPending {
+	// The request is refused where it stands, and nothing is held behind it either: a restart is
+	// never queued on a bridge that cannot reach one, because that bridge would then hold a promise
+	// nobody can keep.
+	if _, _, held := b.drainState().HeldRestart(); held {
 		t.Fatal("a restart was queued even though this bridge cannot reach one")
 	}
 }

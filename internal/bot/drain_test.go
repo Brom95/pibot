@@ -35,7 +35,32 @@ func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 		bufferStates:   map[int64]*bufferState{},
 		stoppedChats:   map[int64]bool{},
 	}
+	// The drain decides what is in flight by reading the centre's records, so a bridge built for a
+	// drain test holds them the way a real one does.
+	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 	return b, ct
+}
+
+// drainRunInFlight states a run in flight the way the bridge states one: a record the ledger holds
+// open, and an answer this bridge has said is in the water. A drain test that only set a private flag
+// would be testing a flag, not the drain.
+func drainRunInFlight(b *Bot, chatID int64, ref string) {
+	b.runs.openRun(chatID, ref)
+	b.bufferMu.Lock()
+	b.bufferStates[chatID] = &bufferState{windowStart: time.Now(), active: true}
+	b.syncDeliveryWindowLocked(chatID)
+	b.bufferMu.Unlock()
+}
+
+// drainAnswerDelivered closes both halves, in the order a run that delivered its answer closes them.
+func drainAnswerDelivered(b *Bot, chatID int64) {
+	b.bufferMu.Lock()
+	if bs := b.bufferStates[chatID]; bs != nil {
+		bs.active = false
+	}
+	b.syncDeliveryWindowLocked(chatID)
+	b.bufferMu.Unlock()
+	b.runs.closeRun(chatID)
 }
 
 // TestDrainWithNoRunInFlightExitsAtOnce keeps the ordinary reinstall fast: a drain
@@ -66,16 +91,10 @@ func TestDrainWithNoRunInFlightExitsAtOnce(t *testing.T) {
 func TestDrainWaitsForTheRunInProgress(t *testing.T) {
 	ft := &fakeTransport{}
 	b, ct := newDrainBot(t, ft)
-	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
-	b.bufferMu.Unlock()
+	drainRunInFlight(b, 42, "session-7")
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		b.bufferMu.Lock()
-		if bs := b.bufferStates[42]; bs != nil {
-			bs.active = false
-		}
-		b.bufferMu.Unlock()
+		drainAnswerDelivered(b, 42)
 	}()
 	b.drainTimeout = 5 * time.Second
 	b.BeginDrain()
@@ -100,9 +119,7 @@ func TestDrainWaitsForTheRunInProgress(t *testing.T) {
 func TestDrainGivesUpAtTheTimeoutAndAnnouncesTheCut(t *testing.T) {
 	ft := &fakeTransport{}
 	b, ct := newDrainBot(t, ft)
-	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
-	b.bufferMu.Unlock()
+	drainRunInFlight(b, 42, "session-7")
 	b.drainTimeout = 150 * time.Millisecond
 	b.BeginDrain()
 
@@ -148,16 +165,10 @@ func TestDrainClosesAgentSessionsAfterWaiting(t *testing.T) {
 	b, _ := newDrainBot(t, ft)
 	h := &closingHarness{fakeHarness: &fakeHarness{}}
 	b.pi = h
-	b.bufferMu.Lock()
-	b.bufferStates[7] = &bufferState{windowStart: time.Now(), active: true}
-	b.bufferMu.Unlock()
+	drainRunInFlight(b, 7, "session-7")
 	go func() {
 		time.Sleep(150 * time.Millisecond)
-		b.bufferMu.Lock()
-		if bs := b.bufferStates[7]; bs != nil {
-			bs.active = false
-		}
-		b.bufferMu.Unlock()
+		drainAnswerDelivered(b, 7)
 	}()
 	b.drainTimeout = 5 * time.Second
 	b.BeginDrain()

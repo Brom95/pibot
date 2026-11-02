@@ -747,3 +747,60 @@ abstraction module declares has a second copy in the tree.
 row for `internal/bot` gained `internal/agent`, with the reason attached: the bridge now discovers the
 adapter's resume capability through the abstraction's own port instead of declaring a seam of its own. That edge is
 already in the final row for the centre, and 9.1 deletes the package borrowing it.
+
+## 19. What the drain and its restart request landed as (6.3 and 6.4, red captured live first)
+
+**The red was observed on the live service before the centre had a drain to write against.** The 2026-11-01 12:11:15Z
+chain (09:11 Pacific) is the case a centre drain has to answer: an outcome line reading "the run was interrupted by a
+daemon restart", the footer note "run did not finish", the drain window exhausted with the wait counter still empty, and
+then `resume: 1 run(s) did not settle before shutdown`. A process that walks away from a run it was still holding is
+what makes the next process announce a restart to a chat whose run never closed.
+
+**The centre owns the state machine.** `internal/manager/drain.go`: `Drain` (states `DrainingRequested`,
+`DrainingSettled`, `AbandonedAt`, `RunGivenUp`, `RefusedNoDoor`), the outcome a restart request gets back
+(`RestartDelivered`, `RestartAbandoned`, `RestartRefusedNoDoor`, `RestartRefusedDuringDrain`, `RestartNoRunOpen`),
+the window the composition root supplies (`DrainWindow`, `WindowPlan`, `NewDrainWindow`, `DefaultDrainWindow`,
+methods `Grace`, `Deadline`, `Remaining`, `Elapsed`) and `RestartRequest` `{ConversationID, Cause, RequestedAt}`.
+What is open is read from the records rather than counted: `unsettledChats()` unions the ledger's open runs with the
+delivery windows that are still in progress - a run that reported its end but is mid-delivery is unsettled, which is the
+stretch the 2026-11-01 09:10 case died in.
+
+**Two states, and no ad-hoc timeouts.** `TestTheDrainSpendsTheWindowItsOwnerGaveIt` asserts the file contains no
+bare timeout literal (0.25s, 0.5s, 1s, 15s, 45s and the 45000ms/90000ms/4500ms numbers the bridge used before). The
+window is total, grace and request are its sub-phases, and the clock is a field so the tests state a passage of time
+instead of sleeping through it.
+
+**The decision to give up is the centre's; the words a chat reads are the interface layer's.** `AbandonDelivery` is a
+field on `Drain` typed `DrainAbandonDelivery(cause, state, elapsed, error)` - the centre says *why*, *for how long* and
+*which* conversation; `internal/bot` renders the line and flushes what the run had already streamed (`AbandonDelivery`,
+`abandonDeliveryBlocks`, `interruptBlocksToRichItems` in `internal/bot/drain.go`). The same words now serve the
+adapter's give-up path: `manager.ResumeGiveUpNotice` carries the run's state, elapsed wait, cause and delivery error, and
+`internal/pi/resume.go` renders the line and the note (`formatResumeGiveUpNotice`, `formatResumeGiveUpDetail`) instead of
+`internal/bot` building a Telegram sentence out of pi-shaped arguments.
+
+**Restartability is a fact the main package declares, not a pair of booleans on the bridge.** `declaresRestartability`
+and `restartDoorFor` in the root `restart.go` decide whether this process can be restarted at all, and what it says if
+it cannot; `Bot.ReassignRestartDoor` is for the case the composition root can only build a door after the bridge exists.
+The refusal a chat receives carries the door's own reason (`restartRefusalFor`), which is what a chat needs to act on.
+`TestCompositionRootDeclaresRestartabilityOnlyWhenThisProcessCanActuallyBeRestarted` is the gate, and it fails when a
+root helper falls back to `Restartable: true` or reports a reachable service without a door.
+
+**What degrades, with a test each.** A centre drain with no restart door refuses the request with its own reason
+(`TestACentreWithNoRestartDoorReportsThatItCannotRestart`) instead of stopping a process it does not own. A bridge with
+no records - no ledger, no delivery windows - has no drain to start and no run to reconcile (`drainState()` and
+`resumeDirector()` return nil), because a drain decides from records that a bridge built without them does not have.
+
+**Measured live on 2026-11-02, before any of this code ran.** `systemd` brought the service up three times and then left
+it failed. The reasons are in `journalctl -u pibot.service` - the user unit is named `pibot.service`, so
+`journalctl --user -u pibot` matches nothing and looks like an empty log - and the restart-gate attempts carry
+"Connection closed" and "process is not running after 10s". The unit `install.sh` writes today has no
+`Restart=`/`RestartSec=`/`StartLimit*=` and a 300s `TimeoutStopUSec`, but the *loaded* unit kept
+`Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=3600`, `StartLimitBurst=1`, and the observed start-to-start
+gaps of about ten minutes line up with exponential backoff under those limits. That is a unit-on-disk-versus-unit-loaded
+fact rather than a code fault, and it is filed for 6.6 and 6.7.
+
+**Recorded honestly: the workspace changed under this session.** Nine commits recorded earlier in this session are not in
+this repository's object database or reflog; HEAD here is `467f61b` and this slice arrives as tracked modifications plus
+untracked files. Everything claimed above was re-verified against the tree as it is now: build, `go vet`, the full test
+suite, and `go test -race` on `internal/bot`, `internal/manager`, `internal/pi`, `internal/agent/...` and the root.
+

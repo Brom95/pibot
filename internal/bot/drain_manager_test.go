@@ -71,9 +71,7 @@ func TestDrainAsksTheManagerToFinishTheRunItCannotWaitFor(t *testing.T) {
 	b, _ := newDrainBot(t, ft)
 	h := &recordingHarness{}
 	b.pi = h
-	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
-	b.bufferMu.Unlock()
+	drainRunInFlight(b, 42, "session-7")
 	b.drainTimeout = 300 * time.Millisecond
 	b.BeginDrain()
 
@@ -112,9 +110,7 @@ func TestDrainDeliversTheAnswerOfTheRunTheManagerEnded(t *testing.T) {
 	b, _ := newDrainBot(t, ft)
 	h := &endingHarness{b: b, after: 50 * time.Millisecond}
 	b.pi = h
-	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
-	b.bufferMu.Unlock()
+	drainRunInFlight(b, 42, "session-7")
 	b.drainTimeout = 5 * time.Second
 	b.BeginDrain()
 
@@ -146,16 +142,10 @@ func TestDrainDoesNotAbortARunThatFinishesDuringTheGrace(t *testing.T) {
 	b, _ := newDrainBot(t, ft)
 	h := &recordingHarness{}
 	b.pi = h
-	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
-	b.bufferMu.Unlock()
+	drainRunInFlight(b, 42, "session-7")
 	go func() {
 		time.Sleep(150 * time.Millisecond)
-		b.bufferMu.Lock()
-		if bs := b.bufferStates[42]; bs != nil {
-			bs.active = false
-		}
-		b.bufferMu.Unlock()
+		drainAnswerDelivered(b, 42)
 	}()
 	b.drainTimeout = 3 * time.Second
 	b.BeginDrain()

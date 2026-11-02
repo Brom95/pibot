@@ -1,0 +1,479 @@
+package manager
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
+)
+
+// This file is the centre's shutdown: the window a drain is given, the order it spends that window
+// in, and the restart request that waits behind the record it was asked during.
+//
+// The order is the whole design of a drain, and it is short:
+//
+//	give the run in flight its grace;
+//	if it is still in flight, ask the agent adapter to end that turn, and then wait for the answer
+//	that request unblocked - the delivery and the run record the run still owes;
+//	only a run that outlived the window is given up on, and it is given up on out loud.
+//
+// Two things about that order are load-bearing and were learned live rather than derived (tasks.md
+// 6.4 records the log entry): a run blocked inside the command that asked for the restart will
+// never end on its own - the run waits for the process to leave while the drain waits for the run -
+// so the request to end its turn is what breaks the deadlock; and a process that leaves before that
+// run's answer is delivered leaves a chat with no outcome line and a ledger with a run nobody
+// closed. The grace is first because an answer that is nearly finished should be delivered whole.
+//
+// What stays on the other side of each seam is deliberate. The centre decides *that* a run is cut
+// and *when*; the interface layer decides the sentence the chat reads, including the one that run's
+// own outcome line carries. The centre asks the machinery behind the conversation to end a turn through
+// the one ability it needs (TurnCutter), and a centre that was given no cutter says so in its log and
+// still delivers and announces.
+
+// DrainWindow is the patience a drain is given, and it is supplied by whatever composes the daemon:
+// a centre that decided its own shutdown window would be a centre that could not be operated.
+//
+// Total bounds the whole drain. Grace is the slice of it spent waiting for an answer that is nearly
+// finished before anything is asked of the agent. A grace longer than a third of the window is a
+// contradiction - it would leave the delivery that follows the request no window at all - so it is
+// cut rather than honoured.
+type DrainWindow struct {
+	Total time.Duration
+	Grace time.Duration
+}
+
+const (
+	// DefaultDrainTotal is how long a drain may take altogether. A run that is doing real work
+	// deserves more than a second, and a daemon that refuses to come back up for that long is not
+	// operable; four minutes is the window this deployment has been seen to need.
+	DefaultDrainTotal = 4 * time.Minute
+	// DefaultDrainGrace is how long a run in flight is left alone before its turn is asked to end.
+	// It is a grace for an answer nearly finished, not a share of the budget.
+	DefaultDrainGrace = 15 * time.Second
+)
+
+// withDefaults resolves a window that was left half-filled into a complete one, and caps the grace.
+func (w DrainWindow) withDefaults() DrainWindow {
+	if w.Total <= 0 {
+		w.Total = DefaultDrainTotal
+	}
+	if w.Grace <= 0 {
+		w.Grace = DefaultDrainGrace
+	}
+	if capped := w.Total / 3; w.Grace > capped {
+		w.Grace = capped
+	}
+	return w
+}
+
+// TurnCutter is the one ability a drain asks of the machinery behind a conversation: end the turn it
+// is working on, and wait until that conversation is idle.
+//
+// It is agent.RunDriver.Abort cut out on its own. A centre that only needs to end a turn has no
+// business holding the whole run-driving port - it would be a centre able to start runs it was never
+// given the job of starting - and a centre that declares only what it asks can be handed any
+// implementation of it, including a transitional seam that offers nothing else. In the final shape the
+// composition root hands the centre the adapter's own agent.RunDriver, and that value satisfies this
+// seam unchanged.
+type TurnCutter interface {
+	Abort(ctx context.Context, conv contract.ConversationID) error
+}
+
+// DrainChat is the interface half of a drain, and it is the half that decides wording.
+//
+// The centre names a conversation and a fact - this run is the one being cut, this answer is the one
+// being given up on - and this seam decides what the chat sees: how the run's own outcome line names
+// the restart, and what is delivered before the one line that says the answer was cut short.
+type DrainChat interface {
+	// RunAboutToBeCut says the drain has decided to end this conversation's turn. It is called
+	// before the adapter is asked, because the run that is about to be cut is the one whose outcome
+	// line has to carry the restart rather than an unexplained interruption.
+	RunAboutToBeCut(conv contract.ConversationID)
+
+	// AbandonDelivery is the last resort, reached only when a run outlived the window: deliver what
+	// that run already wrote, then say in one line that the restart cut it short. waited is the
+	// window the centre actually spent, so the line can name it instead of guessing.
+	AbandonDelivery(ctx context.Context, conv contract.ConversationID, waited time.Duration) error
+}
+
+// RestartOutcome is what a restart request got, and every value maps onto one thing a chat can be
+// told. A centre that returned only an error could not distinguish "ask again later" from "nothing
+// can do it", and those are different sentences.
+type RestartOutcome int
+
+const (
+	// RestartIssued: nothing was in flight, the door answered, the reader's daemon is coming back up.
+	RestartIssued RestartOutcome = iota
+	// RestartHeld: a run is in flight, its answer goes out first, and the request waits behind its
+	// record.
+	RestartHeld
+	// RestartAlreadyPending: one request is already held, so this one is collapsed into it rather
+	// than queued - two rebuilds in one window is one rebuild too many.
+	RestartAlreadyPending
+	// RestartDuringShutdown: the process is already draining, so nothing is being queued for a
+	// process that is leaving.
+	RestartDuringShutdown
+	// RestartRefused: nothing was wired to perform it, or the door answered no. The error carries
+	// what was said.
+	RestartRefused
+	// RestartNothingPending: a settle point was reported and no request was waiting for it.
+	// It is a value rather than an untyped zero because an interface layer switches on these outcomes
+	// and a zero it cannot name is a zero it will guess at.
+	RestartNothingPending
+)
+
+func (o RestartOutcome) String() string {
+	switch o {
+	case RestartIssued:
+		return "issued"
+	case RestartHeld:
+		return "held"
+	case RestartAlreadyPending:
+		return "already underway"
+	case RestartDuringShutdown:
+		return "shutdown underway"
+	case RestartRefused:
+		return "refused"
+	case RestartNothingPending:
+		return "nothing pending"
+	}
+	return fmt.Sprintf("unknown outcome %d", int(o))
+}
+
+// ErrNoRestartDoor reports that a restart was asked for and no door is wired to perform it. It is
+// named so an interface layer can report that nothing was issued instead of implying something was.
+var ErrNoRestartDoor = errors.New("no restart door is wired")
+
+// Drain holds the shutdown state machine and the restart request that waits inside it.
+//
+// A Drain is usable exactly as declared: with no resume director it drains, with no agent driver it
+// waits and then announces, with no restart door it reports that it cannot restart instead of
+// stopping a process it does not own. None of those is a degraded corner hidden behind a default:
+// each is the capability-absence case the design says an adapter may be narrower in, and each is
+// tested as itself.
+type Drain struct {
+	runs    *RunLedger
+	windows *DeliveryWindows
+	chat    DrainChat
+	window  DrainWindow
+	driver  TurnCutter
+	door    agent.RestartDoor
+	resume  *ResumeDirector
+	clock   Clock
+	// pollEvery is how a drain notices that a run settled. It is a wait interval, not a rule, and a
+	// composition root that wants a coarser one can set it.
+	pollEvery time.Duration
+
+	mu        sync.Mutex
+	draining  bool
+	held      bool
+	heldConv  contract.ConversationID
+	heldCause contract.StopCause
+	cutOnce   map[contract.ConversationID]bool
+}
+
+// NewDrain builds the centre's drain over the records it reads, the windows the delivering layer
+// states, the interface half it speaks to, and the window the composition root supplies. driver and
+// door may be nil: they are capabilities, and their absence is reported rather than papered over.
+func NewDrain(runs *RunLedger, windows *DeliveryWindows, chat DrainChat, window DrainWindow, driver TurnCutter, door agent.RestartDoor) *Drain {
+	return &Drain{
+		runs:      runs,
+		windows:   windows,
+		chat:      chat,
+		window:    window.withDefaults(),
+		driver:    driver,
+		door:      door,
+		clock:     SystemClock{},
+		pollEvery: 25 * time.Millisecond,
+		cutOnce:   map[contract.ConversationID]bool{},
+	}
+}
+
+// SetResumeDirector ties the drain to the director that books resume waits. A booked appointment is
+// a timer that drives a new run into a conversation, and a process on its way out must not leave one
+// standing: the drain cancels what is pending when it begins.
+func (d *Drain) SetResumeDirector(director *ResumeDirector) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.resume = director
+}
+
+// SetClock replaces the clock a drain measures its window with. Tests use it; a deployment does not.
+func (d *Drain) SetClock(c Clock) {
+	if c == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.clock = c
+}
+
+// Window reports the window this drain will actually spend, defaults resolved and grace capped.
+func (d *Drain) Window() DrainWindow { return d.window }
+
+// Begin marks the shutdown as requested: the layer that fetches updates stops, and any resume wait
+// the centre booked is cancelled. It does not wait for anything itself - the waiting is Finish.
+func (d *Drain) Begin() {
+	d.mu.Lock()
+	d.draining = true
+	resume := d.resume
+	pending := false
+	if resume != nil {
+		pending = true
+	}
+	d.mu.Unlock()
+	if !pending {
+		return
+	}
+	if n := resume.CancelPending(); n > 0 {
+		log.Printf("pibot: drain: cancelled %d booked resume wait(s)", n)
+	}
+}
+
+// Draining reports whether a drain has been requested. An interface layer uses it to answer a
+// restart request with the truth about the process it is in.
+func (d *Drain) Draining() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.draining
+}
+
+// Unsettled counts the conversations a drain may not walk away from: a run whose end was never
+// recorded, or an answer the delivering layer has said is in the water - or both, which is the
+// stretch where a run has reported its end and is still delivering and recording it.
+func (d *Drain) Unsettled() int { return len(d.unsettledChats()) }
+
+// unsettledChats reads the two facts the centre owns and unions them. It reads them rather than
+// keeping a counter, because a counter a drain increments is a counter a drain can forget to drop,
+// and these are the records the rest of the centre decides from anyway.
+func (d *Drain) unsettledChats() []contract.ConversationID {
+	seen := make(map[contract.ConversationID]bool)
+	if d.runs != nil {
+		for _, run := range d.runs.OpenRuns() {
+			seen[run.Chat] = true
+		}
+	}
+	if d.windows != nil {
+		for conv := range d.windows.InProgressChats() {
+			seen[conv] = true
+		}
+	}
+	out := make([]contract.ConversationID, 0, len(seen))
+	for conv := range seen {
+		out = append(out, conv)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// Finish spends the drain window in the order a drain has to spend it. It assumes the fetching layer
+// has already stopped fetching: updates Telegram had queued for those polls stay unacknowledged, and
+// the process that starts next receives them.
+//
+// It returns once the window has been spent or nothing is left unsettled, and it never returns a
+// run unfinished without saying so to that conversation first.
+func (d *Drain) Finish(ctx context.Context) error {
+	d.mu.Lock()
+	d.draining = true
+	d.mu.Unlock()
+
+	window := d.window
+	now := d.now()
+	convs := d.unsettledChats()
+	if len(convs) == 0 {
+		log.Printf("pibot: drain: nothing was in flight")
+		return nil
+	}
+	log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", window.Total, len(convs))
+
+	deadline := now.Add(window.Total)
+
+	// Grace first: an answer that is nearly finished should reach its own delivery.
+	d.waitFor(ctx, now.Add(window.Grace))
+
+	if left := d.unsettledChats(); len(left) > 0 && d.now().Before(deadline) {
+		log.Printf("pibot: drain: %d run(s) still unsettled after the grace, asking the agent adapter to end their turns", len(left))
+		d.cutTurns(ctx, left, deadline)
+		// A run whose turn was ended still owes its delivery and its record. This is the wait that
+		// keeps a drain from becoming a process that leaves mid-answer.
+		d.waitFor(ctx, deadline)
+	}
+
+	left := d.unsettledChats()
+	if len(left) == 0 {
+		log.Printf("pibot: drain: finished, the answer being written was delivered")
+		return nil
+	}
+	// Only a run that outlived the whole window is announced as cut.
+	log.Printf("pibot: drain timeout after %v with %d run(s) still unsettled", window.Total, len(left))
+	for _, conv := range left {
+		if d.chat == nil {
+			log.Printf("pibot: drain: chat %s was left unsettled and no interface half is wired to tell it", conv)
+			continue
+		}
+		if err := d.chat.AbandonDelivery(ctx, conv, window.Total); err != nil {
+			log.Printf("pibot: drain: giving up on chat %s's delivery failed: %v", conv, err)
+		}
+	}
+	return nil
+}
+
+// cutTurns asks the agent adapter to end the turn of each conversation named, and tells the
+// interface layer first which runs those are.
+//
+// Each conversation is asked in its own goroutine because the adapter's Abort waits for the
+// conversation to become idle: asking one at a time would spend the window on the first run that
+// refuses to end. A request to end a turn is not a message to the agent - a steering message reaches
+// a run only after the tool calls of its current turn finish, so it could never unblock a run that
+// is blocked inside one.
+func (d *Drain) cutTurns(ctx context.Context, convs []contract.ConversationID, deadline time.Time) {
+	if d.driver == nil {
+		log.Printf("pibot: drain: this agent offers no way to end a turn, so the window is left to the runs themselves")
+		return
+	}
+	remaining := deadline.Sub(d.now())
+	if remaining <= 0 {
+		return
+	}
+	for _, conv := range convs {
+		d.mu.Lock()
+		already := d.cutOnce[conv]
+		if !already {
+			d.cutOnce[conv] = true
+		}
+		d.mu.Unlock()
+		if already {
+			continue
+		}
+		if d.chat != nil {
+			d.chat.RunAboutToBeCut(conv)
+		}
+		go func(conv contract.ConversationID) {
+			reqCtx, cancel := context.WithTimeout(ctx, remaining)
+			defer cancel()
+			if err := d.driver.Abort(reqCtx, conv); err != nil {
+				log.Printf("pibot: drain: could not ask the agent to end chat %s's turn: %v", conv, err)
+			}
+		}(conv)
+	}
+}
+
+// waitFor waits until nothing is unsettled or until, whichever comes first. It polls the records
+// rather than being told, because settling is finished by other goroutines and a drain that was
+// notified would be a drain with a second protocol nobody declared.
+func (d *Drain) waitFor(ctx context.Context, until time.Time) {
+	every := d.pollEvery
+	if every <= 0 {
+		every = 25 * time.Millisecond
+	}
+	for d.Unsettled() > 0 && d.now().Before(until) {
+		if ctx.Err() != nil {
+			return
+		}
+		time.Sleep(every)
+	}
+}
+
+func (d *Drain) now() time.Time {
+	d.mu.Lock()
+	c := d.clock
+	d.mu.Unlock()
+	if c == nil {
+		return time.Now()
+	}
+	return c.Now()
+}
+
+// RequestRestart records a request to bring this daemon back up on the code it now has, and answers
+// with what the interface layer should tell the chat that asked.
+//
+// The serialization is the point: a request made while a run is in flight is held, and it is issued
+// only once that conversation's run has its record closed (see RunSettled). The drain window is never
+// how a restart gets issued - the drain is the last resort for a run that will not settle, not the
+// route an ordinary request takes.
+func (d *Drain) RequestRestart(ctx context.Context, conv contract.ConversationID, cause contract.StopCause) (RestartOutcome, error) {
+	d.mu.Lock()
+	if d.draining {
+		d.mu.Unlock()
+		return RestartDuringShutdown, nil
+	}
+	if d.held {
+		d.mu.Unlock()
+		return RestartAlreadyPending, nil
+	}
+	door := d.door
+	d.mu.Unlock()
+
+	if door == nil {
+		return RestartRefused, ErrNoRestartDoor
+	}
+	if d.Unsettled() > 0 {
+		d.mu.Lock()
+		d.held = true
+		d.heldConv = conv
+		d.heldCause = cause
+		d.mu.Unlock()
+		log.Printf("pibot: restart held: its answer is delivered and its run recorded first")
+		return RestartHeld, nil
+	}
+	log.Printf("pibot: restart requested with nothing in flight")
+	if err := door.RequestRestart(ctx, cause); err != nil {
+		return RestartRefused, err
+	}
+	return RestartIssued, nil
+}
+
+// RunSettled is the settle point: an interface layer that has just finished delivering a run's answer
+// and closing its record tells the centre, and the centre issues what it was holding behind that
+// record. The request is consumed whether the door answered or refused - a restart that could not be
+// issued is reported once, not retried at every settle point.
+func (d *Drain) RunSettled(ctx context.Context, conv contract.ConversationID) (RestartOutcome, error) {
+	d.mu.Lock()
+	if !d.held || d.heldConv != conv {
+		// Either no request is waiting, or this settle point belongs to a different conversation. The
+		// request waits behind the run it was asked during, not behind whichever run finished first.
+		d.mu.Unlock()
+		return RestartNothingPending, nil
+	}
+	for _, other := range d.unsettledChats() {
+		if other == d.heldConv {
+			d.mu.Unlock()
+			return RestartHeld, nil
+		}
+	}
+	held := d.heldConv
+	cause := d.heldCause
+	d.held = false
+	d.heldConv = ""
+	d.heldCause = ""
+	door := d.door
+	d.mu.Unlock()
+
+	if door == nil {
+		log.Printf("pibot: restart held for chat %s could not be issued: no restart door is wired", held)
+		return RestartRefused, ErrNoRestartDoor
+	}
+	log.Printf("pibot: restart issued after chat %s's run was recorded", held)
+	if err := door.RequestRestart(ctx, cause); err != nil {
+		log.Printf("pibot: restart could not be issued: %v", err)
+		return RestartRefused, err
+	}
+	return RestartIssued, nil
+}
+
+// HeldRestart reports the request a drain is holding, so an interface layer can tell a chat that
+// asked twice that its restart is already underway.
+func (d *Drain) HeldRestart() (contract.ConversationID, contract.StopCause, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.held {
+		return "", "", false
+	}
+	return d.heldConv, d.heldCause, true
+}

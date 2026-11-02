@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/format"
@@ -65,29 +66,34 @@ type Bot struct {
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
 	streamCh chan contract.Event
-	// draining marks that a restart was requested: the bridge stops polling the
-	// live chat stream and lets the run in flight deliver before exiting. Guarded
-	// by drainMu.
-	draining bool
-	drainMu  sync.Mutex
-	// restartPending marks an operator's restart request that is waiting for a run to
-	// settle. One request at a time: a second request is reported as already underway
-	// instead of queueing a second restart. Guarded by restartMu.
-	restartPending bool
+	// drain is the centre's shutdown state machine (internal/manager/drain.go): the window, the
+	// order that window is spent in, and the restart request waiting inside it. The bridge keeps no
+	// drain logic of its own - it is the DrainChat the centre speaks through, and the layer that
+	// renders what the centre decided about a run and an answer. Built by drainState over the records
+	// as they are, so a bridge whose ledger was replaced does not keep a drain reading old ones.
+	// Guarded by drainMu.
+	drain          *manager.Drain
+	drainLedger    *manager.RunLedger
+	drainRequested manager.DrainWindow
+	drainMu        sync.Mutex
+	// drainCutChats remembers the chats whose run this drain ended, so that run's outcome line can
+	// name the restart that cut it. The run that ends consumes the mark. Guarded by drainMu.
+	drainCutChats map[int64]bool
 	// restartProjectDir is the directory this deployment recorded for a rebuild, empty when it
 	// recorded none. It is what /restart rebuilds in, never the bridge's working directory.
 	restartProjectDir string
-	restartMu         sync.Mutex
+	// restartDoor is what performs a restart, and it is handed to the bridge rather than built by
+	// it: a bridge that held the spawner would be a bridge able to escape its own service unit. The
+	// centre's held request is issued through this door and no other.
+	restartDoor agent.RestartDoor
 	// drainTimeout bounds how long a drain waits for a run in flight. Zero selects
 	// defaultDrainTimeout.
 	drainTimeout time.Duration
 	// drainGrace is how long a drain lets a run in flight finish on its own before it asks the
-	// manager to end that run's turn. Zero selects defaultDrainGrace, and the grace is always
-	// capped at a third of the drain window so the delivery after the request has room to finish.
+	// machinery behind the conversation to end that run's turn. Zero selects defaultDrainGrace, and
+	// the grace is always capped at a third of the drain window so the delivery after the request has
+	// room to finish.
 	drainGrace time.Duration
-	// drainCutChats remembers the chats whose run this drain ended, so that run's outcome line can
-	// name the restart that cut it. The run that ends consumes the mark.
-	drainCutChats map[int64]bool
 	// resume is the centre's resume director (internal/manager/resume.go) built over this
 	// bridge's own records: the half that decides when to reopen a chat, how many times to
 	// try, how long the next attempt waits, and when to stop trying.
@@ -657,10 +663,6 @@ func New(cfg *config.Config) (*Bot, error) {
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
 	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
-	// Only a real bridge gets a runner that can actually bring the service back up, and
-	// it is the manager that holds it: the bridge's command handler asks, the manager
-	// performs, and no run is given either one.
-	wireRestartRunner(b)
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.load()
 	ctx := context.Background()
@@ -1067,38 +1069,6 @@ func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 	return b, nil
 }
 
-// defaultDrainTimeout is how long a drain waits for the run in flight before the
-// daemon stops anyway, announcing the cut instead of ending the chat in silence. It
-// has to fit inside the unit's stop deadline (TimeoutStopSec in install.sh), because
-// that deadline is where systemd SIGKILLs what is left: the drain is only useful if
-// it finishes, and says what it could not finish, before systemd acts.
-const defaultDrainTimeout = 4 * time.Minute
-
-// defaultDrainGrace is how long a drain lets a run in flight finish on its own before it asks the
-// manager to end that run's turn. It is a grace for a nearly-finished answer, not a wait budget,
-// and finishDrain caps it at a third of the drain window so the delivery after the request still
-// has most of the window left.
-const defaultDrainGrace = 15 * time.Second
-
-// BeginDrain requests a graceful restart: stop polling the live chat stream and let
-// the current run finish its delivery before the process exits. It is idempotent, so
-// a repeated signal cannot start a second drain.
-func (b *Bot) BeginDrain() {
-	b.drainMu.Lock()
-	defer b.drainMu.Unlock()
-	if b.draining {
-		return
-	}
-	b.draining = true
-	log.Printf("pibot: drain requested, the poll loop will stop fetching new updates")
-}
-
-func (b *Bot) isDraining() bool {
-	b.drainMu.Lock()
-	defer b.drainMu.Unlock()
-	return b.draining
-}
-
 // activeRunCount reports how many chats have a run whose delivery has not finished.
 // The buffer state is what the run lifecycle marks active, so it is the same signal
 // the draft path uses.
@@ -1153,117 +1123,24 @@ func (b *Bot) endRunSettlement(chatID int64) {
 	}
 }
 
-// unsettledRunCount counts the runs a drain may not walk away from: still in flight, or reported
-// ended with its answer still being delivered and its ledger record still open.
-func (b *Bot) unsettledRunCount() int {
-	b.bufferMu.Lock()
-	defer b.bufferMu.Unlock()
-	n := 0
-	for _, bs := range b.bufferStates {
-		if bs != nil && (bs.active || bs.settling) {
-			n++
-		}
-	}
-	return n
-}
-
-// finishDrain is what the poll loop does once a restart is requested. It has already stopped
-// fetching updates, and the updates Telegram had queued for those polls stay unacknowledged, so
-// the process that starts next receives them. Then it gives the answer being written a short
-// grace to finish on its own, asks the manager to end the turn of any run that cannot, and waits
-// for that run's delivery. A run blocked inside the command that requested the restart can never
-// reach its end on its own — the run waits for the daemon to exit while the drain waits for the
-// run — so the request is what breaks the deadlock, and only a run that outlives the whole window
-// is announced as cut.
+// finishDrain is what the poll loop does once a drain has been requested. The loop has already
+// stopped fetching updates, and the updates Telegram had queued for those polls stay unacknowledged,
+// so the process that starts next receives them.
+//
+// Everything else about a drain - the window, the order that window is spent in, what counts as
+// unsettled, when a run's turn is asked to end, when an answer is given up on - belongs to the centre
+// (internal/manager/drain.go). What belongs here sits on the other side of each seam: the sentences a
+// chat reads, implemented as manager.DrainChat below, and the adapter sessions this bridge owns.
 func (b *Bot) finishDrain(ctx context.Context) error {
-	timeout := b.drainTimeout
-	if timeout <= 0 {
-		timeout = defaultDrainTimeout
-	}
-	grace := b.drainGrace
-	if grace <= 0 {
-		grace = defaultDrainGrace
-	}
-	// A grace for a nearly-finished answer, not a wait budget: it is capped so the delivery that
-	// follows the request still has most of the window left.
-	if capped := timeout / 3; grace > capped {
-		grace = capped
-	}
-	if n := b.unsettledRunCount(); n > 0 {
-		log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", timeout, n)
-		deadline := time.Now().Add(timeout)
-		b.waitForRuns(ctx, deadline, grace)
-		if n := b.unsettledRunCount(); n > 0 && time.Now().Before(deadline) {
-			log.Printf("pibot: drain: %d run(s) still unsettled after %v of grace, asking the manager to end their turns", n, grace)
-			b.askManagerToFinish(ctx, deadline)
-			// The run the manager ended still owes its delivery and its ledger record, and the
-			// process may not leave before it paid them: that is the difference between a chat
-			// that reads its own outcome line and a chat that is told a run is missing.
-			b.waitForRuns(ctx, deadline, 0)
-		}
-		if b.unsettledRunCount() == 0 {
-			log.Printf("pibot: drain finished, the answer being written was delivered")
-		} else {
-			log.Printf("pibot: drain timeout after %v with %d run(s) still unsettled", timeout, b.unsettledRunCount())
-			b.interruptRuns(ctx, b.activeRunCount(), timeout)
-		}
+	var err error
+	if drain := b.drainState(); drain != nil {
+		err = drain.Finish(ctx)
 	}
 	// The sessions are closed after the delivery decision, whatever it was.
 	if b.pi != nil {
 		b.pi.CloseAll(ctx)
 	}
-	return nil
-}
-
-// waitForRuns waits for every run to settle — ended, delivered, and recorded — stopping at the
-// drain deadline or when maxWait elapses, whichever comes first. A maxWait of zero means the rest
-// of the window.
-func (b *Bot) waitForRuns(ctx context.Context, deadline time.Time, maxWait time.Duration) {
-	end := deadline
-	if maxWait > 0 {
-		if until := time.Now().Add(maxWait); until.Before(end) {
-			end = until
-		}
-	}
-	for b.unsettledRunCount() > 0 && time.Now().Before(end) {
-		if ctx.Err() != nil {
-			return
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-}
-
-// askManagerToFinish asks the agent manager to end the turn of every run still in flight. It is a
-// request to the manager and not a message to the agent: a steering message reaches a run only
-// after the tool calls of its current turn finish, so it could never unblock a run that is blocked
-// in a tool call. The abort itself waits for the session to become idle, so each chat is asked in
-// its own goroutine and each request is bounded by what is left of the drain window.
-func (b *Bot) askManagerToFinish(ctx context.Context, deadline time.Time) {
-	if b.pi == nil {
-		return
-	}
-	b.bufferMu.Lock()
-	chats := make([]int64, 0, len(b.bufferStates))
-	for id, bs := range b.bufferStates {
-		if bs != nil && bs.active {
-			chats = append(chats, id)
-		}
-	}
-	b.bufferMu.Unlock()
-	remaining := time.Until(deadline)
-	if remaining <= 0 {
-		return
-	}
-	for _, id := range chats {
-		b.markDrainCut(id)
-		go func(chatID int64) {
-			reqCtx, cancel := context.WithTimeout(ctx, remaining)
-			defer cancel()
-			if err := b.pi.Abort(reqCtx, chatID); err != nil {
-				log.Printf("pibot: drain could not ask the manager to end chat %d's turn: %v", chatID, err)
-			}
-		}(id)
-	}
+	return err
 }
 
 // markDrainCut records that the drain is the one ending this chat's run, so the outcome line that
@@ -1290,45 +1167,7 @@ func (b *Bot) takeDrainCut(chatID int64) bool {
 	return cut
 }
 
-// interruptRuns delivers what a drain could not wait for: each cut run's accumulated
-// progress goes out silently, then one notifying message says plainly that the
-// answer was interrupted, so the chat never ends on an unfinished draft.
-func (b *Bot) interruptRuns(ctx context.Context, count int, timeout time.Duration) {
-	b.bufferMu.Lock()
-	chats := make([]int64, 0, count)
-	snapshots := make(map[int64][]map[string]any, count)
-	for id, bs := range b.bufferStates {
-		if bs == nil || !bs.active {
-			continue
-		}
-		bs.active = false
-		b.syncDeliveryWindowLocked(id)
-		if len(bs.blocks) > 0 {
-			snapshots[id] = append([]map[string]any{}, bs.blocks...)
-			bs.blocks = []map[string]any{}
-		}
-		chats = append(chats, id)
-	}
-	b.bufferMu.Unlock()
-
-	for _, id := range chats {
-		if blocks := snapshots[id]; len(blocks) > 0 {
-			content := make([]map[string]any, 0, len(blocks))
-			for _, blk := range blocks {
-				markProseBlock(blk)
-				content = append(content, blk)
-			}
-			if err := b.SendRich(ctx, id, richMessage(statusLineFor(ctx, b, id).compose(content)), true); err != nil {
-				log.Printf("bot: interrupt flush chat %d: %v", id, err)
-			}
-		}
-		notice := fmt.Sprintf("⚠️ The run was interrupted by a daemon restart before its answer finished (drain wait of %v exceeded). Send your message again to continue.", timeout)
-		if err := b.SendNotifying(ctx, id, notice); err != nil {
-			log.Printf("bot: interrupt notice chat %d: %v", id, err)
-		}
-		b.markRunStopped(id)
-	}
-}
+// AbandonDelivery, the centre's last resort rendered in this bridge's words, lives in drain.go.
 
 // Run polls Telegram for updates and dispatches them. Once a drain has been
 // requested the loop stops fetching: the updates Telegram had already queued stay

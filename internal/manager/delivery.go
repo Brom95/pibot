@@ -128,9 +128,26 @@ func (w *DeliveryWindows) InProgress(chat contract.ConversationID) bool {
 }
 
 // InProgressCount reports how many conversations have an answer being written right now. It is the
-// number a drain counts before it stops a process: 6.4 reaches for it.
+// number a drain counts before it stops a process.
 func (w *DeliveryWindows) InProgressCount() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return len(w.open)
+}
+
+// InProgressChats reports which conversations have an answer in the water, as a set a caller may
+// keep. The copy cannot write into the windows: a drain iterates the fact, it does not change it.
+//
+// A drain needs the conversations rather than the count because giving up on an answer is something
+// done to one conversation at a time, and the line that says so has to be sent to the right one.
+func (w *DeliveryWindows) InProgressChats() map[contract.ConversationID]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make(map[contract.ConversationID]bool, len(w.open))
+	for chat, open := range w.open {
+		if open {
+			out[chat] = true
+		}
+	}
+	return out
 }

@@ -1803,6 +1803,9 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m.SetDetailStore(ds)
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft, pi: m, drafts: map[int64]*draftState{}}
+	// The bridge needs its records to report what a run did, and the settle point a run end is
+	// reaches through them.
+	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 	b.streamCh = make(chan contract.Event, 32)
 	m.OutputBus().Subscribe(b.streamCh)
 	defer m.OutputBus().Unsubscribe(b.streamCh)
