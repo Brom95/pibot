@@ -14,7 +14,7 @@ A codemode call is rendered today as one collapsible block carrying the call's a
 
 ## What the codemode result looks like on the source side
 
-From `/home/brom/.nvm/versions/node/v24.22.0/lib/node_modules/@earendil-works/pi-coding-agent/docs/codemode.md:15,18,43` (the format is documented, so parsing it is not guesswork):
+From `/home/brom/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs/codemode.md:15,18,43` (the format is documented, so parsing it is not guesswork; the path is the managed Pi release and those three lines were re-read against it on 2026-11-02 — the copy of pi this note first cited lived under a Node version that no longer carries it):
 
 - A result starts with `Script completed` or `Script failed`, then the wall time, then the output.
 - More than one text item is separated by a `==> text N/M <==` line. `console` lines are collected in one `<console_output>` block, one line per call.
