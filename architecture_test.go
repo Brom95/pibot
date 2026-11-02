@@ -55,8 +55,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
 	// bounded and re-checked below. 9.3 deletes this package.
 	"internal/pi": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract", "internal/manager"},
-		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then. It also asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too",
+		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract", "internal/format", "internal/manager"},
+		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then. It also asks the centre for the idle  It now also asks the shared formatting leaf for the one truncation utility: 9.1 removed the seam's own truncate40 and its own truncateRunes, which were two spellings of the same shortening with two different budgets.window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too",
 	},
 	"internal/config": {
 		imports: nil,
@@ -113,7 +113,7 @@ var concreteAdapters = []string{"internal/agent/pi", "internal/ui/telegram"}
 // root and configuration. Both are audited here rather than assumed: a package added to this map without
 // owning the decisions the root owns is the second root the rule exists to prevent.
 var compositionRoots = map[string]string{
-	"":            "the launcher: configuration plus one call (7.2), which names no adapter today",
+	"":             "the launcher: configuration plus one call (7.2), which names no adapter today",
 	"internal/app": "the composition root (7.1): configuration, drain window, restartability, signals",
 }
 

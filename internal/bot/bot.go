@@ -2130,7 +2130,7 @@ func agentCommandListText(commands []pi.AgentCommand) string {
 		sb.WriteString(p.Name)
 		if desc := strings.Join(strings.Fields(p.Description), " "); desc != "" {
 			sb.WriteString(" \u2014 ")
-			sb.WriteString(truncateRunes(desc, 80))
+			sb.WriteString(format.TruncateContent(desc, 80, "…"))
 		}
 	}
 	return sb.String()
@@ -2247,7 +2247,7 @@ func sessionLabel(e pi.SessionEntry) string {
 	if e.Name != "" {
 		title = e.Name
 	}
-	if title := truncateRunes(title, 44); title != "" {
+	if title := format.TruncateContent(title, 44, "…"); title != "" {
 		label += " — " + title
 	}
 	if e.Active {
@@ -2279,16 +2279,6 @@ func sessionTimeLabel(t time.Time) string {
 		return fmt.Sprintf("%02d %s %02d:%02d", lt.Day(), monthAbbrev[lt.Month()-1], lt.Hour(), lt.Minute())
 	}
 	return fmt.Sprintf("%02d %s %d", lt.Day(), monthAbbrev[lt.Month()-1], lt.Year())
-}
-
-// truncateRunes truncates s to at most max runes, trimming trailing whitespace
-// before the ellipsis so the label stays tidy.
-func truncateRunes(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return strings.TrimRight(string(r[:max]), " \t") + "…"
 }
 
 // startSession attaches the chat to the project and switches to the named

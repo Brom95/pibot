@@ -13,6 +13,7 @@ import (
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/manager"
 
 	agentpi "github.com/brom/pibot/internal/agent/pi"
@@ -1176,20 +1177,7 @@ func (m *Manager) SessionName(chatID int64) string {
 	if err != nil || entry == nil {
 		return ""
 	}
-	return truncate40(entry.FirstMsg)
-}
-
-// truncate40 returns the first 40 symbols of s, preserving UTF-8 boundaries.
-// When s is longer than 40 symbols the result is marked with an ellipsis so a
-// shortened label reads as shortened, and whitespace at the cut point is dropped
-// so the marker does not sit behind a dangling space.
-func truncate40(s string) string {
-	// Symbols are counted as runes so multi-byte characters stay intact.
-	r := []rune(s)
-	if len(r) <= 40 {
-		return s
-	}
-	return strings.TrimRight(string(r[:40]), " \t") + "…"
+	return format.TruncateContent(entry.FirstMsg, 40, "…")
 }
 
 // SetRegistered binds a project directory to a chat, persisting it as part of
@@ -1848,18 +1836,5 @@ func truncateThinking(thinking string) string {
 	if idx := strings.Index(thinking, "\n"); idx >= 0 {
 		return strings.TrimSpace(thinking[:idx])
 	}
-	return truncateRunes(thinking, 400)
-}
-
-// truncateRunes truncates s to at most maxLen runes, appending an ellipsis when
-// it is shortened.
-func truncateRunes(s string, maxLen int) string {
-	r := []rune(s)
-	if len(r) <= maxLen {
-		return s
-	}
-	if maxLen <= 3 {
-		return string(r[:maxLen])
-	}
-	return string(r[:maxLen-3]) + "..."
+	return format.TruncateTotal(thinking, 400, "...")
 }
