@@ -144,6 +144,12 @@ type Manager struct {
 	// manager owns both and depends on neither.
 	agentBus  AgentHub
 	outputBus OutputHub
+	// reporter is the centre's door this adapter reports through: it does not publish onto
+	// the bus an interface listens on, it hands what it observed to the centre and lets the
+	// centre put it there. Built on first use because the hub it stands on is created
+	// together with the manager.
+	reporter     agent.Reporter
+	reporterOnce sync.Once
 
 	// runRefs issues the per-run identity. It is the centre's issuer (task 5.1): the
 	// id is what the streamed message, the log line and the run's own events all use
@@ -238,10 +244,20 @@ func (m *Manager) AgentBus() AgentHub {
 	return m.agentBus
 }
 
-// OutputBus returns the output bus: the hub the manager publishes universal
-// run output to, and the ui layer subscribes to.
+// OutputBus returns the output bus: the hub universal run output lands on, which
+// is where the centre's door puts what adapters report and where the ui layer subscribes.
+// Returning it is the interface side's half of the seam, not the adapter's.
 func (m *Manager) OutputBus() OutputHub {
 	return m.outputBus
+}
+
+// Reporter is the centre's door for what this adapter observes mid-run: the adapter
+// reports to it and never reaches the output bus itself. Subscribing stays the
+// interface side's own business, which is the point of the door — the adapter has no way
+// to name a listener, a handler or a transport.
+func (m *Manager) Reporter() agent.Reporter {
+	m.reporterOnce.Do(func() { m.reporter = manager.NewReporter(m.outputBus) })
+	return m.reporter
 }
 
 // AgentCommands returns the commands available to the currently selected agent
@@ -1708,32 +1724,42 @@ func agentBusEventKind(ev map[string]any) agentEventKind {
 	return ""
 }
 
-// EmitRunStart publishes a run_start on the output bus for the chat: the run's
+// EmitRunStart reports a run_start to the centre for the chat: the run's
 // first streamed text together with the draft id the ui binds the live draft to.
 func (m *Manager) EmitRunStart(chatID int64, draftID string, firstText string, traceID contract.TraceID) {
-	m.outputBus.Publish(contract.Event{Kind: contract.RunStart, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Text: firstText, Trace: contract.TraceID(traceID)})
+	// No context is in reach here, and the centre's door does not consult one: a run's
+	// last report is the one that says it ended, and that arrives after its context is gone.
+	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunStart, Run: contract.RunRef(draftID), Text: firstText, Trace: contract.TraceID(traceID)}); err != nil {
+		log.Printf("pibot: run_start report refused: %v", err)
+	}
 	log.Printf("pibot: emit run_start chat=%d draft=%q text=%q trace=%q", chatID, draftID, firstText, traceID)
 }
 
-// EmitRunBlock publishes one interim universal block of a run on the output
-// bus, carrying the draft the streamed message belongs to.
+// EmitRunBlock reports one interim universal block of a run to the centre,
+// carrying the draft the streamed message belongs to.
 func (m *Manager) EmitRunBlock(chatID int64, draftID string, block *contract.Block, traceID contract.TraceID) {
-	m.outputBus.Publish(contract.Event{Kind: contract.RunBlock, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)})
+	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunBlock, Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)}); err != nil {
+		log.Printf("pibot: run_block report refused: %v", err)
+	}
 	log.Printf("pibot: emit run_block chat=%d draft=%q block=%+v trace=%q", chatID, draftID, block, traceID)
 }
 
-// EmitRunEnd publishes the run's final outcome on the output bus: the final
+// EmitRunEnd reports the run's final outcome to the centre: the final
 // answer text (empty when the answer was streamed live) and the stop reason.
 func (m *Manager) EmitRunEnd(chatID int64, draftID string, text, stopReason string, traceID contract.TraceID) {
-	m.outputBus.Publish(contract.Event{Kind: contract.RunEnd, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(stopReason), Trace: contract.TraceID(traceID)})
+	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunEnd, Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(stopReason), Trace: contract.TraceID(traceID)}); err != nil {
+		log.Printf("pibot: run_end report refused: %v", err)
+	}
 	log.Printf("pibot: emit run_end chat=%d draft=%q text=%q stop=%q trace=%q", chatID, draftID, text, stopReason, traceID)
 }
 
-// EmitRunError publishes a run error on the output bus: a first-class error
+// EmitRunError reports a run error to the centre: a first-class error
 // outcome distinct from the run's streamed output, carrying the error text the
 // ui layer surfaces to the user as a plain message.
 func (m *Manager) EmitRunError(chatID int64, draftID string, text string, traceID contract.TraceID) {
-	m.outputBus.Publish(contract.Event{Kind: contract.RunError, Conversation: contract.ConversationIDFromInt64(chatID), Run: contract.RunRef(draftID), Text: text, Trace: contract.TraceID(traceID)})
+	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunError, Run: contract.RunRef(draftID), Text: text, Trace: contract.TraceID(traceID)}); err != nil {
+		log.Printf("pibot: run_error report refused: %v", err)
+	}
 	log.Printf("pibot: emit run_error chat=%d draft=%q text=%q trace=%q", chatID, draftID, text, traceID)
 }
 
