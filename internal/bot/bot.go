@@ -1383,7 +1383,7 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to read directory: "+err.Error(), "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, tui.Failure(tui.FailedReadDirectory, err.Error()), "", true); err != nil {
 			return err
 		}
 		return nil
@@ -1459,7 +1459,7 @@ func (b *Bot) HandleProjectCommand(ctx context.Context, msg *telegram.TelegramMe
 		if root == "" {
 			home, err := os.UserHomeDir()
 			if err != nil {
-				return b.Send(ctx, msg.Chat.ID, "Failed to determine home directory.")
+				return b.Send(ctx, msg.Chat.ID, tui.Sentence(tui.FailedHomeDirectoryNoReason))
 			}
 			root = home
 		}
@@ -1480,14 +1480,14 @@ func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.Telegram
 	if parent == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to determine parent directory.", "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Sentence(tui.FailedParentDirectoryNoReason), "", nil)
 		}
 		parent = home
 	}
 	name := "project-" + fmt.Sprintf("%d", time.Now().UnixNano())
 	newDir := filepath.Join(parent, name)
 	if err := os.Mkdir(newDir, 0o755); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to create project folder: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedCreateProjectFolder, err.Error()), "", nil)
 	}
 	if err := b.RegisterProject(ctx, cb.Message.Chat.ID, newDir); err != nil {
 		return err
@@ -1510,7 +1510,7 @@ func (b *Bot) HandleCreateNewDirCallback(ctx context.Context, cb *telegram.Teleg
 	if parent == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to determine parent directory.", "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Sentence(tui.FailedParentDirectoryNoReason), "", nil)
 		}
 		parent = home
 	}
@@ -1558,7 +1558,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	switch action {
 	case "dir":
 		if err := b.pi.SetRegistered(cb.Message.Chat.ID, arg); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to register project: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, arg, 1)
 	case "back":
@@ -1568,7 +1568,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		return b.editToProjectList(ctx, cb, b.projectRoot())
 	case "new":
 		if _, err := b.pi.Create(ctx, cb.Message.Chat.ID, arg); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to create session: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
@@ -1582,7 +1582,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 			dir = b.cfg.WorkingDir
 		}
 		if _, err := b.pi.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to start session: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStartSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
@@ -1664,7 +1664,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 	switch n.Screen {
 	case "new":
 		if _, err := b.pi.Create(ctx, cb.Message.Chat.ID, n.ID); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to create session: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
@@ -1676,7 +1676,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 			dir = b.cfg.WorkingDir
 		}
 		if _, err := b.pi.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to start session: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStartSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
@@ -1691,14 +1691,14 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, n.ID)
 	case "dir":
 		if err := b.pi.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to register project: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
 	case "newfolder":
 		return b.HandleNewFolderCallback(ctx, cb, n.ID)
 	case "choose":
 		if err := b.pi.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
-			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to register project: "+err.Error(), "", nil)
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
 	case "create-newdir":
@@ -2060,7 +2060,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	entries, err := b.pi.ListSessions(projectDir)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessage(ctx, chatID, "Failed to load sessions: "+err.Error(), "", true); err != nil {
+		if _, err := b.tg.SendMessage(ctx, chatID, tui.Failure(tui.FailedLoadSessions, err.Error()), "", true); err != nil {
 			return err
 		}
 		return nil
@@ -2273,14 +2273,14 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Could not determine session. Select a session from the list.", "", nil)
 	}
 	if _, err := b.pi.Reattach(ctx, cb.Message.Chat.ID, dir); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to attach to project: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedAttachToProject, err.Error()), "", nil)
 	}
 	if err := b.pi.SwitchSession(ctx, cb.Message.Chat.ID, sessionPath); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to open session: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedOpenSession, err.Error()), "", nil)
 	}
 	qaEntries, err := b.pi.LastQAEntries(sessionPath, 2)
 	if err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to load session answers: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessionAnswers, err.Error()), "", nil)
 	}
 	var summary strings.Builder
 	for _, qa := range qaEntries {
@@ -2338,7 +2338,7 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 	projectDir := b.resolveProjectID(projectDirOrIndex)
 	entries, err := b.pi.ListSessions(projectDir)
 	if err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to load sessions: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessions, err.Error()), "", nil)
 	}
 	active := map[string]struct{}{}
 	for _, e := range entries {
@@ -2347,7 +2347,7 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 		}
 	}
 	if err := b.pi.DeleteCompletedSessions(projectDir, active); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to delete sessions: "+err.Error(), "MarkdownV2", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedDeleteSessions, err.Error()), "MarkdownV2", nil)
 	}
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.manageMenuKeyboard(b.projectIndex(projectDir)))
 }
@@ -2878,13 +2878,13 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		}
 		newDir := filepath.Join(parent, name)
 		if err := os.Mkdir(newDir, 0o755); err != nil {
-			return b.Send(ctx, msg.Chat.ID, "Failed to create directory: "+err.Error())
+			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedCreateDirectory, err.Error()))
 		}
 		if err := b.RegisterProject(ctx, msg.Chat.ID, newDir); err != nil {
-			return b.Send(ctx, msg.Chat.ID, "Failed to register project: "+err.Error())
+			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedRegisterProject, err.Error()))
 		}
 		if _, err := b.pi.Reattach(ctx, msg.Chat.ID, newDir); err != nil {
-			return b.Send(ctx, msg.Chat.ID, "Failed to reattach: "+err.Error())
+			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedReattach, err.Error()))
 		}
 		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
 			return err
@@ -2910,7 +2910,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 			dir = b.cfg.WorkingDir
 		}
 		if _, err := b.pi.Create(ctx, msg.Chat.ID, dir); err != nil {
-			return b.Send(ctx, msg.Chat.ID, "Failed to create new session: "+err.Error())
+			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedCreateNewSession, err.Error()))
 		}
 		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
 			return err
@@ -2964,7 +2964,7 @@ func (b *Bot) HandleLogs(ctx context.Context, msg *telegram.TelegramMessage) err
 	const maxLines = 50
 	data, err := os.ReadFile(b.cfg.LogFile)
 	if err != nil {
-		return b.Send(ctx, msg.Chat.ID, "Failed to read log file: "+err.Error())
+		return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedReadLogFile, err.Error()))
 	}
 	lines := strings.Split(string(data), "\n")
 	var kept []string
@@ -3029,7 +3029,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 		// The record closed without a run ever starting, so this is the settle point this
 		// chat has: a restart waiting for it is issued here.
 		b.firePendingRestart(ctx, msg.Chat.ID)
-		return b.Send(ctx, msg.Chat.ID, "Failed to send prompt: "+err.Error())
+		return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedSendPrompt, err.Error()))
 	}
 	// Name the session the harness runs this chat in. The bridge carries it as an
 	// opaque reference and never opens the file it points at.
