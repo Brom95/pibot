@@ -68,6 +68,18 @@ const (
 	FailedStatuslineOption     Code = "failed-statusline-option"
 	FailedStatuslinePosition   Code = "failed-statusline-position"
 	FailedStatuslineVisibility Code = "failed-statusline-visibility"
+	// The restart outcomes a chat is told about. Naming which one happened is the centre's decision
+	// (manager.RestartIssued and its siblings); saying it in words a reader acts on is this table's.
+	// RestartFailed carries the colon that introduces the reason the centre gave, like the refusals
+	// above; RestartUnreportable is the refusal for an outcome the centre named that this table has no
+	// sentence for, which the bridge reports as a refusal rather than guessing at it.
+	RestartIssued          Code = "restart-issued"
+	RestartScheduled       Code = "restart-scheduled"
+	RestartAlreadyUnderway Code = "restart-already-underway"
+	RestartDuringShutdown  Code = "restart-during-shutdown"
+	RestartNoDoor          Code = "restart-no-door"
+	RestartUnreportable    Code = "restart-unreportable"
+	RestartFailed          Code = "restart-failed"
 	// PositionLabel names the setting; PositionHeader and PositionFooter are the two positions an
 	// element sits in, and the words are the same ones a callback carries because this daemon has
 	// never translated between the two.
@@ -158,6 +170,13 @@ var sentences = map[Code]string{
 	FailedStatuslineOption:     "Failed to update statusline option: ",
 	FailedStatuslinePosition:   "Failed to update statusline position: ",
 	FailedStatuslineVisibility: "Failed to update statusline visibility: ",
+	RestartIssued:              "Restarting: rebuilding the service and bringing it back up on the current code.",
+	RestartScheduled:           "Restart scheduled: the answer you are waiting for is delivered first, then the service is rebuilt and brought back up.",
+	RestartAlreadyUnderway:     "Restart already underway: the service will be brought back up on the current code.",
+	RestartDuringShutdown:      "Restart not issued: the service is already shutting down. Ask again once it is up.",
+	RestartNoDoor:              "Restart not issued: this bridge cannot reach a service restart.",
+	RestartUnreportable:        "Restart not issued: this bridge cannot report how the restart request ended.",
+	RestartFailed:              "Restart not issued: ",
 	PositionLabel:              "Position",
 	PositionHeader:             "header",
 	PositionFooter:             "footer",

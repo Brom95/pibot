@@ -205,3 +205,33 @@ The agent adapter SHALL close the processes it started when its client is stoppe
 
 - **WHEN** the adapter's child does not exit after being signalled
 - **THEN** the adapter's own wait ends within a delay the adapter wrote down, instead of holding the process open until the stop job's deadline decides it
+
+### Requirement: An adapter translates what its implementation names
+
+The adapter of a concrete implementation SHALL translate that implementation's own names and shapes
+into the shared agent or interface concepts at its own boundary, and SHALL NOT pass an implementation
+name or an implementation-composed sentence across it. Each crossing is one translation: agent
+implementation to shared agent concepts, shared concepts to the centre, the centre to interface
+concepts, interface concepts to what a concrete interface renders.
+
+#### Scenario: A status report crosses a boundary as a concept, not as a sentence
+
+- **WHEN** the agent implementation reports something a reader should see while a run is still going -
+  context was compacted, a retry attempt started, a retry finished
+- **THEN** the adapter yields the shared report concept carrying what happened together with the
+  implementation's own values (which attempt, the reason or error it gave), and no sentence composed by
+  that adapter reaches a chat
+
+#### Scenario: The interface words the concept it was handed
+
+- **WHEN** the centre carries a report concept to an interface adapter
+- **THEN** the sentence a reader reads comes from that adapter's own wording table, and the same concept
+  carried to a different interface adapter is worded by that adapter rather than reusing the first
+  one's words
+
+#### Scenario: An implementation name stops at the adapter that knows it
+
+- **WHEN** an implementation names its own event in its own protocol vocabulary
+- **THEN** that name appears in no source of the centre or of another adapter, and a scan over those
+  sources fails if such a name, or a sentence the adapter composed, is spelled into them
+

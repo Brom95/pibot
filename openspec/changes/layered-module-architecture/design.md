@@ -240,6 +240,33 @@ project's bugfix rule.
 rule only. Rejected as insufficient on its own: a Go test travels with the code and cannot be skipped
 by forgetting a config.
 
+### D11. Wording ownership is an adapter chain, not a single table
+
+The open half of D7 is settled by the chain the Master stated: an adapter translates concepts one step
+at a time. The adapter of a *concrete* agent (pi today) turns that agent's own concepts into the
+general agent concepts `contract` and `internal/agent` name; the centre orchestrates the general
+concepts and knows no implementation; an interface adapter turns the centre's concepts into its own
+interface concepts; the adapter of a *concrete* interface (Telegram today) turns those into what a
+Telegram reader actually reads - sentences, buttons, byte limits.
+
+So a mid-run status report crosses a boundary as a concept - what happened, which attempt, and the
+implementation's own reason or error value - never as a finished sentence. Pi's event names stay
+inside the pi adapter, which is the translation that adapter exists to do. The sentences belong to the
+Telegram table.
+
+*Why.* A sentence is a rendering. Two concrete interfaces word the same concept differently, so the
+only shape that does not force one interface's wording onto the other is: translate once at the agent
+boundary, word again at each interface boundary. **Alternative considered:** option (b) of the open
+question - a vocabulary package of sentences that both sides import. Rejected: a sentence in such a
+package is readable by two concrete interfaces at once, which is what the chain forbids, and it
+contradicts where this change says the wording table lives. A third shape, the agent adapter
+importing `internal/ui/telegram`, is refused by the dependency rules and `internal/app/boundary_test.go`
+is where it would show.
+
+*Consequence written down rather than discovered later:* `contract` gains a report concept (a kind,
+an attempt number, and the agent's own detail value). That is a change to the shared vocabulary and it
+is specified in `specs/layer-boundaries/spec.md` under "An adapter translates what its implementation
+names", not left to implementation. Rows 4.8-4.10 of tasks carry it.
 ## Risks / Trade-offs
 
 - **[40+ files move at once; a silent behavior change hides in the move]** → Legs are ordered by

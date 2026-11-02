@@ -230,6 +230,40 @@
 
   - **The remainder of this row is a design decision, not a sweep, and it is named with its two options.** What is left in the centre or an adapter: six sentences in `internal/agent/pi/protocol.go` (`reportText`, lines 77-103) - `Context compacted (reason: %s)`, `Retrying (attempt %d)`, `Retrying (attempt %d): %s`, `Retry completed`, `Summarization retry scheduled`, `Summarization retry attempt started`, `Summarization retry finished` - plus `pollFailureReason`'s two 409 sentences in `internal/bot/bot.go`, which that function's own comment calls operator-facing journal text rather than a chat's wording. The six agent-side ones are user-facing: they are what a chat's status line says when the harness compacts context or retries. They cannot be moved into the table as they are, because `contract.Block` carries `Kind`, `Text`, `ToolName`, `Summary` - `internal/contract/content.go:26-37` - and `Text` is documented as content an interface may render, collapse or hide, not a rendering instruction. So either (a) a report block carries a code and the bridge composes the sentence through `tui.Sentence`, which changes what every consumer of a report block sees and is a contract change with its own spec delta; or (b) the sentences sit in a vocabulary package both sides may import, which contradicts this row's wording that the table lives in `internal/ui/telegram`. The adapter importing the Telegram interface package is refused by the layer rules either way, and `architecture_test.go` is where that would show. Decision needed before implementation; measured, not assumed: 0 spelled button labels, 0 spelled `Failed to ` phrases, 6 spelled sentences in the agent adapter, 2 in the bridge that this daemon documents as operator-facing.
 
+  - **The restart family moved under the chain decision (design D11), red first as the project rule
+    requires.** Measured red against the tree at HEAD: with `internal/bot/restart.go` as it stood, the
+    extended scan named 9 spelled restart sentences in the bridge (restart.go:34, 39, 44, 47, 50, 54, 57,
+    62, 79) and the package did not build because the table had no codes for them yet. Green after: the
+    bridge names which outcome the centre reported (`manager.RestartIssued` and its siblings) and asks
+    `internal/ui/telegram` for the sentence, so `Restart not issued`, `Restarting:`, `Restart scheduled`
+    and `Restart already underway` appear in no non-test source of the bridge package. The scan now reads
+    every source file of the bridge rather than `bot.go` alone, which is what keeps the clause true
+    after 4.3-4.5 bring more files in.
+  - **Reader-visible text is held identical, with one exception recorded rather than smoothed over:** an
+    outcome the centre named that this table had no word for used to borrow the no-door sentence, telling
+    a chat "this bridge cannot reach a service restart" when a door was not the cause. It now reads
+    "Restart not issued: this bridge cannot report how the restart request ended."
+    (`tui.RestartUnreportable`), and `TestEveryRestartWordingCodeCarriesItsOutcome` fails if any restart
+    code carries no sentence - including the refusal prefix, which must carry the reason the centre gave.
+  - **The design question this row left open is settled, so the row stays open with its remainder turned
+    into rows 4.8-4.10 rather than a choice waiting for a decision.** The settled shape is the adapter
+    chain of D11. What is still measured: 6 spelled sentences in `internal/agent/pi/protocol.go`
+    (`reportText`), 2 in the bridge that its own comment documents as operator-facing journal text, and 0
+    spelled restart sentences.
+
+- [ ] 4.8 Add the shared report concept to `contract` - a kind naming what happened, the attempt number,
+  and the agent's own detail value (a compaction reason, an error text it gave) - and verify a
+  vocabulary test fails while that concept names an agent-protocol event or carries a sentence, and
+  passes when it names a general agent concept and holds only values
+- [ ] 4.9 Map pi's status events (`compaction_start`, `auto_retry_start`, `auto_retry_end`, and the three
+  summarization-retry events) onto the shared report concept inside `internal/agent/pi`, and verify the
+  pi adapter yields kinds and values rather than sentences, that the tests moved with `reportText` keep
+  their names and assertions, and that a scan finds no user-facing sentence spelled in `internal/agent/pi`
+- [ ] 4.10 Word the report concept in the `internal/ui/telegram` table and render it where a chat's status
+  line is composed, and verify every kind carries a sentence, that the line a chat reads for a compaction
+  or a retry comes from this table, and that rendering the same kind through a second interface adapter
+  in a test does not reuse Telegram's words
+
 - [ ] 4.7 Reinstall with `./install.sh` and verify live behavior: the menu opens and navigates, a run streams with draft edits every ~5s, `/logs` and `/stop` answer in a chat
 
 ## 5. The centre as a package of its own: `internal/manager`

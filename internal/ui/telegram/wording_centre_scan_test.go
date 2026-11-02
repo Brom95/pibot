@@ -2,6 +2,8 @@ package telegram
 
 import (
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -82,6 +84,56 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 	}
 	if got := Toggle(PositionButtonFooter, false); got != "Footer: off" {
 		t.Fatalf("the other position button reads %q", got)
+	}
+}
+
+// TestTheBridgeStopsSpellingRestartSentences is the clause 4.6 asks for at its next site: the restart
+// outcomes a chat is told about. The centre names which outcome happened - issued, held behind a run in
+// flight, already pending, dropped by a shutdown, refused for a missing door, refused with an error -
+// and this table words each one. The scan reads every source of the bridge package, so a sentence
+// spelled back into any file of it fails here rather than in a chat.
+func TestTheBridgeStopsSpellingRestartSentences(t *testing.T) {
+	dir := filepath.Join("..", "..", "bot")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("the scan could not read the bridge package: %v", err)
+	}
+	needles := []string{`"Restart not issued`, `"Restarting:`, `"Restart scheduled`, `"Restart already underway`}
+	var found []string
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasSuffix(entry.Name(), "_test.go") || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatalf("the scan could not read %s: %v", entry.Name(), err)
+		}
+		code := stripGoComments(string(raw))
+		for lineNo, line := range strings.Split(code, "\n") {
+			for _, needle := range needles {
+				if strings.Contains(line, needle) {
+					found = append(found, entry.Name()+":"+strconv.Itoa(lineNo+1)+": "+strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+	if len(found) > 0 {
+		t.Fatalf("the bridge spells %d restart sentence(s) in its own source; naming the outcome is the centre's job and wording it is this table's:\n%s", len(found), strings.Join(found, "\n"))
+	}
+}
+
+// TestEveryRestartWordingCodeCarriesItsOutcome guards the swap the other way: a code the bridge asks
+// for must actually carry the sentence a reader acts on, including the refusal prefix that carries the
+// reason the centre gave. An empty sentence here is a chat told nothing about why its restart did not
+// happen.
+func TestEveryRestartWordingCodeCarriesItsOutcome(t *testing.T) {
+	for _, code := range []Code{RestartIssued, RestartScheduled, RestartAlreadyUnderway, RestartDuringShutdown, RestartNoDoor, RestartUnreportable, RestartFailed} {
+		if Sentence(code) == "" {
+			t.Fatalf("code %q carries no sentence", code)
+		}
+	}
+	if got := Failure(RestartFailed, "systemd-run refused"); got != "Restart not issued: systemd-run refused" {
+		t.Fatalf("a refused restart reads %q, and a refusal without its reason is one the operator cannot act on", got)
 	}
 }
 
