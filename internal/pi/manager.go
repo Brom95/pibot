@@ -145,6 +145,11 @@ type Manager struct {
 	// manager owns both and depends on neither.
 	agentBus  AgentHub
 	outputBus OutputHub
+
+	// uncarriedNoticed names the chats that have already been told, in the run they are in, that a
+	// question cannot be answered from them. One notice per run is enough for a reader to know the shape
+	// of what happened; a notice per question is how one agent turned into a flood.
+	uncarriedNoticed map[contract.ConversationID]bool
 	// dialogs holds the questions this daemon has been asked and has not yet answered, publishing
 	// them on the output bus the runs already travel on.
 	dialogs *manager.DialogLedger

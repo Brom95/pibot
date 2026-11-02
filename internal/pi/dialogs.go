@@ -80,6 +80,15 @@ func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
 	if ledger == nil {
 		return
 	}
+	if dialog.Prompt == "" {
+		// A question with no words in it tells a reader nothing, and the asking side method is already
+		// named where the daemon own log can show it.
+		return
+	}
+	conv := contract.ConversationIDFromInt64(chatID)
+	if !m.takeUncarriedNoticeSlot(conv) {
+		return
+	}
 	m.mu.Lock()
 	hub := m.outputBus
 	m.mu.Unlock()
@@ -88,7 +97,7 @@ func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
 	}
 	hub.Publish(contract.Event{
 		Kind:         contract.QuestionUncarried,
-		Conversation: contract.ConversationIDFromInt64(chatID),
+		Conversation: conv,
 		Text:         dialog.Prompt,
 	})
 }
@@ -110,7 +119,34 @@ func (m *Manager) RefuseDialog(chatID int64, token string) bool {
 // so a tap that arrives later answers nothing, and each open wait resolves as a refusal rather than
 // leaving a run paused on a process that no longer exists.
 func (m *Manager) CloseChatDialogs(chatID int64) {
-	m.dialogLedger().CloseConversation(contract.ConversationIDFromInt64(chatID))
+	conv := contract.ConversationIDFromInt64(chatID)
+	m.dialogLedger().CloseConversation(conv)
+	// A new run gets its own allowance to name a question this chat cannot answer, so the slot is given
+	// back with the run it belonged to.
+	m.clearUncarriedNoticeSlot(conv)
+}
+
+// takeUncarriedNoticeSlot reports whether this chat may still be told, in its current run, that a question
+// cannot be answered from it. The first caller takes the slot and every later one is turned away: the
+// reader has to hear it once, not once per record the asking side emits.
+func (m *Manager) takeUncarriedNoticeSlot(conv contract.ConversationID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.uncarriedNoticed == nil {
+		m.uncarriedNoticed = map[contract.ConversationID]bool{}
+	}
+	if m.uncarriedNoticed[conv] {
+		return false
+	}
+	m.uncarriedNoticed[conv] = true
+	return true
+}
+
+// clearUncarriedNoticeSlot gives the allowance back when a run closes.
+func (m *Manager) clearUncarriedNoticeSlot(conv contract.ConversationID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.uncarriedNoticed, conv)
 }
 
 // AnswerSoleTextQuestion hands the words this chat typed to the one text question this chat has open,
