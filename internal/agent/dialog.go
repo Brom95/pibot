@@ -1,0 +1,50 @@
+package agent
+
+import (
+	"context"
+	"time"
+)
+
+// DialogKind names the shape of an answer a question expects: one choice out of a list, yes or no, or
+// whatever text the reader types. The kind is decided by whoever asks; the form the reader is asked in
+// belongs to the interface a reader speaks to.
+type DialogKind string
+
+const (
+	DialogChoice DialogKind = "choice"
+	DialogYesNo  DialogKind = "yes-no"
+	DialogText   DialogKind = "text"
+)
+
+// Dialog is a question a worker wants answered before it continues. It carries no sentence beyond the
+// prompt the asking side wrote, and no name of the transport it arrived on or the process that asked
+// it: a question is a fact about a run, the same kind of fact a drain already waits over.
+//
+// ID identifies the one open question an answer belongs to. Recommended is one of Options, or empty
+// when the asking side named none. Timeout is how long the asking side waits on its own: zero means it
+// waits until its worker stops meaning the question at all.
+type Dialog struct {
+	ID          string
+	Kind        DialogKind
+	Prompt      string
+	Options     []string
+	Recommended string
+	Placeholder string
+	Timeout     time.Duration
+}
+
+// DialogAnswer is what came back from the reader: a value, or a refusal. A refusal is not an empty
+// answer - the asking side defines what a refusal means, and inventing a value for it takes that choice
+// away from them.
+type DialogAnswer struct {
+	Value   string
+	Refused bool
+}
+
+// DialogHost is the port a worker uses to put a question in front of the reader this daemon speaks to.
+// Implementing it means holding the question open until an answer arrives for its ID, and refusing an
+// answer for a question that is no longer open: a value invented by the answering layer is the failure
+// this port exists to make impossible.
+type DialogHost interface {
+	AskDialog(ctx context.Context, dialog Dialog) DialogAnswer
+}

@@ -361,6 +361,10 @@ var portShape = map[string][]string{
 	"Resumer":        {"ResumeRun"},
 	"RestartDoor":    {"RequestRestart"},
 	"Reporter":       {"Report"},
+	// DialogHost arrives with change telegram-dialog-bridge, row 1.2: the question a worker wants its
+	// reader to answer is carried as a value the centre resolves, and one method is the whole shape - a
+	// port with a second method would be a second way to answer the same question.
+	"DialogHost": {"AskDialog"},
 }
 
 // TestPortsHaveTheMethodSetsTheDesignDeclares.

@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/brom/pibot/internal/agent"
 )
 
 var ErrStopped = errors.New("pi client stopped")
@@ -52,6 +54,10 @@ type Client struct {
 	stopped   bool
 	// onExit, when set, runs once the underlying pi process has exited.
 	onExit func()
+	// dialogHost, when set, receives a question the agent asked its reader and returns the
+	// answer the reader gave. Without it this daemon answers nothing, and the asking side keeps its own
+	// fallback: a question is not silently invented.
+	dialogHost agent.DialogHost
 }
 
 // NewSilentClient builds a Client with no pi behind it: it holds the state a
@@ -197,6 +203,10 @@ func (c *Client) handleLine(line string) {
 			}
 			ch <- resp
 		}
+		return
+	}
+	if t, ok := raw["type"].(string); ok && t == "extension_ui_request" {
+		c.dispatchDialog(raw)
 		return
 	}
 	c.mu.Lock()

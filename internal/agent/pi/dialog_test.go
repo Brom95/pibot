@@ -1,0 +1,138 @@
+package pi
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/brom/pibot/internal/agent"
+)
+
+// captureWriter is the stdin a test attaches: it keeps what the adapter would have handed the agent,
+// so an answer is read out of the test rather than inferred from a mock that was never checked.
+type captureWriter struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (w *captureWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.lines = append(w.lines, strings.TrimRight(string(p), "\n"))
+	return len(p), nil
+}
+
+func (w *captureWriter) Close() error { return nil }
+
+func (w *captureWriter) written() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string{}, w.lines...)
+}
+
+// fakeHost records what it was asked and answers what it was told to answer, so a test can say which
+// question reached the centre and what the adapter did with the answer it returned.
+type fakeHost struct {
+	asked  chan agent.Dialog
+	answer agent.DialogAnswer
+}
+
+func (f *fakeHost) AskDialog(_ context.Context, d agent.Dialog) agent.DialogAnswer {
+	select {
+	case f.asked <- d:
+	default:
+	}
+	return f.answer
+}
+
+// TestTheAdapterCarriesAQuestionToTheCentre is row 1.1: a line saying the agent wants its reader to
+// choose reaches the centre as a question with its identity, prompt, options and recommended choice.
+// It fails while the adapter treats that line as just another event nobody acts on.
+func TestTheAdapterCarriesAQuestionToTheCentre(t *testing.T) {
+	line := `{"type":"extension_ui_request","id":"u-1","method":"select","title":"Which one?","options":["first","second"],"timeout":8000}`
+	host := &fakeHost{asked: make(chan agent.Dialog, 4), answer: agent.DialogAnswer{Value: "second"}}
+	buf := &captureWriter{}
+	c := NewSilentClient()
+	c.stdin = buf
+	c.SetDialogHost(host)
+	c.DeliverLine(line)
+
+	var got agent.Dialog
+	select {
+	case got = <-host.asked:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the question never reached the centre; a dialog the agent asked for was treated as an event nobody acts on")
+	}
+	if got.ID != "u-1" {
+		t.Fatalf("question carries id %q, and an answer has to go back to the question it belongs to", got.ID)
+	}
+	if got.Kind != agent.DialogChoice {
+		t.Fatalf("kind %q, want a choice", got.Kind)
+	}
+	if got.Prompt != "Which one?" {
+		t.Fatalf("prompt %q", got.Prompt)
+	}
+	if strings.Join(got.Options, ",") != "first,second" {
+		t.Fatalf("options %v", got.Options)
+	}
+	if got.Timeout != 8*time.Second {
+		t.Fatalf("timeout %v, want the asking side own 8s read out of the milliseconds it arrives in", got.Timeout)
+	}
+}
+
+// TestTheAdapterReturnsTheReadersAnswerToTheQuestionItBelongsTo covers rows 1.3 and 1.4: the centre
+// answer goes back on the same identity, and a refusal goes back as a refusal rather than as a value.
+func TestTheAdapterReturnsTheReadersAnswerToTheQuestionItBelongsTo(t *testing.T) {
+	cases := []struct {
+		name   string
+		answer agent.DialogAnswer
+		want   string
+	}{
+		{name: "an answer", answer: agent.DialogAnswer{Value: "second"}, want: `"cancelled"`},
+		{name: "a refusal", answer: agent.DialogAnswer{Refused: true}, want: `"cancelled":true`},
+	}
+	for _, tc := range cases {
+		host := &fakeHost{asked: make(chan agent.Dialog, 4), answer: tc.answer}
+		buf := &captureWriter{}
+		c := NewSilentClient()
+		c.stdin = buf
+		c.SetDialogHost(host)
+		c.DeliverLine(`{"type":"extension_ui_request","id":"u-1","method":"select","title":"Which one?","options":["first","second"]}`)
+		select {
+		case <-host.asked:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: the question never reached the centre", tc.name)
+		}
+		line := ""
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if got := buf.written(); len(got) > 0 {
+				line = got[0]
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if line == "" {
+			t.Fatalf("%s: nothing was written back to the agent", tc.name)
+		}
+		var check map[string]any
+		if err := json.Unmarshal([]byte(line), &check); err != nil {
+			t.Fatalf("%s: what was written is not one JSON record: %v", tc.name, err)
+		}
+		if check["type"] != "extension_ui_response" || check["id"] != "u-1" {
+			t.Fatalf("%s: the answer is not tied to the question it answers: %s", tc.name, line)
+		}
+		if tc.name == "an answer" && check["value"] != "second" {
+			t.Fatalf("%s: the chosen option did not reach the agent: %s", tc.name, line)
+		}
+		if tc.name == "an answer" && check["cancelled"] != nil {
+			t.Fatalf("%s: an answer must not look like a refusal: %s", tc.name, line)
+		}
+		if tc.name == "a refusal" && check["cancelled"] != true {
+			t.Fatalf("%s: a refusal has to reach the agent as a refusal, not as an empty value: %s", tc.name, line)
+		}
+	}
+}
