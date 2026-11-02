@@ -60,6 +60,10 @@ func Load() *Config {
 			if c.PiCLIPath == "" {
 				c.PiCLIPath = defaults.PiCLIPath
 				changed = true
+			} else if c.PiCLIPath != defaults.PiCLIPath && !usablePiCLI(c.PiCLIPath) {
+				log.Printf("pibot: config records piCliPath %q, which cannot be run as the pi CLI; the deployment default %q is used instead", c.PiCLIPath, defaults.PiCLIPath)
+				c.PiCLIPath = defaults.PiCLIPath
+				changed = true
 			}
 			if c.WorkingDir == "" || c.WorkingDir == "/tmp" {
 				c.WorkingDir = defaults.WorkingDir
@@ -150,6 +154,31 @@ func usableDir(dir string) bool {
 	return err == nil && info.IsDir()
 }
 
+// usablePiCLI says whether a recorded piCliPath can actually be run as the pi CLI. A value that
+// spells a bare command name is left alone: the adapter hands such a name to the OS, which resolves
+// it against a PATH this function cannot see, and refusing it here would refuse a name it is not in
+// a position to judge. A value that spells a path is judged by what the adapter does with it - a
+// ".js" path is handed to node, so it only has to exist as a readable file, while anything else is
+// exec'd directly and so has to carry its own executable bit. A recorded path is only a promise about
+// the past: the pi install this daemon once pointed at has moved, and a recorded path outlives it by
+// exactly one update.
+func usablePiCLI(path string) bool {
+	if strings.TrimSpace(path) == "" {
+		return false
+	}
+	if !strings.Contains(path, string(os.PathSeparator)) {
+		return true
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if strings.HasSuffix(path, ".js") {
+		return true
+	}
+	return info.Mode().Perm()&0o111 != 0
+}
+
 // ErrNoConfigFile is what Save reports for a configuration that was never loaded from a file. It is
 // exported because a caller needs to tell that refusal apart from a write that genuinely failed: one
 // is the guard working, the other is a deployment that cannot persist what it was asked to persist.
@@ -177,7 +206,10 @@ func defaultConfig() *Config {
 	c.TelegramBotToken = getenv("TELEGRAM_BOT_TOKEN", "")
 	c.TelegramAllowedUserID = int64(atoiEnv("TELEGRAM_ALLOWED_USER_ID", 0))
 	c.TelegramProjectRoot = getenv("TELEGRAM_PROJECT_ROOT", homeDir())
-	c.PiCLIPath = getenv("PI_CLI_PATH", "/home/brom/.nvm/versions/node/v24.22.0/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
+	// The managed pi launcher rather than one copy of pi's dist under one node version: the launcher
+	// resolves the install's current release itself, so updating pi moves the daemon along with it
+	// instead of leaving it aimed at a path the update removed.
+	c.PiCLIPath = getenv("PI_CLI_PATH", "/home/brom/.local/bin/pi")
 	if c.PiCLIPath == "" {
 		c.PiCLIPath = "pi"
 	}

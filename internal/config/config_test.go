@@ -172,3 +172,69 @@ func TestAUsableRecordedPathIsRespected(t *testing.T) {
 		t.Fatalf("a usable recorded state file was replaced: got %q", c.StateFile)
 	}
 }
+
+// TestARecordedPiCLIPathThatCannotBeRunIsReplacedWithTheDefault is the regression the live daemon
+// actually walked into: pibot.json recorded the pi CLI of an older install, that install moved, and
+// the file kept promising a path that no longer exists. A recorded CLI path is judged the way a
+// recorded directory already is, so a stale one is replaced by the deployment default instead of
+// being handed to the process spawner.
+func TestARecordedPiCLIPathThatCannotBeRunIsReplacedWithTheDefault(t *testing.T) {
+	dir := t.TempDir()
+	gone := filepath.Join(dir, "pi-cli-from-an-install-that-moved.js")
+	runtimeFile := filepath.Join(dir, "pibot.json")
+	seeded := []byte(`{"workingDir":"` + dir + `","stateFile":"` + filepath.Join(dir, "pibot-state.json") +
+		`","tempDir":"` + filepath.Join(dir, "tmp") + `","logFile":"` + filepath.Join(dir, "pibot.log") +
+		`","telegramProjectRoot":"` + dir + `","maxSessions":8,"piCliPath":"` + gone + `"}`)
+	if err := os.WriteFile(runtimeFile, seeded, 0o600); err != nil {
+		t.Fatalf("seed the runtime file: %v", err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PI_CONFIG_FILE", runtimeFile)
+
+	c := Load()
+	defaults := defaultConfig()
+
+	if c.PiCLIPath == gone {
+		t.Fatalf("the daemon accepted a pi CLI path that cannot be run: %q", c.PiCLIPath)
+	}
+	if c.PiCLIPath != defaults.PiCLIPath {
+		t.Fatalf("the substitution was not the deployment default: got %q, want %q", c.PiCLIPath, defaults.PiCLIPath)
+	}
+}
+
+// TestAPiCLIPathIsJudgedByWhatTheAdapterDoesWithIt states the rule the guard applies: the adapter runs
+// a bare command name through the OS, a ".js" bundle through node, and everything else directly, so
+// only the last case has to carry an executable bit.
+func TestAPiCLIPathIsJudgedByWhatTheAdapterDoesWithIt(t *testing.T) {
+	dir := t.TempDir()
+	launcher := filepath.Join(dir, "pi")
+	if err := os.WriteFile(launcher, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatalf("write the executable launcher: %v", err)
+	}
+	bundle := filepath.Join(dir, "cli.js")
+	if err := os.WriteFile(bundle, []byte("#!/usr/bin/env node\n"), 0o644); err != nil {
+		t.Fatalf("write the node bundle: %v", err)
+	}
+	unrunnable := filepath.Join(dir, "pi-without-the-executable-bit")
+	if err := os.WriteFile(unrunnable, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatalf("write the launcher that cannot be exec'd: %v", err)
+	}
+
+	cases := []struct {
+		what string
+		path string
+		want bool
+	}{
+		{"a bare command name belongs to the OS to resolve", "pi", true},
+		{"an executable launcher is run as it stands", launcher, true},
+		{"a node bundle is read by node, not exec'd", bundle, true},
+		{"a recorded bundle that no longer exists is not usable", filepath.Join(dir, "cli-of-a-moved-install.js"), false},
+		{"a launcher missing its executable bit cannot be exec'd", unrunnable, false},
+		{"an empty value is never usable", "", false},
+	}
+	for _, tc := range cases {
+		if got := usablePiCLI(tc.path); got != tc.want {
+			t.Errorf("%s: usablePiCLI(%q) = %v, want %v", tc.what, tc.path, got, tc.want)
+		}
+	}
+}
