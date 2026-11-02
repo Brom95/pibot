@@ -40,6 +40,27 @@ UNIT_FILE="${UNIT_DIR}/${SERVICE_NAME}.service"
 BIN_DIR="${PI_BIN_DIR:-$HOME/.local/bin}"
 BIN="${BIN_DIR}/${SERVICE_NAME}"
 
+# The drain window the daemon is given, and the stop deadline the unit must give it.
+#
+# The bridge drains a restart instead of being cancelled: it stops fetching updates and spends up to
+# PIBOT_DRAIN_WINDOW_SECONDS on the answer that is being written (internal/manager/drain.go). With
+# KillMode=mixed systemd sends SIGTERM to the main process only and SIGKILLs every remaining process of
+# the unit's control group once the stop job's deadline is spent (systemd.kill(5); TimeoutStopSec= in
+# systemd.unit(5)), and a restart waits for the stop job to finish before the new instance starts. A
+# deadline shorter than the window therefore cuts the drain off mid-wait: the agent's children are
+# SIGKILLed before the bridge ever closed them, and the chat never gets the line saying its answer was
+# cut short.
+#
+# Measured live on 2026-11-02: a drain that spent its whole 4m0s window held the stop job 264 s
+# (SIGTERM 07:40:31, the bridge gone and the leftover ripwire SIGKILLed at 07:44:55) against a deadline
+# of 300 s - 36 s of slack, and only because the two numbers happened to agree. Both come from here
+# now: the window is exported into the unit this installer writes, the deadline is that window plus the
+# margin, and a test in internal/app reads this file and refuses a unit whose deadline does not outlast
+# the window it exports.
+DRAIN_WINDOW_SECONDS=240
+DRAIN_STOP_MARGIN_SECONDS=60
+DRAIN_STOP_TIMEOUT_SEC=$((DRAIN_WINDOW_SECONDS + DRAIN_STOP_MARGIN_SECONDS))
+
 command -v go >/dev/null 2>&1 || fail "Go toolchain not found in PATH"
 command -v jq >/dev/null 2>&1 || fail "jq not found in PATH"
 command -v curl >/dev/null 2>&1 || fail "curl not found in PATH"
@@ -118,7 +139,10 @@ RestartSec=5
 # bridge's own drain wait (see systemd.kill(5)).
 KillMode=mixed
 KillSignal=SIGTERM
-TimeoutStopSec=300
+# Derived above, never written here as a literal: the deadline is the window this installer exports
+# plus the margin the bridge needs to close the sessions it owns and deliver the give-up line.
+TimeoutStopSec=${DRAIN_STOP_TIMEOUT_SEC}
+Environment=PIBOT_DRAIN_WINDOW_SECONDS="${DRAIN_WINDOW_SECONDS}"
 # The rebuild target, recorded by the installer rather than guessed by the bridge: /restart runs
 # install.sh in this directory. The bridge never falls back to its own working directory.
 Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"
