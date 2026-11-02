@@ -313,7 +313,7 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"Event.Kind":         true, "Event.Conversation": true, "Event.Run": true,
 		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,
 		"Event.Trace": true, "Event.Provenance": true,
-		"Event.Options": true, "Event.AnswerToken": true,
+		"Event.Options": true, "Event.AnswerToken": true, "Event.Recommended": true,
 	}
 	for _, d := range collectDeclaredNames(t) {
 		if !want[d.name] {

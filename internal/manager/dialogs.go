@@ -11,9 +11,10 @@ import (
 
 // openDialog is one question the centre is holding open for a reader to answer.
 type openDialog struct {
-	conv  contract.ConversationID
-	token string
-	done  chan agent.DialogAnswer
+	conv   contract.ConversationID
+	token  string
+	dialog agent.Dialog
+	done   chan agent.DialogAnswer
 }
 
 // DialogLedger keeps the questions this daemon has been asked and not yet answered. It exists because
@@ -49,7 +50,7 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 	l.mu.Lock()
 	l.next++
 	token := strconv.Itoa(l.next)
-	opened := &openDialog{conv: conv, token: token, done: make(chan agent.DialogAnswer, 1)}
+	opened := &openDialog{conv: conv, token: token, dialog: dialog, done: make(chan agent.DialogAnswer, 1)}
 	l.open[token] = opened
 	l.byConv[conv] = append(l.byConv[conv], opened)
 	hub := l.hub
@@ -61,6 +62,7 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 			Conversation: conv,
 			Text:         dialog.Prompt,
 			Options:      dialog.Options,
+			Recommended:  dialog.Recommended,
 			AnswerToken:  token,
 		})
 	}
@@ -79,6 +81,22 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 // or a tap for a question another chat was asked must not answer anything, and inventing a value for a
 // question nobody asked is the failure this ledger exists to prevent.
 func (l *DialogLedger) Answer(conv contract.ConversationID, token string, value string) bool {
+	return l.resolve(conv, token, agent.DialogAnswer{Value: value})
+}
+
+// AnswerIndex resolves one open question by the position the reader tapped. The value handed to the
+// asking side is the option the centre stores with the question, never a string the interface carried:
+// option words belong to whoever asked, and a tap is a position, not a text. A position outside the list
+// that was offered answers nothing.
+func (l *DialogLedger) AnswerIndex(conv contract.ConversationID, token string, index int) bool {
+	l.mu.Lock()
+	opened, ok := l.open[token]
+	if !ok || opened.conv != conv || index < 0 || index >= len(opened.dialog.Options) {
+		l.mu.Unlock()
+		return false
+	}
+	value := opened.dialog.Options[index]
+	l.mu.Unlock()
 	return l.resolve(conv, token, agent.DialogAnswer{Value: value})
 }
 

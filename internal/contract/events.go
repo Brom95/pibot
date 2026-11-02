@@ -58,6 +58,9 @@ type Event struct {
 	// Options is the list a reader chooses from, for QuestionAsked. The words belong to whoever
 	// asked, and an interface renders them: option text never becomes a handle on its own.
 	Options []string
+	// Recommended is the option the asking side marked as its own preference, for QuestionAsked, so an
+	// interface can show which choice was suggested without choosing for the reader.
+	Recommended string
 	// AnswerToken is the handle an answer to a QuestionAsked comes back on. The centre issues it, and
 	// only an answer carried on it resolves the question it was issued for.
 	AnswerToken string

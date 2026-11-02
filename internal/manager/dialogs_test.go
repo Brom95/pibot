@@ -183,3 +183,38 @@ func TestAQuestionClosesWhenItsConversationEnds(t *testing.T) {
 		t.Fatalf("a tap that arrived after the question closed was accepted as an answer")
 	}
 }
+
+// TestATappedChoiceResolvesWithTheOptionTheCentreHolds proves the tap path: the value that reaches the
+// asking side is the option stored with the question, not a string an interface carried, and a position
+// outside the offered list answers nothing.
+func TestATappedChoiceResolvesWithTheOptionTheCentreHolds(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-1")
+	asked := make(chan agent.DialogAnswer, 1)
+	go func() {
+		asked <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-1", Kind: agent.DialogChoice, Prompt: "Which one?", Options: []string{"first", "second"}, Recommended: "second"})
+	}()
+	event := hub.next(t)
+	if event.Recommended != "second" {
+		t.Fatalf("the suggested choice reached the reader-facing side as %q, so the reader is not shown what was suggested", event.Recommended)
+	}
+
+	if ledger.AnswerIndex(conv, event.AnswerToken, 7) {
+		t.Fatalf("a position outside the offered list was accepted as an answer")
+	}
+	if ledger.AnswerIndex(conv, event.AnswerToken, -1) {
+		t.Fatalf("a negative position was accepted as an answer")
+	}
+	if !ledger.AnswerIndex(conv, event.AnswerToken, 1) {
+		t.Fatalf("a tap on the second offered option was refused")
+	}
+	select {
+	case got := <-asked:
+		if got.Refused || got.Value != "second" {
+			t.Fatalf("the tap resolved as %+v, want the option stored with the question", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the tap did not release the waiting ask")
+	}
+}
