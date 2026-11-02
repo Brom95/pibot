@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	"log"
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
@@ -87,8 +88,13 @@ func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
 	}
 	conv := contract.ConversationIDFromInt64(chatID)
 	if !m.takeUncarriedNoticeSlot(conv) {
+		// Named in the log rather than in the chat: the reader was already told once in this run, and
+		// a second copy of the same sentence is noise - while a log line is where a daemon keeps its own
+		// count of what arrived.
+		log.Printf("pibot: chat=%d was already told a question cannot be answered from it, so a later one was not announced", chatID)
 		return
 	}
+	log.Printf("pibot: chat=%d is being told that a question cannot be answered from it", chatID)
 	m.mu.Lock()
 	hub := m.outputBus
 	m.mu.Unlock()

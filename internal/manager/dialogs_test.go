@@ -262,3 +262,121 @@ func TestTheChatMessageAnswersTheOneOpenTextQuestion(t *testing.T) {
 		t.Fatalf("%d questions left open after a refused guess, want both still open", got)
 	}
 }
+
+// TestAChatWithTwoOpenQuestionsKeepsTheOtherAnswerableAfterOneIsAnswered is row 2.1: the centre holds
+// more than one question for one chat at a time, an answer belongs to one of them, and the questions that
+// were not answered stay open and answerable. The test also closes the loop on a question that is no
+// longer open: an answer for it is refused rather than applied to whatever the next question happens to
+// be.
+func TestAChatWithTwoOpenQuestionsKeepsTheOtherAnswerableAfterOneIsAnswered(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-9")
+	first := make(chan agent.DialogAnswer, 1)
+	second := make(chan agent.DialogAnswer, 1)
+	go func() {
+		first <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-9a", Kind: agent.DialogChoice, Prompt: "First?", Options: []string{"a", "b"}})
+	}()
+	firstEvent := hub.next(t)
+	go func() {
+		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-9b", Kind: agent.DialogText, Prompt: "Second?"})
+	}()
+	secondEvent := hub.next(t)
+	if got := ledger.OpenCount(conv); got != 2 {
+		t.Fatalf("%d questions open for one chat, want both of them open: %q then %q", got, firstEvent.Text, secondEvent.Text)
+	}
+
+	if !ledger.AnswerIndex(conv, firstEvent.AnswerToken, 1) {
+		t.Fatalf("the centre refused its own handle for the first question")
+	}
+	select {
+	case got := <-first:
+		if got.Value != "b" || got.Refused {
+			t.Fatalf("the first question resolved as %+v, want the option the position stood for", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the first question stayed open after its own answer arrived")
+	}
+	if got := ledger.OpenCount(conv); got != 1 {
+		t.Fatalf("%d questions left open, want the second one still open and answerable", got)
+	}
+	if !ledger.Answer(conv, secondEvent.AnswerToken, "the words the reader typed") {
+		t.Fatalf("the second question was not answerable after an unrelated question was answered")
+	}
+	select {
+	case got := <-second:
+		if got.Value != "the words the reader typed" {
+			t.Fatalf("the second question resolved as %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the second question never took the answer written for it")
+	}
+
+	if ledger.Answer(conv, firstEvent.AnswerToken, "a second answer") {
+		t.Fatalf("an answer for a question that is no longer open was accepted")
+	}
+	if ledger.AnswerIndex(conv, firstEvent.AnswerToken, 0) {
+		t.Fatalf("a position on a question that is no longer open was accepted")
+	}
+	if ledger.OpenCount(conv) != 0 {
+		t.Fatalf("answering a closed question disturbed what the centre holds open: %d open", ledger.OpenCount(conv))
+	}
+}
+
+// TestAClosedQuestionRefusesWithAReasonNamingWhatClosedIt is the other half of row 2.1: a refusal has to
+// say which of the several different things that end a question without an answer actually happened - the
+// reader refused, the conversation ended, or the wait on the reader ended - because the asking side reads
+// one shape of refusal either way and has no way to tell them apart on its own.
+func TestAClosedQuestionRefusesWithAReasonNamingWhatClosedIt(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-7")
+	reader := make(chan agent.DialogAnswer, 1)
+	closed := make(chan agent.DialogAnswer, 1)
+	ended := make(chan agent.DialogAnswer, 1)
+	go func() {
+		reader <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "r-1", Kind: agent.DialogYesNo, Prompt: "Refuse me?"})
+	}()
+	refusalEvent := hub.next(t)
+	go func() {
+		closed <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "c-1", Kind: agent.DialogText, Prompt: "Close me?"})
+	}()
+	hub.next(t)
+	endedConv := contract.ConversationID("chat-7-wait")
+	endedCtx, cancelEnded := context.WithCancel(context.Background())
+	go func() {
+		ended <- ledger.Ask(endedCtx, endedConv, agent.Dialog{ID: "w-1", Kind: agent.DialogText, Prompt: "End my wait?"})
+	}()
+	hub.next(t)
+
+	if !ledger.Refuse(conv, refusalEvent.AnswerToken) {
+		t.Fatalf("the centre refused its own handle for a reader refusal")
+	}
+	ledger.CloseConversation(conv)
+	cancelEnded()
+
+	want := map[string]string{"reader": RefusalReaderRefused, "closed": RefusalConversationClosed, "ended": RefusalWaitEnded}
+	for name, ch := range map[string]chan agent.DialogAnswer{"reader": reader, "closed": closed, "ended": ended} {
+		var answer agent.DialogAnswer
+		select {
+		case answer = <-ch:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%q was left waiting past the end of its own question", name)
+		}
+		if !answer.Refused {
+			t.Fatalf("%q resolved as %+v, want a refusal", name, answer)
+		}
+		if answer.Reason != want[name] {
+			t.Fatalf("%q was refused with reason %q instead of %q", name, answer.Reason, want[name])
+		}
+		if answer.Value != "" {
+			t.Fatalf("%q carried a value out of a refusal: %q", name, answer.Value)
+		}
+	}
+	if got := ledger.OpenCount(conv); got != 0 {
+		t.Fatalf("%d questions still open after every one of them was refused, want none", got)
+	}
+	if got := ledger.OpenCount(endedConv); got != 0 {
+		t.Fatalf("%d questions still open in the conversation whose wait ended, want none", got)
+	}
+}

@@ -43,6 +43,10 @@ type Dialog struct {
 type DialogAnswer struct {
 	Value   string
 	Refused bool
+	// Reason names why a question was turned away without an answer. A refusal that does not say why
+	// leaves whoever asked to guess which of several different things happened, and a daemon that knows the
+	// reason has no business hiding it.
+	Reason string
 }
 
 // DialogHost is the port a worker uses to put a question in front of the reader this daemon speaks to.

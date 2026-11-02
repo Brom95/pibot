@@ -32,6 +32,13 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	if text == "" {
 		text = tui.Sentence(tui.Cancel)
 	}
+	// Every choice is named twice: as a control to tap and as a numbered line a reader can read whole.
+	// A control label can be clipped by the client when a choice is long, while the line is not clipped,
+	// and the number on the line is the position a tap is resolved by - the same order the controls are
+	// laid out in. The words of the choice are carried unchanged.
+	for i, option := range options {
+		text += fmt.Sprintf("\n%d) %s", i+1, option)
+	}
 	// The question is delivered under this daemon own heading (row 3.1): the asking side words are
 	// carried unchanged, and the shape around them - what a reader is being asked to do - is wording the
 	// wording table owns.

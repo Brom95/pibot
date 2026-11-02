@@ -1397,7 +1397,7 @@ func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64,
 	defer f.mu.Unlock()
 	f.sentTexts = append(f.sentTexts, text)
 	f.lastMarkup = replyMarkup
-	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification, markup: replyMarkup})
+	f.plainSends = append(f.plainSends, plainCapture{text: text, parseMode: parseMode, disableNotif: disableNotification, markup: replyMarkup})
 	return map[string]any{"message_id": 1}, nil
 }
 
@@ -3124,6 +3124,7 @@ func keyboardRows(t *testing.T, kb map[string]any) [][]tui.Button {
 
 type plainCapture struct {
 	text         string
+	parseMode    string
 	disableNotif bool
 	markup       map[string]any
 }

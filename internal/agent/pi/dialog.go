@@ -130,6 +130,12 @@ func (c *Client) answerDialog(dialog agent.Dialog) {
 	if ctx.Err() != nil {
 		return
 	}
+	if answer.Refused {
+		// The centre named what ended the question. The reason stays in the daemon log - the response frame the
+		// asking side reads has one shape for a refusal and no slot for a reason - but a daemon that knows
+		// why should be able to say so to itself.
+		log.Printf("pibot: question id=%q was refused: %s", dialog.ID, answer.Reason)
+	}
 	record := map[string]any{"type": "extension_ui_response", "id": dialog.ID}
 	if answer.Refused {
 		record["cancelled"] = true

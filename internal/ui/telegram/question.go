@@ -76,9 +76,15 @@ func QuestionRows(token string, options []string, recommended string, refuseLabe
 		if len(data) > callbackDataCeiling {
 			return nil, fmt.Errorf("question handle too long to answer: %d bytes of callback payload", len(data))
 		}
-		label := option
+		label := strings.Join(strings.Fields(option), " ")
+		if label == "" {
+			// A choice built only of whitespace has nothing a control can show, so its position stands in.
+			// The message body still names the choice in full, and the position on that line is the position a
+			// tap is resolved by.
+			label = fmt.Sprintf("%d)", i+1)
+		}
 		if recommended != "" && option == recommended {
-			label = "\u2713 " + option
+			label = "\u2713 " + label
 		}
 		rows = append(rows, Row{Button{Text: label, CallbackData: data}})
 	}

@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"log"
 	"strconv"
 	"sync"
 
@@ -71,10 +72,19 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 	case answer := <-opened.done:
 		return answer
 	case <-ctx.Done():
-		l.close(opened)
-		return agent.DialogAnswer{Refused: true}
+		l.close(opened, RefusalWaitEnded)
+		return agent.DialogAnswer{Refused: true, Reason: RefusalWaitEnded}
 	}
 }
+
+// The refusal reasons the centre names. A refusal is one shape to the asking side - no value, and a
+// refusal flag - and these words say which of the several different things that end a question without an
+// answer actually happened, so a daemon that knows does not answer with a shrug.
+const (
+	RefusalReaderRefused      = "reader_refused"
+	RefusalConversationClosed = "conversation_closed"
+	RefusalWaitEnded          = "wait_ended"
+)
 
 // Answer resolves one open question with the value the reader gave, on the handle the centre issued for
 // it. It reports false and changes nothing when that handle is not open: a stale tap, a duplicated tap,
@@ -152,7 +162,7 @@ func (l *DialogLedger) AnswerIndex(conv contract.ConversationID, token string, i
 // Refuse resolves one open question as a refusal. What a refusal means for the run is decided by
 // whoever asked - this daemon hands over the refusal itself and no value in its place.
 func (l *DialogLedger) Refuse(conv contract.ConversationID, token string) bool {
-	return l.resolve(conv, token, agent.DialogAnswer{Refused: true})
+	return l.resolve(conv, token, agent.DialogAnswer{Refused: true, Reason: RefusalReaderRefused})
 }
 
 // CloseConversation closes every question still open in one conversation: the asking side stopped
@@ -164,7 +174,7 @@ func (l *DialogLedger) CloseConversation(conv contract.ConversationID) {
 	l.byConv[conv] = nil
 	l.mu.Unlock()
 	for _, one := range opened {
-		l.close(one)
+		l.close(one, RefusalConversationClosed)
 	}
 }
 
@@ -196,6 +206,10 @@ func (l *DialogLedger) resolve(conv contract.ConversationID, token string, answe
 	opened, ok := l.open[token]
 	if !ok || opened.conv != conv {
 		l.mu.Unlock()
+		// The answer belongs to a question this centre is no longer holding: it was already resolved,
+		// it was closed with its conversation, or the handle was never issued at all. The case is named
+		// where the daemon can see it, and nothing is applied in the reader place.
+		log.Printf("pibot: an answer was turned away for a question the centre does not hold open (conversation=%v, handle=%q)", conv, token)
 		return false
 	}
 	delete(l.open, token)
@@ -213,7 +227,7 @@ func (l *DialogLedger) resolve(conv contract.ConversationID, token string, answe
 
 // close closes one open question once, so a question that was refused, closed with its conversation or
 // left waiting past the asking side own deadline cannot be answered afterwards from a stale tap.
-func (l *DialogLedger) close(opened *openDialog) {
+func (l *DialogLedger) close(opened *openDialog, reason string) {
 	if opened == nil {
 		return
 	}
@@ -231,5 +245,5 @@ func (l *DialogLedger) close(opened *openDialog) {
 		}
 	}
 	l.mu.Unlock()
-	opened.done <- agent.DialogAnswer{Refused: true}
+	opened.done <- agent.DialogAnswer{Refused: true, Reason: reason}
 }

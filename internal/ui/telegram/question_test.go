@@ -26,7 +26,7 @@ func TestQuestionKeysCarryNoOptionTextAndStayInsideTheCeiling(t *testing.T) {
 			t.Fatalf("row %d carries the words of an option in its key: %q", i, data)
 		}
 	}
-	if !strings.HasPrefix(rows[0][0].Text, longOption) {
+	if !strings.HasPrefix(rows[0][0].Text, strings.Join(strings.Fields(longOption), " ")) {
 		t.Fatalf("the long option was not offered to the reader: %q", rows[0][0].Text)
 	}
 	if !strings.HasPrefix(rows[1][0].Text, "\u2713 ") {
