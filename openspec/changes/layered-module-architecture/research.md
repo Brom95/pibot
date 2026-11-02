@@ -606,7 +606,12 @@ chat may begin in an hour. If a session keeps dying quickly, the bridge spends a
 so, and stops - it does not meter the rate of new runs. Nothing today asks for that meter, and
 the restart command is a person asking, which is a different question.
 
-## §15 — the 5 × 10 keyboard grid is ours, not Telegram's (measured 2026-07-02)
+## 16. The 5 × 10 keyboard grid is ours, not Telegram's (measured 2026-07-02)
+
+*(Renumbered from a second §15: this file carried two sections numbered 15 — "What bounds a run that
+never ended" and this one. The keyboard text and its measurements are unchanged; only the number moved,
+so the new §17 has a place to sit. The relay log's "section 15" line names the keyboard table and is left
+as written: a record of a measurement, not a claim about today's numbering.)*
 
 Two pages were read, flattened to text and searched for a documented inline-keyboard shape limit:
 
@@ -618,3 +623,127 @@ Two pages were read, flattened to text and searched for a documented inline-keyb
 What the Bot API page states about keyboards is structural, not dimensional: "inline_keyboard Array of Array of InlineKeyboardButton — Array of button rows, each represented by an Array of InlineKeyboardButton objects". The dimensional limit it does state for the same object is on the key, not the shape: callback_data "1-64 bytes".
 
 Decision, recorded out loud because 4.3 asks for one: MaxRows = 5 and MaxButtonsPerRow = 10 in internal/ui/telegram/layout.go are pibot's own packing rule, so they stay in the presentation that uses them and are not moved into internal/telegram/limits.go, which holds only numbers Telegram states and cites. The comments that called them Telegram's limits were rewritten to say what they are and where the measurement came from. Assemble reports a keyboard over the rule instead of refusing it, because the start menu is wider than 5 rows today and a refusal would delete a keyboard that delivers.
+## 17. What a re-attempt is bounded by, read off the supervisors this ladder names (research for 6.1 and 6.2)
+
+Task 6.1 moves the resume budget and its scheduling out of the bridge. Section 15 already checked what systemd
+and kubelet document about the *rules*; this pass checked the two things 6.1 has to write down instead: the shape a
+modern systemd actually exposes for a growing wait, and what the primary text says happens **after** a burst is
+spent, because section 15's summary ("placed in a failed state, and it must be reset before it starts again") is
+looser than the man page.
+
+Primary pages read, and what they say:
+
+- **systemd.unit(5), StartLimitIntervalSec= / StartLimitBurst=** (freedesktop, current): "Units which are started
+  more than *burst* times within an *interval* time span are not permitted to start any more." For a service
+  configured with Restart=: "units ... which reach the start limit are **not attempted to be restarted anymore**;
+  however, they may still be restarted manually or from a timer or socket at a later point, **after the interval has
+  passed. From that point on, the restart logic is activated again." And: "systemctl reset-failed will cause the
+  restart rate counter for a service to be flushed." So there are two different resets: the counter **expires by
+  itself** when the window closes, and an administrator can flush it earlier. The start limit is also not a restart
+  policy - it counts starts of every kind, "not just those triggered by the Restart= logic".
+- **systemd.service(5)** (freedesktop, current): a growing wait is a named feature, not folklore. RestartSec= plus
+  RestartSteps= and RestartMaxDelaySec= produce a documented ramp with growth factor (RestartMaxDelaySec /
+  RestartSec)^(1 / RestartSteps), and "A (repeating) delay equal to RestartMaxDelaySec= is always reached after
+  RestartSteps + 1 steps." Defaults measured from the same page: RestartSec=100ms, RestartSteps=0 (disabled, i.e.
+  a flat delay when no ramp is wanted), RestartMaxDelaySec=infinity.
+- **Kubernetes pod lifecycle** (kubernetes.io, current): a crash-looping container gets an "exponential backoff delay
+  for subsequent restarts", the state is visible as CrashLoopBackOff, and - the half this tree needed - "Backoff
+  reset: If a container runs successfully for a certain duration (e.g., 10 minutes), Kubernetes resets the backoff
+  delay, treating any new crash as the first one." That is the rule CloseRun implements: a run that settled returns
+  the budget.
+- **Measured on this machine rather than quoted from a blog**: systemd 255 (255.4-1ubuntu8.18); systemctl --user show
+  reports DefaultStartLimitIntervalUSec=10s and DefaultStartLimitBurst=5; this daemon's own unit
+  (~/.config/systemd/user/pibot.service) sets Restart=on-failure and RestartSec=5 and sets no start limit, so it runs
+  under the manager's defaults. The daemon's own ladder is the centre's: DefaultResumeBurst = 3, DefaultResumeUnit =
+  30s, DefaultResumeCap = 10m (internal/manager/runledger.go).
+
+What this changes for 6.1 and 6.2, stated before the code was written:
+
+1. **Giving up is a state, not a silence.** A unit that hits systemd's start limit stops being restarted and stays
+   visible until something flushes its counter. That is the shape the resume director keeps: a spent burst stops
+   attempting **and says so once**, in chat and in the ledger. It is also why the director must not flush a spent
+   burst on its own schedule - systemd lets a counter expire when the window passes, and leaves an explicit flush
+   to the operator. Here the run that settled is the operator's flush, and ResumeMark.Next is the window.
+2. **A growing wait is a stepped ramp with an explicit cap.** RestartSteps=/RestartMaxDelaySec= is the same shape the
+   centre's ResumePolicy.Delay computes (a wait that doubles up to a cap), and systemd's default RestartSteps=0 shows
+   what a supervisor does when it wants no ramp: a flat delay. Keeping a step count and a cap in the policy, rather
+   than a delay list in the bridge, is what the primary text supports.
+3. **systemd bounds starts; its rate limit is not the restart ladder.** They are separate knobs in the primary text,
+   and this daemon has both: systemd bounds how often the *process* may start, the ledger bounds how often the
+   *centre* re-drives an unfinished run. Section 15's difference still holds and nothing in 6.1 merges them.
+4. **The scheduler is the centre's, the clock is not.** time.AfterFunc sits in the bridge today (scheduleResume), and
+   nothing but the process can cancel one. The director therefore *books* a wait instead of sleeping it, and -
+   because no port may take a callback (D3, enforced by TestNoPortTakesACallback) - the appointment is taken through
+   a small clock seam the centre declares and implements for itself, so 6.4's drain can cancel what is pending
+   instead of letting a timer fire into a process that is already leaving. That seam is centre machinery, not a port.
+
+
+## 18. What the resume orchestration landed as (6.1 and 6.2, red captured first)
+
+**The red, before any centre code existed.** `internal/manager/resume_test.go` was written first and run against a
+centre that had no resume orchestration at all. The first full capture:
+
+```
+# github.com/brom/pibot/internal/manager [github.com/brom/pibot/internal/manager.test]
+internal/manager/resume_test.go:53:18: undefined: ResumeCause
+internal/manager/resume_test.go:79:59: undefined: CancelFunc
+internal/manager/resume_test.go:111:14: undefined: DeliveryWindows
+internal/manager/resume_test.go:149:15: undefined: NewResumeDirector
+internal/manager/resume_test.go:259:19: undefined: ResumeSpentBudget
+FAIL	github.com/brom/pibot/internal/manager [build failed]
+```
+
+The fixture went through two rewrites on the way (line numbers differ between the captures recorded in this session),
+and none of them changed what was missing: no director, no clock seam, no cause, no windows. Where the rules were at
+that moment is grep evidence from the same step, not a claim: the burst check, the delay, the charge and the abandon
+were call sites inside `internal/bot/reconcile.go` (`burstSpent` at :36, `resumeDelay` at :47 and :86,
+`markResumed` at :72, `abandon` at :123) inside `resumeRun`, `reconcileRun`, `scheduleResume` and
+`giveUpRun`. That is the bridge-owned code 6.1 was required to fail against, and it failed.
+
+**What the centre now owns.** `internal/manager/resume.go`: `ResumeDirector` (read the records, book the wait,
+make the attempt, give up), `ResumeCode` and `ResumeCause` (why a run stopped, in the centre's words),
+`Clock` / `CancelFunc` / `SystemClock` (appointments the centre keeps), `ResumeChat` and
+`LedgerStore` (the two seams the centre declares and the composition root wires), and `DeliveryWindows` in
+`delivery.go` (which conversations have an answer in the water). `RunLedger.OpenRunFor` was added so the
+director decides from the centre's own record instead of being handed a session reference by a caller.
+
+**Four decisions worth their reasons.**
+
+1. **Durability is asked for, not assumed.** The old bridge saved inside every ledger wrapper. The director charges the
+   attempt and then asks for the records to be written *before* it calls the adapter - which is the whole point of
+   charging first - and asks again after a record is closed with its reason. The seam answers with nothing, so a failed
+   write cannot be turned into a reason a run stopped.
+2. **A give-up is a state before it is a sentence.** `giveUp` closes the record, drops the appointment, writes the
+   ledger document, and only then asks the chat layer to say it. A chat the interface cannot reach still leaves the
+   record stopped, which is what 6.2 asks for and what `TestARestartWaitsForAGivenUpRunToo` now exercises through
+   the moved code.
+3. **A wait is booked, not slept.** One conversation holds one appointment, and a new booking replaces the one it
+   replaces instead of stacking a second attempt on the same budget. The callback lives on `Clock`, never on a
+   port - D3 forbids a port taking one, and `TestNoPortTakesACallback` is why the seam exists at all.
+   `CancelPending` is here for 6.4's drain; the drain does not call it yet, and that is recorded rather than
+   implied.
+4. **A window is stated, not counted.** `DeliveryWindows.Set` is the delivering layer saying whether an answer for a
+   conversation is in the water. The bridge states it wherever its own buffer state changes hands - the buffer flush,
+   the interim-block accumulation, the start of a settlement, the end of a settlement, and a drain abandoning a delivery
+   - because a chat whose answer is still arriving is exactly where a second agent must not be driven in. `active`
+   and `settling` both keep the window open; a delivery that finished or was cut closes it.
+
+**What was deleted rather than duplicated.** `internal/bot/reconcile.go` no longer contains the ladder:
+`resumeRun`, `reconcileRun`, `scheduleResume`, `giveUpRun` and `runLive` are gone, and what remains
+of the bridge's resume code is the bridge's own half - build the director over the records it holds, state its delivery
+windows, write the document when the centre asks, and render the cause into the one line a reader sees. The budget rules
+exist in one place (`internal/manager/runledger.go`) and the bridge's wrappers delegate to them. Every bridge test
+that drove the ladder kept its name and its assertions; `resumingHarness`, `otherHarness` and
+`failingHarness` changed type only where the seam itself moved.
+
+**The adapter seam is the abstraction's now.** `pi.Resumer` and `pi.RestartNotice` are deleted;
+`pi.Manager` implements `agent.Resumer` with `ResumeRun(ctx, agent.ResumeRequest)`, keeps its own
+`resumeNotice` sentence (still tested by name in `internal/pi/resume_test.go`), and leaves
+`ResumeRequest.Dir` empty because which directory a reopened session runs in is the adapter's binding.
+`internal/agent/agent_test.go`'s `pendingOverlap` table is now empty, with its comment saying so: no concept the
+abstraction module declares has a second copy in the tree.
+
+**One guard table changed, and it is the kind that must be said out loud.** `architecture_test.go`'s transitional
+row for `internal/bot` gained `internal/agent`, with the reason attached: the bridge now discovers the
+adapter's resume capability through the abstraction's own port instead of declaring a seam of its own. That edge is
+already in the final row for the centre, and 9.1 deletes the package borrowing it.

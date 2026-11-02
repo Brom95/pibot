@@ -249,6 +249,16 @@ func (l *RunLedger) OpenRuns() []OpenRun {
 	return out
 }
 
+// OpenRunFor reads one conversation's unfinished run: the reference the record names and
+// whether that record is open at all. It exists so the resume director decides from the centre's
+// own facts instead of being handed a session reference by whoever walked the ledger.
+func (l *RunLedger) OpenRunFor(chat contract.ConversationID) (OpenRun, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	run, ok := l.open[chat]
+	return run, ok
+}
+
 // Abandon closes the record of a run the bridge will not attempt again, keeps the
 // reason, and spends the budget so a later restart does not reopen a chat that was
 // left stopped on purpose.

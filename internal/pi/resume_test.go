@@ -5,12 +5,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // The adapter keeps the sentence: the bridge hands over data and never composes the
 // words the agent reads.
 func TestTheAdapterOwnsTheNoticeSentence(t *testing.T) {
-	notice := restartNotice(RestartNotice{ChatID: 1, SessionRef: "ref", LastDelivery: "13837"})
+	notice := resumeNotice(agent.ResumeRequest{
+		Conversation: contract.ConversationIDFromInt64(1),
+		Session:      agent.SessionRef("ref"),
+		LastDelivery: contract.DeliveryRef("13837"),
+	})
 	if !strings.Contains(notice, "restarted") {
 		t.Fatalf("the notice does not state the restart: %q", notice)
 	}
@@ -27,7 +34,10 @@ func TestTheAdapterOwnsTheNoticeSentence(t *testing.T) {
 
 // With nothing delivered yet, the notice states only what the bridge knows about itself.
 func TestTheNoticeClaimsNoMoreThanTheBridgeKnows(t *testing.T) {
-	notice := restartNotice(RestartNotice{ChatID: 1, SessionRef: "ref"})
+	notice := resumeNotice(agent.ResumeRequest{
+		Conversation: contract.ConversationIDFromInt64(1),
+		Session:      agent.SessionRef("ref"),
+	})
 	if !strings.Contains(notice, "no record") {
 		t.Fatalf("the notice claims a fact the bridge does not hold: %q", notice)
 	}
@@ -54,7 +64,11 @@ func TestResumingAColdChatGivesItASessionFirst(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	err := m.ResumeSession(ctx, RestartNotice{ChatID: 4242, SessionRef: "/recorded/session-ref", LastDelivery: "13837"})
+	err := m.ResumeRun(ctx, agent.ResumeRequest{
+		Conversation: contract.ConversationIDFromInt64(4242),
+		Session:      agent.SessionRef("/recorded/session-ref"),
+		LastDelivery: contract.DeliveryRef("13837"),
+	})
 
 	if len(started) == 0 {
 		t.Fatalf("the resume gave up before giving the chat a session (err: %v)", err)

@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
@@ -35,20 +37,21 @@ func chatWrites(f *fakeTransport) []string {
 }
 
 // resumingHarness is the adapter that can return a chat to a recorded session. It
-// records what the bridge handed it so the tests can prove the bridge carried data
-// only: no prompt copy, no answer content, no composed restart text.
+// records what the centre handed it through the abstraction's own resume seam, so the
+// tests can prove only data crossed: no prompt copy, no answer content, no composed
+// restart text.
 type resumingHarness struct {
 	fakeHarness
 	refs     []string
-	notices  []pi.RestartNotice
+	notices  []agent.ResumeRequest
 	prompts  []string
 	capable  bool
 	switched []string
 }
 
-func (h *resumingHarness) ResumeSession(ctx context.Context, notice pi.RestartNotice) error {
-	h.notices = append(h.notices, notice)
-	h.refs = append(h.refs, notice.SessionRef)
+func (h *resumingHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest) error {
+	h.notices = append(h.notices, req)
+	h.refs = append(h.refs, string(req.Session))
 	return nil
 }
 
@@ -64,8 +67,8 @@ type otherHarness struct {
 	reopened []string
 }
 
-func (h *otherHarness) ResumeSession(ctx context.Context, notice pi.RestartNotice) error {
-	h.reopened = append(h.reopened, "reopened:"+notice.SessionRef)
+func (h *otherHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest) error {
+	h.reopened = append(h.reopened, "reopened:"+string(req.Session))
 	return nil
 }
 
@@ -108,11 +111,11 @@ func TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart(t *test
 	if len(h.notices) != 1 {
 		t.Fatalf("resume attempts = %d, want 1", len(h.notices))
 	}
-	if h.notices[0].SessionRef != "session-ref-1" {
-		t.Fatalf("the adapter got %q, want the recorded reference", h.notices[0].SessionRef)
+	if h.notices[0].Session != "session-ref-1" {
+		t.Fatalf("the adapter got %q, want the recorded reference", h.notices[0].Session)
 	}
-	if h.notices[0].ChatID != 4242 {
-		t.Fatalf("notice chat = %d, want 4242", h.notices[0].ChatID)
+	if h.notices[0].Conversation != contract.ConversationIDFromInt64(4242) {
+		t.Fatalf("request conversation = %q, want the chat's own identity 4242", h.notices[0].Conversation)
 	}
 	if h.notices[0].LastDelivery != "13837" {
 		t.Fatalf("notice last delivery = %q, want 13837", h.notices[0].LastDelivery)
@@ -248,13 +251,14 @@ func TestResumeHandsTheAdapterNoPromptAndNoAnswerContent(t *testing.T) {
 	if err := json.Unmarshal(fields, &keys); err != nil {
 		t.Fatalf("notice is not data: %v", err)
 	}
-	// The notice is data the bridge is allowed to hold, and nothing else: no prompt
-	// copy, no answer text, no history.
+	// The request is the abstraction's own data, and nothing else: no prompt copy,
+	// no answer text, no history. Its fields are agent.ResumeRequest's, and the
+	// adapter's directory binding stays the adapter's (Dir arrives empty).
 	for key := range keys {
 		switch key {
-		case "chat_id", "session_ref", "last_delivery":
+		case "Conversation", "Session", "Dir", "LastDelivery":
 		default:
-			t.Fatalf("the notice carries a field the bridge does not own: %q in %s", key, fields)
+			t.Fatalf("the request carries a field the abstraction does not own: %q in %s", key, fields)
 		}
 	}
 	// The bridge never prompts the agent on the chat's behalf during reconciliation.
@@ -307,9 +311,9 @@ type failingHarness struct {
 	failFor int64
 }
 
-func (h *failingHarness) ResumeSession(ctx context.Context, notice pi.RestartNotice) error {
-	h.notices = append(h.notices, notice)
-	if notice.ChatID == h.failFor {
+func (h *failingHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest) error {
+	h.notices = append(h.notices, req)
+	if req.Conversation == contract.ConversationIDFromInt64(h.failFor) {
 		return fmt.Errorf("the recorded session is gone")
 	}
 	return nil
@@ -536,8 +540,8 @@ func TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable(t *testing.T) {
 	if got := len(h2.notices); got != 1 {
 		t.Fatalf("the later bridge made %d attempts, want one for the run the earlier one continued", got)
 	}
-	if h2.notices[0].SessionRef != "session-ref-1" {
-		t.Fatalf("the later bridge returned the chat to %q, want the recorded reference", h2.notices[0].SessionRef)
+	if h2.notices[0].Session != "session-ref-1" {
+		t.Fatalf("the later bridge returned the chat to %q, want the recorded reference", h2.notices[0].Session)
 	}
 	if got := b2.runs.resumeAttempts(4242); got != 2 {
 		t.Fatalf("attempts = %d, want the budget carried across starts", got)

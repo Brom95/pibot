@@ -62,10 +62,12 @@ var exemptNames = map[string]string{
 // pendingOverlap names a concept that exists twice in the tree right now, pinned to the
 // task that removes the older copy. A guard that pretends an overlap does not exist is
 // worse than one that admits it and limits it.
-var pendingOverlap = map[string]string{
-	"Resumer": "internal/pi declares its own Resumer seam today; task 3.9 moves resume " +
-		"behind agent.Resumer and deletes pi.Resumer",
-}
+//
+// The table is empty as of task 6.2: pi.Resumer and pi.RestartNotice are deleted, the pi adapter
+// implements agent.Resumer with agent.ResumeRequest, and no concept the abstraction module declares
+// has a second copy anywhere in the tree. A new overlap has to be named here, with the task that
+// removes it, before the guard will let it stand.
+var pendingOverlap = map[string]string{}
 
 type declaredName struct {
 	kind  string

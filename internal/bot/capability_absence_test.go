@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/pi"
 )
 
@@ -110,7 +111,7 @@ func TestEverythingTheHarnessInterfaceRequiresStillReachesAWrappedAdapter(t *tes
 	if len(inner.promptCalls) != 1 || inner.promptCalls[0].text != "keep working" {
 		t.Fatalf("the prompt did not reach the adapter behind the wrapper: %+v", inner.promptCalls)
 	}
-	if _, ok := b.pi.(pi.Resumer); ok {
+	if _, ok := b.pi.(agent.Resumer); ok {
 		t.Fatal("the wrapper leaked the resume capability it was meant to hide")
 	}
 	if _, ok := b.pi.(pi.ServiceRestarter); ok {

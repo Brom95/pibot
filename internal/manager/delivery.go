@@ -81,3 +81,56 @@ func (d *DeliveryRefs) Count() int {
 	defer d.mu.Unlock()
 	return len(d.refs)
 }
+
+// DeliveryWindows is the other half of the centre's delivery ledger: which conversations have an
+// answer being written right now.
+//
+// It exists so the resume director can read a fact instead of asking a question. "Is this chat
+// mid-delivery?" was a question a bridge answered from its own buffer state (research.md §9 names
+// it as the last centre decision still living in the bridge); a window the delivering layer opens
+// and closes is the same fact stated where the decision is made.
+//
+// A window is stated, not counted: the delivering layer says whether an answer for this
+// conversation is in the water, and stating the same answer again changes nothing. That shape is
+// deliberate - a window is a fact about a conversation rather than a stack of send calls, and a layer
+// that reports it whenever its own state changes cannot leak an open window the way a begin/end pair
+// can when one half of the pair is never reached.
+//
+// A DeliveryWindows is usable exactly as declared, and it is held in memory only: a process that died
+// has no answer in progress, which is the same answer a fresh start gets today.
+type DeliveryWindows struct {
+	mu   sync.Mutex
+	open map[contract.ConversationID]bool
+}
+
+// Set states the window for one conversation: an answer is being written for it, or it is not.
+func (w *DeliveryWindows) Set(chat contract.ConversationID, inProgress bool) {
+	if chat == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !inProgress {
+		delete(w.open, chat)
+		return
+	}
+	if w.open == nil {
+		w.open = make(map[contract.ConversationID]bool, 1)
+	}
+	w.open[chat] = true
+}
+
+// InProgress reports whether an answer for this conversation is being written right now.
+func (w *DeliveryWindows) InProgress(chat contract.ConversationID) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.open[chat]
+}
+
+// InProgressCount reports how many conversations have an answer being written right now. It is the
+// number a drain counts before it stops a process: 6.4 reaches for it.
+func (w *DeliveryWindows) InProgressCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.open)
+}

@@ -21,6 +21,7 @@ import (
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/format"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -87,6 +88,19 @@ type Bot struct {
 	// drainCutChats remembers the chats whose run this drain ended, so that run's outcome line can
 	// name the restart that cut it. The run that ends consumes the mark.
 	drainCutChats map[int64]bool
+	// resume is the centre's resume director (internal/manager/resume.go) built over this
+	// bridge's own records: the half that decides when to reopen a chat, how many times to
+	// try, how long the next attempt waits, and when to stop trying.
+	resume *manager.ResumeDirector
+	// resumeLedger names the records the cached director was built over, so a bridge whose
+	// ledger was replaced builds a new director instead of letting two of them spend one
+	// chat's budget. Guarded by resumeMu.
+	resumeMu     sync.Mutex
+	resumeLedger *manager.RunLedger
+	// deliveryWindows is the centre's delivery-window fact, stated by this bridge wherever its
+	// own delivery state changes (syncDeliveryWindowLocked): while a chat has an answer being
+	// written, the centre drives no resume into it.
+	deliveryWindows manager.DeliveryWindows
 }
 
 // bufferState holds buffer progress state for a chat: the start time of the
@@ -780,6 +794,7 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		bs.blocks = []map[string]any{}
 		bs.windowStart = now
 		bs.active = true
+		b.syncDeliveryWindowLocked(id)
 		b.bufferMu.Unlock()
 
 		// An unmarked buffer paragraph is prose, so it gets the prose marker. A
@@ -1099,6 +1114,19 @@ func (b *Bot) activeRunCount() int {
 	return n
 }
 
+// syncDeliveryWindowLocked states this chat's delivery window to the centre: an answer is being
+// written for it, or it is not. The window is the bridge's own buffer state read out loud - a run still
+// in flight, or one whose end was reported while its answer is still being delivered, keeps the window
+// open; a delivery that finished, or one a drain abandoned, closes it. The resume director reads that
+// fact instead of asking this bridge whether it is busy, which is the question the design no longer
+// allows the centre to ask (research.md §9).
+//
+// b.bufferMu must be held.
+func (b *Bot) syncDeliveryWindowLocked(chatID int64) {
+	bs := b.bufferStates[chatID]
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), bs != nil && (bs.active || bs.settling))
+}
+
 // beginRunSettlement marks the moment a run stops being in flight without being finished: its
 // answer is still being delivered and its record in the ledger is still open. Every path that
 // reports a run's end goes through this, so a drain waiting for unsettled runs is waiting for what
@@ -1109,6 +1137,9 @@ func (b *Bot) beginRunSettlement(chatID int64) {
 	if bs := b.bufferStates[chatID]; bs != nil {
 		bs.active = false
 		bs.settling = true
+		// The window stays open: the run reported its end, and its answer is still being
+		// written. That stretch is exactly where a resume must not drive a second agent in.
+		b.syncDeliveryWindowLocked(chatID)
 	}
 }
 
@@ -1118,6 +1149,7 @@ func (b *Bot) endRunSettlement(chatID int64) {
 	defer b.bufferMu.Unlock()
 	if bs := b.bufferStates[chatID]; bs != nil {
 		bs.settling = false
+		b.syncDeliveryWindowLocked(chatID)
 	}
 }
 
@@ -1270,6 +1302,7 @@ func (b *Bot) interruptRuns(ctx context.Context, count int, timeout time.Duratio
 			continue
 		}
 		bs.active = false
+		b.syncDeliveryWindowLocked(id)
 		if len(bs.blocks) > 0 {
 			snapshots[id] = append([]map[string]any{}, bs.blocks...)
 			bs.blocks = []map[string]any{}
@@ -3418,6 +3451,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[chatID]; bs != nil {
 		bs.active = true
+		b.syncDeliveryWindowLocked(chatID)
 		if len(bs.blocks) == 0 && stream != nil {
 			bs.windowStart = time.Now()
 		}

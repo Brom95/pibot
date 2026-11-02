@@ -4,139 +4,113 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
 
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
 )
 
-// ReconcileRuns is what a starting bridge does with its ledger before it starts
-// polling. For every chat whose run never reported its end, the bridge drives the
-// agent: it asks the harness to return that chat to the session the ledger names. It
-// writes nothing to the chat while it still means to continue, because the continued
-// run is the signal -- the agent resumes its own work in front of the Master, and its
-// own end closes the record.
+// The bridge is what the centre's own seams are wired to: it speaks the cause the resume director
+// hands back, and it is the layer the centre asks for durability from, because the ledger document is
+// the bridge's to write (5.1 left it there).
+var (
+	_ manager.ResumeChat  = (*Bot)(nil)
+	_ manager.LedgerStore = (*Bot)(nil)
+)
+
+// ReconcileRuns is what a starting bridge does with the runs its ledger still holds open. The
+// decision of when to reopen a chat, how many times to try, how long the next attempt waits, and when
+// to stop trying is the centre's resume director (internal/manager/resume.go): it reads the centre's
+// run ledger, the centre's delivery registry and the centre's delivery windows, and it drives the
+// adapter's own resume capability with an agent.ResumeRequest.
 //
-// The one moment the bridge speaks for a run is the moment it gives up on that run:
-// giveUpRun says once, in the chat, that it stopped and why, because after that no
-// agent is coming to speak for the run.
-//
-// What the bridge does not do: it never re-sends a prompt, never claims a result, and
-// never announces an interruption on the Master's behalf.
+// What stays here is the bridge's own half of the job, and it is half of what a reader sees: building
+// that director over the records this bridge keeps, and saying the one line a chat gets when the centre
+// stops trying.
 func (b *Bot) ReconcileRuns(ctx context.Context) {
-	for _, entry := range b.runs.openRuns() {
-		b.reconcileRun(ctx, entry.Run.ChatID, entry.SessionRef)
-	}
+	b.resumeDirector().ReconcileAll(ctx)
 }
 
-func (b *Bot) reconcileRun(ctx context.Context, chatID int64, sessionRef string) {
-	if sessionRef == "" {
-		b.giveUpRun(ctx, chatID, "the run left no session reference to return to")
-		return
+// resumeDirector builds the centre's orchestrator over this bridge's records: the run ledger and
+// delivery registry the bridge holds, the delivery windows the bridge states as it delivers, the
+// adapter's resume capability when the adapter in front of this bridge has one (the centre discovers
+// that capability, as the design requires, rather than assuming it), and the bridge itself as both the
+// chat the centre speaks through and the store it asks durability from.
+//
+// One director per set of records. An appointment is booked on the director that booked it, so a bridge
+// whose ledger was replaced - which tests drive, and which a restarted daemon does when it loads the
+// file again - drops the old director's appointments instead of letting two directors spend one
+// chat's budget.
+func (b *Bot) resumeDirector() *manager.ResumeDirector {
+	b.resumeMu.Lock()
+	defer b.resumeMu.Unlock()
+
+	if b.resume != nil && b.resumeLedger == &b.runs.ledger {
+		return b.resume
 	}
-	if b.runs.burstSpent(chatID) {
-		b.giveUpRun(ctx, chatID, "resume attempts exhausted")
-		return
+	if b.resume != nil {
+		b.resume.CancelPending()
 	}
 
-	resumer, ok := b.pi.(pi.Resumer)
+	var resumer agent.Resumer
+	if r, ok := b.pi.(agent.Resumer); ok {
+		resumer = r
+	}
+	b.resumeLedger = &b.runs.ledger
+	b.resume = manager.NewResumeDirector(
+		&b.runs.ledger, &b.runs.deliveries, &b.deliveryWindows,
+		resumer, b, b, manager.SystemClock{},
+	)
+	return b.resume
+}
+
+// AnnounceResumeGiveUp is the chat half the centre declared (manager.ResumeChat): the one line a chat
+// gets when the centre stops trying to continue its run. The cause is the centre's and was chosen
+// before the record closed; the words here are the bridge's, picked per cause, because this is the
+// layer that speaks to the Master. The restart an operator asked for is issued right after that line,
+// so a give-up is also a settle point for a pending restart.
+func (b *Bot) AnnounceResumeGiveUp(ctx context.Context, conv contract.ConversationID, cause manager.ResumeCause) error {
+	chatID, ok := conv.Int64()
 	if !ok {
-		b.giveUpRun(ctx, chatID, "this harness cannot return to a recorded session")
-		return
+		log.Printf("pibot: resume give-up for conversation %q: not a chat this bridge can reach", conv)
+		return fmt.Errorf("conversation %q is not a chat this bridge can reach", conv)
 	}
 
-	if delay := b.runs.resumeDelay(chatID); delay > 0 {
-		log.Printf("pibot: chat %d resume scheduled in %v", chatID, delay)
-		b.scheduleResume(ctx, resumer, chatID, sessionRef)
-		return
-	}
-	b.resumeRun(ctx, resumer, chatID, sessionRef)
-}
-
-// resumeRun charges one attempt before making it, so a process that dies during the
-// attempt is already counted by the process that starts next.
-//
-// The run being continued is a run this bridge starts, so it is recorded as unfinished
-// before the attempt: a continued run that dies too leaves something for the next start
-// to reconcile, and a continued run that finishes settles its own record.
-//
-// An attempt the harness accepted is not made again. The continued run is the signal,
-// and the bridge does not drive a second agent into a chat where one is already working
-// in front of it. Only an attempt the harness refused is retried, on the wait its
-// budget named.
-func (b *Bot) resumeRun(ctx context.Context, resumer pi.Resumer, chatID int64, sessionRef string) {
-	notice := pi.RestartNotice{
-		ChatID:       chatID,
-		SessionRef:   sessionRef,
-		LastDelivery: b.runs.lastMessage(chatID),
-	}
-	b.runs.markResumed(chatID)
-	b.runs.openRun(chatID, sessionRef)
-
-	if err := resumer.ResumeSession(ctx, notice); err != nil {
-		// A refusal the bridge means to try again is not a given-up run: the chat hears
-		// nothing about it, because a continued run is still on its way.
-		log.Printf("pibot: chat %d could not be returned to its session: %v", chatID, err)
-		if !b.runs.hasOpenRun(chatID) {
-			return
-		}
-		if b.runs.burstSpent(chatID) {
-			b.giveUpRun(ctx, chatID, "resume attempts exhausted")
-			return
-		}
-		log.Printf("pibot: chat %d still unfinished, next resume in %v", chatID, b.runs.resumeDelay(chatID))
-		b.scheduleResume(ctx, resumer, chatID, sessionRef)
-	}
-}
-
-// scheduleResume waits for the delay the budget named instead of spinning on a session
-// that keeps dying, and it re-arms when its own timer woke before the wait was over:
-// a planned attempt is an appointment the bridge keeps, not one it drops.
-func (b *Bot) scheduleResume(ctx context.Context, resumer pi.Resumer, chatID int64, sessionRef string) {
-	delay := b.runs.resumeDelay(chatID)
-	if delay < 0 {
-		delay = 0
-	}
-	time.AfterFunc(delay, func() {
-		if ctx.Err() != nil || !b.runs.hasOpenRun(chatID) {
-			return
-		}
-		if b.runLive(chatID) {
-			return
-		}
-		if b.runs.burstSpent(chatID) {
-			b.giveUpRun(ctx, chatID, "resume attempts exhausted")
-			return
-		}
-		if !b.runs.resumeAllowed(chatID) {
-			b.scheduleResume(ctx, resumer, chatID, sessionRef)
-			return
-		}
-		b.resumeRun(ctx, resumer, chatID, sessionRef)
-	})
-}
-
-// giveUpRun closes the record and says once in the chat that it stopped, naming why.
-// Silence is what a run that is still coming deserves; this one has no run coming, so
-// the line the bridge writes is the only signal the Master has that nothing more will
-// arrive on its own.
-func (b *Bot) giveUpRun(ctx context.Context, chatID int64, reason string) {
-	b.runs.abandon(chatID, reason)
-	log.Printf("pibot: chat %d run abandoned: %s", chatID, reason)
-	notice := fmt.Sprintf("⚠️ I stopped trying to continue your run in this chat (%s). Nothing will resume it on its own — send your message again to continue.", reason)
+	notice := fmt.Sprintf("⚠️ I stopped trying to continue your run in this chat (%s). Nothing will resume it on its own — send your message again to continue.", resumeGiveUpWords(cause))
+	sendErr := error(nil)
 	if err := b.SendNotifying(ctx, chatID, notice); err != nil {
-		log.Printf("bot: given-up notice chat %d: %v", chatID, err)
+		log.Printf("pibot: chat %d give-up notice: %v", chatID, err)
+		sendErr = err
 	}
-	// The record closed here too, whatever closed it, so this is the settle point this chat
-	// has: a restart the operator asked for is issued after the bridge said what it stopped
-	// doing, never before.
+	// The restart an operator asked for is issued after the give-up is said, whether or not the chat
+	// took the line: the run it was waiting for is settled either way, and the record is already
+	// closed with its reason.
 	b.firePendingRestart(ctx, chatID)
+	return sendErr
 }
 
-// runLive reports whether this chat has a run whose delivery is in progress right now,
-// which is the moment the bridge must not drive another agent into it.
-func (b *Bot) runLive(chatID int64) bool {
-	b.bufferMu.Lock()
-	defer b.bufferMu.Unlock()
-	bs := b.bufferStates[chatID]
-	return bs != nil && bs.active
+// resumeGiveUpWords renders the centre's cause into the clause a reader sees. A cause this bridge has
+// no words for falls back to the sentence the centre stated, so a new cause is still said out loud
+// instead of arriving as an empty parenthesis.
+func resumeGiveUpWords(cause manager.ResumeCause) string {
+	switch cause.Code {
+	case manager.ResumeSpentBudget:
+		return "resume attempts exhausted"
+	case manager.ResumeAdapterGone:
+		return "this harness cannot return to a recorded session"
+	case manager.ResumeNoSessionRef:
+		return "the run left no session reference to return to"
+	default:
+		return cause.Reason
+	}
+}
+
+// StoreLedger is the centre's LedgerStore seam: this bridge owns the ledger document, so this is where
+// the centre's records reach the file. It answers the centre with nothing, which is what keeps a
+// durability failure from being mistaken for a resume decision: the centre cannot turn a failed write
+// into a reason a run stopped.
+func (b *Bot) StoreLedger() {
+	if b.runs != nil {
+		b.runs.save()
+	}
 }

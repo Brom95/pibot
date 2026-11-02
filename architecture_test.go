@@ -48,8 +48,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// TestOnlyTheCompositionRootNamesAConcreteAdapter. 5.x moves it to internal/manager and its row
 	// shrinks to contract, agent and ui.
 	"internal/bot": {
-		imports: []string{"internal/config", "internal/contract", "internal/format", "internal/manager", "internal/pi", "internal/telegram", "internal/ui/telegram"},
-		because: "the bridge is still the transitional centre: it holds the Telegram transport, the harness seam, the draft/buffer formatting and the state file, all of which group 5 hands to the centre and group 6 to the transport. It also points at the centre for the run-ledger facts and the resume rules it persists: 5.1 moved the records and the ladder, while the document that holds them and the atomic write are still written in this package, so this edge exists until the ledger storage moves too",
+		imports: []string{"internal/agent", "internal/config", "internal/contract", "internal/format", "internal/manager", "internal/pi", "internal/telegram", "internal/ui/telegram"},
+		because: "the bridge is still the transitional centre: it holds the Telegram transport, the harness seam, the draft/buffer formatting and the state file, all of which group 5 hands to the centre and group 6 to the transport. It points at the centre for the run-ledger facts and the resume rules: 5.1 moved the records and the ladder, while the document that holds them and the atomic write are still written here, so this edge exists until the ledger storage moves too. And since 6.2 it points at the abstraction: the resume orchestration lives in the centre, which drives the adapter's capability through agent.Resumer, and the bridge discovers that capability instead of declaring a seam of its own (pi.Resumer and pi.RestartNotice were deleted in the same step). The edge is the one the final row already allows; 9.1 deletes this package and the edge with it",
 	},
 	// The transitional harness seam. It names the concrete agent adapter because it *is* today's
 	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
