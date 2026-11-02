@@ -1,5 +1,41 @@
 # Spec Delta
 
+## ADDED Requirements
+
+### Requirement: Work the answers a chat gives on a side a run cannot hold
+
+The bridge MUST work the answers a chat gives to controls it already put in front of that chat on a
+working side that no prompt handoff can occupy, so that a run waiting for an answer can never be the reason
+that answer never arrives. The reading side MUST keep acknowledging a press when it is fetched, the prompt side
+and the answer side MUST keep the arrival order of what each was given, and the poll offset MUST name only work
+this daemon has actually finished.
+
+#### Scenario: A press is answered while a prompt handoff is still standing
+
+- **WHEN** a prompt is being handed to the agent and that handoff has not returned
+- **AND THEN** a control press on an open question of the same chat arrives
+- **THEN** the press is resolved and its question message is rewritten, while that handoff is still standing
+- **AND** the press was acknowledged on the reading side before its answer was worked out
+
+#### Scenario: The poll offset names only finished work
+
+- **WHEN** an answer on the answer side finishes while a prompt fetched before it is still being worked
+- **AND THEN** the poll offset is read
+- **THEN** it does not name the prompt whose work has not finished
+- **AND** it moves past both updates only once both have been worked out
+
+#### Scenario: Presses of one chat keep their order
+
+- **WHEN** two presses of one chat are fetched in the same batch
+- **AND THEN** both are worked
+- **THEN** they are worked in the order they arrived, on the side that answers controls
+
+#### Scenario: A control that can do run-length work stays off the answer side
+
+- **WHEN** a press carries a control that switches a project or rebuilds a screen rather than an answer
+- **AND THEN** the bridge routes it
+- **THEN** it is worked on the prompt side, where it cannot delay an answer to a question
+
 ## MODIFIED Requirements
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat

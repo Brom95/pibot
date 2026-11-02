@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
@@ -151,7 +152,10 @@ type blockingHarness struct {
 	rec     *pressRecorder
 	entered chan struct{}
 	release chan struct{}
-	mu      sync.Mutex
+	// promptHold, when set, is a prompt handoff that does not finish on its own: the shape a real run has
+	// while the agent is still thinking. A prompt held here is what the other side must not share a worker with.
+	promptHold chan struct{}
+	mu         sync.Mutex
 }
 
 func (h *blockingHarness) SetRegistered(chatID int64, project string) error {
@@ -167,6 +171,21 @@ func (h *blockingHarness) SetRegistered(chatID int64, project string) error {
 func (h *blockingHarness) AnswerDialogIndex(chatID int64, token string, index int) bool {
 	h.rec.add("answer:" + token)
 	return true
+}
+
+// SendPrompt is how upstream reaches the agent: a real centre can stand in this call for as long as the run
+// thinks. Held open, it is exactly the work that used to hold the side that also works out control answers.
+func (h *blockingHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+	h.rec.add("prompt:" + text)
+	if h.promptHold != nil {
+		select {
+		case <-h.promptHold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	h.rec.add("promptdone:" + text)
+	return nil
 }
 
 func (h *blockingHarness) RefuseDialog(chatID int64, token string) bool { return true }
@@ -220,6 +239,7 @@ func pressQueueBot(t *testing.T, tg *pressQueueTransport, h *blockingHarness) *B
 		batches:        map[int64]*batchState{},
 		pendingDirName: map[int64]string{},
 		bufferStates:   map[int64]*bufferState{},
+		runs:           manager.NewRunLedgerStore(t.TempDir() + "/press-ledger.json"),
 	}
 }
 

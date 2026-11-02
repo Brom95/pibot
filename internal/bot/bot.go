@@ -1277,12 +1277,32 @@ func (b *Bot) Run(ctx context.Context) error {
 	// The poll offset belongs to the working side, not to the reader: an update becomes acknowledged to Telegram
 	// only once this daemon has done the work behind it, so an update sitting in the queue when a shutdown
 	// arrives is read again by the next start instead of being lost.
-	presses := make(chan *telegram.TelegramUpdate, updateQueueDepth)
-	worked := make(chan struct{})
-	go b.workQueuedUpdates(ctx, presses, worked)
+	// Two working sides, because upstream may not hold itself: the prompt side carries what a chat asks for, and
+	// the control side carries the answers to questions this daemon already put in front of that chat. A run that
+	// opened a question can only end once one of those answers is worked out, so an answer that shares a worker
+	// with the run it is waiting for is a stand-off - and the journal of 2026-11-02 shows the reader breaking it
+	// by restarting the service.
+	//
+	// The poll offset belongs to the working sides and not to the reader: an update becomes acknowledged to
+	// Telegram only once this daemon has done the work behind it, which with two sides means one prefix of
+	// finished work rather than the last update either side happened to finish (pollLedger).
+	prompts := make(chan *telegram.TelegramUpdate, updateQueueDepth)
+	answers := make(chan *telegram.TelegramUpdate, updateQueueDepth)
+	ledger := newPollLedger(b.loadPollOffset(), b.savePollOffset)
+	var workers sync.WaitGroup
+	workers.Add(2)
+	go func() {
+		defer workers.Done()
+		b.workQueuedUpdates(ctx, prompts, ledger)
+	}()
+	go func() {
+		defer workers.Done()
+		b.workQueuedUpdates(ctx, answers, ledger)
+	}()
 	defer func() {
-		close(presses)
-		<-worked
+		close(prompts)
+		close(answers)
+		workers.Wait()
 	}()
 
 	failures := 0
@@ -1322,7 +1342,12 @@ func (b *Bot) Run(ctx context.Context) error {
 			if u.Callback != nil && strings.HasPrefix(u.Callback.Data, tui.DialogCallbackPrefix) {
 				b.acknowledgePress(ctx, u.Callback)
 			}
-			if !enqueueQueuedUpdate(ctx, presses, &u) {
+			queue := prompts
+			if b.controlAnswerUpdate(&u) {
+				queue = answers
+			}
+			ledger.fetched(u.UpdateID)
+			if !enqueueQueuedUpdate(ctx, queue, &u) {
 				return nil
 			}
 			if u.UpdateID > 0 {
@@ -1364,12 +1389,11 @@ func enqueueQueuedUpdate(ctx context.Context, queue chan<- *telegram.TelegramUpd
 	}
 }
 
-// workQueuedUpdates is the working side: it takes updates in the order they were fetched, hands each one to the
-// handler chain, and writes the poll offset only after the update it has just finished. Because it is one side,
-// two presses of the same chat are worked in arrival order no matter when each press was acknowledged.
-func (b *Bot) workQueuedUpdates(ctx context.Context, updates <-chan *telegram.TelegramUpdate, done chan<- struct{}) {
-	defer close(done)
-	handled := b.loadPollOffset()
+// workQueuedUpdates is one working side: it takes the updates it was given in the order it was given them,
+// hands each one to the handler chain, and reports finished work to the ledger, which moves the poll offset
+// only along the prefix of finished ids. Within one side, two presses of the same chat are worked in arrival
+// order no matter when each press was acknowledged.
+func (b *Bot) workQueuedUpdates(ctx context.Context, updates <-chan *telegram.TelegramUpdate, ledger *pollLedger) {
 	for u := range updates {
 		if u == nil {
 			continue
@@ -1379,11 +1403,41 @@ func (b *Bot) workQueuedUpdates(ctx context.Context, updates <-chan *telegram.Te
 			continue
 		}
 		b.handleUpdate(ctx, u)
-		if u.UpdateID > handled {
-			handled = u.UpdateID
-			b.savePollOffset(handled + 1)
-		}
+		ledger.worked(u.UpdateID)
 	}
+}
+
+// controlAnswerUpdate reports that an update carries something a chat is answering rather than something it is
+// asking for: a press on a control this daemon put in front of it, or a message that is the answer to an open
+// text question. Those go to a working side of their own, because a run that opened a question can only end once
+// its answer is worked out, and an answer may not queue behind the very run it is waiting for. A press on another
+// kind of control - one that switches project or rebuilds a screen - can do work as long as a run can, so it
+// stays on the prompt side, where it cannot delay an answer.
+func (b *Bot) controlAnswerUpdate(u *telegram.TelegramUpdate) bool {
+	if u == nil {
+		return false
+	}
+	if u.Callback != nil {
+		return strings.HasPrefix(u.Callback.Data, tui.DialogCallbackPrefix)
+	}
+	if u.Message != nil {
+		return b.chatHasOpenTextQuestion(u.Message.Chat.ID)
+	}
+	if u.EditedMessage != nil {
+		return b.chatHasOpenTextQuestion(u.EditedMessage.Chat.ID)
+	}
+	return false
+}
+
+// chatHasOpenTextQuestion asks the centre whether this chat has a text question open, which is what makes a
+// plain message an answer rather than a new prompt (row 3.3). A harness that does not carry the dialog door
+// simply means this daemon answers nothing, and that is reported as no open question rather than guessed.
+func (b *Bot) chatHasOpenTextQuestion(chatID int64) bool {
+	door, ok := b.pi.(pi.DialogDoor)
+	if !ok {
+		return false
+	}
+	return door.OpenTextQuestionCount(chatID) > 0
 }
 
 // acknowledgePress tells Telegram that a press on a control was seen, at the moment it was fetched. It says only

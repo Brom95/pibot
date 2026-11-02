@@ -304,7 +304,42 @@
 - [ ] 4.12 Make the command list an interface advertises a declared thing rather than something the bridge inferred, and verify Telegram shows the commands the loaded extensions actually add. Verify: the bridge menu registration (row 4.3, contextual registration with dedupe) is fed a declared list covering extension commands, the list survives a reload, an extension that is not loaded contributes no dead menu entry, and a test names at least one command that lives only in an extension - not in the bridge and not in pi core - and asserts it is offered as a control.
   - **The measurement that forced this row.** pi RPC exposes `get_state`, `get_available_models`, `get_available_thinking_levels`, `get_session_stats`, `get_entries`, `get_tree` and more (`docs/rpc-commands.md`) and **no command that lists the slash commands a session has**. So a bridge cannot discover that `/goal` exists: a declared list is the only honest source, and inventing one inside the bridge is exactly the kind of knowledge AGENTS.md keeps out of it.
 
-- [ ] 4.7 Reinstall with `./install.sh` and verify live behavior: the menu opens and navigates, a run streams with draft edits every ~5s, `/logs` and `/stop` answer in a chat
+  - **Red first, and it reproduced the complaint exactly.** Two new tests in `internal/bot` drive the poll loop
+    with a prompt whose handoff does not return (`blockingHarness.SendPrompt` held open) followed by a press on
+    an open question. Against the tree at HEAD both failed with the journal's own shape: the recorder order was
+    `[ack:press-31 prompt:keep working]` and `[ack:press-41 prompt:held prompt]` - the reader acknowledged the
+    press (Telegram stopped spinning, so the reader believed it had been seen) and the daemon **never worked it
+    out**, exactly as reported on 2026-11-02 at 22:56:41 and 22:56:50 for a `/goal` draft question.
+  - **Why it was a cycle and not a delay.** `Manager.SendPrompt` takes the session mutex and, for a slash
+    command pi accepted, waits for pi's reply frame (`internal/pi/manager.go:1122`). A pi-goal-x draft turn
+    cannot end until its question is answered, and answering it is a control press - which the one working side
+    (`workQueuedUpdates`) had to work, and that side was standing inside the prompt handoff. Nothing timed out;
+    nothing retried; only restarting the service broke it (`drain: waiting up to 4m0s for 1 run(s) in flight`,
+    then `question … was refused: conversation_closed`). The 2026-11-02 split of reader and worker fixed
+    *fetching*; this row fixes *working*.
+  - **Green.** Two working sides with queues of their own: `controlAnswerUpdate` routes a press on a dialog
+    control, or a message that answers an open text question (row 3.3), to the answer side; everything a chat
+    asks for stays on the prompt side. `workQueuedUpdates` is now one side rather than the side, and reports
+    finished work to `pollLedger`, which moves the saved poll offset only along the **prefix** of finished ids -
+    the invariant one side used to get for free by working in arrival order. A press on a control that can do
+    run-length work (switching a project, rebuilding a screen) deliberately stays on the prompt side so it
+    cannot delay an answer. `TestAControlAnswerIsWorkedWhileAPromptHandoffIsHeld` now records
+    `[ack:press-31 answer:9 edit prompt:keep working]`: the press acknowledged, its answer worked and its
+    question message rewritten while the handoff still stood. Gates: build, vet, `internal/bot` green including
+    the two rows of the archived stale-question change (`TestAPressMadeWhileTheDaemonIsBusyIsAcknowledgedAnyway`,
+    `TestPressesOfTheSameChatAreWorkedInArrivalOrder`), which stayed green rather than being rewritten.
+  - **What stays open in this row, named rather than checked.** The routing decision for a *message* reads
+    `OpenTextQuestionCount` a moment before the work is done, so a message that arrives in the instant a
+    question closes is worked on the answer side and then handled as an ordinary prompt - harmless, but named.
+    Nav and screen controls remain behind a held prompt, so a chat that presses one while a run is thinking
+    still waits; that belongs to the `ui.Presenter` ownership rows. Live proof owed: press a question's button
+    on the running daemon while its run is streaming and see the question rewritten, and watch `journalctl` show
+    no `was refused: too old` line for that press.
+- [ ] 4.13 Keep the answers a chat gives from being blocked by the run that waits for them: give the prompt side
+  and the answer side their own workers, keep each side's arrival order, and let the poll offset name only
+  finished work. Verify: a press on an open question is resolved while a prompt handoff is still standing; two
+  presses of one chat are worked in arrival order; the poll offset never moves past a prompt whose work has not
+  finished.
 
 ## 5. The centre as a package of its own: `internal/manager`
 
