@@ -305,8 +305,8 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// QuestionAsked and the two fields it carries arrive with change telegram-dialog-bridge, rows 2.1
 		// and 2.2: a question the agent asked its reader is a report about a run like any other, and the
 		// handle an answer comes back on is issued by the centre, not guessed by an interface.
-		"QuestionAsked": true,
-		"Block.Kind":    true, "Block.Text": true, "Block.ToolName": true, "Block.Summary": true,
+		"QuestionAsked": true, "QuestionUncarried": true,
+		"Block.Kind": true, "Block.Text": true, "Block.ToolName": true, "Block.Summary": true,
 		"ToolAction.Name": true, "ToolAction.Summary": true, "ToolAction.Raw": true,
 		"BlockGroup.Run": true, "BlockGroup.Kind": true, "BlockGroup.Blocks": true,
 		"BlockGroup.Actions": true,

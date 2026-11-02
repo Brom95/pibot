@@ -81,6 +81,24 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 	return nil
 }
 
+// renderUncarriedQuestion says out loud that a question was asked which this interface cannot answer
+// (row 3.4). No control is offered and no answer is ever sent for such a question: an answer here would be
+// this daemon choosing what the reader meant. The asking side words are carried unchanged when the record
+// brought any, and the shape of the notice - that this chat is not the place to answer - is wording the
+// wording table owns.
+func (b *Bot) renderUncarriedQuestion(ctx context.Context, chatID int64, prompt string) {
+	text := tui.Sentence(tui.QuestionUncarried)
+	if text == "" {
+		return
+	}
+	if prompt != "" {
+		text += "\n" + prompt
+	}
+	if _, err := b.tg.SendMessage(ctx, chatID, text, "", true); err != nil {
+		log.Printf("pibot: could not tell chat=%d that a question cannot be answered from the chat: %v", chatID, err)
+	}
+}
+
 // takeTextQuestionAnswer routes a chat message to the question it answers (row 3.3). While exactly one
 // text question is open in this chat, the next message the chat sends is its answer, and the chat is told
 // that its message was taken and for which question - an answer that vanishes into a run without a word

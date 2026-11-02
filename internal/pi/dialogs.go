@@ -65,6 +65,34 @@ func (h chatDialogHost) AskDialog(ctx context.Context, dialog agent.Dialog) agen
 	return h.m.dialogLedger().Ask(ctx, contract.ConversationIDFromInt64(h.chatID), dialog)
 }
 
+// DeclineUnsupported tells the chat that a question was asked which cannot be answered from it. The
+// question is not answered here in any form: an answer would be invented, and silence would leave the
+// reader with a run that stopped and no word about why it stopped.
+func (h chatDialogHost) DeclineUnsupported(_ context.Context, dialog agent.Dialog) {
+	h.m.declineChatDialog(h.chatID, dialog)
+}
+
+// declineChatDialog publishes the notice that one of this chat questions cannot be answered from the
+// chat. It travels on the same bus a run travels on, and the interface side owns the words: this package
+// states the fact and does not phrase it.
+func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
+	ledger := m.dialogLedger()
+	if ledger == nil {
+		return
+	}
+	m.mu.Lock()
+	hub := m.outputBus
+	m.mu.Unlock()
+	if hub == nil {
+		return
+	}
+	hub.Publish(contract.Event{
+		Kind:         contract.QuestionUncarried,
+		Conversation: contract.ConversationIDFromInt64(chatID),
+		Text:         dialog.Prompt,
+	})
+}
+
 // AnswerDialogIndex resolves one open question of one chat by the position the reader tapped. The value
 // handed back to the asking side is the option stored with the question, never a string this interface
 // carried, and a position outside the offered list answers nothing.

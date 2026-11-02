@@ -36,8 +36,9 @@ func (w *captureWriter) written() []string {
 // fakeHost records what it was asked and answers what it was told to answer, so a test can say which
 // question reached the centre and what the adapter did with the answer it returned.
 type fakeHost struct {
-	asked  chan agent.Dialog
-	answer agent.DialogAnswer
+	asked    chan agent.Dialog
+	declined chan agent.Dialog
+	answer   agent.DialogAnswer
 }
 
 func (f *fakeHost) AskDialog(_ context.Context, d agent.Dialog) agent.DialogAnswer {
@@ -134,5 +135,71 @@ func TestTheAdapterReturnsTheReadersAnswerToTheQuestionItBelongsTo(t *testing.T)
 		if tc.name == "a refusal" && check["cancelled"] != true {
 			t.Fatalf("%s: a refusal has to reach the agent as a refusal, not as an empty value: %s", tc.name, line)
 		}
+	}
+}
+
+// DeclineUnsupported records a dialog the transport cannot carry, so a test can see whether the centre
+// was told at all instead of assuming it was.
+func (f *fakeHost) DeclineUnsupported(_ context.Context, d agent.Dialog) {
+	select {
+	case f.declined <- d:
+	default:
+	}
+}
+
+// TestADialogThisTransportCannotCarryIsNamedAndNeverAnswered is row 3.4: a dialog the asking side wants
+// answered in its own interface is named to the centre and never answered here. Sending an answer for it
+// would be inventing what the reader chose; keeping quiet would leave a chat staring at a run that never
+// continues, with no word about why.
+func TestADialogThisTransportCannotCarryIsNamedAndNeverAnswered(t *testing.T) {
+	host := &fakeHost{asked: make(chan agent.Dialog, 4), declined: make(chan agent.Dialog, 4)}
+	buf := &captureWriter{}
+	c := NewSilentClient()
+	c.stdin = buf
+	c.SetDialogHost(host)
+	c.DeliverLine(`{"type":"extension_ui_request","id":"e-1","method":"editor","text":"prefill me"}`)
+
+	select {
+	case got := <-host.declined:
+		if got.ID != "e-1" {
+			t.Fatalf("the centre was told about %q instead of the dialog it has to name", got.ID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("a dialog nobody can answer from the chat was treated as a record nobody has to explain")
+	}
+	select {
+	case asked := <-host.asked:
+		t.Fatalf("a dialog this transport cannot carry was put to the centre as answerable: %+v", asked)
+	default:
+	}
+	time.Sleep(200 * time.Millisecond)
+	if got := buf.written(); len(got) != 0 {
+		t.Fatalf("the daemon answered a dialog it cannot carry: %v", got)
+	}
+}
+
+// TestAFireAndForgetRecordIsNotTreatedAsAQuestion: a record that asks for no answer is neither put to the
+// reader as a question nor named as unanswerable - a notice about nothing would teach the reader to
+// distrust every notice.
+func TestAFireAndForgetRecordIsNotTreatedAsAQuestion(t *testing.T) {
+	host := &fakeHost{asked: make(chan agent.Dialog, 4), declined: make(chan agent.Dialog, 4)}
+	buf := &captureWriter{}
+	c := NewSilentClient()
+	c.stdin = buf
+	c.SetDialogHost(host)
+	c.DeliverLine(`{"type":"extension_ui_request","id":"n-1","method":"notify","text":"done"}`)
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case asked := <-host.asked:
+		t.Fatalf("a record that asks for no answer was put to the centre as a question: %+v", asked)
+	default:
+	}
+	select {
+	case d := <-host.declined:
+		t.Fatalf("a record that asks for no answer was named as unanswerable: %+v", d)
+	default:
+	}
+	if got := buf.written(); len(got) != 0 {
+		t.Fatalf("the daemon wrote to the agent for a record that asked for nothing: %v", got)
 	}
 }

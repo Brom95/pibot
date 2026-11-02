@@ -107,6 +107,10 @@ const (
 	// question, and names the question it was taken for: an answer that vanishes into a run without a word
 	// looks like a message the daemon threw away.
 	QuestionAnswered Code = "question-answered"
+	// QuestionUncarried tells the chat that a question was asked which this interface cannot answer. It
+	// is said out loud because the alternative is a run that stopped with no explanation, and an answer
+	// invented here would be the daemon choosing what the reader meant.
+	QuestionUncarried Code = "question-uncarried"
 	// QuestionAmbiguous is what the chat is told when several text questions are open: the daemon says it
 	// did not take the message as an answer and lists what is open, instead of picking a question for the
 	// reader.
@@ -165,6 +169,7 @@ var sentences = map[Code]string{
 	ConfirmDelete:     "▸ Удалить",
 	Cancel:            "Отмена",
 	QuestionAnswered:  "✅ Твой ответ передан на вопрос:",
+	QuestionUncarried: "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
 	QuestionAmbiguous: "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
 	QuestionHeader:    "❓ Вопрос:",
 	QuestionClosed:    "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",

@@ -13,6 +13,10 @@ import (
 // honest behaviour and not a bug to paper over.
 func (c *Client) SetDialogHost(host agent.DialogHost) { c.dialogHost = host }
 
+// fireAndForgetMethods are the records the asking side emits without waiting for an answer: they carry no
+// question to put in front of a reader.
+var fireAndForgetMethods = map[string]bool{"notify": true, "setStatus": true}
+
 // dialogFromRequest turns one record the agent emitted into the question it is asking, and reports
 // whether this transport can carry it at all. A dialog the asking side renders in its own interface is
 // named by the caller rather than answered here, because answering it would mean inventing what the
@@ -58,10 +62,31 @@ func dialogFromRequest(raw map[string]any) (agent.Dialog, bool) {
 // that is already streaming above it.
 func (c *Client) dispatchDialog(raw map[string]any) {
 	dialog, carried := dialogFromRequest(raw)
-	if !carried || c.dialogHost == nil {
+	if c.dialogHost == nil {
 		return
 	}
-	go c.answerDialog(dialog)
+	if carried {
+		go c.answerDialog(dialog)
+		return
+	}
+	method, _ := raw["method"].(string)
+	if fireAndForgetMethods[method] {
+		// A record that asks for no answer is not a question, and naming it as unanswerable would teach a
+		// reader to distrust every notice the daemon makes.
+		return
+	}
+	id, _ := raw["id"].(string)
+	if id == "" {
+		return
+	}
+	prompt, _ := raw["title"].(string)
+	if prompt == "" {
+		prompt, _ = raw["text"].(string)
+	}
+	// A dialog this transport cannot carry - a method this adapter does not speak, or one whose answer
+	// belongs to the asking side own interface - is named to the centre and never answered: an answer here
+	// would be invented, and silence would leave the chat with a run that stopped and no word about why.
+	c.dialogHost.DeclineUnsupported(context.Background(), agent.Dialog{ID: id, Prompt: prompt, Kind: agent.DialogUnsupported})
 }
 
 // answerDialog waits for the reader and writes the answer back on the identity the question arrived on.

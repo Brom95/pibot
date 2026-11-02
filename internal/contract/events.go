@@ -25,6 +25,9 @@ const (
 	// prompt, the options the reader chooses from and the handle an answer comes back on. Whoever
 	// asked waits over it; an interface decides how the question is shown.
 	QuestionAsked EventKind = "question_asked"
+	// QuestionUncarried is a notice that a question exists which this interface cannot answer: the reader
+	// is told it happened, and no answer is ever sent for it.
+	QuestionUncarried EventKind = "question_uncarried"
 )
 
 // Event is one report about one run, carried from the centre to an interface.

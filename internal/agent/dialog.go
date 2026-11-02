@@ -14,6 +14,10 @@ const (
 	DialogChoice DialogKind = "choice"
 	DialogYesNo  DialogKind = "yes-no"
 	DialogText   DialogKind = "text"
+	// DialogUnsupported names a dialog the asking side wants answered in its own interface. It is carried
+	// so a reader can be told a question exists that this chat cannot answer, and so that nothing is ever
+	// sent in answer to it.
+	DialogUnsupported DialogKind = "unsupported"
 )
 
 // Dialog is a question a worker wants answered before it continues. It carries no sentence beyond the
@@ -47,4 +51,8 @@ type DialogAnswer struct {
 // this port exists to make impossible.
 type DialogHost interface {
 	AskDialog(ctx context.Context, dialog Dialog) DialogAnswer
+	// DeclineUnsupported is called for a dialog this transport cannot carry, so the reader is told that the
+	// question exists and cannot be answered from them. Answering such a question would mean inventing what
+	// the reader chose; keeping silent would leave the reader with a run that stopped and no word why.
+	DeclineUnsupported(ctx context.Context, dialog Dialog)
 }
