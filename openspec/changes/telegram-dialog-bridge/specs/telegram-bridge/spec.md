@@ -45,6 +45,12 @@ The bridge SHALL deliver a user-facing dialog the agent asked for, and return th
 - **AND** a tap the centre accepted for no open question leaves the question message as it stands and is
   answered with the notice that the question is closed
 
+#### Scenario: what a chat already accumulated arrives before the question asked in it
+
+- **WHEN** a question is asked in a chat that still holds buffered run content
+- **THEN** the bridge delivers the buffered content first and the question after it
+- **AND** the reader is not left with a stream arriving after the question that reads like an answer to it
+
 ### Requirement: The answer reaches the question it belongs to
 
 The bridge SHALL route an answer to the open question it was given, and only that one, and SHALL refuse an answer for a question that is no longer open.

@@ -736,12 +736,17 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 	case contract.RunError:
 		b.StreamErrorHandler(ctx, chatID, ev.Text)
 	case contract.QuestionAsked:
+		// The buffer this chat had accumulated is delivered before the question is asked (row 4.5): a
+		// quiet run's stored blocks must not land a beat after the reader was asked something, where they
+		// read like an answer to the question and are not one.
+		b.flushBatch(ctx, chatID)
 		// A question the agent asked its reader is its own message: a reader has to see what is being
 		// asked and where to answer it, and a run paused on a question is not a run that went quiet.
 		b.renderQuestion(ctx, chatID, ev.AnswerToken, ev.Text, ev.Options, ev.Recommended)
 	case contract.QuestionUncarried:
 		// A question this interface cannot answer is still said out loud: a run that stopped because of it
 		// has to arrive with a reason, not as silence the reader has to explain themselves.
+		b.flushBatch(ctx, chatID)
 		b.renderUncarriedQuestion(ctx, chatID, ev.Text)
 	}
 }
