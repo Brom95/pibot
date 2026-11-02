@@ -483,8 +483,12 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 
 	b.ReconcileRuns(context.Background())
 
+	// The ledger records the reason and the bridge then writes the line that says it stopped, and under a
+	// loaded machine the second half can arrive a beat after the first. Waiting for both halves is not a
+	// softened assertion: what is asserted below is still exactly one line, and it still has to say it
+	// stopped.
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && b.runs.stopReason(4242) == "" {
+	for time.Now().Before(deadline) && (b.runs.stopReason(4242) == "" || len(chatWrites(b.tg.(*fakeTransport))) == 0) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if got := b.runs.resumeAttempts(4242); got != resumeBurst {
