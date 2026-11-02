@@ -21,6 +21,7 @@
 - [x] 3.1 In the closed branch of `HandleDialogCallback` (internal/bot/dialogs.go:57), edit the question message with the cleared keyboard and the reason line, reusing the answered path edit rather than a new one.
   **Done 2026-11-02, gate green on it: 13 packages ok, gofmt, go vet and go build silent.** The closed branch of HandleDialogCallback (internal/bot/dialogs.go) keeps the question text, adds the reason line under it, and sends tui.ClearInlineKeyboard() with the same EditMessageTextWithMarkup call the answered tap already used; the word goes out as its own message only when that edit fails or the callback carries no message, and a failed edit is named in the log instead of swallowing the reason. The live proof of this row is 4.2.
 - [ ] 3.2 Apply the shape the measurement in 1.1-1.2 supports: answer the callback early in the poll path, or dispatch callback updates off the loop while keeping per-chat order - whichever the numbers justify, and write the choice and its numbers into the record of this row.
+  **Named by the reader 2026-11-02, and it is the acceptance test for this row:** the reader pressed every control because nothing reacted to a press - "I pressed all the buttons because I saw no reaction to pressing". A reaction the reader can see (the client spinner ending, then either the mark of an accepted answer on the question message or the reason it answered nothing) is what this row has to produce. The seconds are only how that reaction was lost, and a row that produced a delay figure without a visible reaction would not close it.
 - [x] 3.3 Consolidate the two identical empty-keyboard helpers into one, keeping both call sites working and the vocabulary tests honest.
   **Done 2026-11-02.** ClearInlineKeyboard (internal/ui/telegram/keyboard.go) now returns EmptyKeyboard(), so one payload is spelled once, and TestTheClearingHelperBuildsTheSameKeyboardAsTheEmptyOne (keyboard_test.go) fails if the two ever drift. What the measurement found is stated as it was found: the index reported no production call site for EmptyKeyboard, but its own test does call it, so it was kept as the single spelling rather than deleted.
 
@@ -31,7 +32,7 @@
 
 - [ ] 4.1 Gate: `go test ./...`, `go vet ./...`, `go build .`, `openspec validate stale-question-controls-and-late-callback-answers --strict`.
 - [ ] 4.2 Reinstall with `./install.sh` and prove live: the reader taps a control of a question whose run has ended - the controls vanish from that message and the reason word arrives once, and a second tap on the same message finds nothing to tap.
-- [ ] 4.3 Live tap while a run works: measure the journal timestamps of tap arrival and `answerCallbackQuery`, and record the measured delay against the 19:23:56-19:23:59 burst where all eight answers were refused as too old.
+- [ ] 4.3 Live tap while a run works: the reader taps a control while the daemon is busy working, and the proof read from the journal and the chat is that the press reacted - the client spinner ended, and the question message shows either the mark of the accepted answer or the reason it answered nothing. The journal timestamps of tap arrival and `answerCallbackQuery` are read as the mechanism behind that reaction, and compared against the 19:23:56-19:23:59 burst where all eight answers were refused as too old.
 
 ## 5. Boundaries to name, not hide
 
