@@ -1211,6 +1211,27 @@ func (b *Bot) Run(ctx context.Context) error {
 			log.Printf("pibot: menu commands could not be set at startup: %v", pollFailureReason(err))
 		}
 	}
+
+	// The side that reads Telegram and the side that works on what was read are two sides with a queue between
+	// them. Before this split they were one side, and the measured cost of that is in the journal of 2026-11-02:
+	// a run held the loop for 122 seconds (49 polls, the longest gap 19:21:54 to 19:23:56, no poll failed), the
+	// eight presses the reader made during it were fetched only after the run ended, and every answer the daemon
+	// then sent to those presses was refused as too old - eight taps with no reaction at all, which is what the
+	// reader described as pressing every button because nothing answered a press. Reading on its own side means a
+	// press is fetched and acknowledged while a run is still working, and one working side keeps the order the
+	// presses arrived in, so two taps of one chat are still worked in that order.
+	//
+	// The poll offset belongs to the working side, not to the reader: an update becomes acknowledged to Telegram
+	// only once this daemon has done the work behind it, so an update sitting in the queue when a shutdown
+	// arrives is read again by the next start instead of being lost.
+	presses := make(chan *telegram.TelegramUpdate, updateQueueDepth)
+	worked := make(chan struct{})
+	go b.workQueuedUpdates(ctx, presses, worked)
+	defer func() {
+		close(presses)
+		<-worked
+	}()
+
 	failures := 0
 	for {
 		if b.isDraining() {
@@ -1245,12 +1266,85 @@ func (b *Bot) Run(ctx context.Context) error {
 		}
 		for i := range updates {
 			u := updates[i]
-			b.handleUpdate(ctx, &u)
+			if u.Callback != nil && strings.HasPrefix(u.Callback.Data, tui.DialogCallbackPrefix) {
+				b.acknowledgePress(ctx, u.Callback)
+			}
+			if !enqueueQueuedUpdate(ctx, presses, &u) {
+				return nil
+			}
 			if u.UpdateID > 0 {
 				offset = u.UpdateID + 1
-				b.savePollOffset(offset)
 			}
 		}
+	}
+}
+
+// updateQueueDepth is how many fetched updates the working side may have in front of it. Telegram delivers at
+// most 100 updates in one poll, so a queue this wide is one generous batch: past it the reader waits, which is
+// backpressure the journal names out loud rather than an unbounded pile this daemon cannot see.
+const updateQueueDepth = 128
+
+// queueRoomNoticeAfter is how long the reader waits in silence for room in the queue before it says in the
+// journal that the working side is still busy. A reader who pressed a control deserves to find in the log why
+// the answer took as long as it did.
+const queueRoomNoticeAfter = 2 * time.Second
+
+// enqueueQueuedUpdate hands one fetched update to the working side. It reports false when the shutdown arrived
+// before the update could be handed over, in which case that update was never acknowledged to Telegram and the
+// next start reads it again.
+func enqueueQueuedUpdate(ctx context.Context, queue chan<- *telegram.TelegramUpdate, u *telegram.TelegramUpdate) bool {
+	select {
+	case queue <- u:
+		return true
+	case <-time.After(queueRoomNoticeAfter):
+		log.Printf("pibot: the side that works on updates is still busy, update id=%d is waiting for room in the queue", u.UpdateID)
+		select {
+		case queue <- u:
+			return true
+		case <-ctx.Done():
+			log.Printf("pibot: shutdown while waiting for room in the update queue, update id=%d stays unread for the next start", u.UpdateID)
+			return false
+		}
+	case <-ctx.Done():
+		log.Printf("pibot: shutdown context cancelled, skipping batch")
+		return false
+	}
+}
+
+// workQueuedUpdates is the working side: it takes updates in the order they were fetched, hands each one to the
+// handler chain, and writes the poll offset only after the update it has just finished. Because it is one side,
+// two presses of the same chat are worked in arrival order no matter when each press was acknowledged.
+func (b *Bot) workQueuedUpdates(ctx context.Context, updates <-chan *telegram.TelegramUpdate, done chan<- struct{}) {
+	defer close(done)
+	handled := b.loadPollOffset()
+	for u := range updates {
+		if u == nil {
+			continue
+		}
+		if ctx.Err() != nil {
+			log.Printf("pibot: shutdown before update id=%d was worked out; its id was never written as the poll offset, so the next start reads it again", u.UpdateID)
+			continue
+		}
+		b.handleUpdate(ctx, u)
+		if u.UpdateID > handled {
+			handled = u.UpdateID
+			b.savePollOffset(handled + 1)
+		}
+	}
+}
+
+// acknowledgePress tells Telegram that a press on a control was seen, at the moment it was fetched. It says only
+// that: no text, and no claim that the tap answered anything. It never stands in for the word the reader sees on
+// the question message - the mark of an accepted answer, or the reason the tap answered nothing - which the
+// working side writes afterwards. It is done on the reading side precisely so a press cannot be made to wait
+// behind run work: the spinner on the reader own device ends when the press is seen, not when the work in front
+// of it ends.
+func (b *Bot) acknowledgePress(ctx context.Context, cb *telegram.TelegramCallbackQuery) {
+	if cb == nil || cb.ID == "" {
+		return
+	}
+	if err := b.tg.AnswerCallbackQuery(ctx, cb.ID); err != nil {
+		log.Printf("pibot: could not acknowledge the press on control id=%q: %v", cb.ID, err)
 	}
 }
 

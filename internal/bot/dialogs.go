@@ -62,9 +62,9 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 // carried as its own action because what a refusal means for the run belongs to whoever asked.
 func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
 	chatID := cb.Message.Chat.ID
-	if err := b.tg.AnswerCallbackQuery(ctx, cb.ID); err != nil {
-		log.Printf("pibot: failed to answer dialog callback id=%q: %v", cb.ID, err)
-	}
+	// The press was already acknowledged by the reading side the moment it was fetched, so this side does not
+	// answer the same press a second time. What this handler owes the reader is the word on the question message:
+	// the mark of an accepted answer, or the reason the tap answered nothing.
 	token, index, refused, ok := tui.ParseQuestionCallback(cb.Data)
 	if !ok {
 		log.Printf("pibot: dialog callback data=%q is not an answer this interface issued, chat=%d", cb.Data, chatID)
