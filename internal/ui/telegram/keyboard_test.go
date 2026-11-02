@@ -38,6 +38,25 @@ func TestEmptyKeyboardProducesEmptyRows(t *testing.T) {
 	}
 }
 
+// TestTheClearingHelperBuildsTheSameKeyboardAsTheEmptyOne keeps the two helpers one fact rather than two
+// literals that can drift apart (AGENTS.md, remove duplication): the payload that takes buttons off a message
+// is the payload of an empty inline keyboard, spelled once.
+func TestTheClearingHelperBuildsTheSameKeyboardAsTheEmptyOne(t *testing.T) {
+	taken := ClearInlineKeyboard()
+	empty := EmptyKeyboard()
+	if len(taken) != len(empty) {
+		t.Fatalf("the clearing helper carries %d markup fields and the empty keyboard carries %d: %#v against %#v", len(taken), len(empty), taken, empty)
+	}
+	takenRows, okT := taken["inline_keyboard"].([][]map[string]any)
+	emptyRows, okE := empty["inline_keyboard"].([][]map[string]any)
+	if !okT || !okE {
+		t.Fatalf("neither helper produced the inline keyboard rows a Telegram edit needs: %#v against %#v", taken, empty)
+	}
+	if len(takenRows) != 0 || len(emptyRows) != 0 {
+		t.Fatalf("a keyboard meant to remove buttons carries %d and %d rows of buttons", len(takenRows), len(emptyRows))
+	}
+}
+
 // TestBuildInlineKeyboardRejectsInvalidFields ensures inline keyboard buttons
 // only contain Telegram-supported fields (text, callback_data, url, switch_inline_*).
 // This catches regressions like accidentally adding "style" (which is only valid

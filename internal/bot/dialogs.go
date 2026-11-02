@@ -82,12 +82,29 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 	}
 
 	if !resolved {
-		// The reader is told why the tap did nothing (row 2.3): a button that dies without a word teaches
-		// nothing, and a reader who is not told has no way to know the run they were asked about is gone.
-		if reason := tui.Sentence(tui.QuestionClosed); reason != "" {
-			if _, err := b.tg.SendMessage(ctx, chatID, reason, "", true); err != nil {
-				log.Printf("pibot: could not tell chat=%d why the tap answered nothing: %v", chatID, err)
+		// The reader is told why the tap did nothing (row 2.3), and the controls that just proved
+		// themselves dead come off that message with the same word: a button that can never resolve again
+		// only invites the next dead tap, which is the shape the Master reported on 2026-11-02 - eight taps
+		// on a question the centre had already closed. When the message cannot be edited, the word is sent
+		// on its own rather than dropped.
+		reason := tui.Sentence(tui.QuestionClosed)
+		if reason == "" {
+			return nil
+		}
+		if cb.Message != nil {
+			text := cb.Message.Text
+			if text == "" {
+				text = tui.Sentence(tui.QuestionHeader)
 			}
+			text += "\n\n" + reason
+			if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, text, "", tui.ClearInlineKeyboard()); err == nil {
+				return nil
+			} else {
+				log.Printf("pibot: the dead controls of question token=%q could not be taken off the message in chat=%d: %v", token, chatID, err)
+			}
+		}
+		if _, err := b.tg.SendMessage(ctx, chatID, reason, "", true); err != nil {
+			log.Printf("pibot: could not tell chat=%d why the tap answered nothing: %v", chatID, err)
 		}
 	}
 	return nil

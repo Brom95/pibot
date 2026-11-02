@@ -12,14 +12,19 @@
 ## 2. Red tests first (AGENTS.md bugfix order)
 
 - [ ] 2.1 Write the failing test in internal/bot: a tap whose dialog is closed removes the controls from the question message and leaves the reason line, and the asking side is told nothing. Rewrite `TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone` so it asserts the controls are gone instead of asserting the message is untouched - run it red against the current code first.
+  **Red first, measured 2026-11-02.** TestATapThatAnsweredNothingTakesTheControlsOffTheQuestion (internal/bot/dialogs_tap_mark_test.go) failed as "a tap that answered nothing left the question message standing after 0 edits, want exactly one edit that takes its dead controls away" - then went green with row 3.1. The old test name is gone, and the behaviour it guarded (a polite word, no false mark) is now guarded in the same test by a direct assertion on the edited text. The fake transport grew editedTextMarkup (internal/bot/bot_test.go, EditMessageTextWithMarkup) so the keyboard an edit carried is a recorded fact rather than a claim.
 - [ ] 2.2 Write the failing test that a callback answer is issued before the work behind it: the fake transport records the order of `answerCallbackQuery` against the work that follows the tap, and the answer must come first.
 - [ ] 2.3 Write the guard for tap order: two taps of the same chat are processed in arrival order even when the answer of the first one is issued early.
 
 ## 3. Implement what the measurement supports
 
 - [ ] 3.1 In the closed branch of `HandleDialogCallback` (internal/bot/dialogs.go:57), edit the question message with the cleared keyboard and the reason line, reusing the answered path edit rather than a new one.
+  **Done 2026-11-02, gate green on it: 13 packages ok, gofmt, go vet and go build silent.** The closed branch of HandleDialogCallback (internal/bot/dialogs.go) keeps the question text, adds the reason line under it, and sends tui.ClearInlineKeyboard() with the same EditMessageTextWithMarkup call the answered tap already used; the word goes out as its own message only when that edit fails or the callback carries no message, and a failed edit is named in the log instead of swallowing the reason. The live proof of this row is 4.2.
 - [ ] 3.2 Apply the shape the measurement in 1.1-1.2 supports: answer the callback early in the poll path, or dispatch callback updates off the loop while keeping per-chat order - whichever the numbers justify, and write the choice and its numbers into the record of this row.
 - [ ] 3.3 Consolidate the two identical empty-keyboard helpers into one, keeping both call sites working and the vocabulary tests honest.
+  **Done 2026-11-02.** ClearInlineKeyboard (internal/ui/telegram/keyboard.go) now returns EmptyKeyboard(), so one payload is spelled once, and TestTheClearingHelperBuildsTheSameKeyboardAsTheEmptyOne (keyboard_test.go) fails if the two ever drift. What the measurement found is stated as it was found: the index reported no production call site for EmptyKeyboard, but its own test does call it, so it was kept as the single spelling rather than deleted.
+
+- [ ] 3.4 Take the controls off at the moment a dialog closes, not only when a tap proves them dead. The measured case is the "/goal" run that ended at 19:23:54 with its question still open (question 7c3d0dec-81c5-4975-8872-b14cee598985 refused: conversation_closed) while the controls stayed live for eight taps two seconds later. This needs one more fact on the bridge side: which message each question rode on. The message id of a rendered question has to be recorded when the question is sent, and the run-end path of that chat has to clear the controls of the questions still open there. Row 2.1 stands red for this until it is written.
 
 ## 4. Gate and live proof
 

@@ -65,5 +65,5 @@ func BuildRichButtons(rows []Row) []map[string]any {
 // reply_markup at all leaves the old keyboard hanging on the message, so the daemon hands an empty one
 // instead: a question that was answered must not go on inviting a tap that can answer nothing.
 func ClearInlineKeyboard() map[string]any {
-	return map[string]any{"inline_keyboard": [][]map[string]any{}}
+	return EmptyKeyboard()
 }

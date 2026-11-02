@@ -137,10 +137,11 @@ func TestARefusalTapLeavesAWordOnTheQuestionMessage(t *testing.T) {
 	}
 }
 
-// TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone guards the other half: the word the reader gets
-// when a tap resolved to nothing is the notice that the question is closed, not a mark claiming an answer
-// was taken.
-func TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone(t *testing.T) {
+// TestATapThatAnsweredNothingTakesTheControlsOffTheQuestion guards the half the Master reported on
+// 2026-11-02: a tap that resolved to nothing is proof the controls are dead, and leaving them standing
+// invites the next dead tap. The reason still has to be said, the mark of an accepted answer must not be
+// put on a question that answered nothing, and the keyboard has to come off the message it rode on.
+func TestATapThatAnsweredNothingTakesTheControlsOffTheQuestion(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &silentTapHarness{}
 	b := &Bot{tg: ft, pi: h}
@@ -148,20 +149,18 @@ func TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone(t *testing.T) {
 	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, 0)); err != nil {
 		t.Fatalf("the callback path failed: %v", err)
 	}
-	if len(ft.editedTexts) != 0 {
-		t.Fatalf("a tap that answered nothing rewrote the question message: %v", ft.editedTexts)
+	if len(ft.editedTexts) != 1 {
+		t.Fatalf("a tap that answered nothing left the question message standing after %d edits, want exactly one edit that takes its dead controls away: %v", len(ft.editedTexts), ft.editedTexts)
 	}
-	told := false
-	for _, said := range ft.sentTexts {
-		if strings.Contains(said, tui.Sentence(tui.QuestionClosed)) {
-			told = true
-		}
-		if strings.Contains(said, tui.Sentence(tui.QuestionTaken)) {
-			t.Fatalf("a tap that answered nothing was marked as an accepted answer: %q", said)
-		}
+	if !strings.Contains(ft.editedTexts[0], tui.Sentence(tui.QuestionClosed)) {
+		t.Fatalf("the edit did not say why the tap answered nothing: %q", ft.editedTexts[0])
 	}
-	if !told {
-		t.Fatalf("the chat was sent %v and was never told the tap answered nothing", ft.sentTexts)
+	if strings.Contains(ft.editedTexts[0], tui.Sentence(tui.QuestionTaken)) {
+		t.Fatalf("a tap that answered nothing was dressed as an accepted answer: %q", ft.editedTexts[0])
+	}
+	rows, ok := ft.editedTextMarkup[0]["inline_keyboard"].([][]map[string]any)
+	if !ok || len(rows) != 0 {
+		t.Fatalf("the dead controls were left standing on the question message: %#v", ft.editedTextMarkup[0])
 	}
 }
 

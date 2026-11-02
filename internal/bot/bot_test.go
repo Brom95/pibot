@@ -1343,6 +1343,9 @@ type fakeTransport struct {
 	lastChatActionChatID int64
 	lastChatActionAction string
 	// answeredCallbackIDs records which callback queries were answered.
+	// editedTextMarkup records the markup each plain-text edit carried, so a test can tell a
+	// keyboard that was taken away from a keyboard that was left standing.
+	editedTextMarkup    []map[string]any
 	answeredCallbackIDs map[string]bool
 	// drafts records each sendRichMessageDraft; finalizes each sendRichMessage.
 	drafts          []richCapture
@@ -1419,6 +1422,7 @@ func (f *fakeTransport) EditMessageTextWithMarkup(ctx context.Context, chatID in
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.editedTexts = append(f.editedTexts, text)
+	f.editedTextMarkup = append(f.editedTextMarkup, replyMarkup)
 	return nil
 }
 
