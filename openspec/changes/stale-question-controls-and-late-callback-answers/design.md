@@ -1,0 +1,34 @@
+# Design
+
+## Context
+
+Measured, not assumed. The chat is a single private chat; the daemon answers it from one process. `GetUpdates` is called from `Bot.Run` (internal/bot/bot.go:1207) and each update reaches `HandleCallbackQuery` (internal/bot/bot.go:1537) through `HandleUpdate` (internal/bot/bot.go:2846 -> 2851) on the same serial path, so a callback waits behind whatever the loop was doing: 150 seconds of a held loop produced two `getUpdates` calls, and every one of the eight `answerCallbackQuery` calls that eventually ran was refused by Telegram as too old.
+
+`HandleDialogCallback` (internal/bot/dialogs.go:57) already answers the callback first, then parses the control key, then asks the centre (`AnswerDialogIndex` / `RefuseDialog`). When the centre resolves, `markQuestionTaken` (same file, line 163) rewrites the question message with `EditMessageTextWithMarkup` and `tui.ClearInlineKeyboard()`; that clearing works live - the 19:14:34 edit of message 16148 returned a message with no `reply_markup`. When the centre does not resolve, the code sends a word and leaves the message untouched, guarded by `TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone`.
+
+Telegram side, read today: `editMessageReplyMarkup` documents `reply_markup` as the way to change the attached markup of a message, and the Bot API answers a callback only while its query is fresh - the observed failure text is "query is too old and response timeout expired or query ID is invalid". The daemon edits text and markup in one call today, and the live response shows that combination does remove the buttons.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Dead controls die on the first tap that proves them dead, with the reason still said.
+- The callback answer goes out as early as the daemon can manage it, so the reader control stops spinning.
+- One empty-keyboard helper instead of two identical ones.
+
+**Non-Goals:**
+- Answering a query Telegram had already expired before delivering the tap - only the bridge own delay is in scope.
+- Rebuilding the update loop into a different architecture beyond what the measurement shows is needed.
+- Changing how an answer, a refusal, or a closed question reaches the asking side.
+
+## Decisions
+
+- **Reuse the clearing that already works** rather than invent a second path: the closed branch of `HandleDialogCallback` calls the same edit with the same cleared keyboard, keeping the question text and adding the reason line where the answered branch puts its mark. Alternative considered: delete the whole question message - rejected, it erases what the reader was asked and what the chat already recorded.
+- **The existing test expectation changes on purpose.** `TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone` today asserts the message is not touched; it is rewritten to assert the controls are gone and the reason is present. That is a behaviour decision, not an accident, and it is written here so the red test is the point rather than an obstacle.
+- **Measure the loop before reshaping it.** Candidates: answer the callback in the poll path before dispatching the update; or move dispatch of callback updates off the loop and keep arrival order for the taps of one chat. Which one is chosen is decided by the timestamps the measurement produces, and the measurement is a task, not a hunch.
+- **Consolidate `EmptyKeyboard` and `ClearInlineKeyboard`** (internal/ui/telegram/keyboard.go:37 and :67 return the identical payload) into one helper, with both call sites kept honest.
+
+## Risks / Trade-offs
+
+- Editing a message the reader is currently looking at can surprise: a tap on a closed question now changes that message under their fingers. Mitigated by keeping the question text and adding one line naming the reason.
+- Moving callback handling off the loop risks reordering taps. Mitigated by keeping the per-chat order and asserting it in a test.
+- The answer window is Telegram side, so some expired queries stay unanswerable whatever this daemon does; the honest claim is a shorter own delay, and the row says so.

@@ -1,0 +1,46 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Controls of a question that can no longer be answered are taken away
+
+The bridge SHALL remove the controls of a question message when a tap on them reaches a dialog that is no longer open, and SHALL keep naming why the tap answered nothing. A control that can never resolve is not left standing in the chat, and removing it answers nothing on the reader's behalf.
+
+#### Scenario: a tap lands on a closed question
+
+- **WHEN** the reader taps a control of a question whose dialog the bridge has already closed
+- **THEN** the controls are removed from that message and the chat is told why the tap answered nothing
+- **AND** the words of the question remain readable on the message
+
+#### Scenario: a stale question is tapped twice
+
+- **WHEN** the reader taps a second control of the same closed question before noticing the first word
+- **THEN** the bridge does not keep inviting further taps on controls that can never resolve
+
+#### Scenario: cleaning up invents no answer
+
+- **WHEN** the controls of a closed question are removed
+- **THEN** the asking side is not told anything, and no answer of the bridge own is sent to it
+
+## MODIFIED Requirements
+
+### Requirement: Answer Telegram callback queries
+
+The system SHALL answer Telegram callback queries using the callback query identifier supplied by Telegram, and SHALL do so without waiting behind work that can hold the update loop. A callback answer that arrived too late to reach Telegram is named in the log, and the tap behind it is still processed.
+
+#### Scenario: Successful callback answer
+
+- **WHEN** the system handles a Telegram callback query from an inline keyboard interaction
+- **THEN** the system answers the callback query using the callback query identifier supplied by Telegram
+
+#### Scenario: a tap arrives while run work holds the loop
+
+- **WHEN** a callback query arrives while the bridge is busy with run work that can hold the update loop
+- **THEN** the callback answer is issued before that work, and the reader control stops spinning
+- **AND** the tap is processed in the order it arrived
+
+#### Scenario: the answer could not be delivered
+
+- **WHEN** Telegram refuses the callback answer because the query is too old or its identifier is invalid
+- **THEN** the failure is logged with the method and the Telegram description
+- **AND** the tap itself is still handled, because the tap reached the bridge whether or not the answer landed
