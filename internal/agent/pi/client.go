@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -84,6 +86,26 @@ func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *
 	}
 	cmd := exec.CommandContext(ctx, exe, argv...)
 	cmd.Dir = cwd
+	// The adapter owns the processes its child starts, not only the child itself. An agent that
+	// spawns a tool or a server of its own leaves those descendants in the child's process group, and a
+	// daemon that kills only the direct child hands them to the supervisor: measured live, a ripwire
+	// process outlived the session process that started it and was killed by systemd at the end of the
+	// stop job rather than by the process that created it.
+	//
+	// Setpgid makes the child the leader of a group that contains exactly the adapter's subtree, which
+	// is what makes a signal to the group safe - it cannot reach the daemon, because the daemon is not
+	// in it - and what makes Cancel reach everything the child started. Without Setpgid the child sits
+	// in the daemon's own group, and a group signal would be a self-kill.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return os.ErrProcessDone
+		}
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	// Bounded on purpose: a child that ignores the shutdown signal is terminated by os.Process.Kill
+	// after this delay rather than holding the process open (os/exec, Cmd.WaitDelay).
+	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }
 
@@ -224,7 +246,11 @@ func (c *Client) Stop(ctx context.Context) error {
 	c.stopped = true
 	c.mu.Unlock()
 	if c.cmd != nil && c.cmd.Process != nil {
-		_ = c.cmd.Process.Kill()
+		// The group first: what the child started is this adapter's to close. The direct kill stands as
+		// the fallback for a child that somehow has no group of its own.
+		if err := syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL); err != nil {
+			_ = c.cmd.Process.Kill()
+		}
 	}
 	return nil
 }

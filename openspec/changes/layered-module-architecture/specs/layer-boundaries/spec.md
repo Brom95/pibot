@@ -191,3 +191,17 @@ so that a layering claim cannot survive only in a document.
 - **WHEN** a type or identifier naming one implementation's protocol or one transport appears in the
   shared vocabulary or in a layer's own abstraction
 - **THEN** the check fails and names what leaked
+
+### Requirement: An adapter closes the processes it started
+
+The agent adapter SHALL close the processes it started when its client is stopped or the context it was started under ends, including the processes its own child started, and SHALL NOT leave them for the supervisor's backstop signal. Ownership follows creation: a descendant exists because the adapter started the parent that started it, and a supervisor is a backstop rather than a mechanism.
+
+#### Scenario: An agent that spawns its own tool leaves nothing behind
+
+- **WHEN** the adapter's child starts another process of its own and the adapter is asked to stop
+- **THEN** the adapter closes both, the group its child leads contains exactly the adapter's subtree, and the signal that closes the group cannot reach the daemon's own process
+
+#### Scenario: A child that ignores the shutdown signal is bounded
+
+- **WHEN** the adapter's child does not exit after being signalled
+- **THEN** the adapter's own wait ends within a delay the adapter wrote down, instead of holding the process open until the stop job's deadline decides it
