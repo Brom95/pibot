@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 
 	"github.com/brom/pibot/internal/pi"
@@ -45,9 +46,14 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	if header := tui.Sentence(tui.QuestionHeader); header != "" {
 		text = header + "\n\n" + text
 	}
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, tui.BuildInlineKeyboard(rows)); err != nil {
+	resp, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, tui.BuildInlineKeyboard(rows))
+	if err != nil {
 		log.Printf("pibot: question chat=%d token=%q failed to reach the reader: %v", chatID, token, err)
+		return
 	}
+	// The message the controls rode on is remembered, because a run that ends with this question still open
+	// has to take them off without being told which message it was (row 3.4).
+	b.recordQuestionMessage(chatID, token, resp, text)
 }
 
 // HandleDialogCallback answers a tap on one open question. The centre decides whether that tap answers
@@ -76,6 +82,9 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 		resolved = door.AnswerDialogIndex(chatID, token, index)
 	}
 	log.Printf("pibot: dialog tap chat=%d token=%q index=%d refused=%v resolved=%v", chatID, token, index, refused, resolved)
+	// Whichever way this tap went, the question it was aimed at is no longer open: an accepted answer leaves its
+	// mark, a dead tap leaves the reason, and neither is a question to clean up again later.
+	b.forgetQuestionMessage(chatID, token)
 	if resolved {
 		b.markQuestionTaken(ctx, cb, token, index, refused)
 		return nil
@@ -108,6 +117,68 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 		}
 	}
 	return nil
+}
+
+// questionRecord is the memory of the message a question was delivered on, kept so the controls can be taken off
+// when the run that asked it ends with the question still open.
+type questionRecord struct {
+	messageID int64
+	text      string
+}
+
+// recordQuestionMessage remembers the message a question rode on. A delivery whose identity this bridge cannot
+// read is named in the log rather than stored quietly: such a question cannot be cleaned later, and the reader
+// deserves to know that the cleanup is not coming.
+func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, text string) {
+	id, err := strconv.ParseInt(telegram.MessageIDOf(response), 10, 64)
+	if err != nil || id == 0 {
+		log.Printf("pibot: question chat=%d token=%q was delivered without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
+		return
+	}
+	b.questionMsgMu.Lock()
+	defer b.questionMsgMu.Unlock()
+	if b.questionMessages == nil {
+		b.questionMessages = map[int64]map[string]questionRecord{}
+	}
+	if b.questionMessages[chatID] == nil {
+		b.questionMessages[chatID] = map[string]questionRecord{}
+	}
+	b.questionMessages[chatID][token] = questionRecord{messageID: id, text: text}
+}
+
+// forgetQuestionMessage drops a question the reader already answered or refused: the mark of that answer is what
+// the message should keep, and a later closing must not overwrite it.
+func (b *Bot) forgetQuestionMessage(chatID int64, token string) {
+	b.questionMsgMu.Lock()
+	defer b.questionMsgMu.Unlock()
+	if b.questionMessages[chatID] == nil {
+		return
+	}
+	delete(b.questionMessages[chatID], token)
+}
+
+// clearQuestionsLeftOpen takes the controls off every question this bridge rendered into the chat and never
+// resolved - the shape of a run that ended while it waited for the reader. The words of the question stay, the
+// reason is written under them, and nothing is sent as a second message: one message carries both facts.
+func (b *Bot) clearQuestionsLeftOpen(ctx context.Context, chatID int64) {
+	b.questionMsgMu.Lock()
+	left := map[string]questionRecord{}
+	for token, rec := range b.questionMessages[chatID] {
+		left[token] = rec
+	}
+	b.questionMsgMu.Unlock()
+	reason := tui.Sentence(tui.QuestionClosed)
+	for token, rec := range left {
+		text := rec.text
+		if reason != "" {
+			text += "\n\n" + reason
+		}
+		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, rec.messageID, text, "", tui.ClearInlineKeyboard()); err != nil {
+			log.Printf("pibot: the controls of question token=%q left open by an ended run in chat=%d could not be taken off: %v", token, chatID, err)
+			continue
+		}
+		b.forgetQuestionMessage(chatID, token)
+	}
 }
 
 // renderUncarriedQuestion says out loud that a question was asked which this interface cannot answer

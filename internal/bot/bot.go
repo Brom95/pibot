@@ -29,12 +29,18 @@ import (
 )
 
 type Bot struct {
-	cfg      *config.Config
-	tg       telegram.Transport
-	pi       pi.Harness
-	drafts   map[int64]*draftState
-	draftMu  sync.Mutex
-	lastChat int64
+	// questionMessages maps a chat to the questions this bridge rendered into it and never resolved, keyed by
+	// the answer handle, each entry naming the message the controls rode on (row 3.4 of
+	// stale-question-controls-and-late-callback-answers). A question the reader answered drops out of this map,
+	// so what stays in it is exactly what a run left hanging.
+	questionMsgMu    sync.Mutex
+	questionMessages map[int64]map[string]questionRecord
+	cfg              *config.Config
+	tg               telegram.Transport
+	pi               pi.Harness
+	drafts           map[int64]*draftState
+	draftMu          sync.Mutex
+	lastChat         int64
 	// pollRetryDelay is the base wait before polling again after a failed poll. Zero means the
 	// production default of one second, doubling up to pollRetryCeiling.
 	pollRetryDelay     time.Duration
@@ -714,6 +720,9 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 	case contract.RunBlock:
 		b.StreamUpdateHandler(ctx, chatID, ev.Block)
 	case contract.RunEnd:
+		// A run that ends with a question it asked still open leaves controls that nothing can answer: they
+		// come off the message now, with the reason written under the words of the question.
+		b.clearQuestionsLeftOpen(ctx, chatID)
 		// Link the final answer delivery to the correlation id of the Telegram
 		// update that delivered the prompt whose run produced it.
 		if ev.Trace != "" {
@@ -734,6 +743,9 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		// through the drain window.
 		b.firePendingRestart(ctx, chatID)
 	case contract.RunError:
+		// A run that failed leaves its questions open just as a finished one does: the controls come off here
+		// too, because nothing is waiting behind them either way.
+		b.clearQuestionsLeftOpen(ctx, chatID)
 		b.StreamErrorHandler(ctx, chatID, ev.Text)
 	case contract.QuestionAsked:
 		// The buffer this chat had accumulated is delivered before the question is asked (row 4.5): a
