@@ -35,6 +35,10 @@ var transportVocabulary = []string{
 // agentProtocolVocabulary are identifiers that belong to the agent side: the pi JSON
 // wire's event types and field names, which the agent adapter reads and nobody else may.
 var agentProtocolVocabulary = []string{
+	// The six status events of the agent this daemon drives join the list with row 4.8: they are what a
+	// mid-run report is about, and the adapter that reads them is the only place allowed to know them.
+	"compaction_start", "auto_retry_start", "auto_retry_end", "summarization_retry_scheduled",
+	"summarization_retry_attempt_start", "summarization_retry_finished",
 	"message_update", "message_end", "tool_execution_start", "tool_execution_end",
 	"agent_start", "agent_end", "agent_settled", "agent_exit", "agent_state",
 	"extension_ui_request", "assistantMessageEvent", "stopReason", "toolName",
@@ -310,7 +314,14 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"ToolAction.Name": true, "ToolAction.Summary": true, "ToolAction.Raw": true,
 		"BlockGroup.Run": true, "BlockGroup.Kind": true, "BlockGroup.Blocks": true,
 		"BlockGroup.Actions": true,
-		"Event.Kind":         true, "Event.Conversation": true, "Event.Run": true,
+		// The report concept arrives with row 4.8 of this change: what a run reports while it is still
+		// going, carried as a concept the agent adapter translates its own events into and the interface
+		// words in its own table.
+		"ReportKind": true, "ReportInfo": true,
+		"ReportContextCompacted": true, "ReportStepRetryStarted": true, "ReportStepRetryFinished": true,
+		"ReportSummaryRetryScheduled": true, "ReportSummaryRetryStarted": true, "ReportSummaryRetryFinished": true,
+		"Block.Report": true, "ReportInfo.Kind": true, "ReportInfo.Attempt": true, "ReportInfo.Detail": true,
+		"Event.Kind": true, "Event.Conversation": true, "Event.Run": true,
 		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,
 		"Event.Trace": true, "Event.Provenance": true,
 		"Event.Options": true, "Event.AnswerToken": true, "Event.Recommended": true,

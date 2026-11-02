@@ -251,10 +251,35 @@
     (`reportText`), 2 in the bridge that its own comment documents as operator-facing journal text, and 0
     spelled restart sentences.
 
-- [ ] 4.8 Add the shared report concept to `contract` - a kind naming what happened, the attempt number,
+- [x] 4.8 Add the shared report concept to `contract` - a kind naming what happened, the attempt number,
   and the agent's own detail value (a compaction reason, an error text it gave) - and verify a
   vocabulary test fails while that concept names an agent-protocol event or carries a sentence, and
   passes when it names a general agent concept and holds only values
+  - **The concept landed with its guard written first, red.** Red: `internal/contract/report_concept_test.go`
+    named `ReportContextCompacted`, `ReportStepRetryStarted`, `ReportStepRetryFinished`,
+    `ReportSummaryRetryScheduled`, `ReportSummaryRetryStarted`, `ReportSummaryRetryFinished` before any of
+    them existed, and the package did not build. Green after: the six kinds, `ReportInfo{Kind, Attempt,
+    Detail}` and `Block.Report` exist, and 12 packages report `ok`.
+  - **What the guard rejects is measured, not claimed.** The six status events of the agent this daemon
+    drives (`compaction_start`, `auto_retry_start`, `auto_retry_end`, `summarization_retry_scheduled`,
+    `summarization_retry_attempt_start`, `summarization_retry_finished`) joined the agent-protocol ban
+    list, so a contract constant carrying one is caught by the vocabulary guard that already exists -
+    proven with the synthetic `ReportPiEvent` and `ReportPiEventName`, which the test requires the guard
+    to report. A kind whose value carries a space (`Retrying (attempt 3)`,
+    `Context compacted (reason: threshold)`) is rejected as a sentence in shared vocabulary, and so is a
+    kind naming nothing. ReportInfo field set is closed to the three names it declares, because a field
+    called `Sentence`, `Phrase` or `Label` is a sentence arrived wearing a field name.
+  - **A bug of mine worth recording because it is the instructive kind.** My first version asserted the
+    wrong direction: it reported a failure for every leak the guard found, so a guard that worked made
+    the run red on a green fact. Fixed by asserting the leak set the way
+    `TestVocabularyGuardRejectsForeignNames` already does - the synthetic names must be caught. The two
+    synthetic prose fields I wrote first (`ReportInfo.Sentence`, `ReportInfo.Phrase`) were the wrong tool
+    as well: `checkVocabulary` rejects foreign protocol words, not prose, so the closed field set
+    replaced them.
+  - **No consumer yet, said plainly.** No non-test source outside `internal/contract` reads
+    `ReportInfo`, `ReportKind` or `Block.Report` - the only hits on `.Report` in non-test code are
+    `manager.Reporter().Report(...)`, which is the Reporter door and a different thing. Rows 4.9-4.10
+    exist because of that, and it is also why this leg is invisible to a chat that is running today.
 - [ ] 4.9 Map pi's status events (`compaction_start`, `auto_retry_start`, `auto_retry_end`, and the three
   summarization-retry events) onto the shared report concept inside `internal/agent/pi`, and verify the
   pi adapter yields kinds and values rather than sentences, that the tests moved with `reportText` keep

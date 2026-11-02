@@ -22,6 +22,47 @@ const (
 	BlockReport BlockKind = "report"
 )
 
+// ReportKind names what a run reports about itself while it is still going, in terms any
+// interface can act on: the agent narrowed its own context, it is retrying a step it failed,
+// it is retrying the step that shortens its context.
+//
+// A kind is a concept, not a name from any one implementation. The agent adapter translates
+// its own status event into a kind and the event name stops there; the interface words the
+// kind in its own table, so the same report reaching two interfaces is worded twice rather
+// than carrying one interface's wording into the other.
+//
+// A kind's value is a name and never a sentence: shared vocabulary that carries prose would
+// force one interface's words onto every other one, which is what reportTestConceptCarriesNoSentence
+// rejects.
+type ReportKind string
+
+const (
+	// ReportContextCompacted is the agent narrowing the context it is answering from.
+	// ReportInfo.Detail carries the agent's own reason for doing it.
+	ReportContextCompacted ReportKind = "context_compacted"
+	// ReportStepRetryStarted and ReportStepRetryFinished are the agent trying the step it
+	// failed again. ReportInfo.Attempt says which try this is (zero when the agent said no
+	// number), and Detail carries the error the agent gave, passed through rather than reworded.
+	ReportStepRetryStarted  ReportKind = "step_retry_started"
+	ReportStepRetryFinished ReportKind = "step_retry_finished"
+	// The three summary-retry kinds are the agent retrying the step that shortens its own
+	// context. That is a different thing from retrying the answer, so it is named apart and an
+	// interface that shows one is not forced to show the other.
+	ReportSummaryRetryScheduled ReportKind = "summary_retry_scheduled"
+	ReportSummaryRetryStarted   ReportKind = "summary_retry_started"
+	ReportSummaryRetryFinished  ReportKind = "summary_retry_finished"
+)
+
+// ReportInfo is what a status report carries besides which kind it is: the attempt number and
+// the agent's own detail value (a compaction reason, an error text it gave). Both are values,
+// not wording - an interface decides whether either reaches its reader, and how to say it if it
+// does. The zero value means no report, which is why every non-report block leaves it empty.
+type ReportInfo struct {
+	Kind    ReportKind
+	Attempt int
+	Detail  string
+}
+
 // Block is one unit of run content on its way from the centre to an interface.
 type Block struct {
 	// Kind is the universal content kind.
@@ -34,6 +75,14 @@ type Block struct {
 	// kind.
 	ToolName string
 	Summary  string
+	// Report describes a report block: what happened, which attempt, and the detail the agent
+	// gave. It is empty for every other kind.
+	//
+	// A report block's Text is what the bridge that has not been rebuilt yet put in it. The
+	// concept lives here since row 4.8, and rows 4.9-4.10 move what a chat reads onto it. Until
+	// then a report block carries both, and the open half is recorded in that change's tasks: the
+	// agent adapter still composes the sentence it should only have named.
+	Report ReportInfo
 }
 
 // ToolAction is one thing the agent did with a tool.
