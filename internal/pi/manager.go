@@ -145,6 +145,9 @@ type Manager struct {
 	// manager owns both and depends on neither.
 	agentBus  AgentHub
 	outputBus OutputHub
+	// dialogs holds the questions this daemon has been asked and has not yet answered, publishing
+	// them on the output bus the runs already travel on.
+	dialogs *manager.DialogLedger
 	// reporter is the centre's door this adapter reports through: it does not publish onto
 	// the bus an interface listens on, it hands what it observed to the centre and lets the
 	// centre put it there. Built on first use because the hub it stands on is created
@@ -905,6 +908,9 @@ func (m *Manager) takeDetachedLocked(ctx context.Context, chatID int64, dir stri
 // instead of reusing the dead one; an in-flight draft is finalised so delivery
 // does not hang. The death stays transparent — no error is surfaced to the user.
 func (m *Manager) onProcessExit(s *Session) {
+	// The process that asked is gone, so every question it left open in this chat closes as a refusal:
+	// a tap arriving later answers nothing, and no run stays paused on a dead process.
+	m.CloseChatDialogs(s.ChatID)
 	log.Printf("pibot: onProcessExit chat=%d detached=%v status=%q draft=%q", s.ChatID, s.detached, s.Status, s.draftID)
 	s.mu.Lock()
 	detached := s.detached
@@ -1017,6 +1023,9 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 			m.agentBus.Publish(AgentEvent{Kind: agentBusEventKind(ev), Session: s, Raw: ev})
 		})
 		s.Client.SetOnExit(func() { m.onProcessExit(s) })
+		// A question the agent asks its reader is answered by the centre on this chat behalf: the host is
+		// bound here, where a session and its chat are known together.
+		s.Client.SetDialogHost(chatDialogHost{m: m, chatID: s.ChatID})
 	}
 	m.sessions[chatID] = s
 	return s, nil
