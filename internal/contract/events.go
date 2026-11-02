@@ -21,6 +21,10 @@ const (
 	// an error in it: an interface answers a failed run with a plain message rather
 	// than a draft edit.
 	RunError EventKind = "error"
+	// QuestionAsked is a question the centre holds open for the reader to answer: it carries the
+	// prompt, the options the reader chooses from and the handle an answer comes back on. Whoever
+	// asked waits over it; an interface decides how the question is shown.
+	QuestionAsked EventKind = "question_asked"
 )
 
 // Event is one report about one run, carried from the centre to an interface.
@@ -51,4 +55,10 @@ type Event struct {
 	Trace TraceID
 	// Provenance records where that input came from.
 	Provenance Provenance
+	// Options is the list a reader chooses from, for QuestionAsked. The words belong to whoever
+	// asked, and an interface renders them: option text never becomes a handle on its own.
+	Options []string
+	// AnswerToken is the handle an answer to a QuestionAsked comes back on. The centre issues it, and
+	// only an answer carried on it resolves the question it was issued for.
+	AnswerToken string
 }

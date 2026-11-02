@@ -302,13 +302,18 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"BlockThinking": true, "BlockToolCall": true, "BlockAnswer": true,
 		"BlockHeading": true, "BlockReport": true,
 		"RunStart": true, "RunBlock": true, "RunEnd": true, "RunError": true,
-		"Block.Kind": true, "Block.Text": true, "Block.ToolName": true, "Block.Summary": true,
+		// QuestionAsked and the two fields it carries arrive with change telegram-dialog-bridge, rows 2.1
+		// and 2.2: a question the agent asked its reader is a report about a run like any other, and the
+		// handle an answer comes back on is issued by the centre, not guessed by an interface.
+		"QuestionAsked": true,
+		"Block.Kind":    true, "Block.Text": true, "Block.ToolName": true, "Block.Summary": true,
 		"ToolAction.Name": true, "ToolAction.Summary": true, "ToolAction.Raw": true,
 		"BlockGroup.Run": true, "BlockGroup.Kind": true, "BlockGroup.Blocks": true,
 		"BlockGroup.Actions": true,
 		"Event.Kind":         true, "Event.Conversation": true, "Event.Run": true,
 		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,
 		"Event.Trace": true, "Event.Provenance": true,
+		"Event.Options": true, "Event.AnswerToken": true,
 	}
 	for _, d := range collectDeclaredNames(t) {
 		if !want[d.name] {

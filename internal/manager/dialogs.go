@@ -1,0 +1,168 @@
+package manager
+
+import (
+	"context"
+	"strconv"
+	"sync"
+
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
+)
+
+// openDialog is one question the centre is holding open for a reader to answer.
+type openDialog struct {
+	conv  contract.ConversationID
+	token string
+	done  chan agent.DialogAnswer
+}
+
+// DialogLedger keeps the questions this daemon has been asked and not yet answered. It exists because
+// a question is a fact about a run with the same weight as a drain: the run is paused until something
+// answers it, and an answer has to reach the one question it belongs to. A token the centre never
+// issued resolves nothing - answering a question nobody asked, or answering the wrong one, is what this
+// ledger makes impossible.
+type DialogLedger struct {
+	mu     sync.Mutex
+	hub    OutputHub
+	next   int
+	open   map[string]*openDialog
+	byConv map[contract.ConversationID][]*openDialog
+}
+
+// NewDialogLedger builds the ledger over the output bus the centre already publishes runs onto: a
+// question reaches the reader-facing side the same way a run does, on one report, and no second
+// transport is introduced for it.
+func NewDialogLedger(hub OutputHub) *DialogLedger {
+	return &DialogLedger{hub: hub, open: map[string]*openDialog{}, byConv: map[contract.ConversationID][]*openDialog{}}
+}
+
+// Ask publishes the question and waits for the answer that belongs to it. The token it returns is the
+// handle an answer arrives on: the reader-facing side is shown the prompt, the options and this handle,
+// and nothing but an answer carried on it resolves the wait. When the asking side set its own deadline,
+// the wait ends with it and resolves as a refusal, because this daemon does not answer a question the
+// asking side has already resolved on its own, and a question nobody will ever answer again is closed
+// rather than left open.
+func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, dialog agent.Dialog) agent.DialogAnswer {
+	if l == nil || dialog.ID == "" {
+		return agent.DialogAnswer{Refused: true}
+	}
+	l.mu.Lock()
+	l.next++
+	token := strconv.Itoa(l.next)
+	opened := &openDialog{conv: conv, token: token, done: make(chan agent.DialogAnswer, 1)}
+	l.open[token] = opened
+	l.byConv[conv] = append(l.byConv[conv], opened)
+	hub := l.hub
+	l.mu.Unlock()
+
+	if hub != nil {
+		hub.Publish(contract.Event{
+			Kind:         contract.QuestionAsked,
+			Conversation: conv,
+			Text:         dialog.Prompt,
+			Options:      dialog.Options,
+			AnswerToken:  token,
+		})
+	}
+
+	select {
+	case answer := <-opened.done:
+		return answer
+	case <-ctx.Done():
+		l.close(opened)
+		return agent.DialogAnswer{Refused: true}
+	}
+}
+
+// Answer resolves one open question with the value the reader gave, on the handle the centre issued for
+// it. It reports false and changes nothing when that handle is not open: a stale tap, a duplicated tap,
+// or a tap for a question another chat was asked must not answer anything, and inventing a value for a
+// question nobody asked is the failure this ledger exists to prevent.
+func (l *DialogLedger) Answer(conv contract.ConversationID, token string, value string) bool {
+	return l.resolve(conv, token, agent.DialogAnswer{Value: value})
+}
+
+// Refuse resolves one open question as a refusal. What a refusal means for the run is decided by
+// whoever asked - this daemon hands over the refusal itself and no value in its place.
+func (l *DialogLedger) Refuse(conv contract.ConversationID, token string) bool {
+	return l.resolve(conv, token, agent.DialogAnswer{Refused: true})
+}
+
+// CloseConversation closes every question still open in one conversation: the asking side stopped
+// meaning them, so a tap that arrives later answers nothing. Each open wait resolves as a refusal, the
+// same shape a reader refusal takes, so the asking side is never left waiting on a run that is gone.
+func (l *DialogLedger) CloseConversation(conv contract.ConversationID) {
+	l.mu.Lock()
+	opened := l.byConv[conv]
+	l.byConv[conv] = nil
+	l.mu.Unlock()
+	for _, one := range opened {
+		l.close(one)
+	}
+}
+
+// OpenCount reports how many questions are still open in one conversation. The daemon reports it the
+// way it reports a drain it is waiting over: a run paused on a question is a state a reader is told
+// about, not one kept hidden behind a status line.
+func (l *DialogLedger) OpenCount(conv contract.ConversationID) int {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	count := 0
+	for _, one := range l.byConv[conv] {
+		select {
+		case <-one.done:
+		default:
+			count++
+		}
+	}
+	return count
+}
+
+func (l *DialogLedger) resolve(conv contract.ConversationID, token string, answer agent.DialogAnswer) bool {
+	if l == nil || token == "" {
+		return false
+	}
+	l.mu.Lock()
+	opened, ok := l.open[token]
+	if !ok || opened.conv != conv {
+		l.mu.Unlock()
+		return false
+	}
+	delete(l.open, token)
+	list := l.byConv[conv]
+	for i, one := range list {
+		if one == opened {
+			l.byConv[conv] = append(list[:i], list[i+1:]...)
+			break
+		}
+	}
+	l.mu.Unlock()
+	opened.done <- answer
+	return true
+}
+
+// close closes one open question once, so a question that was refused, closed with its conversation or
+// left waiting past the asking side own deadline cannot be answered afterwards from a stale tap.
+func (l *DialogLedger) close(opened *openDialog) {
+	if opened == nil {
+		return
+	}
+	l.mu.Lock()
+	if _, ok := l.open[opened.token]; !ok {
+		l.mu.Unlock()
+		return
+	}
+	delete(l.open, opened.token)
+	list := l.byConv[opened.conv]
+	for i, one := range list {
+		if one == opened {
+			l.byConv[opened.conv] = append(list[:i], list[i+1:]...)
+			break
+		}
+	}
+	l.mu.Unlock()
+	opened.done <- agent.DialogAnswer{Refused: true}
+}

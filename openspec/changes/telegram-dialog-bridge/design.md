@@ -24,3 +24,16 @@ Two measured facts bound what this change may promise. `ctx.ui.custom()` is not 
 - Interaction with draft cadence: a dialog interrupts a streamed draft. Whether a dialog message is a separate message or replaces the draft line is an interface decision this change must settle with a measurement, not an assumption.
 - Which dialogs the harness forwards when the reader is a chat and not a terminal is a fact to verify against base pi, not to infer: the goal extension's fallback (`unavailable`, `cancelled`) is what runs today, which is evidence the request path is reached but not yet evidence about which branch is chosen.
 - Security: an option string comes from a child process and becomes a chat control. Option text is treated as untrusted input, encoded like any other reader-facing text, and never interpolated into a callback key.
+
+## Дополнение к применению (строки 2.2-2.5)
+
+Центр держит открытые вопросы в DialogLedger пакета manager поверх уже существующей шины
+(OutputHub, contract.Event): вопрос выходит одним отчётом QuestionAsked, который несёт
+заголовок, список вариантов и выданную центром рукоятку ответа (Event.Options,
+Event.AnswerToken). Второго транспорта для вопросов не появляется — тот же путь, которым
+идёт ран, и ран, стоящий на ожидании ответа, есть факт о ране, а не особое состояние.
+
+Рукоятку выдаёт центр, и только ответ, принесённый на ней, разрешает ожидание: рукоятка,
+которую центр не выдавал, не отвечает ни на что, а опоздавший тап после конца рана
+закрывает пустоту, а не выдумывает значение. Запросившая сторона, у которой был свой
+срок, получает отказ, а не значение, выбранное этим демоном за неё.
