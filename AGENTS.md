@@ -84,3 +84,14 @@ allowed; start new work with the propose step (`/opsx-propose`).
 When implementing, look for and remove duplication: shared helpers, repeated
 escaping logic, or redundant string-stripping functions. Consolidate into
 single, well-tested utilities without breaking existing paths.
+
+## Asking the Master questions
+
+Before asking the Master anything - a choice, a confirmation, a decision you cannot
+make alone - load and follow the `ask-the-master` skill
+(`.pi/skills/ask-the-master/SKILL.md`). Every question goes through that skill:
+one question per call, no invented "none of the above" option (the bridge already
+gives a refusal control), options carried by words rather than by markup or by
+numbering, and the question phrased in the language the Master writes in.
+Asking inline in prose, or calling a question tool with the skill unloaded, is not
+asking: the bridge is what carries a question and what brings the answer back.

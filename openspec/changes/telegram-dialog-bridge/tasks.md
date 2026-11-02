@@ -52,3 +52,18 @@
   **Recorded 2026-11-02:** TestAQuestionWaitDoesNotStopTheStreamAboveIt (internal/agent/pi/dialog_stream_test.go) holds a question open on the centre side and keeps feeding the adapter own read loop: the agent messages that follow the question still arrive at the centre, and the answer travels back on the identity the question arrived on. The test passed as written - the wait sits on the goroutine dispatchDialog starts, not on the read loop - so it is a guard of a property that already held rather than a red test, and that is stated here rather than dressed up. The live half of this row cannot be measured on this daemon today: the bridge serves one private chat, so while one run waits on a question there is no second run in the same chat to watch draft timestamps of. Draft updates after a question opened (17:31:23 against a question sent at 17:31:13 and a tap at 17:31:57) were read and are not claimed as proof: draft edits arrive on a schedule, so the timestamps do not tell a fresh update from a re-edit of earlier text.
 - [x] 4.3 Verify option text is treated as untrusted: an option containing control characters or markup is encoded as text and is never part of a callback key.
   **Recorded 2026-11-02, live:** a choice deliberately built out of markup characters (*stars*, [brackets](http://ex.com), _underscores_) reached the chat unchanged - in a control label and in the numbered body line - on a message sent with no parse mode, and its control was keyed dlg:2:0 with nothing of the choice inside the key (measured in the service log at 17:34:05, message_id 16020). The control-character half is test-proven: a live tab inside a choice is folded out of the label and kept whole in the body line. Telegram was measured to accept a control label well past 64 characters, while callback_data stays inside the documented 1-64 byte cap.
+
+## 5. How the daemon is asked
+
+- [x] 5.1 State, in English, the rule that questions to the Master go through a skill, and write that skill.
+  **Recorded 2026-11-02:** the rule is a section of AGENTS.md ("Asking the Master questions") and the skill is
+`.pi/skills/ask-the-master/SKILL.md`. The skill carries what was measured today rather than what was assumed:
+one dialog per question; no made-up "none of the above" option, because the daemon already issues a refusal
+control and a competing option hides the refusal path (seen live: a "nothing to choose" option was tapped
+instead of the refusal control); labels capped at 60 characters by the asking tool while the daemon repeats
+every option as a numbered body line in full, so the daemon does not number options itself; a recommendation
+never arrives as a mark because the asking-side transport carries no recommendation field (rpc-mode.js:84-86),
+so a suggestion is written in the words of the option; option text is text and never becomes a callback key;
+and no live question carries a deadline, so a question is asked only where the run can wait for it. This row
+documents how the daemon is spoken to, not what the daemon does, so it is recorded here rather than as a
+requirement in the bridge own spec.
