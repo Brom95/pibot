@@ -80,6 +80,55 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 // it. It reports false and changes nothing when that handle is not open: a stale tap, a duplicated tap,
 // or a tap for a question another chat was asked must not answer anything, and inventing a value for a
 // question nobody asked is the failure this ledger exists to prevent.
+// OpenQuestions reports the questions still open in one conversation, in the order they were opened.
+// The centre reports them because a reader with more than one question in front of them has to say
+// which one an answer belongs to, and only the centre knows which ones are still open.
+type OpenQuestion struct {
+	Token  string
+	Prompt string
+	Kind   agent.DialogKind
+}
+
+func (l *DialogLedger) OpenQuestions(conv contract.ConversationID) []OpenQuestion {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []OpenQuestion
+	for _, one := range l.byConv[conv] {
+		select {
+		case <-one.done:
+			continue
+		default:
+		}
+		out = append(out, OpenQuestion{Token: one.token, Prompt: one.dialog.Prompt, Kind: one.dialog.Kind})
+	}
+	return out
+}
+
+// AnswerSoleTextQuestion hands the words the reader typed to the one text question this conversation has
+// open. It answers nothing when there is not exactly one: guessing which question a message was meant for
+// is how an answer lands on the wrong run, and the reader is asked which question they mean instead.
+func (l *DialogLedger) AnswerSoleTextQuestion(conv contract.ConversationID, value string) (OpenQuestion, bool) {
+	open := l.OpenQuestions(conv)
+	var sole OpenQuestion
+	found := 0
+	for _, one := range open {
+		if one.Kind == agent.DialogText {
+			sole = one
+			found++
+		}
+	}
+	if found != 1 {
+		return OpenQuestion{}, false
+	}
+	if !l.Answer(conv, sole.Token, value) {
+		return OpenQuestion{}, false
+	}
+	return sole, true
+}
+
 func (l *DialogLedger) Answer(conv contract.ConversationID, token string, value string) bool {
 	return l.resolve(conv, token, agent.DialogAnswer{Value: value})
 }

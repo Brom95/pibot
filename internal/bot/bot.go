@@ -3025,6 +3025,12 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	if dir == "" {
 		dir = b.cfg.WorkingDir
 	}
+	// A message the chat sends while a text question is open is the answer to that question, not a new
+	// prompt (row 3.3). This is checked before the run is opened on the record, so a chat is never
+	// recorded as having a run that no prompt ever started.
+	if b.takeTextQuestionAnswer(ctx, msg.Chat.ID, text, len(images) > 0 || len(attachments) > 0) {
+		return nil
+	}
 	// The run is on the record before the prompt leaves the bridge: from this moment
 	// there is a durable fact that this chat has a run which has not reported its end,
 	// which is what lets a restarted bridge act on it instead of guessing.

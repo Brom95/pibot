@@ -2,7 +2,9 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"strings"
 
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
@@ -77,4 +79,48 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 		}
 	}
 	return nil
+}
+
+// takeTextQuestionAnswer routes a chat message to the question it answers (row 3.3). While exactly one
+// text question is open in this chat, the next message the chat sends is its answer, and the chat is told
+// that its message was taken and for which question - an answer that vanishes into a run without a word
+// looks like a message the daemon threw away.
+//
+// With more than one text question open the daemon says so and names what is open, and lets the message
+// go on as an ordinary prompt: picking which question a message meant is the reader own act, and a guess
+// here lands an answer on the wrong run. A message carrying media is not an answer either: the words of a
+// question are text, and a photo would be dropped on the way.
+func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text string, hasMedia bool) bool {
+	if hasMedia || strings.TrimSpace(text) == "" {
+		return false
+	}
+	door, ok := b.pi.(pi.DialogDoor)
+	if !ok {
+		return false
+	}
+	open := door.OpenTextQuestions(chatID)
+	if len(open) == 0 {
+		return false
+	}
+	if len(open) > 1 {
+		lines := tui.Sentence(tui.QuestionAmbiguous)
+		for i, one := range open {
+			lines += fmt.Sprintf("\n%d) %s", i+1, one.Prompt)
+		}
+		if _, err := b.tg.SendMessage(ctx, chatID, lines, "", true); err != nil {
+			log.Printf("pibot: could not tell chat=%d that its message was not taken as an answer: %v", chatID, err)
+		}
+		return false
+	}
+	opened, ok := door.AnswerSoleTextQuestion(chatID, text)
+	if !ok {
+		return false
+	}
+	log.Printf("pibot: chat=%d message taken as the answer to open question token=%q", chatID, opened.Token)
+	if said := tui.Sentence(tui.QuestionAnswered); said != "" {
+		if _, err := b.tg.SendMessage(ctx, chatID, said+" "+opened.Prompt, "", true); err != nil {
+			log.Printf("pibot: could not tell chat=%d that its message answered a question: %v", chatID, err)
+		}
+	}
+	return true
 }

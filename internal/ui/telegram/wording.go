@@ -103,7 +103,15 @@ const (
 	// QuestionClosed is what the chat is told when a tap arrives for a question that is no longer open:
 	// the reason is stated, because a silent dead button teaches the reader nothing.
 	QuestionClosed Code = "question-closed"
-	FolderMarker   Code = "folder-marker"
+	// QuestionAnswered tells the chat that its own message was taken as the answer to the one open text
+	// question, and names the question it was taken for: an answer that vanishes into a run without a word
+	// looks like a message the daemon threw away.
+	QuestionAnswered Code = "question-answered"
+	// QuestionAmbiguous is what the chat is told when several text questions are open: the daemon says it
+	// did not take the message as an answer and lists what is open, instead of picking a question for the
+	// reader.
+	QuestionAmbiguous Code = "question-ambiguous"
+	FolderMarker      Code = "folder-marker"
 )
 
 var sentences = map[Code]string{
@@ -156,6 +164,8 @@ var sentences = map[Code]string{
 	SessionsDeleteAll: "🗑 Delete all sessions",
 	ConfirmDelete:     "▸ Удалить",
 	Cancel:            "Отмена",
+	QuestionAnswered:  "✅ Твой ответ передан на вопрос:",
+	QuestionAmbiguous: "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
 	QuestionHeader:    "❓ Вопрос:",
 	QuestionClosed:    "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
 	FolderMarker:      "📁",

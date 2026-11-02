@@ -31,6 +31,22 @@ func (m *Manager) dialogLedger() *manager.DialogLedger {
 type DialogDoor interface {
 	AnswerDialogIndex(chatID int64, token string, index int) bool
 	RefuseDialog(chatID int64, token string) bool
+	// AnswerSoleTextQuestion hands the words the chat typed to the one text question that chat has open,
+	// and reports which question it was. It reports false when the chat has more than one open or none:
+	// guessing which question a message was meant for would land an answer on the wrong run.
+	AnswerSoleTextQuestion(chatID int64, value string) (OpenDialog, bool)
+	// OpenTextQuestionCount reports how many text questions this chat has open, so the interface can say
+	// what it is not doing instead of doing it silently.
+	OpenTextQuestionCount(chatID int64) int
+	// OpenTextQuestions names the text questions this chat has open, so an interface can tell the reader
+	// what is open instead of leaving them to guess.
+	OpenTextQuestions(chatID int64) []OpenDialog
+}
+
+// OpenDialog is one question this daemon is holding open, as the interface side is told about it.
+type OpenDialog struct {
+	Token  string
+	Prompt string
 }
 
 // chatDialogHost is the ledger bound to one chat. The binding lives here rather than in the ledger
@@ -67,6 +83,40 @@ func (m *Manager) RefuseDialog(chatID int64, token string) bool {
 // leaving a run paused on a process that no longer exists.
 func (m *Manager) CloseChatDialogs(chatID int64) {
 	m.dialogLedger().CloseConversation(contract.ConversationIDFromInt64(chatID))
+}
+
+// AnswerSoleTextQuestion hands the words this chat typed to the one text question this chat has open,
+// naming which question took it. It answers nothing when this chat has more than one text question open
+// or none: choosing which question a message meant is the reader own act, not a guess this daemon makes
+// on their behalf.
+func (m *Manager) AnswerSoleTextQuestion(chatID int64, value string) (OpenDialog, bool) {
+	opened, ok := m.dialogLedger().AnswerSoleTextQuestion(contract.ConversationIDFromInt64(chatID), value)
+	if !ok {
+		return OpenDialog{}, false
+	}
+	return OpenDialog{Token: opened.Token, Prompt: opened.Prompt}, true
+}
+
+// OpenTextQuestions names the text questions this chat has open, in the order they were opened.
+func (m *Manager) OpenTextQuestions(chatID int64) []OpenDialog {
+	var out []OpenDialog
+	for _, one := range m.dialogLedger().OpenQuestions(contract.ConversationIDFromInt64(chatID)) {
+		if one.Kind == agent.DialogText {
+			out = append(out, OpenDialog{Token: one.Token, Prompt: one.Prompt})
+		}
+	}
+	return out
+}
+
+// OpenTextQuestionCount reports how many text questions this chat has open.
+func (m *Manager) OpenTextQuestionCount(chatID int64) int {
+	count := 0
+	for _, one := range m.dialogLedger().OpenQuestions(contract.ConversationIDFromInt64(chatID)) {
+		if one.Kind == agent.DialogText {
+			count++
+		}
+	}
+	return count
 }
 
 // OpenDialogCount reports how many questions this chat is being asked and has not answered. A run

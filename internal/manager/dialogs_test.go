@@ -218,3 +218,47 @@ func TestATappedChoiceResolvesWithTheOptionTheCentreHolds(t *testing.T) {
 		t.Fatalf("the tap did not release the waiting ask")
 	}
 }
+
+// TestTheChatMessageAnswersTheOneOpenTextQuestion covers the rule row 3.3 states: while exactly one text
+// question is open, the next message is its answer, and it is answered on the question it belongs to.
+// With two text questions open the same message answers nothing - the daemon does not guess which
+// question the reader meant, and a guess lands the answer on the wrong run.
+func TestTheChatMessageAnswersTheOneOpenTextQuestion(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-1")
+	asked := make(chan agent.DialogAnswer, 1)
+	go func() {
+		asked <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-1", Kind: agent.DialogText, Prompt: "Which name?"})
+	}()
+	hub.next(t)
+
+	opened, ok := ledger.AnswerSoleTextQuestion(conv, "Lilith")
+	if !ok || opened.Prompt != "Which name?" {
+		t.Fatalf("the one open text question was not taken: ok=%v opened=%+v", ok, opened)
+	}
+	select {
+	case got := <-asked:
+		if got.Refused || got.Value != "Lilith" {
+			t.Fatalf("the asking side received %+v, want the words the reader typed", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the waiting ask stayed open after the chat answered it")
+	}
+
+	second := make(chan agent.DialogAnswer, 2)
+	go func() {
+		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-2", Kind: agent.DialogText, Prompt: "First?"})
+	}()
+	go func() {
+		second <- ledger.Ask(context.Background(), conv, agent.Dialog{ID: "u-3", Kind: agent.DialogText, Prompt: "Second?"})
+	}()
+	hub.next(t)
+	hub.next(t)
+	if _, ok := ledger.AnswerSoleTextQuestion(conv, "guessed"); ok {
+		t.Fatalf("a message was guessed onto one of two open questions")
+	}
+	if got := len(ledger.OpenQuestions(conv)); got != 2 {
+		t.Fatalf("%d questions left open after a refused guess, want both still open", got)
+	}
+}
