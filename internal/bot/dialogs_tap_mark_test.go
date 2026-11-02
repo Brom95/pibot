@@ -1,0 +1,192 @@
+package bot
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/telegram"
+	tui "github.com/brom/pibot/internal/ui/telegram"
+)
+
+// tapHarness is the centre these tests stand on: it only says whether a tap answered anything at all,
+// which is the half of the callback path the interface has to act on.
+type tapHarness struct {
+	pi.Harness
+	answered bool
+	refused  bool
+	token    string
+	index    int
+}
+
+func (h *tapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
+func (h *tapHarness) OpenTextQuestionCount(int64) int         { return 0 }
+func (h *tapHarness) AnswerSoleTextQuestion(int64, string) (pi.OpenDialog, bool) {
+	return pi.OpenDialog{}, false
+}
+
+func (h *tapHarness) AnswerDialogIndex(_ int64, token string, index int) bool {
+	h.answered, h.token, h.index = true, token, index
+	return true
+}
+
+func (h *tapHarness) RefuseDialog(_ int64, token string) bool {
+	h.refused, h.token = true, token
+	return true
+}
+
+// The question message as this interface delivers it: its own heading, the asking side words carried
+// unchanged, and every choice repeated as a numbered line a reader can read whole.
+const tappedQuestionText = "❓ Вопрос:\n\nКак назвать выбор?\n1) контролами\n2) текстом"
+
+func tappedCallback(t *testing.T, index int) *telegram.TelegramCallbackQuery {
+	t.Helper()
+	rows, err := tui.QuestionRows("7", []string{"контролами", "текстом"}, "", tui.Sentence(tui.Cancel))
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("the interface could not build the controls these tests tap on: %v", err)
+	}
+	data := ""
+	if index < 0 {
+		for _, row := range rows {
+			for _, cell := range row {
+				if cell.Text == tui.Sentence(tui.Cancel) {
+					data = cell.CallbackData
+				}
+			}
+		}
+		if data == "" {
+			t.Fatalf("the refusal control was not among the controls the interface built")
+		}
+	} else {
+		data = "dlg:7:" + strconvItoa(index)
+	}
+	return &telegram.TelegramCallbackQuery{
+		ID:   "callback-1",
+		Data: data,
+		Message: &telegram.TelegramMessage{
+			ID:   555,
+			Chat: telegram.TelegramChat{ID: 42},
+			Text: tappedQuestionText,
+		},
+	}
+}
+
+// TestATappedAnswerLeavesAWordOnTheQuestionMessage is row 4.4: a tap the centre accepted has to leave a
+// visible mark on the question itself. A control that vanishes into a run without a word leaves the
+// reader wondering whether the answer was counted at all, and a question message that keeps its buttons
+// goes on inviting a tap that can answer nothing.
+func TestATappedAnswerLeavesAWordOnTheQuestionMessage(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &tapHarness{}
+	b := &Bot{tg: ft, pi: h}
+
+	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, 1)); err != nil {
+		t.Fatalf("the callback path failed: %v", err)
+	}
+	if !h.answered || h.token != "7" || h.index != 1 {
+		t.Fatalf("the centre was given token=%q index=%d answered=%v", h.token, h.index, h.answered)
+	}
+	if len(ft.editedTexts) != 1 {
+		t.Fatalf("the question message was edited %d times, want one edit that carries the accepted answer: %v", len(ft.editedTexts), ft.editedTexts)
+	}
+	mark := ft.editedTexts[0]
+	if !strings.Contains(mark, "Как назвать выбор?") {
+		t.Fatalf("the edit dropped the words of the question: %q", mark)
+	}
+	if !strings.Contains(mark, tui.Sentence(tui.QuestionTaken)) {
+		t.Fatalf("the edit never said the answer was taken: %q", mark)
+	}
+	// The word the mark adds is what names the choice; the question body still carries every choice the
+	// reader was offered, and that is not the daemon claiming a different option was taken.
+	line := mark[strings.LastIndex(mark, "\n")+1:]
+	if !strings.Contains(line, tui.Sentence(tui.QuestionTaken)) {
+		t.Fatalf("the added line never said the answer was taken: %q", line)
+	}
+	if !strings.Contains(line, "текстом") {
+		t.Fatalf("the added line does not name the option the reader tapped: %q", line)
+	}
+	if strings.Contains(line, "контролами") {
+		t.Fatalf("the added line names an option the reader did not tap: %q", line)
+	}
+	if !strings.Contains(mark, "1) контролами") {
+		t.Fatalf("the edit dropped the question the reader was asked: %q", mark)
+	}
+}
+
+// TestARefusalTapLeavesAWordOnTheQuestionMessage: a refusal is an answer the reader gave, and it deserves
+// the same visible end as a chosen option - the run continues along the path the asking side wrote for it.
+func TestARefusalTapLeavesAWordOnTheQuestionMessage(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &tapHarness{}
+	b := &Bot{tg: ft, pi: h}
+
+	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, -1)); err != nil {
+		t.Fatalf("the callback path failed: %v", err)
+	}
+	if !h.refused {
+		t.Fatalf("the refusal never reached the centre")
+	}
+	if len(ft.editedTexts) != 1 {
+		t.Fatalf("the question message was edited %d times, want one edit naming the refusal: %v", len(ft.editedTexts), ft.editedTexts)
+	}
+	if !strings.Contains(ft.editedTexts[0], tui.Sentence(tui.QuestionRefusalTaken)) {
+		t.Fatalf("the refusal was not said out loud on the question: %q", ft.editedTexts[0])
+	}
+}
+
+// TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone guards the other half: the word the reader gets
+// when a tap resolved to nothing is the notice that the question is closed, not a mark claiming an answer
+// was taken.
+func TestATapThatAnsweredNothingLeavesTheQuestionMessageAlone(t *testing.T) {
+	ft := &fakeTransport{}
+	h := &silentTapHarness{}
+	b := &Bot{tg: ft, pi: h}
+
+	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, 0)); err != nil {
+		t.Fatalf("the callback path failed: %v", err)
+	}
+	if len(ft.editedTexts) != 0 {
+		t.Fatalf("a tap that answered nothing rewrote the question message: %v", ft.editedTexts)
+	}
+	told := false
+	for _, said := range ft.sentTexts {
+		if strings.Contains(said, tui.Sentence(tui.QuestionClosed)) {
+			told = true
+		}
+		if strings.Contains(said, tui.Sentence(tui.QuestionTaken)) {
+			t.Fatalf("a tap that answered nothing was marked as an accepted answer: %q", said)
+		}
+	}
+	if !told {
+		t.Fatalf("the chat was sent %v and was never told the tap answered nothing", ft.sentTexts)
+	}
+}
+
+type silentTapHarness struct {
+	pi.Harness
+}
+
+func (silentTapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
+
+func (silentTapHarness) OpenTextQuestionCount(int64) int { return 0 }
+
+func (silentTapHarness) AnswerSoleTextQuestion(int64, string) (pi.OpenDialog, bool) {
+	return pi.OpenDialog{}, false
+}
+
+func (silentTapHarness) AnswerDialogIndex(int64, string, int) bool { return false }
+
+func (silentTapHarness) RefuseDialog(int64, string) bool { return false }
+
+func strconvItoa(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	digits := ""
+	for v > 0 {
+		digits = string(rune('0'+v%10)) + digits
+		v /= 10
+	}
+	return digits
+}

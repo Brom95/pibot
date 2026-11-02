@@ -93,3 +93,31 @@ func QuestionRows(token string, options []string, recommended string, refuseLabe
 	}
 	return rows, nil
 }
+
+// OptionLineFromText picks the choice a reader was shown at one position out of the question message this
+// interface delivered. The numbered line is the order a tap is resolved by, so that line is the word the
+// reader tapped rather than a word this daemon invents. The lines are looked for from the end, because the
+// numbered choices are written after the question words and a question can carry its own numbering.
+func OptionLineFromText(text string, index int) (string, bool) {
+	if index < 0 {
+		return "", false
+	}
+	want := strconv.Itoa(index + 1)
+	lines := strings.Split(text, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		cut := strings.Index(trimmed, ")")
+		if cut <= 0 {
+			continue
+		}
+		if strings.TrimSpace(trimmed[:cut]) != want {
+			continue
+		}
+		word := strings.TrimSpace(trimmed[cut+1:])
+		if word == "" {
+			return "", false
+		}
+		return word, true
+	}
+	return "", false
+}

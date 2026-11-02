@@ -115,7 +115,16 @@ const (
 	// did not take the message as an answer and lists what is open, instead of picking a question for the
 	// reader.
 	QuestionAmbiguous Code = "question-ambiguous"
-	FolderMarker      Code = "folder-marker"
+	// QuestionTaken names the choice a tap took, on the question message itself: a control that vanishes
+	// into a run without a word leaves the reader wondering whether the answer was counted at all.
+	QuestionTaken Code = "question-taken"
+	// QuestionTakenUnnamed is the same word when the message no longer carries the numbered line the tap
+	// was resolved by: the answer was taken, and the daemon says that much rather than guess the choice.
+	QuestionTakenUnnamed Code = "question-taken-unnamed"
+	// QuestionRefusalTaken tells the chat that its refusal was taken as its answer, which is a decision the
+	// reader made and not a failure of the dialog.
+	QuestionRefusalTaken Code = "question-refusal-taken"
+	FolderMarker         Code = "folder-marker"
 )
 
 var sentences = map[Code]string{
@@ -153,27 +162,30 @@ var sentences = map[Code]string{
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
 	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
-	MenuNewSession:    "🚀 New session",
-	MenuProjects:      "🗂 Projects",
-	MenuLastSession:   "🕐 Last working session",
-	MenuSettings:      "⚙️ Settings",
-	ProjectAdd:        "🆕 Add project",
-	DirChoose:         "Choose current directory",
-	DirCreate:         "🆕 Create new dir",
-	DirUp:             "⬀ ../",
-	SessionNew:        "➕ New session",
-	PagerPrev:         "⬅ Prev",
-	PagerManage:       "⚙ Manage",
-	PagerNext:         "➡ Next",
-	SessionsDeleteAll: "🗑 Delete all sessions",
-	ConfirmDelete:     "▸ Удалить",
-	Cancel:            "Отмена",
-	QuestionAnswered:  "✅ Твой ответ передан на вопрос:",
-	QuestionUncarried: "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
-	QuestionAmbiguous: "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
-	QuestionHeader:    "❓ Вопрос:",
-	QuestionClosed:    "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
-	FolderMarker:      "📁",
+	MenuNewSession:       "🚀 New session",
+	MenuProjects:         "🗂 Projects",
+	MenuLastSession:      "🕐 Last working session",
+	MenuSettings:         "⚙️ Settings",
+	ProjectAdd:           "🆕 Add project",
+	DirChoose:            "Choose current directory",
+	DirCreate:            "🆕 Create new dir",
+	DirUp:                "⬀ ../",
+	SessionNew:           "➕ New session",
+	PagerPrev:            "⬅ Prev",
+	PagerManage:          "⚙ Manage",
+	PagerNext:            "➡ Next",
+	SessionsDeleteAll:    "🗑 Delete all sessions",
+	ConfirmDelete:        "▸ Удалить",
+	Cancel:               "Отмена",
+	QuestionAnswered:     "✅ Твой ответ передан на вопрос:",
+	QuestionUncarried:    "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
+	QuestionAmbiguous:    "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
+	QuestionTaken:        "✅ Принятый вариант:",
+	QuestionTakenUnnamed: "✅ Ответ принят.",
+	QuestionRefusalTaken: "✅ Отказ принят.",
+	QuestionHeader:       "❓ Вопрос:",
+	QuestionClosed:       "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
+	FolderMarker:         "📁",
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an

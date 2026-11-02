@@ -36,6 +36,15 @@ The bridge SHALL deliver a user-facing dialog the agent asked for, and return th
   conversation ends
 - **AND** the bridge never closes a live question because a clock of its own ran out
 
+#### Scenario: an accepted tap marks the question it answered
+
+- **WHEN** the reader taps a control and the centre accepts it as the answer
+- **THEN** the question message is rewritten: its controls are taken away and the accepted choice is named
+  in the words of the numbered line the reader tapped
+- **AND** a refusal the reader gave is named as a refusal, not left as a silent control
+- **AND** a tap the centre accepted for no open question leaves the question message as it stands and is
+  answered with the notice that the question is closed
+
 ### Requirement: The answer reaches the question it belongs to
 
 The bridge SHALL route an answer to the open question it was given, and only that one, and SHALL refuse an answer for a question that is no longer open.

@@ -76,6 +76,11 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 		resolved = door.AnswerDialogIndex(chatID, token, index)
 	}
 	log.Printf("pibot: dialog tap chat=%d token=%q index=%d refused=%v resolved=%v", chatID, token, index, refused, resolved)
+	if resolved {
+		b.markQuestionTaken(ctx, cb, token, index, refused)
+		return nil
+	}
+
 	if !resolved {
 		// The reader is told why the tap did nothing (row 2.3): a button that dies without a word teaches
 		// nothing, and a reader who is not told has no way to know the run they were asked about is gone.
@@ -148,4 +153,37 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		}
 	}
 	return true
+}
+
+// markQuestionTaken rewrites the question message once the centre has accepted the tap: the controls are
+// taken away and the word the reader chose - or the refusal the reader gave - is said on the message
+// itself. A tap that leaves no mark makes the reader wonder whether the answer was counted at all, and a
+// message that keeps its controls goes on inviting a tap that can answer nothing. The words of the
+// question are carried unchanged; what is added around them is wording this interface owns.
+func (b *Bot) markQuestionTaken(ctx context.Context, cb *telegram.TelegramCallbackQuery, token string, index int, refused bool) {
+	chatID := cb.Chat.ID
+	if cb.Message == nil {
+		log.Printf("pibot: a tap answered question token=%q in chat=%d, but the message it rode on is gone, so no word was left on it", token, chatID)
+		return
+	}
+	if chatID == 0 {
+		chatID = cb.Message.Chat.ID
+	}
+	mark := tui.Sentence(tui.QuestionRefusalTaken)
+	if !refused {
+		word, ok := tui.OptionLineFromText(cb.Message.Text, index)
+		if !ok {
+			mark = tui.Sentence(tui.QuestionTakenUnnamed)
+		} else {
+			mark = tui.Sentence(tui.QuestionTaken) + " " + word
+		}
+	}
+	text := cb.Message.Text
+	if text == "" {
+		text = tui.Sentence(tui.QuestionHeader)
+	}
+	text += "\n\n" + mark
+	if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, text, "", tui.ClearInlineKeyboard()); err != nil {
+		log.Printf("pibot: the accepted answer could not be written on question token=%q chat=%d: %v", token, chatID, err)
+	}
 }
