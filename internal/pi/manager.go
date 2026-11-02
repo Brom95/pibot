@@ -1514,6 +1514,10 @@ type Session struct {
 	// bus; unsub stops the bus subscription itself.
 	clientUnsub func()
 
+	// showOnly carries what the agent side asked a host to show without waiting for an answer, and
+	// remembers the status lines it already carried so a restated one is not sent as a second message.
+	// Cadence sits here until rows 4.4 and 5.x put that decision on the interface that owns the reader.
+	showOnly *agentpi.ShowOnlyReader
 	// runStream is this run's reconstruction of what the agent produced — its text
 	// as it streamed in, and the tool actions it performed — carried by
 	// internal/agent/pi. This side decides from it what a reader may see and what
@@ -1546,6 +1550,8 @@ func (s *Session) handleEvent(ev map[string]any) {
 		if s.Manager != nil {
 			s.Manager.OnSessionSettled(s)
 		}
+	case "extension_ui_request":
+		s.handleShowOnlyEvent(ev)
 	case "compaction_start":
 		s.handleReportEvent(ev)
 	case "auto_retry_start":
@@ -1558,6 +1564,29 @@ func (s *Session) handleEvent(ev map[string]any) {
 		s.handleReportEvent(ev)
 	case "summarization_retry_finished":
 		s.handleReportEvent(ev)
+	}
+}
+
+// handleShowOnlyEvent carries a one-way show request from the agent side into the run's content, which
+// is what row 4.11 asked for: a plugin that tells its reader something is not a plugin whose reader is
+// told nothing. Two things are named instead of smoothed over. A widget, a window title and an editor
+// buffer stay unshown because RPC has no other form for them, and the daemon says so in its own log
+// rather than staying silent about a thing it decided not to do. And a one-way notice reaching a chat
+// with no run in flight is dropped by the emit path (it delivers blocks on an open draft), so that
+// case is open work named in the row's record rather than claimed as finished.
+func (s *Session) handleShowOnlyEvent(ev map[string]any) {
+	if s.showOnly == nil {
+		s.showOnly = agentpi.NewShowOnlyReader()
+	}
+	block := s.showOnly.Block(ev)
+	if block != nil {
+		s.emitBlock(block)
+		return
+	}
+	method, _ := ev["method"].(string)
+	switch method {
+	case "setWidget", "setTitle", "set_editor_text":
+		log.Printf("pibot: chat %d: the agent asked for terminal chrome this transport cannot carry: method=%s", s.ChatID, method)
 	}
 }
 

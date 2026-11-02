@@ -320,6 +320,7 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"ReportKind": true, "ReportInfo": true,
 		"ReportContextCompacted": true, "ReportStepRetryStarted": true, "ReportStepRetryFinished": true,
 		"ReportSummaryRetryScheduled": true, "ReportSummaryRetryStarted": true, "ReportSummaryRetryFinished": true,
+		"ReportAgentNotice": true, "ReportAgentStatus": true,
 		"Block.Report": true, "ReportInfo.Kind": true, "ReportInfo.Attempt": true, "ReportInfo.Detail": true,
 		"Event.Kind": true, "Event.Conversation": true, "Event.Run": true,
 		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,

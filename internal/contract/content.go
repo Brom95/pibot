@@ -51,6 +51,13 @@ const (
 	ReportSummaryRetryScheduled ReportKind = "summary_retry_scheduled"
 	ReportSummaryRetryStarted   ReportKind = "summary_retry_started"
 	ReportSummaryRetryFinished  ReportKind = "summary_retry_finished"
+	// ReportAgentNotice and ReportAgentStatus are what the agent side asks a host to show without
+	// waiting for an answer: a line it wanted its reader to see, and a status line it set for itself.
+	// The asking side own text is carried as ReportInfo.Detail, unchanged, because it is content the
+	// agent produced and not wording this daemon chose - an interface decides whether either reaches
+	// its reader at all, and how often.
+	ReportAgentNotice ReportKind = "agent_notice"
+	ReportAgentStatus ReportKind = "agent_status"
 )
 
 // ReportInfo is what a status report carries besides which kind it is: the attempt number and

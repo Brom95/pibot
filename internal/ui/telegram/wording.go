@@ -36,6 +36,11 @@ const (
 	ReportSummaryScheduled  Code = "report-summary-retry-scheduled"
 	ReportSummaryStarted    Code = "report-summary-retry-started"
 	ReportSummaryFinished   Code = "report-summary-retry-finished"
+	// The two codes for what the agent side asked a host to show without waiting for an answer. A notice is
+	// content the agent produced, so its own text travels through ReportLine unchanged: rewording it here
+	// would be this daemon editing what its agent said to its reader.
+	ReportAgentNotice Code = "report-agent-notice"
+	ReportAgentStatus Code = "report-agent-status"
 	// DetailLevelsHeader opens the menu that shows how much of each stream a chat sees.
 	DetailLevelsHeader Code = "detail-levels-header"
 	// DetailStreamThinking and DetailStreamToolActions name the two streams whose detail level a
@@ -225,6 +230,8 @@ var sentences = map[Code]string{
 	ReportSummaryScheduled:  "↻ Повтор сжатия отложен",
 	ReportSummaryStarted:    "↻ Повтор сжатия начат",
 	ReportSummaryFinished:   "↻ Повтор сжатия завершён",
+	ReportAgentNotice:       "ℹ️ Сообщил агент:",
+	ReportAgentStatus:       "📌 Статус агента:",
 	QuestionHeader:          "❓ Вопрос:",
 	QuestionClosed:          "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
 	FolderMarker:            "📁",
@@ -251,6 +258,10 @@ func ReportLine(info contract.ReportInfo) string {
 		code = ReportSummaryStarted
 	case contract.ReportSummaryRetryFinished:
 		code = ReportSummaryFinished
+	case contract.ReportAgentNotice:
+		code = ReportAgentNotice
+	case contract.ReportAgentStatus:
+		code = ReportAgentStatus
 	default:
 		return ""
 	}

@@ -75,17 +75,21 @@ func dialogFromRequest(raw map[string]any) (agent.Dialog, bool) {
 // that is already streaming above it.
 func (c *Client) dispatchDialog(raw map[string]any) {
 	dialog, carried := dialogFromRequest(raw)
+	method, _ := raw["method"].(string)
+	if showOnlyMethods[method] {
+		// A record that asks the host to show something carries no question, so nothing is answered - and
+		// it is still handed to the pipeline that carries run content, because a plugin that says something to its
+		// reader is not a plugin whose reader is told nothing. This happens before the question host is consulted
+		// on purpose: showing something is not asking a question, and a daemon with no question host still has an
+		// agent that says things to its reader.
+		c.handShowOnly(raw)
+		return
+	}
 	if c.dialogHost == nil {
 		return
 	}
 	if carried {
 		go c.answerDialog(dialog)
-		return
-	}
-	method, _ := raw["method"].(string)
-	if showOnlyMethods[method] {
-		// A record that asks the host to show something carries no question: there is nothing to put in
-		// front of the reader and nothing to answer.
 		return
 	}
 	id, _ := raw["id"].(string)
