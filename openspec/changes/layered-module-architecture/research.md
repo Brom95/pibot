@@ -804,3 +804,23 @@ this repository's object database or reflog; HEAD here is `467f61b` and this sli
 untracked files. Everything claimed above was re-verified against the tree as it is now: build, `go vet`, the full test
 suite, and `go test -race` on `internal/bot`, `internal/manager`, `internal/pi`, `internal/agent/...` and the root.
 
+
+## Research for 4.4 (draft assembly and rich-block rendering), 2026-11-02
+
+Authoritative reading, not memory: core.telegram.org/api/entities and the Bot API 5.6 entity-nesting notice.
+
+- **Offsets and lengths are counted in UTF-16 code units, never code points and never bytes**, even though the message body travels as UTF-8. BMP code points (U+0000..U+FFFF) count 1; anything in planes 2-17 counts 2 (surrogate pair). Telegram's own counting loop, quoted from the doc because our renderer must match it exactly:
+  ```
+  length := 0
+  for byte in text {
+      if (byte & 0xc0) != 0x80 {
+          length += (byte >= 0xf0 ? 2 : 1)
+      }
+  }
+  ```
+  A Go renderer that walks `range` over a string counts runes, not UTF-16 code units, so an emoji or an astral-plane character shifts every entity after it by one. The rule to write the test against: an entity placed after a non-BMP character must be off by 2, not 1.
+- **Trailing whitespace is outside the entity, preceding whitespace is inside the offset.** The doc states it plainly: the *length* of an entity must not include trailing newlines or whitespaces (rtrim before computing length), while the *offset* of the next entity must include the newlines and whitespaces that precede it. A renderer that trims a streamed block and then reuses the untrimmed offset produces an entity that covers the wrong characters - the failure Telegram reports as BOT_ENTITY_INVALID.
+- **Nesting rules, as written in Bot API 5.6:** entities may nest only under three conditions - if two entities share characters, one must be *fully contained* in the other; bold, italic, underline, strikethrough and spoiler may contain and be contained by any other entity **except pre and code**; all other entities cannot contain each other. And messageEntityPre explicitly **cannot be nested inside other entities**. Consequence for our fenced code blocks: a fence may not sit inside a blockquote, and no bold or italic span may reach into a code block. A renderer that only splits lines and styles them independently will violate this on the first fenced block inside a quote.
+- **Bot API names differ from MTProto names**, and the docs use both: messageEntityStrike (MTProto) is strikethrough in the Bot API, MessageEntityPre carries a language attribute. Our formatting layer must use the Bot API names when it builds the payload, because the Bot API is what the transport speaks.
+
+Sources: https://core.telegram.org/api/entities (entity length, UTF-16 counting loop, rtrim rule, pre cannot be nested), https://core.telegram.org/bots/update56kabdkb12ibuisabdubodbasbdaosd (Bot API 5.6 nesting restrictions), https://core.telegram.org/type/MessageEntity (Bot API entity names).
