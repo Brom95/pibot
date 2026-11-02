@@ -29,6 +29,13 @@ The bridge SHALL deliver a user-facing dialog the agent asked for, and return th
 - **THEN** the bridge does not send an answer of its own
 - **AND** the chat records that the question was asked and is no longer open
 
+#### Scenario: a question the asking side gave no deadline stays open
+
+- **WHEN** the asking side asked without setting a timeout
+- **THEN** the bridge holds the question open until the reader answers it, the reader refuses it, or the
+  conversation ends
+- **AND** the bridge never closes a live question because a clock of its own ran out
+
 ### Requirement: The answer reaches the question it belongs to
 
 The bridge SHALL route an answer to the open question it was given, and only that one, and SHALL refuse an answer for a question that is no longer open.
