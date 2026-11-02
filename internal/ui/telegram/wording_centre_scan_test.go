@@ -17,7 +17,7 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 		t.Fatalf("the scan could not read the bridge source: %v", err)
 	}
 	code := stripGoComments(string(raw))
-	for _, spelling := range []string{"\u25c0 \u041d\u0430\u0437\u0430\u0434", "\u25c0 Back", "Tool actions", "\"Tools: \"", "Status line:", "Status line \u25b8", "Detail levels:", "\" detail: \"", "\"\u2713\""} {
+	for _, spelling := range []string{"\u25c0 \u041d\u0430\u0437\u0430\u0434", "\u25c0 Back", "Tool actions", "\"Tools: \"", "Status line:", "Status line \u25b8", "Detail levels:", "\" detail: \"", "\"\u2713\"", "\"Enabled: \"", "\"Visibility: \"", "\"State \u25b8\"", "\"Project \u25b8\"", "\"Context \u25b8\"", "\"Tokens \u25b8\"", "\"Session \u25b8\"", "Failed to update statusline", "\"Position: \"", "\"Footer: \"", "\"Header: \""} {
 		if strings.Contains(code, spelling) {
 			t.Fatalf("the bridge spells %s in its own source; the words a reader reads belong to this package, and the table already has a code for it", spelling)
 		}
@@ -28,7 +28,7 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 // must actually carry a sentence, because Sentence answers an unknown code with an empty string and a
 // menu built from empty strings is a menu with blank buttons.
 func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
-	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, BackToMenu, BackShort} {
+	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter} {
 		if Sentence(code) == "" {
 			t.Fatalf("code %q carries no sentence", code)
 		}
@@ -41,6 +41,30 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 	}
 	if got := Marked(DetailLevelFull); got != "full \u2713" {
 		t.Fatalf("the current level reads %q", got)
+	}
+	// The state line sits between the menu's own line and its entries because that is the order a
+	// reader reads it in. Composing the block here is what keeps that order a table's decision
+	// instead of something a caller has to remember.
+	if got := StatusLineMenu(true); got != "Status line:\non\nState \u25b8\nProject \u25b8\nContext \u25b8\nTokens \u25b8\nSession \u25b8" {
+		t.Fatalf("the statusline menu reads %q, which is not the order a reader reads it in", got)
+	}
+	if got := Toggle(StatusLineEnabled, false); got != "Enabled: off" {
+		t.Fatalf("a labelled switch reads %q", got)
+	}
+	if got := Failure(FailedStatuslineOption, "chat is muted"); got != "Failed to update statusline option: chat is muted" {
+		t.Fatalf("a refusal reads %q, and a refusal without its reason is one the reader cannot act on", got)
+	}
+	if got := Labelled(PositionLabel, Sentence(PositionFooter)); got != "Position: footer" {
+		t.Fatalf("a labelled value reads %q", got)
+	}
+	if got := ElementHeader("state"); got != "state:" {
+		t.Fatalf("an element submenu opens with %q", got)
+	}
+	if got := Toggle(PositionButtonHeader, true); got != "Header: on" {
+		t.Fatalf("a position button reads %q, which is not the capitalised offer a reader sees today", got)
+	}
+	if got := Toggle(PositionButtonFooter, false); got != "Footer: off" {
+		t.Fatalf("the other position button reads %q", got)
 	}
 }
 

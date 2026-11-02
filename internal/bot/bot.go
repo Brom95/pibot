@@ -1835,7 +1835,7 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 // SendStatuslineMenu shows the statusline submenu with element submenus.
 func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64) error {
 	enabled := b.pi.StatusLineEnabled(chatID)
-	text := tui.StatusLineMenu() + "\n" + statusToggleText(enabled)
+	text := tui.StatusLineMenu(enabled)
 	return b.SendMarkup(ctx, chatID, text, b.statuslineMenuKeyboard(enabled))
 }
 
@@ -1843,29 +1843,29 @@ func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64) error {
 func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, element string) error {
 	visible := b.pi.StatusLineVisibility(chatID, element)
 	position := b.pi.StatusLinePosition(chatID, element)
-	positionLabel := "on"
+	// The position line names the position the centre reported. The word "header" wins over the
+	// alternative in exactly the way it does today, including for a position the daemon left
+	// unnamed, because that is what a reader sees today and this move promises no change.
+	positionLabel := tui.Sentence(tui.PositionFooter)
 	if position == "header" {
-		positionLabel = "header"
-	} else {
-		positionLabel = "footer"
+		positionLabel = tui.Sentence(tui.PositionHeader)
 	}
-	visibleLabel := statusToggleText(visible)
-	text := element + ":\n" +
-		"Position: " + positionLabel + "\n" +
-		"Visibility: " + visibleLabel
+	text := tui.ElementHeader(element) + "\n" +
+		tui.Labelled(tui.PositionLabel, positionLabel) + "\n" +
+		tui.Toggle(tui.StatusLineVisibility, visible)
 	return b.SendMarkup(ctx, chatID, text, b.statuslineElementMenuKeyboard(element, position, visible))
 }
 
 // statuslineElementMenuKeyboard builds the statusline element submenu keyboard: the
 // position toggle, the visibility toggle, plus a back button.
 func (b *Bot) statuslineElementMenuKeyboard(element string, position string, visible bool) map[string]any {
-	posButton := "Footer: off"
+	posButton := tui.Toggle(tui.PositionButtonFooter, false)
 	posCallback := tui.StatuslinePositionActionCallback(element, "header")
 	if position == "header" {
-		posButton = "Header: on"
+		posButton = tui.Toggle(tui.PositionButtonHeader, true)
 		posCallback = tui.StatuslinePositionActionCallback(element, "footer")
 	}
-	visButton := "Visibility: " + statusToggleText(visible)
+	visButton := tui.Toggle(tui.StatusLineVisibility, visible)
 	visCallback := tui.StatuslineVisibilityActionCallback(element, "off")
 	if visible {
 		visCallback = tui.StatuslineVisibilityActionCallback(element, "on")
@@ -1878,24 +1878,16 @@ func (b *Bot) statuslineElementMenuKeyboard(element string, position string, vis
 	return b.keyboard(rows)
 }
 
-// statusToggleText returns "on" or "off" for a boolean.
-func statusToggleText(on bool) string {
-	if on {
-		return "on"
-	}
-	return "off"
-}
-
 // statuslineMenuKeyboard builds the statusline submenu keyboard: the enabled
 // toggle, element submenu buttons, plus a back button.
 func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
 	rows := []tui.Row{
-		tui.Row{tui.Button{Text: "Enabled: " + statusToggleText(enabled), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "State ▸", CallbackData: tui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "Project ▸", CallbackData: tui.StatuslineSubmenuActionCallback("project"), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "Context ▸", CallbackData: tui.StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "Tokens ▸", CallbackData: tui.StatuslineSubmenuActionCallback("tokens"), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "Session ▸", CallbackData: tui.StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Toggle(tui.StatusLineEnabled, enabled), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementState), CallbackData: tui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementProject), CallbackData: tui.StatuslineSubmenuActionCallback("project"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementContext), CallbackData: tui.StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementTokens), CallbackData: tui.StatuslineSubmenuActionCallback("tokens"), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementSession), CallbackData: tui.StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}},
 	}
 	return b.keyboard(rows)
@@ -1906,7 +1898,7 @@ func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramC
 	chatID := cb.Message.Chat.ID
 	current := b.pi.StatusLineOption(chatID, option)
 	if err := b.pi.SetStatusLineOption(chatID, option, !current); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to update statusline option: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineOption, err.Error()), "", nil)
 	}
 	return b.SendStatuslineMenu(ctx, chatID)
 }
@@ -1923,7 +1915,7 @@ func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.Telegra
 		}
 	}
 	if err := b.pi.SetStatusLinePosition(chatID, element, next); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to update statusline position: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslinePosition, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element)
 }
@@ -1939,7 +1931,7 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 		next = !current
 	}
 	if err := b.pi.SetStatusLineVisibility(chatID, element, next); err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Failed to update statusline visibility: "+err.Error(), "", nil)
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineVisibility, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element)
 }

@@ -54,32 +54,69 @@ const (
 	StatusLineElementContext Code = "status-line-element-context"
 	StatusLineElementTokens  Code = "status-line-element-tokens"
 	StatusLineElementSession Code = "status-line-element-session"
+	// StatusLineEnabled and StatusLineVisibility label the two toggles the statusline submenu
+	// offers; ToggleOn and ToggleOff are the words those toggles carry. They are separate from the
+	// detail levels' off word because a setting's state and a level's name are different things that
+	// happen to share a word today.
+	StatusLineEnabled    Code = "status-line-enabled"
+	StatusLineVisibility Code = "status-line-visibility"
+	ToggleOn             Code = "toggle-on"
+	ToggleOff            Code = "toggle-off"
+	// FailedStatuslineOption, FailedStatuslinePosition and FailedStatuslineVisibility are refusals:
+	// what this daemon could not do, each carrying the colon that introduces the reason the caller
+	// appends. The phrase is this table's; the reason belongs to the layer that answered.
+	FailedStatuslineOption     Code = "failed-statusline-option"
+	FailedStatuslinePosition   Code = "failed-statusline-position"
+	FailedStatuslineVisibility Code = "failed-statusline-visibility"
+	// PositionLabel names the setting; PositionHeader and PositionFooter are the two positions an
+	// element sits in, and the words are the same ones a callback carries because this daemon has
+	// never translated between the two.
+	PositionLabel  Code = "position-label"
+	PositionHeader Code = "position-header"
+	PositionFooter Code = "position-footer"
+	// PositionButtonHeader and PositionButtonFooter are the same positions as they appear on a
+	// button, where this daemon capitalises the word it offers. They stay separate codes for the same
+	// reason Tools and Tool actions do: a label and a sentence are different things, and writing one
+	// word for both would quietly change what a reader sees.
+	PositionButtonHeader Code = "position-button-header"
+	PositionButtonFooter Code = "position-button-footer"
 )
 
 var sentences = map[Code]string{
-	RunInterrupted:           "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
-	DaemonRestarted:          "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
-	GenerationStopped:        "Generation stopped",
-	DetailLevelsHeader:       "Detail levels:",
-	DetailStreamThinking:     "Thinking",
-	DetailStreamToolActions:  "Tool actions",
-	DetailStreamToolsShort:   "Tools",
-	DetailLevelOff:           "off",
-	DetailLevelSummary:       "summary",
-	DetailLevelFull:          "full",
-	DetailLevelMark:          "✓",
-	StatusLineOn:             "Status line: on",
-	StatusLineOff:            "Status line: off",
-	StatusLineSubmenu:        "Status line ▸",
-	StatusLineLabel:          "Status line",
-	BackToMenu:               "◀ Назад",
-	BackShort:                "◀ Back",
-	StatusLineMenuHeader:     "Status line:",
-	StatusLineElementState:   "State ▸",
-	StatusLineElementProject: "Project ▸",
-	StatusLineElementContext: "Context ▸",
-	StatusLineElementTokens:  "Tokens ▸",
-	StatusLineElementSession: "Session ▸",
+	RunInterrupted:             "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
+	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
+	GenerationStopped:          "Generation stopped",
+	DetailLevelsHeader:         "Detail levels:",
+	DetailStreamThinking:       "Thinking",
+	DetailStreamToolActions:    "Tool actions",
+	DetailStreamToolsShort:     "Tools",
+	DetailLevelOff:             "off",
+	DetailLevelSummary:         "summary",
+	DetailLevelFull:            "full",
+	DetailLevelMark:            "✓",
+	StatusLineOn:               "Status line: on",
+	StatusLineOff:              "Status line: off",
+	StatusLineSubmenu:          "Status line ▸",
+	StatusLineLabel:            "Status line",
+	BackToMenu:                 "◀ Назад",
+	BackShort:                  "◀ Back",
+	StatusLineMenuHeader:       "Status line:",
+	StatusLineElementState:     "State ▸",
+	StatusLineElementProject:   "Project ▸",
+	StatusLineElementContext:   "Context ▸",
+	StatusLineElementTokens:    "Tokens ▸",
+	StatusLineElementSession:   "Session ▸",
+	StatusLineEnabled:          "Enabled",
+	StatusLineVisibility:       "Visibility",
+	ToggleOn:                   "on",
+	ToggleOff:                  "off",
+	FailedStatuslineOption:     "Failed to update statusline option: ",
+	FailedStatuslinePosition:   "Failed to update statusline position: ",
+	FailedStatuslineVisibility: "Failed to update statusline visibility: ",
+	PositionLabel:              "Position",
+	PositionHeader:             "header",
+	PositionFooter:             "footer",
+	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an
@@ -118,14 +155,48 @@ func DetailStreamHeader(stream, level Code) string {
 }
 
 // StatusLineMenu is the block a reader reads at the top of the statusline submenu: the menu's own
-// line and the entries it offers, composed here because a list of entries is one wording decision.
-func StatusLineMenu() string {
+// line, the state the setting is in, then the entries it offers. The order is the reader's order and
+// therefore written here rather than assembled by a caller.
+func StatusLineMenu(on bool) string {
 	return strings.Join([]string{
 		Sentence(StatusLineMenuHeader),
+		ToggleState(on),
 		Sentence(StatusLineElementState),
 		Sentence(StatusLineElementProject),
 		Sentence(StatusLineElementContext),
 		Sentence(StatusLineElementTokens),
 		Sentence(StatusLineElementSession),
 	}, "\n")
+}
+
+// ToggleState is the word a switch carries: one for on, one for off.
+func ToggleState(on bool) string {
+	if on {
+		return Sentence(ToggleOn)
+	}
+	return Sentence(ToggleOff)
+}
+
+// Toggle composes a labelled switch: the label's word, a colon, the state's word.
+func Toggle(label Code, on bool) string {
+	return Sentence(label) + ": " + ToggleState(on)
+}
+
+// Failure composes a refusal: the phrase this table carries, followed by the reason the layer that
+// answered gave. Both halves are needed - a reader told only that something failed cannot act on it.
+func Failure(code Code, reason string) string {
+	return Sentence(code) + reason
+}
+
+// Labelled composes a label and a value this package has no word for - a position the centre named,
+// an element the centre chose. The label is the table's; the value is passed through as it is.
+func Labelled(label Code, value string) string {
+	return Sentence(label) + ": " + value
+}
+
+// ElementHeader is the line that opens an element submenu. The element is the centre's fact and the
+// colon is this interface's formatting; the name itself is passed through because this daemon shows a
+// reader the same word the callback carries, and changing that is a wording decision of its own.
+func ElementHeader(element string) string {
+	return element + ":"
 }
