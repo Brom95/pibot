@@ -138,6 +138,37 @@ func TestTheAdapterReturnsTheReadersAnswerToTheQuestionItBelongsTo(t *testing.T)
 	}
 }
 
+// TestAnEditorRequestArrivesAsAQuestionTheReaderAnswersWithText: the asking side waits for a piece of
+// text it will then work on, so the question belongs in front of the reader like any other text question,
+// and the answer goes back as the value the asking side reads.
+func TestAnEditorRequestArrivesAsAQuestionTheReaderAnswersWithText(t *testing.T) {
+	host := &fakeHost{asked: make(chan agent.Dialog, 4), declined: make(chan agent.Dialog, 4),
+		answer: agent.DialogAnswer{Value: "typed text"}}
+	buf := &captureWriter{}
+	c := NewSilentClient()
+	c.stdin = buf
+	c.SetDialogHost(host)
+	c.DeliverLine(`{"type":"extension_ui_request","id":"ed-1","method":"editor","title":"Draft the reply","prefill":"start from this"}`)
+
+	var got agent.Dialog
+	select {
+	case got = <-host.asked:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the editor request never reached the centre as a question the reader can answer")
+	}
+	if got.Kind != agent.DialogText || got.Prompt != "Draft the reply" {
+		t.Fatalf("the editor request arrived as %+v, want a text question carrying the asking side title", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && len(buf.written()) == 0 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	written := buf.written()
+	if len(written) != 1 || !strings.Contains(written[0], `"value":"typed text"`) || !strings.Contains(written[0], `"id":"ed-1"`) {
+		t.Fatalf("the answer did not travel back as the value the asking side reads: %v", written)
+	}
+}
+
 // DeclineUnsupported records a dialog the transport cannot carry, so a test can see whether the centre
 // was told at all instead of assuming it was.
 func (f *fakeHost) DeclineUnsupported(_ context.Context, d agent.Dialog) {
@@ -157,7 +188,7 @@ func TestADialogThisTransportCannotCarryIsNamedAndNeverAnswered(t *testing.T) {
 	c := NewSilentClient()
 	c.stdin = buf
 	c.SetDialogHost(host)
-	c.DeliverLine(`{"type":"extension_ui_request","id":"e-1","method":"editor","text":"prefill me"}`)
+	c.DeliverLine(`{"type":"extension_ui_request","id":"e-1","method":"secretPanel","title":"pick a panel"}`)
 
 	select {
 	case got := <-host.declined:
@@ -173,8 +204,12 @@ func TestADialogThisTransportCannotCarryIsNamedAndNeverAnswered(t *testing.T) {
 	default:
 	}
 	time.Sleep(200 * time.Millisecond)
-	if got := buf.written(); len(got) != 0 {
-		t.Fatalf("the daemon answered a dialog it cannot carry: %v", got)
+	got := buf.written()
+	if len(got) != 1 {
+		t.Fatalf("the daemon wrote %v for a dialog it cannot carry, want one refusal and nothing else", got)
+	}
+	if !strings.Contains(got[0], `"cancelled":true`) || strings.Contains(got[0], `"value"`) {
+		t.Fatalf("the daemon answered a dialog it cannot carry instead of refusing it: %v", got)
 	}
 }
 
@@ -187,7 +222,9 @@ func TestAFireAndForgetRecordIsNotTreatedAsAQuestion(t *testing.T) {
 	c := NewSilentClient()
 	c.stdin = buf
 	c.SetDialogHost(host)
-	c.DeliverLine(`{"type":"extension_ui_request","id":"n-1","method":"notify","text":"done"}`)
+	for _, method := range []string{"notify", "setStatus", "setWidget", "setTitle", "set_editor_text"} {
+		c.DeliverLine(`{"type":"extension_ui_request","id":"n-1","method":"` + method + `","text":"shown","title":"shown"}`)
+	}
 	time.Sleep(200 * time.Millisecond)
 	select {
 	case asked := <-host.asked:

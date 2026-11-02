@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
@@ -13,9 +14,12 @@ import (
 // honest behaviour and not a bug to paper over.
 func (c *Client) SetDialogHost(host agent.DialogHost) { c.dialogHost = host }
 
-// fireAndForgetMethods are the records the asking side emits without waiting for an answer: they carry no
-// question to put in front of a reader.
-var fireAndForgetMethods = map[string]bool{"notify": true, "setStatus": true}
+// showOnlyMethods are the records the asking side emits without ever waiting for an answer: they ask a
+// host to show something, and no question is put in front of a reader. Answering one would be a reply to
+// nothing, and naming one in a chat would teach a reader to distrust every notice the daemon makes.
+var showOnlyMethods = map[string]bool{
+	"notify": true, "setStatus": true, "setWidget": true, "setTitle": true, "set_editor_text": true,
+}
 
 // dialogFromRequest turns one record the agent emitted into the question it is asking, and reports
 // whether this transport can carry it at all. A dialog the asking side renders in its own interface is
@@ -46,9 +50,18 @@ func dialogFromRequest(raw map[string]any) (agent.Dialog, bool) {
 		dialog.Kind = agent.DialogText
 		dialog.Prompt, _ = raw["title"].(string)
 		dialog.Placeholder, _ = raw["placeholder"].(string)
+	case "editor":
+		// The asking side wants a piece of text it will then work on, and it waits for one. Its own words are
+		// carried unchanged: the title it wrote, and the text it offered to start from, which the reader is
+		// told about but never asked to repeat.
+		dialog.Kind = agent.DialogText
+		dialog.Prompt, _ = raw["title"].(string)
+		if dialog.Prompt == "" {
+			dialog.Prompt, _ = raw["prefill"].(string)
+		}
 	default:
-		// editor, notify and setStatus either need the asking side own interface or ask for no answer at
-		// all, and this transport does not pretend otherwise.
+		// A method this adapter does not speak is not a question it can carry: it either needs the asking
+		// side own interface or asks for no answer at all, and this transport does not pretend otherwise.
 		return agent.Dialog{}, false
 	}
 	if millis, ok := raw["timeout"].(float64); ok && millis > 0 {
@@ -70,23 +83,36 @@ func (c *Client) dispatchDialog(raw map[string]any) {
 		return
 	}
 	method, _ := raw["method"].(string)
-	if fireAndForgetMethods[method] {
-		// A record that asks for no answer is not a question, and naming it as unanswerable would teach a
-		// reader to distrust every notice the daemon makes.
+	if showOnlyMethods[method] {
+		// A record that asks the host to show something carries no question: there is nothing to put in
+		// front of the reader and nothing to answer.
 		return
 	}
 	id, _ := raw["id"].(string)
 	if id == "" {
 		return
 	}
+	// A method this adapter does not speak may or may not be something the asking side waits on, and the
+	// record alone cannot say which. The daemon does the one thing that is true either way: it names the
+	// method where the daemon own log can show it, tells the chat that this question cannot be answered
+	// from the chat, and releases the asking side with a refusal instead of leaving it waiting. Refusing is
+	// not answering: no value is ever invented for a question this transport cannot carry.
 	prompt, _ := raw["title"].(string)
-	if prompt == "" {
-		prompt, _ = raw["text"].(string)
-	}
-	// A dialog this transport cannot carry - a method this adapter does not speak, or one whose answer
-	// belongs to the asking side own interface - is named to the centre and never answered: an answer here
-	// would be invented, and silence would leave the chat with a run that stopped and no word about why.
+	log.Printf("pibot: agent asked with a method this bridge does not speak: method=%q", method)
 	c.dialogHost.DeclineUnsupported(context.Background(), agent.Dialog{ID: id, Prompt: prompt, Kind: agent.DialogUnsupported})
+	c.refuseDialog(id)
+}
+
+// refuseDialog releases the asking side with a refusal, on the identity the question arrived on.
+func (c *Client) refuseDialog(id string) {
+	if c.stdin == nil {
+		return
+	}
+	data, err := json.Marshal(map[string]any{"type": "extension_ui_response", "id": id, "cancelled": true})
+	if err != nil {
+		return
+	}
+	_, _ = c.stdin.Write(append(data, '\n'))
 }
 
 // answerDialog waits for the reader and writes the answer back on the identity the question arrived on.
