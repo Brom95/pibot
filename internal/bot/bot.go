@@ -522,7 +522,15 @@ func streamTagForBlock(b *contract.Block) (string, string) {
 	case contract.BlockHeading:
 		return "heading", b.Text
 	case contract.BlockReport:
-		return "report", b.Text
+		// The concept travels, the words are this interface's own: the bridge asks the wording table to
+		// say what happened and reads no sentence out of the agent adapter. A report rehydrated from a
+		// stream tag carries already-worded content and no concept - the tag round trip cannot carry a
+		// concept, so that text is shown as it stands, which is named as the limit of the interim path.
+		line := tui.ReportLine(b.Report)
+		if line == "" {
+			line = b.Text
+		}
+		return "report", line
 	}
 	return "", ""
 }
@@ -1059,7 +1067,17 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 		}
 		return streamBlock(tag, text)
 	case contract.BlockReport:
-		return reportFooterBlock(format.ToTelegram(block.Text)), true
+		line := tui.ReportLine(block.Report)
+		if line == "" {
+			// A report with no concept behind it reached this path through the tag round trip, which
+			// cannot carry a concept: it already holds wording, so it is shown rather than dropped. A
+			// report with neither a concept nor anything to say is not shown as an empty line.
+			line = block.Text
+		}
+		if line == "" {
+			return nil, false
+		}
+		return reportFooterBlock(format.ToTelegram(line)), true
 	case contract.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {

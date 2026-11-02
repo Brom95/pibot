@@ -1,6 +1,11 @@
 package telegram
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/brom/pibot/internal/contract"
+)
 
 // Code names a sentence the bridge shows a reader of Telegram. The centre carries the code;
 // this package carries the words. A wording change is then an edit in one table instead of a
@@ -19,6 +24,18 @@ const (
 	// it cut a run. It is harness bookkeeping, not answer text, and it never reaches a reader as
 	// part of an answer - the centre strips it, and it is named here because it is still wording.
 	GenerationStopped Code = "generation-stopped"
+	// The six report codes word the universal report concept: the agent narrowed the context it is
+	// answering from, it is retrying the step it failed, it is retrying the step that shortens its
+	// context. The agent adapter names which one happened; these are this interface's words for it,
+	// so a second interface is free to word the same concept differently instead of inheriting these
+	// sentences. Values - the attempt number, the agent's own reason or error text - are not stored in
+	// the table: ReportLine adds them, because a table keyed by code carries words and never a value.
+	ReportContextCompacted  Code = "report-context-compacted"
+	ReportStepRetryStarted  Code = "report-step-retry-started"
+	ReportStepRetryFinished Code = "report-step-retry-finished"
+	ReportSummaryScheduled  Code = "report-summary-retry-scheduled"
+	ReportSummaryStarted    Code = "report-summary-retry-started"
+	ReportSummaryFinished   Code = "report-summary-retry-finished"
 	// DetailLevelsHeader opens the menu that shows how much of each stream a chat sees.
 	DetailLevelsHeader Code = "detail-levels-header"
 	// DetailStreamThinking and DetailStreamToolActions name the two streams whose detail level a
@@ -181,30 +198,70 @@ var sentences = map[Code]string{
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
 	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
-	MenuNewSession:       "🚀 New session",
-	MenuProjects:         "🗂 Projects",
-	MenuLastSession:      "🕐 Last working session",
-	MenuSettings:         "⚙️ Settings",
-	ProjectAdd:           "🆕 Add project",
-	DirChoose:            "Choose current directory",
-	DirCreate:            "🆕 Create new dir",
-	DirUp:                "⬀ ../",
-	SessionNew:           "➕ New session",
-	PagerPrev:            "⬅ Prev",
-	PagerManage:          "⚙ Manage",
-	PagerNext:            "➡ Next",
-	SessionsDeleteAll:    "🗑 Delete all sessions",
-	ConfirmDelete:        "▸ Удалить",
-	Cancel:               "Отмена",
-	QuestionAnswered:     "✅ Твой ответ передан на вопрос:",
-	QuestionUncarried:    "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
-	QuestionAmbiguous:    "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
-	QuestionTaken:        "✅ Принятый вариант:",
-	QuestionTakenUnnamed: "✅ Ответ принят.",
-	QuestionRefusalTaken: "✅ Отказ принят.",
-	QuestionHeader:       "❓ Вопрос:",
-	QuestionClosed:       "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
-	FolderMarker:         "📁",
+	MenuNewSession:          "🚀 New session",
+	MenuProjects:            "🗂 Projects",
+	MenuLastSession:         "🕐 Last working session",
+	MenuSettings:            "⚙️ Settings",
+	ProjectAdd:              "🆕 Add project",
+	DirChoose:               "Choose current directory",
+	DirCreate:               "🆕 Create new dir",
+	DirUp:                   "⬀ ../",
+	SessionNew:              "➕ New session",
+	PagerPrev:               "⬅ Prev",
+	PagerManage:             "⚙ Manage",
+	PagerNext:               "➡ Next",
+	SessionsDeleteAll:       "🗑 Delete all sessions",
+	ConfirmDelete:           "▸ Удалить",
+	Cancel:                  "Отмена",
+	QuestionAnswered:        "✅ Твой ответ передан на вопрос:",
+	QuestionUncarried:       "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
+	QuestionAmbiguous:       "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
+	QuestionTaken:           "✅ Принятый вариант:",
+	QuestionTakenUnnamed:    "✅ Ответ принят.",
+	QuestionRefusalTaken:    "✅ Отказ принят.",
+	ReportContextCompacted:  "⏳ Контекст сжат",
+	ReportStepRetryStarted:  "↻ Повтор шага",
+	ReportStepRetryFinished: "↻ Повтор шага завершён",
+	ReportSummaryScheduled:  "↻ Повтор сжатия отложен",
+	ReportSummaryStarted:    "↻ Повтор сжатия начат",
+	ReportSummaryFinished:   "↻ Повтор сжатия завершён",
+	QuestionHeader:          "❓ Вопрос:",
+	QuestionClosed:          "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
+	FolderMarker:            "📁",
+}
+
+// ReportLine words a report concept for a reader of Telegram and adds the values the agent gave:
+// the attempt number it named, its own compaction reason, the error text it produced. The values are
+// passed through and never reworded - what this table owns is the sentence, and an interface decides
+// whether a value reaches its reader at all. A concept this table has no word for yields an empty
+// string rather than an invented line, so an unmapped concept is visible as a missing report instead
+// of a wrong one.
+func ReportLine(info contract.ReportInfo) string {
+	var code Code
+	switch info.Kind {
+	case contract.ReportContextCompacted:
+		code = ReportContextCompacted
+	case contract.ReportStepRetryStarted:
+		code = ReportStepRetryStarted
+	case contract.ReportStepRetryFinished:
+		code = ReportStepRetryFinished
+	case contract.ReportSummaryRetryScheduled:
+		code = ReportSummaryScheduled
+	case contract.ReportSummaryRetryStarted:
+		code = ReportSummaryStarted
+	case contract.ReportSummaryRetryFinished:
+		code = ReportSummaryFinished
+	default:
+		return ""
+	}
+	line := sentences[code]
+	if info.Attempt > 0 {
+		line = fmt.Sprintf("%s (попытка %d)", line, info.Attempt)
+	}
+	if detail := strings.TrimSpace(info.Detail); detail != "" {
+		line = fmt.Sprintf("%s: %s", line, detail)
+	}
+	return line
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an

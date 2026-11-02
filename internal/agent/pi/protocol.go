@@ -2,7 +2,6 @@ package pi
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -60,48 +59,51 @@ func PromptCommand(message string, images []ImageContent) map[string]any {
 	}
 }
 
-// ReportBlock decodes a pi CLI mid-run status event into a report block, or
-// returns nil when the event carries nothing a reader needs. Compaction, retries
-// and summarization attempts are pi's own machinery surfacing as events, and they
-// reach a reader as reports rather than as the run's answer.
+// ReportBlock decodes a pi CLI mid-run status event into a report block, or returns nil when the
+// event carries nothing a reader needs. Compaction, retries and summarization attempts are pi's own
+// machinery surfacing as events: the adapter names which of them happened and carries the values pi
+// itself gave (an attempt number, a reason, the error text it produced), and it spells no sentence.
+// The words belong to the interface that shows the report, so the same event reaching a second
+// interface is worded again there instead of carrying this one's wording along - which is what
+// TestThePiAdapterNamesTheReportConceptAndCarriesNoSentence holds, and TestNoReadersSentenceIsSpelledInTheAgentAdapter
+// keeps spelled out of this package.
 func ReportBlock(ev map[string]any) *contract.Block {
 	t, _ := ev["type"].(string)
-	text := reportText(t, ev)
-	if text == "" {
+	info, named := reportConcept(t, ev)
+	if !named {
 		return nil
 	}
-	return &contract.Block{Kind: contract.BlockReport, Text: text}
+	return &contract.Block{Kind: contract.BlockReport, Report: info}
 }
 
-// reportText renders a human-readable report string from a pi CLI status event.
-func reportText(t string, ev map[string]any) string {
+// reportConcept maps pi's private event name onto the universal report concept and the values that
+// concept carries. The event name stops here: nothing downstream is allowed to know pi spelled it
+// that way. An event no reader is told about yields false rather than an empty report, because a
+// block with no concept behind it would reach an interface as an empty line. The attempt number is
+// zero when pi named none, and the detail is the agent's own value - a compaction reason, an error
+// text - passed through rather than reworded.
+func reportConcept(t string, ev map[string]any) (contract.ReportInfo, bool) {
 	switch t {
 	case "compaction_start":
 		reason, _ := ev["reason"].(string)
-		if reason == "" {
-			reason = "threshold"
-		}
-		return fmt.Sprintf("Context compacted (reason: %s)", reason)
+		return contract.ReportInfo{Kind: contract.ReportContextCompacted, Detail: reason}, true
 	case "auto_retry_start":
-		attempt := 1
+		attempt := 0
 		if n, isN := ev["attempt"].(float64); isN {
 			attempt = int(n)
 		}
-		errMsg, _ := ev["errorMessage"].(string)
-		if errMsg == "" {
-			return fmt.Sprintf("Retrying (attempt %d)", attempt)
-		}
-		return fmt.Sprintf("Retrying (attempt %d): %s", attempt, errMsg)
+		errText, _ := ev["errorMessage"].(string)
+		return contract.ReportInfo{Kind: contract.ReportStepRetryStarted, Attempt: attempt, Detail: errText}, true
 	case "auto_retry_end":
-		return "Retry completed"
+		return contract.ReportInfo{Kind: contract.ReportStepRetryFinished}, true
 	case "summarization_retry_scheduled":
-		return "Summarization retry scheduled"
+		return contract.ReportInfo{Kind: contract.ReportSummaryRetryScheduled}, true
 	case "summarization_retry_attempt_start":
-		return "Summarization retry attempt started"
+		return contract.ReportInfo{Kind: contract.ReportSummaryRetryStarted}, true
 	case "summarization_retry_finished":
-		return "Summarization retry finished"
+		return contract.ReportInfo{Kind: contract.ReportSummaryRetryFinished}, true
 	}
-	return ""
+	return contract.ReportInfo{}, false
 }
 
 // ToolAction describes one tool invocation pi performed during a run. It is what

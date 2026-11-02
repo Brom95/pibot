@@ -356,3 +356,21 @@ of what was measured at the time - but this change states the map once, here.
 Archived changes under openspec/changes/archive keep their own stale paths untouched on purpose: they
 record what was true when they were archived, and rewriting a measurement would make it a fiction.
 
+
+## Decision: adapters form a chain, and a concept is worded only at the interface that shows it
+
+Taken by the Master on 2026-11-02 when asked where the agent's six status sentences (a context being
+compressed, a repeated attempt) belonged. His answer was not a placement of six strings but a shape: there
+can be several adapters, the adapter of a concrete agent re-lays that agent's concepts onto concepts shared
+by all agents, and that adapter in turn re-lays the concepts of a generalized agent onto its own.
+
+For this change it means the sentence is the last thing a report becomes, never something that travels.
+The agent adapter names which of its own private events happened and hands over a kind plus the values the
+agent gave - an attempt number, a compaction reason, the error text it produced - and its event name stops
+there. The centre carries the kind and values. An interface words the kind in its own table, so the same
+report reaching two interfaces is worded twice rather than carrying one interface's wording into the other.
+
+This is what makes rows 4.9 and 4.10 one piece of work rather than two renamings, and it is why the tests
+sit on both ends of the chain: the scan that forbids a reader-facing sentence inside the agent adapter, and
+the scan that forbids the agent's event names inside the package that does the wording. A chain that only
+exists in prose would let a sentence back in from either side without a test noticing.
