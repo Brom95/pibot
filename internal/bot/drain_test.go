@@ -45,7 +45,7 @@ func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 // open, and an answer this bridge has said is in the water. A drain test that only set a private flag
 // would be testing a flag, not the drain.
 func drainRunInFlight(b *Bot, chatID int64, ref string) {
-	b.runs.openRun(chatID, ref)
+	b.runs.OpenRun(chatRef(chatID), ref)
 	b.bufferMu.Lock()
 	b.bufferStates[chatID] = &bufferState{windowStart: time.Now(), active: true}
 	b.syncDeliveryWindowLocked(chatID)
@@ -60,7 +60,7 @@ func drainAnswerDelivered(b *Bot, chatID int64) {
 	}
 	b.syncDeliveryWindowLocked(chatID)
 	b.bufferMu.Unlock()
-	b.runs.closeRun(chatID)
+	b.runs.CloseRun(chatRef(chatID))
 }
 
 // TestDrainWithNoRunInFlightExitsAtOnce keeps the ordinary reinstall fast: a drain

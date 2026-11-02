@@ -54,12 +54,12 @@ func (b *Bot) drainState() *manager.Drain {
 	// the centre normalises a grace into its window, and a bridge that compared its own numbers with
 	// the normalised ones would rebuild the drain - and lose the drain it had already started - on
 	// every look.
-	if b.drain != nil && b.drainLedger == &b.runs.ledger && b.drainRequested == window {
+	if b.drain != nil && b.drainLedger == b.runs.Ledger() && b.drainRequested == window {
 		return b.drain
 	}
 	b.drainRequested = window
-	b.drainLedger = &b.runs.ledger
-	b.drain = manager.NewDrain(&b.runs.ledger, &b.deliveryWindows, b, window, b.turnCutter(), b.restartDoor)
+	b.drainLedger = b.runs.Ledger()
+	b.drain = manager.NewDrain(b.runs.Ledger(), &b.deliveryWindows, b, window, b.turnCutter(), b.restartDoor)
 	// A booked resume wait is a timer that drives a new run into a conversation, and a process on its
 	// way out must not leave one standing. Tying the two together is the reason the centre holds both.
 	b.drain.SetResumeDirector(resume)

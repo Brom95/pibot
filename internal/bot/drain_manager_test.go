@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"sync"
 	"testing"
@@ -52,8 +53,8 @@ func (h *endingHarness) Abort(ctx context.Context, chatID int64) error {
 		time.Sleep(h.after)
 		h.b.beginRunSettlement(chatID)
 		time.Sleep(h.settle)
-		h.b.runs.sentMessage(chatID, "14086")
-		h.b.runs.closeRun(chatID)
+		h.b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef("14086"))
+		h.b.runs.CloseRun(chatRef(chatID))
 		h.b.endRunSettlement(chatID)
 	}()
 	return nil

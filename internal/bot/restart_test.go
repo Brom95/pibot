@@ -93,8 +93,8 @@ func dispatchChat(b *Bot, text string) {
 func TestARestartCommandWithNothingInFlightRestartsNow(t *testing.T) {
 	h := &restarterHarness{}
 	b := restartBot(t, h)
-	b.runs.openRun(42, "ref")
-	b.runs.closeRun(42)
+	b.runs.OpenRun(chatRef(42), "ref")
+	b.runs.CloseRun(chatRef(42))
 
 	dispatchChat(b, "/restart")
 
@@ -108,8 +108,8 @@ func TestARestartCommandWithNothingInFlightRestartsNow(t *testing.T) {
 	if len(writes) != 1 || !strings.Contains(strings.ToLower(writes[0]), "restart") {
 		t.Fatalf("the chat got %d lines and none of them said what was started: %+v", len(writes), writes)
 	}
-	if len(b.runs.openRuns()) != 0 {
-		t.Fatalf("the restart command opened a run of its own: %+v", b.runs.openRuns())
+	if len(b.runs.OpenRuns()) != 0 {
+		t.Fatalf("the restart command opened a run of its own: %+v", b.runs.OpenRuns())
 	}
 }
 
@@ -185,12 +185,12 @@ func TestARestartWaitsForTheAnswerAndThenFollows(t *testing.T) {
 	opened := false
 	h.openAt = func() int {
 		if opened {
-			return len(b.runs.openRuns())
+			return len(b.runs.OpenRuns())
 		}
 		return -1
 	}
 
-	b.runs.openRun(42, "session-ref-1")
+	b.runs.OpenRun(chatRef(42), "session-ref-1")
 	opened = true
 
 	// The run is live: its draft exists, the operator asks while the agent is working,
@@ -230,7 +230,7 @@ func TestARestartWaitsForTheAnswerAndThenFollows(t *testing.T) {
 func TestARestartWaitsForAGivenUpRunToo(t *testing.T) {
 	h := &restarterHarness{}
 	b := restartBot(t, h)
-	b.runs.openRun(42, "") // a run with no session reference to return to
+	b.runs.OpenRun(chatRef(42), "") // a run with no session reference to return to
 
 	dispatchChat(b, "/restart")
 	if h.requests != 0 {
@@ -253,7 +253,7 @@ func TestARestartWaitsForAGivenUpRunToo(t *testing.T) {
 func TestTwoRestartRequestsAreOneRestart(t *testing.T) {
 	h := &restarterHarness{}
 	b := restartBot(t, h)
-	b.runs.openRun(42, "session-ref-1")
+	b.runs.OpenRun(chatRef(42), "session-ref-1")
 
 	dispatchChat(b, "/restart")
 	dispatchChat(b, "/restart")
@@ -315,7 +315,7 @@ func TestARefusedRestartIsToldAndNotRetried(t *testing.T) {
 		t.Fatalf("the chat was not told the restart was not issued: %+v", writes)
 	}
 
-	b.runs.openRun(42, "session-ref-1")
+	b.runs.OpenRun(chatRef(42), "session-ref-1")
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunEnd,
 		Conversation: contract.ConversationIDFromInt64(42),
@@ -388,7 +388,7 @@ func TestAPromptThatNeverBecameARunIsStillASettlePointForARestart(t *testing.T) 
 	inner := &restarterHarness{}
 	h := &failedPromptHarness{restarterHarness: inner}
 	b := restartBot(t, h)
-	b.runs.openRun(42, "")
+	b.runs.OpenRun(chatRef(42), "")
 
 	dispatchChat(b, "/restart")
 	if inner.requests != 0 {
@@ -400,7 +400,7 @@ func TestAPromptThatNeverBecameARunIsStillASettlePointForARestart(t *testing.T) 
 	if inner.requests != 1 {
 		t.Fatalf("the restart did not follow the record that closed without a run: %d", inner.requests)
 	}
-	if got := len(b.runs.openRuns()); got != 0 {
+	if got := len(b.runs.OpenRuns()); got != 0 {
 		t.Fatalf("the record is still open after a prompt that never became a run: %d", got)
 	}
 }

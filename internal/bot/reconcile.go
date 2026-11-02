@@ -11,12 +11,10 @@ import (
 )
 
 // The bridge is what the centre's own seams are wired to: it speaks the cause the resume director
-// hands back, and it is the layer the centre asks for durability from, because the ledger document is
-// the bridge's to write (5.1 left it there).
-var (
-	_ manager.ResumeChat  = (*Bot)(nil)
-	_ manager.LedgerStore = (*Bot)(nil)
-)
+// hands back, and it answers the resume director's delivery window question. Durability is no longer
+// something the centre asks of this layer: 5.4 moved the run record document into the centre, so the
+// store the director is handed is the centre's own (manager.RunLedgerStore).
+var _ manager.ResumeChat = (*Bot)(nil)
 
 // ReconcileRuns is what a starting bridge does with the runs its ledger still holds open. The
 // decision of when to reopen a chat, how many times to try, how long the next attempt waits, and when
@@ -52,7 +50,7 @@ func (b *Bot) resumeDirector() *manager.ResumeDirector {
 	b.resumeMu.Lock()
 	defer b.resumeMu.Unlock()
 
-	if b.resume != nil && b.resumeLedger == &b.runs.ledger {
+	if b.resume != nil && b.resumeLedger == b.runs.Ledger() {
 		return b.resume
 	}
 	if b.resume != nil {
@@ -63,10 +61,10 @@ func (b *Bot) resumeDirector() *manager.ResumeDirector {
 	if r, ok := b.pi.(agent.Resumer); ok {
 		resumer = r
 	}
-	b.resumeLedger = &b.runs.ledger
+	b.resumeLedger = b.runs.Ledger()
 	b.resume = manager.NewResumeDirector(
-		&b.runs.ledger, &b.runs.deliveries, &b.deliveryWindows,
-		resumer, b, b, manager.SystemClock{},
+		b.runs.Ledger(), b.runs.Deliveries(), &b.deliveryWindows,
+		resumer, b, b.runs, manager.SystemClock{},
 	)
 	return b.resume
 }
@@ -109,15 +107,5 @@ func resumeGiveUpWords(cause manager.ResumeCause) string {
 		return "the run left no session reference to return to"
 	default:
 		return cause.Reason
-	}
-}
-
-// StoreLedger is the centre's LedgerStore seam: this bridge owns the ledger document, so this is where
-// the centre's records reach the file. It answers the centre with nothing, which is what keeps a
-// durability failure from being mistaken for a resume decision: the centre cannot turn a failed write
-// into a reason a run stopped.
-func (b *Bot) StoreLedger() {
-	if b.runs != nil {
-		b.runs.save()
 	}
 }

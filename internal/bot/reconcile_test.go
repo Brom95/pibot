@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/brom/pibot/internal/manager"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,17 +93,17 @@ func newBotWithState(stateFile string, harness pi.Harness) *Bot {
 		stoppedChats:   map[int64]bool{},
 	}
 	b.runs = newRunLedger(b.runLedgerFile())
-	b.runs.load()
+	b.runs.Load()
 	return b
 }
 
 func TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart(t *testing.T) {
 	b, _ := newReconcileBot(t, &resumingHarness{})
-	b.runs.openRun(4242, "session-ref-1")
-	b.runs.sentMessage(4242, "13837")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	b.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837"))
 
 	restarted := newRunLedger(b.runLedgerFile())
-	restarted.load()
+	restarted.Load()
 	b.runs = restarted
 	h := b.pi.(*resumingHarness)
 
@@ -129,7 +130,7 @@ func TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart(t *test
 	}
 	// The continued run is the signal: the record stays open until the agent reports
 	// its end, so no restart line is needed anywhere.
-	if len(b.runs.openRuns()) != 1 {
+	if len(b.runs.OpenRuns()) != 1 {
 		t.Fatalf("the reopened run was closed before it ended")
 	}
 }
@@ -137,9 +138,9 @@ func TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart(t *test
 func TestStartupResumesNothingForAFinishedDeliveredRun(t *testing.T) {
 	h := &resumingHarness{}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
-	b.runs.sentMessage(4242, "13837")
-	b.runs.closeRun(4242)
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	b.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837"))
+	b.runs.CloseRun(chatRef(4242))
 
 	b.ReconcileRuns(context.Background())
 
@@ -149,7 +150,7 @@ func TestStartupResumesNothingForAFinishedDeliveredRun(t *testing.T) {
 	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("a settled run wrote to the chat: %+v", writes)
 	}
-	if b.runs.lastMessage(4242) != "13837" {
+	if string(b.runs.LastDelivery(chatRef(4242))) != "13837" {
 		t.Fatalf("the delivered identity was not kept for reconciliation")
 	}
 }
@@ -157,9 +158,9 @@ func TestStartupResumesNothingForAFinishedDeliveredRun(t *testing.T) {
 func TestASpentBurstStopsAndSaysSoOnce(t *testing.T) {
 	h := &resumingHarness{}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
-	for i := 0; i < resumeBurst; i++ {
-		b.runs.markResumed(4242)
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	for i := 0; i < manager.DefaultResumeBurst; i++ {
+		b.runs.ChargeResume(chatRef(4242))
 	}
 
 	b.ReconcileRuns(context.Background())
@@ -167,7 +168,7 @@ func TestASpentBurstStopsAndSaysSoOnce(t *testing.T) {
 	if len(h.notices) != 0 {
 		t.Fatalf("a spent burst attempted another resume: %+v", h.notices)
 	}
-	if reason := b.runs.stopReason(4242); reason == "" {
+	if reason := b.runs.StopReason(chatRef(4242)); reason == "" {
 		t.Fatalf("the stop was not recorded with a reason")
 	}
 	writes := chatWrites(b.tg.(*fakeTransport))
@@ -177,8 +178,8 @@ func TestASpentBurstStopsAndSaysSoOnce(t *testing.T) {
 	if !strings.Contains(writes[0], "stopped") || !strings.Contains(writes[0], "resume attempts exhausted") {
 		t.Fatalf("the line the chat got does not say what stopped and why: %q", writes[0])
 	}
-	if len(b.runs.openRuns()) != 0 {
-		t.Fatalf("an abandoned run is still open for the next restart: %+v", b.runs.openRuns())
+	if len(b.runs.OpenRuns()) != 0 {
+		t.Fatalf("an abandoned run is still open for the next restart: %+v", b.runs.OpenRuns())
 	}
 }
 
@@ -188,7 +189,7 @@ func TestASpentBurstStopsAndSaysSoOnce(t *testing.T) {
 func TestARefusedResumeAttemptStaysSilentInTheChat(t *testing.T) {
 	h := &failingHarness{failFor: 4242}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 
 	b.ReconcileRuns(context.Background())
 
@@ -198,7 +199,7 @@ func TestARefusedResumeAttemptStaysSilentInTheChat(t *testing.T) {
 	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("a refusal the bridge meant to retry reached the chat: %+v", writes)
 	}
-	if reason := b.runs.stopReason(4242); reason != "" {
+	if reason := b.runs.StopReason(chatRef(4242)); reason != "" {
 		t.Fatalf("a chat the bridge still means to resume was abandoned: %q", reason)
 	}
 }
@@ -209,7 +210,7 @@ func TestASecondRestartDoesNotNotifyTheSameRunTwice(t *testing.T) {
 
 	first := &resumingHarness{}
 	b1 := newBotWithState(state, first)
-	b1.runs.openRun(4242, "session-ref-1")
+	b1.runs.OpenRun(chatRef(4242), "session-ref-1")
 	b1.ReconcileRuns(context.Background())
 	if len(first.notices) != 1 {
 		t.Fatalf("the first restart did not resume: %d attempts", len(first.notices))
@@ -225,17 +226,17 @@ func TestASecondRestartDoesNotNotifyTheSameRunTwice(t *testing.T) {
 	if writes := chatWrites(b2.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("the second restart wrote to the chat: %+v", writes)
 	}
-	if b2.runs.resumeDelay(4242) <= 0 {
-		t.Fatalf("the next attempt was not scheduled for later: %v", b2.runs.resumeDelay(4242))
+	if b2.runs.ResumeDelay(chatRef(4242)) <= 0 {
+		t.Fatalf("the next attempt was not scheduled for later: %v", b2.runs.ResumeDelay(chatRef(4242)))
 	}
 }
 
 func TestResumeHandsTheAdapterNoPromptAndNoAnswerContent(t *testing.T) {
 	h := &resumingHarness{}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
-	b.runs.markResumed(4242) // the wait is what a second attempt must respect
-	b.runs.setResumeBudget(4242, 0, time.Time{})
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	b.runs.ChargeResume(chatRef(4242)) // the wait is what a second attempt must respect
+	b.runs.SetResumeBudget(chatRef(4242), 0, time.Time{})
 
 	b.ReconcileRuns(context.Background())
 
@@ -270,7 +271,7 @@ func TestResumeHandsTheAdapterNoPromptAndNoAnswerContent(t *testing.T) {
 func TestADeliberatelyDifferentHarnessAdapterResumesTheSameRun(t *testing.T) {
 	other := &otherHarness{}
 	b, _ := newReconcileBot(t, other)
-	b.runs.openRun(4242, "session-ref-1")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 
 	b.ReconcileRuns(context.Background())
 
@@ -285,14 +286,14 @@ func TestADeliberatelyDifferentHarnessAdapterResumesTheSameRun(t *testing.T) {
 func TestAnUnresumableAdapterIsRecordedWithAReason(t *testing.T) {
 	plain := &fakeHarness{}
 	b, _ := newReconcileBot(t, plain)
-	b.runs.openRun(4242, "session-ref-1")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 
 	b.ReconcileRuns(context.Background())
 
-	if reason := b.runs.stopReason(4242); reason == "" {
+	if reason := b.runs.StopReason(chatRef(4242)); reason == "" {
 		t.Fatalf("an unresumable harness was not recorded with a reason")
 	}
-	if b.runs.resumeAllowed(4242) {
+	if b.runs.ResumeAllowed(chatRef(4242)) {
 		t.Fatalf("an unresumable chat was left open for endless attempts")
 	}
 	writes := chatWrites(b.tg.(*fakeTransport))
@@ -322,28 +323,28 @@ func (h *failingHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest)
 func TestOneChatResumeFailureDoesNotDragAnotherChat(t *testing.T) {
 	h := &failingHarness{failFor: 4242}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
-	b.runs.openRun(99, "session-ref-2")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	b.runs.OpenRun(chatRef(99), "session-ref-2")
 
 	b.ReconcileRuns(context.Background())
 
 	if len(h.notices) != 2 {
 		t.Fatalf("attempts = %d, want one per chat", len(h.notices))
 	}
-	if reason := b.runs.stopReason(99); reason != "" {
+	if reason := b.runs.StopReason(chatRef(99)); reason != "" {
 		t.Fatalf("the healthy chat was abandoned too: %q", reason)
 	}
-	if b.runs.burstSpent(4242) {
+	if b.runs.BurstSpent(chatRef(4242)) {
 		t.Fatalf("one failure spent the whole burst")
 	}
-	if b.runs.resumeDelay(4242) <= 0 {
+	if b.runs.ResumeDelay(chatRef(4242)) <= 0 {
 		t.Fatalf("the failed chat was not scheduled for later")
 	}
 	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("the resume failure reached the chat: %+v", writes)
 	}
-	if len(b.runs.openRuns()) != 2 {
-		t.Fatalf("a run was settled without the agent reporting its end: %+v", b.runs.openRuns())
+	if len(b.runs.OpenRuns()) != 2 {
+		t.Fatalf("a run was settled without the agent reporting its end: %+v", b.runs.OpenRuns())
 	}
 }
 
@@ -351,7 +352,7 @@ func TestTheSessionReferenceIsCarriedWithoutBeingRead(t *testing.T) {
 	h := &resumingHarness{}
 	b, _ := newReconcileBot(t, h)
 	odd := "opaque-thing://not-a-path"
-	b.runs.openRun(4242, odd)
+	b.runs.OpenRun(chatRef(4242), odd)
 
 	b.ReconcileRuns(context.Background())
 
@@ -392,7 +393,7 @@ func TestTheBridgeCarriesNoAgentVocabulary(t *testing.T) {
 func TestAPromptArrivingWhileAContinuationIsInFlightJoinsIt(t *testing.T) {
 	h := &resumingHarness{}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 
 	b.ReconcileRuns(context.Background())
 
@@ -413,7 +414,7 @@ func TestAPromptArrivingWhileAContinuationIsInFlightJoinsIt(t *testing.T) {
 
 func TestTheLedgerNotesReasonsAndKeepsOnlyTheFactsAskedFor(t *testing.T) {
 	b, _ := newReconcileBot(t, &fakeHarness{})
-	b.runs.openRun(4242, "session-ref-1")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 	b.ReconcileRuns(context.Background())
 
 	data, err := os.ReadFile(b.runLedgerFile())
@@ -447,9 +448,9 @@ func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
 	state := filepath.Join(dir, "pibot-state.json")
 
 	dying := newBotWithState(state, &resumingHarness{})
-	dying.runs.openRun(4242, "session-ref-1")
-	dying.runs.sentMessage(4242, "13837") // the outcome line the dying process delivered
-	dying.runs.closeRun(4242)             // and recorded as settled
+	dying.runs.OpenRun(chatRef(4242), "session-ref-1")
+	dying.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837")) // the outcome line the dying process delivered
+	dying.runs.CloseRun(chatRef(4242))                                      // and recorded as settled
 
 	next := newBotWithState(state, &resumingHarness{})
 	next.ReconcileRuns(context.Background())
@@ -460,11 +461,11 @@ func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
 	if writes := chatWrites(next.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("the outcome line was repeated in the chat: %+v", writes)
 	}
-	if next.runs.lastMessage(4242) != "13837" {
+	if string(next.runs.LastDelivery(chatRef(4242))) != "13837" {
 		t.Fatalf("the identity of the delivered outcome was lost")
 	}
-	if len(next.runs.openRuns()) != 0 {
-		t.Fatalf("settled work was left open for reconciliation: %+v", next.runs.openRuns())
+	if len(next.runs.OpenRuns()) != 0 {
+		t.Fatalf("settled work was left open for reconciliation: %+v", next.runs.OpenRuns())
 	}
 }
 
@@ -475,11 +476,11 @@ func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
 func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 	h := &failingHarness{failFor: 4242}
 	b, _ := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 	// The shape a restarted bridge inherits from the process that died: one attempt
 	// already paid for, its short wait ending in 40ms, the run still unfinished.
-	b.runs.setBackoffUnit(40 * time.Millisecond)
-	b.runs.setResumeBudget(4242, 1, time.Now().Add(40*time.Millisecond))
+	b.runs.SetBackoffUnit(40 * time.Millisecond)
+	b.runs.SetResumeBudget(chatRef(4242), 1, time.Now().Add(40*time.Millisecond))
 
 	b.ReconcileRuns(context.Background())
 
@@ -488,16 +489,16 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 	// softened assertion: what is asserted below is still exactly one line, and it still has to say it
 	// stopped.
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && (b.runs.stopReason(4242) == "" || len(chatWrites(b.tg.(*fakeTransport))) == 0) {
+	for time.Now().Before(deadline) && (b.runs.StopReason(chatRef(4242)) == "" || len(chatWrites(b.tg.(*fakeTransport))) == 0) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if got := b.runs.resumeAttempts(4242); got != resumeBurst {
+	if got := b.runs.ResumeAttempts(chatRef(4242)); got != manager.DefaultResumeBurst {
 		t.Fatalf("attempts = %d, want the whole burst spent: a planned attempt was dropped", got)
 	}
-	if reason := b.runs.stopReason(4242); reason == "" {
+	if reason := b.runs.StopReason(chatRef(4242)); reason == "" {
 		t.Fatal("the exhausted budget was not recorded in the ledger")
 	}
-	if open := b.runs.openRuns(); len(open) != 0 {
+	if open := b.runs.OpenRuns(); len(open) != 0 {
 		t.Fatalf("an exhausted run stayed unfinished: %+v", open)
 	}
 	// Spending the burst is allowed to reach the chat exactly once: the line that says the
@@ -516,16 +517,16 @@ func TestScheduledResumeAttemptsKeepComing(t *testing.T) {
 func TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable(t *testing.T) {
 	h := &resumingHarness{}
 	b, dir := newReconcileBot(t, h)
-	b.runs.openRun(4242, "session-ref-1")
-	b.runs.setBackoffUnit(40 * time.Millisecond)
-	b.runs.save()
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	b.runs.SetBackoffUnit(40 * time.Millisecond)
+	b.runs.Save()
 
 	b.ReconcileRuns(context.Background())
 
 	if got := len(h.notices); got != 1 {
 		t.Fatalf("resume attempts = %d, want exactly one: the bridge drove an agent into a chat it had just continued", got)
 	}
-	if !b.runs.hasOpenRun(4242) {
+	if !b.runs.HasOpenRun(chatRef(4242)) {
 		t.Fatal("the continued run was not recorded as unfinished: its death would be forgotten")
 	}
 	time.Sleep(250 * time.Millisecond)
@@ -547,7 +548,7 @@ func TestAContinuedRunIsNotDrivenTwiceAndStaysReconcilable(t *testing.T) {
 	if h2.notices[0].Session != "session-ref-1" {
 		t.Fatalf("the later bridge returned the chat to %q, want the recorded reference", h2.notices[0].Session)
 	}
-	if got := b2.runs.resumeAttempts(4242); got != 2 {
+	if got := b2.runs.ResumeAttempts(chatRef(4242)); got != 2 {
 		t.Fatalf("attempts = %d, want the budget carried across starts", got)
 	}
 }

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
 
@@ -31,11 +32,11 @@ type harnessWithoutRestart struct{ pi.Harness }
 func TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce(t *testing.T) {
 	inner := &resumingHarness{} // capable, but invisible to the bridge
 	b, _ := newReconcileBot(t, harnessWithoutResume{inner})
-	b.runs.openRun(4242, "session-ref-1")
-	b.runs.sentMessage(4242, "13837")
+	b.runs.OpenRun(chatRef(4242), "session-ref-1")
+	b.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837"))
 
 	restarted := newRunLedger(b.runLedgerFile())
-	restarted.load()
+	restarted.Load()
 	b.runs = restarted
 
 	b.ReconcileRuns(context.Background())
@@ -54,11 +55,11 @@ func TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce(t
 
 	// The run is closed, not left for a reader to wonder about.
 	after := newRunLedger(b.runLedgerFile())
-	after.load()
-	if open := after.openRuns(); len(open) != 0 {
+	after.Load()
+	if open := after.OpenRuns(); len(open) != 0 {
 		t.Fatalf("unfinished runs after the refusal = %d, want 0: the record must close with its reason: %+v", len(open), open)
 	}
-	if note := after.stopReason(4242); !strings.Contains(note, "cannot return to a recorded session") {
+	if note := after.StopReason(chatRef(4242)); !strings.Contains(note, "cannot return to a recorded session") {
 		t.Fatalf("the closed record carries %q, want the capability it was refused for", note)
 	}
 }

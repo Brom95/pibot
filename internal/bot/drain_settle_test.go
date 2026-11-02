@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ func TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded(t *testing.T) {
 	ft := &fakeTransport{}
 	b, _ := newDrainBot(t, ft)
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
-	b.runs.openRun(42, "session-7")
+	b.runs.OpenRun(chatRef(42), "session-7")
 	b.bufferMu.Lock()
 	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
 	b.bufferMu.Unlock()
@@ -30,8 +31,8 @@ func TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded(t *testing.T) {
 		time.Sleep(80 * time.Millisecond)
 		b.beginRunSettlement(42)
 		time.Sleep(320 * time.Millisecond)
-		b.runs.sentMessage(42, "14086")
-		b.runs.closeRun(42)
+		b.runs.RecordDelivery(chatRef(42), contract.DeliveryRef("14086"))
+		b.runs.CloseRun(chatRef(42))
 		b.endRunSettlement(42)
 	}()
 
@@ -44,7 +45,7 @@ func TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded(t *testing.T) {
 	elapsed := time.Since(start)
 	time.Sleep(400 * time.Millisecond) // let the finalisation finish so the verdict is about the exit, not a race
 
-	if b.runs.hasOpenRun(42) {
+	if b.runs.HasOpenRun(chatRef(42)) {
 		t.Errorf("the run's ledger record was still open when the drain finished: the next process " +
 			"will resume a chat whose run already ended")
 	}
@@ -67,7 +68,7 @@ func TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded(t *testing.T) {
 	ft := &fakeTransport{}
 	b, _ := newDrainBot(t, ft)
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
-	b.runs.openRun(42, "session-7")
+	b.runs.OpenRun(chatRef(42), "session-7")
 	h := &endingHarness{b: b, after: 50 * time.Millisecond, settle: 250 * time.Millisecond}
 	b.pi = h
 	b.bufferMu.Lock()
@@ -85,7 +86,7 @@ func TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded(t *testing.T) {
 	if got := h.abortedChats(); len(got) == 0 {
 		t.Fatal("the manager was never asked to end the run")
 	}
-	if b.runs.hasOpenRun(42) {
+	if b.runs.HasOpenRun(chatRef(42)) {
 		t.Errorf("the drain let the process exit after %v with the run it asked about still open in "+
 			"the ledger, which is what makes the next process resume a chat whose run already ended", elapsed)
 	}

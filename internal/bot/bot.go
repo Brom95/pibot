@@ -58,11 +58,12 @@ type Bot struct {
 	// closing delivery arrives silently and the stop acknowledgement stays the
 	// run's single notifying message. Guarded by draftMu.
 	stoppedChats map[int64]bool
-	// runs is the append-only ledger of every run this bridge has driven: the
-	// account of what a run reached, kept in a file so that a process which died
-	// mid-run can be reconciled from disk rather than from memory that no longer
-	// exists. It records facts the bridge itself witnessed and never chat text.
-	runs *runLedger
+	// runs is the centre's durable run record (manager.RunLedgerStore): the ledger of
+	// open runs, the last message delivered per chat, the resume budgets and the stop
+	// reasons, kept in one document so a process that died mid-run can be reconciled from
+	// disk rather than from memory that no longer exists. The bridge holds a pointer to it
+	// and no rule of its own about it; the record's rules and its writer are the centre's.
+	runs *manager.RunLedgerStore
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
 	streamCh chan contract.Event
@@ -664,7 +665,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	pm.SetStateFile(cfg.StateFile)
 	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
-	b.runs.load()
+	b.runs.Load()
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
 	// the whole bridge down: the update loop polls getUpdates, so a blip here
@@ -724,8 +725,8 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		// identity of what the bridge delivered -- a message id, or the draft Telegram
 		// finalised -- is recorded first, because it is the one delivery fact the agent
 		// cannot read out of its own session history.
-		b.runs.sentMessage(chatID, b.ledgerDraftRef(chatID))
-		b.runs.closeRun(chatID)
+		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(b.ledgerDraftRef(chatID)))
+		b.runs.CloseRun(chatRef(chatID))
 		// The run is over in every sense the next process could mistake for an unfinished one.
 		b.endRunSettlement(chatID)
 		// A restart the operator asked for is issued here, after this run's record closed:
@@ -3046,11 +3047,11 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	// The run is on the record before the prompt leaves the bridge: from this moment
 	// there is a durable fact that this chat has a run which has not reported its end,
 	// which is what lets a restarted bridge act on it instead of guessing.
-	b.runs.openRun(msg.Chat.ID, b.pi.LastSession(msg.Chat.ID))
+	b.runs.OpenRun(chatRef(msg.Chat.ID), b.pi.LastSession(msg.Chat.ID))
 
 	pi.Trace(ctx, msg.Chat.ID, "dispatch", text)
 	if err := b.pi.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
-		b.runs.closeRun(msg.Chat.ID)
+		b.runs.CloseRun(chatRef(msg.Chat.ID))
 		// The record closed without a run ever starting, so this is the settle point this
 		// chat has: a restart waiting for it is issued here.
 		b.firePendingRestart(ctx, msg.Chat.ID)
@@ -3058,7 +3059,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	}
 	// Name the session the harness runs this chat in. The bridge carries it as an
 	// opaque reference and never opens the file it points at.
-	b.runs.setSession(msg.Chat.ID, b.pi.LastSession(msg.Chat.ID))
+	b.runs.SetSession(chatRef(msg.Chat.ID), b.pi.LastSession(msg.Chat.ID))
 	return nil
 }
 
@@ -4066,7 +4067,7 @@ func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string
 	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
 	if err == nil {
-		b.runs.sentMessage(chatID, messageIDOf(resp))
+		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(telegram.MessageIDOf(resp)))
 	}
 	return err
 }
@@ -4115,7 +4116,7 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) erro
 		if err != nil {
 			return err
 		}
-		b.runs.sentMessage(chatID, messageIDOf(resp))
+		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(telegram.MessageIDOf(resp)))
 	}
 	return nil
 }

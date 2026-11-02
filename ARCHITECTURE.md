@@ -78,13 +78,16 @@ still for, for four minutes, on the way to a restart its own run had asked for.
 
 ## What is still transitional, stated as debt
 
-- `internal/bot` is about 4,300 lines and still builds the centre and the adapters it drives. 7.1 stays
-  open until the root constructs them, and until then `internal/pi` and `internal/bot` remain declared
-  exemptions in the adapter table rather than disappearing from it.
+- `internal/bot` is 4,615 lines of non-test source (5,013 before the durable run record moved to
+  the centre) and still builds the centre and the adapters it drives. 7.1 stays open until the root
+  constructs them, and until then `internal/pi` and `internal/bot` remain declared exemptions in the
+  adapter table rather than disappearing from it.
 - The agent seam in `internal/pi` is 37 members wide. The shared abstraction has eight operations and a
   `Resumer`; the seam is what 4.6 / 9.3 have to shrink.
 - Identity conversions between a transport identity and a shared one are legal only where the table
   declares them (`contract.ConversationID` ↔ `int64`, the `ui` boundary records). A new conversion
   requires a new row with a reason.
-- The run-ledger document and its atomic write still live in the bridge; the records themselves are the
-  centre's.
+- The durable run record has one home now: `internal/manager/runledger_store.go` holds the document shape,
+  the temporary-file-plus-rename writer and its file mode, and answers the durability seam the resume
+  director asks for. What the bridge keeps is this deployment's choice of where the file sits and the
+  conversion of a Telegram chat number into a `contract.ConversationID`.
