@@ -632,3 +632,72 @@ func TestADrainEndsABookedResumeWaitBeforeItLeaves(t *testing.T) {
 		t.Fatalf("the adapter was driven %d time(s) during a drain, want none", got)
 	}
 }
+
+// --- the run that is itself the reason for the restart (6.8, measured live 2026-11-02 06:46-06:50) ---
+
+// TestADrainGivesUpOnARunThatOutlivedTheDeliveryItsEndedTurnWasPromised is the measured case written
+// as a requirement. A run asked for a restart through the installer; the drain asked the agent to end
+// its turn, the agent could not because it was blocked inside the very command that asked, and the
+// drain then spent the whole four-minute window standing still, waiting for a run whose own command had
+// requested the process be replaced. Giving up is the drain's decision, and the words a chat reads are
+// the interface half's.
+func TestADrainGivesUpOnARunThatOutlivedTheDeliveryItsEndedTurnWasPromised(t *testing.T) {
+	window := DrainWindow{Total: 2 * time.Second, Grace: 100 * time.Millisecond, Delivery: 200 * time.Millisecond}
+	f := newDrainFixture(t, window)
+	f.openARun(drainTestChat)
+	f.drain.Begin()
+
+	start := time.Now()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v", err)
+	}
+	elapsed := time.Since(start)
+	if elapsed > time.Second {
+		t.Fatalf("Finish spent %v of a %v window on a run the adapter had already been asked to end: a process should not stand still for a restart its own run asked for", elapsed, window.Total)
+	}
+	if f.driver.cutCount() == 0 {
+		t.Fatal("the adapter was never asked to end the run the centre gave up on")
+	}
+	got := f.chat.abandonments()
+	if len(got) != 1 {
+		t.Fatalf("abandonments = %v, want the conversation named exactly once", got)
+	}
+	if got[0].waited > time.Second {
+		t.Fatalf("the interface half was told the centre waited %v when it really waited %v", got[0].waited, elapsed)
+	}
+}
+
+// TestADrainKeepsTheWholeWindowForAnAnswerThatIsStillArriving is the half that must not be cut by the
+// rule above: a run that reported its end and is still delivering owes the drain its delivery, not a
+// give-up. The give-up is for a run whose record is still open, not for an answer in the water.
+func TestADrainKeepsTheWholeWindowForAnAnswerThatIsStillArriving(t *testing.T) {
+	window := DrainWindow{Total: 1200 * time.Millisecond, Grace: 100 * time.Millisecond, Delivery: 200 * time.Millisecond}
+	f := newDrainFixture(t, window)
+	f.openARun(drainTestChat)
+	f.drain.Begin()
+
+	// The run reports its end inside the delivery wait its ended turn was promised. What it still owes
+	// after that is the delivery and the closing of its record, and that is what the rest of the window is
+	// for - the give-up is for a run whose record is still open, not for an answer in the water.
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		f.runs.CloseRun(drainTestChat)
+	}()
+
+	start := time.Now()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < window.Total {
+		t.Fatalf("Finish left after %v while an answer the delivering layer said was in the water was still unsettled (window %v)", elapsed, window.Total)
+	}
+	// It was announced, but only once the window was spent: an answer the delivering layer still says is
+	// in the water is not what the give-up is for.
+	got := f.chat.abandonments()
+	if len(got) != 1 {
+		t.Fatalf("abandonments = %v, want the conversation named once and only at the end of the window", got)
+	}
+	if got[0].waited < window.Total-time.Second {
+		t.Fatalf("the drain gave up on an answer that was delivering after %v of a %v window", got[0].waited, window.Total)
+	}
+}

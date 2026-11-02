@@ -43,9 +43,14 @@ import (
 // finished before anything is asked of the agent. A grace longer than a third of the window is a
 // contradiction - it would leave the delivery that follows the request no window at all - so it is
 // cut rather than honoured.
+// Delivery is how long an answer is promised to reach its own chat after the centre asked the agent to
+// end its turn. It is what separates a run that is finishing from a run that will not end: a run whose
+// record is still open once its delivery wait is spent is the one the drain gives up on, while an answer
+// the delivering layer says is in the water keeps the rest of the window.
 type DrainWindow struct {
-	Total time.Duration
-	Grace time.Duration
+	Total    time.Duration
+	Grace    time.Duration
+	Delivery time.Duration
 }
 
 const (
@@ -56,6 +61,11 @@ const (
 	// DefaultDrainGrace is how long a run in flight is left alone before its turn is asked to end.
 	// It is a grace for an answer nearly finished, not a share of the budget.
 	DefaultDrainGrace = 15 * time.Second
+	// DefaultDrainDelivery is how long an answer gets to reach its own chat after its turn was ended.
+	// It is the wait that decides when a run that will not end stops being worth standing still for:
+	// measured live, a drain that waits its whole window on such a run wastes four minutes on the very
+	// run whose own command asked for the restart.
+	DefaultDrainDelivery = 30 * time.Second
 )
 
 // withDefaults resolves a window that was left half-filled into a complete one, and caps the grace.
@@ -68,6 +78,15 @@ func (w DrainWindow) withDefaults() DrainWindow {
 	}
 	if capped := w.Total / 3; w.Grace > capped {
 		w.Grace = capped
+	}
+	if w.Delivery <= 0 {
+		w.Delivery = DefaultDrainDelivery
+	}
+	// A grace and a delivery wait that together outrun the window are the same contradiction as a grace
+	// longer than the window: the window is the promise made to the reader, so the waits inside it are
+	// cut to fit it rather than added onto it.
+	if room := w.Total - w.Grace; w.Delivery > room {
+		w.Delivery = room
 	}
 	return w
 }
@@ -176,6 +195,13 @@ type Drain struct {
 	heldConv  contract.ConversationID
 	heldCause contract.StopCause
 	cutOnce   map[contract.ConversationID]bool
+	// givenUp is the drain's own record of which conversations it stopped waiting for and already told.
+	// It exists so a conversation is given up on once: a drain that abandoned one and kept counting it as
+	// unsettled would keep standing still after it had already said the answer was cut short.
+	givenUp map[contract.ConversationID]bool
+	// beganAt is when this drain was asked to start, which is what the interface half is told it waited.
+	beganAt time.Time
+	begun   bool
 }
 
 // NewDrain builds the centre's drain over the records it reads, the windows the delivering layer
@@ -192,6 +218,7 @@ func NewDrain(runs *RunLedger, windows *DeliveryWindows, chat DrainChat, window 
 		clock:     SystemClock{},
 		pollEvery: 25 * time.Millisecond,
 		cutOnce:   map[contract.ConversationID]bool{},
+		givenUp:   map[contract.ConversationID]bool{},
 	}
 }
 
@@ -222,6 +249,10 @@ func (d *Drain) Window() DrainWindow { return d.window }
 func (d *Drain) Begin() {
 	d.mu.Lock()
 	d.draining = true
+	if !d.begun {
+		d.begun = true
+		d.beganAt = d.nowLocked()
+	}
 	resume := d.resume
 	pending := false
 	if resume != nil {
@@ -249,6 +280,31 @@ func (d *Drain) Draining() bool {
 // stretch where a run has reported its end and is still delivering and recording it.
 func (d *Drain) Unsettled() int { return len(d.unsettledChats()) }
 
+// Elapsed is how long this drain has been spending since it was asked to begin, which is the number the
+// interface half needs to name in the line it sends. A drain that announced "waited 4m0s" when it gave up
+// at 45s would be a drain that lies about itself.
+func (d *Drain) Elapsed() time.Duration {
+	d.mu.Lock()
+	start, begun := d.beganAt, d.begun
+	d.mu.Unlock()
+	if !begun {
+		return 0
+	}
+	if elapsed := d.now().Sub(start); elapsed > 0 {
+		return elapsed
+	}
+	return 0
+}
+
+// nowLocked reads the clock with the drain's lock already held, for the moments a drain records about
+// itself while it is already inside its own lock.
+func (d *Drain) nowLocked() time.Time {
+	if d.clock == nil {
+		return time.Now()
+	}
+	return d.clock.Now()
+}
+
 // unsettledChats reads the two facts the centre owns and unions them. It reads them rather than
 // keeping a counter, because a counter a drain increments is a counter a drain can forget to drop,
 // and these are the records the rest of the centre decides from anyway.
@@ -272,6 +328,68 @@ func (d *Drain) unsettledChats() []contract.ConversationID {
 	return out
 }
 
+// openRunChats are the conversations whose run record is still open: the run has not reported its end.
+// This is the reading that separates the two things a drain must not confuse — a run that will not end,
+// and an answer that is still being delivered after its run ended. Only the first is given up on.
+func (d *Drain) openRunChats() []contract.ConversationID {
+	if d.runs == nil {
+		return nil
+	}
+	seen := make(map[contract.ConversationID]bool)
+	for _, run := range d.runs.OpenRuns() {
+		seen[run.Chat] = true
+	}
+	out := make([]contract.ConversationID, 0, len(seen))
+	for conv := range seen {
+		out = append(out, conv)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// runRecordsStillOpen are the conversations whose run has not reported its end, minus the ones this
+// drain already gave up on and told. It is the reading the give-up is decided from: a run still working
+// is a run that will not end, while an answer that only owes its delivery is not.
+func (d *Drain) runRecordsStillOpen() []contract.ConversationID {
+	open := d.openRunChats()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	kept := make([]contract.ConversationID, 0, len(open))
+	for _, conv := range open {
+		if d.givenUp[conv] {
+			continue
+		}
+		kept = append(kept, conv)
+	}
+	return kept
+}
+
+// worthWaitingFor is what unsettledChats becomes once the drain has given up on a conversation and told
+// its chat so: giving up is the drain stopping its own wait, and a record the drain already announced as
+// cut must not keep the process standing still for it.
+func (d *Drain) worthWaitingFor() []contract.ConversationID {
+	all := d.unsettledChats()
+	d.mu.Lock()
+	out := make([]contract.ConversationID, 0, len(all))
+	for _, conv := range all {
+		if d.givenUp[conv] {
+			continue
+		}
+		out = append(out, conv)
+	}
+	d.mu.Unlock()
+	return out
+}
+
+// started reports whether this drain has been asked to begin, which is what Elapsed measures from.
+// A drain that was never begun has no window to have spent, and says so rather than reporting a wait
+// it did not take.
+func (d *Drain) started() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.begun
+}
+
 // Finish spends the drain window in the order a drain has to spend it. It assumes the fetching layer
 // has already stopped fetching: updates Telegram had queued for those polls stay unacknowledged, and
 // the process that starts next receives them.
@@ -293,35 +411,72 @@ func (d *Drain) Finish(ctx context.Context) error {
 	log.Printf("pibot: drain: waiting up to %v for %d run(s) in flight", window.Total, len(convs))
 
 	deadline := now.Add(window.Total)
+	// The delivery wait is measured from the start of the drain, not from the moment the adapter was
+	// asked: an answer whose turn was ended still has the wait it was promised, and the window is what
+	// bounds the whole thing.
+	giveUpAt := now.Add(window.Grace + window.Delivery)
 
 	// Grace first: an answer that is nearly finished should reach its own delivery.
 	d.waitFor(ctx, now.Add(window.Grace))
 
-	if left := d.unsettledChats(); len(left) > 0 && d.now().Before(deadline) {
+	if left := d.worthWaitingFor(); len(left) > 0 && d.now().Before(deadline) {
 		log.Printf("pibot: drain: %d run(s) still unsettled after the grace, asking the agent adapter to end their turns", len(left))
 		d.cutTurns(ctx, left, deadline)
-		// A run whose turn was ended still owes its delivery and its record. This is the wait that
-		// keeps a drain from becoming a process that leaves mid-answer.
-		d.waitFor(ctx, deadline)
 	}
 
-	left := d.unsettledChats()
-	if len(left) == 0 {
+	// A run whose turn was ended still owes its delivery and its record, and that wait is what the
+	// window is for. What the wait is *for* decides who gets it: a run whose record is still open once
+	// its delivery wait is spent is a run that will not end, and standing still for it is how a process
+	// was measured spending its whole window on the very run whose own command asked for the restart.
+	d.waitFor(ctx, giveUpAt)
+	if d.started() && d.now().Before(deadline) {
+		d.giveUpOn(ctx, d.runRecordsStillOpen(), "the run outlived the delivery its ended turn was promised")
+	}
+
+	// What is left after a give-up is an answer in the water: a run that reported its end and still owes
+	// its delivery and the closing of its record. That keeps the rest of the window, and it is the half
+	// the give-up above must never reach.
+	d.waitFor(ctx, deadline)
+
+	if left := d.worthWaitingFor(); len(left) > 0 {
+		log.Printf("pibot: drain timeout after %v with %d run(s) still unsettled", window.Total, len(left))
+		d.giveUpOn(ctx, left, "the drain window closed")
+	}
+	remaining := len(d.worthWaitingFor())
+	if remaining == 0 {
 		log.Printf("pibot: drain: finished, the answer being written was delivered")
 		return nil
 	}
-	// Only a run that outlived the whole window is announced as cut.
-	log.Printf("pibot: drain timeout after %v with %d run(s) still unsettled", window.Total, len(left))
-	for _, conv := range left {
-		if d.chat == nil {
-			log.Printf("pibot: drain: chat %s was left unsettled and no interface half is wired to tell it", conv)
+	// A conversation the interface half could not be told about is reported as what it is: a run left
+	// standing with nobody to tell, which is the case a drain must not quietly fold into success.
+	log.Printf("pibot: drain: %d conversation(s) remain unsettled and were not given up on", remaining)
+	return nil
+}
+
+// giveUpOn is the drain's decision, carried in the one place it can be made once. The centre names the
+// conversations and how long it really waited; the words a chat reads are the interface half's to choose.
+func (d *Drain) giveUpOn(ctx context.Context, convs []contract.ConversationID, why string) {
+	if len(convs) == 0 {
+		return
+	}
+	waited := d.Elapsed()
+	for _, conv := range convs {
+		d.mu.Lock()
+		if d.givenUp[conv] {
+			d.mu.Unlock()
 			continue
 		}
-		if err := d.chat.AbandonDelivery(ctx, conv, window.Total); err != nil {
+		d.givenUp[conv] = true
+		d.mu.Unlock()
+		if d.chat == nil {
+			log.Printf("pibot: drain: chat %s was left unsettled and no interface half is wired to tell it (%s)", conv, why)
+			continue
+		}
+		log.Printf("pibot: drain: giving up on chat %s after %v: %s", conv, waited, why)
+		if err := d.chat.AbandonDelivery(ctx, conv, waited); err != nil {
 			log.Printf("pibot: drain: giving up on chat %s's delivery failed: %v", conv, err)
 		}
 	}
-	return nil
 }
 
 // cutTurns asks the agent adapter to end the turn of each conversation named, and tells the
@@ -372,7 +527,7 @@ func (d *Drain) waitFor(ctx context.Context, until time.Time) {
 	if every <= 0 {
 		every = 25 * time.Millisecond
 	}
-	for d.Unsettled() > 0 && d.now().Before(until) {
+	for len(d.worthWaitingFor()) > 0 && d.now().Before(until) {
 		if ctx.Err() != nil {
 			return
 		}

@@ -1,0 +1,167 @@
+// Package app is the composition root: it loads configuration, decides what this process is able to do
+// to itself, supplies the drain window, wires the restart door, installs signal handling, and starts
+// the daemon. These are the decisions no layer below may make for itself, which is why they live here
+// and not in the bridge.
+package app
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/brom/pibot/internal/bot"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/manager"
+)
+
+// Daemon is this process as the root assembled it: the bridge it runs, the window the bridge was given
+// for a drain, and the fact about whether the process can bring itself back up on a rebuilt binary at
+// all.
+//
+// The transitional half is named rather than hidden: the bridge is still what builds the centre and the
+// adapters it drives (bot.Run). What the root does today is take away the decisions the bridge must not
+// make for itself; 5.x and 9.3 are what hand it the construction as well.
+type Daemon struct {
+	bridge *bot.Bot
+	window manager.DrainWindow
+	fact   RestartFact
+}
+
+// RestartFact is the root's own answer to "can this process be replaced by a rebuilt one", with the
+// reason attached in both directions. It is not a wish: the restartable half is a door that can
+// actually start a rebuild, and the other half carries the words its refusal will say.
+type RestartFact struct {
+	CanRestart bool
+	Dir        string
+	Reason     string
+}
+
+// String says the fact the way the journal and a refusal both need it: a restartable process names
+// where the rebuild happens, an unstartable one names why.
+func (f RestartFact) String() string {
+	if f.CanRestart {
+		return "restartable, rebuild happens in " + f.Dir
+	}
+	return "not restartable, " + f.Reason
+}
+
+// declaresRestartability is the root's declaration for this process, asked before anything is wired. It
+// reads the directory the deployment recorded for itself and never manufactures one: the working
+// directory is not a rebuild directory, and a root that guessed it would hand the bridge a door that
+// can only fail.
+func declaresRestartability(lookup func(string) string) RestartFact {
+	dir, ok := resolveRestartProjectDir(lookup)
+	if !ok {
+		return RestartFact{Reason: unrecordedDeploymentReason()}
+	}
+	return RestartFact{CanRestart: true, Dir: dir}
+}
+
+// restartDoorFor builds the door this fact justifies: a real one when the rebuild directory is real,
+// the plain refusal when it is not. A build with no door therefore refuses truthfully instead of
+// self-terminating, because what it holds is a reason and not a unit it cannot start.
+func restartDoorFor(fact RestartFact) agentRestartDoor {
+	if !fact.CanRestart {
+		return unavailableRestartDoor{reason: errText(fact.Reason)}
+	}
+	return restartDoor{dir: fact.Dir}
+}
+
+// drainWindowEnvironmentVariables are the root's own inputs for the drain window. The centre owns the
+// defaults (manager.DrainWindow); the root decides only what this deployment asks for, and names the
+// numbers it reads so an operator can find them.
+const (
+	drainWindowEnvVar = "PIBOT_DRAIN_WINDOW_SECONDS"
+	drainGraceEnvVar  = "PIBOT_DRAIN_GRACE_SECONDS"
+)
+
+// drainWindowFromEnvironment reads the window this process is configured to spend on a drain. An unset
+// name means "the root asked for nothing", which the centre reads as its own default - the root does
+// not restate the centre's numbers - and an unusable value is reported and left at the default rather
+// than silently becoming a different window.
+func drainWindowFromEnvironment(lookup func(string) string) manager.DrainWindow {
+	window := manager.DrainWindow{}
+	read := func(env string) time.Duration {
+		raw := lookup(env)
+		if raw == "" {
+			return 0
+		}
+		seconds, err := strconv.Atoi(raw)
+		if err != nil || seconds < 0 {
+			log.Printf("pibot: %s=%q is not a number of seconds, the centre's default window stands", env, raw)
+			return 0
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	window.Total = read(drainWindowEnvVar)
+	window.Grace = read(drainGraceEnvVar)
+	return window
+}
+
+// Run is the one call the launcher makes: configuration in, the daemon's whole life inside, its end
+// reason out.
+func Run(ctx context.Context, cfg *config.Config) error {
+	bridge, err := bot.Run(ctx, cfg)
+	if err != nil {
+		log.Printf("pibot: the daemon could not start: %v", err)
+		return err
+	}
+
+	fact := declaresRestartability(os.Getenv)
+	window := drainWindowFromEnvironment(os.Getenv)
+	log.Printf("pibot: %s", fact)
+	bridge.SetRestartDoor(restartDoorFor(fact))
+	bridge.SetDrainWindow(window)
+
+	d := &Daemon{bridge: bridge, window: window, fact: fact}
+	if err := d.Start(ctx); err != nil {
+		// A goroutine dump in the journal reads like a defect even when the cause is outside this
+		// process. The daemon says why it ended, and systemd still sees a failing status.
+		log.Printf("pibot: the daemon ended: %v", err)
+		return err
+	}
+	log.Printf("pibot: run loop exited gracefully")
+	return nil
+}
+
+// Start brings the daemon up and keeps it up: a run that never reported its end is driven back to its
+// session before the poll loop starts (nothing is written to any chat there), the loop runs, and a
+// signal drains rather than cancels.
+func (d *Daemon) Start(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Drain, do not cancel: the poll loop stops fetching new updates, the run in flight finishes
+	// writing its answer, and updates that were never acknowledged stay in Telegram's queue for the
+	// process that starts next.
+	var shutdownOnce sync.Once
+	shutdown := func() {
+		log.Printf("pibot: shutdown signal received, draining the run in progress")
+		d.bridge.BeginDrain()
+	}
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+
+	signals := 0
+	go func() {
+		for s := range sig {
+			log.Printf("pibot: received signal %v", s)
+			signals++
+			if signals == 1 {
+				shutdownOnce.Do(shutdown)
+				continue
+			}
+			// A second signal stops waiting instead of draining twice.
+			log.Printf("pibot: second signal, exiting without waiting for the drain")
+			cancel()
+		}
+	}()
+
+	return d.bridge.Run(ctx)
+}

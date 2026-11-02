@@ -82,6 +82,25 @@ func (b *Bot) drainWindow() manager.DrainWindow {
 	return window
 }
 
+// SetDrainWindow takes the window this process is given for a drain, which the composition root decides
+// and this bridge may not: zero in either number means the root asked for nothing and the centre's own
+// default stands (manager.DrainWindow). Changing it after a drain has begun is refused by the drain,
+// which compares the window it was built over rather than quietly rebuilding it.
+func (b *Bot) SetDrainWindow(window manager.DrainWindow) {
+	b.drainMu.Lock()
+	defer b.drainMu.Unlock()
+	// A drain that already exists is not rebuilt over new numbers: an appointment or a held restart
+	// request is booked on the drain that booked it, and replacing the drain mid-flight is how a drain
+	// quietly stops waiting for the delivery it was asked to protect. The root sets the window before
+	// this bridge is used, and a change asked for afterwards is reported rather than obeyed.
+	if b.drain != nil {
+		log.Printf("pibot: a drain is already in place over the window it was given; the new window is not applied")
+		return
+	}
+	b.drainTimeout = window.Total
+	b.drainGrace = window.Grace
+}
+
 // SetRestartDoor hands this bridge the mechanism that performs a restart, which it is not allowed to
 // hold itself. The composition root wires it; a bridge nobody wired stays able to drain, and says so
 // when a restart is asked for.

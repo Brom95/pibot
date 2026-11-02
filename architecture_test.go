@@ -70,13 +70,20 @@ var transitionalArrows = map[string]transitionalRow{
 		imports: nil,
 		because: "the inherited formatting helpers are transitional and dissolved by 9.3",
 	},
-	// The composition root. It is the one place a concrete adapter may be named, and it names none
-	// yet — it names the transitional bridge instead, plus the abstraction it wires a restart door to
-	// and the contract that door speaks: since 6.4 the mechanism that can bring the service back up
-	// lives here and nowhere else, and the bridge reaches it only through agent.RestartDoor.
+	// The launcher. Since 7.2 it is configuration plus one call into the composition root, and it names
+	// no adapter, no bridge, no centre and no transport: a launcher that decided these things would be a
+	// second root.
 	"": {
-		imports: []string{"internal/agent", "internal/bot", "internal/config", "internal/contract"},
-		because: "the composition root wires what it is given; 5.5 gives it the adapters to wire and this row changes to name them. Since 6.4 it also holds the unit-escape mechanism, which is the one place the rule allows it",
+		imports: []string{"internal/app", "internal/config"},
+		because: "7.2 reduced the launcher to configuration plus one call; the decisions it used to make live in internal/app",
+	},
+	// The composition root, created by 7.1. It owns the decisions no layer may make about itself: whether
+	// this process can be brought back up on a rebuilt binary at all, the window a drain is given, the
+	// signal handling, and the unit-escape mechanism that can rebuild the service — which lives here and
+	// nowhere else, and reaches the bridge only as agent.RestartDoor.
+	"internal/app": {
+		imports: []string{"internal/agent", "internal/bot", "internal/config", "internal/contract", "internal/manager"},
+		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through",
 	},
 }
 
@@ -100,6 +107,15 @@ func rulesFor(pkg string) (allowed []string, kind string, ok bool) {
 // concreteAdapters are the packages that implement an abstraction and may therefore be named only by
 // the composition root (plus the exception table below, which is audited).
 var concreteAdapters = []string{"internal/agent/pi", "internal/ui/telegram"}
+
+// compositionRoots are the packages this guard treats as the root: internal/app is the one 7.1 created
+// and 7.2 left the launcher above it, and the launcher keeps its own row only because it imports the
+// root and configuration. Both are audited here rather than assumed: a package added to this map without
+// owning the decisions the root owns is the second root the rule exists to prevent.
+var compositionRoots = map[string]string{
+	"":            "the launcher: configuration plus one call (7.2), which names no adapter today",
+	"internal/app": "the composition root (7.1): configuration, drain window, restartability, signals",
+}
 
 // adapterExceptions are the non-root packages that may still name a concrete adapter, each with the
 // reason and the task that ends it. The guard refuses an exception that is no longer exercised, so an
@@ -194,8 +210,8 @@ func TestOnlyTheCompositionRootNamesAConcreteAdapter(t *testing.T) {
 	}
 	var offenders []string
 	for _, pkg := range pkgs {
-		if pkg.rel == "" { // the composition root
-			continue
+		if _, isRoot := compositionRoots[pkg.rel]; isRoot {
+			continue // the root may name an adapter, and says which root it is
 		}
 		for _, adapter := range concreteAdapters {
 			if pkg.rel == adapter {

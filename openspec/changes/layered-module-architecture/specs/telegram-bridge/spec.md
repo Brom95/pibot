@@ -96,7 +96,7 @@ The system SHALL expose an interface-handled command that rebuilds and restarts 
 
 ### Requirement: The drain asks the manager to end a run it cannot wait for
 
-The centre SHALL, once a drain has given a run in flight a short grace and that run has not ended, ask the agent adapter to end that run's turn and then wait for that run's delivery inside the remaining drain window. A run that ends during the grace SHALL NOT be aborted. The flush-and-announce fallback applies only when a run is still in flight when the drain window closes, and the notifying line of a run the drain ended names the daemon restart.
+The centre SHALL, once a drain has given a run in flight a short grace and that run has not ended, ask the agent adapter to end that run's turn and then wait for that run's delivery inside the remaining drain window. A run that ends during the grace SHALL NOT be aborted. A run whose record is still open once the delivery wait its ended turn was promised is spent SHALL be given up on at that point rather than at the end of the window, because a run that will not end is the run a process must not stand still for; a run that has reported its end and still owes its delivery keeps the rest of the window. The notifying line of a run the drain ended names the daemon restart, and names the wait the centre actually spent.
 
 #### Scenario: A run blocked in the command that requested the restart
 
@@ -110,8 +110,13 @@ The centre SHALL, once a drain has given a run in flight a short grace and that 
 
 #### Scenario: The request does not end the run
 
-- **WHEN** the centre asked the agent adapter and the run is still in flight when the drain window closes
-- **THEN** the accumulated content is delivered silently and one notifying line says the run was cut
+- **WHEN** the centre asked the agent adapter to end a run's turn and the run's record is still open once its delivery wait is spent
+- **THEN** the centre gives up on that run at that point, the accumulated content is delivered and one notifying line says the run was cut, naming the wait actually spent rather than the whole window
+
+#### Scenario: An answer still arriving is not what the give-up is for
+
+- **WHEN** a run reported its end inside the delivery wait and its delivery is still in progress when that wait is spent
+- **THEN** the drain keeps the rest of its window for that delivery and announces nothing early
 
 #### Scenario: The chat is told which restart cut it
 

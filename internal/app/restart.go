@@ -1,7 +1,8 @@
-package main
+package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/bot"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -109,14 +109,19 @@ func (d unavailableRestartDoor) RequestRestart(ctx context.Context, cause contra
 // wireRestartDoor hands the bridge the only door a real deployment has, built from the directory the
 // deployment recorded for itself. A bridge nobody wired stays able to drain, and refuses a restart
 // plainly, which is the truth about a deployment that recorded no installer directory.
-func wireRestartDoor(b *bot.Bot) {
-	dir, ok := resolveRestartProjectDir(os.Getenv)
-	if !ok {
-		reason := fmt.Errorf("%s is not recorded as a directory carrying install.sh", restartEnvVar)
-		log.Printf("pibot: /restart will refuse: %v", reason)
-		b.SetRestartDoor(unavailableRestartDoor{reason: reason})
-		return
-	}
-	b.SetRestartDoor(restartDoor{dir: dir})
-	log.Printf("pibot: /restart rebuilds in %s", dir)
+// errText turns a reason into the error value a refusal carries. The door that can rebuild and the
+// door that cannot both hand the settle point an error, so what separates them is the words and not the
+// shape.
+func errText(reason string) error { return errors.New(reason) }
+
+// unrecordedDeploymentReason is what a deployment that recorded nothing says about itself, in the words
+// its refusal will carry. It names the value the installer was supposed to record, so that a reader can
+// act on the refusal instead of guessing at it.
+func unrecordedDeploymentReason() string {
+	return fmt.Sprintf("%s is not recorded as a directory carrying install.sh", restartEnvVar)
 }
+
+// agentRestartDoor names the port the root hands the bridge. It is the agent's port and not a root's
+// invention: the bridge asks for a mechanism, and what it is given was built from the root's own fact
+// about this process.
+type agentRestartDoor = agent.RestartDoor
