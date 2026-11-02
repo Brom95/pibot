@@ -4,7 +4,7 @@
 
 ### Requirement: Controls of a question that can no longer be answered are taken away
 
-The bridge SHALL remove the controls of a question message when a tap on them reaches a dialog that is no longer open, and SHALL keep naming why the tap answered nothing. A control that can never resolve is not left standing in the chat, and removing it answers nothing on the reader's behalf.
+The bridge SHALL remove the controls of a question message when the dialog behind them closes - at the moment it closes, and again when a tap reaches controls that are already dead - and SHALL keep naming why a late tap answered nothing. A control that can never resolve is not left standing in the chat, and removing it answers nothing on the reader's behalf.
 
 #### Scenario: a tap lands on a closed question
 
@@ -16,6 +16,12 @@ The bridge SHALL remove the controls of a question message when a tap on them re
 
 - **WHEN** the reader taps a second control of the same closed question before noticing the first word
 - **THEN** the bridge does not keep inviting further taps on controls that can never resolve
+
+#### Scenario: the asking side ends while the question is still open
+
+- **WHEN** the run that asked a question ends before the reader answers it
+- **THEN** the controls come off the question message at that moment, and the chat records that the question was asked and is no longer open
+- **AND** the reader is not left with buttons that invite taps on a question nothing is waiting for
 
 #### Scenario: cleaning up invents no answer
 

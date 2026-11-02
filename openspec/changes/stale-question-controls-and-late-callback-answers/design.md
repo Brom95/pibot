@@ -27,6 +27,8 @@ Telegram side, read today: `editMessageReplyMarkup` documents `reply_markup` as 
 - **Measure the loop before reshaping it.** Candidates: answer the callback in the poll path before dispatching the update; or move dispatch of callback updates off the loop and keep arrival order for the taps of one chat. Which one is chosen is decided by the timestamps the measurement produces, and the measurement is a task, not a hunch.
 - **Consolidate `EmptyKeyboard` and `ClearInlineKeyboard`** (internal/ui/telegram/keyboard.go:37 and :67 return the identical payload) into one helper, with both call sites kept honest.
 
+- **Take the controls off when the dialog closes, not only when a tap proves them dead.** The measured case is a run that ended with its question open (`conversation_closed` at 19:23:54) and controls that outlived it through eight taps. Cleaning at closing prevents the wrong taps instead of apologising to them; the tap-time cleanup stays as the safety net for controls a restart or an older binary left standing. Alternative considered: leave the message alone and only answer politely - rejected, that is exactly what produced the eight dead taps on 2026-11-02.
+
 ## Risks / Trade-offs
 
 - Editing a message the reader is currently looking at can surprise: a tap on a closed question now changes that message under their fingers. Mitigated by keeping the question text and adding one line naming the reason.
