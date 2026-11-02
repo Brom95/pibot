@@ -89,6 +89,11 @@ The system SHALL expose an interface-handled command that rebuilds and restarts 
 - **WHEN** the restart cannot be issued because the composition root supplied no runner
 - **THEN** the chat is told the restart was not issued, the reason is recorded, and neither the centre nor the interface terminates the process as a substitute
 
+#### Scenario: A restart the centre issued is not waited for by its own drain
+
+- **WHEN** the centre issued a restart because nothing was in flight, and a record appears on the centre's own registers only afterwards - the delivery of the announcement of that restart, or the next thing an interface opened on its way out
+- **THEN** the drain that follows waits for what was unsettled when the door was asked and for nothing that appeared after it; it neither spends the window on that record nor gives it up on, and the record stays open for the process that starts next to act on through the durable run record and the resume path
+
 #### Scenario: The command is registered as an online command
 
 - **WHEN** the interface registers the chat's contextual command set

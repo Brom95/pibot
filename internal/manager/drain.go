@@ -202,6 +202,16 @@ type Drain struct {
 	// beganAt is when this drain was asked to start, which is what the interface half is told it waited.
 	beganAt time.Time
 	begun   bool
+
+	// issuedWaitable is what was unsettled at the instant this centre asked its door for a restart, and
+	// waitScope is that snapshot carried into the drain that follows. 6.9 is the reason both exist: the
+	// live journal shows a restart issued "with nothing in flight" and a drain that then spent its whole
+	// window on a record which appeared only because of that issue - the delivery of the announcement of
+	// the restart itself. A drain that waits for its own announcement is waiting on a wait it made, so a
+	// record that appears after the issue is not this drain's to wait for: it stays open for the process
+	// that starts next, which is exactly what the durable run record and the resume path are for.
+	issuedWaitable map[contract.ConversationID]bool
+	waitScope      map[contract.ConversationID]bool
 }
 
 // NewDrain builds the centre's drain over the records it reads, the windows the delivering layer
@@ -364,15 +374,51 @@ func (d *Drain) runRecordsStillOpen() []contract.ConversationID {
 	return kept
 }
 
+// noteRestartIssued records that the centre itself issued a restart, together with what was unsettled
+// at that instant. The snapshot is the whole decision: it is taken before the door was asked, so nothing
+// that the issuing itself put on the records can be inside it.
+func (d *Drain) noteRestartIssued(waitable []contract.ConversationID) {
+	scope := make(map[contract.ConversationID]bool, len(waitable))
+	for _, conv := range waitable {
+		scope[conv] = true
+	}
+	d.mu.Lock()
+	d.issuedWaitable = scope
+	d.mu.Unlock()
+}
+
+// inScope keeps the conversations this drain is allowed to wait for. With no scope recorded the reading
+// is the plain one, which is what a drain begun by a shutdown signal from outside gets.
+func (d *Drain) inScope(convs []contract.ConversationID) []contract.ConversationID {
+	d.mu.Lock()
+	scope := d.waitScope
+	d.mu.Unlock()
+	if scope == nil {
+		return convs
+	}
+	out := make([]contract.ConversationID, 0, len(convs))
+	for _, conv := range convs {
+		if scope[conv] {
+			out = append(out, conv)
+		}
+	}
+	return out
+}
+
 // worthWaitingFor is what unsettledChats becomes once the drain has given up on a conversation and told
 // its chat so: giving up is the drain stopping its own wait, and a record the drain already announced as
-// cut must not keep the process standing still for it.
+// cut must not keep the process standing still for it. The scope a drain took from its own restart is
+// applied here too, so a record that appeared after the issuing is neither waited for nor given up on -
+// closing it here would be what stops the next process from resuming it.
 func (d *Drain) worthWaitingFor() []contract.ConversationID {
 	all := d.unsettledChats()
 	d.mu.Lock()
 	out := make([]contract.ConversationID, 0, len(all))
 	for _, conv := range all {
 		if d.givenUp[conv] {
+			continue
+		}
+		if d.waitScope != nil && !d.waitScope[conv] {
 			continue
 		}
 		out = append(out, conv)
@@ -399,11 +445,20 @@ func (d *Drain) started() bool {
 func (d *Drain) Finish(ctx context.Context) error {
 	d.mu.Lock()
 	d.draining = true
+	// The scope is consumed here rather than consulted per poll: a snapshot belongs to the drain that
+	// follows the request it describes, and a later drain in the same process is not bound by an earlier
+	// request it was not part of.
+	d.waitScope = d.issuedWaitable
+	d.issuedWaitable = nil
+	scope := d.waitScope
 	d.mu.Unlock()
 
 	window := d.window
 	now := d.now()
 	convs := d.unsettledChats()
+	if scope != nil {
+		convs = d.inScope(convs)
+	}
 	if len(convs) == 0 {
 		log.Printf("pibot: drain: nothing was in flight")
 		return nil
@@ -430,7 +485,7 @@ func (d *Drain) Finish(ctx context.Context) error {
 	// was measured spending its whole window on the very run whose own command asked for the restart.
 	d.waitFor(ctx, giveUpAt)
 	if d.started() && d.now().Before(deadline) {
-		d.giveUpOn(ctx, d.runRecordsStillOpen(), "the run outlived the delivery its ended turn was promised")
+		d.giveUpOn(ctx, d.inScope(d.runRecordsStillOpen()), "the run outlived the delivery its ended turn was promised")
 	}
 
 	// What is left after a give-up is an answer in the water: a run that reported its end and still owes
@@ -577,10 +632,15 @@ func (d *Drain) RequestRestart(ctx context.Context, conv contract.ConversationID
 		log.Printf("pibot: restart held: its answer is delivered and its run recorded first")
 		return RestartHeld, nil
 	}
+	// The snapshot is taken before the door is asked, not after: what the drain may wait for is decided
+	// by what was unsettled at this instant, and a record that appears because the restart is on its way
+	// is outside it.
+	waitable := d.unsettledChats()
 	log.Printf("pibot: restart requested with nothing in flight")
 	if err := door.RequestRestart(ctx, cause); err != nil {
 		return RestartRefused, err
 	}
+	d.noteRestartIssued(waitable)
 	return RestartIssued, nil
 }
 
