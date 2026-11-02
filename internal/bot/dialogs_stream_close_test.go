@@ -1,0 +1,77 @@
+package bot
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/brom/pibot/internal/contract"
+)
+
+// TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething holds the rule the Master gave on 2026-11-02
+// and repeated on 2026-11-02 21:3x: what a run has already produced travels first, the question after it.
+// Row 4.5 of the archived dialog-bridge change enforced it for a chat that had gone quiet - the 30-second
+// buffer is drained before the question is asked. The case nobody held is the live stream: a chat whose
+// draft is being edited right now. There flushBatch skips delivery on purpose (the stream is the delivery),
+// the draft stays open, and the question lands on top of a stream that goes on being edited after it, which
+// is the reader reading the run own words as though they followed the question. As the Master states the
+// rule, the stream is closed first: the draft is finished, its content is delivered, and only then is the
+// question asked.
+func TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething(t *testing.T) {
+	ft := &fakeTransport{calls: []string{}}
+	b := &Bot{tg: ft, pi: &tapHarness{}, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+
+	// A run whose stream is live in this chat right now: an edited draft carrying interim content, and an
+	// answer the stream is holding because nothing has proved it interim yet.
+	b.drafts[42] = &draftState{
+		draftID:     "777",
+		blocks:      []map[string]any{{"type": "text", "text": "черновик стрима до вопроса"}},
+		heldAnswer:  "половина ответа до вопроса",
+		lastUpdated: time.Now(),
+	}
+	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "накопленный буфер до вопроса"})
+
+	b.handleStreamEvent(context.Background(), contract.Event{
+		Kind:         contract.QuestionAsked,
+		Conversation: contract.ConversationID("42"),
+		AnswerToken:  "7",
+		Text:         "Как назвать выбор?",
+		Options:      []string{"контролами", "текстом"},
+	})
+
+	questionAt := -1
+	contentAt := -1
+	for i, call := range ft.calls {
+		if questionAt < 0 && strings.Contains(call, "Как назвать выбор?") {
+			questionAt = i
+		}
+		if strings.Contains(call, "черновик стрима до вопроса") || strings.Contains(call, "половина ответа до вопроса") || strings.Contains(call, "накопленный буфер до вопроса") {
+			contentAt = i
+		}
+	}
+	if questionAt < 0 {
+		t.Fatalf("the question never reached the chat in this test: %v", ft.calls)
+	}
+	if contentAt < 0 {
+		t.Fatalf("content the run had already produced was never delivered around the question; the chat saw %v", ft.calls)
+	}
+	if contentAt > questionAt {
+		t.Fatalf("the run own content arrived after the question it was asked before: %v", ft.calls)
+	}
+	ds := b.drafts[42]
+	if ds == nil {
+		t.Fatalf("the stream was dropped instead of closed: the run cannot go on producing content in this chat after the question")
+	}
+	if len(ds.blocks) > 0 || ds.heldAnswer != "" {
+		t.Fatalf("the stream that was open before the question was not closed: the chat still holds %v blocks and %q (draft id %q)", len(ds.blocks), ds.heldAnswer, ds.draftID)
+	}
+	if ds.draftID == "777" {
+		t.Fatalf("the run continues on the very draft the question was asked on top of (id %q), so the question sits on a message that goes on being edited", ds.draftID)
+	}
+	for i, call := range ft.calls {
+		if i > questionAt && strings.HasPrefix(call, "draft ") {
+			t.Fatalf("a draft was edited after the question (%s), which is the ordering the Master named: close the stream, then ask: %v", call, ft.calls)
+		}
+	}
+}

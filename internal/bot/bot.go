@@ -748,16 +748,18 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.clearQuestionsLeftOpen(ctx, chatID)
 		b.StreamErrorHandler(ctx, chatID, ev.Text)
 	case contract.QuestionAsked:
-		// The buffer this chat had accumulated is delivered before the question is asked (row 4.5): a
-		// quiet run's stored blocks must not land a beat after the reader was asked something, where they
-		// read like an answer to the question and are not one.
+		// The stream is closed and everything it already carried is delivered before the reader is asked
+		// anything: the run content travels first, the question after it.
+		b.closeStreamForQuestion(ctx, chatID)
 		b.flushBatch(ctx, chatID)
 		// A question the agent asked its reader is its own message: a reader has to see what is being
 		// asked and where to answer it, and a run paused on a question is not a run that went quiet.
 		b.renderQuestion(ctx, chatID, ev.AnswerToken, ev.Text, ev.Options, ev.Recommended)
 	case contract.QuestionUncarried:
 		// A question this interface cannot answer is still said out loud: a run that stopped because of it
-		// has to arrive with a reason, not as silence the reader has to explain themselves.
+		// has to arrive with a reason, not as silence the reader has to explain themselves. The stream is
+		// closed first for the same reason as above.
+		b.closeStreamForQuestion(ctx, chatID)
 		b.flushBatch(ctx, chatID)
 		b.renderUncarriedQuestion(ctx, chatID, ev.Text)
 	}
@@ -966,6 +968,39 @@ func (b *Bot) addBatchBlock(chatID int64, block *contract.Block) {
 // clears the batch. This is the safety-net: it only sends if the real-time stream
 // did not (chat closed/inactive). For an active chat the draft was updated
 // incrementally, so sending the batch would duplicate the stream.
+// closeStreamForQuestion finishes the live stream of a chat before that chat is asked something, which is
+// the rule the Master gave on 2026-11-02 and repeated on 2026-11-02 21:3x: what the run has already
+// produced travels first, the question after it. Row 4.5 of the archived dialog-bridge change drained the
+// 30-second buffer for a chat that had gone quiet; this is the same rule for a chat whose draft is being
+// edited right now, where flushBatch skips delivery on purpose because the stream is the delivery, and the
+// question otherwise lands on top of a draft that goes on being edited after it - the reader then reads the
+// run own words as though they followed the question. The draft message is finished with the content it
+// carries, an answer text it was holding is delivered, and the buffered blocks go out, all silently: the
+// question is the one message allowed to interrupt. The run may go on after the question, so the stream
+// restarts from a clean draft with its own draft id, and the message the question sits on is never edited
+// again.
+func (b *Bot) closeStreamForQuestion(ctx context.Context, chatID int64) {
+	b.draftMu.Lock()
+	ds := b.drafts[chatID]
+	if ds == nil {
+		b.draftMu.Unlock()
+		return
+	}
+	blocks := ds.blocks
+	held := ds.heldAnswer
+	b.drafts[chatID] = &draftState{draftID: b.newDraftID(), lastUpdated: time.Now()}
+	b.draftMu.Unlock()
+	if len(blocks) > 0 {
+		if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
+			log.Printf("bot: closing the stream of chat %d before a question: %v", chatID, err)
+		}
+	}
+	if held != "" {
+		b.sendAnswerBlocks(ctx, chatID, held, false)
+	}
+	b.sendBufferIfActive(ctx, chatID)
+}
+
 func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	b.batchMu.Lock()
 	bt := b.batches[chatID]

@@ -52,6 +52,26 @@ than once while it stays unanswered, and a question the reader already answered 
 
 - **WHEN** the reader answered the question before the run that asked it ended
 - **THEN** no later run asks it again, and the message carrying the mark of that answer is left as it is
+### Requirement: A question reaches the chat on a stream that has been closed
+
+The bridge SHALL finish the live stream of a chat before it asks that chat anything: the draft being
+edited is closed with the content it carries, what the stream held and what the safety net accumulated
+are delivered, and the question arrives last. A question SHALL NOT land on a stream that goes on being
+edited after it, and closing the stream SHALL NOT silence the run.
+
+#### Scenario: A question is asked while the run is streaming
+- **WHEN** a question arrives for a chat whose draft is being edited right now, with interim content and buffered content not yet delivered
+- **THEN** the chat receives the content the run had already produced before the question message arrives, and the question is the last thing delivered at that moment
+- **AND** the draft that existed before the question is not edited again
+
+#### Scenario: A run goes on after being asked
+- **WHEN** the run keeps producing content after its question was presented
+- **THEN** that content still reaches the chat, on a stream that started fresh rather than on the finished one
+
+#### Scenario: A question reaches a chat with no live stream
+- **WHEN** a question arrives for a chat with no draft open and nothing accumulated
+- **AND** no message is invented to announce the closure, because there was nothing open to close
+
 ## MODIFIED Requirements
 
 ### Requirement: Answer Telegram callback queries

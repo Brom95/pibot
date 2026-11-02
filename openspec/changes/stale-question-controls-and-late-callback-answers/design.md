@@ -29,6 +29,26 @@ Telegram side, read today: `editMessageReplyMarkup` documents `reply_markup` as 
 
 - **Take the controls off when the dialog closes, not only when a tap proves them dead.** The measured case is a run that ended with its question open (`conversation_closed` at 19:23:54) and controls that outlived it through eight taps. Cleaning at closing prevents the wrong taps instead of apologising to them; the tap-time cleanup stays as the safety net for controls a restart or an older binary left standing. Alternative considered: leave the message alone and only answer politely - rejected, that is exactly what produced the eight dead taps on 2026-11-02.
 
+## Decision: closing a stream is what a question does to the chat that is streaming
+
+The Master stated the rule twice and in the same words: before a question is sent, the stream is closed and the
+buffer sent. The archived dialog-bridge change enforced it for a chat that had gone quiet - the safety-net buffer
+is drained when the question event arrives - and left the live case untouched. In the live case the delivery skips
+itself on purpose: while a draft is being edited, the bridge treats the stream as the delivery and the buffer flush
+returns without sending, so a question event found a chat whose stream stayed open and was edited after the question
+was presented. What the reader then sees is the run own text arriving after the question that interrupted it, which
+is exactly the confusion the Master named.
+
+The chosen shape reuses the run-end closure rather than inventing a second one: the open draft is finished with the
+content it carries, the answer text the stream was holding and the accumulated blocks are delivered, all silently
+because the question is the one message allowed to interrupt the reader, and the stream is then restarted under a
+fresh draft id. Restarting matters: the run that asked the question goes on producing content, and dropping the draft
+outright would make a bridge ignore everything that follows - the stream handler treats a chat with no draft as a run
+that already finished.
+
+What this does not claim: closing a draft delivers its content as a message the way a run end does, so a live read of
+the same chat still has to show that interim content is not shown twice. That is recorded as an open question rather
+than assumed, and it is the proof the live half of this row owes.
 ## Risks / Trade-offs
 
 - Editing a message the reader is currently looking at can surprise: a tap on a closed question now changes that message under their fingers. Mitigated by keeping the question text and adding one line naming the reason.

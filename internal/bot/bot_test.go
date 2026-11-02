@@ -1360,6 +1360,10 @@ type fakeTransport struct {
 	// that answer has to be able to hand it over honestly. It is one-shot: the answer belongs to one
 	// request.
 	editTextErr error
+	// calls records, in the order they happened, what the bridge asked the transport to do.
+	// Separate lists say what was sent; only an ordered trace can say in what order it arrived,
+	// which is what a test about ordering has to read.
+	calls []string
 }
 
 type richCapture struct {
@@ -1392,10 +1396,19 @@ func (f *fakeTransport) GetUpdates(ctx context.Context, offset int64, limit int,
 	return nil, nil
 }
 
+func snippetOf(s string) string {
+	s = strings.ReplaceAll(s, "\n", " ")
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return s
+}
+
 func (f *fakeTransport) SendMessage(ctx context.Context, chatID int64, text string, parseMode string, disableNotification bool) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sentTexts = append(f.sentTexts, text)
+	f.calls = append(f.calls, "send "+snippetOf(text))
 	f.plainSends = append(f.plainSends, plainCapture{text: text, disableNotif: disableNotification})
 	return map[string]any{"message_id": 1}, nil
 }
@@ -1404,6 +1417,7 @@ func (f *fakeTransport) SendMessageWithMarkup(ctx context.Context, chatID int64,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sentTexts = append(f.sentTexts, text)
+	f.calls = append(f.calls, "sendMarkup "+snippetOf(text))
 	f.lastMarkup = replyMarkup
 	f.plainSends = append(f.plainSends, plainCapture{text: text, parseMode: parseMode, disableNotif: disableNotification, markup: replyMarkup})
 	return map[string]any{"message_id": 1}, nil
@@ -1413,6 +1427,7 @@ func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richM
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
+	f.calls = append(f.calls, "rich "+snippetOf(fmt.Sprintf("%v", richMessage)))
 	return nil, nil
 }
 
@@ -1420,6 +1435,7 @@ func (f *fakeTransport) SendRichMessageDraft(ctx context.Context, chatID int64, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.drafts = append(f.drafts, richCapture{draftID: draftID, canStop: canStop, rm: richMessage})
+	f.calls = append(f.calls, "draft "+snippetOf(fmt.Sprintf("%v", richMessage)))
 	return nil, nil
 }
 
