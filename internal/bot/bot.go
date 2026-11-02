@@ -735,6 +735,10 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.firePendingRestart(ctx, chatID)
 	case contract.RunError:
 		b.StreamErrorHandler(ctx, chatID, ev.Text)
+	case contract.QuestionAsked:
+		// A question the agent asked its reader is its own message: a reader has to see what is being
+		// asked and where to answer it, and a run paused on a question is not a run that went quiet.
+		b.renderQuestion(ctx, chatID, ev.AnswerToken, ev.Text, ev.Options, ev.Recommended)
 	}
 }
 
@@ -1543,6 +1547,9 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	}
 	action, arg := splitCallbackData(cb.Data)
 	log.Printf("pibot: callback action=%q arg=%q data=%q", action, arg, cb.Data)
+	if strings.HasPrefix(cb.Data, tui.DialogCallbackPrefix) {
+		return b.HandleDialogCallback(ctx, cb)
+	}
 	if strings.HasPrefix(cb.Data, "nav:") {
 		log.Printf("pibot: routing nav callback to HandleNavCallback data=%q", cb.Data)
 		return b.HandleNavCallback(ctx, cb)

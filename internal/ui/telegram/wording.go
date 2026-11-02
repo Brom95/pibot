@@ -97,7 +97,13 @@ const (
 	SessionsDeleteAll Code = "sessions-delete-all"
 	ConfirmDelete     Code = "confirm-delete"
 	Cancel            Code = "cancel"
-	FolderMarker      Code = "folder-marker"
+	// QuestionHeader heads the message a question is delivered in: the words of the question
+	// itself belong to whoever asked it, and what this daemon says around them is wording of its own.
+	QuestionHeader Code = "question-header"
+	// QuestionClosed is what the chat is told when a tap arrives for a question that is no longer open:
+	// the reason is stated, because a silent dead button teaches the reader nothing.
+	QuestionClosed Code = "question-closed"
+	FolderMarker   Code = "folder-marker"
 )
 
 var sentences = map[Code]string{
@@ -150,6 +156,8 @@ var sentences = map[Code]string{
 	SessionsDeleteAll: "🗑 Delete all sessions",
 	ConfirmDelete:     "▸ Удалить",
 	Cancel:            "Отмена",
+	QuestionHeader:    "❓ Вопрос:",
+	QuestionClosed:    "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
 	FolderMarker:      "📁",
 }
 

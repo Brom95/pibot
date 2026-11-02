@@ -25,6 +25,14 @@ func (m *Manager) dialogLedger() *manager.DialogLedger {
 	return ledger
 }
 
+// DialogDoor is the door the interface side uses to hand an answer over to the centre. It is a separate
+// door rather than a method added to every harness a test fakes: answering a question is one narrow act,
+// and a harness that does not implement it simply means the daemon answers nothing.
+type DialogDoor interface {
+	AnswerDialogIndex(chatID int64, token string, index int) bool
+	RefuseDialog(chatID int64, token string) bool
+}
+
 // chatDialogHost is the ledger bound to one chat. The binding lives here rather than in the ledger
 // because the question belongs to a conversation, and only the chat that was asked may answer it: an
 // answer arriving in another chat resolves nothing, and the ledger enforces that by the conversation
