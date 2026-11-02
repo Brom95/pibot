@@ -28,6 +28,30 @@ The bridge SHALL remove the controls of a question message when the dialog behin
 - **WHEN** the controls of a closed question are removed
 - **THEN** the asking side is not told anything, and no answer of the bridge own is sent to it
 
+### Requirement: A question left unanswered is asked again by the next run
+
+The bridge SHALL, when a run ends with one of a chat's questions still unanswered, present that
+question again when the same chat starts another run, carrying the same options in the same order, and
+SHALL take the controls off the older message at that moment. A question SHALL NOT be re-asked more
+than once while it stays unanswered, and a question the reader already answered SHALL NOT be re-asked.
+
+#### Scenario: The next run asks what the previous run left open
+
+- **WHEN** a run ends while a question it rendered is still unanswered, and the same chat later starts
+  another run
+- **THEN** that chat is asked the question again with its options in the same order, and the message
+  carrying the earlier copy of it no longer offers controls
+
+#### Scenario: One unanswered question produces one re-ask
+
+- **WHEN** the chat starts several runs without answering
+- **THEN** the question is re-asked once for that unanswered question rather than once per message
+  holding an old copy of it, and a re-ask that cannot be delivered is written to the journal
+
+#### Scenario: An answered question stays answered
+
+- **WHEN** the reader answered the question before the run that asked it ended
+- **THEN** no later run asks it again, and the message carrying the mark of that answer is left as it is
 ## MODIFIED Requirements
 
 ### Requirement: Answer Telegram callback queries

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -78,7 +79,7 @@ func (c *Client) Call(ctx context.Context, method string, body map[string]any, f
 		}
 		// HTTP 429 (Too Many Requests): Telegram tells us how long to wait via
 		// Retry-After; honor it instead of the fixed exponential backoff.
-		if apiErr, ok := err.(*telegramAPIError); ok && apiErr.Code == http.StatusTooManyRequests && attempt < max429Retries {
+		if apiErr, ok := err.(*APIError); ok && apiErr.Code == http.StatusTooManyRequests && attempt < max429Retries {
 			wait := retryAfter(apiErr.Description)
 			if wait <= 0 {
 				wait = time.Duration(1<<uint(attempt)) * time.Second
@@ -107,15 +108,29 @@ func (c *Client) Call(ctx context.Context, method string, body map[string]any, f
 	}
 }
 
-// telegramAPIError describes a non-ok Telegram API response.
-type telegramAPIError struct {
-	method      string
+// APIError describes a non-ok Telegram API response.
+type APIError struct {
+	Method      string
 	Code        int
 	Description string
 }
 
-func (e *telegramAPIError) Error() string {
-	return fmt.Sprintf("telegram api error: method=%s ok=false error_code=%d description=%s", e.method, e.Code, e.Description)
+func (e *APIError) Error() string {
+	return fmt.Sprintf("telegram api error: method=%s ok=false error_code=%d description=%s", e.Method, e.Code, e.Description)
+}
+
+// IsMessageNotModified reports whether a transport failure is Telegram's answer that the message
+// already sits in exactly the state the request asked for - content and reply markup identical to what
+// the message holds. That answer is not something a reader has to be told about: the wanted state is
+// already there, and saying the same word again at a chat that already has it is the daemon repeating
+// itself. It is deliberately not the same as a message that cannot be found or an edit Telegram refused
+// for another reason, both of which still deserve the fallback word.
+func IsMessageNotModified(err error) bool {
+	apiErr, ok := err.(*APIError)
+	if !ok || apiErr.Code != http.StatusBadRequest {
+		return false
+	}
+	return strings.Contains(apiErr.Description, "message is not modified")
 }
 
 // max429Retries bounds how many times a 429 is retried before giving up.
@@ -228,8 +243,8 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		return nil, err
 	}
 	if ok, _ := parsed["ok"].(bool); !ok {
-		apiErr := &telegramAPIError{
-			method:      method,
+		apiErr := &APIError{
+			Method:      method,
 			Code:        telegramErrorCode(parsed["error_code"]),
 			Description: fmt.Sprintf("%v", parsed["description"]),
 		}
@@ -237,7 +252,7 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 		return nil, apiErr
 	}
 	if raw, err := json.Marshal(parsed); err == nil {
-		log.Printf("telegram raw response method=%s body=%s", method, string(raw))
+		log.Printf("telegram raw response.Method=%s body=%s", method, string(raw))
 	}
 	return parsed, nil
 }
@@ -304,7 +319,7 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string, par
 	return c.Call(ctx, "sendMessage", body, nil)
 }
 
-// SendRichMessage sends a rich formatted message via the sendRichMessage method.
+// SendRichMessage sends a rich formatted message via the sendRichMessage.Method.
 // The richMessage argument is the bare InputRichMessage content (blocks).
 func (c *Client) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
 	body := map[string]any{"chat_id": chatID, "rich_message": richMessage}

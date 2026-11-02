@@ -41,7 +41,7 @@ func retryableCode(code int) bool {
 // always worth repeating because Telegram never had a chance to answer. The second is
 // repeated only when its code says so.
 func retryableError(err error) bool {
-	var apiErr *telegramAPIError
+	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		return retryableCode(apiErr.Code)
 	}

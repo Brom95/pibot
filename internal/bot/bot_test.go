@@ -1355,6 +1355,11 @@ type fakeTransport struct {
 	// setCommandsErr makes the menu registration fail, so a rejected command set
 	// can be observed instead of assumed.
 	setCommandsErr error
+	// editTextErr makes the next plain-text edit fail the way Telegram answered live on 2026-11-02
+	// 21:26:28 - 400 "message is not modified". A test that has to know what the bridge does with
+	// that answer has to be able to hand it over honestly. It is one-shot: the answer belongs to one
+	// request.
+	editTextErr error
 }
 
 type richCapture struct {
@@ -1423,6 +1428,11 @@ func (f *fakeTransport) EditMessageTextWithMarkup(ctx context.Context, chatID in
 	defer f.mu.Unlock()
 	f.editedTexts = append(f.editedTexts, text)
 	f.editedTextMarkup = append(f.editedTextMarkup, replyMarkup)
+	if f.editTextErr != nil {
+		err := f.editTextErr
+		f.editTextErr = nil
+		return err
+	}
 	return nil
 }
 

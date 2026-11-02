@@ -108,6 +108,15 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 			text += "\n\n" + reason
 			if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, text, "", tui.ClearInlineKeyboard()); err == nil {
 				return nil
+			} else if telegram.IsMessageNotModified(err) {
+				// Telegram answered that the message already reads exactly as this cleanup would leave it,
+				// which is the cleanup being done rather than a failure to report. Measured live 2026-11-02
+				// 21:26:28: three taps whose snapshots predated the first edit each produced this answer, and
+				// the bridge sent the closing word once per tap - three copies of one sentence for three taps,
+				// with nothing telling the reader which tap counted. Saying it again is the second defect; the
+				// first one - controls left standing - was fixed by the edit that already happened.
+				log.Printf("pibot: question token=%q in chat=%d already carries the closing word and has no controls, so a further tap added nothing", token, chatID)
+				return nil
 			} else {
 				log.Printf("pibot: the dead controls of question token=%q could not be taken off the message in chat=%d: %v", token, chatID, err)
 			}

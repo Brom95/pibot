@@ -34,3 +34,21 @@ Telegram side, read today: `editMessageReplyMarkup` documents `reply_markup` as 
 - Editing a message the reader is currently looking at can surprise: a tap on a closed question now changes that message under their fingers. Mitigated by keeping the question text and adding one line naming the reason.
 - Moving callback handling off the loop risks reordering taps. Mitigated by keeping the per-chat order and asserting it in a test.
 - The answer window is Telegram side, so some expired queries stay unanswerable whatever this daemon does; the honest claim is a shorter own delay, and the row says so.
+## Decision (added 2026-11-02, after the live attempt of row 4.2): how a question survives its run
+
+The Master was given three shapes and chose the third: a question still belongs to the run that asked
+it and dies with that run, but a new run of the same chat presents an unanswered question again instead
+of leaving dead controls standing on the old message.
+
+*Why this one and not the other two.* Keeping a question open past its run makes the centre hold state
+no process owns - the asking side is gone, and an answer arriving for it has nowhere to resume. Leaving
+the question dead and silent is what the reader actually experienced: three taps, one closing sentence
+repeated, and no way to tell whether any tap counted. Re-asking costs no new centre state and gives the
+reader a control that can still resolve.
+
+*The open design question row 4.4 has to settle before implementation.* The memory of which message a
+question rode on is in-process (`questionMessages`) and is lost on a restart, and this daemon restarts
+for every code change. So either the memory is persisted (which package owns that storage, and in which
+file, is a concept-ownership question this change has not answered), or a re-ask is limited to
+questions this process rendered and a restart silently drops the rest. Recorded as open rather than
+chosen by default.
