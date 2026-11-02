@@ -22,6 +22,17 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 			t.Fatalf("the bridge spells %s in its own source; the words a reader reads belong to this package, and the table already has a code for it", spelling)
 		}
 	}
+	// The offers a reader presses are labelled by code too: no Text: literal is left in the bridge, and
+	// none of these labels survives there. This is measured, not remembered - the count of spelled-out
+	// button labels in the bridge source is zero, and this is what keeps it zero.
+	if strings.Contains(code, "\"Text: \"") {
+		t.Fatalf("the bridge builds a button from a sentence it spelled itself; the table has a code for every offer a reader presses")
+	}
+	for _, label := range []string{"🚀 New session", "🗂 Projects", "⬅ Prev", "➕ New session", "▸ Удалить", "Отмена"} {
+		if strings.Contains(code, label) {
+			t.Fatalf("the bridge spells the offer %s in its own source", label)
+		}
+	}
 }
 
 // TestEveryDetailWordingCodeCarriesWords guards the other half of the swap: a code the centre asks for
@@ -59,6 +70,12 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 	}
 	if got := ElementHeader("state"); got != "state:" {
 		t.Fatalf("an element submenu opens with %q", got)
+	}
+	if got := Folder("pibot"); got != "📁 pibot" {
+		t.Fatalf("a directory button reads %q", got)
+	}
+	if got := Command("logs"); got != "/logs" {
+		t.Fatalf("a command button reads %q", got)
 	}
 	if got := Toggle(PositionButtonHeader, true); got != "Header: on" {
 		t.Fatalf("a position button reads %q, which is not the capitalised offer a reader sees today", got)

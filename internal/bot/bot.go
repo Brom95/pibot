@@ -1326,10 +1326,10 @@ func (b *Bot) StartScreenRows(chatID int64) []tui.Row {
 		dir = b.cfg.WorkingDir
 	}
 	rows := []tui.Row{
-		tui.Row{tui.Button{Text: "🚀 New session", CallbackData: tui.NewActionCallback(dir), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "🗂 Projects", CallbackData: tui.ProjectsListCallback(), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "🕐 Last working session", CallbackData: tui.LastActionCallback(), StylePrimary: true}},
-		tui.Row{tui.Button{Text: "⚙️ Settings", CallbackData: tui.ForwardCallback(tui.ScreenDetail, ""), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuNewSession), CallbackData: tui.NewActionCallback(dir), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuProjects), CallbackData: tui.ProjectsListCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuLastSession), CallbackData: tui.LastActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuSettings), CallbackData: tui.ForwardCallback(tui.ScreenDetail, ""), StylePrimary: true}},
 	}
 	return rows
 }
@@ -1355,7 +1355,7 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	dirs := b.pi.MergedProjectDirs()
 	if len(dirs) == 0 {
 		keyboard := b.keyboard([]tui.Row{
-			tui.Row{tui.Button{Text: "🆕 Add project", CallbackData: tui.AddActionCallback(root), StylePrimary: true}},
+			tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(root), StylePrimary: true}},
 			tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
 		})
 		logDelivery(chatID, "sendMessage", false)
@@ -1398,12 +1398,12 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 	rows := []tui.Row{}
 	for _, d := range dirs {
 		name := filepath.Base(d)
-		rows = append(rows, tui.Row{tui.Button{Text: "📁 " + name, CallbackData: tui.DirActionCallback(d), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: tui.Folder(name), CallbackData: tui.DirActionCallback(d), StylePrimary: false}})
 	}
-	rows = append(rows, tui.Row{tui.Button{Text: "Choose current directory", CallbackData: tui.ChooseDirActionCallback(root), StylePrimary: true}})
-	rows = append(rows, tui.Row{tui.Button{Text: "🆕 Create new dir", CallbackData: tui.CreateNewDirActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirChoose), CallbackData: tui.ChooseDirActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirCreate), CallbackData: tui.CreateNewDirActionCallback(root), StylePrimary: true}})
 	parent := filepath.Dir(root)
-	rows = append(rows, tui.Row{tui.Button{Text: "⬀ ../", CallbackData: tui.UpDirActionCallback(parent), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirUp), CallbackData: tui.UpDirActionCallback(parent), StylePrimary: true}})
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
 	return b.SendRichMenu(ctx, chatID, selectDirText, rows)
 }
@@ -1434,9 +1434,9 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []tui.Row {
 	rows := []tui.Row{}
 	for i, d := range dirs[start:end] {
 		name := filepath.Base(d)
-		rows = append(rows, tui.Row{tui.Button{Text: "📁 " + name, CallbackData: tui.ProjectSessionsCallback(start + i), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: tui.Folder(name), CallbackData: tui.ProjectSessionsCallback(start + i), StylePrimary: false}})
 	}
-	rows = append(rows, tui.Row{tui.Button{Text: "🆕 Add project", CallbackData: tui.AddActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(root), StylePrimary: true}})
 	if p.HasPagination() {
 		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenProjects, "", pg) }
 		rows = append(rows, tui.PaginationRow(p, pageCb, nil))
@@ -2074,7 +2074,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	commands := b.agentCommands(ctx, chatID)
 	if len(entries) == 0 {
 		keyboard := b.keyboard([]tui.Row{
-			tui.Row{tui.Button{Text: "➕ New session", CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}},
+			tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}},
 			tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 		})
 		logDelivery(chatID, "sendMessage", false)
@@ -2152,7 +2152,7 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []tui.Row {
 			rows = append(rows, row)
 			row = tui.Row{}
 		}
-		row = append(row, tui.Button{Text: "/" + name, CallbackData: callback, StylePrimary: false})
+		row = append(row, tui.Button{Text: tui.Command(name), CallbackData: callback, StylePrimary: false})
 	}
 	if len(row) > 0 {
 		rows = append(rows, row)
@@ -2186,7 +2186,7 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 			end = len(entries)
 		}
 	}
-	rows := []tui.Row{tui.Row{tui.Button{Text: "➕ New session", CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}}}
+	rows := []tui.Row{tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}}}
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
@@ -2204,12 +2204,12 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenSessions, idxStr, pg) }
 		controls := tui.Row{}
 		if p.Page > 1 {
-			controls = append(controls, tui.Button{Text: "⬅ Prev", CallbackData: pageCb(p.Page - 1), StylePrimary: false})
+			controls = append(controls, tui.Button{Text: tui.Sentence(tui.PagerPrev), CallbackData: pageCb(p.Page - 1), StylePrimary: false})
 		}
 		controls = append(controls, tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true})
-		controls = append(controls, tui.Button{Text: "⚙ Manage", CallbackData: tui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true})
+		controls = append(controls, tui.Button{Text: tui.Sentence(tui.PagerManage), CallbackData: tui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true})
 		if p.Page < p.TotalPages {
-			controls = append(controls, tui.Button{Text: "➡ Next", CallbackData: pageCb(p.Page + 1), StylePrimary: false})
+			controls = append(controls, tui.Button{Text: tui.Sentence(tui.PagerNext), CallbackData: pageCb(p.Page + 1), StylePrimary: false})
 		}
 		rows = append(rows, controls)
 	} else {
@@ -2304,7 +2304,7 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 // manageMenuKeyboard builds the project management menu keyboard.
 func (b *Bot) manageMenuKeyboard(index int) map[string]any {
 	rows := []tui.Row{
-		tui.Row{tui.Button{Text: "🗑 Delete all sessions", CallbackData: tui.DeleteAllActionCallback(index), StylePrimary: false}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.SessionsDeleteAll), CallbackData: tui.DeleteAllActionCallback(index), StylePrimary: false}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 	}
 	return b.keyboard(rows)
@@ -2327,8 +2327,8 @@ func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDirOrInde
 // confirmDelete opens the delete confirmation dialog.
 func (b *Bot) confirmDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDir string) error {
 	rows := []tui.Row{
-		{tui.Button{Text: "▸ Удалить", CallbackData: tui.ConfirmDeleteCallback(projectDir), StylePrimary: true}},
-		{tui.Button{Text: "Отмена", CallbackData: tui.BackToProjectsCallback(), StylePrimary: false}},
+		{tui.Button{Text: tui.Sentence(tui.ConfirmDelete), CallbackData: tui.ConfirmDeleteCallback(projectDir), StylePrimary: true}},
+		{tui.Button{Text: tui.Sentence(tui.Cancel), CallbackData: tui.BackToProjectsCallback(), StylePrimary: false}},
 	}
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Удалить все завершённые сессии проекта? Активные сессии сохранятся.", "", b.keyboard(rows))
 }

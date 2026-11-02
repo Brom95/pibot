@@ -80,6 +80,24 @@ const (
 	// word for both would quietly change what a reader sees.
 	PositionButtonHeader Code = "position-button-header"
 	PositionButtonFooter Code = "position-button-footer"
+	// The navigation labels of the start, project and session menus. Each is a button a reader
+	// presses, so each is a sentence this table owns even though the action behind it is the centre's.
+	MenuNewSession    Code = "menu-new-session"
+	MenuProjects      Code = "menu-projects"
+	MenuLastSession   Code = "menu-last-session"
+	MenuSettings      Code = "menu-settings"
+	ProjectAdd        Code = "project-add"
+	DirChoose         Code = "dir-choose"
+	DirCreate         Code = "dir-create"
+	DirUp             Code = "dir-up"
+	SessionNew        Code = "session-new"
+	PagerPrev         Code = "pager-prev"
+	PagerManage       Code = "pager-manage"
+	PagerNext         Code = "pager-next"
+	SessionsDeleteAll Code = "sessions-delete-all"
+	ConfirmDelete     Code = "confirm-delete"
+	Cancel            Code = "cancel"
+	FolderMarker      Code = "folder-marker"
 )
 
 var sentences = map[Code]string{
@@ -117,6 +135,22 @@ var sentences = map[Code]string{
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
 	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
+	MenuNewSession:    "🚀 New session",
+	MenuProjects:      "🗂 Projects",
+	MenuLastSession:   "🕐 Last working session",
+	MenuSettings:      "⚙️ Settings",
+	ProjectAdd:        "🆕 Add project",
+	DirChoose:         "Choose current directory",
+	DirCreate:         "🆕 Create new dir",
+	DirUp:             "⬀ ../",
+	SessionNew:        "➕ New session",
+	PagerPrev:         "⬅ Prev",
+	PagerManage:       "⚙ Manage",
+	PagerNext:         "➡ Next",
+	SessionsDeleteAll: "🗑 Delete all sessions",
+	ConfirmDelete:     "▸ Удалить",
+	Cancel:            "Отмена",
+	FolderMarker:      "📁",
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an
@@ -199,4 +233,15 @@ func Labelled(label Code, value string) string {
 // reader the same word the callback carries, and changing that is a wording decision of its own.
 func ElementHeader(element string) string {
 	return element + ":"
+}
+
+// Folder names a directory button: the marker this table carries and the name the centre was given.
+func Folder(name string) string {
+	return Sentence(FolderMarker) + " " + name
+}
+
+// Command names a command button. The command itself is the centre's fact; the leading slash is how
+// this interface shows one.
+func Command(name string) string {
+	return "/" + name
 }
