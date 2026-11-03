@@ -22,6 +22,11 @@ const (
 	// "At most 100 commands can be specified", and a longer list is rejected outright.
 	MenuCommandsMax = 100
 
+	// CommandNameMaxLen is the length ceiling for one BotCommand name. The API states
+	// "Text of the command; 1-32 characters. Can contain only lowercase English letters,
+	// digits and underscores".
+	CommandNameMaxLen = 32
+
 	// CommandDescriptionMaxLen is the longest a menu command description may be. The API states
 	// "Description of the command; 1-256 characters".
 	CommandDescriptionMaxLen = 256

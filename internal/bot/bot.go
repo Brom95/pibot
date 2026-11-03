@@ -179,27 +179,13 @@ const (
 	commandSetSession = "session"
 )
 
-// homeCommands is the contextual command set for chats without a bound session.
-var homeCommands = []telegram.Command{
-	{Command: "start", Description: "Start the bot"},
-	{Command: "help", Description: "Show help"},
-	{Command: "new", Description: "Start a new session"},
-	{Command: "project", Description: "Manage projects"},
-	{Command: "info", Description: "Show working directory info"},
-	{Command: "logs", Description: "Show logs tail"},
-	{Command: restartCommandName, Description: "Rebuild and restart the service"},
-}
+// homeCommands and sessionCommands are the contextual sets this bridge registers, taken from
+// the interface's own declaration rather than written down here: the names a Telegram reader
+// is offered belong to internal/telegram, which is also the package that states Telegram's
+// limits on what such a name may be.
+var homeCommands = telegram.HomeCommands()
 
-// sessionCommands is the contextual command set shown while a session is bound.
-var sessionCommands = []telegram.Command{
-	{Command: "new", Description: "Start a new session"},
-	{Command: "status", Description: "Show agent status"},
-	{Command: "compact", Description: "Compact context"},
-	{Command: "stop", Description: "Stop the agent"},
-	{Command: "detach", Description: "Detach session"},
-	{Command: "logs", Description: "Show logs tail"},
-	{Command: restartCommandName, Description: "Rebuild and restart the service"},
-}
+var sessionCommands = telegram.SessionCommands()
 
 // commandSet picks the contextual command set from the chat's session state.
 func (b *Bot) commandSet(chatID int64) string {
@@ -355,13 +341,6 @@ func (b *Bot) agentCommands(ctx context.Context, chatID int64) []pi.AgentCommand
 	return cmds
 }
 
-// Telegram's own BotCommand limits, from the Bot API: a command name is 1-32
-// characters of lowercase letters, digits and underscores, and a description is
-// 1-256 characters.
-const (
-	maxTelegramCommandNameLen = 32
-)
-
 // telegramCommandName normalizes an agent command name into a Telegram bot
 // command name: lowercase a-z0-9_, at most 32 characters, and never beginning or
 // ending with a separator. It returns an empty string when no Telegram-safe name
@@ -384,8 +363,8 @@ func telegramCommandName(name string) string {
 		}
 	}
 	out := strings.Trim(sb.String(), "_")
-	if len(out) > maxTelegramCommandNameLen {
-		out = strings.Trim(out[:maxTelegramCommandNameLen], "_")
+	if len(out) > telegram.CommandNameMaxLen {
+		out = strings.Trim(out[:telegram.CommandNameMaxLen], "_")
 	}
 	return out
 }
@@ -441,7 +420,7 @@ func uniqueCommandName(name string, used map[string]bool) string {
 	}
 	for n := 2; n <= 999; n++ {
 		suffix := "_" + strconv.Itoa(n)
-		room := maxTelegramCommandNameLen - len(suffix)
+		room := telegram.CommandNameMaxLen - len(suffix)
 		if room < 2 {
 			break
 		}
