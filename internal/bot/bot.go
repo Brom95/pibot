@@ -3665,6 +3665,15 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 			return
 		}
 		if held != "" {
+			// The same answer text arriving twice is one answer the engine handed twice - the
+			// completed block and the message that closed the turn - not a second answer that
+			// proved the first one mid-run. Released as interim it would be followed by a final
+			// delivery the suppression then reads as already delivered, and the chat keeps an
+			// interim message holding working blocks as the run's last word. It stays held, so
+			// the run closes with its answer as the run's own notifying message.
+			if strings.TrimSpace(held) == text {
+				return
+			}
 			b.closeAndRestartDraft(ctx, chatID)
 			b.sendBufferIfActive(ctx, chatID)
 			b.sendAnswerBlocks(ctx, chatID, held, false)

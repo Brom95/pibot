@@ -32,6 +32,10 @@
 - [ ] 4.3 Make one run end without an answer for real - a worker killed by its own timeout is the measured case already on this machine - and confirm the chat got the closing word and nothing was passed off as its report.
 - [ ] 4.4 Restart the daemon with a unit unfinished and confirm the report says it cannot tell, quoting the journal.
 
+- [ ] 4.5 Tell the agent, once, that its previous run ended without a report, through the one-time drive the centre already uses for a cut run (RunLedger.MarkStopNote, ReconcileRuns), and record in this row what a run the reader stopped is told instead - a stopped run is not an abandoned one, and the two facts must not both be driven.
+- [ ] 4.6 Prove the drive live: a run that brings no answer, the next contact with that agent, and the journal line that shows the word was carried exactly once. Quote the journal.
+- [ ] 4.7 Prove the durable half: restart the centre between the empty run and the next contact, and confirm the drive came from the record rather than from memory, quoting the journal.
+
 ## 5. Gate
 
 - [ ] 5.1 `go test ./...`, `go vet ./...`, `go build .`, `openspec validate background-work-visibility --strict`, and `openspec validate --all --strict` with the same count of passing units as before this change.

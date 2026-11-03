@@ -16,19 +16,19 @@ So the leak is not that the answer message inherits the draft - the answer path 
 
 ### D1. Split at the buffer, not at the answer
 
-The buffer path stops mixing: prose the agent wrote is delivered as its own message, and thinking, tool-call and report blocks are delivered as their own collapsed messages. The answer path stays what it is. Changing the buffer keeps the shape the reader already knows - a run ’s words in a paragraph message, working blocks collapsed - and avoids re-cutting the answer delivery, which two earlier changes already settled.
+The buffer path stops mixing: prose the agent wrote is delivered as its own message, and thinking, tool-call and report blocks are delivered as their own collapsed messages. The answer path stays what it is. Changing the buffer keeps the shape the reader already knows - a run’s words in a paragraph message, working blocks collapsed - and avoids re-cutting the answer delivery, which two earlier changes already settled.
 
 ### D2. The single notifying message is not up for grabs
 
-The notification rule the chat depends on - one message per interaction is allowed to interrupt, the run ’s closing message - is older than this change and is not touched: the split messages are delivered silently, exactly as buffer content is delivered silently now. The row that proves this is a test row, not a claim.
+The notification rule the chat depends on - one message per interaction is allowed to interrupt, the run’s closing message - is older than this change and is not touched: the split messages are delivered silently, exactly as buffer content is delivered silently now. The row that proves this is a test row, not a claim.
 
 ### D3. Nothing is lost by the split
 
-A reader who wants the run ’s reasoning still gets every block, in the same order they finished. The change is about which message they ride on, so the test that guards it asserts presence as well as separation - a fix that achieved cleanliness by dropping blocks fails this change.
+A reader who wants the run’s reasoning still gets every block, in the same order they finished. The change is about which message they ride on, so the test that guards it asserts presence as well as separation - a fix that achieved cleanliness by dropping blocks fails this change.
 
 ## Risks
 
-- Message count grows: one buffer message becomes two or more. Telegram tolerates it, but a run with many working blocks becomes several messages, and the reader ’s scrollback changes shape. This is the cost the Master chose when he chose answer-text-only answers.
+- Message count grows: one buffer message becomes two or more. Telegram tolerates it, but a run with many working blocks becomes several messages, and the reader’s scrollback changes shape. This is the cost the Master chose when he chose answer-text-only answers.
 - Ordering is load bearing. Working blocks must stay before the prose they produced, or a reader sees a conclusion before the work that reached it.
 - Duplication is the trap this area has fallen into before (archived change 2026-10-30-fix-stream-duplicate-sends). The split has to reuse the existing delivery of each block rather than send a second copy of it.
 
