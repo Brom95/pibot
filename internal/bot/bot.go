@@ -697,6 +697,13 @@ func New(cfg *config.Config) (*Bot, error) {
 	if err := pm.Init(ctx); err != nil {
 		return nil, err
 	}
+	// The wake-up notice for every conversation this centre remembers with a working session, fired at the
+	// start of the bridge and conditioned on nothing: the Master asked for it twice on 2026-11-03, last time
+	// as «Уведомлять сессию нужно независимо от того, закончен ран или нет». The sentence is the centre own
+	// (internal/pi AnnounceReboots) because the bridge may not speak agent-facing words - TestPackageDependencyArrows
+	// refused an import of internal/agent/pi here twice - and it is fired here rather than in Run because a
+	// startup announcement inside Run collided with the drain tests that exercise Run (row 12.9).
+	go pm.AnnounceReboots(ctx)
 	// Subscribe the run stream to the manager's output bus. The manager publishes
 	// run_start / run_block / run_end per run; the ui maps the universal run output
 	// onto the Telegram rich-message drafts: the draft is created at run_start,

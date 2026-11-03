@@ -2036,6 +2036,61 @@ func (m *Manager) NoteCutRun(chatID int64, reason string) {
 	go m.driveRestartNotice(chatID)
 }
 
+// AnnounceReboots is the unconditional notice the Master asked for on 2026-11-03 - «Уведомлять сессию
+// нужно независимо от того, закончен ран или нет», and before that: at the start of the manager the last
+// working session is brought up and always told. Every conversation this centre remembers with a working
+// directory is woken and told, whatever its run records say, because the fact the notice carries is not a
+// fact about run records: pi does not keep the turn a restart cut (docs/message-types.md), so nothing
+// inside a reopened session can tell its agent that the process reading it is a new one. A notice
+// conditioned on records is also a notice that never arrives - measured the same day, every call site of
+// the record-reading path in this tree was a test.
+//
+// It lives in the centre because the sentence belongs to the agent adapter module: internal/bot may not
+// import internal/agent/pi (measured twice by TestPackageDependencyArrows). It travels the door a reader
+// message travels, and it takes the owed cut-run notice with it, so one restart is not told twice.
+func (m *Manager) AnnounceReboots(ctx context.Context) {
+	for _, remembered := range m.PersistedChats() {
+		chatID := remembered.ChatID
+		dir := strings.TrimSpace(remembered.Dir)
+		if dir == "" {
+			continue
+		}
+		go m.announceReboot(chatID, dir)
+	}
+}
+
+// announceReboot wakes the conversation own session and puts the reboot sentence in front of its agent.
+// An owed cut-run notice is spent here rather than left for the next reader prompt: the same restart
+// reaches one agent once.
+func (m *Manager) announceReboot(chatID int64, dir string) {
+	ctx, cancel := context.WithTimeout(context.Background(), driveNoticeTimeout)
+	defer cancel()
+	m.stateMu.Lock()
+	reason, owed := m.restartNotices[chatID]
+	if owed {
+		delete(m.restartNotices, chatID)
+	}
+	m.stateMu.Unlock()
+	if _, err := m.GetOrCreate(ctx, chatID, dir); err != nil {
+		log.Printf("pibot: reboot announcement for chat=%d could not bring up its last working session: %v", chatID, err)
+		if owed {
+			m.stateMu.Lock()
+			m.noteCutRunLocked(chatID, reason)
+			m.stateMu.Unlock()
+		}
+		return
+	}
+	text := agentpi.RebootNotice
+	if named := strings.TrimSpace(reason); named != "" {
+		text += " The bridge names the reason it gave up on the run: " + named
+	}
+	if err := m.SendPrompt(ctx, chatID, dir, text, nil, nil); err != nil {
+		log.Printf("pibot: reboot announcement for chat=%d did not reach the agent: %v", chatID, err)
+		return
+	}
+	log.Printf("pibot: reboot announced to chat=%d at the wake-up of its session: owed=%v", chatID, owed)
+}
+
 // driveNoticeTimeout bounds a notice drive: it is a fact being carried, not a task to finish, and a drive
 // that cannot reach the session leaves the notice owed rather than spending it.
 const driveNoticeTimeout = 45 * time.Second
@@ -2079,8 +2134,6 @@ func (m *Manager) driveRestartNotice(chatID int64) {
 	}
 	log.Printf("pibot: restart notice driven to chat=%d at its session wake-up: %s", chatID, reason)
 }
-
-
 
 func (m *Manager) noteCutRunLocked(chatID int64, reason string) {
 	if m.restartNotices == nil {
