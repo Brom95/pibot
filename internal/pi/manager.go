@@ -1709,7 +1709,7 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	if s.runStream != nil {
 		liveAnswer = s.runStream.LiveAnswer()
 	}
-	if !agentpi.EndedWithNoWords(stopReason, errMsg, text) || strings.TrimSpace(liveAnswer) != "" {
+	if !agentpi.EndedWithNoWords(stopReason, errMsg, text) || agentpi.AnswerWords(liveAnswer) != "" {
 		s.mu.Unlock()
 		return false
 	}
@@ -1737,7 +1737,10 @@ func askCloserCall(ctx context.Context, ask func(context.Context, string) error,
 	if ask != nil {
 		return ask(ctx, message)
 	}
-	resp, err := client.FollowUp(ctx, message, nil)
+	// The closing ask travels as a prompt, not as a follow_up: docs/rpc-commands.md delivers a follow_up
+	// only after the agent finishes, and this ask is sent to a session whose turn just finished. See
+	// agentpi.ClosingAskCommand for the measured lateness this replaces.
+	resp, err := client.Send(ctx, agentpi.ClosingAskCommand(message))
 	if err != nil {
 		return err
 	}
@@ -2030,23 +2033,18 @@ func (m *Manager) NoteCutRun(chatID int64, reason string) {
 	m.stateMu.Lock()
 	m.noteCutRunLocked(chatID, reason)
 	m.stateMu.Unlock()
-	// Marking is not the end of this row: the Master asked on 2026-11-03 that the notice reach the
-	// session at its wake-up rather than wait for a reader, so the centre wakes that conversation and
-	// puts the fact in front of the agent there.
 	go m.driveRestartNotice(chatID)
 }
 
-// driveNoticeTimeout bounds a notice drive: it is a fact being carried, not a task to finish, and a
-// drive that cannot reach the session leaves the notice owed rather than spending it.
+// driveNoticeTimeout bounds a notice drive: it is a fact being carried, not a task to finish, and a drive
+// that cannot reach the session leaves the notice owed rather than spending it.
 const driveNoticeTimeout = 45 * time.Second
 
-// driveRestartNotice wakes the conversation own session and puts the restart notice in front of the
-// agent. That is the only moment the agent of a cut session learns what its own record cannot say: pi
-// does not persist the turn a restart cut (docs/message-types.md), and nothing in a reopened session
-// says the process reading it is a new one.
-//
-// The notice is taken off the owed list before it is sent, so one restart is not told twice - once by
-// this drive and again carried in front of the next prompt. A drive that could not happen leaves it owed.
+// driveRestartNotice wakes the conversation own session and puts the restart notice in front of the agent.
+// It lives in the centre on purpose: the wording the agent is spoken to belongs to the agent adapter
+// module, and internal/bot is not allowed to reach into internal/agent/pi (measured twice today by
+// TestPackageDependencyArrows). The notice is taken off the owed list before it is sent, so one restart is
+// not told twice - once by this drive and again carried in front of the next reader prompt.
 func (m *Manager) driveRestartNotice(chatID int64) {
 	dir := m.LastDir(chatID)
 	if dir == "" {
@@ -2081,6 +2079,8 @@ func (m *Manager) driveRestartNotice(chatID int64) {
 	}
 	log.Printf("pibot: restart notice driven to chat=%d at its session wake-up: %s", chatID, reason)
 }
+
+
 
 func (m *Manager) noteCutRunLocked(chatID int64, reason string) {
 	if m.restartNotices == nil {

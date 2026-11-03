@@ -27,6 +27,7 @@ func TestUserFacingSentencesAreNotWrittenInTheCentre(t *testing.T) {
 	agentFacing := map[string]string{
 		"ClosingAsk":    "row 12.6: the ask the bridge sends the agent for the answer a run left unwritten",
 		"RestartNotice": "row 12.7: the notice the bridge carries into a session whose run a restart cut",
+		"RebootNotice":  "row 12.9: the notice the bridge speaks to the agent at the wake-up of the last working session of a chat",
 	}
 	dirs := []string{"../../bot", "../../agent", "../../agent/pi", "../../format"}
 	var found []string

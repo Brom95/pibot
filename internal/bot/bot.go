@@ -1331,6 +1331,17 @@ func (b *Bot) takeDrainCut(chatID int64) bool {
 func (b *Bot) Run(ctx context.Context) error {
 	offset := b.loadPollOffset()
 	b.warmMenusAtStartup(ctx)
+	// The reboot notice for the last working session of every remembered chat belongs here, at the start of
+	// the bridge, together with the reconciliation of the runs the ledger still holds open - and neither is
+	// wired, which is a defect rather than a decision: measured on 2026-11-03, every call site of
+	// ReconcileRuns in this tree is a test, so the restart notice the specs describe has never had a start to
+	// fire on, and no `run closed with no answer` line had ever been logged in the live journal before
+	// 16:21:29 that day. Wiring them is owed with two measured walls taken into account, recorded in row 12.9
+	// of layered-module-architecture: the bridge may not import internal/agent/pi, so the sentence has to be
+	// spoken by the centre through a port method, and a startup announcement made inside Run collided with
+	// three drain tests that exercise Run (TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded,
+	// TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded, TestDrainGivesUpAtTheTimeoutAndAnnouncesTheCut,
+	// all green again once the wiring came out).
 
 	// The side that reads Telegram and the side that works on what was read are two sides with a queue between
 	// them. Before this split they were one side, and the measured cost of that is in the journal of 2026-11-02:

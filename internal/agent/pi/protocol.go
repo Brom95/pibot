@@ -2,6 +2,7 @@ package pi
 
 import (
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -355,12 +356,55 @@ func ExtractThinking(messages []any) string {
 	return strings.TrimSpace(b.String())
 }
 
+// answerToolCallBlocks matches the tool-call markup the harness puts in the assistant text when the model
+// routes calls through text: an opened block runs to its closing tag, or to the end of the text when the
+// run was cut in the middle of the call. The shapes are the ones measured in the live journal of 2026-11-03
+// (the run_end text of draft 4 at 16:08:22, draft 6 at 16:15:41 and draft 7 at 16:17:45 started with it).
+var answerToolCallBlocks = regexp.MustCompile(`(?s)<(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)\b.*?(?:</(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)>|$)`)
+var answerToolCallFragments = regexp.MustCompile(`(?m)^\s*</?(?:function|parameter|invoke|antml:[a-z_]+|tool_call|tool_result)\b.*$`)
+
+// AnswerWords returns the words a run actually wrote for the reader. Tool-call markup is machinery, not
+// prose, and an outcome line of this bridge is not the answer of the run either: a run must not be counted
+// as answered by the notice that says it wrote nothing.
+func AnswerWords(text string) string {
+	out := answerToolCallBlocks.ReplaceAllString(text, "")
+	out = answerToolCallFragments.ReplaceAllString(out, "")
+	kept := make([]string, 0, 4)
+	for _, line := range strings.Split(out, "\n") {
+		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "🏁") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.TrimSpace(strings.Join(kept, "\n"))
+}
+
 // ClosingAsk is what the bridge hands the agent when a run ended the way a finished run ends and the
 // on 2026-11-03). It travels through the agent follow-up queue, so pi delivers it when the agent has no
 // more tool calls, and it is a request for words rather than for more work: the sentence says no tool
 // call, because an agent that answers the ask with another call is how a run comes to close on working
 // blocks - which is the defect rows 12.1 and 12.3 record the reader complaining about.
 const ClosingAsk = "You finished the run without a final message for the reader. Did you really finish it? If the work is not finished, finish it now; if it is finished, write the final message the reader is waiting for."
+
+// RebootNotice is what the agent of a session is told at the start of the bridge, unconditionally, for
+// every conversation the centre remembers with a working session. It is not about a cut run - that is
+// RestartNotice, which the bridge carries in front of the next reader prompt when its own records say a
+// restart cut one - and it is the sentence the Master asked for on 2026-11-03 («При старте менеджера
+// ВСЕГДА поднимается экземпляр последней рабочей сессии и в чат с ней всегда отправляется "You were
+// rebooted. Now you can continue your work if you needed"»): the new process says who it is and hands the
+// choice of continuing back to the agent, which is the only party that knows whether the work was left
+// unfinished. Nothing of it is written to the chat.
+const RebootNotice = "You were rebooted: a new process of the bridge is reading this session. You can continue your work now if you had work left; if the work was finished, write the final message the reader is waiting for."
+
+// ClosingAskCommand carries the closing ask to the agent process as a prompt, and naming that choice here
+// is the point. docs/rpc-commands.md says a follow_up is "processed after the agent finishes", so an ask
+// sent as a follow_up is not delivered to a session that just finished its turn: the journal of 2026-11-03
+// measured the lateness exactly - the ask fired at 16:21:29, the reader had the outcome line at 16:21:33,
+// and the agent read the ask only at the start of the next turn, opened by the reader at 16:22:23. A prompt
+// opens the turn the ask is meant to open, and it travels the same door a reader message travels.
+func ClosingAskCommand(message string) map[string]any {
+	return map[string]any{"type": "prompt", "message": message}
+}
 
 // RestartNotice is carried into a session whose run a daemon restart cut (row 12.7). The reason it has
 // to be said out loud is pi's own storage rule (docs/message-types.md): a partial assistant message
@@ -387,7 +431,7 @@ func CarryRestartNotice(message string) (string, bool) {
 // are deliberately excluded: those endings are not the agent having nothing to say - a run the reader
 // stopped, an interrupted run and an errored run are each given their own handling.
 func EndedWithNoWords(stopReason, errMsg, text string) bool {
-	if errMsg != "" || strings.TrimSpace(text) != "" {
+	if errMsg != "" || AnswerWords(text) != "" {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(stopReason)) {
