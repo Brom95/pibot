@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -4168,31 +4167,38 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 // The block is collapsed by default, so a run of tool actions reads as
 // compact summaries until the user expands one.
 func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
-	summary := b.ToolName
+	summary := strings.TrimSpace(b.ToolName)
+	human := strings.TrimSpace(b.Text)
 	if summary == "" {
-		summary = strings.TrimSpace(b.Text)
+		if looksLikeJSONPayload(human) {
+			// A call this bridge cannot name has nothing to show it: naming it is all
+			// the reader would get, and the payload it carried is not the agent speaking.
+			return nil, false
+		}
+		summary = human
 	}
 	if summary == "" {
 		return nil, false
 	}
-	nested := b.Text
-	if strings.TrimSpace(nested) == "" {
+	nested := human
+	if nested == "" || looksLikeJSONPayload(nested) {
 		nested = summary
-	}
-	nestedBlock := map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(nested))}
-	if strings.HasPrefix(strings.TrimSpace(nested), "{") {
-		// The action carries a raw tool-call JSON payload: render it as a
-		// multiline code block with JSON syntax instead of prose.
-		var buf bytes.Buffer
-		if err := json.Indent(&buf, []byte(nested), "", "  "); err == nil {
-			nestedBlock = telegram.RichBlockPreformatted("json", buf.String())
-		}
 	}
 	return map[string]any{
 		"type":    "details",
 		"summary": toolSummaryPrefix + summary,
-		"blocks":  []map[string]any{nestedBlock},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(nested))}},
 	}, true
+}
+
+// looksLikeJSONPayload reports that a block carries a tool-call argument payload
+// rather than words the agent chose.
+func looksLikeJSONPayload(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "{") {
+		return false
+	}
+	return json.Valid([]byte(trimmed))
 }
 
 // thinkingStreamBlock renders an interim thinking block as a collapsible details

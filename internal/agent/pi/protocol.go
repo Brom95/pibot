@@ -124,14 +124,47 @@ type ToolAction struct {
 // FormatToolAction renders a tool action as the block text shown during a run.
 // A tool action that carries a raw payload (full raw tool-call JSON) uses it
 // verbatim; otherwise it falls back to the human-readable "Name: Summary" line.
+// FormatToolAction renders a tool call as one named line for the reader: the tool's
+// name and, when this adapter can name what the call was pointed at, that hint. The
+// arguments themselves are never carried — a payload is not something the agent said.
 func FormatToolAction(a ToolAction) string {
-	if a.Raw != "" {
-		return a.Raw
-	}
 	if a.Summary != "" {
 		return a.Name + ": " + a.Summary
 	}
+	if hint := toolActionHint(a.Raw); hint != "" {
+		return a.Name + ": " + hint
+	}
 	return a.Name
+}
+
+// toolActionHint names, in this adapter's own words, what a tool call was pointed at.
+// Only argument names this adapter recognises are read; a payload it cannot name stays
+// unspoken instead of reaching the reader as JSON.
+func toolActionHint(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !json.Valid([]byte(trimmed)) {
+		return ""
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &fields); err != nil {
+		return ""
+	}
+	for _, key := range []string{"command", "path", "file_path", "pattern", "query", "objective", "prompt"} {
+		text, ok := fields[key].(string)
+		if !ok {
+			continue
+		}
+		text = strings.Join(strings.Fields(text), " ")
+		if text == "" {
+			continue
+		}
+		runes := []rune(text)
+		if len(runes) > 120 {
+			return string(runes[:119]) + "…"
+		}
+		return text
+	}
+	return ""
 }
 
 // RawToolCallJSON renders tool arguments as a compact JSON string carrying the

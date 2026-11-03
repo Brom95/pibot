@@ -2482,27 +2482,34 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 	}
 }
 
-func TestToolStreamBlockRendersJSONAsCodeBlock(t *testing.T) {
-	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "bash", Text: `{"command":"ls -la"}`})
+// TestToolStreamBlockCarriesNoRawPayload: a tool call is named for the reader, not
+// dumped. The payload a call carried must never reach the chat as JSON.
+func TestToolStreamBlockCarriesNoRawPayload(t *testing.T) {
+	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "codemode", Text: "{\"code\":\"const x = 1\",\"max_output_tokens\":9000}"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
-	if block["type"] != "details" {
-		t.Fatalf("block = %v, want details", block)
+	summary, _ := block["summary"].(string)
+	if summary != toolSummaryPrefix+"codemode" {
+		t.Fatalf("tool details summary = %v, want %q", summary, toolSummaryPrefix+"codemode")
 	}
 	nested, ok := block["blocks"].([]map[string]any)
 	if !ok || len(nested) != 1 {
 		t.Fatalf("details must wrap content in a nested blocks array: %v", block)
 	}
-	if nested[0]["type"] != "pre" {
-		t.Fatalf("tool body block = %v, want preformatted with JSON syntax", nested[0])
+	if nested[0]["type"] == "pre" {
+		t.Fatalf("tool arguments must not be shown as a JSON code block: %v", nested[0])
 	}
-	pre := nested[0]
-	if lang, _ := pre["language"].(string); lang != "json" {
-		t.Fatalf("tool body language = %v, want %q", pre["language"], "json")
+	if text, _ := nested[0]["text"].(string); strings.Contains(text, "max_output_tokens") {
+		t.Fatalf("tool body text = %v, want no argument payload", text)
 	}
-	if got, _ := pre["text"].(string); !strings.Contains(got, "ls -la") {
-		t.Fatalf("tool body text = %v, want the raw JSON payload", pre["text"])
+}
+
+// TestToolStreamBlockRefusesUnnamedRawPayload: a call this bridge cannot name is not
+// content the reader is given, because naming it is all there is to show.
+func TestToolStreamBlockRefusesUnnamedRawPayload(t *testing.T) {
+	if _, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: "{\"command\":\"ls\"}"}); ok {
+		t.Fatal("an unnamed tool payload must not be rendered as content")
 	}
 }
 

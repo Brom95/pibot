@@ -491,6 +491,11 @@
 - [ ] 10.2 Verify the live daemon end to end after `./install.sh`: a prompt streams and finalises, the menu opens and navigates, `/stop` acknowledges, a run cut by `/restart` records its end and is not resumed by the next start, and both state documents retain their keys
 - [ ] 10.3 Map every `layer-boundaries` scenario to at least one test that exercises it (replaceability, degradation without a capability, opaque carriage, boundary check failure) in `verification.md`, and verify the map lists no unmapped scenario
 
+## 11. Defect closed while the chat was being read live
+
+- [x] 11.1 Stop carrying a tool call's arguments into the reader's chat. Measured live: every script and shell call arrived as an indented JSON block, and the Master reported he could not read the report at all ("это toll_call").
+  - **Red first.** `TestFormatToolActionNeverNamesRawArguments` in the agent adapter's own test file, plus `TestToolStreamBlockCarriesNoRawPayload` and `TestToolStreamBlockRefusesUnnamedRawPayload` in the bridge, reproduced it verbatim: the bridge built `type:pre language:json text:{ … "max_output_tokens": 9000 }`, and a call with no name was still rendered as content. The earlier test `TestToolStreamBlockRendersJSONAsCodeBlock` asked for exactly that dump and was replaced by the two new ones.
+  - **Green.** The adapter names a call instead of quoting it: the tool name, plus a hint read only from argument names this adapter recognises (`command`, `path`, `file_path`, `pattern`, `query`, `objective`, `prompt`), folded to one line and trimmed to 120 runes; a payload it cannot name stays unspoken. The bridge renders a tool call as a `🔧 <name>` expander carrying that named line, refuses a call it cannot name, and no longer indents a payload. `go build ./...`, `go vet ./...` and `go test ./internal/agent/pi ./internal/bot` pass.
 ## Workflow follow-up
 
 - Archive the change once the project's review requirements are satisfied, so `layer-boundaries` becomes a main spec and the `telegram-bridge` wording lands.
