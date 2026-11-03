@@ -39,4 +39,12 @@ func TestARefusedMenuRegistrationNamesWhatItOffered(t *testing.T) {
 	if !strings.Contains(recorded, "total=12") || !strings.Contains(recorded, "agent=1") {
 		t.Fatalf("the refusal record must name the composition it offered, got %q", recorded)
 	}
+	// The measured live refusal of 2026-11-03 named 59 commands while a probe of this change showed
+	// Telegram accepting 59 and 100 and refusing 101 - so the count was not what Telegram objected
+	// to. The refusal record has therefore to name the shape it offered: how long the longest command
+	// name and the longest description were, which is the difference between a list that was too
+	// long and a list carrying an entry Telegram would not take.
+	if !strings.Contains(recorded, "longestName=") || !strings.Contains(recorded, "longestDescription=") {
+		t.Fatalf("the refusal record does not name the shape of what it offered, got %q", recorded)
+	}
 }

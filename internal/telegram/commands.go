@@ -56,6 +56,22 @@ func copyCommands(in []Command) []Command {
 	return out
 }
 
+// DedupeCommands keeps the first entry for each command name and drops the later ones, in the
+// order they were given. Two contextual sets share names by design, and Telegram is asked about
+// a name once - a repeated name is a wasted slot and, past the limit, it can cost the menu.
+func DedupeCommands(in []Command) []Command {
+	seen := map[string]bool{}
+	out := make([]Command, 0, len(in))
+	for _, c := range in {
+		if seen[c.Command] {
+			continue
+		}
+		seen[c.Command] = true
+		out = append(out, c)
+	}
+	return out
+}
+
 // commandNamePattern is Telegram's rule for a BotCommand name: lowercase English letters,
 // digits and underscores. The length bounds are declared in limits.go.
 var commandNamePattern = regexp.MustCompile(`^[a-z0-9_]+$`)

@@ -1355,6 +1355,10 @@ type fakeTransport struct {
 	// setCommandsErr makes the menu registration fail, so a rejected command set
 	// can be observed instead of assumed.
 	setCommandsErr error
+	// setCommandsRefuseAbove makes the transport answer the way Telegram did live on 2026-11-03
+	// 08:29:37 - a menu long enough to be refused outright, while a shorter one would be taken.
+	// 0 means every length is accepted.
+	setCommandsRefuseAbove int
 	// editTextErr makes the next plain-text edit fail the way Telegram answered live on 2026-11-02
 	// 21:26:28 - 400 "message is not modified". A test that has to know what the bridge does with
 	// that answer has to be able to hand it over honestly. It is one-shot: the answer belongs to one
@@ -1387,7 +1391,13 @@ func (f *fakeTransport) SetMyCommands(ctx context.Context, commands []telegram.C
 	defer f.mu.Unlock()
 	f.setCommands = append(f.setCommands, commands)
 	f.lastSetCommands = commands
-	return f.setCommandsErr
+	if f.setCommandsErr != nil {
+		return f.setCommandsErr
+	}
+	if f.setCommandsRefuseAbove > 0 && len(commands) > f.setCommandsRefuseAbove {
+		return fmt.Errorf("telegram api error: method=setMyCommands ok=false error_code=400 description=Bad Request: BOT_COMMANDS_TOO_MUCH")
+	}
+	return nil
 }
 
 func (f *fakeTransport) GetUpdates(ctx context.Context, offset int64, limit int, timeoutSec int, allowedUpdates []string) ([]telegram.TelegramUpdate, error) {

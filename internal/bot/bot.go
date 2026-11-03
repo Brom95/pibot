@@ -251,7 +251,14 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	// what was offered - measured on 2026-11-03, three BOT_COMMANDS_TOO_MUCH refusals at
 	// 06:03:56, 06:04:01 and 06:04:04 left no composition anywhere near them.
 	botCount, agentCount := 0, 0
+	longestName, longestDescription := 0, 0
 	for _, c := range resolved {
+		if units := telegramUnits(c.Command); units > longestName {
+			longestName = units
+		}
+		if units := telegramUnits(c.Description); units > longestDescription {
+			longestDescription = units
+		}
 		if botNames[c.Command] {
 			botCount++
 			continue
@@ -263,15 +270,47 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	if signature == b.lastMenuCommands {
 		return nil
 	}
-	if err := b.tg.SetMyCommands(ctx, resolved); err != nil {
-		// A set Telegram rejected is not a registered menu. Remembering it would keep the
-		// stale menu for this state without ever trying again.
-		log.Printf("pibot: menu refused chat=%d total=%d bot=%d agent=%d: %v", chatID, len(resolved), botCount, agentCount, err)
-		return err
+	if err := b.tg.SetMyCommands(ctx, resolved); err == nil {
+		b.lastMenuCommands = signature
+		log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d", chatID, len(resolved), botCount, agentCount)
+		return nil
+	} else if err != nil {
+		log.Printf("pibot: menu refused chat=%d total=%d bot=%d agent=%d longestName=%d longestDescription=%d: %v", chatID, len(resolved), botCount, agentCount, longestName, longestDescription, pollFailureReason(err))
+		if agentCount == 0 {
+			// There is nothing left to narrow to: the refused set was already only the
+			// interface's own declared commands, so the refusal is reported as it stands.
+			return err
+		}
+		// Telegram refused the whole list, not part of it - nothing was registered. The offered
+		// set is re-narrowed to the interface's own declared commands, the half this daemon can
+		// always advertise, so a reader keeps a working menu instead of keeping whatever menu
+		// happened to be registered before this state existed. Measured live on 2026-11-03 at
+		// 08:29:37, where total=59 bot=11 agent=48 was refused outright and the reader was left
+		// with the 11-command menu the previous registration had set.
+		fallback := telegram.DedupeCommands(commands)
+		if err := b.tg.SetMyCommands(ctx, fallback); err != nil {
+			return fmt.Errorf("menu narrowed to %d declared commands and Telegram refused that too: %w", len(fallback), err)
+		}
+		b.lastMenuCommands = menuCommandSignature(fallback)
+		log.Printf("pibot: menu narrowed chat=%d total=%d bot=%d agent=0 after Telegram refused %d agent command(s)", chatID, len(fallback), botCount, agentCount)
+		return nil
 	}
-	b.lastMenuCommands = signature
-	log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d", chatID, len(resolved), botCount, agentCount)
 	return nil
+}
+
+// telegramUnits counts what Telegram counts as the characters of a string: UTF-16 code units,
+// which is how the Bot API states its 1-32 character command name and 1-256 character
+// description bounds. A rune outside the basic plane costs Telegram two of them, so counting
+// runes would measure a smaller number than Telegram does.
+func telegramUnits(s string) int {
+	units := 0
+	for _, r := range s {
+		units++
+		if r > 0xFFFF {
+			units++
+		}
+	}
+	return units
 }
 
 // menuCommandSignature is the identity of a resolved menu: its command names and

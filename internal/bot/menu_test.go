@@ -185,8 +185,11 @@ func TestLongAgentCommandDescriptionIsShortenedWhole(t *testing.T) {
 	}
 }
 
-// TestMenuRegistrationFailureIsNotCached: a set Telegram rejected has to be tried
-// again, not remembered as applied.
+// TestMenuRegistrationFailureIsNotCached: a set Telegram rejected has to be tried again, not
+// remembered as applied. How many attempts one state costs is not the point - since row 4.12 a
+// refusal is answered with a narrowed second offer - so what is pinned here is that no refused
+// set is ever recorded as applied: the next menu state still goes to Telegram instead of being
+// skipped by a remembered signature.
 func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	ft := &fakeTransport{setCommandsErr: errors.New("can't parse BotCommand: Can't find field \"command\"")}
 	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
@@ -194,16 +197,17 @@ func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	if err := b.applyMenuCommands(ctx, 42); err == nil {
 		t.Fatalf("a failed registration must be reported to the caller")
 	}
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected the failed registration to be attempted once, got %d", len(ft.setCommands))
+	refused := len(ft.setCommands)
+	if refused < 1 {
+		t.Fatal("the refused menu was never offered to Telegram at all")
 	}
 
 	ft.setCommandsErr = nil
 	if err := b.applyMenuCommands(ctx, 42); err != nil {
 		t.Fatalf("applyMenuCommands after the failure: %v", err)
 	}
-	if len(ft.setCommands) != 2 {
-		t.Fatalf("a rejected command set was recorded as applied: %d registration(s) sent for %d menu states", len(ft.setCommands), 1)
+	if len(ft.setCommands) <= refused {
+		t.Fatalf("a rejected command set was recorded as applied: %d registration(s) sent for one menu state", len(ft.setCommands))
 	}
 }
 
