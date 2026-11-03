@@ -34,10 +34,15 @@ const AgentKindPi = "pi"
 // through the harness, with a short description for UI presentation. The name
 // follows the harness invocation form (for example a skill command such as
 // "skill:<name>" or a plain extension command name).
+// AgentCommand is one command the agent offers for a project, carrying where it came from: the provenance the
+// agent adapter read out of the answer (source, origin, scope) is what lets an interface tell a command of this
+// project apart from one the reader installed into their own agent environment (row 13.2).
 type AgentCommand struct {
 	Name        string
 	Description string
 	Source      string
+	Origin      string
+	Scope       string
 }
 
 // ChatState is the centre's per-chat record, bound here: which project the reader works
@@ -337,6 +342,8 @@ func agentCommandsFrom(specs []agent.CommandSpec) []AgentCommand {
 			Name:        spec.Name,
 			Description: spec.Description,
 			Source:      spec.Kind,
+			Origin:      spec.Origin,
+			Scope:       spec.Scope,
 		})
 	}
 	return commands

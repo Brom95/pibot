@@ -374,7 +374,18 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 	// agent side is the Telegram interface layer's decision, in tui.ComposeMenu.
 	var presented []tui.Presentation
 	if b.commandSet(chatID) == commandSetSession {
-		presented = presentAgentCommands(b.agentCommands(ctx, chatID))
+		// Row 13.2, measured against the live get_commands answer for this project rather than assumed: of 50
+		// commands the agent reports, 33 come from packages installed in the reader own agent environment
+		// (blackhole*, goal*, sisyphus, fusion*, bg/tasks/jobs/logs/kill, codemode, claude-cache, search-config),
+		// 14 belong to this project (8 skills, 6 opsx prompt templates), 2 are the agent own top-level extension
+		// commands and 1 is a single user skill. The list the reader sees when he types / was being filled to
+		// total=60 bot=11 agent=49 with shortened=12 descriptions; the package-carried half is held out of it and
+		// said out loud in the journal, while the sessions screen still carries the whole bounded block.
+		offered, heldBack := offerableAgentCommands(b.agentCommands(ctx, chatID))
+		if heldBack > 0 {
+			log.Printf("pibot: menu curated chat=%d: %d agent command(s) carried by packages in the reader own agent environment are held out of the Telegram command list and stay on the sessions screen", chatID, heldBack)
+		}
+		presented = presentAgentCommands(offered)
 	}
 	if b.agentCommandLookup == nil {
 		b.agentCommandLookup = map[string]string{}
@@ -410,6 +421,24 @@ func telegramCommandName(name string) string { return tui.CommandName(name, botM
 
 func uniqueCommandName(name string, used map[string]bool) string {
 	return tui.UniqueCommandName(name, used, botMenuRules)
+}
+
+// offerableAgentCommands splits what the agent offers into what the Telegram command list may advertise and
+// what belongs to the reader own agent environment: a command carried by a package the reader installed is
+// not a command this bridge can be driven by, and holding it out of the Telegram offer is what the reader
+// asked for when he said the list is filled with nonsense. It is not taken away from him - the sessions
+// screen still renders the full bounded command block and its keyboard controls (row 13.1, row 13.2).
+func offerableAgentCommands(commands []pi.AgentCommand) ([]pi.AgentCommand, int) {
+	offered := make([]pi.AgentCommand, 0, len(commands))
+	heldBack := 0
+	for _, c := range commands {
+		if c.Origin == "package" {
+			heldBack++
+			continue
+		}
+		offered = append(offered, c)
+	}
+	return offered, heldBack
 }
 
 func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
