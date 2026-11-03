@@ -38,7 +38,7 @@ this daemon has actually finished.
 
 
 ### Requirement: A run that carried no answer is given to the agent to close before the interface closes it
-A run that ended the way a finished run ends and carried no answer text SHALL be given back to the agent for one closing ask before the interface closes it, asked at most once for one run and never asked for a run the reader stopped. An ask that brings no answer text closes with the interface outcome line, and a message whose content is thinking or tool blocks is never the run's closing delivery and always arrives with notifications disabled.
+A run that ended the way a finished run ends and carried no answer text SHALL be given back to the agent for one closing ask before the interface closes it: once for one run, never for a run the reader stopped, and a settle does not close a held run while its ask is still owed. An ask that brings no answer text closes with the interface outcome line.
 
 #### Scenario: A run whose last act was reading a file
 - **WHEN** a run ends with a normal stop reason and its answer text is empty
@@ -55,13 +55,50 @@ A run that ended the way a finished run ends and carried no answer text SHALL be
 - **THEN** the ask names the final message the reader did not get and puts to the agent whether the work is really finished
 - **AND** an agent whose work is unfinished is not forbidden from finishing it
 
+#### Scenario: The asks a chain of no-answer runs may make
+- **WHEN** a run that was asked for an answer leaves the reader without one again
+- **THEN** that run is asked in its own right, while the named bound of asks in a row holds, and a run that wrote its answer ends the chain
+- **AND** once the bound is reached the interface closes the run with its own outcome line instead of asking again
+
+#### Scenario: A reader message arrives while a run is held for its ask
+- **WHEN** the reader sends a message while a run is still held waiting for what its ask may produce
+- **THEN** the held run closes with its fallback line and the reader message travels as the new run it is, not parked behind a run that no longer has an agent working on it
+
 #### Scenario: A run the reader stopped is not asked to continue
 - **WHEN** a run ended because the reader asked it to stop, or its agent process is gone
 - **THEN** no follow-up ask is issued, and the run closes the way a stopped run closes
 
+#### Scenario: The agent settles in the same second its run ended
+- **WHEN** a run ends with no answer text and the agent says it will settle no further before the ask reached the session
+- **THEN** the run is held for the bounded wait rather than closed on the settle
+- **AND** the answer the agent writes when the ask lands closes the run the reader was already watching, on the draft its blocks travelled on
+
+#### Scenario: A run the ask itself opened leaves no answer either
+- **WHEN** the continuation an ask produced ends with no answer text as well
+- **THEN** that run is asked once in its own right, while the named bound of asks in a row is not exceeded
+- **AND** once the bound is reached the interface closes the run with its own outcome line instead of asking again
+
 #### Scenario: A tool action is never read as the run's ending
 - **WHEN** the bridge delivers a message whose only content is a thinking or a tool expander
 - **THEN** that message arrives with notifications disabled
+
+### Requirement: A directory a reader presses is carried as a key this interface issued
+A control that names a working directory SHALL carry a short key this interface issued for it, SHALL resolve back to the directory the menu was rendered from, and SHALL refuse with its reason a key this interface never issued.
+
+#### Scenario: A deep project directory renders buttons that arrive
+- **WHEN** a project browser, a sessions screen or a start menu is built over a directory deeper than what a button can carry
+- **THEN** every directory control in that keyboard fits Telegram published limit of 1-64 bytes of callback data
+- **AND** the menu is not refused at send time and does not arrive as a button that answers nothing
+
+#### Scenario: The press names the directory the menu offered
+- **WHEN** the reader presses the choose-control of a directory browser opened over a deep project
+- **THEN** the press resolves through the same mapping that handed the menu its key, and the centre is given that directory
+- **AND** re-rendering the same menu hands out the same keys
+
+#### Scenario: A press names a directory this interface never rendered
+- **WHEN** a control press carries a directory key this bridge never handed out
+- **THEN** the press is refused, the reader is told in this interface own words that the button names no directory this menu offered, and the journal names the key
+- **AND** nothing is registered as this chat's project
 
 ### Requirement: A session woken after a restart is told its run was ended
 A conversation whose run a restart left open, or whose run the shutdown drain ended, SHALL be woken by the centre and handed the restart notice in front of its agent at that wake-up, once for one cut run, and a conversation the centre cannot wake keeps the notice owed instead of spending it.
