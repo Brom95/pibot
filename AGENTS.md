@@ -2,23 +2,31 @@
 
 Standing rules for this project.
 
-## After editing code — reinstall the daemon
+## After editing code — rebuild the binary and restart the service
 
 The pibot bot runs as a systemd **user** daemon (`pibot.service`), and the
 running binary is what answers Telegram. Every time you finish work that
-changes the source (`go build .` output), you must reinstall the daemon so the
-running process picks up the new binary:
+changes the source, rebuild and restart directly (the Master 2026-11-03:
+«используй обычную пересборку бинарника и прямой перезапуск сервиса. все эти
+хаки тебе не нужны»):
 
 ```bash
-./install.sh
+go build -o ~/.local/bin/pibot .
+systemctl --user restart pibot.service
 ```
 
-`install.sh` rebuilds the binary, writes the unit, reloads systemd, and restarts
-the service (then smoke-checks `getMe`). Only skip it if the change provably
-touches nothing the running binary would execute.
+That is the same build `install.sh` performs (`go build -o "$BIN" .`). Use
+`install.sh` only for what it is actually for: asking for the bot token,
+writing the unit file with the drain window and its stop deadline, and
+`daemon-reload`. Run it when the unit, the token, or the drain constants
+change - not after an ordinary code change, and never as a wrapper around a
+restart.
 
 - Verify it is live: `systemctl --user is-active pibot.service` (must be `active`).
-- The daemon binary lives at `~/.local/bin/pibot` (installed by `install.sh`).
+- Expect the restart to take minutes and to cut the call that asked for it: the
+  daemon drains a restart (the unit exports `PIBOT_DRAIN_WINDOW_SECONDS="240"`,
+  `TimeoutStopSec=300`), and an agent working inside the daemon lives in the same
+  control group. Read the journal afterwards instead of adding tricks.
 - A manually started `~/.local/bin/pibot` (PPID 1, not under systemd) is not
   supported — kill it and run through the daemon instead.
 
