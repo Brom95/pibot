@@ -257,21 +257,13 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		resolved = resolved[:telegram.MenuCommandsMax]
 	}
 
-	signature := menuCommandSignature(resolved)
-	if signature == b.lastMenuCommands {
-		return nil
-	}
-	if err := b.tg.SetMyCommands(ctx, resolved); err != nil {
-		// A set Telegram rejected is not a registered menu. Remembering it would
-		// keep the stale menu for this state without ever trying again.
-		return err
-	}
-	b.lastMenuCommands = signature
-	// menuCommands deduplicates the contextual commands, so the composition is
-	// counted from the resolved menu: a resolved command carrying one of the
-	// contextual names is the bot's own, every other one came from the agent. The
-	// composition is recorded because a menu that surfaced no agent command and one
-	// that surfaced all of them look identical in the Telegram response.
+	// The composition is counted from the resolved menu whether Telegram accepts it or refuses
+	// it: menuCommands deduplicates the contextual commands, so a resolved command carrying
+	// one of the contextual names is the bot's own and every other one came from the agent. A
+	// menu that surfaced no agent command and one that surfaced all of them look identical in
+	// the Telegram response, and a refusal that names nothing leaves the journal unable to say
+	// what was offered - measured on 2026-11-03, three BOT_COMMANDS_TOO_MUCH refusals at
+	// 06:03:56, 06:04:01 and 06:04:04 left no composition anywhere near them.
 	botCount, agentCount := 0, 0
 	for _, c := range resolved {
 		if botNames[c.Command] {
@@ -280,6 +272,18 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		}
 		agentCount++
 	}
+
+	signature := menuCommandSignature(resolved)
+	if signature == b.lastMenuCommands {
+		return nil
+	}
+	if err := b.tg.SetMyCommands(ctx, resolved); err != nil {
+		// A set Telegram rejected is not a registered menu. Remembering it would keep the
+		// stale menu for this state without ever trying again.
+		log.Printf("pibot: menu refused chat=%d total=%d bot=%d agent=%d: %v", chatID, len(resolved), botCount, agentCount, err)
+		return err
+	}
+	b.lastMenuCommands = signature
 	log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d", chatID, len(resolved), botCount, agentCount)
 	return nil
 }
