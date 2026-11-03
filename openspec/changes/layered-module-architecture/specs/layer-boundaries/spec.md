@@ -276,4 +276,26 @@ concepts, interface concepts to what a concrete interface renders.
 - **WHEN** an implementation names its own event in its own protocol vocabulary
 - **THEN** that name appears in no source of the centre or of another adapter, and a scan over those
   sources fails if such a name, or a sentence the adapter composed, is spelled into them
+### Requirement: A transport name is carried as a word or a value, never as a sentence the other side reads
+
+The concrete interface side MAY name the transport it speaks in its own vocabulary - a constant, a limit, a
+name of its own. No other layer SHALL compose a sentence naming a transport the reader did not name, and a
+transport fact that travels upward SHALL travel as a value the receiving layer interprets in its own words.
+
+#### Scenario: An agent-facing note names the local fact and not the transport
+
+- **WHEN** the agent adapter puts a sentence in front of something an interface layer delivered to it - a
+  file saved to a local path, a document the reader sent - and hands both to the agent
+- **THEN** the sentence states the local fact together with what the agent needs to use it, and names no
+  transport; a scan over the sources that are not the concrete interface side fails when a transport name
+  appears inside such a sentence
+
+#### Scenario: A transport name used as a word or a data name is not the defect
+
+- **WHEN** that scan reports a transport name anywhere in the tree
+- **THEN** it reports only names carried as prose, and the scan states the rule it applies: a constant, a
+  limit or a type declared inside the concrete interface module is the transport living where its owner
+  lives, while a transport name written inside a sentence the agent side or the centre reads is a fact
+  about how the reader arrived travelling upward as text
+
 

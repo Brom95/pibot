@@ -32,7 +32,7 @@ func AgentFacingMessage(text string, attachments []string) string {
 		message = TelegramPrefix + " " + text
 	}
 	if len(attachments) > 0 {
-		message += "\n\nTelegram attachments were saved locally:\n- " + strings.Join(attachments, "\n- ")
+		message += "\n\nAttachments were saved to these local paths:\n- " + strings.Join(attachments, "\n- ")
 	}
 	return message
 }
