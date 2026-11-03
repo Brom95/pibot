@@ -42,6 +42,10 @@ type Bot struct {
 	prompts    pi.PromptRunner
 	sessions   pi.ChatSessionBinder
 	catalog    pi.SessionCatalogReader
+	// projects is the abstraction's own project port (agent.ProjectSource), the route row
+	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
+	// ten-method reader it happens to hold.
+	projects   agent.ProjectSource
 	verbosity  pi.VerbositySettings
 	statusline pi.StatuslineSettings
 	usage      pi.UsageReader
@@ -669,7 +673,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -1592,8 +1596,9 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 		}
 	}
 	// The merged working set is the source of truth: project directories that
-	// have a pi session, plus any project registered through the overlay.
-	dirs := b.catalog.MergedProjectDirs()
+	// have a pi session, plus any project registered through the overlay. It is read
+	// through the declared project port (row 3.4), not through the fat reader.
+	dirs := b.mergedProjectDirs(ctx)
 	if len(dirs) == 0 {
 		keyboard := b.keyboard([]tui.Row{
 			tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(root), StylePrimary: true}},
@@ -2015,7 +2020,10 @@ func (b *Bot) resolveProjectID(id string) string {
 	if err != nil || idx < 0 {
 		return id
 	}
-	dirs := b.catalog.MergedProjectDirs()
+	// A callback path carries no context of its own yet - threading it through the
+	// press paths is the run-bookkeeping move of row 5.4 - so the port is asked with
+	// an explicit TODO rather than with the reader's still-open request hidden.
+	dirs := b.mergedProjectDirs(context.TODO())
 	if idx >= 0 && idx < len(dirs) {
 		return dirs[idx]
 	}
@@ -2025,13 +2033,65 @@ func (b *Bot) resolveProjectID(id string) string {
 // projectIndex returns the numeric index of a project path in the merged list,
 // or -1 if it is not present.
 func (b *Bot) projectIndex(projectDir string) int {
-	dirs := b.catalog.MergedProjectDirs()
+	dirs := b.mergedProjectDirs(context.TODO())
 	for i, d := range dirs {
 		if d == projectDir {
 			return i
 		}
 	}
 	return -1
+}
+
+// projectDirs reads the directories the agent knows through the declared project port,
+// agent.ProjectSource. This call is row 3.4's boundary: the bridge asks the capability
+// the abstraction names instead of the ten-method reader it was handed, and a chat wired
+// without the capability is offered nothing while the journal says why - a silent empty
+// project list is otherwise indistinguishable from an agent that knows no projects.
+func (b *Bot) projectDirs(ctx context.Context) []string {
+	if b.projects == nil {
+		logProjectPortAbsent("Projects")
+		return nil
+	}
+	metas, err := b.projects.Projects(ctx)
+	if err != nil {
+		log.Printf("bot: project port Projects: %v", err)
+		return nil
+	}
+	return projectDirNames(metas)
+}
+
+// mergedProjectDirs is the same read for the merged working set: the directories the
+// agent's own store holds plus the directories a conversation is bound to.
+func (b *Bot) mergedProjectDirs(ctx context.Context) []string {
+	if b.projects == nil {
+		logProjectPortAbsent("MergedProjects")
+		return nil
+	}
+	metas, err := b.projects.MergedProjects(ctx)
+	if err != nil {
+		log.Printf("bot: project port MergedProjects: %v", err)
+		return nil
+	}
+	return projectDirNames(metas)
+}
+
+// projectDirNames unwraps the port's values to the directories the interface layer keys
+// its rows by. The port carries a directory and nothing else, which is exactly what this
+// side may say about a project: the label a reader reads is internal/ui/telegram's wording
+// built from the directory, not a name the agent handed over.
+func projectDirNames(metas []agent.ProjectMeta) []string {
+	out := make([]string, 0, len(metas))
+	for _, meta := range metas {
+		out = append(out, meta.Dir)
+	}
+	return out
+}
+
+// logProjectPortAbsent says out loud that a project read was refused because no project
+// capability was wired for this bridge: an absent capability is named, so a missing port
+// is not diagnosed as a bug in the agent.
+func logProjectPortAbsent(method string) {
+	log.Printf("bot: project read %s refused: no project port wired", method)
 }
 
 // splitTrailing splits "left:right" on the last colon, returning left and right.
@@ -2284,7 +2344,7 @@ func detailStreamCode(stream string) tui.Code {
 
 // editToProjectList rewrites the current message back to the project selector.
 func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallbackQuery, root string) error {
-	dirs := b.catalog.ProjectDirs()
+	dirs := b.projectDirs(ctx)
 	rows := b.projectListRows(root, dirs, 1)
 	blocks := []map[string]any{telegram.RichBlockParagraph(proseRichText(selectProjectText))}
 	richMessage := map[string]any{"blocks": blocks}
@@ -2437,7 +2497,7 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.catalog.SessionKey(e.Path, projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
-		dirs := b.catalog.MergedProjectDirs()
+		dirs := b.mergedProjectDirs(context.TODO())
 		idxStr := ""
 		for i, d := range dirs {
 			if d == projectDir {

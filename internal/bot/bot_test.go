@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/pi"
@@ -1213,6 +1214,22 @@ type stubAgent struct {
 	// keep reporting "statusline off", so tests that do not care about the
 	// statusline are unaffected by it.
 	statusLine *fakeStatusLine
+}
+
+// Projects and MergedProjects answer the abstraction's project port (agent.ProjectSource)
+// from the same directories the test record already holds: the bridge reads a declared
+// capability, so the stand-in has to answer that capability and not only the bridge's own
+// reader port (row 3.4).
+func (f *stubAgent) Projects(ctx context.Context) ([]agent.ProjectMeta, error) {
+	out := make([]agent.ProjectMeta, 0, len(f.dirs))
+	for _, dir := range f.dirs {
+		out = append(out, agent.ProjectMeta{Dir: dir})
+	}
+	return out, nil
+}
+
+func (f *stubAgent) MergedProjects(ctx context.Context) ([]agent.ProjectMeta, error) {
+	return f.Projects(ctx)
 }
 
 // fakeStatusLine is the per-chat statusline configuration used by tests that

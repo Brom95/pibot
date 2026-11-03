@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -494,6 +495,47 @@ func (m *Manager) MergedProjectDirs() []string {
 // ProjectDirs returns the sorted merged working set of project directories.
 func (m *Manager) ProjectDirs() []string {
 	return m.MergedProjectDirs()
+}
+
+// Projects answers the port the abstraction declares (agent.ProjectSource) from the
+// agent's own session store. The store reading is internal/agent/pi's; this side only
+// reaches it and restates the result in the port's words: a directory, no reader-facing
+// label and no session count, because those are the interface layer's and a session
+// listing's answers.
+func (m *Manager) Projects(ctx context.Context) ([]agent.ProjectMeta, error) {
+	dirs, err := m.PiSessionDirs()
+	if err != nil {
+		return nil, err
+	}
+	return projectMetas(dirs), nil
+}
+
+// MergedProjects answers the same port for the centre's merged working set: the
+// directories the agent's store holds plus the directories a conversation is bound to.
+// The merge stays where it has always been - Merge, under the locks that keep the
+// overlay safe to read - and this only states its result in the port's words.
+func (m *Manager) MergedProjects(ctx context.Context) ([]agent.ProjectMeta, error) {
+	return projectMetaList(m.MergedProjectDirs()), nil
+}
+
+// projectMetas turns a set of directories into the port's list, ordered by directory so
+// two calls answer the same sequence to the same state.
+func projectMetas(dirs map[string]struct{}) []agent.ProjectMeta {
+	names := make([]string, 0, len(dirs))
+	for dir := range dirs {
+		names = append(names, dir)
+	}
+	sort.Strings(names)
+	return projectMetaList(names)
+}
+
+// projectMetaList wraps an ordered list of directories as the port's values.
+func projectMetaList(dirs []string) []agent.ProjectMeta {
+	metas := make([]agent.ProjectMeta, 0, len(dirs))
+	for _, dir := range dirs {
+		metas = append(metas, agent.ProjectMeta{Dir: dir})
+	}
+	return metas
 }
 
 // SessionCount returns the number of currently active sessions.

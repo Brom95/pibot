@@ -2,6 +2,8 @@ package pi
 
 import (
 	"context"
+
+	"github.com/brom/pibot/internal/agent"
 )
 
 // The agent-side ports, named after the capabilities the bridge actually asks through. They replace
@@ -90,6 +92,7 @@ var (
 	_ DialogDoor           = (*Manager)(nil)
 	_ ChatSessionBinder    = (*Manager)(nil)
 	_ SessionCatalogReader = (*Manager)(nil)
+	_ agent.ProjectSource  = (*Manager)(nil)
 	_ VerbositySettings    = (*Manager)(nil)
 	_ StatuslineSettings   = (*Manager)(nil)
 	_ UsageReader          = (*Manager)(nil)

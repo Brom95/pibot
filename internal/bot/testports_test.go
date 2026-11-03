@@ -15,6 +15,7 @@ type stubPorts struct {
 	prompts    pi.PromptRunner
 	sessions   pi.ChatSessionBinder
 	catalog    pi.SessionCatalogReader
+	projects   agent.ProjectSource
 	verbosity  pi.VerbositySettings
 	statusline pi.StatuslineSettings
 	usage      pi.UsageReader
@@ -24,6 +25,7 @@ type stubPorts struct {
 type stubRuns struct{ *stubAgent }
 type stubSessions struct{ *stubAgent }
 type stubCatalog struct{ *stubAgent }
+type stubProjects struct{ *stubAgent }
 type stubVerbosity struct{ *stubAgent }
 type stubStatusline struct{ *stubAgent }
 type stubUsage struct{ *stubAgent }
@@ -60,6 +62,12 @@ func wireAllPorts(b *Bot, h allPorts) {
 	if resumer, ok := h.(agent.Resumer); ok {
 		b.resumer = resumer
 	}
+	// The abstraction's project port is installed the same way the optional ports are:
+	// a stand-in that answers it is read through it, and one that does not leaves the
+	// capability absent, which is a test's way of modelling an adapter without it.
+	if source, ok := h.(agent.ProjectSource); ok {
+		b.projects = source
+	}
 }
 
 // portsOfStub splits one stub into the seven port values the bridge holds. The wrappers share the
@@ -70,6 +78,7 @@ func portsOfStub(a *stubAgent) stubPorts {
 		prompts:    &stubRuns{a},
 		sessions:   &stubSessions{a},
 		catalog:    &stubCatalog{a},
+		projects:   &stubProjects{a},
 		verbosity:  &stubVerbosity{a},
 		statusline: &stubStatusline{a},
 		usage:      &stubUsage{a},
