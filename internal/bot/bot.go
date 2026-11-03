@@ -238,15 +238,12 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		botNames[c.Command] = true
 	}
 
+	// The offer itself - which entries, in which order, and no more than the number the
+	// transport accepts at all - is resolved by the Telegram interface layer through
+	// menuCommands and tui.ComposeMenu: the interface's own commands first, no agent
+	// command allowed to shadow one, and cut at telegram.MenuCommandsMax so what falls off
+	// is the tail of the agent's half rather than a command the reader drives the bridge with.
 	resolved := b.menuCommands(ctx, chatID, commands)
-	if len(resolved) > telegram.MenuCommandsMax {
-		// Telegram accepts at most telegram.MenuCommandsMax entries per scope and
-		// rejects a longer list outright, which would leave the bot with no menu
-		// at all. menuCommands places the contextual commands first and never
-		// lets an agent command shadow one, so cutting at the limit drops agent
-		// commands only.
-		resolved = resolved[:telegram.MenuCommandsMax]
-	}
 
 	// The composition is counted from the resolved menu whether Telegram accepts it or refuses
 	// it: menuCommands deduplicates the contextual commands, so a resolved command carrying
@@ -326,19 +323,11 @@ func (b *Bot) narrowMenuToDeclared(ctx context.Context, chatID int64, commands [
 	return nil
 }
 
-// menuCommandSignature is the identity of a resolved menu: its command names and
-// descriptions in registration order, length-prefixed so no command text can
-// forge another command's boundary. Two resolutions with the same signature say
-// the same thing to Telegram and need no new registration.
+// menuCommandSignature is the Telegram interface layer identity of a resolved menu
+// (tui.Signature): each command name and each description with its own length, in
+// registration order, so no command text can forge another command boundary.
 func menuCommandSignature(commands []telegram.Command) string {
-	var sb strings.Builder
-	for _, c := range commands {
-		sb.WriteString(strconv.Itoa(len(c.Command)))
-		sb.WriteString(c.Command)
-		sb.WriteString(strconv.Itoa(len(c.Description)))
-		sb.WriteString(c.Description)
-	}
-	return sb.String()
+	return tui.Signature(toMenuEntries(commands))
 }
 
 // menuCommands merges the base command set with the commands the currently
@@ -348,35 +337,18 @@ func menuCommandSignature(commands []telegram.Command) string {
 // commands (tools and skills) are surfaced only while the user is in a session
 // context; the home command set stays bot-level only.
 func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Command) []telegram.Command {
-	commands := []telegram.Command{}
-	seen := map[string]bool{}
-	add := func(c telegram.Command) {
-		if seen[c.Command] {
-			return
-		}
-		seen[c.Command] = true
-		commands = append(commands, c)
-	}
-	for _, c := range base {
-		add(c)
-	}
-	// Agent commands (tools and skills) are only merged into the menu while
-	// the user is in a session context; the home set stays bot-level only.
+	// Agent commands (tools and skills) are merged into the menu only while the reader is
+	// in a session context: the home set stays the interface's own commands. Which entry
+	// wins a name, how many are advertised, and what each menu entry stands for on the
+	// agent side is the Telegram interface layer's decision, in tui.ComposeMenu.
+	var presented []tui.Presentation
 	if b.commandSet(chatID) == commandSetSession {
-		for _, p := range presentAgentCommands(b.agentCommands(ctx, chatID)) {
-			// The bot's own contextual commands keep their names: an agent command
-			// that would collide with /logs or /status must not shadow it.
-			if seen[p.Name] {
-				continue
-			}
-			if b.agentCommandLookup == nil {
-				b.agentCommandLookup = map[string]string{}
-			}
-			b.agentCommandLookup[p.Name] = p.AgentName
-			add(telegram.Command{Command: p.Name, Description: p.Description})
-		}
+		presented = presentAgentCommands(b.agentCommands(ctx, chatID))
 	}
-	return commands
+	if b.agentCommandLookup == nil {
+		b.agentCommandLookup = map[string]string{}
+	}
+	return fromMenuEntries(tui.ComposeMenu(toMenuEntries(base), presented, b.agentCommandLookup, botMenuRules))
 }
 
 // agentCommands returns the commands the currently selected agent exposes via
@@ -393,173 +365,86 @@ func (b *Bot) agentCommands(ctx context.Context, chatID int64) []pi.AgentCommand
 	return cmds
 }
 
-// telegramCommandName normalizes an agent command name into a Telegram bot
-// command name: lowercase a-z0-9_, at most 32 characters, and never beginning or
-// ending with a separator. It returns an empty string when no Telegram-safe name
-// can be derived - a name without a letter or digit is not a command Telegram
-// would accept.
-func telegramCommandName(name string) string {
-	var sb strings.Builder
-	lastUnderscore := false
-	for _, r := range strings.ToLower(name) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
-			sb.WriteRune(r)
-			lastUnderscore = r == '_'
-			continue
-		}
-		// A separator only joins usable characters: it is never written first,
-		// so "/deploy" is "deploy" rather than "_deploy".
-		if !lastUnderscore && sb.Len() > 0 {
-			sb.WriteByte('_')
-			lastUnderscore = true
-		}
-	}
-	out := strings.Trim(sb.String(), "_")
-	if len(out) > telegram.CommandNameMaxLen {
-		out = strings.Trim(out[:telegram.CommandNameMaxLen], "_")
-	}
-	return out
-}
+// The command-menu rules this bridge used to hold in its own file now live in the Telegram
+// interface layer (internal/ui/telegram/menu.go), which is what this row asks for: the name a
+// command gets in the reader's menu, what its description may say, how the interface's own
+// commands and the agent's are put together, how the offer is fitted into the description
+// budget, and what counts as the same menu twice. What is left here is the bridge's own view
+// of those rules - it asks the interface to resolve an agent command answer into menu entries
+// and keeps the presentation type the rest of the bridge reads, so no other part of the
+// bridge had to change. The bodies are the ones deleted from this file, moved unchanged.
+type agentCommandPresentation = tui.Presentation
 
-// agentCommandPresentation is one agent command as Telegram shows it: the name
-// the menu and the sessions screen present, the description Telegram accepts, and
-// the agent's own command name that an invocation resolves back to.
-type agentCommandPresentation struct {
-	Name        string
-	Description string
-	AgentName   string
-}
+func telegramCommandName(name string) string { return tui.CommandName(name, botMenuRules) }
 
-// presentAgentCommands maps the commands the selected agent exposes onto Telegram
-// command names in one place, so the command menu, the sessions screen and the
-// routing lookup can never disagree about what a command is called. Two agent
-// commands that normalize to the same name are both kept: the later one gets a
-// numbered suffix instead of disappearing from the menu.
-func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
-	presented := make([]agentCommandPresentation, 0, len(commands))
-	used := map[string]bool{}
-	for _, c := range commands {
-		name := telegramCommandName(c.Name)
-		if name == "" {
-			continue
-		}
-		name = uniqueCommandName(name, used)
-		if name == "" {
-			// No distinct name left within Telegram's limit; registering a
-			// duplicate would cost the whole menu.
-			continue
-		}
-		used[name] = true
-		description := c.Description
-		if description == "" {
-			description = c.Source + " command"
-		}
-		presented = append(presented, agentCommandPresentation{
-			Name:        name,
-			Description: telegramCommandDescription(description),
-			AgentName:   c.Name,
-		})
-	}
-	return presented
-}
-
-// uniqueCommandName returns a name not already in used, shortening the stem so
-// the suffix still fits Telegram's 32 character limit. An empty result means no
-// distinct name could be derived.
 func uniqueCommandName(name string, used map[string]bool) string {
-	if !used[name] {
-		return name
-	}
-	for n := 2; n <= 999; n++ {
-		suffix := "_" + strconv.Itoa(n)
-		room := telegram.CommandNameMaxLen - len(suffix)
-		if room < 2 {
-			break
-		}
-		stem := name
-		if len(stem) > room {
-			stem = strings.Trim(stem[:room], "_")
-		}
-		if stem == "" {
-			continue
-		}
-		candidate := stem + suffix
-		if !used[candidate] {
-			return candidate
-		}
-	}
-	return ""
+	return tui.UniqueCommandName(name, used, botMenuRules)
 }
 
-// telegramCommandDescription shortens a description to Telegram's 1-256 limit
-// counted the way Telegram counts it - UTF-16 code units, so an astral character
-// takes two - and keeps whole characters, with the ellipsis inside the limit.
+func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
+	inputs := make([]tui.AgentCommandInput, 0, len(commands))
+	for _, c := range commands {
+		inputs = append(inputs, tui.AgentCommandInput{Name: c.Name, Description: c.Description, Source: c.Source})
+	}
+	return tui.PresentAgentCommands(inputs, botMenuRules)
+}
+
 func telegramCommandDescription(description string) string {
-	return shortenDescriptionTo(description, telegram.CommandDescriptionMaxLen)
+	return tui.CommandDescription(description, botMenuRules)
 }
 
-// shortenDescriptionTo cuts a description to limit Telegram characters and marks the cut
-// with an ellipsis. Telegram counts characters as Unicode code points (telegram.Characters
-// records how that was measured), so a Cyrillic or emoji description is cut by the number
-// of characters the reader sees rather than by bytes.
 func shortenDescriptionTo(description string, limit int) string {
-	if telegram.Characters(description) <= limit {
-		return description
-	}
-	keep := limit - 1 // room for the ellipsis
-	var sb strings.Builder
-	counted := 0
-	for _, r := range description {
-		if counted+1 > keep {
-			break
-		}
-		sb.WriteRune(r)
-		counted++
-	}
-	return strings.TrimRight(sb.String(), " \t\n") + "…"
+	return tui.ShortenDescriptionTo(description, limit, botMenuRules)
 }
 
-// menuDescriptionFloor is the shortest a menu description is cut to while an offer is
-// being fitted into Telegram's total description budget. Telegram itself would take a
-// one-character description; this floor is chosen here so a command that stays in the
-// menu still says something to the reader.
+// menuDescriptionFloor is the shortest a menu description is cut to while an offer is being
+// fitted into the transport's total description budget. The transport itself would accept a
+// one-character description; this floor is a choice made here, so a command that stays in the
+// menu still says something to the reader, and it is handed to the interface layer as part of
+// the rules rather than repeated there.
 const menuDescriptionFloor = 12
 
-// fitMenuDescriptions shortens the longest descriptions of an offer until its
-// descriptions together fit telegram.MenuDescriptionTotalMax, the budget measured against
-// the Bot API. It returns the fitted offer, how many descriptions were cut, the per-command
-// ceiling it settled on (zero when nothing had to be cut) and whether the offer fits at
-// all - false means even every description at the floor is still too much text for one
-// call, which is where the agent half of a menu has to be dropped instead.
-func fitMenuDescriptions(commands []telegram.Command) ([]telegram.Command, int, int, bool) {
-	if descriptionTotal(commands) <= telegram.MenuDescriptionTotalMax {
-		return commands, 0, 0, true
-	}
-	for ceiling := telegram.CommandDescriptionMaxLen; ceiling >= menuDescriptionFloor; ceiling-- {
-		fitted := make([]telegram.Command, 0, len(commands))
-		shortened := 0
-		for _, c := range commands {
-			description := c.Description
-			if telegram.Characters(description) > ceiling {
-				description = shortenDescriptionTo(description, ceiling)
-				shortened++
-			}
-			fitted = append(fitted, telegram.Command{Command: c.Command, Description: description})
-		}
-		if descriptionTotal(fitted) <= telegram.MenuDescriptionTotalMax {
-			return fitted, shortened, ceiling, true
-		}
-	}
-	return commands, 0, 0, false
+// botMenuRules is what the Telegram transport has measured about itself, handed to the
+// interface layer when a menu is composed. The numbers stay declared in internal/telegram,
+// where the measurement against api.telegram.org is recorded, so the interface layer composes
+// against one source of them instead of a copy of them - the same shape this package uses for
+// a callback key, where the transport's check is passed in rather than imported.
+var botMenuRules = tui.Rules{
+	MaxCommandNameLen:   telegram.CommandNameMaxLen,
+	MaxDescriptionLen:   telegram.CommandDescriptionMaxLen,
+	MaxTotalDescription: telegram.MenuDescriptionTotalMax,
+	MaxEntries:          telegram.MenuCommandsMax,
+	DescriptionFloor:    menuDescriptionFloor,
+	CountCharacters:     telegram.Characters,
 }
 
-// descriptionTotal adds up the descriptions of an offer the way Telegram counts them.
-func descriptionTotal(commands []telegram.Command) int {
-	total := 0
+// toMenuEntries and fromMenuEntries are the two directions between the transport's command
+// type and the interface layer's own entry shape. They exist because the architecture guard
+// refuses an import from internal/ui/telegram back to internal/telegram: what crosses is the
+// data, never the package.
+func toMenuEntries(commands []telegram.Command) []tui.Entry {
+	entries := make([]tui.Entry, 0, len(commands))
 	for _, c := range commands {
-		total += telegram.Characters(c.Description)
+		entries = append(entries, tui.Entry{Command: c.Command, Description: c.Description})
 	}
-	return total
+	return entries
+}
+
+func fromMenuEntries(entries []tui.Entry) []telegram.Command {
+	commands := make([]telegram.Command, 0, len(entries))
+	for _, e := range entries {
+		commands = append(commands, telegram.Command{Command: e.Command, Description: e.Description})
+	}
+	return commands
+}
+
+func fitMenuDescriptions(commands []telegram.Command) ([]telegram.Command, int, int, bool) {
+	fitted, shortened, ceiling, fits := tui.FitDescriptions(toMenuEntries(commands), botMenuRules)
+	return fromMenuEntries(fitted), shortened, ceiling, fits
+}
+
+func descriptionTotal(commands []telegram.Command) int {
+	return tui.DescriptionTotal(toMenuEntries(commands), botMenuRules)
 }
 
 // streamBlockForTag converts a manager stream tag into the universal block kind
