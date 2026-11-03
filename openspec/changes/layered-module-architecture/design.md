@@ -460,3 +460,16 @@ they type anything. Three rules keep this from becoming the bug the centre alrea
 This is the reader-visible half of row 4.12: a declared command list only matters when the reader is handed
 it whole, and a menu that lost the agent's commands to a restart is indistinguishable, to that reader, from
 a bot whose agent has no commands at all.
+
+## Decision taken by the Master on 2026-11-03: the agent's private working text stays, but folded
+
+Measured the same day. The stored detail levels on this daemon read `{"thinking":"full",
+"toolAction":"full"}`, while `manager.DefaultDetailLevels()` is off for both streams - the levels that
+put planning prose into the reader's chat were therefore chosen at some point, not defaulted, and
+the reader complained about exactly that prose twice (2026-11-03, and earlier the same day). Asked
+how the thinking stream should be carried, the Master chose: keep it, but fold it - the agent side's
+private working text reaches the chat as a collapsed stream of its own, never as the prose of an
+answer (row 12.1). Turning the stream off was declined outright: the reader wants to see what the
+agent side is doing, just not dressed as the answer it gave. This settles the wording half of row
+12.1 ahead of the work: what has to change is the shape a thinking block takes on the way to a
+reader, not whether the reader may see it at all.
