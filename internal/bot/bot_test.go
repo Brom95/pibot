@@ -1186,6 +1186,8 @@ func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 }
 
 type stubAgent struct {
+	// cutRuns records what the bridge reported about runs a restart left open (row 12.7).
+	cutRuns          map[int64]string
 	createdDirs      []string
 	lastDir          string
 	dirs             []string

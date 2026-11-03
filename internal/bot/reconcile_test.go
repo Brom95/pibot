@@ -48,6 +48,15 @@ type resumingHarness struct {
 	prompts  []string
 	capable  bool
 	switched []string
+	// cutChats records what the bridge told the centre about runs the restart left open (row 12.7).
+	cutChats []int64
+}
+
+func (h *resumingHarness) NoteCutRun(chatID int64, reason string) {
+	if reason == "" {
+		return
+	}
+	h.cutChats = append(h.cutChats, chatID)
 }
 
 func (h *resumingHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest) error {

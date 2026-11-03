@@ -53,6 +53,16 @@ type SessionCatalogReader interface {
 	LastQAEntries(sessionPath string, limit int) ([]string, error)
 }
 
+// RestartNoticeCarrier is what the bridge asks when its own records say a daemon restart cut a
+// conversation's run (row 12.7 of layered-module-architecture). The bridge knows which conversations were
+// cut because it holds the run records; the centre carries that fact once to the agent of the session - in
+// the agent adapter's own words, because pi does not keep the cut turn in the record a reopened session
+// reads (docs/message-types.md: a pending assistant message is not persisted) - and never as a message to
+// the chat.
+type RestartNoticeCarrier interface {
+	NoteCutRun(chatID int64, reason string)
+}
+
 // VerbositySettings is what the bridge asks for how much of each run stream this conversation shows.
 type VerbositySettings interface {
 	DetailLevels(chatID int64) DetailLevels

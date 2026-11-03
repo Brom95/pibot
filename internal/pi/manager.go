@@ -158,6 +158,10 @@ type Manager struct {
 	// stateWriteFailed remembers that the reader has already been told the state file
 	// cannot be written, so the log says it once instead of once per prompt.
 	stateWriteFailed bool
+
+	// restartNotices is what row 12.7 owes per conversation: the restart that cut this conversation's run,
+	// said once to the agent of that session rather than narrated to the chat. Guarded by stateMu.
+	restartNotices map[int64]string
 }
 
 func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Manager {
@@ -165,15 +169,16 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		maxSessions = 8
 	}
 	return &Manager{
-		sessions:    map[int64]*Session{},
-		detached:    map[int64]*Session{},
-		maxSessions: maxSessions,
-		cliPath:     cliPath,
-		args:        args,
-		cwd:         cwd,
-		idle:        manager.NewIdlePolicy(0),
-		runRefs:     manager.NewRunRefs(),
-		projects:    manager.NewProjectRegistry(),
+		sessions:       map[int64]*Session{},
+		detached:       map[int64]*Session{},
+		maxSessions:    maxSessions,
+		cliPath:        cliPath,
+		args:           args,
+		cwd:            cwd,
+		idle:           manager.NewIdlePolicy(0),
+		restartNotices: map[int64]string{},
+		runRefs:        manager.NewRunRefs(),
+		projects:       manager.NewProjectRegistry(),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
 		},
@@ -1117,10 +1122,22 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	}
 	s.Status = "running"
 	s.textBuf.Reset()
-	// The message pi is given — the prefix rule that keeps pi's slash-command
-	// detection working, and the list of saved attachments — is pi-facing
-	// composition, so it lives in internal/agent/pi.
-	resp, err := m.sendPrompt(ctx, s, agentpi.PromptCommand(agentpi.AgentFacingMessage(text, attachments), images))
+	// A prompt the reader sent is a new run, and a new run gets its own one closing ask (row 12.6).
+	s.closingAskUsed = 0
+	s.heldEnd = nil
+	message := agentpi.AgentFacingMessage(text, attachments)
+	// Row 12.7: the agent of a session whose run a restart cut is told its process was restarted, because
+	// pi does not keep the cut turn in the record a reopened session reads. The notice is carried once,
+	// and a message the agent has to read as a command cannot carry it - that notice stays owed.
+	if notice := m.takeRestartNotice(chatID); notice != "" {
+		if carried, ok := agentpi.CarryRestartNotice(message); ok {
+			message = carried
+			log.Printf("pibot: restart notice carried to chat=%d: %s", chatID, notice)
+		} else {
+			m.noteCutRunLocked(chatID, notice)
+		}
+	}
+	resp, err := m.sendPrompt(ctx, s, agentpi.PromptCommand(message, images))
 	// On any send failure, queue the prompt for retry instead of returning an
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
@@ -1505,6 +1522,19 @@ type Session struct {
 	// the run's outcome carries; the reconstruction itself is not this bridge's
 	// business, and a new run starts a new one.
 	runStream *agentpi.RunStream
+
+	// heldEnd is the ending of a run that left the reader no answer text, held open while the agent is
+	// asked for the answer it did not write (row 12.6). pi own reference says a run's follow-up work can
+	// still follow agent_end, so the ending is not final until the continuation had an ending of its own
+	// or pi said it will continue no further.
+	heldEnd *heldRunEnd
+	// closingAskUsed counts the closing asks this prompt-driven run has already made: one per run, so an
+	// ask that brought nothing cannot start another round of asking.
+	closingAskUsed int
+	// askCloser is the door this session asks the agent through. It defaults to the session own client
+	// follow-up queue, and a test may stand in for it because the ask is the point of the run, not a
+	// detail of which pipe it travels down.
+	askCloser func(ctx context.Context, message string) error
 }
 
 func (s *Session) handleEvent(ev map[string]any) {
@@ -1523,6 +1553,9 @@ func (s *Session) handleEvent(ev map[string]any) {
 	case "agent_end":
 		s.finish(ev)
 	case "agent_settled":
+		// An ending still held at this point is final: pi says it will continue no further, so the closing
+		// ask brought nothing and the run closes the way it always did - with the interface outcome line.
+		s.closeHeldEnd()
 		s.mu.Lock()
 		if s.Status == "running" {
 			s.Status = "idle"
@@ -1637,7 +1670,97 @@ func (s *Session) ensureRunStream() *agentpi.RunStream {
 // message_update (see messageUpdate/flushBlob) and interleave with tool
 // actions; finish() only handles the fallbacks (reasoning whose deltas never
 // arrived) and summary-level tool actions, then finalises the draft.
+// heldRunEnd is an agent_end the session is holding while it waits to see whether the closing ask it
+// sent produced an answer.
+type heldRunEnd struct {
+	ev map[string]any
+}
+
+// finish decides whether this ending is final. An ending that left the reader no answer text is given
+// back to the agent once, through the follow-up queue, and the run stays open until the continuation has
+// its own ending or pi says it will continue no further; every other ending finalises as it always did.
 func (s *Session) finish(ev map[string]any) {
+	if s.holdForClosingAsk(ev) {
+		return
+	}
+	s.finalizeRun(ev)
+}
+
+// holdForClosingAsk is row 12.6: the run the agent finished with no answer text is asked, once, for the
+// answer the reader did not get. It refuses the shapes that are not that case - an ending already held,
+// an ask already used, a run that streamed an answer live, an errored or aborted ending - and it reports
+// that this agent_end is the continuation closing the run when an ask is already outstanding.
+func (s *Session) holdForClosingAsk(ev map[string]any) bool {
+	s.mu.Lock()
+	if s.heldEnd != nil {
+		// The ending was held for an ask, and this is the ending of the work the ask produced: it closes
+		// the run, whether or not it brought words.
+		s.heldEnd = nil
+		s.mu.Unlock()
+		return false
+	}
+	if s.closingAskUsed > 0 || (s.Client == nil && s.askCloser == nil) {
+		s.mu.Unlock()
+		return false
+	}
+	messages, _ := ev["messages"].([]any)
+	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
+	liveAnswer := ""
+	if s.runStream != nil {
+		liveAnswer = s.runStream.LiveAnswer()
+	}
+	if !agentpi.EndedWithNoWords(stopReason, errMsg, text) || strings.TrimSpace(liveAnswer) != "" {
+		s.mu.Unlock()
+		return false
+	}
+	s.closingAskUsed++
+	s.heldEnd = &heldRunEnd{ev: ev}
+	ask := s.askCloser
+	client := s.Client
+	ctx := s.ctx
+	chatID := s.ChatID
+	s.mu.Unlock()
+	log.Printf("pibot: run closed with no answer chat=%d stop=%q: asking the agent for the answer it did not write", chatID, stopReason)
+	go func() {
+		err := askCloserCall(ctx, ask, client, agentpi.ClosingAsk)
+		if err != nil {
+			log.Printf("pibot: closing ask refused chat=%d: %v", chatID, err)
+			// The ask never reached the agent: there is no continuation to wait for, so the held ending
+			// closes now and the interface outcome line is what the reader gets.
+			s.closeHeldEnd()
+		}
+	}()
+	return true
+}
+
+func askCloserCall(ctx context.Context, ask func(context.Context, string) error, client *Client, message string) error {
+	if ask != nil {
+		return ask(ctx, message)
+	}
+	resp, err := client.FollowUp(ctx, message, nil)
+	if err != nil {
+		return err
+	}
+	if resp == nil || !resp.Success {
+		return errors.New("the agent did not take the closing ask")
+	}
+	return nil
+}
+
+// closeHeldEnd finalises an ending that is still held - the case pi own reference names: agent_settled
+// says it will continue no further, so whatever the closing ask could have produced is not coming.
+func (s *Session) closeHeldEnd() {
+	s.mu.Lock()
+	held := s.heldEnd
+	s.heldEnd = nil
+	s.mu.Unlock()
+	if held != nil {
+		s.finalizeRun(held.ev)
+	}
+}
+
+// finalizeRun closes a run and delivers what it produced.
+func (s *Session) finalizeRun(ev map[string]any) {
 	// agent_end is the terminal event of a run, so finalise the run even when the
 	// running marker was already cleared by Abort (the user asked to stop): the
 	// run is ending either way and its answer must still reach the user, with
@@ -1898,4 +2021,39 @@ func truncateThinking(thinking string) string {
 		return strings.TrimSpace(thinking[:idx])
 	}
 	return format.TruncateTotal(thinking, 400, "...")
+}
+
+// NoteCutRun records that a daemon restart cut this conversation's run, so the agent of that session is
+// told it was restarted before it resumes work (row 12.7). The bridge reports it from what its own
+// records say about the run; the centre holds the fact and carries it once.
+func (m *Manager) NoteCutRun(chatID int64, reason string) {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	m.noteCutRunLocked(chatID, reason)
+}
+
+func (m *Manager) noteCutRunLocked(chatID int64, reason string) {
+	if m.restartNotices == nil {
+		m.restartNotices = map[int64]string{}
+	}
+	if _, owed := m.restartNotices[chatID]; owed {
+		return
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "the daemon restarted while this conversation was working"
+	}
+	m.restartNotices[chatID] = reason
+}
+
+// takeRestartNotice returns the notice this conversation owes, and takes it off the list: one notice per
+// cut run, not one per message.
+func (m *Manager) takeRestartNotice(chatID int64) string {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	notice, owed := m.restartNotices[chatID]
+	if !owed {
+		return ""
+	}
+	delete(m.restartNotices, chatID)
+	return notice
 }

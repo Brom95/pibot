@@ -354,3 +354,45 @@ func ExtractThinking(messages []any) string {
 	}
 	return strings.TrimSpace(b.String())
 }
+
+// ClosingAsk is what the bridge hands the agent when a run ended the way a finished run ends and the
+// on 2026-11-03). It travels through the agent follow-up queue, so pi delivers it when the agent has no
+// more tool calls, and it is a request for words rather than for more work: the sentence says no tool
+// call, because an agent that answers the ask with another call is how a run comes to close on working
+// blocks - which is the defect rows 12.1 and 12.3 record the reader complaining about.
+const ClosingAsk = "You stopped without writing an answer for the reader. Write that answer now as plain text: what you did, what changed, and what is still open. Do not call a tool."
+
+// RestartNotice is carried into a session whose run a daemon restart cut (row 12.7). The reason it has
+// to be said out loud is pi's own storage rule (docs/message-types.md): a partial assistant message
+// carries stopReason "pending", and Pi does not persist pending assistant messages in the session
+// JSONL - so a session reopened after the daemon died contains nothing about the turn the restart cut,
+// and the agent resumes as if nothing had happened.
+const RestartNotice = "[pibot] The bridge restarted your process while this session was working. The turn that was cut is not in your record: re-read the files and the state you need before continuing."
+
+// CarryRestartNotice puts the restart notice in front of a message the agent is about to receive, and
+// reports whether it could be carried. It refuses to glue itself onto a message that starts with "/":
+// AgentFacingMessage keeps such a message unprefixed so pi's own slash-command detection keeps working,
+// and a notice that broke a command would be worse than no notice. Refused is not dropped - the caller
+// keeps the notice owed until some other agent message can carry it.
+func CarryRestartNotice(message string) (string, bool) {
+	if strings.HasPrefix(message, "/") {
+		return message, false
+	}
+	return RestartNotice + "\n" + message, true
+}
+
+// EndedWithNoWords reports the one ending row 12.6 is about: the agent finished its turn on its own,
+// reported no error, and left no text. The stop-reason spellings are pi's own ("stop", "end_turn")
+// widened to the ones the bridge classification already accepts, and "toolUse"/"length"/"aborted"/"error"
+// are deliberately excluded: those endings are not the agent having nothing to say - a run the reader
+// stopped, an interrupted run and an errored run are each given their own handling.
+func EndedWithNoWords(stopReason, errMsg, text string) bool {
+	if errMsg != "" || strings.TrimSpace(text) != "" {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(stopReason)) {
+	case "stop", "end_turn", "end", "completed", "finalized", "eos", "":
+		return true
+	}
+	return false
+}

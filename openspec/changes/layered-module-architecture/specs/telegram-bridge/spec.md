@@ -37,13 +37,22 @@ this daemon has actually finished.
 - **THEN** it is worked on the prompt side, where it cannot delay an answer to a question
 
 
-### Requirement: A run that carried no answer closes with its outcome line
-The interface SHALL close a run that ended the way a finished run ends and carried no answer text with the outcome line the interface vocabulary names for that ending, and SHALL NOT leave a message of working blocks as the run's closing delivery. A message whose content is thinking or tool blocks SHALL always arrive with notifications disabled.
+### Requirement: A run that carried no answer is given to the agent to close before the interface closes it
+A run that ended the way a finished run ends and carried no answer text SHALL be given back to the agent for one closing ask before the interface closes it, asked at most once for one run and never asked for a run the reader stopped. An ask that brings no answer text closes with the interface outcome line, and a message whose content is thinking or tool blocks is never the run's closing delivery and always arrives with notifications disabled.
 
 #### Scenario: A run whose last act was reading a file
 - **WHEN** a run ends with a normal stop reason and its answer text is empty
+- **THEN** the agent is asked once, through the agent adapter, to write the answer the reader did not get
+- **AND** when the agent then writes text, that text is delivered as the run's answer and is notified as an answer
+
+#### Scenario: An ask that brings nothing closes with the outcome line
+- **WHEN** the asked continuation ends with no answer text either
 - **THEN** the run's closing delivery is the outcome line naming that it carried no answer
-- **AND** the thinking and tool blocks the run produced remain in the interim messages that arrived before it
+- **AND** the ask is not repeated for that run
+
+#### Scenario: A run the reader stopped is not asked to continue
+- **WHEN** a run ended because the reader asked it to stop, or its agent process is gone
+- **THEN** no follow-up ask is issued, and the run closes the way a stopped run closes
 
 #### Scenario: A tool action is never read as the run's ending
 - **WHEN** the bridge delivers a message whose only content is a thinking or a tool expander
@@ -52,7 +61,7 @@ The interface SHALL close a run that ended the way a finished run ends and carri
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
 
-The centre SHALL reconcile unfinished ledger records when the daemon starts, without waiting for a new user message, and SHALL send no restart or interruption message to the chat. What the ledger holds about the unfinished run is given to the agent instead. A run that cannot be continued is recorded and never completed by invention.
+The centre SHALL reconcile unfinished ledger records when the daemon starts, without waiting for a new user message, and SHALL send no restart or interruption message to the chat. What the ledger holds about the unfinished run is given to the agent instead, and the agent of a session whose run a restart cut SHALL be told, in the words the agent adapter uses for the agent, that its process was restarted and that the work it was doing was cut - because an interrupted turn is not kept in the agent's own record, so nothing else in the session says it happened. One such notice SHALL be carried once per cut run, on the next work the bridge drives in that session, and it SHALL NOT arrive in the chat as a message. A run that cannot be continued is recorded and never completed by invention.
 
 #### Scenario: Reconciliation starts the continuation on its own
 
@@ -68,6 +77,12 @@ The centre SHALL reconcile unfinished ledger records when the daemon starts, wit
 
 - **WHEN** an interrupted run cannot be continued — its session cannot be reopened, or it was already resumed once
 - **THEN** the ledger and the journal record why, and the chat receives no message about it
+
+#### Scenario: The agent of a cut session is told its process was restarted
+
+- **WHEN** the daemon restarts, reconciles a run the restart cut, and the bridge later drives work in that session again
+- **THEN** the agent is given the restart notice as part of that work, once for that cut run
+- **AND** the chat receives no notice line of its own
 
 #### Scenario: A drained restart reconciles nothing
 

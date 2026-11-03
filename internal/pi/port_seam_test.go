@@ -103,7 +103,17 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 			t.Errorf("%s was said to move to agent.ProjectSource.%s, but no bridge call site asks for it", seamMember, abstractionMember)
 		}
 	}
-	if total+len(moved)+len(leftForTransport) != 40 {
+	// addedCount names members the old 40-member seam never had - capabilities this change added, each with
+	// its reason named here rather than slipping in as an unexplained extra.
+	addedCount := map[string]string{
+		"NoteCutRun": "row 12.7: telling the agent its session was restarted is a capability the old seam never carried",
+	}
+	for member, why := range addedCount {
+		if _, declared := owner[member]; !declared {
+			t.Errorf("%s is counted as added (%s) but is declared on no port", member, why)
+		}
+	}
+	if total+len(moved)+len(leftForTransport) != 40+len(addedCount) {
 		t.Errorf("the ports declare %d members, %d moved to abstraction ports and %d left for the Telegram interface module, the seam they replaced declared 40", total, len(moved), len(leftForTransport))
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {

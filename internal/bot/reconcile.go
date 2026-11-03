@@ -25,6 +25,19 @@ var _ manager.ResumeChat = (*Bot)(nil)
 // that director over the records this bridge keeps, and saying the one line a chat gets when the centre
 // stops trying.
 func (b *Bot) ReconcileRuns(ctx context.Context) {
+	// Row 12.7, said before anything is resumed: a record the ledger still holds open at startup is a run a
+	// previous process was working on when it died, and pi keeps no trace of the turn that was cut - a
+	// pending assistant message is not persisted in the session record. So the agent of that session is
+	// told it was restarted, once, through the centre that carries the fact; the chat is told nothing.
+	if b.runs != nil && b.notices != nil {
+		for _, open := range b.runs.OpenRuns() {
+			chatID, known := open.Chat.Int64()
+			if !known {
+				continue
+			}
+			b.notices.NoteCutRun(chatID, "the daemon restarted while this conversation's run was in progress")
+		}
+	}
 	if director := b.resumeDirector(); director != nil {
 		director.ReconcileAll(ctx)
 	}

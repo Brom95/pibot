@@ -33,6 +33,15 @@ type stubCommands struct{ *stubAgent }
 
 // allPorts is any stand-in that answers every capability the bridge declares - the harnesses some
 // tests already had, which implemented the whole old seam and now implement its seven ports instead.
+// stubAgent carries the centre's restart-notice door (row 12.7) because the bridge asks it through
+// pi.RestartNoticeCarrier, and every stand-in the bridge tests run against is given the same answer.
+func (f *stubAgent) NoteCutRun(chatID int64, reason string) {
+	if f.cutRuns == nil {
+		f.cutRuns = map[int64]string{}
+	}
+	f.cutRuns[chatID] = reason
+}
+
 type allPorts interface {
 	pi.PromptRunner
 	pi.ChatSessionBinder
@@ -41,6 +50,7 @@ type allPorts interface {
 	pi.StatuslineSettings
 	pi.UsageReader
 	pi.CommandWarmer
+	pi.RestartNoticeCarrier
 }
 
 // wireAllPorts installs one value across every port. Wiring a bridge through this says the stand-in
@@ -56,6 +66,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	b.statusline = h
 	b.usage = h
 	b.commands = h
+	b.notices = h
 	if door, ok := h.(pi.DialogDoor); ok {
 		b.dialogs = door
 	}

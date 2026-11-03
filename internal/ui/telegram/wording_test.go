@@ -21,6 +21,13 @@ import (
 // not reported. A sentence assembled at runtime is outside what a source scan can see.
 func TestUserFacingSentencesAreNotWrittenInTheCentre(t *testing.T) {
 	decl := regexp.MustCompile(`^(const|var)\s+(\w+)\s*=\s*"(.*)"$`)
+	// agentFacing names the sentences that are not a reader's: they are what the bridge says to the agent,
+	// and the design puts pi-facing words in the agent adapter (row 3.3). They are listed rather than
+	// ignored - and TestTheWordsTheAgentIsAskedWithNeverReachAChat below is what keeps them out of a chat.
+	agentFacing := map[string]string{
+		"ClosingAsk":    "row 12.6: the ask the bridge sends the agent for the answer a run left unwritten",
+		"RestartNotice": "row 12.7: the notice the bridge carries into a session whose run a restart cut",
+	}
 	dirs := []string{"../../bot", "../../agent", "../../agent/pi", "../../format"}
 	var found []string
 	for _, dir := range dirs {
@@ -46,6 +53,10 @@ func TestUserFacingSentencesAreNotWrittenInTheCentre(t *testing.T) {
 					continue
 				}
 				if !strings.ContainsFunc(value, unicode.IsUpper) {
+					continue
+				}
+				if why, exempt := agentFacing[m[2]]; exempt {
+					_ = why
 					continue
 				}
 				found = append(found, path+":"+strconv.Itoa(n+1)+" declares "+m[2])

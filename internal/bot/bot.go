@@ -57,6 +57,10 @@ type Bot struct {
 	statusline pi.StatuslineSettings
 	usage      pi.UsageReader
 	commands   pi.CommandWarmer
+	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
+	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
+	// once, in the agent adapter's words, never as a chat message.
+	notices pi.RestartNoticeCarrier
 	// The two capabilities this bridge used to discover by asserting on the whole centre. Row 5.1
 	// already stated the rule that a declared capability is not discovered by a dynamic probe; these are
 	// fields now, and nil states that the capability is absent, which the asks answer with a reason
@@ -680,7 +684,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
