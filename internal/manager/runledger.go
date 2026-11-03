@@ -286,6 +286,42 @@ func (l *RunLedger) Abandon(chat contract.ConversationID, reason string, at time
 	}
 }
 
+// MarkStopNote writes down why a run stopped without closing its record or spending its resume budget.
+// Abandon is the wrong door for this: it deletes the open run, and a drain that is still waiting for the
+// run it asked to end reads that record to decide whether to keep waiting. The note is only the reason,
+// and it is what a later start reads to tell the agent that its run was ended.
+func (l *RunLedger) MarkStopNote(chat contract.ConversationID, reason string, at time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.notes == nil {
+		l.notes = map[contract.ConversationID]StopNote{}
+	}
+	l.notes[chat] = StopNote{Reason: reason, At: at}
+	for len(l.notes) > l.stopNoteLimit() {
+		oldest := chat
+		for id, note := range l.notes {
+			if note.At.Before(l.notes[oldest].At) {
+				oldest = id
+			}
+		}
+		delete(l.notes, oldest)
+	}
+}
+
+// ClearStopNote takes the reason a run was given up on off the record and reports whether it was there.
+// A note is what a starting bridge turns into a notice for the agent of the session whose run was cut,
+// and a note nobody takes back would tell that same cut at every start for as long as it survives the
+// pruning limit.
+func (l *RunLedger) ClearStopNote(chat contract.ConversationID) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.notes[chat]; !ok {
+		return false
+	}
+	delete(l.notes, chat)
+	return true
+}
+
 // StopReason returns why the bridge gave up on this chat's run, or "" if it has not.
 func (l *RunLedger) StopReason(chat contract.ConversationID) string {
 	l.mu.Lock()

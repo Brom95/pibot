@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
@@ -36,6 +37,28 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 				continue
 			}
 			b.notices.NoteCutRun(chatID, "the daemon restarted while this conversation's run was in progress")
+		}
+	}
+	// The other half of the row, and the one a graceful restart leaves behind: a run the drain ended is
+	// closed in the record rather than left open, so nothing above would ever mark it. The bridge wrote
+	// the reason down as it ended the run, and here it reads it back - then takes the note off the record,
+	// because a fact that was already carried must not be carried again at the next start.
+	if b.runs != nil && b.notices != nil {
+		consumed := 0
+		for conv, note := range b.runs.Ledger().NoteRecords() {
+			if !strings.Contains(strings.ToLower(note.Reason), "restarted") {
+				continue
+			}
+			chatID, known := conv.Int64()
+			if !known {
+				continue
+			}
+			b.notices.NoteCutRun(chatID, note.Reason)
+			b.runs.Ledger().ClearStopNote(conv)
+			consumed++
+		}
+		if consumed > 0 {
+			b.runs.StoreLedger()
 		}
 	}
 	if director := b.resumeDirector(); director != nil {

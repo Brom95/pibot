@@ -1288,8 +1288,15 @@ func (b *Bot) finishDrain(ctx context.Context) error {
 	return err
 }
 
+// drainCutLedgerReason is the reason the bridge leaves in its own record when the drain ends a run: it
+// is the fact a later start reads back to tell the agent of that session that its run was ended by a
+// restart (row 12.8), and the word "restarted" in it is what marks the note as one that owes a notice.
+const drainCutLedgerReason = "the daemon restarted while this run was working"
+
 // markDrainCut records that the drain is the one ending this chat's run, so the outcome line that
-// run ends with can name the restart instead of an unexplained interruption.
+// run ends with can name the restart instead of an unexplained interruption. The durable half is what
+// outlives this process: a run the drain ended is closed in the record, so without this note nothing in
+// the next start would know the agent of that session was left mid-turn.
 func (b *Bot) markDrainCut(chatID int64) {
 	b.drainMu.Lock()
 	defer b.drainMu.Unlock()
@@ -1297,6 +1304,9 @@ func (b *Bot) markDrainCut(chatID int64) {
 		b.drainCutChats = map[int64]bool{}
 	}
 	b.drainCutChats[chatID] = true
+	if b.runs != nil {
+		b.runs.MarkStopNote(chatRef(chatID), drainCutLedgerReason)
+	}
 }
 
 // takeDrainCut consumes that mark: the run ending now is the one the restart cut, and the next run

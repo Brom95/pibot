@@ -62,6 +62,18 @@ A run that ended the way a finished run ends and carried no answer text SHALL be
 #### Scenario: A tool action is never read as the run's ending
 - **WHEN** the bridge delivers a message whose only content is a thinking or a tool expander
 - **THEN** that message arrives with notifications disabled
+
+### Requirement: A session woken after a restart is told its run was ended
+A conversation whose run a restart left open, or whose run the shutdown drain ended, SHALL be woken by the centre and handed the restart notice in front of its agent at that wake-up, once for one cut run, and a conversation the centre cannot wake keeps the notice owed instead of spending it.
+
+#### Scenario: A run the drain ended at shutdown
+- **WHEN** a starting bridge reads a stop note naming a restart
+- **THEN** the centre wakes that conversation and carries the notice to its agent there
+- **AND** the note is taken off the record, so the same cut is not told at every later start
+
+#### Scenario: A session the centre cannot wake
+- **WHEN** the notice owes to a conversation this centre has no working directory for
+- **THEN** nothing is spent on the notice, and it stays owed for a start that can reach the session
 ## MODIFIED Requirements
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat

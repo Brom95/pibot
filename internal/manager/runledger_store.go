@@ -231,6 +231,17 @@ func (s *RunLedgerStore) Abandon(conv contract.ConversationID, reason string) {
 	s.Save()
 }
 
+// MarkStopNote records why a run stopped, without closing its record or spending its resume budget: the
+// drain reads the open record to decide whether it is still waiting for a run, and a note must not take
+// that decision away from it.
+func (s *RunLedgerStore) MarkStopNote(conv contract.ConversationID, reason string) {
+	if !s.enabled() {
+		return
+	}
+	s.ledger.MarkStopNote(conv, reason, s.now())
+	s.Save()
+}
+
 // RecordDelivery states which draft or message a conversation's answer went into, and returns
 // whether anything changed, so re-stating the same reference is not charged for a rewrite.
 func (s *RunLedgerStore) RecordDelivery(conv contract.ConversationID, ref contract.DeliveryRef) bool {
