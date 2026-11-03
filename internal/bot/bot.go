@@ -222,8 +222,14 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		// menu re-resolves the selected agent's tools and skills instead of
 		// reusing a stale or empty cached entry. The agent process may have come
 		// up, gone away or changed its tools and skills since the last resolution.
-		if err := b.pi.RefreshAgentCommands(ctx, chatID); err != nil {
-			return err
+		// The cached answer is dropped only when this centre holds none for the project
+		// this chat works in: refreshing every time would throw away the answer a startup
+		// warm just carried in, and re-asking the agent on every menu application is what
+		// the warm exists to avoid.
+		if !b.pi.HasAgentCommands(chatID) {
+			if err := b.pi.RefreshAgentCommands(ctx, chatID); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -1334,16 +1340,7 @@ func (b *Bot) takeDrainCut(chatID int64) bool {
 // swallowing them.
 func (b *Bot) Run(ctx context.Context) error {
 	offset := b.loadPollOffset()
-	b.draftMu.Lock()
-	lastChat := b.lastChat
-	b.draftMu.Unlock()
-	if lastChat != 0 {
-		if err := b.applyMenuCommands(ctx, lastChat); err != nil {
-			// A menu that could not be set is not a reason to refuse to run: the menu is set again
-			// on the next delivery, and a bridge that sits down here serves nobody.
-			log.Printf("pibot: menu commands could not be set at startup: %v", pollFailureReason(err))
-		}
-	}
+	b.warmMenusAtStartup(ctx)
 
 	// The side that reads Telegram and the side that works on what was read are two sides with a queue between
 	// them. Before this split they were one side, and the measured cost of that is in the journal of 2026-11-02:

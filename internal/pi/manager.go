@@ -78,6 +78,18 @@ type Harness interface {
 	// selected agent kind so the next AgentCommands call re-resolves it through
 	// the harness instead of reusing a stale entry.
 	RefreshAgentCommands(ctx context.Context, chatID int64) error
+	// HasAgentCommands reports whether this centre already holds a real command
+	// answer for the project the chat is bound to. It is what keeps a menu
+	// application from throwing away the answer a startup warm carried in.
+	HasAgentCommands(chatID int64) bool
+	// PersistedChats lists what the centre remembers about each chat across a
+	// restart: the project it was bound to and the agent session it was working
+	// in. A restarting bridge can only act on this list, because its own memory
+	// of the last chat dies with the process.
+	PersistedChats() []PersistedChat
+	// WarmAgentCommands asks the agent of the project a chat is bound to for its
+	// command answer and caches only an answer that really arrived.
+	WarmAgentCommands(ctx context.Context, chatID int64) error
 	// SessionCount returns the number of currently active sessions.
 	SessionCount() int
 }
@@ -189,10 +201,13 @@ type Manager struct {
 	// agentCommandsMu guards agentCommands; it is separate from mu so that
 	// harness-facing agent knowledge reads do not contend with session locks.
 	agentCommandsMu sync.Mutex
-	// agentCommands caches the commands available to each agent kind, keyed by
-	// agent kind. The manager owns the agent command knowledge and is the entry
-	// point of the UI-initiated agent command flow.
-	agentCommands map[string][]AgentCommand
+	// agentCommands caches the commands an agent answered, keyed by the agent kind
+	// together with the project directory the answer was resolved for: the agent's own
+	// answer carries which project each command came from, so a list resolved in one
+	// project is not this centre's knowledge about a chat bound to another. The manager
+	// owns the agent command knowledge and is the entry point of the UI-initiated agent
+	// command flow.
+	agentCommands map[agentCommandsKey][]AgentCommand
 	// selectedAgentKind is the agent kind currently selected for the bridge.
 	selectedAgentKind string
 
@@ -243,7 +258,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		},
 		agentBus:      manager.NewHub[AgentEvent](),
 		outputBus:     manager.NewHub[contract.Event](),
-		agentCommands: map[string][]AgentCommand{},
+		agentCommands: map[agentCommandsKey][]AgentCommand{},
 	}
 }
 
@@ -274,16 +289,21 @@ func (m *Manager) Reporter() agent.Reporter {
 // values; this cache holds this centre's binding over that answer, per agent kind, and it is
 // reused until refreshed through SetAgentCommands or RefreshAgentCommands.
 func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error) {
+	dir := m.LastDir(chatID)
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[string][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
 	}
 	kind := m.selectedAgentKind
 	if kind == "" {
 		kind = AgentKindPi
 	}
-	if commands, ok := m.agentCommands[kind]; ok {
+	// The answer is looked up for this project, not for this agent kind alone: what the
+	// agent has to offer is scoped to the project its client was raised in, so a list
+	// resolved while the reader worked in another directory is not an answer about this
+	// one.
+	if commands, ok := m.agentCommands[agentCommandsKey{kind: kind, dir: dir}]; ok {
 		return commands, nil
 	}
 	// Return no commands when there is no session; do NOT spawn a client just to
@@ -292,7 +312,9 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	// ask" is not "this agent has no commands". Caching the empty answer here is
 	// what froze the Telegram menu without the agent's commands for the rest of the
 	// process's life, because the first menu application after a restart happens
-	// before any agent process exists for the chat.
+	// before any agent process exists for the chat. Warming the session a reader was
+	// last in (WarmAgentCommands) is what makes an answer exist before that first
+	// application instead of caching its absence.
 	m.mu.Lock()
 	hasSession := false
 	if s, ok := m.sessions[chatID]; ok {
@@ -302,7 +324,6 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	if !hasSession {
 		return []AgentCommand{}, nil
 	}
-	dir := m.LastDir(chatID)
 	s, err := m.GetSession(ctx, chatID, dir)
 	if err != nil {
 		log.Printf("[agentcmd] AgentCommands chat=%d GetSession err=%v dir=%q", chatID, err, dir)
@@ -319,13 +340,13 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	}
 	commands := agentCommandsFrom(specs)
 	if len(commands) == 0 {
-		// The agent answered with nothing parseable. Leave the kind unresolved so a
-		// later opportunity asks the agent again instead of keeping an empty set as
-		// the answer for this agent kind.
+		// The agent answered with nothing parseable. Leave this project unresolved so a
+		// later opportunity asks the agent again instead of keeping an empty set as the
+		// answer for it.
 		log.Printf("[agentcmd] AgentCommands chat=%d GetCommands returned no commands; not cached", chatID)
 		return []AgentCommand{}, nil
 	}
-	m.agentCommands[kind] = commands
+	m.agentCommands[agentCommandsKey{kind: kind, dir: dir}] = commands
 	return commands, nil
 }
 
@@ -334,16 +355,17 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 // the UI-initiated agent command flow: the ui layer asks the manager instead of
 // the harness directly.
 func (m *Manager) SetAgentCommands(ctx context.Context, chatID int64, commands []AgentCommand) error {
+	dir := m.LastDir(chatID)
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[string][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
 	}
 	kind := m.selectedAgentKind
 	if kind == "" {
 		kind = AgentKindPi
 	}
-	m.agentCommands[kind] = commands
+	m.agentCommands[agentCommandsKey{kind: kind, dir: dir}] = commands
 	return nil
 }
 
@@ -352,16 +374,28 @@ func (m *Manager) SetAgentCommands(ctx context.Context, chatID int64, commands [
 // instead of reusing a stale entry. It backs the UI-initiated refresh of the
 // agent command knowledge.
 func (m *Manager) RefreshAgentCommands(ctx context.Context, chatID int64) error {
+	dir := m.LastDir(chatID)
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[string][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
 	}
 	kind := m.selectedAgentKind
 	if kind == "" {
 		kind = AgentKindPi
 	}
-	delete(m.agentCommands, kind)
+	// A refresh forgets the answer held for the project this chat works in. When the
+	// call arrives with no project named it forgets every answer held for this agent
+	// kind, which is the wider case the UI uses when it wants the agent asked again.
+	if dir == "" {
+		for key := range m.agentCommands {
+			if key.kind == kind {
+				delete(m.agentCommands, key)
+			}
+		}
+		return nil
+	}
+	delete(m.agentCommands, agentCommandsKey{kind: kind, dir: dir})
 	return nil
 }
 

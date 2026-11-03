@@ -1138,7 +1138,18 @@ type fakeHarness struct {
 	abortedChats     []int64
 	agentCommands    []pi.AgentCommand
 	refreshCalls     int
-	promptCalls      []promptCall
+	// warmedOnly models the centre's rule that an agent command answer exists only
+	// after one really arrived: until WarmAgentCommands succeeded, AgentCommands
+	// serves nothing. warmErr makes that arrival fail. agentAnswerHeld states that a
+	// real answer is already held for the chat's project, which is what a menu
+	// application consults before dropping the cached answer.
+	warmedOnly      bool
+	warmed          bool
+	warmErr         error
+	agentAnswerHeld bool
+	persistedChats  []pi.PersistedChat
+	warmCalls       []int64
+	promptCalls     []promptCall
 	// statusLine configures the statusline getters the way a chat with saved
 	// statusline state behaves on the real Manager. When it is nil the getters
 	// keep reporting "statusline off", so tests that do not care about the
@@ -1262,6 +1273,9 @@ func (f *fakeHarness) SetRegistered(chatID int64, dir string) error {
 func (f *fakeHarness) ProjectDirs() []string { return f.dirs }
 
 func (f *fakeHarness) AgentCommands(ctx context.Context, chatID int64) ([]pi.AgentCommand, error) {
+	if f.warmedOnly && !f.warmed {
+		return nil, nil
+	}
 	return f.agentCommands, nil
 }
 
@@ -1272,6 +1286,32 @@ func (f *fakeHarness) SetAgentCommands(ctx context.Context, chatID int64, comman
 
 func (f *fakeHarness) RefreshAgentCommands(ctx context.Context, chatID int64) error {
 	f.refreshCalls++
+	return nil
+}
+
+func (f *fakeHarness) HasAgentCommands(chatID int64) bool {
+	if f.agentAnswerHeld {
+		return true
+	}
+	if !f.warmedOnly {
+		return false
+	}
+	for _, warmed := range f.warmCalls {
+		if warmed == chatID {
+			return f.warmErr == nil
+		}
+	}
+	return false
+}
+
+func (f *fakeHarness) PersistedChats() []pi.PersistedChat { return f.persistedChats }
+
+func (f *fakeHarness) WarmAgentCommands(ctx context.Context, chatID int64) error {
+	f.warmCalls = append(f.warmCalls, chatID)
+	if f.warmErr != nil {
+		return f.warmErr
+	}
+	f.warmed = true
 	return nil
 }
 

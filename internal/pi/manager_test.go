@@ -107,10 +107,10 @@ func TestAgentCommandLookupWithoutSessionDoesNotCacheEmptySet(t *testing.T) {
 		t.Fatalf("expected no commands while the chat has no live agent process, got %v", commands)
 	}
 	m.agentCommandsMu.Lock()
-	_, cached := m.agentCommands[AgentKindPi]
+	cached := len(m.agentCommands)
 	m.agentCommandsMu.Unlock()
-	if cached {
-		t.Fatalf("AgentCommands cached an empty command set for agent kind %q: an answer given without a live agent process must not become the cached truth", AgentKindPi)
+	if cached != 0 {
+		t.Fatalf("AgentCommands cached %d project command set(s) for a chat with no live agent process: an answer given without a live agent process must not become the cached truth", cached)
 	}
 }
 

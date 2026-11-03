@@ -207,6 +207,9 @@ func (h *blockingHarness) AgentCommands(context.Context, int64) ([]pi.AgentComma
 	return nil, nil
 }
 func (h *blockingHarness) RefreshAgentCommands(context.Context, int64) error { return nil }
+func (h *blockingHarness) HasAgentCommands(int64) bool                       { return false }
+func (h *blockingHarness) PersistedChats() []pi.PersistedChat                { return nil }
+func (h *blockingHarness) WarmAgentCommands(context.Context, int64) error    { return nil }
 func (h *blockingHarness) DetailLevels(int64) pi.DetailLevels                { return pi.DetailLevels{} }
 func (h *blockingHarness) ProjectDirs() []string                             { return nil }
 func (h *blockingHarness) MergedProjectDirs() []string                       { return nil }
