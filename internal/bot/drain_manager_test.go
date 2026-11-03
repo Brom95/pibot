@@ -9,14 +9,13 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
 )
 
 // recordingHarness is the manager the drain is allowed to ask. It records every run it was
 // asked to end and never ends one on its own, which is the case the drain must survive by
 // falling back to its flush-and-announce path.
 type recordingHarness struct {
-	fakeHarness
+	stubAgent
 	mu      sync.Mutex
 	aborted []int64
 }
@@ -60,8 +59,8 @@ func (h *endingHarness) Abort(ctx context.Context, chatID int64) error {
 	return nil
 }
 
-var _ pi.Harness = (*recordingHarness)(nil)
-var _ pi.Harness = (*endingHarness)(nil)
+var _ allPorts = (*recordingHarness)(nil)
+var _ allPorts = (*endingHarness)(nil)
 
 // TestDrainAsksTheManagerToFinishTheRunItCannotWaitFor is the 2026-11-01 case: the run is
 // blocked inside the command that restarted the daemon, so waiting for it is a deadlock. The
@@ -71,7 +70,7 @@ func TestDrainAsksTheManagerToFinishTheRunItCannotWaitFor(t *testing.T) {
 	ft := &fakeTransport{}
 	b, _ := newDrainBot(t, ft)
 	h := &recordingHarness{}
-	b.pi = h
+	wireAllPorts(b, h)
 	drainRunInFlight(b, 42, "session-7")
 	b.drainTimeout = 300 * time.Millisecond
 	b.BeginDrain()
@@ -110,7 +109,7 @@ func TestDrainDeliversTheAnswerOfTheRunTheManagerEnded(t *testing.T) {
 	ft := &fakeTransport{}
 	b, _ := newDrainBot(t, ft)
 	h := &endingHarness{b: b, after: 50 * time.Millisecond}
-	b.pi = h
+	wireAllPorts(b, h)
 	drainRunInFlight(b, 42, "session-7")
 	b.drainTimeout = 5 * time.Second
 	b.BeginDrain()
@@ -142,7 +141,7 @@ func TestDrainDoesNotAbortARunThatFinishesDuringTheGrace(t *testing.T) {
 	ft := &fakeTransport{}
 	b, _ := newDrainBot(t, ft)
 	h := &recordingHarness{}
-	b.pi = h
+	wireAllPorts(b, h)
 	drainRunInFlight(b, 42, "session-7")
 	go func() {
 		time.Sleep(150 * time.Millisecond)
@@ -168,16 +167,17 @@ func TestDrainDoesNotAbortARunThatFinishesDuringTheGrace(t *testing.T) {
 func TestRunEndedByTheDrainNamesTheRestartInItsOutcomeLine(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
+	agentStub := &stubAgent{}
 	b := &Bot{
-		cfg:            &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
-		tg:             ft,
-		pi:             &fakeHarness{},
+		cfg: &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
+		tg:  ft,
+
 		drafts:         map[int64]*draftState{},
 		bufferStates:   map[int64]*bufferState{},
 		batches:        map[int64]*batchState{},
 		stoppedChats:   map[int64]bool{},
-		pendingDirName: map[int64]string{},
-	}
+		pendingDirName: map[int64]string{}}
+	wireAllPorts(b, agentStub)
 	b.markDrainCut(43)
 
 	b.draftMu.Lock()

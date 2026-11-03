@@ -13,7 +13,7 @@ import (
 // does with a chat, and the rest of the harness door stays unimplemented because a text answer never
 // reaches it.
 type dialogHarness struct {
-	pi.Harness
+	allPorts
 	open       []pi.OpenDialog
 	answerSent string
 }
@@ -42,7 +42,9 @@ func (h *dialogHarness) AnswerSoleTextQuestion(_ int64, value string) (pi.OpenDi
 func TestTheNextMessageOfAChatAnswersTheOneOpenTextQuestion(t *testing.T) {
 	ft := &fakeTransport{}
 	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "Which name?"}}}
-	b := &Bot{tg: ft, pi: harness}
+	agentStub := harness
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub)
 
 	if !b.takeTextQuestionAnswer(context.Background(), 42, "Lilith", false) {
 		t.Fatalf("the message was not taken as the answer to the one open text question")
@@ -66,7 +68,9 @@ func TestTheNextMessageOfAChatAnswersTheOneOpenTextQuestion(t *testing.T) {
 func TestAMessageCarryingMediaIsNeverTakenAsAnAnswer(t *testing.T) {
 	ft := &fakeTransport{}
 	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "Which name?"}}}
-	b := &Bot{tg: ft, pi: harness}
+	agentStub2 := harness
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub2)
 	if b.takeTextQuestionAnswer(context.Background(), 42, "read the caption", true) {
 		t.Fatalf("a message carrying media was taken as an answer")
 	}
@@ -84,7 +88,9 @@ func TestAMessageCarryingMediaIsNeverTakenAsAnAnswer(t *testing.T) {
 func TestSeveralOpenTextQuestionsAreNamedRatherThanGuessed(t *testing.T) {
 	ft := &fakeTransport{}
 	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "First?"}, {Token: "8", Prompt: "Second?"}}}
-	b := &Bot{tg: ft, pi: harness}
+	agentStub3 := harness
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub3)
 	if b.takeTextQuestionAnswer(context.Background(), 42, "both?", false) {
 		t.Fatalf("a message was taken as an answer while two questions were open")
 	}

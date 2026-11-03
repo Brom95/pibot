@@ -65,10 +65,9 @@ func (c *conflictTransport) polledOffsets() []int64 {
 // real time. Zero means the production default.
 func newPollBot(t *testing.T, tg telegram.Transport) *Bot {
 	t.Helper()
-	return &Bot{
+	b := &Bot{
 		cfg:            &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:             tg,
-		pi:             &fakeHarness{},
 		drafts:         map[int64]*draftState{},
 		batches:        map[int64]*batchState{},
 		pendingDirName: map[int64]string{},
@@ -76,6 +75,8 @@ func newPollBot(t *testing.T, tg telegram.Transport) *Bot {
 		stoppedChats:   map[int64]bool{},
 		pollRetryDelay: 10 * time.Millisecond,
 	}
+	wireAllPorts(b, &stubAgent{})
+	return b
 }
 
 // TestAPollFailureIsRetriedAndDoesNotEndTheBridge is the failure that killed the daemon three

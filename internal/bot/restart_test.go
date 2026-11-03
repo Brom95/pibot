@@ -55,7 +55,7 @@ func (h *restarterHarness) RequestServiceRestart(ctx context.Context) error {
 // program that door is built in package main and reaches the rebuild mechanism there; here it is an
 // adapter over the test harness, so a test can count requests and make the door refuse. The bridge
 // itself never builds one.
-func restartBot(t *testing.T, h pi.Harness) *Bot {
+func restartBot(t *testing.T, h allPorts) *Bot {
 	t.Helper()
 	b, _ := newReconcileBot(t, h)
 	if restarter, ok := h.(pi.ServiceRestarter); ok {
@@ -118,15 +118,17 @@ func TestARestartCommandWithNothingInFlightRestartsNow(t *testing.T) {
 func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 	cases := []struct {
 		name    string
-		harness pi.Harness
+		harness allPorts
 	}{
-		{"no session bound", &fakeHarness{}},
-		{"session bound", &fakeHarness{lastDir: "/tmp/some-project"}},
-		{"the agent offers the same name", &fakeHarness{lastDir: "/tmp/some-project", agentCommands: []pi.AgentCommand{{Name: "restart", Description: "agent's own"}}}},
+		{"no session bound", &stubAgent{}},
+		{"session bound", &stubAgent{lastDir: "/tmp/some-project"}},
+		{"the agent offers the same name", &stubAgent{lastDir: "/tmp/some-project", agentCommands: []pi.AgentCommand{{Name: "restart", Description: "agent's own"}}}},
 	}
 	for _, tc := range cases {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: tc.harness}
+		agentStub := tc.harness
+		b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+		wireAllPorts(b, agentStub)
 		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 			t.Fatalf("%s: applyMenuCommands: %v", tc.name, err)
 		}

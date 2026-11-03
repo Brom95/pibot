@@ -1,0 +1,97 @@
+package pi
+
+import (
+	"context"
+)
+
+// The agent-side ports, named after the capabilities the bridge actually asks through. They replace
+// `Harness`, the single 40-member seam the bridge held: one port per capability, so whoever stands
+// behind the bridge can be given only the capabilities a caller exercises, and a capability nobody
+// asks through cannot hide as a member no call site has ever reached (the seam guard in
+// internal/pi/harness_seam_test.go is what measured that five such members existed).
+//
+// Row 3.5 of the layered-module-architecture change. These stay here because the types they speak -
+// Session, SessionEntry, AgentCommand, PersistedChat, DetailLevels - are still this package's, and
+// the guard forbids the layers below from importing it; 9.3 moves both the types and these ports out
+// when the package itself goes away.
+
+// PromptRunner is what the bridge asks when a reader's words have to reach an agent run, and when that run has to be stopped, compressed, described, or let go.
+type PromptRunner interface {
+	SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error
+	Abort(ctx context.Context, chatID int64) error
+	Compact(ctx context.Context, chatID int64, instruction string) error
+	State(ctx context.Context, chatID int64) (string, error)
+	CloseAll(ctx context.Context)
+}
+
+// ChatSessionBinder is what the bridge asks when a conversation has to be put onto an agent session, taken off one, moved to another, or remembered across a restart - including what the centre still remembers about which conversations are bound, and how many sessions are live under it.
+type ChatSessionBinder interface {
+	GetOrCreate(ctx context.Context, chatID int64, dir string) (*Session, error)
+	Create(ctx context.Context, chatID int64, dir string) (*Session, error)
+	SetDir(ctx context.Context, chatID int64, dir string) error
+	LastDir(chatID int64) string
+	Detach(ctx context.Context, chatID int64) error
+	Reattach(ctx context.Context, chatID int64, dir string) (*Session, error)
+	SetRegistered(chatID int64, dir string) error
+	SwitchSession(ctx context.Context, chatID int64, sessionPath string) error
+	PersistedChats() []PersistedChat
+	SessionCount() int
+}
+
+// SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, how a key maps back to one, what a finished one holds, and which completed ones may be deleted.
+type SessionCatalogReader interface {
+	ProjectDirs() []string
+	MergedProjectDirs() []string
+	LastSession(chatID int64) string
+	SessionName(chatID int64) string
+	SessionKey(path, dir string) string
+	SessionFromKey(key string) (path, dir string, ok bool)
+	ListSessions(projectDir string) ([]SessionEntry, error)
+	SessionEntryByPath(path string) (*SessionEntry, error)
+	DeleteCompletedSessions(projectDir string, active map[string]struct{}) error
+	LastQAEntries(sessionPath string, limit int) ([]string, error)
+}
+
+// VerbositySettings is what the bridge asks for how much of each run stream this conversation shows.
+type VerbositySettings interface {
+	DetailLevels(chatID int64) DetailLevels
+	SetDetailLevel(chatID int64, stream string, level DetailLevel)
+}
+
+// StatuslineSettings is what the bridge asks for the values behind a conversation's status line - whether it shows, which parts of it show, and where each part sits. The words a reader taps with belong to the interface layer; these are the settings behind them.
+type StatuslineSettings interface {
+	StatusLineEnabled(chatID int64) bool
+	StatusLineOption(chatID int64, option string) bool
+	SetStatusLineOption(chatID int64, option string, enabled bool) error
+	StatusLineVisibility(chatID int64, element string) bool
+	SetStatusLineVisibility(chatID int64, element string, visible bool) error
+	StatusLinePosition(chatID int64, element string) string
+	SetStatusLinePosition(chatID int64, element string, position string) error
+}
+
+// UsageReader is what the bridge asks for the size of what a session has already spent and how close that leaves the model's window.
+type UsageReader interface {
+	SessionTokenStats(chatID int64) (input int, output int, total int)
+	SessionContextUsage(chatID int64) (tokens int, window int, percent float64)
+}
+
+// CommandWarmer is what the bridge asks for the commands an agent said it can do in the project a conversation works in, for warming them before a menu is offered, for dropping a cached answer so it is asked again, and for whether a real answer is held at all.
+type CommandWarmer interface {
+	AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error)
+	RefreshAgentCommands(ctx context.Context, chatID int64) error
+	WarmAgentCommands(ctx context.Context, chatID int64) error
+	HasAgentCommands(chatID int64) bool
+}
+
+// The compile-time half: a Manager that stops answering one of the ports the bridge asks
+// through stops compiling, rather than losing a capability in front of a reader.
+var (
+	_ PromptRunner         = (*Manager)(nil)
+	_ DialogDoor           = (*Manager)(nil)
+	_ ChatSessionBinder    = (*Manager)(nil)
+	_ SessionCatalogReader = (*Manager)(nil)
+	_ VerbositySettings    = (*Manager)(nil)
+	_ StatuslineSettings   = (*Manager)(nil)
+	_ UsageReader          = (*Manager)(nil)
+	_ CommandWarmer        = (*Manager)(nil)
+)

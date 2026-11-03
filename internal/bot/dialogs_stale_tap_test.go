@@ -15,7 +15,7 @@ import (
 // 018d3972-1218-4d63-afa3-a8abe18f44d4 refused with conversation_closed, then three taps of the reader
 // each logged refused=false resolved=false.
 type staleTapHarness struct {
-	pi.Harness
+	allPorts
 }
 
 func (h *staleTapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
@@ -42,7 +42,9 @@ func TestATapOnAMessageAlreadyCleanedDoesNotSayTheReasonAgain(t *testing.T) {
 		Code:        400,
 		Description: "Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message",
 	}}
-	b := &Bot{tg: ft, pi: &staleTapHarness{}}
+	agentStub := &staleTapHarness{}
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub)
 
 	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, 1)); err != nil {
 		t.Fatalf("the callback path failed: %v", err)

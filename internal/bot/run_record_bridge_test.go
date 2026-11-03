@@ -20,20 +20,21 @@ import (
 
 // newRecordBot is a bridge whose run record document sits beside its state document, with the
 // adapter and the chat transport faked.
-func newRecordBot(t *testing.T) (*Bot, *fakeHarness) {
+func newRecordBot(t *testing.T) (*Bot, *stubAgent) {
 	t.Helper()
 	dir := t.TempDir()
-	h := &fakeHarness{}
+	h := &stubAgent{}
+	agentStub := h
 	b := &Bot{
-		cfg:            &config.Config{WorkingDir: "/tmp", StateFile: filepath.Join(dir, "pibot-state.json")},
-		tg:             &fakeTransport{},
-		pi:             h,
+		cfg: &config.Config{WorkingDir: "/tmp", StateFile: filepath.Join(dir, "pibot-state.json")},
+		tg:  &fakeTransport{},
+
 		drafts:         map[int64]*draftState{},
 		batches:        map[int64]*batchState{},
 		pendingDirName: map[int64]string{},
 		bufferStates:   map[int64]*bufferState{},
-		stoppedChats:   map[int64]bool{},
-	}
+		stoppedChats:   map[int64]bool{}}
+	wireAllPorts(b, agentStub)
 	b.runs = newRunLedger(b.runLedgerFile())
 	return b, h
 }
@@ -41,7 +42,7 @@ func newRecordBot(t *testing.T) (*Bot, *fakeHarness) {
 // promptOrderProbe is the adapter fake that asks the centre what it holds at the exact moment a
 // prompt reaches the adapter.
 type promptOrderProbe struct {
-	fakeHarness
+	stubAgent
 	peek func(chatID int64) bool
 	seen bool
 }
@@ -66,7 +67,7 @@ func TestTheRunIsOnTheRecordBeforeThePromptReachesTheAdapter(t *testing.T) {
 	probe.peek = func(chatID int64) bool {
 		return b.runs.HasOpenRun(chatRef(chatID))
 	}
-	b.pi = probe
+	wireAllPorts(b, probe)
 
 	msg := &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 4242}, Text: "do the thing"}
 	if err := b.HandlePrompt(context.Background(), msg); err != nil {

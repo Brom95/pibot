@@ -1,0 +1,78 @@
+package bot
+
+import (
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/pi"
+)
+
+// The per-port stand-ins a bridge test can be given. The shared record (stubAgent, renamed from the
+// bridge's old stubAgent) holds the state a test asserts against; each capability is answered by a
+// distinct wrapper type over that record, so a test can hand the bridge exactly the capabilities its
+// stub implements and leave a port nil when the point of the test is that the capability is absent -
+// which is what row 3.5 exists to make possible, and what the old single god-seam forced every test to
+// fake whether it wanted to or not.
+type stubPorts struct {
+	prompts    pi.PromptRunner
+	sessions   pi.ChatSessionBinder
+	catalog    pi.SessionCatalogReader
+	verbosity  pi.VerbositySettings
+	statusline pi.StatuslineSettings
+	usage      pi.UsageReader
+	commands   pi.CommandWarmer
+}
+
+type stubRuns struct{ *stubAgent }
+type stubSessions struct{ *stubAgent }
+type stubCatalog struct{ *stubAgent }
+type stubVerbosity struct{ *stubAgent }
+type stubStatusline struct{ *stubAgent }
+type stubUsage struct{ *stubAgent }
+type stubCommands struct{ *stubAgent }
+
+// allPorts is any stand-in that answers every capability the bridge declares - the harnesses some
+// tests already had, which implemented the whole old seam and now implement its seven ports instead.
+type allPorts interface {
+	pi.PromptRunner
+	pi.ChatSessionBinder
+	pi.SessionCatalogReader
+	pi.VerbositySettings
+	pi.StatuslineSettings
+	pi.UsageReader
+	pi.CommandWarmer
+}
+
+// wireAllPorts installs one value across every port. Wiring a bridge through this says the stand-in
+// answers everything; a test that wants a capability absent wires the ports it wants by hand and names
+// the one it left out, or clears the field after installing. The optional ports are installed only when
+// the stand-in answers them, which is a test's way of modelling an adapter that does not implement an
+// optional port - the bridge itself never discovers a capability, it reads the field it was given.
+func wireAllPorts(b *Bot, h allPorts) {
+	b.prompts = h
+	b.sessions = h
+	b.catalog = h
+	b.verbosity = h
+	b.statusline = h
+	b.usage = h
+	b.commands = h
+	if door, ok := h.(pi.DialogDoor); ok {
+		b.dialogs = door
+	}
+	if resumer, ok := h.(agent.Resumer); ok {
+		b.resumer = resumer
+	}
+}
+
+// portsOfStub splits one stub into the seven port values the bridge holds. The wrappers share the
+// record, so assertions about "what the agent side saw" stay one object rather than seven copies that
+// have to be reconciled.
+func portsOfStub(a *stubAgent) stubPorts {
+	return stubPorts{
+		prompts:    &stubRuns{a},
+		sessions:   &stubSessions{a},
+		catalog:    &stubCatalog{a},
+		verbosity:  &stubVerbosity{a},
+		statusline: &stubStatusline{a},
+		usage:      &stubUsage{a},
+		commands:   &stubCommands{a},
+	}
+}

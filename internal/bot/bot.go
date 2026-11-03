@@ -35,10 +35,26 @@ type Bot struct {
 	questionMessages map[int64]map[string]questionRecord
 	cfg              *config.Config
 	tg               telegram.Transport
-	pi               pi.Harness
-	drafts           map[int64]*draftState
-	draftMu          sync.Mutex
-	lastChat         int64
+	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),
+	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
+	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
+	// capability no call site ever reached cannot keep hiding as a member of a god-seam.
+	prompts    pi.PromptRunner
+	sessions   pi.ChatSessionBinder
+	catalog    pi.SessionCatalogReader
+	verbosity  pi.VerbositySettings
+	statusline pi.StatuslineSettings
+	usage      pi.UsageReader
+	commands   pi.CommandWarmer
+	// The two capabilities this bridge used to discover by asserting on the whole centre. Row 5.1
+	// already stated the rule that a declared capability is not discovered by a dynamic probe; these are
+	// fields now, and nil states that the capability is absent, which the asks answer with a reason
+	// rather than with a fallback that pretends the capability was asked for.
+	dialogs  pi.DialogDoor
+	resumer  agent.Resumer
+	drafts   map[int64]*draftState
+	draftMu  sync.Mutex
+	lastChat int64
 	// pollRetryDelay is the base wait before polling again after a failed poll. Zero means the
 	// production default of one second, doubling up to pollRetryCeiling.
 	pollRetryDelay     time.Duration
@@ -188,10 +204,10 @@ var sessionCommands = telegram.SessionCommands()
 
 // commandSet picks the contextual command set from the chat's session state.
 func (b *Bot) commandSet(chatID int64) string {
-	if b.pi == nil {
+	if !b.agentWired() {
 		return commandSetHome
 	}
-	if b.pi.LastDir(chatID) != "" {
+	if b.sessions.LastDir(chatID) != "" {
 		return commandSetSession
 	}
 	return commandSetHome
@@ -226,8 +242,8 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		// this chat works in: refreshing every time would throw away the answer a startup
 		// warm just carried in, and re-asking the agent on every menu application is what
 		// the warm exists to avoid.
-		if !b.pi.HasAgentCommands(chatID) {
-			if err := b.pi.RefreshAgentCommands(ctx, chatID); err != nil {
+		if !b.commands.HasAgentCommands(chatID) {
+			if err := b.commands.RefreshAgentCommands(ctx, chatID); err != nil {
 				return err
 			}
 		}
@@ -355,10 +371,10 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 // the manager. Failures degrade to no agent commands so the fixed set still
 // works.
 func (b *Bot) agentCommands(ctx context.Context, chatID int64) []pi.AgentCommand {
-	if b.pi == nil {
+	if !b.agentWired() {
 		return nil
 	}
-	cmds, err := b.pi.AgentCommands(ctx, chatID)
+	cmds, err := b.commands.AgentCommands(ctx, chatID)
 	if err != nil {
 		return nil
 	}
@@ -641,6 +657,11 @@ func (b *Bot) newDraftID() string {
 	return strconv.FormatInt(b.draftSeq, 10)
 }
 
+// agentWired states whether this bridge has an agent side at all. It replaces the guards that asked
+// whether the value in b.pi was there: the capability is declared fields now, so a bridge built without
+// one says so instead of probing a value for the methods it hoped it had.
+func (b *Bot) agentWired() bool { return b.prompts != nil }
+
 func New(cfg *config.Config) (*Bot, error) {
 	if cfg.TelegramBotToken == "" {
 		return nil, fmt.Errorf("telegram bot token is not configured")
@@ -648,7 +669,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, pi: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -1197,8 +1218,8 @@ func (b *Bot) finishDrain(ctx context.Context) error {
 		err = drain.Finish(ctx)
 	}
 	// The sessions are closed after the delivery decision, whatever it was.
-	if b.pi != nil {
-		b.pi.CloseAll(ctx)
+	if b.agentWired() {
+		b.prompts.CloseAll(ctx)
 	}
 	return err
 }
@@ -1405,8 +1426,8 @@ func (b *Bot) controlAnswerUpdate(u *telegram.TelegramUpdate) bool {
 // plain message an answer rather than a new prompt (row 3.3). A harness that does not carry the dialog door
 // simply means this daemon answers nothing, and that is reported as no open question rather than guessed.
 func (b *Bot) chatHasOpenTextQuestion(chatID int64) bool {
-	door, ok := b.pi.(pi.DialogDoor)
-	if !ok {
+	door := b.dialogs
+	if door == nil {
 		return false
 	}
 	return door.OpenTextQuestionCount(chatID) > 0
@@ -1550,7 +1571,7 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	}
 	// The merged working set is the source of truth: project directories that
 	// have a pi session, plus any project registered through the overlay.
-	dirs := b.pi.MergedProjectDirs()
+	dirs := b.catalog.MergedProjectDirs()
 	if len(dirs) == 0 {
 		keyboard := b.keyboard([]tui.Row{
 			tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(root), StylePrimary: true}},
@@ -1663,7 +1684,7 @@ func (b *Bot) HandleProjectCommand(ctx context.Context, msg *telegram.TelegramMe
 		}
 		return b.SendProjectList(ctx, msg.Chat.ID, root, 1)
 	case len(args) > 0 && args[0] == "default":
-		_ = b.pi.SetRegistered(msg.Chat.ID, "")
+		_ = b.sessions.SetRegistered(msg.Chat.ID, "")
 		return b.Send(ctx, msg.Chat.ID, "Project disconnected. Using default working directory.")
 	}
 	return b.Send(ctx, msg.Chat.ID, "Commands: /project new - create project")
@@ -1690,7 +1711,7 @@ func (b *Bot) HandleNewFolderCallback(ctx context.Context, cb *telegram.Telegram
 	if err := b.RegisterProject(ctx, cb.Message.Chat.ID, newDir); err != nil {
 		return err
 	}
-	if _, err := b.pi.Reattach(ctx, cb.Message.Chat.ID, newDir); err != nil {
+	if _, err := b.sessions.Reattach(ctx, cb.Message.Chat.ID, newDir); err != nil {
 		return err
 	}
 	if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -1758,7 +1779,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	}
 	switch action {
 	case "dir":
-		if err := b.pi.SetRegistered(cb.Message.Chat.ID, arg); err != nil {
+		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, arg); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, arg, 1)
@@ -1768,7 +1789,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		}
 		return b.editToProjectList(ctx, cb, b.projectRoot())
 	case "new":
-		if _, err := b.pi.Create(ctx, cb.Message.Chat.ID, arg); err != nil {
+		if _, err := b.sessions.Create(ctx, cb.Message.Chat.ID, arg); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -1778,17 +1799,17 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 	case "projects":
 		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1)
 	case "last":
-		dir := b.pi.LastDir(cb.Message.Chat.ID)
+		dir := b.sessions.LastDir(cb.Message.Chat.ID)
 		if dir == "" {
 			dir = b.cfg.WorkingDir
 		}
-		if _, err := b.pi.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
+		if _, err := b.sessions.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStartSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
 		}
-		if label := b.sessionLabelForPath(b.pi.LastSession(cb.Message.Chat.ID)); label != "" {
+		if label := b.sessionLabelForPath(b.catalog.LastSession(cb.Message.Chat.ID)); label != "" {
 			if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
 				return sendErr
 			}
@@ -1864,7 +1885,7 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallbackQuery, n tui.NavCallback) error {
 	switch n.Screen {
 	case "new":
-		if _, err := b.pi.Create(ctx, cb.Message.Chat.ID, n.ID); err != nil {
+		if _, err := b.sessions.Create(ctx, cb.Message.Chat.ID, n.ID); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -1872,17 +1893,17 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "New session created.", "", nil)
 	case "last":
-		dir := b.pi.LastDir(cb.Message.Chat.ID)
+		dir := b.sessions.LastDir(cb.Message.Chat.ID)
 		if dir == "" {
 			dir = b.cfg.WorkingDir
 		}
-		if _, err := b.pi.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
+		if _, err := b.sessions.GetOrCreate(ctx, cb.Message.Chat.ID, dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStartSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
 			return err
 		}
-		if label := b.sessionLabelForPath(b.pi.LastSession(cb.Message.Chat.ID)); label != "" {
+		if label := b.sessionLabelForPath(b.catalog.LastSession(cb.Message.Chat.ID)); label != "" {
 			if sendErr := b.Send(ctx, cb.Message.Chat.ID, label); sendErr != nil {
 				return sendErr
 			}
@@ -1891,14 +1912,14 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 	case "add":
 		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, n.ID)
 	case "dir":
-		if err := b.pi.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
+		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
 	case "newfolder":
 		return b.HandleNewFolderCallback(ctx, cb, n.ID)
 	case "choose":
-		if err := b.pi.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
+		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
 		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
@@ -1972,7 +1993,7 @@ func (b *Bot) resolveProjectID(id string) string {
 	if err != nil || idx < 0 {
 		return id
 	}
-	dirs := b.pi.MergedProjectDirs()
+	dirs := b.catalog.MergedProjectDirs()
 	if idx >= 0 && idx < len(dirs) {
 		return dirs[idx]
 	}
@@ -1982,7 +2003,7 @@ func (b *Bot) resolveProjectID(id string) string {
 // projectIndex returns the numeric index of a project path in the merged list,
 // or -1 if it is not present.
 func (b *Bot) projectIndex(projectDir string) int {
-	dirs := b.pi.MergedProjectDirs()
+	dirs := b.catalog.MergedProjectDirs()
 	for i, d := range dirs {
 		if d == projectDir {
 			return i
@@ -2029,21 +2050,21 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Invalid option.", "", nil)
 	}
-	b.pi.SetDetailLevel(chatID, stream, level)
+	b.verbosity.SetDetailLevel(chatID, stream, level)
 	return b.SendDetailLevelMenu(ctx, chatID, stream)
 }
 
 // SendStatuslineMenu shows the statusline submenu with element submenus.
 func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64) error {
-	enabled := b.pi.StatusLineEnabled(chatID)
+	enabled := b.statusline.StatusLineEnabled(chatID)
 	text := tui.StatusLineMenu(enabled)
 	return b.SendMarkup(ctx, chatID, text, b.statuslineMenuKeyboard(enabled))
 }
 
 // SendStatuslineElementMenu shows an element submenu with position and visibility toggles.
 func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, element string) error {
-	visible := b.pi.StatusLineVisibility(chatID, element)
-	position := b.pi.StatusLinePosition(chatID, element)
+	visible := b.statusline.StatusLineVisibility(chatID, element)
+	position := b.statusline.StatusLinePosition(chatID, element)
 	// The position line names the position the centre reported. The word "header" wins over the
 	// alternative in exactly the way it does today, including for a position the daemon left
 	// unnamed, because that is what a reader sees today and this move promises no change.
@@ -2097,8 +2118,8 @@ func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
 // handleStatuslineOption toggles a statusline detail option for the chat.
 func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramCallbackQuery, option string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.pi.StatusLineOption(chatID, option)
-	if err := b.pi.SetStatusLineOption(chatID, option, !current); err != nil {
+	current := b.statusline.StatusLineOption(chatID, option)
+	if err := b.statusline.SetStatusLineOption(chatID, option, !current); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineOption, err.Error()), "", nil)
 	}
 	return b.SendStatuslineMenu(ctx, chatID)
@@ -2107,7 +2128,7 @@ func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramC
 // handleStatuslinePosition toggles a statusline element's position for the chat.
 func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.TelegramCallbackQuery, element string, position string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.pi.StatusLinePosition(chatID, element)
+	current := b.statusline.StatusLinePosition(chatID, element)
 	next := position
 	if current == position {
 		next = "footer"
@@ -2115,7 +2136,7 @@ func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.Telegra
 			next = "header"
 		}
 	}
-	if err := b.pi.SetStatusLinePosition(chatID, element, next); err != nil {
+	if err := b.statusline.SetStatusLinePosition(chatID, element, next); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslinePosition, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element)
@@ -2124,14 +2145,14 @@ func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.Telegra
 // handleStatuslineVisibility toggles a statusline element's visibility for the chat.
 func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.TelegramCallbackQuery, element string, visibleStr string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.pi.StatusLineVisibility(chatID, element)
+	current := b.statusline.StatusLineVisibility(chatID, element)
 	next := current
 	if visibleStr == "on" {
 		next = !current
 	} else {
 		next = !current
 	}
-	if err := b.pi.SetStatusLineVisibility(chatID, element, next); err != nil {
+	if err := b.statusline.SetStatusLineVisibility(chatID, element, next); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineVisibility, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element)
@@ -2141,8 +2162,8 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 // current thinking and tool-action levels, the statusline submenu, and a row
 // of stream links.
 func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
-	levels := b.pi.DetailLevels(chatID)
-	enabled := b.pi.StatusLineEnabled(chatID)
+	levels := b.verbosity.DetailLevels(chatID)
+	enabled := b.statusline.StatusLineEnabled(chatID)
 	// The words a reader of this menu reads are the interface's, so they are asked for by code and not
 	// spelled here.
 	text := tui.DetailMenuHeader(detailLevelCode(levels.Thinking), detailLevelCode(levels.ToolAction), enabled)
@@ -2166,7 +2187,7 @@ func (b *Bot) detailMenuKeyboard(levels pi.DetailLevels) map[string]any {
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
 // off/summary/full with the current level marked.
 func (b *Bot) SendDetailLevelMenu(ctx context.Context, chatID int64, stream string) error {
-	levels := b.pi.DetailLevels(chatID)
+	levels := b.verbosity.DetailLevels(chatID)
 	current := levels.ToolAction
 	if stream == detailStreamThinking {
 		current = levels.Thinking
@@ -2241,7 +2262,7 @@ func detailStreamCode(stream string) tui.Code {
 
 // editToProjectList rewrites the current message back to the project selector.
 func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallbackQuery, root string) error {
-	dirs := b.pi.ProjectDirs()
+	dirs := b.catalog.ProjectDirs()
 	rows := b.projectListRows(root, dirs, 1)
 	blocks := []map[string]any{telegram.RichBlockParagraph(proseRichText(selectProjectText))}
 	richMessage := map[string]any{"blocks": blocks}
@@ -2258,7 +2279,7 @@ func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallba
 // message. Sessions are ordered most-recent-first; the active session is marked.
 func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrIndex string, page int) error {
 	projectDir := b.resolveProjectID(projectDirOrIndex)
-	entries, err := b.pi.ListSessions(projectDir)
+	entries, err := b.catalog.ListSessions(projectDir)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessage(ctx, chatID, tui.Failure(tui.FailedLoadSessions, err.Error()), "", true); err != nil {
@@ -2391,10 +2412,10 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
-		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.pi.SessionKey(e.Path, projectDir)), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.catalog.SessionKey(e.Path, projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
-		dirs := b.pi.MergedProjectDirs()
+		dirs := b.catalog.MergedProjectDirs()
 		idxStr := ""
 		for i, d := range dirs {
 			if d == projectDir {
@@ -2445,7 +2466,7 @@ func (b *Bot) sessionLabelForPath(path string) string {
 	if path == "" {
 		return ""
 	}
-	entry, err := b.pi.SessionEntryByPath(path)
+	entry, err := b.catalog.SessionEntryByPath(path)
 	if err != nil || entry == nil {
 		return ""
 	}
@@ -2469,17 +2490,17 @@ func sessionTimeLabel(t time.Time) string {
 // startSession attaches the chat to the project and switches to the named
 // session file, then confirms on the current message.
 func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQuery, arg string) error {
-	sessionPath, dir, ok := b.pi.SessionFromKey(arg)
+	sessionPath, dir, ok := b.catalog.SessionFromKey(arg)
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Could not determine session. Select a session from the list.", "", nil)
 	}
-	if _, err := b.pi.Reattach(ctx, cb.Message.Chat.ID, dir); err != nil {
+	if _, err := b.sessions.Reattach(ctx, cb.Message.Chat.ID, dir); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedAttachToProject, err.Error()), "", nil)
 	}
-	if err := b.pi.SwitchSession(ctx, cb.Message.Chat.ID, sessionPath); err != nil {
+	if err := b.sessions.SwitchSession(ctx, cb.Message.Chat.ID, sessionPath); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedOpenSession, err.Error()), "", nil)
 	}
-	qaEntries, err := b.pi.LastQAEntries(sessionPath, 2)
+	qaEntries, err := b.catalog.LastQAEntries(sessionPath, 2)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessionAnswers, err.Error()), "", nil)
 	}
@@ -2537,7 +2558,7 @@ func (b *Bot) confirmDelete(ctx context.Context, cb *telegram.TelegramCallbackQu
 // doDelete removes completed sessions and confirms on the current message.
 func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDirOrIndex string) error {
 	projectDir := b.resolveProjectID(projectDirOrIndex)
-	entries, err := b.pi.ListSessions(projectDir)
+	entries, err := b.catalog.ListSessions(projectDir)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessions, err.Error()), "", nil)
 	}
@@ -2547,7 +2568,7 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 			active[e.Path] = struct{}{}
 		}
 	}
-	if err := b.pi.DeleteCompletedSessions(projectDir, active); err != nil {
+	if err := b.catalog.DeleteCompletedSessions(projectDir, active); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedDeleteSessions, err.Error()), "MarkdownV2", nil)
 	}
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.manageMenuKeyboard(b.projectIndex(projectDir)))
@@ -2555,15 +2576,15 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 
 // RegisterProject stores the project directory for a chat.
 func (b *Bot) RegisterProject(ctx context.Context, chatID int64, dir string) error {
-	return b.pi.SetRegistered(chatID, dir)
+	return b.sessions.SetRegistered(chatID, dir)
 }
 
 // CurrentProject returns the registered project directory for a chat.
 func (b *Bot) CurrentProject(chatID int64) string {
-	if b.pi == nil {
+	if !b.agentWired() {
 		return ""
 	}
-	return b.pi.LastDir(chatID)
+	return b.sessions.LastDir(chatID)
 }
 
 // splitCallbackData splits a callback payload into action and argument.
@@ -2690,8 +2711,8 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 	// A draft disappears once the bot sends any message, so anything the user had
 	// already seen in it becomes a real message before the abort.
 	b.preserveStoppedRun(ctx, chatID)
-	if b.pi != nil {
-		if err := b.pi.Abort(ctx, chatID); err != nil {
+	if b.agentWired() {
+		if err := b.prompts.Abort(ctx, chatID); err != nil {
 			return err
 		}
 	}
@@ -2911,14 +2932,14 @@ func copyReportFooter(block map[string]any) map[string]any {
 // under it, and the state label carries its state word, not a bare emoji.
 func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 	var parts statusLineParts
-	if b.pi == nil || !b.pi.StatusLineEnabled(chatID) {
+	if !b.agentWired() || !b.statusline.StatusLineEnabled(chatID) {
 		return parts
 	}
-	state, err := b.pi.State(ctx, chatID)
+	state, err := b.prompts.State(ctx, chatID)
 	if err != nil || state == "" {
 		state = "idle"
 	}
-	project := b.pi.LastDir(chatID)
+	project := b.sessions.LastDir(chatID)
 	name := projectName(project)
 	if name == "" {
 		name = project
@@ -2928,24 +2949,24 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 	footerParts := []string{}
 
 	for _, element := range []string{"state", "project", "context", "tokens", "session"} {
-		visible := b.pi.StatusLineVisibility(chatID, element)
+		visible := b.statusline.StatusLineVisibility(chatID, element)
 		if !visible {
 			continue
 		}
-		pos := b.pi.StatusLinePosition(chatID, element)
+		pos := b.statusline.StatusLinePosition(chatID, element)
 		part := ""
 		switch element {
 		case "state":
-			if b.pi.StatusLineOption(chatID, "state") {
+			if b.statusline.StatusLineOption(chatID, "state") {
 				part = statusEmoji(state) + " " + state
 			}
 		case "project":
-			if b.pi.StatusLineOption(chatID, "project") && name != "" {
+			if b.statusline.StatusLineOption(chatID, "project") && name != "" {
 				part = name
 			}
 		case "context":
-			ctxTokens, ctxWindow, ctxPercent := b.pi.SessionContextUsage(chatID)
-			if b.pi.StatusLineOption(chatID, "context") && ctxWindow > 0 {
+			ctxTokens, ctxWindow, ctxPercent := b.usage.SessionContextUsage(chatID)
+			if b.statusline.StatusLineOption(chatID, "context") && ctxWindow > 0 {
 				if ctxPercent > 0 {
 					part = fmt.Sprintf("%.0f%% ctx", ctxPercent)
 				} else if ctxTokens > 0 {
@@ -2953,8 +2974,8 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 				}
 			}
 		case "tokens":
-			inTok, outTok, total := b.pi.SessionTokenStats(chatID)
-			if b.pi.StatusLineOption(chatID, "tokens") && total > 0 {
+			inTok, outTok, total := b.usage.SessionTokenStats(chatID)
+			if b.statusline.StatusLineOption(chatID, "tokens") && total > 0 {
 				if inTok > 0 && outTok > 0 {
 					part = strconv.Itoa(inTok) + ":" + strconv.Itoa(outTok) + "tok"
 				} else {
@@ -2962,7 +2983,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 				}
 			}
 		case "session":
-			part = b.pi.SessionName(chatID)
+			part = b.catalog.SessionName(chatID)
 		}
 		if part == "" {
 			continue
@@ -2991,8 +3012,8 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 // session count relative to max, working directory, and current service state.
 func (b *Bot) serviceStatusMessage() string {
 	sessions := 0
-	if b.pi != nil {
-		sessions = b.pi.SessionCount()
+	if b.agentWired() {
+		sessions = b.sessions.SessionCount()
 	}
 	maxSessions := b.cfg.MaxSessions
 	if maxSessions <= 0 {
@@ -3084,7 +3105,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if err := b.RegisterProject(ctx, msg.Chat.ID, newDir); err != nil {
 			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedRegisterProject, err.Error()))
 		}
-		if _, err := b.pi.Reattach(ctx, msg.Chat.ID, newDir); err != nil {
+		if _, err := b.sessions.Reattach(ctx, msg.Chat.ID, newDir); err != nil {
 			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedReattach, err.Error()))
 		}
 		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
@@ -3110,7 +3131,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if dir == "" {
 			dir = b.cfg.WorkingDir
 		}
-		if _, err := b.pi.Create(ctx, msg.Chat.ID, dir); err != nil {
+		if _, err := b.sessions.Create(ctx, msg.Chat.ID, dir); err != nil {
 			return b.Send(ctx, msg.Chat.ID, tui.Failure(tui.FailedCreateNewSession, err.Error()))
 		}
 		if err := b.applyMenuCommands(ctx, msg.Chat.ID); err != nil {
@@ -3125,13 +3146,13 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	case "stop":
 		return b.stopRun(ctx, msg.Chat.ID)
 	case "status":
-		st, err := b.pi.State(ctx, msg.Chat.ID)
+		st, err := b.prompts.State(ctx, msg.Chat.ID)
 		if err != nil {
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, statusLine(st, b.CurrentProject(msg.Chat.ID)))
 	case "compact":
-		if err := b.pi.Compact(ctx, msg.Chat.ID, "Compact context"); err != nil {
+		if err := b.prompts.Compact(ctx, msg.Chat.ID, "Compact context"); err != nil {
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Compaction started.")
@@ -3139,7 +3160,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if len(args) == 0 {
 			return b.Send(ctx, msg.Chat.ID, "Usage: /dir <path>")
 		}
-		if err := b.pi.SetDir(ctx, msg.Chat.ID, args[0]); err != nil {
+		if err := b.sessions.SetDir(ctx, msg.Chat.ID, args[0]); err != nil {
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Working directory changed.")
@@ -3228,10 +3249,10 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	// The run is on the record before the prompt leaves the bridge: from this moment
 	// there is a durable fact that this chat has a run which has not reported its end,
 	// which is what lets a restarted bridge act on it instead of guessing.
-	b.runs.OpenRun(chatRef(msg.Chat.ID), b.pi.LastSession(msg.Chat.ID))
+	b.runs.OpenRun(chatRef(msg.Chat.ID), b.catalog.LastSession(msg.Chat.ID))
 
 	pi.Trace(ctx, msg.Chat.ID, "dispatch", text)
-	if err := b.pi.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
+	if err := b.prompts.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
 		b.runs.CloseRun(chatRef(msg.Chat.ID))
 		// The record closed without a run ever starting, so this is the settle point this
 		// chat has: a restart waiting for it is issued here.
@@ -3240,7 +3261,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	}
 	// Name the session the harness runs this chat in. The bridge carries it as an
 	// opaque reference and never opens the file it points at.
-	b.runs.SetSession(chatRef(msg.Chat.ID), b.pi.LastSession(msg.Chat.ID))
+	b.runs.SetSession(chatRef(msg.Chat.ID), b.catalog.LastSession(msg.Chat.ID))
 	return nil
 }
 
@@ -4244,7 +4265,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 // Detach clears the chat's session routing while keeping the agent instance
 // alive until the agent settles and the idle timeout elapses.
 func (b *Bot) Detach(ctx context.Context, chatID int64) error {
-	if err := b.pi.Detach(ctx, chatID); err != nil {
+	if err := b.sessions.Detach(ctx, chatID); err != nil {
 		return err
 	}
 	return b.applyMenuCommands(ctx, chatID)

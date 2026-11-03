@@ -13,7 +13,7 @@ import (
 // tapHarness is the centre these tests stand on: it only says whether a tap answered anything at all,
 // which is the half of the callback path the interface has to act on.
 type tapHarness struct {
-	pi.Harness
+	allPorts
 	answered bool
 	refused  bool
 	token    string
@@ -81,7 +81,9 @@ func tappedCallback(t *testing.T, index int) *telegram.TelegramCallbackQuery {
 func TestATappedAnswerLeavesAWordOnTheQuestionMessage(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &tapHarness{}
-	b := &Bot{tg: ft, pi: h}
+	agentStub := h
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub)
 
 	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, 1)); err != nil {
 		t.Fatalf("the callback path failed: %v", err)
@@ -121,7 +123,9 @@ func TestATappedAnswerLeavesAWordOnTheQuestionMessage(t *testing.T) {
 func TestARefusalTapLeavesAWordOnTheQuestionMessage(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &tapHarness{}
-	b := &Bot{tg: ft, pi: h}
+	agentStub2 := h
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub2)
 
 	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, -1)); err != nil {
 		t.Fatalf("the callback path failed: %v", err)
@@ -144,7 +148,9 @@ func TestARefusalTapLeavesAWordOnTheQuestionMessage(t *testing.T) {
 func TestATapThatAnsweredNothingTakesTheControlsOffTheQuestion(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &silentTapHarness{}
-	b := &Bot{tg: ft, pi: h}
+	agentStub3 := h
+	b := &Bot{tg: ft}
+	wireAllPorts(b, agentStub3)
 
 	if err := b.HandleDialogCallback(context.Background(), tappedCallback(t, 0)); err != nil {
 		t.Fatalf("the callback path failed: %v", err)
@@ -165,7 +171,7 @@ func TestATapThatAnsweredNothingTakesTheControlsOffTheQuestion(t *testing.T) {
 }
 
 type silentTapHarness struct {
-	pi.Harness
+	allPorts
 }
 
 func (silentTapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }

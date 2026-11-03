@@ -27,10 +27,12 @@ var commandNameRe = regexp.MustCompile(`^[a-z0-9_]+$`)
 
 func menuBot(t *testing.T, ft *fakeTransport, commands ...pi.AgentCommand) *Bot {
 	t.Helper()
-	h := &fakeHarness{agentCommands: commands}
+	h := &stubAgent{agentCommands: commands}
 	// Agent commands are only merged while a session is bound.
 	h.lastDir = "/tmp/some-project"
-	return &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, h)
+	return b
 }
 
 func registeredNames(ft *fakeTransport) map[string]string {
@@ -240,9 +242,11 @@ func TestLiveMenuNamesAreNotRenamed(t *testing.T) {
 // only the menu content has — and the menu must still be re-registered.
 func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
+	h := &stubAgent{}
 	h.lastDir = "/tmp/some-project" // the session was bound before the restart
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub)
 
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
@@ -422,8 +426,10 @@ func keysOf(m map[string]string) []string {
 // commands as permanently missing.
 func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{lastDir: "/tmp/some-project"} // a session is bound: agent commands merge in
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{lastDir: "/tmp/some-project"} // a session is bound: agent commands merge in
+	agentStub2 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub2)
 	ctx := context.Background()
 
 	// First application: no agent process yet, so the menu is the contextual one.

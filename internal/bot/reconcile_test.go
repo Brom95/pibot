@@ -42,7 +42,7 @@ func chatWrites(f *fakeTransport) []string {
 // tests can prove only data crossed: no prompt copy, no answer content, no composed
 // restart text.
 type resumingHarness struct {
-	fakeHarness
+	stubAgent
 	refs     []string
 	notices  []agent.ResumeRequest
 	prompts  []string
@@ -73,7 +73,7 @@ func (h *otherHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest) e
 	return nil
 }
 
-func newReconcileBot(t *testing.T, harness pi.Harness) (*Bot, string) {
+func newReconcileBot(t *testing.T, harness allPorts) (*Bot, string) {
 	t.Helper()
 	dir := t.TempDir()
 	return newBotWithState(filepath.Join(dir, "pibot-state.json"), harness), dir
@@ -81,31 +81,34 @@ func newReconcileBot(t *testing.T, harness pi.Harness) (*Bot, string) {
 
 // newBotWithState builds the bridge a restarted daemon would build, over the same
 // state file, so a test can start twice over one ledger.
-func newBotWithState(stateFile string, harness pi.Harness) *Bot {
+func newBotWithState(stateFile string, harness allPorts) *Bot {
+	agentStub := harness
 	b := &Bot{
-		cfg:            &config.Config{WorkingDir: filepath.Dir(stateFile), StateFile: stateFile},
-		tg:             &fakeTransport{},
-		pi:             harness,
+		cfg: &config.Config{WorkingDir: filepath.Dir(stateFile), StateFile: stateFile},
+		tg:  &fakeTransport{},
+
 		drafts:         map[int64]*draftState{},
 		batches:        map[int64]*batchState{},
 		pendingDirName: map[int64]string{},
 		bufferStates:   map[int64]*bufferState{},
-		stoppedChats:   map[int64]bool{},
-	}
+		stoppedChats:   map[int64]bool{}}
+	wireAllPorts(b, agentStub)
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	return b
 }
 
 func TestStartupReopensTheSessionOfAnUnfinishedRunAndTellsOnlyTheRestart(t *testing.T) {
-	b, _ := newReconcileBot(t, &resumingHarness{})
+	inner := &resumingHarness{}
+	b, _ := newReconcileBot(t, inner)
 	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 	b.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837"))
 
 	restarted := newRunLedger(b.runLedgerFile())
 	restarted.Load()
 	b.runs = restarted
-	h := b.pi.(*resumingHarness)
+
+	h := inner
 
 	b.ReconcileRuns(context.Background())
 
@@ -284,7 +287,7 @@ func TestADeliberatelyDifferentHarnessAdapterResumesTheSameRun(t *testing.T) {
 }
 
 func TestAnUnresumableAdapterIsRecordedWithAReason(t *testing.T) {
-	plain := &fakeHarness{}
+	plain := &stubAgent{}
 	b, _ := newReconcileBot(t, plain)
 	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 
@@ -413,7 +416,7 @@ func TestAPromptArrivingWhileAContinuationIsInFlightJoinsIt(t *testing.T) {
 }
 
 func TestTheLedgerNotesReasonsAndKeepsOnlyTheFactsAskedFor(t *testing.T) {
-	b, _ := newReconcileBot(t, &fakeHarness{})
+	b, _ := newReconcileBot(t, &stubAgent{})
 	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 	b.ReconcileRuns(context.Background())
 
@@ -452,11 +455,12 @@ func TestADrainedOutcomeLeavesNothingToReconcile(t *testing.T) {
 	dying.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837")) // the outcome line the dying process delivered
 	dying.runs.CloseRun(chatRef(4242))                                      // and recorded as settled
 
-	next := newBotWithState(state, &resumingHarness{})
+	nextInner := &resumingHarness{}
+	next := newBotWithState(state, nextInner)
 	next.ReconcileRuns(context.Background())
 
-	if h := next.pi.(*resumingHarness); len(h.notices) != 0 {
-		t.Fatalf("settled work was resumed again: %+v", h.notices)
+	if len(nextInner.notices) != 0 {
+		t.Fatalf("settled work was resumed again: %+v", nextInner.notices)
 	}
 	if writes := chatWrites(next.tg.(*fakeTransport)); len(writes) != 0 {
 		t.Fatalf("the outcome line was repeated in the chat: %+v", writes)

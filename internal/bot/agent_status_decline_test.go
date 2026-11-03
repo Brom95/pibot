@@ -38,7 +38,9 @@ func TestTheBridgedoesNotDeliverTheAgentsOwnStatusLineAsAReportMessage(t *testin
 	defer log.SetOutput(os.Stderr)
 
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	agentStub := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub)
 	b.renderAgentReport(context.Background(), 42, agentStatusBlock())
 
 	ft.mu.Lock()
@@ -59,7 +61,9 @@ func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawTe
 	}
 
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	agentStub2 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub2)
 	if stream, ok := b.renderBatchBlock(agentStatusBlock()); ok {
 		t.Fatalf("the batch path rendered a declined report concept as %v", stream)
 	}
@@ -83,7 +87,9 @@ func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawTe
 func TestAnAgentStatusReportIsStillKnownToTheBridgeEvenThoughNothingIsDelivered(t *testing.T) {
 	ft := &fakeTransport{}
 	block := agentStatusBlock()
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	agentStub3 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub3)
 
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.AgentReport,

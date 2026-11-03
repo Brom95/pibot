@@ -25,16 +25,17 @@ func (c *countingTransport) GetUpdates(ctx context.Context, offset int64, limit 
 func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 	t.Helper()
 	ct := &countingTransport{Transport: ft}
+	agentStub := &stubAgent{}
 	b := &Bot{
-		cfg:            &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
-		tg:             ct,
-		pi:             &fakeHarness{},
+		cfg: &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
+		tg:  ct,
+
 		drafts:         map[int64]*draftState{},
 		batches:        map[int64]*batchState{},
 		pendingDirName: map[int64]string{},
 		bufferStates:   map[int64]*bufferState{},
-		stoppedChats:   map[int64]bool{},
-	}
+		stoppedChats:   map[int64]bool{}}
+	wireAllPorts(b, agentStub)
 	// The drain decides what is in flight by reading the centre's records, so a bridge built for a
 	// drain test holds them the way a real one does.
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
@@ -152,7 +153,7 @@ func TestDrainGivesUpAtTheTimeoutAndAnnouncesTheCut(t *testing.T) {
 // the answer: the bridge closing its own agent processes after the delivery decision,
 // not systemd killing them mid-run.
 type closingHarness struct {
-	*fakeHarness
+	*stubAgent
 	closed int
 }
 
@@ -163,8 +164,8 @@ func (c *closingHarness) CloseAll(ctx context.Context) { c.closed++ }
 func TestDrainClosesAgentSessionsAfterWaiting(t *testing.T) {
 	ft := &fakeTransport{}
 	b, _ := newDrainBot(t, ft)
-	h := &closingHarness{fakeHarness: &fakeHarness{}}
-	b.pi = h
+	h := &closingHarness{stubAgent: &stubAgent{}}
+	wireAllPorts(b, h)
 	drainRunInFlight(b, 7, "session-7")
 	go func() {
 		time.Sleep(150 * time.Millisecond)

@@ -5,33 +5,25 @@ import (
 	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/pi"
 )
 
 // These tests are about what the bridge does when a capability is *not there*, because a
 // reader who asks for something this daemon cannot do should be told why, in one message,
 // rather than watch a button that does nothing.
 //
-// The wrappers below are how an absent capability is expressed in Go. Embedding an
-// interface value promotes only that interface's methods, so the value inside may well be
-// a harness that could resume a session or restart the service, and the bridge still
-// cannot see the capability — which is exactly the shape of an adapter that does not
-// implement an optional port.
-
-// harnessWithoutResume hides the optional resume door.
-type harnessWithoutResume struct{ pi.Harness }
-
-// harnessWithoutRestart hides the optional service-restart door.
-type harnessWithoutRestart struct{ pi.Harness }
+// How an absent capability is expressed now. The bridge holds one declared port per capability
+// (internal/pi/ports.go, row 3.5), so a test builds a bridge and simply does not wire the port the
+// capability rides on: the field stays nil, the ask that needs it refuses with its reason, and nothing
+// has to be hidden behind an embedded interface or discovered by a type assertion - which is the shape
+// row 5.1 forbade and what this change replaces.
 
 // TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce drives the
 // real startup path — a restarted daemon with an unfinished run in its ledger — with a
 // bridge that cannot return a chat to a recorded session.
 func TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce(t *testing.T) {
-	inner := &resumingHarness{} // capable, but invisible to the bridge
-	b, _ := newReconcileBot(t, harnessWithoutResume{inner})
+	inner := &resumingHarness{} // capable, but not wired into this bridge
+	b, _ := newReconcileBot(t, inner)
+	b.resumer = nil
 	b.runs.OpenRun(chatRef(4242), "session-ref-1")
 	b.runs.RecordDelivery(chatRef(4242), contract.DeliveryRef("13837"))
 
@@ -68,7 +60,7 @@ func TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce(t
 // other optional seam: the request is refused, the reason is said, and no restart is
 // queued behind the refusal.
 func TestAHarnessWithoutTheRestartCapabilityIsRefusedWithItsReason(t *testing.T) {
-	b, _ := newReconcileBot(t, harnessWithoutRestart{&fakeHarness{}})
+	b, _ := newReconcileBot(t, &stubAgent{})
 
 	if err := b.handleRestartCommand(context.Background(), 4242); err != nil {
 		t.Fatalf("the refusal itself failed: %v", err)
@@ -92,31 +84,43 @@ func TestAHarnessWithoutTheRestartCapabilityIsRefusedWithItsReason(t *testing.T)
 	}
 }
 
-// TestEverythingTheHarnessInterfaceRequiresStillReachesAWrappedAdapter is the half of 5.5
-// that is about what is NOT taken away: hiding an optional seam must leave every required
-// method working. What this proves and what it does not: it proves the required methods
-// still arrive at the adapter through the wrapper, on the bridge's own harness field; it
-// does not drive a full agent run, which the run tests in this package do.
-func TestEverythingTheHarnessInterfaceRequiresStillReachesAWrappedAdapter(t *testing.T) {
-	inner := &fakeHarness{dirs: []string{"/tmp/alpha"}}
-	b, _ := newReconcileBot(t, harnessWithoutResume{inner})
+// TestEveryPortTheBridgeDeclaresStillReachesTheAdapter is the half of 3.5 that is about what is NOT
+// taken away: leaving one capability unwired must not take the declared ports with it. What this proves
+// and what it does not: it proves each port the bridge holds arrives at the adapter underneath it, and
+// that a capability the test did not wire stays absent where the bridge reads it; it does not drive a
+// full agent run, which the run tests in this package do.
+func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
+	inner := &stubAgent{dirs: []string{"/tmp/alpha"}}
+	b, _ := newReconcileBot(t, inner)
+	// Each port is installed through its own wrapper over the shared record, so what the test asserts
+	// about "what the adapter saw" is one object rather than seven copies that have to be reconciled.
+	installed := portsOfStub(inner)
+	b.prompts = installed.prompts
+	b.sessions = installed.sessions
+	b.catalog = installed.catalog
+	b.verbosity = installed.verbosity
+	b.statusline = installed.statusline
+	b.usage = installed.usage
+	b.commands = installed.commands
 
-	if got := b.pi.LastDir(4242); got != "" {
-		t.Fatalf("LastDir through the wrapper = %q, want the empty answer from the fake", got)
+	if got := b.sessions.LastDir(4242); got != "" {
+		t.Fatalf("LastDir through the session binder = %q, want the empty answer from the stand-in", got)
 	}
-	if got := b.pi.ProjectDirs(); len(got) != 1 || got[0] != "/tmp/alpha" {
-		t.Fatalf("ProjectDirs through the wrapper = %v", got)
+	if got := b.catalog.ProjectDirs(); len(got) != 1 || got[0] != "/tmp/alpha" {
+		t.Fatalf("ProjectDirs through the catalog reader = %v", got)
 	}
-	if err := b.pi.SendPrompt(context.Background(), 4242, "/tmp/alpha", "keep working", nil, nil); err != nil {
-		t.Fatalf("SendPrompt through the wrapper: %v", err)
+	if err := b.prompts.SendPrompt(context.Background(), 4242, "/tmp/alpha", "keep working", nil, nil); err != nil {
+		t.Fatalf("SendPrompt through the prompt runner: %v", err)
 	}
 	if len(inner.promptCalls) != 1 || inner.promptCalls[0].text != "keep working" {
-		t.Fatalf("the prompt did not reach the adapter behind the wrapper: %+v", inner.promptCalls)
+		t.Fatalf("the prompt did not reach the adapter behind the port: %+v", inner.promptCalls)
 	}
-	if _, ok := b.pi.(agent.Resumer); ok {
-		t.Fatal("the wrapper leaked the resume capability it was meant to hide")
+	// The optional capabilities are absent where the bridge reads them, which is the only way a
+	// refusal can be stated: not by probing a value for methods, but by a port nobody wired.
+	if b.resumer != nil {
+		t.Fatal("the resume capability was wired into a bridge this test built without it")
 	}
-	if _, ok := b.pi.(pi.ServiceRestarter); ok {
-		t.Fatal("the wrapper leaked the restart capability it was meant to hide")
+	if b.dialogs != nil {
+		t.Fatal("the dialog door was wired into a bridge this test built without it")
 	}
 }

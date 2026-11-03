@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 )
@@ -57,10 +56,7 @@ func (b *Bot) resumeDirector() *manager.ResumeDirector {
 		b.resume.CancelPending()
 	}
 
-	var resumer agent.Resumer
-	if r, ok := b.pi.(agent.Resumer); ok {
-		resumer = r
-	}
+	resumer := b.resumer
 	b.resumeLedger = b.runs.Ledger()
 	b.resume = manager.NewResumeDirector(
 		b.runs.Ledger(), b.runs.Deliveries(), &b.deliveryWindows,

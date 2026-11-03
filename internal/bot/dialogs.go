@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -70,8 +69,8 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 		log.Printf("pibot: dialog callback data=%q is not an answer this interface issued, chat=%d", cb.Data, chatID)
 		return nil
 	}
-	door, ok := b.pi.(pi.DialogDoor)
-	if !ok {
+	door := b.dialogs
+	if door == nil {
 		log.Printf("pibot: the centre this bot stands on cannot answer questions, chat=%d token=%q", chatID, token)
 		return nil
 	}
@@ -221,8 +220,8 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	if hasMedia || strings.TrimSpace(text) == "" {
 		return false
 	}
-	door, ok := b.pi.(pi.DialogDoor)
-	if !ok {
+	door := b.dialogs
+	if door == nil {
 		return false
 	}
 	open := door.OpenTextQuestions(chatID)

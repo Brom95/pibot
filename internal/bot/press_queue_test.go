@@ -148,7 +148,7 @@ func (s *pressQueueTransport) SendChatAction(ctx context.Context, chatID int64, 
 // busy - the shape a run has in the real bridge - and it does that by standing in SetRegistered until the
 // test releases it. Its second job is to answer question taps, and to say in which order the taps were worked.
 type blockingHarness struct {
-	pi.Harness
+	allPorts
 	rec     *pressRecorder
 	entered chan struct{}
 	release chan struct{}
@@ -234,16 +234,17 @@ func privateCallback(id string, data string, messageID int64) *telegram.Telegram
 
 func pressQueueBot(t *testing.T, tg *pressQueueTransport, h *blockingHarness) *Bot {
 	t.Helper()
-	return &Bot{
+	b := &Bot{
 		cfg:            &config.Config{WorkingDir: t.TempDir(), StateFile: t.TempDir() + "/pibot-state.json", TelegramAllowedUserID: 0},
 		tg:             tg,
-		pi:             h,
 		drafts:         map[int64]*draftState{},
 		batches:        map[int64]*batchState{},
 		pendingDirName: map[int64]string{},
 		bufferStates:   map[int64]*bufferState{},
 		runs:           manager.NewRunLedgerStore(t.TempDir() + "/press-ledger.json"),
 	}
+	wireAllPorts(b, h)
+	return b
 }
 
 // TestAPressMadeWhileTheDaemonIsBusyIsAcknowledgedAnyway is row 2.2. It puts a press behind work that does

@@ -70,7 +70,7 @@ func TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded(t *testing.T) {
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 	b.runs.OpenRun(chatRef(42), "session-7")
 	h := &endingHarness{b: b, after: 50 * time.Millisecond, settle: 250 * time.Millisecond}
-	b.pi = h
+	wireAllPorts(b, h)
 	b.bufferMu.Lock()
 	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
 	b.bufferMu.Unlock()

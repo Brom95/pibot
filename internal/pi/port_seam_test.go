@@ -1,0 +1,124 @@
+package pi
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The ports in ports.go are what the bridge asks through. A member no call site in the bridge ever
+// reaches is a capability hiding inside a port nobody uses - which is not hypothetical: the seam guard
+// this one replaces (harness_seam_test.go, deleted by row 3.5 together with the 40-member seam it
+// measured) found five such members the first time it ran, and the seam shrank from 42 to 37 because
+// of them.
+//
+// What this guard does and does not do. It reads every port this package declares and, for each member,
+// requires a call site in the bridge's own non-test sources - any call naming that method, because the
+// bridge copies a port into a local value when it hands it to the centre (drain.go does exactly that
+// with the turn cutter). It does not prove the member is used correctly: it refuses a declared
+// capability the bridge never asks for, which is the half that keeps a god-seam from growing back.
+func TestEachPortDeclaresOnlyWhatTheBridgeAsksThrough(t *testing.T) {
+	ports, err := readPorts("ports.go")
+	if err != nil {
+		t.Fatalf("cannot read the ports this package declares: %v", err)
+	}
+	bridge, err := readBridgeSources()
+	if err != nil {
+		t.Fatalf("cannot read the bridge's own sources: %v", err)
+	}
+	if len(ports) == 0 {
+		t.Fatalf("no port is declared in ports.go")
+	}
+	for port, members := range ports {
+		for _, member := range members {
+			if strings.Contains(bridge, "."+member+"(") {
+				continue
+			}
+			t.Errorf("port %s declares %s which the bridge never calls: no call site in internal/bot asks for it, so it is a capability of nobody", port, member)
+		}
+	}
+}
+
+// TestThePortsCoverTheSeamTheyReplaced is the other direction, stated as the number the split was
+// measured at: the seam the bridge used to hold declared 40 members, and the seven ports together must
+// declare exactly that many - because the split row 3.5 made was a partition of that seam, not a new
+// list invented on the way.
+func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
+	ports, err := readPorts("ports.go")
+	if err != nil {
+		t.Fatalf("cannot read the ports this package declares: %v", err)
+	}
+	total := 0
+	owner := map[string]string{}
+	for port, members := range ports {
+		for _, member := range members {
+			if other, dup := owner[member]; dup {
+				t.Errorf("%s is declared by both %s and %s: a capability the bridge asks through belongs to one port", member, other, port)
+			}
+			owner[member] = port
+			total++
+		}
+	}
+	if total != 40 {
+		t.Errorf("the ports declare %d members between them, the seam they replaced declared 40", total)
+	}
+	if _, err := os.Stat("harness_seam_test.go"); err == nil {
+		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")
+	}
+	src, err := os.ReadFile("manager.go")
+	if err == nil && strings.Contains(string(src), "type Harness"+" interface {") {
+		t.Errorf("manager.go still declares the god-seam interface row 3.5 removes")
+	}
+}
+
+func readPorts(path string) (map[string][]string, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	decl := regexp.MustCompile("(?m)^type ([A-Za-z0-9]+) interface \\{$")
+	member := regexp.MustCompile("^\t([A-Z][A-Za-z0-9]*)\\(")
+	ports := map[string][]string{}
+	var current string
+	for _, line := range strings.Split(string(src), "\n") {
+		if m := decl.FindStringSubmatch(line); m != nil {
+			current = m[1]
+			ports[current] = nil
+			continue
+		}
+		if current == "" {
+			continue
+		}
+		if line == "}" {
+			current = ""
+			continue
+		}
+		if m := member.FindStringSubmatch(line); m != nil {
+			ports[current] = append(ports[current], m[1])
+		}
+	}
+	return ports, nil
+}
+
+func readBridgeSources() (string, error) {
+	dir := filepath.Join("..", "bot")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	var all strings.Builder
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasSuffix(entry.Name(), "_test.go") || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		src, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return "", err
+		}
+		all.Write(src)
+		all.WriteString("\n")
+	}
+	return all.String(), nil
+}

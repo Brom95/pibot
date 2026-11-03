@@ -60,7 +60,7 @@ func TestSplitCallbackData(t *testing.T) {
 }
 
 func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}, pi: nil}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok || len(rows) != 4 {
@@ -118,7 +118,7 @@ func (f *failingSendTransport) SendMessage(ctx context.Context, chatID int64, te
 
 func TestHandleUpdateSwallowsHandlerError(t *testing.T) {
 	ft := &failingSendTransport{fakeTransport: &fakeTransport{}, sendErr: errors.New("telegram send failed")}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 2,
@@ -139,7 +139,7 @@ func TestHandleUpdateSwallowsHandlerError(t *testing.T) {
 // bot loop can log it (see TestHandleUpdateReturnsErrorOnSendFailure).
 func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 2,
@@ -170,7 +170,7 @@ func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
 
 func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 1,
@@ -199,7 +199,7 @@ func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 // the configured TelegramAllowedUserID gets no response to any message.
 func TestHandleUpdateIgnoresUnauthorizedUsers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft}
 	update := telegram.TelegramUpdate{
 		UpdateID: 1,
 		Message: &telegram.TelegramMessage{
@@ -222,7 +222,9 @@ func TestHandleUpdateIgnoresUnauthorizedUsers(t *testing.T) {
 // is not the configured TelegramAllowedUserID gets no callback response.
 func TestHandleCallbackQueryIgnoresUnauthorizedUsers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft, pi: &fakeHarness{}}
+	agentStub6 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft}
+	wireAllPorts(b, agentStub6)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "back:menu",
@@ -244,8 +246,10 @@ func TestHandleCallbackQueryIgnoresUnauthorizedUsers(t *testing.T) {
 
 func TestHandleCallbackQueryNewCreatesSession(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub7 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub7)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "new:/tmp/proj",
@@ -268,7 +272,9 @@ func TestHandleCallbackQueryNewCreatesSession(t *testing.T) {
 // callback opens the merged projects browser as a rich menu.
 func TestHandleCallbackQueryProjectsOpensBrowser(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{dirs: []string{"/tmp/alpha"}}}
+	agentStub8 := &stubAgent{dirs: []string{"/tmp/alpha"}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub8)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: tui.ProjectsListCallback(),
@@ -296,8 +302,10 @@ func TestSendProjectListIncludesAddButton(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	ft := &fakeTransport{}
-	h := &fakeHarness{dirs: []string{"/tmp/alpha", "/tmp/beta"}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{dirs: []string{"/tmp/alpha", "/tmp/beta"}}
+	agentStub9 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub9)
 	if err := b.SendProjectList(context.Background(), 42, root, 0); err != nil {
 		t.Fatalf("SendProjectList: %v", err)
 	}
@@ -340,7 +348,7 @@ func TestSendProjectListIncludesAddButton(t *testing.T) {
 // long session ids, every session button must stay within the limit.
 func TestSendSessionListCallbackDataFits64Bytes(t *testing.T) {
 	longDir := "/media/brom/storage/Projects/personal/very/long/project/path/that/exceeds"
-	h := &fakeHarness{
+	h := &stubAgent{
 		dirs: []string{longDir},
 		sessions: []pi.SessionEntry{
 			{ID: "20261024-120000-abcdef1234567890", Path: longDir + "/20261024-120000-abcdef1234567890.jsonl", Active: true},
@@ -348,7 +356,9 @@ func TestSendSessionListCallbackDataFits64Bytes(t *testing.T) {
 		},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub10 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub10)
 	if err := b.SendSessionList(context.Background(), 42, longDir, 1); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
@@ -372,8 +382,10 @@ func TestSendSessionListCallbackDataFits64Bytes(t *testing.T) {
 // exposes a /start entry that returns the user to the main screen.
 func TestSessionListKeyboardHasStartButton(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{dirs: []string{"/tmp/alpha"}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{dirs: []string{"/tmp/alpha"}}
+	agentStub11 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub11)
 	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, nil)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {
@@ -397,14 +409,16 @@ func TestSessionListKeyboardHasStartButton(t *testing.T) {
 // correct session file.
 func TestHandleCallbackQuerySessionResolvesKey(t *testing.T) {
 	longDir := "/media/brom/storage/Projects/personal/very/long/project/path"
-	h := &fakeHarness{
+	h := &stubAgent{
 		dirs: []string{longDir},
 		sessions: []pi.SessionEntry{
 			{ID: "20261024-120000-abc", Path: longDir + "/sess.jsonl", Active: false},
 		},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub12 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub12)
 	key := h.SessionKey(longDir+"/sess.jsonl", longDir)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -431,9 +445,11 @@ func TestHandleCallbackQuerySessionResolvesKey(t *testing.T) {
 // is no longer known edits the pressed message with the shipped guidance instead
 // of guessing a session.
 func TestHandleCallbackQueryUnknownSessionKey(t *testing.T) {
-	h := &fakeHarness{}
+	h := &stubAgent{}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub13 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub13)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "nav:action:sessions:p99",
@@ -454,7 +470,7 @@ func TestHandleCallbackQueryUnknownSessionKey(t *testing.T) {
 
 func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 	longDir := "/tmp/alpha"
-	h := &fakeHarness{
+	h := &stubAgent{
 		dirs: []string{longDir},
 		sessions: []pi.SessionEntry{
 			{ID: "20261024-120000-abc", Path: longDir + "/sess.jsonl", Active: false},
@@ -462,7 +478,9 @@ func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 		qaPairs: []string{"Q: First question\nA: First answer", "Q: Second question\nA: Second answer"},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub14 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub14)
 	key := h.SessionKey(longDir+"/sess.jsonl", longDir)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -492,8 +510,10 @@ func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 func TestHandleCallbackQueryNewFolderCreatesProject(t *testing.T) {
 	parent := t.TempDir()
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub15 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub15)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "newfolder:" + parent,
@@ -514,8 +534,10 @@ func TestHandleCallbackQueryNewFolderCreatesProject(t *testing.T) {
 
 func TestHandleCallbackQueryLastStartsSession(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{lastDir: "/tmp/last"}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp/default"}, tg: ft, pi: h}
+	h := &stubAgent{lastDir: "/tmp/last"}
+	agentStub16 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp/default"}, tg: ft}
+	wireAllPorts(b, agentStub16)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "last",
@@ -536,8 +558,10 @@ func TestHandleCallbackQueryLastStartsSession(t *testing.T) {
 
 func TestHandleCallbackQueryDetailSetsLevel(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub17 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub17)
 
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -563,8 +587,10 @@ func TestHandleCallbackQueryDetailSetsLevel(t *testing.T) {
 
 func TestHandleCallbackQueryDetailStreamsAreIndependent(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub18 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub18)
 
 	for _, tc := range []struct {
 		data   string
@@ -602,8 +628,10 @@ func TestHandleCallbackQueryDetailStreamsAreIndependent(t *testing.T) {
 
 func TestHandleCallbackQueryDetailInvalidOptionEditsMessage(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub19 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub19)
 
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -634,8 +662,10 @@ func TestHandleCallbackQueryDetailInvalidOptionEditsMessage(t *testing.T) {
 // that returns to the start menu through the unified navigation callback.
 func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub20 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub20)
 	ctx := context.Background()
 
 	if err := b.SendDetailMenu(ctx, 42); err != nil {
@@ -669,8 +699,10 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 // so the screen returns without leaving the settings text behind.
 func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub21 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub21)
 	ctx := context.Background()
 
 	cb := &telegram.TelegramCallbackQuery{
@@ -699,7 +731,7 @@ func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
 
 func TestHandleUpdateReturnsErrorOnSendFailure(t *testing.T) {
 	ft := &failingSendTransport{fakeTransport: &fakeTransport{}, sendErr: errors.New("telegram send failed")}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 2,
@@ -717,8 +749,10 @@ func TestHandleUpdateReturnsErrorOnSendFailure(t *testing.T) {
 
 func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub23 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub23)
 	ctx := context.Background()
 
 	cb := &telegram.TelegramCallbackQuery{
@@ -755,8 +789,10 @@ func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 // routes to the same Abort path as the /stop command and acknowledges.
 func TestHandleCallbackQueryStopAbortsAgent(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub24 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub24)
 
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -781,8 +817,10 @@ func TestHandleCallbackQueryStopAbortsAgent(t *testing.T) {
 
 func TestBotConsumesOutputBus(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: h, drafts: map[int64]*draftState{}}
+	h := &stubAgent{}
+	agentStub25 := h
+	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*draftState{}}
+	wireAllPorts(b, agentStub25)
 	b.streamCh = make(chan contract.Event, 8)
 	ctx := context.Background()
 	h.OutputBus().Subscribe(b.streamCh)
@@ -827,7 +865,9 @@ func TestBotConsumesOutputBus(t *testing.T) {
 
 func TestHandleStreamEventRunErrorSendsPlainText(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: &fakeHarness{}}
+	agentStub26 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{}, tg: ft}
+	wireAllPorts(b, agentStub26)
 	b.handleStreamEvent(context.Background(), contract.Event{Kind: contract.RunError, Conversation: contract.ConversationIDFromInt64(42), Text: "boom"})
 	if len(ft.sentTexts) != 1 || ft.sentTexts[0] == "" {
 		t.Fatalf("expected one plain-text error message, got %v", ft.sentTexts)
@@ -845,9 +885,11 @@ func TestStatusLine(t *testing.T) {
 
 func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
-	h := &fakeHarness{}
-	b.pi = h
+	agentStub27 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub27)
+	h := &stubAgent{}
+	wireAllPorts(b, h)
 
 	h.lastDir = ""
 	b.applyMenuCommands(context.Background(), 42)
@@ -899,8 +941,10 @@ func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 
 func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub28 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub28)
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 7,
@@ -919,7 +963,9 @@ func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 
 func TestStopRunRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	agentStub29 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub29)
 	if err := b.stopRun(context.Background(), 42); err != nil {
 		t.Fatalf("stopRun: %v", err)
 	}
@@ -930,7 +976,9 @@ func TestStopRunRefreshesCommandSet(t *testing.T) {
 
 func TestDetachRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	agentStub30 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub30)
 	if err := b.Detach(context.Background(), 42); err != nil {
 		t.Fatalf("Detach: %v", err)
 	}
@@ -941,11 +989,13 @@ func TestDetachRefreshesCommandSet(t *testing.T) {
 
 func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{agentCommands: []pi.AgentCommand{
+	h := &stubAgent{agentCommands: []pi.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
 		{Name: "skill:code-review", Source: "skill"},
 	}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub31 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub31)
 	// The agent commands are surfaced while a session is bound.
 	h.lastDir = "/tmp/some-project"
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
@@ -966,10 +1016,12 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 
 func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{agentCommands: []pi.AgentCommand{
+	h := &stubAgent{agentCommands: []pi.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
 	}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub32 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub32)
 
 	// No bound session -> home set -> no agent commands in the menu.
 	h.lastDir = ""
@@ -1000,10 +1052,12 @@ func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 
 func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{agentCommands: []pi.AgentCommand{
+	h := &stubAgent{agentCommands: []pi.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
 	}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub33 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub33)
 
 	// No bound session -> home set -> no agent command refresh is needed.
 	h.lastDir = ""
@@ -1059,9 +1113,11 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 }
 
 func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}, pi: &fakeHarness{agentCommands: []pi.AgentCommand{
+	agentStub34 := &stubAgent{agentCommands: []pi.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
-	}}}
+	}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
+	wireAllPorts(b, agentStub34)
 	cmds := []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension"}}
 	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, cmds)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
@@ -1083,8 +1139,10 @@ func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
 
 func TestHandleCallbackQueryAgentCommandRoutesToAgent(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub35 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub35)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "agentcmd:deploy",
@@ -1108,7 +1166,7 @@ func TestHandleCallbackQueryAgentCommandRoutesToAgent(t *testing.T) {
 }
 
 func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}, pi: nil}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok || len(rows) != 4 {
@@ -1124,7 +1182,7 @@ func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 	}
 }
 
-type fakeHarness struct {
+type stubAgent struct {
 	createdDirs      []string
 	lastDir          string
 	dirs             []string
@@ -1168,8 +1226,8 @@ type fakeStatusLine struct {
 // newStatusLineHarness returns a harness whose statusline is enabled, whose run
 // state is state, and whose element positions are positions (elements not named
 // there default to the footer). All other harness behaviour is unchanged.
-func newStatusLineHarness(state string, positions map[string]string) *fakeHarness {
-	return &fakeHarness{statusLine: &fakeStatusLine{enabled: true, state: state, positions: positions}}
+func newStatusLineHarness(state string, positions map[string]string) *stubAgent {
+	return &stubAgent{statusLine: &fakeStatusLine{enabled: true, state: state, positions: positions}}
 }
 
 type promptCall struct {
@@ -1178,7 +1236,7 @@ type promptCall struct {
 	text   string
 }
 
-func (f *fakeHarness) SessionKey(path, dir string) string {
+func (f *stubAgent) SessionKey(path, dir string) string {
 	if f.sessionsByPath == nil {
 		f.sessionsByPath = map[string]string{}
 	}
@@ -1195,61 +1253,61 @@ func (f *fakeHarness) SessionKey(path, dir string) string {
 	return key
 }
 
-func (f *fakeHarness) SessionFromKey(key string) (path, dir string, ok bool) {
+func (f *stubAgent) SessionFromKey(key string) (path, dir string, ok bool) {
 	if e, ok := f.sessionsByKey[key]; ok {
 		return e.Path, e.Dir, true
 	}
 	return "", "", false
 }
 
-func (f *fakeHarness) Abort(ctx context.Context, chatID int64) error {
+func (f *stubAgent) Abort(ctx context.Context, chatID int64) error {
 	f.abortedChats = append(f.abortedChats, chatID)
 	return nil
 }
 
-func (f *fakeHarness) Compact(ctx context.Context, chatID int64, instruction string) error {
+func (f *stubAgent) Compact(ctx context.Context, chatID int64, instruction string) error {
 	return nil
 }
 
-func (f *fakeHarness) State(ctx context.Context, chatID int64) (string, error) {
+func (f *stubAgent) State(ctx context.Context, chatID int64) (string, error) {
 	if f.statusLine != nil && f.statusLine.state != "" {
 		return f.statusLine.state, nil
 	}
 	return "idle", nil
 }
 
-func (f *fakeHarness) SetDir(ctx context.Context, chatID int64, dir string) error {
+func (f *stubAgent) SetDir(ctx context.Context, chatID int64, dir string) error {
 	f.lastDir = dir
 	return nil
 }
 
-func (f *fakeHarness) Close(ctx context.Context, chatID int64) error { return nil }
+func (f *stubAgent) Close(ctx context.Context, chatID int64) error { return nil }
 
-func (f *fakeHarness) CloseAll(ctx context.Context) {}
+func (f *stubAgent) CloseAll(ctx context.Context) {}
 
-func (f *fakeHarness) Create(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
+func (f *stubAgent) Create(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
 	return &pi.Session{ChatID: chatID, Dir: dir}, nil
 }
 
-func (f *fakeHarness) Detach(ctx context.Context, chatID int64) error { return nil }
+func (f *stubAgent) Detach(ctx context.Context, chatID int64) error { return nil }
 
-func (f *fakeHarness) Reattach(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
+func (f *stubAgent) Reattach(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
 	f.attachedSessions = append(f.attachedSessions, dir)
 	return &pi.Session{ChatID: chatID, Dir: dir}, nil
 }
 
-func (f *fakeHarness) GetOrCreate(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
+func (f *stubAgent) GetOrCreate(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
 	return &pi.Session{ChatID: chatID, Dir: dir}, nil
 }
 
-func (f *fakeHarness) SwitchSession(ctx context.Context, chatID int64, sessionPath string) error {
+func (f *stubAgent) SwitchSession(ctx context.Context, chatID int64, sessionPath string) error {
 	return nil
 }
 
-func (f *fakeHarness) LastQAEntries(sessionPath string, limit int) ([]string, error) {
+func (f *stubAgent) LastQAEntries(sessionPath string, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 2
 	}
@@ -1259,37 +1317,37 @@ func (f *fakeHarness) LastQAEntries(sessionPath string, limit int) ([]string, er
 	return f.qaPairs, nil
 }
 
-func (f *fakeHarness) LastDir(chatID int64) string { return f.lastDir }
+func (f *stubAgent) LastDir(chatID int64) string { return f.lastDir }
 
-func (f *fakeHarness) Init(ctx context.Context) error { return nil }
+func (f *stubAgent) Init(ctx context.Context) error { return nil }
 
-func (f *fakeHarness) SetRegistered(chatID int64, dir string) error {
+func (f *stubAgent) SetRegistered(chatID int64, dir string) error {
 	if dir != "" {
 		f.lastDir = dir
 	}
 	return nil
 }
 
-func (f *fakeHarness) ProjectDirs() []string { return f.dirs }
+func (f *stubAgent) ProjectDirs() []string { return f.dirs }
 
-func (f *fakeHarness) AgentCommands(ctx context.Context, chatID int64) ([]pi.AgentCommand, error) {
+func (f *stubAgent) AgentCommands(ctx context.Context, chatID int64) ([]pi.AgentCommand, error) {
 	if f.warmedOnly && !f.warmed {
 		return nil, nil
 	}
 	return f.agentCommands, nil
 }
 
-func (f *fakeHarness) SetAgentCommands(ctx context.Context, chatID int64, commands []pi.AgentCommand) error {
+func (f *stubAgent) SetAgentCommands(ctx context.Context, chatID int64, commands []pi.AgentCommand) error {
 	f.agentCommands = commands
 	return nil
 }
 
-func (f *fakeHarness) RefreshAgentCommands(ctx context.Context, chatID int64) error {
+func (f *stubAgent) RefreshAgentCommands(ctx context.Context, chatID int64) error {
 	f.refreshCalls++
 	return nil
 }
 
-func (f *fakeHarness) HasAgentCommands(chatID int64) bool {
+func (f *stubAgent) HasAgentCommands(chatID int64) bool {
 	if f.agentAnswerHeld {
 		return true
 	}
@@ -1304,9 +1362,9 @@ func (f *fakeHarness) HasAgentCommands(chatID int64) bool {
 	return false
 }
 
-func (f *fakeHarness) PersistedChats() []pi.PersistedChat { return f.persistedChats }
+func (f *stubAgent) PersistedChats() []pi.PersistedChat { return f.persistedChats }
 
-func (f *fakeHarness) WarmAgentCommands(ctx context.Context, chatID int64) error {
+func (f *stubAgent) WarmAgentCommands(ctx context.Context, chatID int64) error {
 	f.warmCalls = append(f.warmCalls, chatID)
 	if f.warmErr != nil {
 		return f.warmErr
@@ -1315,29 +1373,29 @@ func (f *fakeHarness) WarmAgentCommands(ctx context.Context, chatID int64) error
 	return nil
 }
 
-func (f *fakeHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+func (f *stubAgent) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
 	f.promptCalls = append(f.promptCalls, promptCall{chatID: chatID, dir: dir, text: text})
 	return nil
 }
 
-func (f *fakeHarness) ListSessions(projectDir string) ([]pi.SessionEntry, error) {
+func (f *stubAgent) ListSessions(projectDir string) ([]pi.SessionEntry, error) {
 	return f.sessions, nil
 }
 
-func (f *fakeHarness) DeleteCompletedSessions(projectDir string, active map[string]struct{}) error {
+func (f *stubAgent) DeleteCompletedSessions(projectDir string, active map[string]struct{}) error {
 	return nil
 }
 
-func (f *fakeHarness) LastSession(chatID int64) string { return "" }
+func (f *stubAgent) LastSession(chatID int64) string { return "" }
 
-func (f *fakeHarness) DetailLevels(chatID int64) pi.DetailLevels {
+func (f *stubAgent) DetailLevels(chatID int64) pi.DetailLevels {
 	if f.detailLevels == nil {
 		return *pi.DefaultDetailLevels()
 	}
 	return f.detailLevels[chatID]
 }
 
-func (f *fakeHarness) SetDetailLevel(chatID int64, stream string, level pi.DetailLevel) {
+func (f *stubAgent) SetDetailLevel(chatID int64, stream string, level pi.DetailLevel) {
 	if f.detailLevels == nil {
 		f.detailLevels = map[int64]pi.DetailLevels{}
 	}
@@ -1356,7 +1414,7 @@ func (f *fakeHarness) SetDetailLevel(chatID int64, stream string, level pi.Detai
 	f.detailLevels[chatID] = cur
 }
 
-func (f *fakeHarness) OutputBus() pi.Bus {
+func (f *stubAgent) OutputBus() pi.Bus {
 	if f.outputBus == nil {
 		f.outputBus = pi.NewBus()
 	}
@@ -1882,7 +1940,9 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	}
 	m.SetDetailStore(ds)
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft, pi: m, drafts: map[int64]*draftState{}}
+	agentStub37 := m
+	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*draftState{}}
+	wireAllPorts(b, agentStub37)
 	// The bridge needs its records to report what a run did, and the settle point a run end is
 	// reaches through them.
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
@@ -2578,7 +2638,7 @@ func (f *fakeTransport) EditRichMessage(ctx context.Context, chatID int64, messa
 	return nil
 }
 
-func (f *fakeHarness) MergedProjectDirs() []string {
+func (f *stubAgent) MergedProjectDirs() []string {
 	return f.dirs
 }
 
@@ -2595,62 +2655,62 @@ func (f *fakeTransport) SendChatAction(ctx context.Context, chatID int64, action
 	return nil
 }
 
-func (f *fakeHarness) SessionContextUsage(chatID int64) (int, int, float64) {
+func (f *stubAgent) SessionContextUsage(chatID int64) (int, int, float64) {
 	return 0, 0, 0.0
 }
 
-func (f *fakeHarness) SessionCount() int {
+func (f *stubAgent) SessionCount() int {
 	return 0
 }
 
-func (f *fakeHarness) SessionEntryByPath(path string) (*pi.SessionEntry, error) {
+func (f *stubAgent) SessionEntryByPath(path string) (*pi.SessionEntry, error) {
 	return nil, nil
 }
 
-func (f *fakeHarness) SessionModel(chatID int64) (string, string) {
+func (f *stubAgent) SessionModel(chatID int64) (string, string) {
 	return "", ""
 }
 
-func (f *fakeHarness) SessionName(chatID int64) string {
+func (f *stubAgent) SessionName(chatID int64) string {
 	return ""
 }
 
-func (f *fakeHarness) SessionTokenCount(chatID int64) int {
+func (f *stubAgent) SessionTokenCount(chatID int64) int {
 	return 0
 }
 
-func (f *fakeHarness) SessionTokenStats(chatID int64) (int, int, int) {
+func (f *stubAgent) SessionTokenStats(chatID int64) (int, int, int) {
 	return 0, 0, 0
 }
 
-func (f *fakeHarness) SetStatusLineEnabled(chatID int64, enabled bool) error {
+func (f *stubAgent) SetStatusLineEnabled(chatID int64, enabled bool) error {
 	return nil
 }
 
-func (f *fakeHarness) SetStatusLineOption(chatID int64, option string, enabled bool) error {
+func (f *stubAgent) SetStatusLineOption(chatID int64, option string, enabled bool) error {
 	return nil
 }
 
-func (f *fakeHarness) SetStatusLinePosition(chatID int64, element string, position string) error {
+func (f *stubAgent) SetStatusLinePosition(chatID int64, element string, position string) error {
 	return nil
 }
 
-func (f *fakeHarness) SetStatusLineVisibility(chatID int64, element string, visible bool) error {
+func (f *stubAgent) SetStatusLineVisibility(chatID int64, element string, visible bool) error {
 	return nil
 }
 
-func (f *fakeHarness) StatusLineEnabled(chatID int64) bool {
+func (f *stubAgent) StatusLineEnabled(chatID int64) bool {
 	if f.statusLine == nil {
 		return false
 	}
 	return f.statusLine.enabled
 }
 
-func (f *fakeHarness) StatusLineOption(chatID int64, option string) bool {
+func (f *stubAgent) StatusLineOption(chatID int64, option string) bool {
 	return f.statusLine != nil
 }
 
-func (f *fakeHarness) StatusLinePosition(chatID int64, element string) string {
+func (f *stubAgent) StatusLinePosition(chatID int64, element string) string {
 	if f.statusLine == nil {
 		return ""
 	}
@@ -2660,7 +2720,7 @@ func (f *fakeHarness) StatusLinePosition(chatID int64, element string) string {
 	return "footer"
 }
 
-func (f *fakeHarness) StatusLineVisibility(chatID int64, element string) bool {
+func (f *stubAgent) StatusLineVisibility(chatID int64, element string) bool {
 	return f.statusLine != nil
 }
 
@@ -2675,21 +2735,21 @@ func TestBotPollOffsetPersistsAcrossRestart(t *testing.T) {
 	}
 
 	// First bot: simulate processing an update by saving an offset.
-	b1 := &Bot{cfg: cfg, tg: &fakeTransport{}, pi: nil}
+	b1 := &Bot{cfg: cfg, tg: &fakeTransport{}}
 	b1.savePollOffset(12345)
 	if v := b1.loadPollOffset(); v != 12345 {
 		t.Fatalf("first bot loadPollOffset = %d, want 12345", v)
 	}
 
 	// Simulate a restart: a new bot loads the persisted offset.
-	b2 := &Bot{cfg: cfg, tg: &fakeTransport{}, pi: nil}
+	b2 := &Bot{cfg: cfg, tg: &fakeTransport{}}
 	if v := b2.loadPollOffset(); v != 12345 {
 		t.Fatalf("restart loadPollOffset = %d, want 12345", v)
 	}
 
 	// A bot with no offset file defaults to 0.
 	cfg.StateFile = filepath.Join(t.TempDir(), "pibot-state-no-poll.json")
-	b3 := &Bot{cfg: cfg, tg: &fakeTransport{}, pi: nil}
+	b3 := &Bot{cfg: cfg, tg: &fakeTransport{}}
 	if v := b3.loadPollOffset(); v != 0 {
 		t.Fatalf("no-offset loadPollOffset = %d, want 0", v)
 	}
@@ -2818,7 +2878,7 @@ func TestMultipleMidRunAnswers(t *testing.T) {
 
 func TestNavCallbackAnswers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
 	ctx := context.Background()
 	cb := &telegram.TelegramCallbackQuery{
 		ID:      "cb1",
@@ -2877,7 +2937,7 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 }
 
 func TestSendSessionListDescribesAgentCommands(t *testing.T) {
-	h := &fakeHarness{
+	h := &stubAgent{
 		dirs: []string{"/home/user/go/project-x"},
 		sessions: []pi.SessionEntry{
 			{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
@@ -2887,7 +2947,9 @@ func TestSendSessionListDescribesAgentCommands(t *testing.T) {
 		},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub42 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub42)
 	if err := b.SendSessionList(context.Background(), 42, "/home/user/go/project-x", 1); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
@@ -2901,7 +2963,9 @@ func TestSendSessionListDescribesAgentCommands(t *testing.T) {
 }
 
 func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}, pi: &fakeHarness{}}
+	agentStub43 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
+	wireAllPorts(b, agentStub43)
 	cmds := []pi.AgentCommand{
 		{Name: "compact", Description: "Compact the session history", Source: "core"},
 		{Name: "model", Description: "Show or switch the model", Source: "core"},
@@ -2948,7 +3012,9 @@ func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
 }
 
 func TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows(t *testing.T) {
-	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}, pi: &fakeHarness{}}
+	agentStub44 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
+	wireAllPorts(b, agentStub44)
 	cmds := []pi.AgentCommand{}
 	for i := 0; i < 12; i++ {
 		cmds = append(cmds, pi.AgentCommand{Name: fmt.Sprintf("cmd%02d", i), Description: "d", Source: "core"})
@@ -2992,8 +3058,10 @@ func TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows(t *te
 
 func TestStoppedGenerationIgnoresUnmatchedRequest(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub45 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub45)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 42)
@@ -3019,8 +3087,10 @@ func TestStoppedGenerationIgnoresUnmatchedRequest(t *testing.T) {
 
 func TestStoppedGenerationPreservesSeenContent(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub46 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub46)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 42)
@@ -3055,8 +3125,10 @@ func TestStoppedGenerationPreservesSeenContent(t *testing.T) {
 
 func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub47 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub47)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 42)
@@ -3083,8 +3155,10 @@ func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
 
 func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub48 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub48)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 42)
@@ -3114,8 +3188,10 @@ func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
 
 func TestStoppedRunNotifiesOnce(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	h := &stubAgent{}
+	agentStub49 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub49)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 42)

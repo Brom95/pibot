@@ -18,7 +18,9 @@ import (
 // not repeated as a second message.
 func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{tg: ft, pi: &tapHarness{}, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	agentStub := &tapHarness{}
+	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	wireAllPorts(b, agentStub)
 
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.QuestionAsked,
@@ -68,7 +70,9 @@ func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T)
 func TestAQuestionAnsweredBeforeTheRunEndsIsNotTouchedAgain(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &tapHarness{}
-	b := &Bot{tg: ft, pi: h, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	agentStub2 := h
+	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	wireAllPorts(b, agentStub2)
 
 	// The question is rendered into the same chat and under the same handle the tap below carries, because
 	// the memory the bridge keeps is keyed by that chat and that handle - and the point of this test is that

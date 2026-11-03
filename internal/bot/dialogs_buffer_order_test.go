@@ -17,7 +17,9 @@ import (
 // message is the order the code writes them in, and the delivery log line is what shows it live.
 func TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{tg: ft, pi: &tapHarness{}, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	agentStub := &tapHarness{}
+	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	wireAllPorts(b, agentStub)
 
 	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "накопленный черновик тишины"})
 	if got := len(b.batches[42].blocks); got != 1 {

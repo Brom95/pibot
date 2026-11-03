@@ -77,12 +77,14 @@ func stripStatuslineRegions(blocks []map[string]any) []map[string]any {
 // newStatusLineBot returns a bot whose chat has an enabled statusline with the
 // given element positions, plus a project so the state and project elements have
 // something to render.
-func newStatusLineBot(t *testing.T, state string, positions map[string]string) (*Bot, *fakeTransport, *fakeHarness) {
+func newStatusLineBot(t *testing.T, state string, positions map[string]string) (*Bot, *fakeTransport, *stubAgent) {
 	t.Helper()
 	ft := &fakeTransport{}
 	h := newStatusLineHarness(state, positions)
 	h.lastDir = "/tmp/alpha"
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub)
 	return b, ft, h
 }
 
@@ -302,7 +304,9 @@ func TestStatusLineRefreshIsIdempotentOnContent(t *testing.T) {
 // survives as a marked paragraph, and no unmarked header run is inserted.
 func TestStatusLineOffKeepsContentWhole(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+	agentStub2 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub2)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -342,7 +346,8 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 			b, ft, _ = newStatusLineBot(t, "running", map[string]string{"state": "header", "project": "header"})
 		} else {
 			ft = &fakeTransport{}
-			b = &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: &fakeHarness{}}
+			b = &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+			wireAllPorts(b, &stubAgent{})
 		}
 		ctx := context.Background()
 

@@ -20,7 +20,9 @@ import (
 // question asked.
 func TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething(t *testing.T) {
 	ft := &fakeTransport{calls: []string{}}
-	b := &Bot{tg: ft, pi: &tapHarness{}, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	agentStub := &tapHarness{}
+	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	wireAllPorts(b, agentStub)
 
 	// A run whose stream is live in this chat right now: an edited draft carrying interim content, and an
 	// answer the stream is holding because nothing has proved it interim yet.

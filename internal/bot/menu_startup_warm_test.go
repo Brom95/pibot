@@ -27,8 +27,8 @@ import (
 // whose composition names the agent's commands, and a warm that fails still leaves the
 // reader with the interface's declared half.
 
-func warmedMenuHarness(answers []pi.AgentCommand, chats []pi.PersistedChat, warmErr error) *fakeHarness {
-	return &fakeHarness{
+func warmedMenuHarness(answers []pi.AgentCommand, chats []pi.PersistedChat, warmErr error) *stubAgent {
+	return &stubAgent{
 		lastDir:        "/tmp/remembered-project",
 		agentCommands:  answers,
 		warmedOnly:     true,
@@ -48,7 +48,9 @@ func TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer(t
 		{ChatID: 42, Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
 		{ChatID: 43, Dir: "/tmp/other-project", Session: ""},
 	}, nil)
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub)
 
 	b.warmMenusAtStartup(context.Background())
 
@@ -87,7 +89,9 @@ func TestAStartupWarmThatFailedLeavesTheReaderTheInterfacesOwnMenu(t *testing.T)
 	h := warmedMenuHarness(agentCommandsForFallbackTest(3), []pi.PersistedChat{
 		{ChatID: 42, Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
 	}, errors.New("the agent refused"))
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, pi: h}
+	agentStub2 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	wireAllPorts(b, agentStub2)
 
 	b.warmMenusAtStartup(context.Background())
 

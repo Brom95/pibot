@@ -204,10 +204,12 @@ func (b *Bot) closeAbandonedRun(chatID int64) []map[string]any {
 // a run only after the tool calls of its current turn finish, so it could never unblock a run that is
 // blocked inside one.
 func (b *Bot) turnCutter() manager.TurnCutter {
-	cutter, ok := b.pi.(interface {
-		Abort(context.Context, int64) error
-	})
-	if !ok {
+	// The ability to cut a turn at the tool-call boundary is a declared port now. It used to be found
+	// by asserting an inline interface against whatever the bridge held, which is the dynamic discovery
+	// row 5.1 forbids for a capability the bridge genuinely asks for: a bridge with no agent side has a
+	// nil port and says so, and a bridge with one gets the port the agent side declares.
+	cutter := b.prompts
+	if cutter == nil {
 		return nil
 	}
 	return bridgeTurnCutter{cutter: cutter}

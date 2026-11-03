@@ -127,7 +127,7 @@ func mustAllSilent(t *testing.T, ft *fakeTransport, what string) {
 func TestCommandReplyArrivesSilently(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: nil}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
 
 	if err := b.HandleInfo(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
 		t.Fatalf("HandleInfo: %v", err)
@@ -143,7 +143,7 @@ func TestCommandReplyArrivesSilently(t *testing.T) {
 
 	// /logs with an unreadable log file is a command reply too.
 	ft2 := &fakeTransport{}
-	b2 := &Bot{cfg: &config.Config{LogFile: "/definitely-not-a-log-file-pibot-test.log"}, tg: ft2, pi: nil}
+	b2 := &Bot{cfg: &config.Config{LogFile: "/definitely-not-a-log-file-pibot-test.log"}, tg: ft2}
 	if err := b2.HandleLogs(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
 		t.Fatalf("HandleLogs: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestCommandReplyArrivesSilently(t *testing.T) {
 func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 	ctx := context.Background()
 	dir := "/home/user/project"
-	h := &fakeHarness{
+	h := &stubAgent{
 		dirs: []string{dir},
 		sessions: []pi.SessionEntry{
 			{ID: "20261031-120000-abcdef1234567890", Path: dir + "/20261031-120000-abcdef1234567890.jsonl", Active: true},
@@ -167,7 +167,9 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("rich menu", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft, pi: h}
+		agentStub3 := h
+		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+		wireAllPorts(b, agentStub3)
 		rows := []tui.Row{tui.Row{tui.Button{Text: "📁 project", CallbackData: tui.DirActionCallback(dir), StylePrimary: true}}}
 		if err := b.SendRichMenu(ctx, 42, "Choose a project:", rows); err != nil {
 			t.Fatalf("SendRichMenu: %v", err)
@@ -184,7 +186,9 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("markup submenu", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft, pi: h}
+		agentStub4 := h
+		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+		wireAllPorts(b, agentStub4)
 		keyboard := tui.BuildInlineKeyboard([]tui.Row{tui.Row{tui.Button{Text: "📊 Tokens", CallbackData: "detail:0", StylePrimary: true}}})
 		if err := b.SendMarkup(ctx, 42, "Statusline:", keyboard); err != nil {
 			t.Fatalf("SendMarkup: %v", err)
@@ -198,7 +202,9 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("session list screen", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft, pi: h}
+		agentStub5 := h
+		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+		wireAllPorts(b, agentStub5)
 		if err := b.SendSessionList(ctx, 42, dir, 0); err != nil {
 			t.Fatalf("SendSessionList: %v", err)
 		}
@@ -214,7 +220,9 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("project management screen", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft, pi: h}
+		agentStub6 := h
+		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+		wireAllPorts(b, agentStub6)
 		if err := b.SendManageMenu(ctx, 42, dir); err != nil {
 			t.Fatalf("SendManageMenu: %v", err)
 		}
@@ -230,7 +238,9 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("project list screen", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir, TelegramProjectRoot: dir}, tg: ft, pi: h}
+		agentStub7 := h
+		b := &Bot{cfg: &config.Config{WorkingDir: dir, TelegramProjectRoot: dir}, tg: ft}
+		wireAllPorts(b, agentStub7)
 		if err := b.SendProjectList(ctx, 42, dir, 0); err != nil {
 			t.Fatalf("SendProjectList: %v", err)
 		}
@@ -248,7 +258,9 @@ func TestInterfaceFailureDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("unreadable directory", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}}
+		agentStub8 := &stubAgent{}
+		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+		wireAllPorts(b, agentStub8)
 		if err := b.SendDirBrowser(ctx, 42, "/definitely-not-a-directory-pibot-test"); err != nil {
 			t.Fatalf("SendDirBrowser: %v", err)
 		}
@@ -261,7 +273,9 @@ func TestInterfaceFailureDeliveriesArriveSilently(t *testing.T) {
 
 	t.Run("empty project list", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}}
+		agentStub9 := &stubAgent{}
+		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+		wireAllPorts(b, agentStub9)
 		if err := b.SendProjectList(ctx, 42, "/home/user/project", 0); err != nil {
 			t.Fatalf("SendProjectList: %v", err)
 		}
@@ -279,8 +293,10 @@ func TestInterfaceFailureDeliveriesArriveSilently(t *testing.T) {
 func TestStoppedRunDeliversInterimSilentlyAndAcknowledgesNotifying(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
-	h := &fakeHarness{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: h, drafts: map[int64]*draftState{}}
+	h := &stubAgent{}
+	agentStub10 := h
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}}
+	wireAllPorts(b, agentStub10)
 
 	b.draftMu.Lock()
 	b.drafts[42] = &draftState{heldAnswer: "💬 half an answer the Master already read"}
@@ -318,7 +334,9 @@ func TestAgentErrorNotifiesOnlyForALiveRun(t *testing.T) {
 
 	t.Run("live run", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}}
+		agentStub11 := &stubAgent{}
+		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+		wireAllPorts(b, agentStub11)
 		b.StreamErrorHandler(ctx, 42, "process exploded")
 		notifying := notifyingDeliveries(ft)
 		if len(notifying) != 1 || !strings.Contains(notifying[0].text, "process exploded") {
@@ -328,7 +346,9 @@ func TestAgentErrorNotifiesOnlyForALiveRun(t *testing.T) {
 
 	t.Run("stopped run", func(t *testing.T) {
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}}
+		agentStub12 := &stubAgent{}
+		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+		wireAllPorts(b, agentStub12)
 		b.markRunStopped(42)
 		b.StreamErrorHandler(ctx, 42, "process exploded")
 		all := append(plainDeliveries(ft), richDeliveries(ft)...)
@@ -346,7 +366,9 @@ func TestAgentErrorNotifiesOnlyForALiveRun(t *testing.T) {
 func TestExactlyOneNotifyingDeliveryAcrossCommandAndRun(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}}
+	agentStub13 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+	wireAllPorts(b, agentStub13)
 
 	if err := b.HandleInfo(ctx, &telegram.TelegramMessage{Chat: telegram.TelegramChat{ID: 42}}); err != nil {
 		t.Fatalf("HandleInfo: %v", err)
@@ -372,7 +394,9 @@ func TestNotifyModeIsLogged(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}}
+	agentStub14 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+	wireAllPorts(b, agentStub14)
 
 	if err := b.Send(ctx, 42, "a silent interface reply"); err != nil {
 		t.Fatalf("Send: %v", err)
@@ -421,7 +445,9 @@ func TestRunStopReasonIsClassifiedInAgentVocabulary(t *testing.T) {
 func TestStoppedRunKeepsOneNotifyingLineAndNoSynthesizedMarker(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	agentStub15 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	wireAllPorts(b, agentStub15)
 
 	b.draftMu.Lock()
 	b.drafts[42] = &draftState{draftID: "d42", heldAnswer: "💬 half an answer the Master already read"}
@@ -462,7 +488,9 @@ func TestStoppedRunKeepsOneNotifyingLineAndNoSynthesizedMarker(t *testing.T) {
 func TestInterruptedRunDeliversContentSilentlyThenOneInterruptingLine(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	agentStub16 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	wireAllPorts(b, agentStub16)
 
 	b.draftMu.Lock()
 	b.drafts[43] = &draftState{draftID: "d43", liveAnswer: "💬 the streamed part"}
@@ -503,7 +531,9 @@ func TestInterruptedRunDeliversContentSilentlyThenOneInterruptingLine(t *testing
 func TestFinishedRunSaysNothingAboutInterruption(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, pi: &fakeHarness{}, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	agentStub17 := &stubAgent{}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	wireAllPorts(b, agentStub17)
 
 	b.StreamStartHandler(ctx, 44)
 	b.StreamFinaliseHandler(ctx, 44, "the finished answer", "stop")
