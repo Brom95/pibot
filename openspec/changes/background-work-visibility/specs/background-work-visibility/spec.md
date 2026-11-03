@@ -19,9 +19,9 @@ The interface SHALL show, among the chat ’s footer elements, one element repor
 - **WHEN** the daemon sees the result of the last unit it was holding for that chat
 - **THEN** the element stops appearing on the next footer written, and no message is invented to announce that it stopped
 
-### Requirement: A run that ends without an answer is named as a run that ended without an answer
+### Requirement: The end of a unit of background work is named by what the daemon saw
 
-When a run the centre was holding ends and delivers no answer to the chat, the centre SHALL say so plainly: that the run ended, and that it brought no answer. The centre SHALL NOT present partial content - a draft, a tool result, a log line, or a file the worker left behind - as though it were the answer the run did not bring. Where the centre never witnessed an end, it SHALL name that fact instead of reporting a completion.
+When a unit of background work the daemon was holding reaches an end, the state it carries SHALL come from what the daemon saw: an end witnessed with no answer reaching the chat, an end never witnessed, or a result matched to its handle. The daemon SHALL NOT present partial content - a draft, a tool result, a log line, or a file a worker left behind - as though it were an answer that never arrived. This requirement does not restate how an ordinary run that ends without an answer is worded: that rule is in force in the `telegram-bridge` capability, and this change extends it to background units rather than competing with it.
 
 #### Scenario: A run ends with nothing written
 

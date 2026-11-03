@@ -2,7 +2,7 @@
 
 ## 1. Red first, on the current tree
 
-- [ ] 1.1 A test that a run which ends having delivered no answer leaves one word in the chat saying the run ended without an answer, and that a partial artifact left behind is not presented as that answer. Run it red against the current code first and keep the red message.
+- [ ] 1.1 Measure first, then test only the gap. The closing line for a run that ended without an answer already exists and is already specified (`noAnswerNotice` in `internal/bot/bot.go`, the `telegram-bridge` requirement at spec line 909 with its scenario at line 934), so this row is about the paths it does not reach: a Pi agent session the reader attached to, and a unit of background work the harness killed. Write the red test against whichever path the measurement shows is uncovered, and keep the red message.
 - [ ] 1.2 A test that the word does not fire for runs the centre never held, for a run superseded by a newer one, or for a draft interrupted by a reader stop - the existing superseded and stopped paths keep their own words and gain nothing new.
 - [ ] 1.3 A test that the footer element appears while the daemon holds an unfinished unit and is absent when it holds none, with no zero and no empty placeholder rendered.
 - [ ] 1.4 A test that a result matched to a recorded handle moves the unit out of the unfinished set, and that a unit with nothing matched is reported as unknown rather than finished.
@@ -16,7 +16,7 @@
 - [ ] 2.3 Hold the units per chat in the centre record through the existing persistence path, recovering them as unknown where their end was not seen.
 - [ ] 2.4 Attribute a result to a handle only by rules that can be stated and tested, recording which run carried it so the report can name that run.
 - [ ] 2.5 Take a unit out of the unfinished set only on evidence: a matched result, an end the daemon was told about, or an end the daemon witnessed with no answer - each of the three named separately.
-- [ ] 2.6 On the run-end and run-error paths the centre already walks, write the word for a run that brought no answer, and say in this row which paths were measured as already covered and which gained one.
+- [ ] 2.6 On the run-end and run-error paths the centre already walks, extend the existing closing line to units of background work only - it already covers an ordinary run that brought no answer, and this row must not duplicate it. Name which paths were measured as already covered, which gained a state, and whether any path needs a `telegram-bridge` modification that belongs in its own change.
 
 ## 3. The interface
 
