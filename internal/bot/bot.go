@@ -55,6 +55,14 @@ type Bot struct {
 	// with are the Telegram interface module's own.
 	sessionKeyMap *tui.SessionKeys
 	sessionKeyMu  sync.Mutex
+	// dirKeyMap is this bridge's mapping between a directory and the short key a directory button carries
+	// (row 12.5). The reason it exists is the same Telegram fact the session keys were created for: a
+	// button carries at most 64 bytes of callback_data, and a live project path glued onto
+	// nav:action:choose: measured 95 bytes in the journal of 2026-11-03 20:24:40, which Telegram refused to
+	// deliver. The Master put that functionality in the Telegram module the same day, so the map lives in
+	// internal/ui/telegram and this side only holds the instance.
+	dirKeyMap *tui.DirKeys
+	dirKeyMu  sync.Mutex
 	// projects is the abstraction's own project port (agent.ProjectSource), the route row
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
@@ -1672,7 +1680,7 @@ func (b *Bot) StartScreenRows(chatID int64) []tui.Row {
 		dir = b.cfg.WorkingDir
 	}
 	rows := []tui.Row{
-		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuNewSession), CallbackData: tui.NewActionCallback(dir), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuNewSession), CallbackData: tui.NewActionCallback(b.dirKeys().KeyFor(dir)), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuProjects), CallbackData: tui.ProjectsListCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuLastSession), CallbackData: tui.LastActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuSettings), CallbackData: tui.ForwardCallback(tui.ScreenDetail, ""), StylePrimary: true}},
@@ -1702,7 +1710,7 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	dirs := b.mergedProjectDirs(ctx)
 	if len(dirs) == 0 {
 		keyboard := b.keyboard([]tui.Row{
-			tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(root), StylePrimary: true}},
+			tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(b.dirKeys().KeyFor(root)), StylePrimary: true}},
 			tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
 		})
 		logDelivery(chatID, "sendMessage", false)
@@ -1742,15 +1750,18 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 		}
 	}
 	sortDirs(dirs)
+	// Every directory this browser offers is named by a key first (row 12.5): the button carries the key,
+	// and the press resolves back through the same mapping to the directory the menu was rendered from.
+	keys := b.dirKeys()
 	rows := []tui.Row{}
 	for _, d := range dirs {
 		name := filepath.Base(d)
-		rows = append(rows, tui.Row{tui.Button{Text: tui.Folder(name), CallbackData: tui.DirActionCallback(d), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: tui.Folder(name), CallbackData: tui.DirActionCallback(keys.KeyFor(d)), StylePrimary: false}})
 	}
-	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirChoose), CallbackData: tui.ChooseDirActionCallback(root), StylePrimary: true}})
-	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirCreate), CallbackData: tui.CreateNewDirActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirChoose), CallbackData: tui.ChooseDirActionCallback(keys.KeyFor(root)), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirCreate), CallbackData: tui.CreateNewDirActionCallback(keys.KeyFor(root)), StylePrimary: true}})
 	parent := filepath.Dir(root)
-	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirUp), CallbackData: tui.UpDirActionCallback(parent), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirUp), CallbackData: tui.UpDirActionCallback(keys.KeyFor(parent)), StylePrimary: true}})
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
 	return b.SendRichMenu(ctx, chatID, selectDirText, rows)
 }
@@ -1783,7 +1794,7 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []tui.Row {
 		name := filepath.Base(d)
 		rows = append(rows, tui.Row{tui.Button{Text: tui.Folder(name), CallbackData: tui.ProjectSessionsCallback(start + i), StylePrimary: false}})
 	}
-	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(root), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(b.dirKeys().KeyFor(root)), StylePrimary: true}})
 	if p.HasPagination() {
 		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenProjects, "", pg) }
 		rows = append(rows, tui.PaginationRow(p, pageCb, nil))
@@ -2013,7 +2024,13 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallbackQuery, n tui.NavCallback) error {
 	switch n.Screen {
 	case "new":
-		if _, err := b.sessions.Create(ctx, cb.Message.Chat.ID, n.ID); err != nil {
+		// Row 12.5: the key a directory control carries is resolved back here, through the same mapping
+		// that handed the menu its keys. A key this bridge never handed out is a press to refuse.
+		dir, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		if _, err := b.sessions.Create(ctx, cb.Message.Chat.ID, dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedCreateSession, err.Error()), "", nil)
 		}
 		if err := b.applyMenuCommands(ctx, cb.Message.Chat.ID); err != nil {
@@ -2038,23 +2055,47 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Last working session started.", "", nil)
 	case "add":
-		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, n.ID)
+		root, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, root)
 	case "dir":
-		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
+		dir, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, dir, 1)
 	case "newfolder":
-		return b.HandleNewFolderCallback(ctx, cb, n.ID)
+		parent, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		return b.HandleNewFolderCallback(ctx, cb, parent)
 	case "choose":
-		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, n.ID); err != nil {
+		root, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, root); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, root, 1)
 	case "create-newdir":
-		return b.HandleCreateNewDirCallback(ctx, cb, n.ID)
+		parent, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		return b.HandleCreateNewDirCallback(ctx, cb, parent)
 	case "up":
-		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, n.ID)
+		parent, ok := b.dirKeys().Resolve(n.ID)
+		if !ok {
+			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
+		}
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, parent)
 	case "sessions":
 		return b.startSession(ctx, cb, n.ID)
 	case "delete-all":
@@ -2480,7 +2521,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	commands := b.agentCommands(ctx, chatID)
 	if len(entries) == 0 {
 		keyboard := b.keyboard([]tui.Row{
-			tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}},
+			tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(b.dirKeys().KeyFor(projectDir)), StylePrimary: true}},
 			tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 		})
 		logDelivery(chatID, "sendMessage", false)
@@ -2569,7 +2610,7 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 			end = len(entries)
 		}
 	}
-	rows := []tui.Row{tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(projectDir), StylePrimary: true}}}
+	rows := []tui.Row{tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(b.dirKeys().KeyFor(projectDir)), StylePrimary: true}}}
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
@@ -3955,6 +3996,27 @@ func (b *Bot) sessionKeys() *tui.SessionKeys {
 		b.sessionKeyMap = tui.NewSessionKeys()
 	}
 	return b.sessionKeyMap
+}
+
+// dirKeys returns this bridge's directory key mapping, created on first use for the same reason the
+// session mapping is created lazily: a Bot is built in several places including tests that build a Bot
+// literal, and the map that handed a menu its keys has to be the map that resolves the press back.
+func (b *Bot) dirKeys() *tui.DirKeys {
+	b.dirKeyMu.Lock()
+	defer b.dirKeyMu.Unlock()
+	if b.dirKeyMap == nil {
+		b.dirKeyMap = tui.NewDirKeys()
+	}
+	return b.dirKeyMap
+}
+
+// refuseUnofferedDirKey answers a press whose directory key this bridge never handed out (row 12.5). The
+// reader is told in the words this interface owns what was refused, the journal names the key, and the
+// directory is not registered: while a directory control carried a path, whatever a client put in the
+// press became this chat's project, including a directory no menu ever offered.
+func (b *Bot) refuseUnofferedDirKey(ctx context.Context, cb *telegram.TelegramCallbackQuery, key string) error {
+	log.Printf("pibot: directory key %q is not one this bridge handed out: press refused chat=%d data=%q", key, cb.Message.Chat.ID, cb.Data)
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Sentence(tui.FailedUnofferedDirectoryKey), "", nil)
 }
 
 // noAnswerNotice is the outcome line of a run that ended without an answer: the closing

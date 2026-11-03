@@ -78,8 +78,11 @@ func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
 	if btn["text"] != "🚀 New session" {
 		t.Errorf("unexpected button text %v", btn["text"])
 	}
-	if btn["callback_data"] != "nav:action:new:/home/user/project" {
-		t.Errorf("unexpected callback_data %v", btn["callback_data"])
+	// Row 12.5: the new-session button names this chat's project directory by a short key the bridge
+	// handed out, not by the path itself - a Telegram button carries 1-64 bytes of callback_data, and the
+	// start screen is built over live project directories. The press resolves back through the same mapping.
+	if btn["callback_data"] != "nav:action:new:d1" {
+		t.Errorf("unexpected callback_data %v; row 12.5 carries a directory key here, not a path", btn["callback_data"])
 	}
 }
 

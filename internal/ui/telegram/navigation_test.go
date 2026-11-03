@@ -60,30 +60,35 @@ func TestParentScreen(t *testing.T) {
 	}
 }
 
+// Row 12.5 moved a directory out of these callbacks: what travels is the short key DirKeys handed out
+// for it, and the press resolves back. These are the shapes of the key vocabulary.
 func TestDirActionCallback(t *testing.T) {
-	cb := DirActionCallback("/media/brom/p/projects/foo")
-	if cb != "nav:action:dir:/media/brom/p/projects/foo" {
-		t.Fatalf("expected nav:action:dir:/media/brom/p/projects/foo, got %s", cb)
+	cb := DirActionCallback("d7")
+	if cb != "nav:action:dir:d7" {
+		t.Fatalf("expected nav:action:dir:d7, got %s", cb)
+	}
+	if len([]byte(cb)) > 64 {
+		t.Fatalf("the callback %q is %d bytes; a button carries 1-64", cb, len([]byte(cb)))
 	}
 }
 
 func TestNewFolderActionCallback(t *testing.T) {
-	cb := NewFolderActionCallback("/media/brom/p/projects")
-	if cb != "nav:action:newfolder:/media/brom/p/projects" {
-		t.Fatalf("expected nav:action:newfolder:/media/brom/p/projects, got %s", cb)
+	cb := NewFolderActionCallback("d7")
+	if cb != "nav:action:newfolder:d7" {
+		t.Fatalf("expected nav:action:newfolder:d7, got %s", cb)
 	}
 }
 
 func TestParseNavCallbackDir(t *testing.T) {
-	c := ParseNavCallback("nav:action:dir:/media/brom/p/projects/foo")
-	if c.Action != NavActionC || c.Screen != "dir" || c.ID != "/media/brom/p/projects/foo" {
-		t.Fatalf("expected action:dir:/media/brom/p/projects/foo, got %v", c)
+	c := ParseNavCallback("nav:action:dir:d7")
+	if c.Action != NavActionC || c.Screen != "dir" || c.ID != "d7" {
+		t.Fatalf("expected action:dir:d7, got %v", c)
 	}
 }
 
 func TestParseNavCallbackNewFolder(t *testing.T) {
-	c := ParseNavCallback("nav:action:newfolder:/media/brom/p/projects")
-	if c.Action != NavActionC || c.Screen != "newfolder" || c.ID != "/media/brom/p/projects" {
-		t.Fatalf("expected action:newfolder:/media/brom/p/projects, got %v", c)
+	c := ParseNavCallback("nav:action:newfolder:d7")
+	if c.Action != NavActionC || c.Screen != "newfolder" || c.ID != "d7" {
+		t.Fatalf("expected action:newfolder:d7, got %v", c)
 	}
 }

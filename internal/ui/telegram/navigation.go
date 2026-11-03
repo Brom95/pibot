@@ -69,9 +69,12 @@ func SessionActionCallback(project string, sessionID string) string {
 	return "nav:action:sessions:" + sessionID
 }
 
-// NewActionCallback builds the new session callback.
-func NewActionCallback(dir string) string {
-	return "nav:action:new:" + dir
+// NewActionCallback builds the new session callback for a directory. The argument is the short key
+// DirKeys handed out for that directory, not the path (row 12.5): a Telegram button carries 1-64 bytes of
+// callback_data, and a live project path glued onto this prefix is what produced the 95-byte key the
+// daemon of 2026-11-03 20:24:40 sent and Telegram refused. The press resolves back to the directory.
+func NewActionCallback(key string) string {
+	return "nav:action:new:" + key
 }
 
 // LastActionCallback builds the last working session callback.
@@ -79,39 +82,41 @@ func LastActionCallback() string {
 	return "nav:action:last"
 }
 
-// AddActionCallback builds the add project callback.
-func AddActionCallback(root string) string {
-	return "nav:action:add:" + root
+// AddActionCallback builds the add project callback for the directory a browser was opened over, carried
+// as its DirKeys key rather than as a path (row 12.5).
+func AddActionCallback(key string) string {
+	return "nav:action:add:" + key
 }
 
-// DirActionCallback builds the directory-browser select callback for an absolute
-// directory path: nav:action:dir:<abs>.
-func DirActionCallback(abs string) string {
-	return "nav:action:dir:" + abs
+// DirActionCallback builds the directory-browser select callback for one of the directories the browser
+// listed: nav:action:dir:<key>, the DirKeys key for that directory and not its path (row 12.5).
+func DirActionCallback(key string) string {
+	return "nav:action:dir:" + key
 }
 
-// NewFolderActionCallback builds the directory-browser new-folder callback for a
-// parent directory: nav:action:newfolder:<parent>.
-func NewFolderActionCallback(parent string) string {
-	return "nav:action:newfolder:" + parent
+// NewFolderActionCallback builds the directory-browser new-folder callback for a parent directory:
+// nav:action:newfolder:<key>, the DirKeys key of that parent (row 12.5).
+func NewFolderActionCallback(key string) string {
+	return "nav:action:newfolder:" + key
 }
 
-// ChooseDirActionCallback builds the directory-browser choose-current callback for
-// the currently opened directory: nav:action:choose:<root>.
-func ChooseDirActionCallback(root string) string {
-	return "nav:action:choose:" + root
+// ChooseDirActionCallback builds the directory-browser choose-current callback for the directory the
+// browser is open over: nav:action:choose:<key>, its DirKeys key (row 12.5).
+func ChooseDirActionCallback(key string) string {
+	return "nav:action:choose:" + key
 }
 
-// CreateNewDirActionCallback builds the directory-browser create-new-dir callback
-// for a parent directory: nav:action:create-newdir:<parent>.
-func CreateNewDirActionCallback(parent string) string {
-	return "nav:action:create-newdir:" + parent
+// CreateNewDirActionCallback builds the directory-browser create-new-dir callback for a parent directory:
+// nav:action:create-newdir:<key>, its DirKeys key (row 12.5). This prefix is the longest one this package
+// glues a directory key onto, at 23 bytes of the 64 a button can carry.
+func CreateNewDirActionCallback(key string) string {
+	return "nav:action:create-newdir:" + key
 }
 
-// UpDirActionCallback builds the directory-browser up-directory callback for a
-// parent directory: nav:action:up:<parent>.
-func UpDirActionCallback(parent string) string {
-	return "nav:action:up:" + parent
+// UpDirActionCallback builds the directory-browser up-directory callback for the parent a browser would
+// open: nav:action:up:<key>, its DirKeys key (row 12.5).
+func UpDirActionCallback(key string) string {
+	return "nav:action:up:" + key
 }
 
 // ManageActionCallback builds the manage menu forward callback using a short index.
