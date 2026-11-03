@@ -49,6 +49,18 @@ The agent adapter SHALL name a tool call that carries a program by the operation
 - **WHEN** the adapter names the operations a program calls
 - **THEN** no text of the program itself reaches the chat
 
+### Requirement: A tool call written as text is working text, never an answer
+The interface SHALL treat streamed agent text that carries nothing but an agent-harness tool call as working text: the action is named and shown as a working block, and it SHALL NOT be held as an answer, delivered as prose, or left as the run's closing delivery.
+
+#### Scenario: A call written as tags reaches the reader as an action
+- **WHEN** streamed agent text consists only of harness call markup naming a function
+- **THEN** the interface shows a working block named for that function
+- **AND** no delivered message carries the markup as prose
+
+#### Scenario: A call written as the run's end text is no answer
+- **WHEN** a run's final text consists only of harness call markup
+- **THEN** the run is closed as one that carried no answer
+
 ## MODIFIED Requirements
 
 ### Requirement: Distinguish content blocks by style

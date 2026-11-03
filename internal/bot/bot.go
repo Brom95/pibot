@@ -3469,6 +3469,12 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	}
 	var stream map[string]any
 	var ok bool
+	// harnessWhole is set when an answer-kind block is nothing but a harness tool call written as
+	// text. It is working text and must never be held or delivered as an answer.
+	harnessWhole := false
+	if block.Kind == contract.BlockAnswer {
+		harnessWhole = harnessCallIsWhole(strings.TrimSpace(block.Text))
+	}
 	// proseStream is the buffer's exclusion decision: it is made from the content
 	// KIND the manager produced, which is known before anything is rendered, and
 	// never from the rendered text of a block.
@@ -3486,12 +3492,29 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 		}
 	case contract.BlockAnswer:
 		answerText := strings.TrimSpace(block.Text)
-		if answerText == "" {
+		switch {
+		case answerText == "":
 			ok = false
 			stream = nil
-		} else {
-			stream, ok = proseStreamBlock(answerText), true
-			proseStream = true
+		case harnessWhole:
+			// The harness sometimes writes a tool call into the streamed text instead of
+			// reporting it as a tool-call event. It is working text, never an answer: as
+			// prose it reached the reader as a 💬 paragraph of tags with a status footer,
+			// which read as the run finalising in the middle of a run - the defect the
+			// Master reported repeatedly, last on 2026-11-03 ("Снова tool_call как
+			// файналищация", wire message 16986). It is shown as an action instead.
+			stream, ok = harnessCallActionBlock(answerText), true
+		default:
+			if stripped, named := harnessCallStrip(answerText); named {
+				// A call written inside a paragraph: the reader is never shown the tags,
+				// and the naming is recorded in the log so the action is not invisible.
+				log.Printf("bot: harness tool call written inside prose chat %d: %s", chatID, strings.Join(harnessCallNames(answerText), ", "))
+				stream, ok = proseStreamBlock(stripped), true
+				proseStream = true
+			} else {
+				stream, ok = proseStreamBlock(answerText), true
+				proseStream = true
+			}
 		}
 	}
 	if !ok || stream == nil {
@@ -3508,7 +3531,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	if !ok || stream == nil {
 		return
 	}
-	if block.Kind == contract.BlockAnswer {
+	if block.Kind == contract.BlockAnswer && !harnessWhole {
 		// An answer is only proven to be mid-run when the agent answers AGAIN
 		// later in the same run. So the previously held answer is released now —
 		// stop the draft stream, flush the buffer, deliver the held answer
@@ -3636,6 +3659,13 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	if heldAnswer != "" && strings.TrimSpace(heldAnswer) != strings.TrimSpace(answerText) {
 		b.sendAnswerBlocks(ctx, chatID, heldAnswer, false)
 	}
+	if harnessCallIsWhole(answerText) {
+		// A run whose run-end text is only harness tool-call markup carried no answer: the
+		// tags are not something the reader is served, and the closing line written for a
+		// run with no answer says what happened instead.
+		log.Printf("bot: run-end text was harness tool-call markup chat %d, treated as no answer", chatID)
+		answerText = ""
+	}
 	if answerText != "" && !answerAlreadyDelivered(answerText, liveAnswer) {
 		if outcome == outcomeNormal {
 			b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
@@ -3683,6 +3713,106 @@ const (
 	// outcomeInterrupted: the stream ended before the answer did, whatever the reason.
 	outcomeInterrupted
 )
+
+// harnessCallOpen, harnessCallClose and harnessFuncMark are the tags the agent harness
+// writes into streamed text when it records a tool call as text rather than as an event.
+const (
+	harnessCallOpen  = "<tool_call>"
+	harnessCallClose = "</tool_call>"
+	harnessFuncMark  = "<function="
+)
+
+// harnessCallIsWhole reports that agent text carries a harness tool call and nothing else:
+// every line of it is a tag line of the call.
+func harnessCallIsWhole(text string) bool {
+	if !strings.Contains(text, harnessCallOpen) || !strings.Contains(text, harnessFuncMark) {
+		return false
+	}
+	return strings.TrimSpace(harnessCallStripTags(text)) == ""
+}
+
+// isHarnessTagLine reports that a line is nothing but a harness tag, opening or closing.
+func isHarnessTagLine(line string) bool {
+	line = strings.TrimSpace(line)
+	return strings.HasPrefix(line, "<") && strings.HasSuffix(line, ">")
+}
+
+// harnessTagLines keeps only the lines that are not harness tags.
+// harnessTagLines was dropped: the strip that matters is the span from a call opener to
+// its closer, and a line-only filter mistook an argument value for prose.
+
+// harnessCallNames lists the functions a piece of harness markup names, in the order they
+// appear.
+func harnessCallNames(text string) []string {
+	var names []string
+	rest := text
+	for {
+		i := strings.Index(rest, harnessFuncMark)
+		if i < 0 {
+			return names
+		}
+		rest = rest[i+len(harnessFuncMark):]
+		end := strings.IndexAny(rest, "> \t\n")
+		if end < 0 {
+			return names
+		}
+		if name := strings.TrimSpace(rest[:end]); name != "" {
+			names = append(names, name)
+		}
+	}
+}
+
+// harnessCallStrip removes harness call markup from prose and reports that it found some.
+func harnessCallStrip(text string) (string, bool) {
+	stripped := harnessCallStripTags(text)
+	if strings.TrimSpace(stripped) == strings.TrimSpace(text) {
+		return text, false
+	}
+	return strings.TrimSpace(stripped), true
+}
+
+// harnessCallStripTags drops the call's tag spans, leaving any prose the agent wrote around
+// them. Spans are cut from a call opener to its closer, and any leftover standalone tag.
+func harnessCallStripTags(text string) string {
+	var out strings.Builder
+	rest := text
+	for {
+		start := strings.Index(rest, harnessCallOpen)
+		if start < 0 {
+			out.WriteString(rest)
+			break
+		}
+		out.WriteString(rest[:start])
+		end := strings.Index(rest[start:], harnessCallClose)
+		if end < 0 {
+			// An opener with no closer: everything from it on is harness bookkeeping.
+			break
+		}
+		rest = rest[start+end+len(harnessCallClose):]
+	}
+	return out.String()
+}
+
+// harnessCallActionBlock renders a text-shaped tool call the way a reported one is rendered:
+// a named working block, open in the live stream and folded in a history copy. An unnamed
+// call is refused rather than shown as a wall of tags.
+func harnessCallActionBlock(text string) map[string]any {
+	names := harnessCallNames(text)
+	if len(names) == 0 {
+		return nil
+	}
+	summary := toolSummaryPrefix + strings.Join(names, ", ")
+	args := strings.TrimSpace(harnessCallStripTags(text))
+	if args == "" {
+		args = summary
+	}
+	return map[string]any{
+		"type":    "details",
+		"summary": summary,
+		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(args))}},
+		"is_open": true,
+	}
+}
 
 // noAnswerNotice is the outcome line of a run that ended without an answer: the closing
 // words that keep a working-block dump from being read as the run's ending.
