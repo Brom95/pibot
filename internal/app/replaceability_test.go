@@ -37,17 +37,24 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 	const core = "core"
 	const agentSide = "concrete agent side"
 	const uiSide = "concrete interface side"
+	const centre = "the centre"
 	const wiring = "the wiring"
+	// The groups are the Master's three elements plus the wiring, and one grouping decided by measurement rather
+	// than by hope: internal/pi is classified as the centre, not with the concrete agent side, because what it
+	// holds is the orchestration (the chat-to-session registry, run state, the doors a reader is given) even though
+	// the pi-specific translation lives in the same package today. Putting it on the concrete side would have let
+	// that entanglement pass as design; row 14.5 is the split it owes.
 	side := map[string]string{
-		// The core: the three elements the Master named, plus the vocabulary and the plain pieces they need.
+		// The core: the generalized agent, the generalized UI, the manager, and the vocabulary they explain.
 		"internal/agent":    core,
 		"internal/ui":       core,
 		"internal/manager":  core,
 		"internal/contract": core,
 		"internal/format":   core,
 		"internal/config":   core,
+		// The centre: orchestration. It may use the core; it may not reach into an implementation.
+		"internal/pi": centre,
 		// The concrete agent side: translates pi into the generalized agent language.
-		"internal/pi":       agentSide,
 		"internal/agent/pi": agentSide,
 		// The concrete interface side: translates Telegram into the generalized UI language.
 		"internal/telegram":    uiSide,
@@ -62,7 +69,7 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		// pi.DetailFull, pi.VerbositySettings, pi.UsageReader, pi.Trace, pi.StatuslineSettings, pi.SessionNamer,
 		// pi.SessionCatalogReader). The capability each one stands for has to exist in the core - a generalized agent
 		// the bridge can ask - before the import can go, and that is the row 14.3 work, not a rename.
-		"internal/bot|internal/pi": "row 14.3: the concrete interface side reaches the concrete agent side past the core",
+		"internal/pi|internal/agent/pi": "row 14.5: the centre reaches the concrete agent side directly, because the orchestration and the pi-specific translation share the package internal/pi today",
 	}
 
 	reported := map[string]bool{}
@@ -118,8 +125,11 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 				continue
 			}
 			why := ""
-			if fromSide == core && (toSide == agentSide || toSide == uiSide) {
+			if fromSide == core && (toSide == agentSide || toSide == uiSide || toSide == centre) {
 				why = "the core names a concrete side: a generalized agent, a generalized UI or the manager that knows which implementation it holds has to be rewritten the moment that implementation is replaced"
+			}
+			if fromSide == centre && (toSide == agentSide || toSide == uiSide) {
+				why = "the centre reaches into an implementation instead of asking the generalized agent or the generalized UI: the split the Master named is what this edge exists to keep open"
 			}
 			if (fromSide == uiSide && toSide == agentSide) || (fromSide == agentSide && toSide == uiSide) {
 				why = "one concrete side reaches the other past the core: the translation each side owes the generalized vocabulary is skipped, and the two implementations become load-bearing for each other"

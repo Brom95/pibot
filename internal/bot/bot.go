@@ -44,6 +44,9 @@ type Bot struct {
 	catalog  pi.SessionCatalogReader
 	// naming is the reader door for session names (row 13.4): the centre puts a name on the session this
 	// chat works in through the agent that is live in it, and sessionLabel shows that name in the button.
+	// Row 14.3 slice 1 tried to ask this door through the core instead and measured the blockers, recorded in
+	// rows 14.3 and 14.5: the door is keyed by a chat, the chat-to-session registry lives with the
+	// orchestration this centre holds, and the abstraction refuses transport words in its method names.
 	naming pi.SessionNamer
 	// sessionKeyMap is this bridge's own mapping between a session file and the short key a session
 	// button carries. It lives here rather than behind the agent seam because the reason it exists is

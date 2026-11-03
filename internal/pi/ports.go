@@ -45,6 +45,13 @@ type ChatSessionBinder interface {
 // naming is a write, and it is keyed by the chat rather than by the session record because a chat is what an
 // interface layer holds: the centre answers it through the agent that is live in that session, and never by
 // editing the record on disk.
+//
+// It stayed declared here after row 14.3 slice 1 tried to move it and measured the blockers: this door is
+// keyed by a chat, the chat-to-session registry is the orchestration this package holds, and the abstraction
+// refuses a method carrying the transport word "chat" (TestAbstractionNamesNoForeignProtocol in internal/agent,
+// which also refuses the same concept being declared in two packages). The blockers are recorded in row 14.3 and
+// in the new row 14.5, which names the split this package owes: the orchestration it holds and the pi-specific
+// translation it holds are one package today.
 // NameChatSession names the session a chat works in, or clears the name when name is empty, and reports the
 // name the reader asked for. A chat with no session bound to it and a session no live conversation holds are
 // both refused, because a name nothing can be shown for is worse than a refusal that says why.
