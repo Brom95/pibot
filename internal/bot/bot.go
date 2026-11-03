@@ -4158,8 +4158,9 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 // name, without the action arguments. The nested block carries the action
 // payload as a multiline code block with JSON syntax when the action carries a
 // raw tool-call JSON payload, falling back to the human-readable action text.
-// The block is collapsed by default, so a run of tool actions reads as
-// compact summaries until the user expands one.
+// The block is OPEN in the run stream, by the Master's ruling of 2026-11-03: a
+// reader sees what the agent side did without expanding each action, and each
+// action still travels as a block of its own rather than as answer prose.
 func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	summary := strings.TrimSpace(b.ToolName)
 	human := strings.TrimSpace(b.Text)
@@ -4167,10 +4168,10 @@ func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		if looksLikeJSONPayload(human) {
 			// A call this bridge cannot name has nothing to show it: naming it is all
 			// the reader would get, and the payload it carried is not the agent speaking.
-			return nil, false
+				return nil, false
+			}
+			summary = human
 		}
-		summary = human
-	}
 	if summary == "" {
 		return nil, false
 	}
@@ -4182,6 +4183,7 @@ func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		"type":    "details",
 		"summary": toolSummaryPrefix + summary,
 		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(nested))}},
+		"is_open": true,
 	}, true
 }
 
@@ -4197,8 +4199,9 @@ func looksLikeJSONPayload(text string) bool {
 
 // thinkingStreamBlock renders an interim thinking block as a collapsible details
 // block: the summary carries the "Thinking" heading and the nested blocks hold
-// the thinking content as the block body; is_open controls the default visibility
-// (collapsed by default, so the user expands the thinking to read it).
+// the thinking content as the block body. The block is OPEN in the run stream:
+// the Master's ruling of 2026-11-03 keeps the working text visible without a tap,
+// while the block stays a block of its own so it is never read as answer prose.
 func thinkingStreamBlock(text string) (map[string]any, bool) {
 	t := strings.TrimSpace(text)
 	if t == "" {
@@ -4212,7 +4215,7 @@ func thinkingStreamBlock(text string) (map[string]any, bool) {
 		"type":    "details",
 		"summary": thinkingHeading,
 		"blocks":  blocks,
-		"is_open": false,
+		"is_open": true,
 	}, true
 }
 

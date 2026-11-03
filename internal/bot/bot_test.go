@@ -2160,8 +2160,8 @@ func TestBlockBuilders(t *testing.T) {
 	if text, ok := nested2[0]["text"].(string); !ok || text != "reasoning" {
 		t.Errorf("thinking nested paragraph text = %v, want %q", nested2[0]["text"], "reasoning")
 	}
-	if isOpen, ok := bq["is_open"].(bool); !ok || isOpen {
-		t.Errorf("thinking details must be collapsed by default: %v", bq)
+	if isOpen, ok := bq["is_open"].(bool); !ok || !isOpen {
+		t.Errorf("thinking details must be open in the run stream (the Master's ruling of 2026-11-03): %v", bq)
 	}
 
 	headline, ok := streamBlock("heading", "Инструменты")
@@ -2438,8 +2438,8 @@ func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
 	if block["type"] != "details" {
 		t.Fatalf("thinking block type=%v want details", block["type"])
 	}
-	if isOpen, _ := block["is_open"].(bool); isOpen {
-		t.Errorf("thinking details must be collapsed by default: %v", block["is_open"])
+	if isOpen, _ := block["is_open"].(bool); !isOpen {
+		t.Errorf("thinking details must be open in the run stream (the Master's ruling of 2026-11-03): %v", block["is_open"])
 	}
 	nested, ok := block["blocks"].([]map[string]any)
 	if !ok || len(nested) < 2 {

@@ -177,3 +177,47 @@ The system SHALL keep a draining process alive until every run it waited for, or
 
 - **WHEN** the drain asked the agent adapter to end a run, that run delivered its answer, and the drain then finished
 - **THEN** the ledger records that run as ended before the process exits, and the process that starts next finds nothing in this chat to resume
+
+### Requirement: Deliver agent thinking as collapsible block
+
+The system SHALL render delivered agent thinking as a collapsible `details` block with a short `Thinking` summary and the thinking content as nested block content. In the live run stream that block SHALL be open, so the reader reads the agent's working text without expanding it; outside that stream it stays collapsed by default. A reasoning fragment SHALL NEVER reach the chat as the prose of an answer.
+
+#### Scenario: Deliver collapsible thinking
+
+- **WHEN** thinking is delivered
+- **THEN** the system renders it as a collapsible block with a `Thinking` summary and nested content, open in the live run stream and collapsed outside it
+
+#### Scenario: Reasoning is open in the live run stream
+
+- **WHEN** a thinking block is streamed into the draft of a run that is still going
+- **THEN** it is a `details` block carrying the `Thinking` summary with its nested content open
+
+#### Scenario: Reasoning never reads as an answer
+
+- **WHEN** the agent's private working text reaches the chat while the run is going
+- **THEN** it travels only inside the block that names it, and no answer paragraph carries it
+
+### Requirement: Stream tool actions as silent messages
+
+The system SHALL stream agent tool actions as separate silent messages during a turn, gated by the per-chat tool-action detail level (off, summary, or full), each rendered as a collapsible `details` block with a summary and nested content. In the live run stream the block SHALL be open, so a reader sees what the agent side did without expanding each action; a tool action SHALL NEVER be rendered as the prose of an answer.
+
+#### Scenario: Tool actions are suppressed
+
+- **WHEN** the tool-action detail level is off and the agent performs tool actions
+- **THEN** the system delivers no tool-action messages
+
+#### Scenario: Tool actions are summarized
+
+- **WHEN** the tool-action detail level is summary and the agent performs tool actions
+- **THEN** the system delivers a single updating status describing the current tool action
+
+#### Scenario: Tool actions are detailed
+
+- **WHEN** the tool-action detail level is full and the agent performs tool actions
+- **THEN** the system delivers a separate silent message for each tool action, each carrying its own `details` block that is open in the live run stream
+
+#### Scenario: Over-length tool action is split
+
+- **WHEN** a tool-action message does not fit in one message
+- **THEN** the system splits it into multiple messages without truncating the content
+

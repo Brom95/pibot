@@ -473,3 +473,7 @@ answer (row 12.1). Turning the stream off was declined outright: the reader want
 agent side is doing, just not dressed as the answer it gave. This settles the wording half of row
 12.1 ahead of the work: what has to change is the shape a thinking block takes on the way to a
 reader, not whether the reader may see it at all.
+
+Measured again the same day, on this daemon's own live draft, and the question was put to the Master a second time with the numbers in front of him: one run's draft carried three separate `🧠 Thinking` expanders (17, 4 and 5 nested paragraphs) interleaved with `🔧` tool expanders, and the ~30-second buffer re-sent that whole list as its own message mid-run. Asked whether the working text should be coalesced into one collapsed stream per run, left as separate expanders, or moved out of the message into a status line, he answered: leave the blocks as they are - but in the streaming, the thoughts and the tool actions are **open**.
+
+So the ruling lands on the open/closed default and on what a block may never become, not on how many blocks a run has. Reasoning and tool blocks are minted open in the live run stream (`thinkingStreamBlock`, `toolStreamBlock`), a report block stays collapsed because `agent-stream-reports` says a notice about the run is collapsed, and no reasoning or tool text may be carried into the prose of an answer or marked with the prose marker. The held-answer rule is untouched: an interim `💬` answer release is the agent speaking as an answer by protocol, and the row about private working text does not reach it.
