@@ -61,6 +61,17 @@ The interface SHALL treat streamed agent text that carries nothing but an agent-
 - **WHEN** a run's final text consists only of harness call markup
 - **THEN** the run is closed as one that carried no answer
 
+### Requirement: A live run draft is replayed for a reader who rejoins the run
+The interface SHALL re-send the draft of a live run when that run has produced nothing new for one full accumulation interval, so a reader who re-enters the chat during a long run gets the run's current working view back. A draft updated within the interval SHALL NOT be re-sent.
+
+#### Scenario: A quiet run keeps its draft alive
+- **WHEN** a live run draft has not been updated for a full accumulation interval
+- **THEN** the interface re-sends that draft carrying the content the run already produced
+
+#### Scenario: A fresh draft is left alone
+- **WHEN** a live run draft was updated inside the interval
+- **THEN** the interface sends nothing for it
+
 ## MODIFIED Requirements
 
 ### Requirement: Distinguish content blocks by style

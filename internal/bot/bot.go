@@ -786,10 +786,52 @@ func (b *Bot) startBatchTicker(ctx context.Context) {
 			time.Sleep(time.Second)
 			b.flushExpiredBatches(ctx)
 			b.emitBufferMessages(ctx)
+			// A run that has gone quiet still has to keep its draft alive: a reader who came back
+			// into the chat mid-run attaches to the replayed draft.
+			b.replayLiveDrafts(ctx)
 		}
 	}()
 }
 
+// replayLiveDrafts re-sends the draft of every run that is still live and has gone quiet
+// longer than the window. A run draft is a chat-composer draft rather than a chat message, so
+// a reader who leaves the chat and comes back has nothing on screen until a draft is sent
+// again: the Master ruled on 2026-11-03 that the bridge re-sends it on a timer so he can
+// attach to a long run («Стрим будет перезапускаться время от времени, чтобы я мог
+// подключиться к нему?»). saveDraft would refuse the identical content, so the replay clears
+// the hash guard it compares against and sends the current content as it stands.
+func (b *Bot) replayLiveDrafts(ctx context.Context) {
+	interval := time.Duration(batchFlushInterval) * time.Second
+	type replayTarget struct {
+		chatID  int64
+		draftID int64
+		blocks  []map[string]any
+	}
+	var targets []replayTarget
+	b.draftMu.Lock()
+	now := time.Now()
+	for chatID, ds := range b.drafts {
+		if ds == nil || len(ds.blocks) == 0 {
+			continue
+		}
+		if now.Sub(ds.lastUpdated) < interval {
+			continue
+		}
+		draftID, err := strconv.ParseInt(ds.draftID, 10, 64)
+		if err != nil {
+			continue
+		}
+		ds.lastDraftHash = ""
+		ds.lastUpdated = now
+		targets = append(targets, replayTarget{chatID: chatID, draftID: draftID, blocks: append([]map[string]any(nil), ds.blocks...)})
+	}
+	b.draftMu.Unlock()
+	for _, t := range targets {
+		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.draftID, richMessage(t.blocks), true); err != nil {
+			log.Printf("bot: draft replay chat %d: %v", t.chatID, err)
+		}
+	}
+}
 // emitBufferMessages sends a new separated buffer message every 30 seconds for
 // active runs, so the user sees progress even if the draft path is silent or
 // the chat is not private. The buffer message contains all accumulated interim
