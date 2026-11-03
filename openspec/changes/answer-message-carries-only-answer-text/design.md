@@ -31,3 +31,13 @@ A reader who wants the run ’s reasoning still gets every block, in the same or
 - Message count grows: one buffer message becomes two or more. Telegram tolerates it, but a run with many working blocks becomes several messages, and the reader ’s scrollback changes shape. This is the cost the Master chose when he chose answer-text-only answers.
 - Ordering is load bearing. Working blocks must stay before the prose they produced, or a reader sees a conclusion before the work that reached it.
 - Duplication is the trap this area has fallen into before (archived change 2026-10-30-fix-stream-duplicate-sends). The split has to reuse the existing delivery of each block rather than send a second copy of it.
+
+### D4. The delivery order the Master set on 2026-11-03.
+
+He stated the shape in his own words after the measurement was put to him: at the end of a run the stream stops, the 30-second buffer is sent to the chat - it should hold everything that arrived before the final - and then the final arrives. That is the order this change has to make true, in that sequence, with the final message carrying answer text alone.
+
+Read against the code, the order is already the shape of StreamFinaliseHandler: it flushes the batch, sends the buffer, closes the draft, then delivers the answer. What breaks the order today is the last step being *skipped*: `answerAlreadyDelivered(answerText, liveAnswer)` at `internal/bot/bot.go` suppresses the final delivery when the run-end text equals an answer the same run already released mid-run, and the effect in the chat is that the last thing the reader has is an interim message carrying working blocks - which is what he read as a tool call inside an ordinary answer.
+
+The suppression is therefore what this change removes or narrows, and it has to be done without producing the same words twice on screen: when an answer streamed live inside the draft, the draft closes as interim content and the answer arrives once, as the final message. Row 1.2 is the test that a fix did not achieve cleanliness by dropping content, and row 1.4 is the test that the same answer text does not reach the chat twice.
+
+Named consequence: a run whose answer streamed live will now end with the interim content and the final as separate messages. The interim message may repeat words the reader already watched being written. The Master chose that trade-off in the order he named; a design that avoided it by withholding the final is what produced the complaint.

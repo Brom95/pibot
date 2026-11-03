@@ -8,7 +8,7 @@
 
 ## 2. Fix the hand that passes blocks into the answer
 
-- [ ] 2.1 Read the finalisation path before changing it: `internal/pi/manager.go` around 1854-1857 (`finaliseText = liveAnswer`), `emitBlock` at 1962, thinking trimming at 2013, and the bridge side that composes the answer message. State in this row which hand actually moves the blocks, with file and line.
+- [x] 2.1 Read the finalisation path before changing it. Measured, with file and line named in design.md: the hand is `answerAlreadyDelivered` in `internal/bot/bot.go`, which suppresses the final delivery when the run-end text equals an answer the same run released earlier; `sendAnswerBlocks` builds its blocks from the answer markdown alone and is clean; `sendBufferIfActive` carries the interim working blocks; `StreamFinaliseHandler` at `internal/bot/bot.go:3731` walks the order the Master named - batch, buffer, draft closed, answer - and loses the last step in the suppression case. The guess this change first printed (`internal/pi/manager.go` around 1854-1857, `emitBlock` at 1962) was not the hand, and is corrected here rather than quietly dropped.
 - [ ] 2.2 Make the answer carry answer text only, keeping the block delivery path the stream already uses intact.
 - [ ] 2.3 Remove duplication rather than adding a second carrier: if the answer path and the stream path build the same block list twice, consolidate them into one place, per the project rule against duplication.
 
