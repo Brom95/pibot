@@ -769,6 +769,11 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		b.closeStreamForQuestion(ctx, chatID)
 		b.flushBatch(ctx, chatID)
 		b.renderUncarriedQuestion(ctx, chatID, ev.Text)
+	case contract.AgentReport:
+		// A word the agent side said about what it did is not a run and never was one: it
+		// arrives on its own, this interface decides that its reader is told about it, and
+		// the words come from this package's own table.
+		b.renderAgentReport(ctx, chatID, ev.Block)
 	}
 }
 
@@ -4285,6 +4290,29 @@ func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string
 		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(telegram.MessageIDOf(resp)))
 	}
 	return err
+}
+
+// renderAgentReport says out loud what the agent side reported about itself (row 4.11): the
+// concept reaches this interface as a kind plus values, the sentence comes from this package's
+// own table, and a concept the table has no word for is named in the daemon's log instead of
+// invented into a message. A notice that is the whole message is shown as an open paragraph,
+// not folded into a collapsed report footer - a collapsed group is how a report sits among a
+// run's other blocks, and a word the chat has to read cannot hide behind a fold. It is
+// delivered without a notification: it is news about what the agent did, not an answer the chat
+// is waiting behind.
+func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contract.Block) {
+	if block == nil {
+		return
+	}
+	line := tui.ReportLine(block.Report)
+	if line == "" {
+		log.Printf("pibot: chat %d: the agent side reported %q and this interface has no word for it", chatID, block.Report.Kind)
+		return
+	}
+	rm := map[string]any{"blocks": []map[string]any{{"type": "paragraph", "text": format.ToTelegram(line)}}}
+	if err := b.SendRich(ctx, chatID, rm, true); err != nil {
+		log.Printf("bot: sendRichMessage agent report chat %d: %v", chatID, err)
+	}
 }
 
 // SendRichMenu sends a menu (start screen or project list) as a rich message with

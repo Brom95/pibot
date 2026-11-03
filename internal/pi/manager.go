@@ -1567,20 +1567,21 @@ func (s *Session) handleEvent(ev map[string]any) {
 	}
 }
 
-// handleShowOnlyEvent carries a one-way show request from the agent side into the run's content, which
-// is what row 4.11 asked for: a plugin that tells its reader something is not a plugin whose reader is
-// told nothing. Two things are named instead of smoothed over. A widget, a window title and an editor
-// buffer stay unshown because RPC has no other form for them, and the daemon says so in its own log
-// rather than staying silent about a thing it decided not to do. And a one-way notice reaching a chat
-// with no run in flight is dropped by the emit path (it delivers blocks on an open draft), so that
-// case is open work named in the row's record rather than claimed as finished.
+// handleShowOnlyEvent carries a one-way show request from the agent side into the content a reader is
+// told about, which is what row 4.11 asked for: a plugin that says something is not a plugin whose
+// reader is told nothing. A chat with a run in flight carries the record on that run's draft; a chat
+// with none gets a draft of its own. Two things are named instead of smoothed over. A widget, a window
+// title and an editor buffer stay unshown because RPC has no other form for them, and the daemon says
+// so in its own log rather than staying silent about a thing it decided not to do.
 func (s *Session) handleShowOnlyEvent(ev map[string]any) {
 	if s.showOnly == nil {
 		s.showOnly = agentpi.NewShowOnlyReader()
 	}
 	block := s.showOnly.Block(ev)
 	if block != nil {
-		s.emitBlock(block)
+		if !s.emitBlock(block) {
+			s.carryAsItsOwnReport(block)
+		}
 		return
 	}
 	method, _ := ev["method"].(string)
@@ -1593,8 +1594,12 @@ func (s *Session) handleShowOnlyEvent(ev map[string]any) {
 // handleReportEvent converts a pi CLI mid-run status event into a manager-domain
 // contract.BlockReport and emits it through the output bus.
 func (s *Session) handleReportEvent(ev map[string]any) {
-	if block := agentpi.ReportBlock(ev); block != nil {
-		s.emitBlock(block)
+	block := agentpi.ReportBlock(ev)
+	if block == nil {
+		return
+	}
+	if !s.emitBlock(block) {
+		s.carryAsItsOwnReport(block)
 	}
 }
 
@@ -1775,6 +1780,16 @@ func (m *Manager) EmitRunBlock(chatID int64, draftID string, block *contract.Blo
 	log.Printf("pibot: emit run_block chat=%d draft=%q block=%+v trace=%q", chatID, draftID, block, traceID)
 }
 
+// EmitAgentReport publishes a one-way word the agent side said about what it did, on its
+// own rather than inside a run's draft: no run is claimed, no draft is opened, and no answer
+// is invented for a chat that never asked for one.
+func (m *Manager) EmitAgentReport(chatID int64, block *contract.Block, traceID contract.TraceID) {
+	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.AgentReport, Block: block, Trace: contract.TraceID(traceID)}); err != nil {
+		log.Printf("pibot: agent_report report refused: %v", err)
+	}
+	log.Printf("pibot: emit agent_report chat=%d block=%+v trace=%q", chatID, block, traceID)
+}
+
 // EmitRunEnd reports the run's final outcome to the centre: the final
 // answer text (empty when the answer was streamed live) and the stop reason.
 func (m *Manager) EmitRunEnd(chatID int64, draftID string, text, stopReason string, traceID contract.TraceID) {
@@ -1803,17 +1818,39 @@ func (m *Manager) nextDraftID() string {
 
 // emitBlock emits one interim block for the current run, skipping when no run
 // is in flight or the bridge did not register an update handler.
-func (s *Session) emitBlock(block *contract.Block) {
+// emitBlock puts a block on the draft the session's run has open, and answers
+// whether there was such a draft. A caller carrying something a reader is told about
+// falls back to carryOnADraftOfItsOwn when the answer is no.
+func (s *Session) emitBlock(block *contract.Block) bool {
 	if s.Manager == nil || block == nil {
-		return
+		return false
 	}
 	s.mu.Lock()
 	draftID := s.draftID
 	s.mu.Unlock()
 	if draftID == "" {
-		return
+		return false
 	}
 	s.Manager.EmitRunBlock(s.ChatID, draftID, block, contract.TraceIDFrom(s.ctx))
+	return true
+}
+
+// carryOnADraftOfItsOwn delivers a one-way record to a chat that has no run in
+// flight, which is how an extension speaks when its words ride a slash command: the
+// bridge is asked to open a draft, the record is carried on it as the concept, and the
+// draft closes with no answer invented for it. No sentence is spelled here - the
+// interface that shows a report words it in its own table.
+// carryAsItsOwnReport hands a one-way record to the centre as a report of its own, which is
+// how an extension speaks when its words ride a slash command and no run is in flight. No draft
+// is opened for it and no run is claimed: a draft asks the bridge to compose a live message, and
+// a run that ends without an answer makes the bridge say the run was interrupted before its
+// answer finished - a sentence about something that never happened. No sentence is spelled in
+// this package: the interface that shows a report words it in its own table.
+func (s *Session) carryAsItsOwnReport(block *contract.Block) {
+	if s.Manager == nil || block == nil {
+		return
+	}
+	s.Manager.EmitAgentReport(s.ChatID, block, contract.TraceIDFrom(s.ctx))
 }
 
 // messageUpdate folds one of pi's incremental message events into the run's

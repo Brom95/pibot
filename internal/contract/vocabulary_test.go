@@ -310,6 +310,9 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// and 2.2: a question the agent asked its reader is a report about a run like any other, and the
 		// handle an answer comes back on is issued by the centre, not guessed by an interface.
 		"QuestionAsked": true, "QuestionUncarried": true,
+		// AgentReport arrives with row 4.11 of layered-module-architecture: a one-way word the agent side
+		// said about what it did is carried to an interface as a report of its own, not dropped.
+		"AgentReport": true,
 		"Block.Kind": true, "Block.Text": true, "Block.ToolName": true, "Block.Summary": true,
 		"ToolAction.Name": true, "ToolAction.Summary": true, "ToolAction.Raw": true,
 		"BlockGroup.Run": true, "BlockGroup.Kind": true, "BlockGroup.Blocks": true,

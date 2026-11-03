@@ -2,7 +2,7 @@ package contract
 
 // EventKind is what happened to a run, as the centre reports it to an interface.
 //
-// Only the four things an interface has to react to are here. The agent's own lifecycle
+// Only what an interface has to react to is here. The agent's own lifecycle
 // names -- when its process started, when a tool began executing inside it, when it
 // settled -- are the agent protocol's vocabulary and belong to the agent layer's own
 // bus, not to the shared one: putting them here is precisely the leak this package is
@@ -28,14 +28,18 @@ const (
 	// QuestionUncarried is a notice that a question exists which this interface cannot answer: the reader
 	// is told it happened, and no answer is ever sent for it.
 	QuestionUncarried EventKind = "question_uncarried"
+	// AgentReport is a one-way word the agent side said about what it did. No answer is waited
+	// for and no run's draft carries it: whoever said it waits for nothing, and an interface
+	// decides whether its reader is shown it and words it from its own table.
+	AgentReport EventKind = "agent_report"
 )
 
 // Event is one report about one run, carried from the centre to an interface.
 //
 // Which fields mean something depends on Kind: RunStart carries Text (the prompt that
 // started the run), RunBlock carries Block or Group, RunEnd carries Text and Cause,
-// RunError carries Text. Conversation and Run are set on every event, so a report can
-// always be attributed.
+// RunError carries Text, AgentReport carries Block. Conversation is set on every event,
+// and Run on every event that is about a run, so a report can always be attributed.
 type Event struct {
 	// Kind is what happened.
 	Kind EventKind
