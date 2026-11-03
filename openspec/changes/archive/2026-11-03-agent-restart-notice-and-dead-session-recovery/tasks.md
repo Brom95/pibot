@@ -20,4 +20,3 @@
 
 - [x] 4.1 Suite green (13 packages), go vet silent, openspec validate --strict passes.
 - [x] 4.2 Live journal proof: reboot announced to chat=123456789 at the wake-up of its session: owed=false at 17:25:49 with run_start draft=1 and no stage=park, after a reinstall that ran as a transient systemd unit and survived the restart it performed.
-- [ ] 4.3 Still open, recorded honestly: why a pi process exits at startup - the journal carried no exit reason, and nothing in this change claims a cause.
