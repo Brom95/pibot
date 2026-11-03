@@ -2455,7 +2455,12 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	keyboard := b.sessionListKeyboard(projectDir, entries, page, commands)
 	text := "Sessions in " + name + ":"
 	if block := agentCommandListText(commands); block != "" {
-		text += "\n\n" + block
+		// Row 13.1: this is where the sessions screen died in the live journal (Bad Request: message is too long
+		// at 17:48:43 and 17:49:49 on nav:forward:sessions:2). The block is now cut to what still has room, and
+		// when there is no room worth having it is dropped: the sessions and their navigation always survive.
+		if fitted := fitCommandBlock(text, block); fitted != "" {
+			text += "\n\n" + fitted
+		}
 	}
 	logDelivery(chatID, "sendMessage", false)
 	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, keyboard); err != nil {
@@ -2468,6 +2473,44 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 // descriptions as the text body of a screen, so a user can read what a command
 // does before pressing it. Descriptions are flattened to one short line per
 // command to keep the screen readable.
+// fitCommandBlock keeps the sessions screen sendable: it returns the part of the agent-command block that
+// still has room beside the text already built, cut to whole lines and closed with what was left out. An
+// empty result means the block has no room worth having, and the sessions stand alone. Room is measured in
+// bytes, which is never smaller than the UTF-16 length Telegram counts, so the bound is conservative.
+func fitCommandBlock(screen, block string) string {
+	const commandBlockRoom = 1200
+	const smallestUsefulBlock = 200
+	available := telegram.MessageTextMaxLen - len(screen) - 2
+	if available < smallestUsefulBlock {
+		log.Printf("pibot: sessions screen left %d character(s) under the Telegram limit: the agent command block is dropped so the sessions stay sendable", available)
+		return ""
+	}
+	if available > commandBlockRoom {
+		available = commandBlockRoom
+	}
+	if len(block) <= available {
+		return block
+	}
+	lines := strings.Split(block, "\n")
+	var sb strings.Builder
+	sb.WriteString("Agent commands (short list):\n")
+	skipped := 0
+	for _, line := range lines[1:] {
+		if sb.Len()+len(line)+1 > available-60 {
+			skipped++
+			continue
+		}
+		sb.WriteString(line)
+		sb.WriteString("\n")
+	}
+	tail := fmt.Sprintf("… %d agent command(s) left out, listed in the command menu", skipped)
+	if sb.Len()+len(tail) > available {
+		tail = "commands left out, listed in the command menu"
+	}
+	sb.WriteString(tail)
+	return sb.String()
+}
+
 func agentCommandListText(commands []pi.AgentCommand) string {
 	if len(commands) == 0 {
 		return ""
