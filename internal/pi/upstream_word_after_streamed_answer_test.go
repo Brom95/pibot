@@ -25,8 +25,8 @@ func streamOneAnswerParagraph(s *Session) {
 // TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutOne is red against the
 // current tree.
 func TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutOne(t *testing.T) {
-	var asks []string
-	_, s, _ := askTestSession(t, &asks)
+	asks := newAskRecorder()
+	_, s, _ := askTestSession(t, asks)
 	s.Status = "running"
 	// The order is the real one: the run opens, its answer prose travels downstream while it is
 	// written, and only then does the ending arrive. Priming the stream before agent_start would
@@ -44,22 +44,22 @@ func TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutO
 	// The ending carries a tool action and no report text: the shape the Master read in the chat.
 	s.handleEvent(map[string]any{"type": "agent_end", "messages": []any{map[string]any{"role": "assistant", "stopReason": "end_turn", "content": []any{map[string]any{"type": "toolCall", "name": "bash"}}}}})
 
-	waitForAsks(t, &asks, 1)
-	if len(asks) != 1 || asks[0] != agentpi.ClosingAsk {
-		t.Fatalf("the agent was asked %d time(s) %q: a run that streamed its answer downstream and ended carrying no report must be asked once with the closing ask", len(asks), asks)
+	waitForAsks(t, asks, 1)
+	if asks.count() != 1 || asks.all()[0] != agentpi.ClosingAsk {
+		t.Fatalf("the agent was asked %d time(s) %q: a run that streamed its answer downstream and ended carrying no report must be asked once with the closing ask", asks.count(), asks.all())
 	}
 }
 
 // TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne guards the other side: the word is not
 // fired at a run that wrote its report.
 func TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne(t *testing.T) {
-	var asks []string
-	_, s, out := askTestSession(t, &asks)
+	asks := newAskRecorder()
+	_, s, out := askTestSession(t, asks)
 	s.Status = "running"
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("end_turn", "отчёт: ран доведён до конца"))
 	waitRunClosing(t, out, true, "a run that brought its report must close itself")
-	if len(asks) != 0 {
-		t.Fatalf("an agent that wrote its report was told it ended without one: %q", asks)
+	if asks.count() != 0 {
+		t.Fatalf("an agent that wrote its report was told it ended without one: %q", asks.all())
 	}
 }

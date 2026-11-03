@@ -295,7 +295,6 @@ func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
 	}
 }
 
-
 func TestMergeCombinesStoreAndOverlay(t *testing.T) {
 	dir := t.TempDir()
 	sessionsDir := filepath.Join(dir, "sessions")

@@ -1136,6 +1136,13 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	if err != nil {
 		return err
 	}
+	// Row 12.13: a message the reader sent is a new run, and a held ending does not get to hold the
+	// reader message behind it. The held run closes with the fallback its ask failed to replace, and the
+	// reader message then travels as the run it is.
+	if held := s.takeHeldEnd(); held != nil {
+		log.Printf("pibot: reader prompt closes the run held for its closing ask chat=%d", chatID)
+		s.finalizeRun(held)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Status == "running" {
@@ -1565,6 +1572,11 @@ type Session struct {
 	// closingAskUsed counts the closing asks this prompt-driven run has already made: one per run, so an
 	// ask that brought nothing cannot start another round of asking.
 	closingAskUsed int
+	// closingAskGrace is how long a held ending outlives an agent_settled while it waits for the
+	// continuation the closing ask produced (row 12.13). Zero means closingAskGraceDefault.
+	closingAskGrace time.Duration
+	// askGraceTimer is the armed closing-ask deadline while an ending is held (guarded by mu).
+	askGraceTimer *time.Timer
 	// askCloser is the door this session asks the agent through. It defaults to the session own client
 	// follow-up queue, and a test may stand in for it because the ask is the point of the run, not a
 	// detail of which pipe it travels down.
@@ -1578,7 +1590,18 @@ func (s *Session) handleEvent(ev map[string]any) {
 	case "agent_start":
 		s.mu.Lock()
 		s.Status = "running"
+		held := s.heldEnd != nil
+		draftID := s.draftID
 		s.mu.Unlock()
+		if held {
+			// Row 12.13: the agent resumed because of the closing ask, not because the reader asked for
+			// another run. The run the reader is watching stays the run it is watching: the same draft, no
+			// second run_start, and the answer this continuation writes closes the draft its blocks already
+			// travelled on. Opening a fresh draft here would leave the held run open in the ledger with a
+			// run_start nothing ever closes.
+			log.Printf("pibot: agent resumed the held run chat=%d draft=%q", s.ChatID, draftID)
+			break
+		}
 		s.startStream()
 	case "tool_execution_start":
 		s.onToolExecutionStart(ev)
@@ -1587,9 +1610,15 @@ func (s *Session) handleEvent(ev map[string]any) {
 	case "agent_end":
 		s.finish(ev)
 	case "agent_settled":
-		// An ending still held at this point is final: pi says it will continue no further, so the closing
-		// ask brought nothing and the run closes the way it always did - with the interface outcome line.
-		s.closeHeldEnd()
+		// An ending held for a closing ask is not final just because pi settled. Measured on this daemon on
+		// 2026-11-03 at 22:31:55: agent_end and agent_settled arrived in the same second, and the
+		// continuation that the same closing ask produced opened thirteen seconds later — closing on the
+		// settle gave the reader the outcome line before the ask it was promised had reached the session
+		// (row 12.13). The hold gets its bounded deadline instead, and when that passes with nothing the
+		// agent produced, the run closes the way it always did - with the interface outcome line.
+		if !s.deferHeldEndToAskDeadline() {
+			s.closeHeldEnd()
+		}
 		s.mu.Lock()
 		if s.Status == "running" {
 			s.Status = "idle"
@@ -1710,6 +1739,26 @@ type heldRunEnd struct {
 	ev map[string]any
 }
 
+// closingAskGraceDefault is how long a held ending outlives an agent_settled while it waits for the
+// continuation the closing ask produced (row 12.13). The number is this daemon own measurement of
+// 2026-11-03: at 22:31:55 pi emitted agent_end and agent_settled in the same second, and the continuation
+// that the same ask produced opened the run the reader watched at 22:32:08 — thirteen seconds later. A
+// settle says nothing further is coming on its own, and the ask the bridge sent is not "on its own";
+// closing on the settle is what handed the reader «🏁 The run ended without writing an answer» at 22:32:01,
+// six seconds before the agent had any chance to write the answer the reader was waiting for. The wait is
+// bounded on purpose: a run is not held open forever for an ask that brings nothing, and the interface
+// outcome line stays the fallback.
+const closingAskGraceDefault = 30 * time.Second
+
+// closingAskChainLimit is how many runs in a row may be asked for the answer they did not write. That the
+// ask belongs to one run is the rule the delta states; the live case the Master reported (2026-11-03,
+// «Менеджер должен был не дать закончить ран этим сообщением, а отправить сообщение в сессию. Этого
+// почему-то не произошло») was a run that got no ask at all: at 22:43:09 a run the earlier closing ask had
+// itself opened ended with no answer words, and the budget spent by that earlier ask — reset only by a
+// prompt the reader sent — refused it. The limit is the anti-loop guard the ask needs, counted over runs
+// instead of over the reader last prompt.
+const closingAskChainLimit = 2
+
 // finish decides whether this ending is final. An ending that left the reader no answer text is given
 // back to the agent once, through the follow-up queue, and the run stays open until the continuation has
 // its own ending or pi says it will continue no further; every other ending finalises as it always did.
@@ -1738,10 +1787,11 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 		// The ending was held for an ask, and this is the ending of the work the ask produced: it closes
 		// the run, whether or not it brought words.
 		s.heldEnd = nil
+		s.stopAskGraceLocked()
 		s.mu.Unlock()
 		return false
 	}
-	if s.closingAskUsed > 0 || (s.Client == nil && s.askCloser == nil) {
+	if s.closingAskUsed >= closingAskChainLimit || (s.Client == nil && s.askCloser == nil) {
 		s.mu.Unlock()
 		return false
 	}
@@ -1794,9 +1844,64 @@ func (s *Session) closeHeldEnd() {
 	s.mu.Lock()
 	held := s.heldEnd
 	s.heldEnd = nil
+	s.stopAskGraceLocked()
 	s.mu.Unlock()
 	if held != nil {
 		s.finalizeRun(held.ev)
+	}
+}
+
+// deferHeldEndToAskDeadline is row 12.13: an agent_settled that arrives while an ending is held for its
+// closing ask does not close it. The session arms the bounded deadline and reports true, leaving the run
+// open; with nothing held there is nothing to defer, and it reports false, which is the ordinary close.
+func (s *Session) deferHeldEndToAskDeadline() bool {
+	s.mu.Lock()
+	if s.heldEnd == nil {
+		s.mu.Unlock()
+		return false
+	}
+	grace := s.closingAskGrace
+	if grace <= 0 {
+		grace = closingAskGraceDefault
+	}
+	if s.askGraceTimer != nil {
+		s.askGraceTimer.Stop()
+	}
+	s.askGraceTimer = time.AfterFunc(grace, func() {
+		s.mu.Lock()
+		s.askGraceTimer = nil
+		chatID := s.ChatID
+		s.mu.Unlock()
+		log.Printf("pibot: closing ask brought no continuation chat=%d within %s: the held run closes with its outcome line", chatID, grace)
+		s.closeHeldEnd()
+	})
+	chatID := s.ChatID
+	s.mu.Unlock()
+	log.Printf("pibot: agent settled with the closing ask still owed chat=%d: the run is held %s longer for the answer the ask may produce", chatID, grace)
+	return true
+}
+
+// takeHeldEnd hands a held ending to the caller and clears it so the caller can finalise the run outside
+// the session lock. It returns nil when nothing is held.
+func (s *Session) takeHeldEnd() map[string]any {
+	s.mu.Lock()
+	held := s.heldEnd
+	if held != nil {
+		s.heldEnd = nil
+		s.stopAskGraceLocked()
+	}
+	s.mu.Unlock()
+	if held == nil {
+		return nil
+	}
+	return held.ev
+}
+
+// stopAskGraceLocked cancels an armed closing-ask deadline. The session lock is held.
+func (s *Session) stopAskGraceLocked() {
+	if s.askGraceTimer != nil {
+		s.askGraceTimer.Stop()
+		s.askGraceTimer = nil
 	}
 }
 
@@ -1853,6 +1958,14 @@ func (s *Session) finalizeRun(ev map[string]any) {
 	// block closed by a marker that carried nothing — the answer extracted from the
 	// run's messages is used instead of being dropped.
 	finaliseText := text
+	if agentpi.AnswerWords(finaliseText) != "" {
+		// Row 12.13: a run that did write the answer its reader was waiting for ends the chain of closing
+		// asks. The budget is spent only by runs that left a reader without an answer, and a run the ask
+		// itself opened is a new run that owes an answer of its own.
+		s.mu.Lock()
+		s.closingAskUsed = 0
+		s.mu.Unlock()
+	}
 	if streamAnswerLive && liveAnswer != "" {
 		// The answer was streamed live during this run, so the bridge finalises it
 		// from the draft answer. Carry the streamed answer text onto the run-end

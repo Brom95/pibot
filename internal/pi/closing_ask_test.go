@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,7 +12,39 @@ import (
 
 // askTestSession builds a session the manager reports through, with the agent door stood in for: a run
 // has to be able to ask the agent something without a live pi process in the way of the test.
-func askTestSession(t *testing.T, asks *[]string) (*Manager, *Session, chan contract.Event) {
+// askRecorder records what the agent was asked. The ask is issued on its own goroutine on purpose (a
+// handler that blocked on a call to the agent would hold the bus every other chat's events travel on),
+// so the recording side and the asserting side are two goroutines, and an unsynchronised slice makes
+// go test -race fail or pass depending on which one won - the same reason the bot side fakeTransport
+// carries a lock.
+type askRecorder struct {
+	mu   sync.Mutex
+	asks []string
+}
+
+func newAskRecorder() *askRecorder { return &askRecorder{} }
+
+func (r *askRecorder) record(message string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asks = append(r.asks, message)
+}
+
+// count is how many asks have been recorded.
+func (r *askRecorder) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.asks)
+}
+
+// all is a copy of what was asked, in order.
+func (r *askRecorder) all() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.asks...)
+}
+
+func askTestSession(t *testing.T, asks *askRecorder) (*Manager, *Session, chan contract.Event) {
 	t.Helper()
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
@@ -20,7 +53,7 @@ func askTestSession(t *testing.T, asks *[]string) (*Manager, *Session, chan cont
 	t.Cleanup(func() { m.OutputBus().Unsubscribe(out) })
 	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
 	s.askCloser = func(_ context.Context, message string) error {
-		*asks = append(*asks, message)
+		asks.record(message)
 		return nil
 	}
 	return m, s, out
@@ -29,16 +62,16 @@ func askTestSession(t *testing.T, asks *[]string) (*Manager, *Session, chan cont
 // The ask travels on its own goroutine on purpose: an event handler that blocks on a call to the agent
 // would hold the bus that carries every other chat's events. So a test waits for what it is asserting
 // instead of assuming the call already happened.
-func waitForAsks(t *testing.T, asks *[]string, want int) {
+func waitForAsks(t *testing.T, asks *askRecorder, want int) {
 	t.Helper()
 	deadline := time.After(2 * time.Second)
 	for {
-		if len(*asks) >= want {
+		if asks.count() >= want {
 			return
 		}
 		select {
 		case <-deadline:
-			t.Fatalf("the agent was asked %d time(s) (%v), wanted %d", len(*asks), *asks, want)
+			t.Fatalf("the agent was asked %d time(s) (%v), wanted %d", asks.count(), asks.all(), want)
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
@@ -81,26 +114,29 @@ func waitRunClosing(t *testing.T, out chan contract.Event, want bool, what strin
 // way a finished run ends with no answer text is asked once for the answer it did not write, and the
 // closing line is held back until the ask has had its chance.
 func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {
-	var asks []string
-	_, s, out := askTestSession(t, &asks)
+	asks := newAskRecorder()
+	_, s, out := askTestSession(t, asks)
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("stop", ""))
-	waitForAsks(t, &asks, 1)
+	waitForAsks(t, asks, 1)
 	// The property this asserts is the Master's own wording (2026-11-03): the ask names the final message
 	// the reader never got and asks whether the run really finished. The old ask forbade a tool call; the
 	// Master's question leaves the agent free to finish unfinished work, and the rule that keeps a run from
 	// closing on working blocks lives in the closing delivery's prose rule, not in the ask's phrasing.
-	lowered := strings.ToLower(asks[0])
+	lowered := strings.ToLower(asks.all()[0])
 	for _, needed := range []string{"without", "final message", "really finish"} {
 		if !strings.Contains(lowered, needed) {
-			t.Fatalf("the ask reads %q: it does not carry %q, which is the Master's sentence", asks[0], needed)
+			t.Fatalf("the ask reads %q: it does not carry %q, which is the Master's sentence", asks.all()[0], needed)
 		}
 	}
 	waitRunClosing(t, out, false, "")
 
-	// pi says it will continue no further: the held ending closes the run, and the interface outcome line
-	// is what the bridge then delivers.
+	// pi says it will continue no further. Row 12.13 (2026-11-03) moved this close onto the closing-ask
+	// deadline rather than onto the settle itself, because the live daemon measured agent_end and
+	// agent_settled in the same second while the continuation the ask produced opened thirteen seconds
+	// later; the run still closes with the interface outcome line when its deadline passes with nothing.
+	s.closingAskGrace = 200 * time.Millisecond
 	s.handleEvent(map[string]any{"type": "agent_settled"})
 	ev := waitRunClosing(t, out, true, "the held run_end")
 	if strings.TrimSpace(ev.Text) != "" {
@@ -111,12 +147,12 @@ func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {
 // TestTheAnswerTheAgentWritesAfterTheAskClosesTheRun keeps the continuation inside the run the reader is
 // watching: the text the agent then writes is the run's answer.
 func TestTheAnswerTheAgentWritesAfterTheAskClosesTheRun(t *testing.T) {
-	var asks []string
-	_, s, out := askTestSession(t, &asks)
+	asks := newAskRecorder()
+	_, s, out := askTestSession(t, asks)
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("stop", ""))
-	waitForAsks(t, &asks, 1)
+	waitForAsks(t, asks, 1)
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("stop", "Here is what I did, and what is still open."))
@@ -125,23 +161,23 @@ func TestTheAnswerTheAgentWritesAfterTheAskClosesTheRun(t *testing.T) {
 	if !strings.Contains(ev.Text, "Here is what I did") {
 		t.Fatalf("the continuation closed as %+v, want a run_end carrying the answer the agent wrote", ev)
 	}
-	if len(asks) != 1 {
-		t.Fatalf("the agent was asked %d times for one run: %v", len(asks), asks)
+	if asks.count() != 1 {
+		t.Fatalf("the agent was asked %d times for one run: %v", asks.count(), asks.all())
 	}
 }
 
 // TestTheAskIsMadeOnceForOneRun guards the loop this idea could otherwise start: a run whose ask also
 // produced no words closes with the fallback rather than asking again.
 func TestTheAskIsMadeOnceForOneRun(t *testing.T) {
-	var asks []string
-	_, s, out := askTestSession(t, &asks)
+	asks := newAskRecorder()
+	_, s, out := askTestSession(t, asks)
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("stop", ""))
-	waitForAsks(t, &asks, 1)
+	waitForAsks(t, asks, 1)
 	s.handleEvent(assistantEnd("stop", ""))
-	if len(asks) != 1 {
-		t.Fatalf("the agent was asked %d times (%v); one ask per run is the rule", len(asks), asks)
+	if asks.count() != 1 {
+		t.Fatalf("the agent was asked %d times (%v); one ask per run is the rule", asks.count(), asks.all())
 	}
 	waitRunClosing(t, out, true, "run_end for the run whose ask brought nothing")
 }
@@ -149,14 +185,14 @@ func TestTheAskIsMadeOnceForOneRun(t *testing.T) {
 // TestAUserStoppedRunIsNotAskedToContinue is the third scenario of the delta: a reader who stopped a run
 // gets a stopped run, not an agent that resumes because the bridge wanted an answer.
 func TestAUserStoppedRunIsNotAskedToContinue(t *testing.T) {
-	var asks []string
-	_, s, out := askTestSession(t, &asks)
+	asks := newAskRecorder()
+	_, s, out := askTestSession(t, asks)
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("aborted", ""))
 	waitRunClosing(t, out, true, "run_end for the stopped run")
 	time.Sleep(20 * time.Millisecond) // the ask is not supposed to happen at all, so give it the chance it must not take
-	if len(asks) != 0 {
-		t.Fatalf("a run the reader stopped was asked of the agent: %v", asks)
+	if asks.count() != 0 {
+		t.Fatalf("a run the reader stopped was asked of the agent: %v", asks.all())
 	}
 }
