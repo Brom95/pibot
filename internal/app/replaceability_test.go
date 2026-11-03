@@ -9,45 +9,64 @@ import (
 	"testing"
 )
 
-// TestOnlyThePlacesThatWireMayNameAnAdapter is the guard rows 14.1-14.3 of layered-module-architecture ask
-// for, and it exists because the Master named replaceability as load-bearing rather than as an ideal
-// (2026-11-03 evening): «мы не можем строить архитектуру ни с привязкой к телеграму, ни с привязкой к pi.
-// сейчас все построенно на них, но это может быть изменено в любой момент». The change already specifies it
-// ("One centre with two replaceable adapters", "The centre does not depend on an implementation", "Wiring is
-// the only place a concrete adapter appears"), and a specified rule nothing checks is a wish. So this test
-// walks every non-test Go file under internal/, reads what each package imports, and refuses a package that
-// names a concrete adapter - the agent engine adapter (internal/agent/pi), the transport client
-// (internal/telegram) or the Telegram interface module (internal/ui/telegram) - when it is not the place that
-// was handed that adapter to wire.
+// TestTheCoreSpeaksOnlyGeneralizedEntities is the check rows 14.1-14.3 of layered-module-architecture ask
+// for. The Master named both the constraint and the shape (2026-11-03 evening). The constraint: «мы не можем
+// строить архитектуру ни с привязкой к телеграму, ни с привязкой к pi. сейчас все построенно на них, но это
+// может быть изменено в любой момент». The shape: «у нас есть ядро из трех элементов, обобщенный ui, обобщенный
+// агент и менеджер. менеджер общается только с обобщенными сущностями. конкретный ui перекладывает себя на язык
+// обобщенного ui, а конкретный агент на язык обобщенного агента».
 //
-// The debt map is not an excuse list: every entry names the row of this change that owns its removal, and a
-// listed edge that has already gone away fails the test too, so the list can only shrink.
-func TestOnlyThePlacesThatWireMayNameAnAdapter(t *testing.T) {
+// So every package under internal/ belongs to one of four groups, and the table below is that claim made
+// checkable: the core (generalized agent, generalized UI, the manager, the shared vocabulary it explains, and
+// the plain formatting and settings it needs), the concrete agent side (pi and the pi adapter, whose whole job
+// is translating pi into the generalized agent language), the concrete interface side (the transport client,
+// the Telegram interface module and the bridge, whose job is translating Telegram into the generalized UI
+// language), and the wiring, which is the only place allowed to name a concrete side at all.
+//
+// Two edges are refused. The core naming a concrete side: a manager or a generalized port that knows it is
+// talking to pi or to Telegram has to be rewritten when either is replaced, which is what the Master said must
+// stay possible at any moment. One concrete side reaching the other directly: when the interface side calls
+// the agent side past the core, the translation each side owes the core is skipped, and the two implementations
+// become load-bearing for each other. Both carry recorded debt only while a row of this change owns its removal,
+// and a debt entry whose edge has gone away fails the test as loudly as an unrecorded edge - removed debt has to
+// be taken out of the list, not admired from a distance.
+func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 	root := filepath.Join("..", "..")
 	const module = "github.com/brom/pibot/"
 
-	adapters := map[string]string{
-		"internal/agent/pi":    "the agent engine adapter",
-		"internal/telegram":    "the transport client",
-		"internal/ui/telegram": "the Telegram interface module",
-	}
-	allowed := map[string]bool{
-		"app":                  true,
-		"internal/telegram":    true,
-		"internal/agent/pi":    true,
-		"internal/ui/telegram": true,
-	}
-	allowedPair := map[string]bool{
-		"internal/ui/telegram|internal/telegram": true,
+	const core = "core"
+	const agentSide = "concrete agent side"
+	const uiSide = "concrete interface side"
+	const wiring = "the wiring"
+	side := map[string]string{
+		// The core: the three elements the Master named, plus the vocabulary and the plain pieces they need.
+		"internal/agent":    core,
+		"internal/ui":       core,
+		"internal/manager":  core,
+		"internal/contract": core,
+		"internal/format":   core,
+		"internal/config":   core,
+		// The concrete agent side: translates pi into the generalized agent language.
+		"internal/pi":       agentSide,
+		"internal/agent/pi": agentSide,
+		// The concrete interface side: translates Telegram into the generalized UI language.
+		"internal/telegram":    uiSide,
+		"internal/ui/telegram": uiSide,
+		"internal/bot":         uiSide,
+		// The wiring: the only group that may name a concrete side at all.
+		"internal/app": wiring,
 	}
 	debt := map[string]string{
-		"internal/pi|internal/agent/pi":     "row 14.1: the centre imports the agent engine adapter directly (internal/pi/manager.go names agentpi), so today the centre knows which engine it was joined with",
-		"internal/bot|internal/telegram":    "row 14.2: the bridge reaches the transport client for its limits and message shapes (telegram.MessageTextMaxLen, telegram.MenuDescriptionTotalMax, telegram.Characters, telegram.TelegramUpdate) instead of asking the interface module for them",
-		"internal/bot|internal/ui/telegram": "row 14.3: the bridge drives the Telegram interface module directly; whether the bridge belongs inside that adapter or reaches it through a port is the shape the Master has to pick",
+		// Row 14.3 of layered-module-architecture: the bridge reaches the concrete agent side directly today, on
+		// twelve engine symbols (pi.AgentCommand, pi.SessionEntry, pi.ImageContent, pi.DetailLevel, pi.DetailSummary,
+		// pi.DetailFull, pi.VerbositySettings, pi.UsageReader, pi.Trace, pi.StatuslineSettings, pi.SessionNamer,
+		// pi.SessionCatalogReader). The capability each one stands for has to exist in the core - a generalized agent
+		// the bridge can ask - before the import can go, and that is the row 14.3 work, not a rename.
+		"internal/bot|internal/pi": "row 14.3: the concrete interface side reaches the concrete agent side past the core",
 	}
 
-	edges := map[string]bool{}
 	reported := map[string]bool{}
+	edges := map[string]bool{}
 	walkErr := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -77,14 +96,40 @@ func TestOnlyThePlacesThatWireMayNameAnAdapter(t *testing.T) {
 			if to == from {
 				continue
 			}
+			fromSide, known := side[from]
+			if !known {
+				if !reported[from] {
+					reported[from] = true
+					t.Errorf("%s is imported by nobody of the classified groups: a new package has to be placed in the core, one concrete side, or the wiring before it can carry imports", from)
+				}
+				continue
+			}
+			toSide, known := side[to]
+			if !known {
+				if !reported[to] {
+					reported[to] = true
+					t.Errorf("%s names %s, which no group of this table holds: a new package has to be classified before the tree can be checked", from, to)
+				}
+				continue
+			}
 			key := from + "|" + to
 			edges[key] = true
-			if adapters[to] == "" || allowed[from] || allowedPair[key] || debt[key] != "" {
+			if fromSide == wiring {
+				continue
+			}
+			why := ""
+			if fromSide == core && (toSide == agentSide || toSide == uiSide) {
+				why = "the core names a concrete side: a generalized agent, a generalized UI or the manager that knows which implementation it holds has to be rewritten the moment that implementation is replaced"
+			}
+			if (fromSide == uiSide && toSide == agentSide) || (fromSide == agentSide && toSide == uiSide) {
+				why = "one concrete side reaches the other past the core: the translation each side owes the generalized vocabulary is skipped, and the two implementations become load-bearing for each other"
+			}
+			if why == "" || debt[key] != "" {
 				continue
 			}
 			if !reported[key] {
 				reported[key] = true
-				t.Errorf("%s imports %s (%s) with no row carrying it: a layer names a concrete adapter the wiring was supposed to name", from, to, adapters[to])
+				t.Errorf("%s (%s) imports %s (%s): %s", from, fromSide, to, toSide, why)
 			}
 		}
 		return nil
@@ -92,9 +137,9 @@ func TestOnlyThePlacesThatWireMayNameAnAdapter(t *testing.T) {
 	if walkErr != nil {
 		t.Fatalf("walking internal/: %v", walkErr)
 	}
-	for key, why := range debt {
+	for key, note := range debt {
 		if !edges[key] {
-			t.Errorf("the debt entry %q (%s) no longer names a real import edge: removed debt has to be taken out of the list rather than admired", key, why)
+			t.Errorf("the debt entry %q (%s) no longer names a real import edge: removed debt has to be taken out of the list rather than admired", key, note)
 		}
 	}
 }
