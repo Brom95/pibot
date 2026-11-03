@@ -40,6 +40,22 @@ type ChatSessionBinder interface {
 	SessionCount() int
 }
 
+// SessionNamer is what the bridge asks when the reader names the session this chat works in (row 13.4 of
+// layered-module-architecture). It is its own port rather than another method on the catalog reader because
+// naming is a write, and it is keyed by the chat rather than by the session record because a chat is what an
+// interface layer holds: the centre answers it through the agent that is live in that session, and never by
+// editing the record on disk.
+// NameChatSession names the session a chat works in, or clears the name when name is empty, and reports the
+// name the reader asked for. A chat with no session bound to it and a session no live conversation holds are
+// both refused, because a name nothing can be shown for is worse than a refusal that says why.
+type SessionNamer interface {
+	NameChatSession(ctx context.Context, chatID int64, name string) (string, error)
+	// ChatSessionName reports the name the record of the session this chat works in carries, and nothing
+	// else: empty when it carries none or when the name was cleared. It is deliberately kept apart from the
+	// display fallback - a reader asking whether a name exists must not be told a first message is one.
+	ChatSessionName(chatID int64) string
+}
+
 // SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, what a finished one holds, and which completed ones
 // may be deleted. The short key a session press carries is not here: mapping a session file to the key a button can carry is a Telegram fact, and it lives in the Telegram
 // interface module (internal/ui/telegram), which is where the Master put it on 2026-11-03 - «короткие/длинные ключи разве не особенность именно транспортного уровня и конкретно
@@ -101,6 +117,7 @@ var (
 	_ DialogDoor           = (*Manager)(nil)
 	_ ChatSessionBinder    = (*Manager)(nil)
 	_ SessionCatalogReader = (*Manager)(nil)
+	_ SessionNamer         = (*Manager)(nil)
 	_ agent.ProjectSource  = (*Manager)(nil)
 	_ VerbositySettings    = (*Manager)(nil)
 	_ StatuslineSettings   = (*Manager)(nil)

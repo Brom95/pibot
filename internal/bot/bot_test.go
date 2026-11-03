@@ -1217,7 +1217,14 @@ type stubAgent struct {
 	// statusline state behaves on the real Manager. When it is nil the getters
 	// keep reporting "statusline off", so tests that do not care about the
 	// statusline are unaffected by it.
-	statusLine *fakeStatusLine
+	statusLine    *fakeStatusLine
+	namedSessions []namedSessionRecord
+	sessionName   string
+}
+
+type namedSessionRecord struct {
+	chatID int64
+	name   string
 }
 
 // Projects and MergedProjects answer the abstraction's project port (agent.ProjectSource)
@@ -2669,7 +2676,17 @@ func (f *stubAgent) SessionModel(chatID int64) (string, string) {
 }
 
 func (f *stubAgent) SessionName(chatID int64) string {
-	return ""
+	return f.sessionName
+}
+
+// namedSessions records every naming the bridge asked for (row 13.4), and sessionName is the name the stub
+// reports as already held for a chat, which is what a bare /name reads back.
+func (f *stubAgent) ChatSessionName(chatID int64) string { return f.sessionName }
+
+func (f *stubAgent) NameChatSession(ctx context.Context, chatID int64, name string) (string, error) {
+	f.namedSessions = append(f.namedSessions, namedSessionRecord{chatID: chatID, name: name})
+	f.sessionName = name
+	return name, nil
 }
 
 func (f *stubAgent) SessionTokenCount(chatID int64) int {
@@ -2941,31 +2958,12 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 	}
 }
 
-func TestSendSessionListDescribesAgentCommands(t *testing.T) {
-	h := &stubAgent{
-		dirs: []string{"/home/user/go/project-x"},
-		sessions: []pi.SessionEntry{
-			{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
-		},
-		agentCommands: []pi.AgentCommand{
-			{Name: "compact", Description: "Compact the session history", Source: "core"},
-		},
-	}
-	ft := &fakeTransport{}
-	agentStub42 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
-	wireAllPorts(b, agentStub42)
-	if err := b.SendSessionList(context.Background(), 42, "/home/user/go/project-x", 1); err != nil {
-		t.Fatalf("SendSessionList: %v", err)
-	}
-	text := strings.Join(ft.sentTexts, "\n")
-	if !strings.Contains(text, "/compact") || !strings.Contains(text, "Compact the session history") {
-		t.Fatalf("the sessions screen must list each agent command with its description, got:\n%s", text)
-	}
-	if !strings.Contains(richFlatten(ft.lastMarkup), "agentcmd:compact") {
-		t.Fatalf("the sessions keyboard must carry the agent command control, got %s", richFlatten(ft.lastMarkup))
-	}
-}
+// TestSendSessionListDescribesAgentCommands was removed on 2026-11-03 with row 13.1 closed by the Master's
+// choice of removal over bounding: it was the test that locked the command block onto the sessions screen
+// (/compact with its description in the screen text), and that requirement no longer exists. The keyboard
+// half it also held is held by TestSessionListKeyboardCarriesAgentCommands, the absence of the text half by
+// TestTheSessionsScreenCarriesNoAgentCommandBlock, and sendability by
+// TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands.
 
 func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
 	agentStub43 := &stubAgent{}

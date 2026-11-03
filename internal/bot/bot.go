@@ -42,6 +42,9 @@ type Bot struct {
 	prompts  pi.PromptRunner
 	sessions pi.ChatSessionBinder
 	catalog  pi.SessionCatalogReader
+	// naming is the reader door for session names (row 13.4): the centre puts a name on the session this
+	// chat works in through the agent that is live in it, and sessionLabel shows that name in the button.
+	naming pi.SessionNamer
 	// sessionKeyMap is this bridge's own mapping between a session file and the short key a session
 	// button carries. It lives here rather than behind the agent seam because the reason it exists is
 	// a Telegram fact - callback_data carries at most 64 bytes, a session record path is far longer -
@@ -713,7 +716,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -2468,8 +2471,9 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	if name == "" {
 		name = projectDir
 	}
-	// The selected agent's commands belong on the sessions screen: the keyboard
-	// carries them as controls and the screen text explains what each one does.
+	// The selected agent's commands belong on the sessions screen only as controls: the keyboard carries
+	// one per command, and the command descriptions are no longer shown here (row 13.1, closed by removal on
+	// the Master's choice) - they live in the Telegram command list, curated in row 13.2.
 	commands := b.agentCommands(ctx, chatID)
 	if len(entries) == 0 {
 		keyboard := b.keyboard([]tui.Row{
@@ -2482,84 +2486,18 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 		}
 	}
 	keyboard := b.sessionListKeyboard(projectDir, entries, page, commands)
+	// Row 13.1, closed the way the Master chose on 2026-11-03: the agent command block no longer rides this
+	// screen at all. It is what killed the screen in the live journal (Bad Request: message is too long at
+	// 17:48:43 and 17:49:49, both on nav:forward:sessions:2) when 48 commands were glued underneath the list,
+	// and the bounded version of it measured sendable but still crowded. The sessions and their navigation are
+	// the whole screen now; descriptions of what the reader can type live in the Telegram command menu (13.2),
+	// and every command stays pressable because the keyboard still carries one control per command.
 	text := "Sessions in " + name + ":"
-	if block := agentCommandListText(commands); block != "" {
-		// Row 13.1: this is where the sessions screen died in the live journal (Bad Request: message is too long
-		// at 17:48:43 and 17:49:49 on nav:forward:sessions:2). The block is now cut to what still has room, and
-		// when there is no room worth having it is dropped: the sessions and their navigation always survive.
-		if fitted := fitCommandBlock(text, block); fitted != "" {
-			text += "\n\n" + fitted
-		}
-	}
 	logDelivery(chatID, "sendMessage", false)
 	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, keyboard); err != nil {
 		return err
 	}
 	return nil
-}
-
-// agentCommandListText renders the selected agent's commands with their
-// descriptions as the text body of a screen, so a user can read what a command
-// does before pressing it. Descriptions are flattened to one short line per
-// command to keep the screen readable.
-// fitCommandBlock keeps the sessions screen sendable: it returns the part of the agent-command block that
-// still has room beside the text already built, cut to whole lines and closed with what was left out. An
-// empty result means the block has no room worth having, and the sessions stand alone. Room is measured in
-// bytes, which is never smaller than the UTF-16 length Telegram counts, so the bound is conservative.
-func fitCommandBlock(screen, block string) string {
-	const commandBlockRoom = 1200
-	const smallestUsefulBlock = 200
-	available := telegram.MessageTextMaxLen - len(screen) - 2
-	if available < smallestUsefulBlock {
-		log.Printf("pibot: sessions screen left %d character(s) under the Telegram limit: the agent command block is dropped so the sessions stay sendable", available)
-		return ""
-	}
-	if available > commandBlockRoom {
-		available = commandBlockRoom
-	}
-	if len(block) <= available {
-		return block
-	}
-	lines := strings.Split(block, "\n")
-	var sb strings.Builder
-	sb.WriteString("Agent commands (short list):\n")
-	skipped := 0
-	for _, line := range lines[1:] {
-		if sb.Len()+len(line)+1 > available-60 {
-			skipped++
-			continue
-		}
-		sb.WriteString(line)
-		sb.WriteString("\n")
-	}
-	tail := fmt.Sprintf("… %d agent command(s) left out, listed in the command menu", skipped)
-	if sb.Len()+len(tail) > available {
-		tail = "commands left out, listed in the command menu"
-	}
-	sb.WriteString(tail)
-	return sb.String()
-}
-
-func agentCommandListText(commands []pi.AgentCommand) string {
-	if len(commands) == 0 {
-		return ""
-	}
-	var sb strings.Builder
-	sb.WriteString("Agent commands:")
-	seen := map[string]bool{}
-	for _, p := range presentAgentCommands(commands) {
-		if p.Name == "" || seen[p.Name] {
-			continue
-		}
-		seen[p.Name] = true
-		sb.WriteString("\n/")
-		sb.WriteString(p.Name)
-		if desc := strings.Join(strings.Fields(p.Description), " "); desc != "" {
-			sb.WriteString(" \u2014 ")
-			sb.WriteString(format.TruncateContent(desc, 80, "…"))
-		}
-	}
-	return sb.String()
 }
 
 // agentCommandRows packs the selected agent's commands into keyboard rows, packed
@@ -3376,6 +3314,32 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 			return err
 		}
 		return b.Send(ctx, msg.Chat.ID, "Compaction started.")
+	case "name":
+		// Row 13.4, the reader door of the naming rule the Master picked («Дать имена сессиям, которые назовёт
+		// агент»). A session button is built by sessionLabel as a time plus the first message of that session cut
+		// to 44 characters, and a first message in this project is so often harness text (the measured journal
+		// window carried 🏁 27 times and 🧠 20 times) that the reader reads emoji instead of a session. A name is
+		// what fixes it: the record already carries one (session_info entries, read back by parseSessionMeta), the
+		// label already prefers it, and only the door was missing. The name is put on the session by the agent that
+		// is live in it - the centre refuses to write a name into a finished record - and "-" is the word that
+		// clears one, because an empty argument is what the reader needs to ask what the name is.
+		if len(args) == 0 {
+			if current := b.naming.ChatSessionName(msg.Chat.ID); current != "" {
+				return b.Send(ctx, msg.Chat.ID, "This session is named: "+current+"\n/name <name> renames it, /name - clears the name.")
+			}
+			return b.Send(ctx, msg.Chat.ID, "This session has no name. /name <name> gives it one, /name - clears it.")
+		}
+		asked := strings.Join(args, " ")
+		if asked == "-" {
+			asked = ""
+		}
+		if _, err := b.naming.NameChatSession(ctx, msg.Chat.ID, asked); err != nil {
+			return b.Send(ctx, msg.Chat.ID, "Cannot name this session: "+err.Error())
+		}
+		if asked == "" {
+			return b.Send(ctx, msg.Chat.ID, "Session name cleared.")
+		}
+		return b.Send(ctx, msg.Chat.ID, "Session named: "+asked)
 	case "dir":
 		if len(args) == 0 {
 			return b.Send(ctx, msg.Chat.ID, "Usage: /dir <path>")

@@ -128,6 +128,39 @@ func (m *Manager) NameSession(ctx context.Context, ref agent.SessionRef, name st
 	})
 }
 
+// NameChatSession is the reader door for the same rule (row 13.4): the interface layer holds a chat, not a
+// record path, so the centre resolves the chat to the session it works in and names it through NameSession.
+// The rule travels unchanged - a name is put on a session by the agent that is live in it - and both halves of
+// "there is nothing to name" are said plainly: a chat with no session bound to it, and a session no live
+// conversation holds. The name reported back is what the reader asked for, because pi records a naming as a
+// session_info entry in the session record as it takes it, and the store reads that entry back out again.
+func (m *Manager) NameChatSession(ctx context.Context, chatID int64, name string) (string, error) {
+	ref := m.LastSession(chatID)
+	if ref == "" {
+		return "", fmt.Errorf("session catalog: chat %d has no session bound to it, so there is nothing to name", chatID)
+	}
+	if err := m.NameSession(ctx, agent.SessionRef(ref), name); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// ChatSessionName answers the other half of the reader door (row 13.4): what this session is called, when it
+// is called at all. Only the name the record carries is reported - an unnamed session answers empty rather
+// than borrowing its first message, because a reader who is told a first message is a name learns nothing
+// about whether the session has one.
+func (m *Manager) ChatSessionName(chatID int64) string {
+	ref := m.LastSession(chatID)
+	if ref == "" {
+		return ""
+	}
+	entry, err := m.SessionEntryByPath(ref)
+	if err != nil || entry == nil {
+		return ""
+	}
+	return entry.Name
+}
+
 // chatHoldingSession reports which conversation, if any, is on this session record right now.
 func (m *Manager) chatHoldingSession(path string) (int64, bool) {
 	m.mu.Lock()

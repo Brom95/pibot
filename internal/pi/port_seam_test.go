@@ -107,6 +107,11 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// its reason named here rather than slipping in as an unexplained extra.
 	addedCount := map[string]string{
 		"NoteCutRun": "row 12.7: telling the agent its session was restarted is a capability the old seam never carried",
+		// Row 13.4 added the naming door the reader was missing: naming the session a chat works in, and asking
+		// what that session is called when it is called at all. Neither half existed in the old seam, and the
+		// second one exists because a name and a display fallback are not the same answer.
+		"NameChatSession": "row 13.4: the reader door for putting a name on the session this chat works in",
+		"ChatSessionName": "row 13.4: asking whether the session has a name, kept apart from the first-message fallback",
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {

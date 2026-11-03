@@ -46,6 +46,7 @@ type allPorts interface {
 	pi.PromptRunner
 	pi.ChatSessionBinder
 	pi.SessionCatalogReader
+	pi.SessionNamer
 	pi.VerbositySettings
 	pi.StatuslineSettings
 	pi.UsageReader
@@ -62,6 +63,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	b.prompts = h
 	b.sessions = h
 	b.catalog = h
+	b.naming = h
 	b.verbosity = h
 	b.statusline = h
 	b.usage = h

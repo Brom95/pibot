@@ -38,6 +38,7 @@ var declaredSessionCommands = []Command{
 	{Command: "compact", Description: "Compact context"},
 	{Command: "stop", Description: "Stop the agent"},
 	{Command: "detach", Description: "Detach session"},
+	{Command: "name", Description: "Name this session so its button reads as a session"},
 	{Command: "logs", Description: "Show logs tail"},
 	{Command: "restart", Description: "Rebuild and restart the service"},
 }

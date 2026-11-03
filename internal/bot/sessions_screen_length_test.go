@@ -16,7 +16,9 @@ import (
 // agent-command block underneath the list and agentCommandListText writes one line per command with an
 // 80-character description. With the live menu measured at total=59 bot=11 agent=48 that block alone is
 // about 4.3 thousand characters, so the sessions, their navigation and the error disappear together.
-// What this test holds: whatever the command list looks like, the reader still gets the sessions.
+// What this test holds: whatever the command list looks like, the reader still gets the sessions. Row 13.1
+// closed later the same evening by removal rather than bounding (the Master picked it), so this screen now
+// carries no command block at all and the bound is the trivial one: the list plus its navigation.
 func TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands(t *testing.T) {
 	const telegramMessageCharacterLimit = 4096
 	var cmds []pi.AgentCommand

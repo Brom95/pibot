@@ -1215,6 +1215,14 @@ func (m *Manager) SessionName(chatID int64) string {
 	if err != nil || entry == nil {
 		return ""
 	}
+	// Row 13.4: a session the agent named is named by that name, and the first message is what an unnamed one
+	// is labelled by. This reader was returning the first message whatever the record said, so a name the agent
+	// gave was invisible in every surface this feeds - while the keyboard label (sessionLabel in the bridge)
+	// already preferred the name. The two readers now follow the same rule. Red measured first: the test held
+	// "restart screen work" against the value this returned, which was "restart the screen work".
+	if entry.Name != "" {
+		return format.TruncateContent(entry.Name, 40, "…")
+	}
 	return format.TruncateContent(entry.FirstMsg, 40, "…")
 }
 

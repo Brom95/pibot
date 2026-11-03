@@ -37,6 +37,10 @@ func TestDeclaredCommandSetsAreThingsTheInterfaceOwns(t *testing.T) {
 	wanted := map[string]int{
 		"start": 0, "help": 0, "new": 0, "project": 0, "info": 0, "logs": 0,
 		"status": 0, "compact": 0, "stop": 0, "detach": 0, "restart": 0,
+		// /name is the one name the guard was told about rather than remembered: it arrived with row 13.4 of
+		// layered-module-architecture (the session naming door the Master asked for), and it is in the set
+		// because Bot::HandleUpdate answers it, not because a declaration felt like a good place to write it.
+		"name": 0,
 	}
 	offered := map[string]bool{}
 	for _, set := range [][]Command{home, session} {
