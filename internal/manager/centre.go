@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 
 	"github.com/brom/pibot/internal/agent"
@@ -31,6 +32,7 @@ type Centre struct {
 	bindings *Bindings
 	details  *DetailStore
 	reporter agent.Reporter
+	state    *StateStore
 
 	mu        sync.Mutex
 	announced map[string]bool
@@ -142,16 +144,138 @@ func (c *Centre) Pressed(ctx context.Context, conv contract.ConversationID, key 
 	return c.refuse("Pressed", "the mapping from a pressed key to what it means is still the bridge's", "5.1 moves the routing of a pressed key into the centre")
 }
 
-// StatusChoices and SetStatusChoice refuse: the statusline settings a reader changes are still held
-// by internal/pi, and a statusline the centre cannot change is a settings menu that promises more
-// than it can do.
-func (c *Centre) StatusChoices(ctx context.Context, conv contract.ConversationID) ([]ui.Row, error) {
-	return nil, c.refuse("StatusChoices", "the statusline settings this ask reads are still held by internal/pi", "9.3 moves the statusline settings into the centre")
+// StatusSettings answers, part by part, what a conversation's status line is made of and how each
+// part is set - out of the per-chat document this centre already holds, in the order the centre's
+// own vocabulary lists the parts, with the centre's own names for them. This is a live answer rather
+// than a refusal: row 5.1 moved the document here (ChatState and its ten statusline fields over the
+// same keys the running daemon writes), so what a reader's statusline menu reads is now answered
+// here, and what it changes is answered here too.
+//
+// A centre that was never given the document refuses instead of answering with defaults, because a
+// menu of defaults a reader cannot change is worse than being told the centre cannot hold the
+// change: the reader would be shown a settings screen that quietly forgets every tap.
+func (c *Centre) StatusSettings(ctx context.Context, conv contract.ConversationID) (ui.StatusSettings, error) {
+	chatID, ok := conv.Int64()
+	if !ok {
+		return ui.StatusSettings{}, c.refuse("StatusSettings", "the conversation identity handed to this centre does not carry a chat the state is keyed by", "whoever produced this conversation handed over an identity this centre cannot key a reader's settings by")
+	}
+	if c.state == nil {
+		return ui.StatusSettings{}, c.refuse("StatusSettings", "no chat state document is wired into this centre, so it cannot keep a status line setting a reader changed", "the bridge still drives the per-chat document; 9.3 hands it to the centre, and until then a choice made here would be kept in memory and lost with the process")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	state := c.bindings.Ensure(chatID)
+	settings := ui.StatusSettings{Enabled: state.IsEnabled()}
+	for _, element := range StatusElements() {
+		settings.Elements = append(settings.Elements, ui.StatusElementState{
+			Name:     string(element),
+			Visible:  state.Visible(element),
+			Position: string(state.Position(element)),
+		})
+	}
+	return settings, nil
 }
 
-func (c *Centre) SetStatusChoice(ctx context.Context, conv contract.ConversationID, key ui.CallbackKey, value string) error {
-	return c.refuse("SetStatusChoice", "the statusline settings this ask changes are still held by internal/pi", "9.3 moves the statusline settings into the centre")
+// SetStatusEnabled switches a conversation's status line on or off, and writes the choice to the
+// per-chat document the centre holds. Persisting is the point: the seam asks the centre rather than
+// the interface because internal/ui/telegram may import internal/ui and internal/contract and
+// nothing else, so an interface layer cannot hold a file-backed store, and a setting a reader made
+// has to outlive the process that read it back.
+func (c *Centre) SetStatusEnabled(ctx context.Context, conv contract.ConversationID, on bool) error {
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("SetStatusEnabled", "the conversation identity handed to this centre does not carry a chat the state is keyed by", "whoever produced this conversation handed over an identity this centre cannot key a reader's settings by")
+	}
+	if c.state == nil {
+		return c.refuse("SetStatusEnabled", "no chat state document is wired into this centre, so a status line switched here would be forgotten when the process ended", "the bridge still drives the per-chat document; 9.3 hands it to the centre")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bindings.Ensure(chatID).SetEnabled(on)
+	return c.saveChatStateLocked()
 }
+
+// SetStatusElementVisibility changes whether one part of a conversation's status line is shown.
+// The part is named in the centre's own words (StatusElements), and a name the centre does not hold
+// is refused with the names it does hold rather than written down anyway: a setting kept under a
+// spelling nothing reads is how a configuration stops meaning what it says - the same rule the
+// verbosity store states about its own level names.
+func (c *Centre) SetStatusElementVisibility(ctx context.Context, conv contract.ConversationID, element string, visible bool) error {
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("SetStatusElementVisibility", "the conversation identity handed to this centre does not carry a chat the state is keyed by", "whoever produced this conversation handed over an identity this centre cannot key a reader's settings by")
+	}
+	if c.state == nil {
+		return c.refuse("SetStatusElementVisibility", "no chat state document is wired into this centre, so a part of a status line hidden here would be shown again on the next start", "the bridge still drives the per-chat document; 9.3 hands it to the centre")
+	}
+	parsed, known := ParseStatusElement(element)
+	if !known {
+		names := make([]string, 0, len(StatusElements()))
+		for _, held := range StatusElements() {
+			names = append(names, string(held))
+		}
+		return fmt.Errorf("the centre cannot change the visibility of a status line part named %q: the parts it holds are %s, and a name it was not given is not stored where nothing would read it", element, strings.Join(names, ", "))
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bindings.Ensure(chatID).SetVisible(parsed, visible)
+	return c.saveChatStateLocked()
+}
+
+// SetStatusElementPosition moves one part of a conversation's status line above or below the message.
+// The position words are the centre's (StatusPositions), and an unknown one is answered with them
+// rather than accepted and defaulted: a reader who wrote one word and was given another is what a
+// refused ask exists to prevent.
+func (c *Centre) SetStatusElementPosition(ctx context.Context, conv contract.ConversationID, element string, position string) error {
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("SetStatusElementPosition", "the conversation identity handed to this centre does not carry a chat the state is keyed by", "whoever produced this conversation handed over an identity this centre cannot key a reader's settings by")
+	}
+	if c.state == nil {
+		return c.refuse("SetStatusElementPosition", "no chat state document is wired into this centre, so a part of a status line moved here would be back where it was on the next start", "the bridge still drives the per-chat document; 9.3 hands it to the centre")
+	}
+	parsedElement, known := ParseStatusElement(element)
+	if !known {
+		names := make([]string, 0, len(StatusElements()))
+		for _, held := range StatusElements() {
+			names = append(names, string(held))
+		}
+		return fmt.Errorf("the centre cannot move a status line part named %q: the parts it holds are %s", element, strings.Join(names, ", "))
+	}
+	parsedPosition, known := ParseStatusPosition(position)
+	if !known {
+		return fmt.Errorf("the centre cannot move a status line part to %q: the positions it holds are %q and %q", position, PositionHeader, PositionFooter)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bindings.Ensure(chatID).SetPosition(parsedElement, parsedPosition)
+	return c.saveChatStateLocked()
+}
+
+// saveChatStateLocked writes the whole per-chat document through the store this centre was given.
+// It writes the whole map rather than editing one chat, which is what the document has always been,
+// so the keys and values the running daemon already wrote stay byte for byte the same and a reader's
+// settings survive an upgrade of the process that reads them.
+func (c *Centre) saveChatStateLocked() error {
+	if err := c.state.Save(c.bindings.All()); err != nil {
+		return fmt.Errorf("the centre changed a reader's setting and could not write the chat state document %s: %w", c.state.Path(), err)
+	}
+	return nil
+}
+
+// WithChatState hands the facade the per-chat document a reader's status line settings live in, and
+// returns the centre so the wiring reads as one expression. A centre never given it keeps refusing,
+// which is the outcome row 5.2 exists to remove rather than a failure to hide.
+func (c *Centre) WithChatState(store *StateStore) *Centre {
+	c.state = store
+	return c
+}
+
+// Bindings returns the chat state this centre answers from, for whoever read the document and needs
+// to put it where the centre will find it. It is not a convenience getter for poking state in: a
+// facade never keeps a second copy of a document two owners would race over, so the same *Bindings
+// is handed in, filled from the file, and read back out here.
+func (c *Centre) Bindings() *Bindings { return c.bindings }
 
 // refuse says an ask out loud: what was asked, what this centre lacks, and the task that puts it
 // here. The first refusal of an ask is written to the journal as well, so a reader of the journal

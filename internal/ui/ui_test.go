@@ -182,14 +182,17 @@ func typeIdents(expr ast.Expr) []string {
 // way of hiding a failure. Today the test asserts the fact that makes the skip honest.
 func TestTheCentreSatisfiesTheSeamsOnceGroupFiveLands(t *testing.T) {
 	if _, err := os.Stat(filepath.Join("..", "manager")); err == nil {
-		// Group 5 has landed. Replace this with the compile-time assertion:
+		// The assertion this placeholder used to demand lives in internal/manager/centre.go instead,
+		// and it has to live there: the compile-time form
 		//
-		//	var _ ui.Host = (*managerCentre)(nil)
-		//	var _ ui.Presenter = (*telegramPresenter)(nil)
+		//	var _ ui.Host = (*Centre)(nil)
+		//	var _ agent.Reporter = (*Centre)(nil)
 		//
-		// which must be written here, in the seam's own package, so that a centre or an interface
-		// adapter that loses a method fails at compile time rather than at runtime.
-		t.Skip("internal/manager now exists; 4.2's compile-time assertion must be written against it")
+		// cannot be written in this package, because internal/manager imports internal/ui, and a test
+		// of package ui importing internal/manager would be an import cycle. What this package can
+		// assert - that the seam is declared and that its method set is the one above - it does assert
+		// below; the side that must not lose a method is asserted where the implementation lives.
+		t.Skip("internal/manager now exists; the compile-time assertion lives there, since a ui test cannot import the package that imports ui")
 	}
 	t.Logf("placeholder: internal/manager does not exist yet, so Host and Presenter have no implementation to assert against")
 }
@@ -203,10 +206,15 @@ func TestHostAndPresenterAreNotYetImplementedByAnythingInThisTree(t *testing.T) 
 	if host != nil || presenter != nil {
 		t.Fatalf("Host = %v, Presenter = %v, want both declared and unimplemented until group 4 and group 5 land", host, presenter)
 	}
-	// The method sets are named here so a later move has to answer to them deliberately.
+	// The method sets are named here so a later move has to answer to them deliberately. Row 5.2
+	// changed the statusline half on purpose, and this list is where that change had to be said out
+	// loud rather than slipped through: the seam used to ask for []Row keyed by a CallbackKey, and it
+	// now asks for state. A row is a button - a label plus a key an interface hands back to itself -
+	// and Telegram's key rules (1 to 64 bytes of UTF-8) belong to the layer that owns the transport,
+	// so a centre answering a Row would be inventing a key no tap could ever bring back.
 	hostMethods := methodNames(t, "Host")
 	presenterMethods := methodNames(t, "Presenter")
-	wantHost := []string{"Screens", "Menu", "Sessions", "Details", "SetDetail", "StatusChoices", "SetStatusChoice", "Submit", "EndRun", "StartRun", "ForgetSession", "Pressed"}
+	wantHost := []string{"Screens", "Menu", "Sessions", "Details", "SetDetail", "StatusSettings", "SetStatusEnabled", "SetStatusElementVisibility", "SetStatusElementPosition", "Submit", "EndRun", "StartRun", "ForgetSession", "Pressed"}
 	wantPresenter := []string{"ShowRun", "ShowDraft", "EndDraft", "ShowMessage", "ReplaceMessage", "ShowScreen", "ShowIntent", "ShowRefusal"}
 	if got := strings.Join(hostMethods, " "); got != strings.Join(wantHost, " ") {
 		t.Errorf("Host methods = %s, want %s", got, strings.Join(wantHost, " "))

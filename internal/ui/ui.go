@@ -108,6 +108,25 @@ type Row struct {
 	Key    CallbackKey
 }
 
+// StatusSettings is what one conversation's status line is made of and how each part is set,
+// answered by the centre out of the per-chat document it holds. It carries no button and no callback
+// key on purpose: a key is the interface's own transport currency, and the names and the order here
+// are the centre's vocabulary - which parts exist, whether each is shown, and whether it sits above
+// or below the message.
+type StatusSettings struct {
+	Enabled  bool
+	Elements []StatusElementState
+}
+
+// StatusElementState is one part of a status line and its two settings. The words in Name and
+// Position are the centre's own, spelled the way the centre spells them, because a reader's change
+// has to be handed back to the same centre that answered it.
+type StatusElementState struct {
+	Name     string
+	Visible  bool
+	Position string
+}
+
 // Menu is the set of commands a conversation can be offered, in the order a reader should see
 // them, with the entry limit already applied by the interface layer that owns the limit.
 //
@@ -228,11 +247,24 @@ type Host interface {
 	// SetDetail changes how much of one stream this conversation shows.
 	SetDetail(ctx context.Context, c contract.ConversationID, stream string, level string) error
 
-	// StatusChoices answers which statusline choices exist and which are in force.
-	StatusChoices(ctx context.Context, c contract.ConversationID) ([]Row, error)
+	// StatusSettings answers what a conversation's status line is made of and which settings are in
+	// force, part by part. The answer carries state only: no button, no callback key. A key is how an
+	// interface hands a tap back to itself, and Telegram's rule - 1 to 64 bytes of UTF-8 - belongs to
+	// the layer that owns the transport, so a centre that invented one would offer a key no tap could
+	// ever answer, and the menu that offers these settings stays the interface's own composition.
+	StatusSettings(ctx context.Context, c contract.ConversationID) (StatusSettings, error)
 
-	// SetStatusChoice changes one statusline choice.
-	SetStatusChoice(ctx context.Context, c contract.ConversationID, key CallbackKey, value string) error
+	// SetStatusEnabled switches a conversation's status line on or off.
+	SetStatusEnabled(ctx context.Context, c contract.ConversationID, on bool) error
+
+	// SetStatusElementVisibility changes whether one part of a conversation's status line is shown.
+	// The name is one the centre holds: a name it does not know is refused with the names it does
+	// state, so a setting cannot be kept under a spelling that happens to be free.
+	SetStatusElementVisibility(ctx context.Context, c contract.ConversationID, element string, visible bool) error
+
+	// SetStatusElementPosition moves one part of a conversation's status line above or below the
+	// message. The position words are the centre's own, and an unknown one is refused with them.
+	SetStatusElementPosition(ctx context.Context, c contract.ConversationID, element string, position string) error
 
 	// Submit hands the centre what a reader said, with the media the reader attached already
 	// resolved to handles an interface is allowed to hand over.
