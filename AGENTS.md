@@ -103,3 +103,28 @@ gives a refusal control), options carried by words rather than by markup or by
 numbering, and the question phrased in the language the Master writes in.
 Asking inline in prose, or calling a question tool with the skill unloaded, is not
 asking: the bridge is what carries a question and what brings the answer back.
+
+
+## Deciding what is a core concept and what is private
+
+Before a concept is placed in the core vocabulary - or refused as adapter-specific - compare it across the
+four agent implementations the Master named (2026-11-03): opencode, qwen-code, dsh and pi. Read what each one
+calls the thing, what shape it gives it, and whether the shapes agree. The comparison is what decides
+generalization; a name that feels general because it is familiar is not evidence.
+
+- All four carry it with the same shape: it is a candidate core concept. Name it after the shared shape, not
+  after any one implementation.
+- Only one of them carries it: it is private to that adapter and stays in that adapter ’s own package, however
+  natural its name would look in the core.
+- Two of them agree on the thing and disagree on the shape (a session keyed by id against a session keyed by
+  path, a command carrying a source triple against a plain name): the core holds the smaller shape both can
+  express, and each adapter translates up to it.
+- Write the comparison down where the decision lives: name the four sources and what each one said, in the
+  row of the OpenSpec change that places the concept. A conclusion nobody can retrace is a preference.
+
+Where to look, measured on this machine on 2026-11-03: `dsh` at `~/.local/bin/dsh`; `pi` at
+`~/.pi/agent/bin/pi`, with its own docs under
+`~/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs`; opencode ’s state at
+`~/.local/share/opencode` (read its source from the opencode repository, not from its database); qwen-code is
+not installed here, so read its documentation or repository rather than guessing at its vocabulary. pi ’s docs
+alone are never the whole answer - the point of the rule is the comparison, not one implementation ’s opinion.
