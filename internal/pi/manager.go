@@ -2067,16 +2067,6 @@ func (m *Manager) NoteCutRun(chatID int64, reason string) {
 // It lives in the centre because the sentence belongs to the agent adapter module: internal/bot may not
 // import internal/agent/pi (measured twice by TestPackageDependencyArrows). It travels the door a reader
 // message travels, and it takes the owed cut-run notice with it, so one restart is not told twice.
-func (m *Manager) AnnounceReboots(ctx context.Context) {
-	for _, remembered := range m.PersistedChats() {
-		chatID := remembered.ChatID
-		dir := strings.TrimSpace(remembered.Dir)
-		if dir == "" {
-			continue
-		}
-		go m.announceReboot(chatID, dir)
-	}
-}
 
 // announceReboot wakes the conversation own session and puts the reboot sentence in front of its agent.
 // An owed cut-run notice is spent here rather than left for the next reader prompt: the same restart

@@ -102,6 +102,15 @@ func (m *Manager) WarmAgentCommands(ctx context.Context, chatID int64) error {
 		log.Printf("pibot: the command warm for chat=%d found no agent session in %s and cached nothing", chatID, dir)
 		return fmt.Errorf("the command warm for chat %d found no agent session in %s", chatID, dir)
 	}
+	// Row 12.12, the Master own shape (почему бы не сделать это уведомление частью прогрева): the sentence that
+	// tells an agent its process was restarted rides the warm that already raised that session, instead of
+	// running beside it as a second visitor. Measured on 2026-11-03 in the live journal: two loops over the same
+	// remembered chats collided on one freshly started process - startLocked and command warm at 17:08:45 from
+	// the startup warm, reboot announced at 17:08:46 from a separate announcement goroutine, and
+	// onProcessExit for that session in the same second. One owner doing both jobs in order is what the
+	// measurements leave standing. The sentence comes before the command query and is conditioned on nothing:
+	// a warm that fails afterwards still told its agent it was restarted.
+	m.announceReboot(chatID, dir)
 	specs, err := s.Client.AgentCommandSpecs(ctx)
 	if err != nil {
 		log.Printf("pibot: the command warm for chat=%d was refused by the agent in %s: %v", chatID, dir, err)
