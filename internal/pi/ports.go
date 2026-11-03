@@ -42,8 +42,6 @@ type ChatSessionBinder interface {
 
 // SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, how a key maps back to one, what a finished one holds, and which completed ones may be deleted.
 type SessionCatalogReader interface {
-	ProjectDirs() []string
-	MergedProjectDirs() []string
 	LastSession(chatID int64) string
 	SessionName(chatID int64) string
 	SessionKey(path, dir string) string

@@ -61,8 +61,29 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 			total++
 		}
 	}
-	if total != 40 {
-		t.Errorf("the ports declare %d members between them, the seam they replaced declared 40", total)
+	bridge, err := readBridgeSources()
+	if err != nil {
+		t.Fatalf("cannot read the bridge's own sources: %v", err)
+	}
+	// movedToAbstractionPorts names each member of the old seam that no longer travels on
+	// a pi port because the abstraction's own port answers it. Row 3.4 moved the project
+	// reads onto agent.ProjectSource (Projects and MergedProjects), and the seam guard in
+	// this very file is what proved the move had to take the reader's two project members
+	// with it: a port may not keep a member no call site asks through.
+	moved := map[string]string{
+		"ProjectDirs":       "Projects",
+		"MergedProjectDirs": "MergedProjects",
+	}
+	for seamMember, abstractionMember := range moved {
+		if _, declared := owner[seamMember]; declared {
+			t.Errorf("%s is still declared on a pi port after moving to the abstraction's project port", seamMember)
+		}
+		if !strings.Contains(bridge, "."+abstractionMember+"(") {
+			t.Errorf("%s was said to move to agent.ProjectSource.%s, but no bridge call site asks for it", seamMember, abstractionMember)
+		}
+	}
+	if total+len(moved) != 40 {
+		t.Errorf("the ports declare %d members and %d moved to abstraction ports, the seam they replaced declared 40", total, len(moved))
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {
 		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")

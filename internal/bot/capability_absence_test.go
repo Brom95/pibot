@@ -98,6 +98,7 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	b.prompts = installed.prompts
 	b.sessions = installed.sessions
 	b.catalog = installed.catalog
+	b.projects = installed.projects
 	b.verbosity = installed.verbosity
 	b.statusline = installed.statusline
 	b.usage = installed.usage
@@ -106,8 +107,11 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	if got := b.sessions.LastDir(4242); got != "" {
 		t.Fatalf("LastDir through the session binder = %q, want the empty answer from the stand-in", got)
 	}
-	if got := b.catalog.ProjectDirs(); len(got) != 1 || got[0] != "/tmp/alpha" {
-		t.Fatalf("ProjectDirs through the catalog reader = %v", got)
+	// The project read now travels on the abstraction's port, so this is the port the
+	// test installs and the route it asserts: the bridge asks agent.ProjectSource, not
+	// the session reader it also holds (row 3.4).
+	if got := b.projectDirs(context.Background()); len(got) != 1 || got[0] != "/tmp/alpha" {
+		t.Fatalf("Projects through the declared project port = %v", got)
 	}
 	if err := b.prompts.SendPrompt(context.Background(), 4242, "/tmp/alpha", "keep working", nil, nil); err != nil {
 		t.Fatalf("SendPrompt through the prompt runner: %v", err)
