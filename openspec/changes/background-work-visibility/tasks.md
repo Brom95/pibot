@@ -41,6 +41,8 @@
 - [ ] 4.6 Prove the drive live: a run that brings no answer, the next contact with that agent, and the journal line that shows the word was carried exactly once. Quote the journal.
 - [ ] 4.7 Prove the durable half: restart the centre between the empty run and the next contact, and confirm the drive came from the record rather than from memory, quoting the journal.
 
+- [x] 4.8 The Master set the rule on 2026-11-03 - words injected into an agent session are English - and it was already honoured before I touched anything: measured from the tree, `ClosingAsk` and `RestartNotice` (`internal/agent/pi/protocol.go:387,414`) and `drainCutLedgerReason` (`internal/bot/bot.go:1336`) are all English, and the only Cyrillic string literals outside tests in this bridge are reader-facing Telegram wording (month abbreviations, a confirmation prompt), which is where Russian belongs. What was missing was a hold rather than a fix: `internal/pi/agent_session_words_language_test.go` fails if a named agent-facing sentence carries Cyrillic script or is empty, and `internal/bot/agent_session_reason_language_test.go` reads `bot.go`, finds every `MarkStopNote` call, and fails on a reason literal written at the call site in the reader’s language - and fails outright when it finds no such call at all, because a guard that has gone blind must not report success. Reader-facing wording stays Russian by the same requirement.
+
 ## 5. Gate
 
 - [ ] 5.1 `go test ./...`, `go vet ./...`, `go build .`, `openspec validate background-work-visibility --strict`, and `openspec validate --all --strict` with the same count of passing units as before this change.

@@ -99,7 +99,26 @@ The centre SHALL tell the agent that ran a run which ended without bringing a re
 - **WHEN** the centre restarted between the run that brought no report and the next contact with that agent
 - **THEN** the drive comes from the durable record the centre wrote before the restart, and a centre with no such record says nothing rather than guessing that a run was abandoned
 
-#### Scenario: The agent own account of the gap is delivered as an ordinary answer
+### Requirement: A sentence the centre writes into an agent session is written in one language
+
+Any sentence the centre injects into an agent's own session SHALL be written in English, whatever language the chat runs in, while reader-facing wording SHALL keep the language the reader reads in. The centre SHALL NOT let the reader's language into what the agent reads back as its own record, and SHALL NOT let agent-facing wording into what a reader sees.
+
+#### Scenario: A run is named to its agent in the agent ’s language
+
+- **WHEN** the centre drives a closing word, a restart word, or a reason a run record carries into an agent session
+- **THEN** the words carried are English, and the chat ’s own language appears nowhere in what the agent reads back as its own record
+
+#### Scenario: The reader keeps reading in the reader ’s language
+
+- **WHEN** the same centre words a menu, a confirmation, or an outcome line for the chat
+- **THEN** that wording stays in the reader ’s language, and it is not translated to English to satisfy the rule above
+
+#### Scenario: The rule is held by a check, not by memory
+
+- **WHEN** a new sentence is added that the centre sends through the agent door
+- **THEN** a check over the named agent-facing sentences fails if the new one carries the reader ’s script, and a check over the calls that drive a run-record reason fails when a reason is written at the call site in that script
+
+#### Scenario: The agent ’s own account of the gap is delivered as an ordinary answer
 
 - **WHEN** an agent told of the gap answers with what it actually left unfinished
 - **THEN** the centre delivers that as an ordinary answer and writes no second notice beside it
