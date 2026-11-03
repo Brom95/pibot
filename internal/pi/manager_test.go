@@ -295,40 +295,6 @@ func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
 	}
 }
 
-func TestSessionKeyRoundTripAndLength(t *testing.T) {
-	longPath := "/media/brom/storage/Projects/personal/very/long/project/path/that/exceeds/2026-10-23T16-35-59-046Z_01a1699e-85c5-7568-8f73-30d83d4ca607.jsonl"
-	longDir := "/media/brom/storage/Projects/personal/very/long/project/path/that/exceeds"
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
-
-	key := m.SessionKey(longPath, longDir)
-	// "session:" + key must fit Telegram's 64-byte callback_data limit even for
-	// a very long session path and id.
-	if len("session:"+key) > 64 {
-		t.Fatalf("session callback_data exceeds 64 bytes: %q (%d bytes)", "session:"+key, len("session:"+key))
-	}
-
-	gotPath, gotDir, ok := m.SessionFromKey(key)
-	if !ok {
-		t.Fatalf("SessionFromKey(%q) not ok", key)
-	}
-	if gotPath != longPath {
-		t.Fatalf("SessionFromKey path = %q, want %q", gotPath, longPath)
-	}
-	if gotDir != longDir {
-		t.Fatalf("SessionFromKey dir = %q, want %q", gotDir, longDir)
-	}
-
-	// Same path reused: the key is stable across calls.
-	if again := m.SessionKey(longPath, longDir); again != key {
-		t.Fatalf("SessionKey reused path = %q, want %q", again, key)
-	}
-
-	// Unknown key reports not ok.
-	if _, _, ok := m.SessionFromKey("s999"); ok {
-		t.Fatal("SessionFromKey(unknown) should be not ok")
-	}
-}
 
 func TestMergeCombinesStoreAndOverlay(t *testing.T) {
 	dir := t.TempDir()

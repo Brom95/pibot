@@ -1,10 +1,12 @@
-package manager
+package telegram
 
 import (
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	telegram "github.com/brom/pibot/internal/telegram"
 )
 
 const projectSession = "/srv/work/2026-11-01T09-41-00-abcdef.jsonl"
@@ -142,5 +144,32 @@ func TestTheKeyMappingSurvivesConcurrentMenusAndPresses(t *testing.T) {
 		if back, _, ok := r.Resolve(entry.Key); !ok || back != path {
 			t.Fatalf("%q maps to %q, which resolves elsewhere: %q", path, entry.Key, back)
 		}
+	}
+}
+
+// TestASessionKeyTravelsInsideWhatAButtonCanCarry is the reason the mapping exists, stated
+// against the transport own rule rather than against arithmetic I did by hand: the session menu
+// builds nav:action:sessions:<key>, so the mapping key plus that prefix must pass the protocol
+// package CheckCallbackKey even when the session file path it names is far longer than a button
+// can carry. Pinned here, in the module that owns the mapping, because a ceiling the owner of a
+// shape does not check is a ceiling that gets broken by the next shape.
+func TestASessionKeyTravelsInsideWhatAButtonCanCarry(t *testing.T) {
+	r := NewSessionKeys()
+	deepDir := "/media/brom/storage/Projects/personal/" + strings.Repeat("deep-project-", 6)
+	longPath := deepDir + "/2026-11-03T10-00-00-abcdef0123456789.jsonl"
+	if len(longPath) <= telegram.CallbackDataMaxBytes {
+		t.Fatalf("the fixture path is only %d bytes; this test needs one a button cannot carry", len(longPath))
+	}
+	key := r.KeyFor(longPath, deepDir)
+	callback := SessionActionCallback(deepDir, key)
+	if err := telegram.CheckCallbackKey(callback); err != nil {
+		t.Fatalf("the session menu own callback does not fit what a button can carry: %v", err)
+	}
+	// The path itself, had anyone tried to put it in the button, is what the mapping exists to avoid.
+	if err := telegram.CheckCallbackKey("nav:action:sessions:" + longPath); err == nil {
+		t.Fatalf("the record path was claimed to fit a button callback: %v", err)
+	}
+	if _, dir, ok := r.Resolve(key); !ok || dir != deepDir {
+		t.Fatalf("key %q resolves to project %q (known: %v) instead of the project it was named in", key, dir, ok)
 	}
 }

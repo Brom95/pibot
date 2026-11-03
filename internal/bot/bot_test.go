@@ -420,7 +420,9 @@ func TestHandleCallbackQuerySessionResolvesKey(t *testing.T) {
 	agentStub12 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub12)
-	key := h.SessionKey(longDir+"/sess.jsonl", longDir)
+	// The key a press carries is the bridge's own to hand out: it is the mapping that built the
+	// menu, so the test asks the bridge for it rather than the stand-in agent.
+	key := b.sessionKeys().KeyFor(longDir+"/sess.jsonl", longDir)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "session:" + key,
@@ -482,7 +484,7 @@ func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 	agentStub14 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub14)
-	key := h.SessionKey(longDir+"/sess.jsonl", longDir)
+	key := b.sessionKeys().KeyFor(longDir+"/sess.jsonl", longDir)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
 		Data: "session:" + key,
@@ -1251,30 +1253,6 @@ type promptCall struct {
 	chatID int64
 	dir    string
 	text   string
-}
-
-func (f *stubAgent) SessionKey(path, dir string) string {
-	if f.sessionsByPath == nil {
-		f.sessionsByPath = map[string]string{}
-	}
-	if f.sessionsByKey == nil {
-		f.sessionsByKey = map[string]struct{ Path, Dir string }{}
-	}
-	if k, ok := f.sessionsByPath[path]; ok {
-		return k
-	}
-	n := len(f.sessionsByKey) + 1
-	key := fmt.Sprintf("s%d", n)
-	f.sessionsByPath[path] = key
-	f.sessionsByKey[key] = struct{ Path, Dir string }{Path: path, Dir: dir}
-	return key
-}
-
-func (f *stubAgent) SessionFromKey(key string) (path, dir string, ok bool) {
-	if e, ok := f.sessionsByKey[key]; ok {
-		return e.Path, e.Dir, true
-	}
-	return "", "", false
 }
 
 func (f *stubAgent) Abort(ctx context.Context, chatID int64) error {

@@ -40,12 +40,13 @@ type ChatSessionBinder interface {
 	SessionCount() int
 }
 
-// SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, how a key maps back to one, what a finished one holds, and which completed ones may be deleted.
+// SessionCatalogReader is what the bridge asks when a reader chooses among sessions or projects: which exist, how they are named, what a finished one holds, and which completed ones
+// may be deleted. The short key a session press carries is not here: mapping a session file to the key a button can carry is a Telegram fact, and it lives in the Telegram
+// interface module (internal/ui/telegram), which is where the Master put it on 2026-11-03 - «короткие/длинные ключи разве не особенность именно транспортного уровня и конкретно
+// телеграма? Значит в его модуле этот функционал и должен жить».
 type SessionCatalogReader interface {
 	LastSession(chatID int64) string
 	SessionName(chatID int64) string
-	SessionKey(path, dir string) string
-	SessionFromKey(key string) (path, dir string, ok bool)
 	ListSessions(projectDir string) ([]SessionEntry, error)
 	SessionEntryByPath(path string) (*SessionEntry, error)
 	DeleteCompletedSessions(projectDir string, active map[string]struct{}) error

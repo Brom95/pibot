@@ -158,15 +158,6 @@ type Manager struct {
 	// stateWriteFailed remembers that the reader has already been told the state file
 	// cannot be written, so the log says it once instead of once per prompt.
 	stateWriteFailed bool
-
-	// sessionKeys maps a session file path to a short callback key plus its
-	// project directory, and the reverse. Telegram callback_data is limited to
-	// 64 bytes, so the raw (often long) session path is never embedded in a
-	// callback; a short key is used instead and resolved back on click.
-	// sessionKeys is the centre mapping from a session file to the short key a press
-	// carries. This package asks for a key and resolves one back; it holds no table of its
-	// own.
-	sessionKeys *manager.SessionKeys
 }
 
 func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Manager {
@@ -182,7 +173,6 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		cwd:         cwd,
 		idle:        manager.NewIdlePolicy(0),
 		runRefs:     manager.NewRunRefs(),
-		sessionKeys: manager.NewSessionKeys(),
 		projects:    manager.NewProjectRegistry(),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
 			return Start(ctx, cliPath, args, dir)
@@ -544,21 +534,6 @@ func (m *Manager) SessionCount() int {
 	count := len(m.sessions)
 	m.mu.Unlock()
 	return count
-}
-
-// SessionKey returns a short, stable callback key for the given session file
-// path. Telegram callback_data is limited to 64 bytes, so the raw (often long)
-// session path is never embedded in a callback; a short key is used instead and
-// resolved back to the path (and its project directory) on click. Keys are
-// assigned in first-seen order and reused thereafter.
-func (m *Manager) SessionKey(path, dir string) string {
-	return m.sessionKeys.KeyFor(path, dir)
-}
-
-// SessionFromKey resolves a short session key back to its file path and project
-// directory. The third return value reports whether the key is known.
-func (m *Manager) SessionFromKey(key string) (path, dir string, ok bool) {
-	return m.sessionKeys.Resolve(key)
 }
 
 // SessionEntry is one session in a project's session store. FirstMsg holds the

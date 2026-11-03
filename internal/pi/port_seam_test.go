@@ -74,6 +74,27 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		"ProjectDirs":       "Projects",
 		"MergedProjectDirs": "MergedProjects",
 	}
+	// leftForTransport names each member of the old seam that left for the Telegram interface
+	// module instead of joining any port, because what it does is a Telegram fact: mapping a long
+	// session record path to the short key a button can carry. The Master ruled it so on 2026-11-03.
+	// The accounting is honest only if the interface module really declares the replacement, so it
+	// is read here rather than assumed.
+	leftForTransport := map[string]string{
+		"SessionKey":     "KeyFor",
+		"SessionFromKey": "Resolve",
+	}
+	iface, err := os.ReadFile(filepath.Join("..", "ui", "telegram", "session_keys.go"))
+	if err != nil {
+		t.Fatalf("cannot read the Telegram interface module's key mapping: %v", err)
+	}
+	for seamMember, interfaceMember := range leftForTransport {
+		if _, declared := owner[seamMember]; declared {
+			t.Errorf("%s is still declared on a pi port after moving to the Telegram interface module", seamMember)
+		}
+		if !strings.Contains(string(iface), "func (r *SessionKeys) "+interfaceMember+"(") {
+			t.Errorf("%s was said to move to the Telegram interface module's SessionKeys.%s, but that module does not declare it", seamMember, interfaceMember)
+		}
+	}
 	for seamMember, abstractionMember := range moved {
 		if _, declared := owner[seamMember]; declared {
 			t.Errorf("%s is still declared on a pi port after moving to the abstraction's project port", seamMember)
@@ -82,8 +103,8 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 			t.Errorf("%s was said to move to agent.ProjectSource.%s, but no bridge call site asks for it", seamMember, abstractionMember)
 		}
 	}
-	if total+len(moved) != 40 {
-		t.Errorf("the ports declare %d members and %d moved to abstraction ports, the seam they replaced declared 40", total, len(moved))
+	if total+len(moved)+len(leftForTransport) != 40 {
+		t.Errorf("the ports declare %d members, %d moved to abstraction ports and %d left for the Telegram interface module, the seam they replaced declared 40", total, len(moved), len(leftForTransport))
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {
 		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")

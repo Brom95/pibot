@@ -39,9 +39,16 @@ type Bot struct {
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
 	// capability no call site ever reached cannot keep hiding as a member of a god-seam.
-	prompts    pi.PromptRunner
-	sessions   pi.ChatSessionBinder
-	catalog    pi.SessionCatalogReader
+	prompts  pi.PromptRunner
+	sessions pi.ChatSessionBinder
+	catalog  pi.SessionCatalogReader
+	// sessionKeyMap is this bridge's own mapping between a session file and the short key a session
+	// button carries. It lives here rather than behind the agent seam because the reason it exists is
+	// a Telegram fact - callback_data carries at most 64 bytes, a session record path is far longer -
+	// and the Master put that functionality in the Telegram module on 2026-11-03. The types it works
+	// with are the Telegram interface module's own.
+	sessionKeyMap *tui.SessionKeys
+	sessionKeyMu  sync.Mutex
 	// projects is the abstraction's own project port (agent.ProjectSource), the route row
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
@@ -832,6 +839,7 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 		}
 	}
 }
+
 // emitBufferMessages sends a new separated buffer message every 30 seconds for
 // active runs, so the user sees progress even if the draft path is silent or
 // the chat is not private. The buffer message contains all accumulated interim
@@ -2520,7 +2528,7 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
-		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.catalog.SessionKey(e.Path, projectDir)), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.sessionKeys().KeyFor(e.Path, projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
 		dirs := b.mergedProjectDirs(context.TODO())
@@ -2598,7 +2606,7 @@ func sessionTimeLabel(t time.Time) string {
 // startSession attaches the chat to the project and switches to the named
 // session file, then confirms on the current message.
 func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQuery, arg string) error {
-	sessionPath, dir, ok := b.catalog.SessionFromKey(arg)
+	sessionPath, dir, ok := b.sessionKeys().Resolve(arg)
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Could not determine session. Select a session from the list.", "", nil)
 	}
@@ -3856,6 +3864,19 @@ func harnessCallActionBlock(text string) map[string]any {
 	}
 }
 
+// sessionKeys returns this bridge's session key mapping, created on first use: the Bot is built
+// in several places, including tests that build a Bot literal rather than calling a constructor,
+// and the mapping has to be the same one that handed a menu its keys and the one that resolves the
+// press back.
+func (b *Bot) sessionKeys() *tui.SessionKeys {
+	b.sessionKeyMu.Lock()
+	defer b.sessionKeyMu.Unlock()
+	if b.sessionKeyMap == nil {
+		b.sessionKeyMap = tui.NewSessionKeys()
+	}
+	return b.sessionKeyMap
+}
+
 // noAnswerNotice is the outcome line of a run that ended without an answer: the closing
 // words that keep a working-block dump from being read as the run's ending.
 var noAnswerNotice = tui.Sentence(tui.RunClosedWithoutAnswer)
@@ -4456,10 +4477,10 @@ func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		if looksLikeJSONPayload(human) {
 			// A call this bridge cannot name has nothing to show it: naming it is all
 			// the reader would get, and the payload it carried is not the agent speaking.
-				return nil, false
-			}
-			summary = human
+			return nil, false
 		}
+		summary = human
+	}
 	if summary == "" {
 		return nil, false
 	}
