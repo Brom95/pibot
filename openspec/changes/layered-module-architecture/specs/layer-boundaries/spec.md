@@ -37,6 +37,16 @@ invented from what a bridge supposes is installed.
 #### Scenario: An extension is absent
 - **WHEN** the declared list names a command whose extension is not loaded
 - **AND** no control is offered for it
+#### Scenario: A daemon starts while a reader has a stored session
+- **WHEN** the persisted state names a chat bound to a project
+- **AND** the daemon starts with no agent client running
+- **THEN** that project's agent is asked which commands it exposes
+- **AND** the reader is offered them as controls before typing anything
+
+#### Scenario: A warm reaches nothing
+- **WHEN** asking the agent for its commands fails
+- **THEN** nothing is cached for that agent
+- **AND** the declared command sets are still registered
 
 
 

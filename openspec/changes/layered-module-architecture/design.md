@@ -430,3 +430,33 @@ The way that landed: the centre carries a one-way word as `contract.AgentReport`
 The decision also names what a chat is never shown at all. Of the fire-and-forget methods pi RPC answers, `setWidget`, `setTitle` and `set_editor_text` belong to the terminal-owned surface the transport cannot carry (pi own RPC documentation lists custom rendering, footer, header and terminal input as unavailable, and `getEditorText()` returns empty); refusing them is that limit recorded, and the daemon says which one it refused instead of staying silent about a decision it made. What is shown: a notification and a status line, once each - a restated status is not carried twice, and clearing one is not news.
 
 The interim half stays named: *when* a reader sees such a report is currently decided in the agent adapter at `ShowOnlyReader`, which the layered rule does not allow. Row 4.11 carries the concept and its wording; rows 4.4 and 5.x move that cadence decision onto the interface that owns its reader.
+
+## Decision: the last active session is asked for its commands when the daemon starts
+
+Measured 2026-11-03, on the running daemon and on the state it writes. The persisted chat state already
+carries what a restart needs - `~/.pi/agent/pibot-state.json` names, for the chat, the project directory it is
+bound to and the session file it was working in - while the bridge's memory of the chat it last served is an
+in-memory field (`lastChat`) that dies with the process, so the menu re-registration `Bot.Run` already
+performs at startup reaches no chat at all after a restart. What the restart instead recorded was
+`menu registered chat=123456789 total=11 bot=11 agent=0`: a complete declared half and no agent half,
+because a menu assembled while no agent client exists has nothing to ask.
+
+The decision is to ask. When the daemon starts it resolves the chats it persisted, and for a chat with a
+stored session it spawns that project's agent client once and asks it the question row 4.12 already
+answers at runtime - `get_commands`, which pi answers locally without reaching a model - then caches the
+answer under that agent kind and re-applies the menu, so the reader gets the whole command list before
+they type anything. Three rules keep this from becoming the bug the centre already documents:
+
+- a warm that fails caches nothing. The centre refuses today to record "there was no session" as "this
+  agent kind has no commands", and the comment there names a real freeze: caching an empty answer left
+  the menu without the agent's commands for the rest of the process's life. A warm follows the same rule -
+  failure leaves the cache empty so a later question can still be answered.
+- the answer is per project, and it is never reused across projects. pi reports each command's scope and
+  origin (`sourceInfo.scope` of `user` / `project`), which is why a warmed answer belongs to the chat that
+  owns that project directory and to no other.
+- the declared half is never gated on the warm. A daemon whose agent is unreachable still registers the
+  interface's own commands, exactly as it does now.
+
+This is the reader-visible half of row 4.12: a declared command list only matters when the reader is handed
+it whole, and a menu that lost the agent's commands to a restart is indistinguishable, to that reader, from
+a bot whose agent has no commands at all.
