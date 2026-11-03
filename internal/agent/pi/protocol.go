@@ -158,13 +158,57 @@ func toolActionHint(raw string) string {
 		if text == "" {
 			continue
 		}
-		runes := []rune(text)
-		if len(runes) > 120 {
-			return string(runes[:119]) + "…"
+		return clipActionHint(text)
+	}
+	// A script call carries its program under "code", which this reader must not
+	// quote. Naming the tools the script reaches for says what the call did without
+	// handing the reader the program that did it.
+	if code, ok := fields["code"].(string); ok {
+		if names := scriptActionNames(code); names != "" {
+			return clipActionHint(names)
 		}
-		return text
 	}
 	return ""
+}
+
+// clipActionHint bounds one reader-facing line at the length this adapter publishes.
+func clipActionHint(text string) string {
+	runes := []rune(text)
+	if len(runes) > 120 {
+		return string(runes[:119]) + "…"
+	}
+	return text
+}
+
+// scriptActionNames lists, in the order a script reaches for them, the tools it
+// calls through tools.<name>. A name is recorded once: a script that read five
+// files did one kind of thing, and this is one line.
+func scriptActionNames(code string) string {
+	seen := map[string]bool{}
+	var names []string
+	for i := 0; i+6 <= len(code); i++ {
+		if code[i:i+6] != "tools." {
+			continue
+		}
+		j := i + 6
+		for j < len(code) && isActionNameByte(code[j]) {
+			j++
+		}
+		name := code[i+6 : j]
+		if name != "" && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+		if j > i {
+			i = j - 1
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// isActionNameByte reports a byte that can continue a tool name written in a script.
+func isActionNameByte(b byte) bool {
+	return b == '_' || b == '.' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
 // RawToolCallJSON renders tool arguments as a compact JSON string carrying the

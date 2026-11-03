@@ -465,6 +465,12 @@ func TestBufferCarriesInterimKindsAndNoProse(t *testing.T) {
 	b.StreamUpdateHandler(ctx, 62, &contract.Block{Kind: contract.BlockKind("paragraph"), Text: "prose the draft already delivered"})
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("thinking", "quiet reasoning"))
 	b.StreamUpdateHandler(ctx, 62, streamBlockForTag("preformatted", "read /a: read /a"))
+	// The draft is closed before the window expires: while a draft is live the buffer
+	// is settled instead of emitted (2026-11-03, row 12.3), and what this test pins
+	// is which kinds the buffer carries when it does flush.
+	b.draftMu.Lock()
+	delete(b.drafts, 62)
+	b.draftMu.Unlock()
 	backdateBufferWindow(b, 62)
 	b.emitBufferMessages(ctx)
 

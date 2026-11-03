@@ -813,6 +813,19 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 	b.bufferMu.Unlock()
 
 	for _, id := range toEmit {
+		// A chat whose draft stream is live already has these blocks in front of the
+		// reader, in the one message that grows with the run. Sending them again is a
+		// second message that reads as a tool-call dump - the noise the Master asked to
+		// stop on 2026-11-03 - so the buffer is settled here instead of emitted.
+		if b.draftStreamLive(id) {
+			b.bufferMu.Lock()
+			if bs := b.bufferStates[id]; bs != nil {
+				bs.blocks = nil
+				bs.windowStart = now
+			}
+			b.bufferMu.Unlock()
+			continue
+		}
 		b.bufferMu.Lock()
 		bs := b.bufferStates[id]
 		// Don't send an empty buffer: only emit when there are accumulated interim blocks.
@@ -904,6 +917,15 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	if err := b.SendRich(ctx, chatID, richMessage(blocks), true); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
 	}
+}
+
+// draftStreamLive reports that this chat has a run draft being updated in real
+// time, so the interim blocks a buffer is holding are already in front of the
+// reader.
+func (b *Bot) draftStreamLive(chatID int64) bool {
+	b.draftMu.Lock()
+	defer b.draftMu.Unlock()
+	return b.drafts[chatID] != nil
 }
 
 // closeAndRestartDraft drops the current draft stream and starts a fresh draft

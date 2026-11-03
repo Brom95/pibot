@@ -2761,6 +2761,14 @@ func TestBufferMessageEmissionAfterTimeout(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
+	// The draft stream is closed here on purpose: while a draft is live the reader
+	// already has the interim blocks in the one message that grows with the run, and
+	// the buffer is settled instead of emitted (2026-11-03, row 12.3). This test keeps
+	// the other half of the rule - with no draft in front of the chat, an expired
+	// window still flushes.
+	b.draftMu.Lock()
+	delete(b.drafts, 100)
+	b.draftMu.Unlock()
 
 	// Simulate a quiet 31-second window that already accumulated one interim
 	// block: the window started before the 30-second interval expired.

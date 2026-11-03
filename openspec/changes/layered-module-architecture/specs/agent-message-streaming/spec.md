@@ -21,6 +21,29 @@ The system SHALL deliver the agent's private working text -- its reasoning and t
 - **WHEN** a run finalises after streaming working text
 - **THEN** the notifying final message carries the run's answer and none of the working text that came before it
 
+
+### Requirement: A run draft is the reader's view of the run
+The interface SHALL show a chat's run in the one draft message that grows with it and SHALL NOT deliver the same interim blocks again as a separate message while that draft is being updated. When no draft is live for the chat, the interface SHALL deliver the accumulated interim blocks as their own message so the work is not hidden.
+
+#### Scenario: A live draft is not answered twice
+- **WHEN** a chat has a run draft being updated and an accumulation window expires
+- **THEN** the interface settles the accumulated blocks rather than sending them as a second message
+
+#### Scenario: No draft means the blocks still travel
+- **WHEN** no draft is live for the chat and an accumulation window expires with interim blocks in it
+- **THEN** the interface delivers those blocks as their own silent message
+
+### Requirement: A script action is named by what it runs
+The agent adapter SHALL name a tool call that carries a program by the operations that program reaches for, and SHALL NOT publish the program's text as the action.
+
+#### Scenario: A script call reaches the reader as an action
+- **WHEN** a tool call carries a program the adapter does not quote
+- **THEN** the action names the operations the program calls, in the order it calls them
+
+#### Scenario: Naming a program is not quoting it
+- **WHEN** the adapter names the operations a program calls
+- **THEN** no text of the program itself reaches the chat
+
 ## MODIFIED Requirements
 
 ### Requirement: Distinguish content blocks by style
