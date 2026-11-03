@@ -1,0 +1,76 @@
+## ADDED Requirements
+
+### Requirement: The footer names unfinished background work only while it is unfinished
+
+The interface SHALL show, among the chat ’s footer elements, one element reporting the units of background work the daemon knows are still unfinished for that chat: how many, and a short name for each. The element SHALL be absent when the daemon knows of none, and SHALL NOT be rendered as a zero or as an empty placeholder.
+
+#### Scenario: Nothing is running
+
+- **WHEN** a chat ’s footer is written and the daemon knows of no unfinished unit of background work for that chat
+- **THEN** the footer carries no background-work element, and every other element is unchanged
+
+#### Scenario: Two units are running
+
+- **WHEN** the daemon knows of two unfinished units of background work for a chat
+- **THEN** the element reports two and names each with the short name the launching side gave it
+
+#### Scenario: The last one is no longer unfinished
+
+- **WHEN** the daemon sees the result of the last unit it was holding for that chat
+- **THEN** the element stops appearing on the next footer written, and no message is invented to announce that it stopped
+
+### Requirement: A run that ends without an answer is named as a run that ended without an answer
+
+When a run the centre was holding ends and delivers no answer to the chat, the centre SHALL say so plainly: that the run ended, and that it brought no answer. The centre SHALL NOT present partial content - a draft, a tool result, a log line, or a file the worker left behind - as though it were the answer the run did not bring. Where the centre never witnessed an end, it SHALL name that fact instead of reporting a completion.
+
+#### Scenario: A run ends with nothing written
+
+- **WHEN** a run the centre was holding reaches its end and no answer of that run was delivered to the chat
+- **THEN** the chat is told the run ended without an answer, and is not left to infer it from silence
+
+#### Scenario: An artifact arrived without an answer
+
+- **WHEN** a finished unit of work left a file or a record behind while the run that started it delivered no answer
+- **THEN** the centre names the artifact as what the run left behind and says that no answer arrived, and does not present the artifact as the answer
+
+#### Scenario: The end was never seen
+
+- **WHEN** a run or a unit of work has produced nothing the centre could read as its end
+- **THEN** the centre says it does not know whether that work ended, and does not count it as finished
+
+### Requirement: A unit of background work travels as shared vocabulary
+
+A unit of background work SHALL travel between the layers as shared vocabulary only: a handle it can be asked about, the short name it was given, and the state the daemon derived from what it saw. The agent adapter SHALL be the only place that knows which events of which agent program mean a launch, and neither the centre nor the interface module SHALL name an agent program or a transport.
+
+#### Scenario: An adapter recognizes a launch
+
+- **WHEN** the agent side reports an event its adapter knows to be the start of a unit of background work
+- **THEN** the centre receives the unit as shared vocabulary, and no shape of an agent ’s event crosses into the centre or the interface module
+
+#### Scenario: An adapter recognizes nothing
+
+- **WHEN** an agent adapter recognizes no launch events at all
+- **THEN** the daemon still starts, the footer carries no background-work element, and the report says that this agent side reports no background work rather than that none is running
+
+### Requirement: The report says what was seen and what was not
+
+A command SHALL let the reader ask what background work the daemon knows about for this chat. The answer SHALL separate what was launched, what the daemon has matched a result to, what ended without an answer, and what the daemon cannot see at all. The daemon SHALL NOT present an unconfirmed unit as finished, and SHALL NOT present silence as a finish.
+
+#### Scenario: A result arrived on a run the daemon did not ask for
+
+- **WHEN** a run the daemon did not request arrives carrying content the daemon can attribute to a recorded handle
+- **THEN** the report names that unit as having its result seen and names the run that carried it
+
+#### Scenario: A unit ’s end was never seen
+
+- **WHEN** a recorded unit has produced nothing the daemon could match to it
+- **THEN** the report names it as unfinished or as unknown by what it actually recorded, and claims no completion it never saw
+
+### Requirement: Across a restart, only the record ’s own evidence counts
+
+After the daemon restarts, the element and the report SHALL describe only what the restarted daemon can support from its own record, and SHALL name what an earlier process knew that this one cannot.
+
+#### Scenario: A restart cut a unit ’s end
+
+- **WHEN** a unit was running when the daemon restarted and no later run carried its result
+- **THEN** the report says the daemon cannot tell what became of it, and the footer does not keep counting it as running without saying so

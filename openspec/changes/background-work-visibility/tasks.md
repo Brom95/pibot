@@ -1,0 +1,38 @@
+# Tasks
+
+## 1. Red first, on the current tree
+
+- [ ] 1.1 A test that a run which ends having delivered no answer leaves one word in the chat saying the run ended without an answer, and that a partial artifact left behind is not presented as that answer. Run it red against the current code first and keep the red message.
+- [ ] 1.2 A test that the word does not fire for runs the centre never held, for a run superseded by a newer one, or for a draft interrupted by a reader stop - the existing superseded and stopped paths keep their own words and gain nothing new.
+- [ ] 1.3 A test that the footer element appears while the daemon holds an unfinished unit and is absent when it holds none, with no zero and no empty placeholder rendered.
+- [ ] 1.4 A test that a result matched to a recorded handle moves the unit out of the unfinished set, and that a unit with nothing matched is reported as unknown rather than finished.
+- [ ] 1.5 A test that the unit travels with no agent event shape and no transport shape crossing into the centre or the interface module, in the manner of `internal/app/replaceability_test.go` and `internal/agent/concept_leak_test.go`.
+- [ ] 1.6 A test that after a restart the report names a unit whose end was not carried as unknown, working from a record a previous process wrote.
+
+## 2. The concept in the core and the adapter
+
+- [ ] 2.1 Declare the unit of background work in the shared vocabulary: a handle, the short name it was given, and the state the daemon derived. Respect the concept-ownership rules of `layered-module-architecture` and its shape table, and record the row of `research.md` that licenses it.
+- [ ] 2.2 In the agent adapter, recognize the launch events of the program this adapter speaks for and translate them into the shared concept; record which recognitions exist, and what an adapter recognizing none leaves the daemon able to say.
+- [ ] 2.3 Hold the units per chat in the centre record through the existing persistence path, recovering them as unknown where their end was not seen.
+- [ ] 2.4 Attribute a result to a handle only by rules that can be stated and tested, recording which run carried it so the report can name that run.
+- [ ] 2.5 Take a unit out of the unfinished set only on evidence: a matched result, an end the daemon was told about, or an end the daemon witnessed with no answer - each of the three named separately.
+- [ ] 2.6 On the run-end and run-error paths the centre already walks, write the word for a run that brought no answer, and say in this row which paths were measured as already covered and which gained one.
+
+## 3. The interface
+
+- [ ] 3.1 Add the element to the footer vocabulary with its wording in the interface module own wording table, placed and hidden by the existing mechanism.
+- [ ] 3.2 Render the report: launched, result seen naming the run that carried it, ended without an answer, and unknown - in that order, each worded as what the daemon recorded.
+- [ ] 3.3 Register the command and its menu entry through the declared-commands path the bridge already uses, so it reaches the command list the reader is given.
+- [ ] 3.4 Keep the element additive: the existing footer tests stay green, and the new element changes no other element position or wording.
+
+## 4. Live proof on the running daemon
+
+- [ ] 4.1 Start a background unit, see the element appear on the next agent message and disappear once its result was carried, quoting the journal lines that show both.
+- [ ] 4.2 Call the report while a unit runs and after it ends, quoting what the answer said about the unit and about what the daemon could not see.
+- [ ] 4.3 Make one run end without an answer for real - a worker killed by its own timeout is the measured case already on this machine - and confirm the chat got the closing word and nothing was passed off as its report.
+- [ ] 4.4 Restart the daemon with a unit unfinished and confirm the report says it cannot tell, quoting the journal.
+
+## 5. Gate
+
+- [ ] 5.1 `go test ./...`, `go vet ./...`, `go build .`, `openspec validate background-work-visibility --strict`, and `openspec validate --all --strict` with the same count of passing units as before this change.
+- [ ] 5.2 Rebuild with `go build -o ~/.local/bin/pibot .` and restart with `systemctl --user restart pibot.service`, confirm `is-active`, and read the journal afterwards rather than adding tricks around the drain window.
