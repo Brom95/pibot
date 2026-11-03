@@ -35,6 +35,11 @@ type SessionRecord struct {
 
 	// LastMsgTime is when the session last moved.
 	LastMsgTime time.Time
+
+	// Dir is the working directory the record says the session ran in - the project this
+	// session belongs to. The store already reads it out of the record to group sessions
+	// by project, so a record that reports sessions of one project reports this too.
+	Dir string
 }
 
 // SessionStore reads the agent's own session store: the directory of per-project groups
@@ -265,6 +270,7 @@ func (s SessionStore) entry(f sessionFile) SessionRecord {
 		Name:        f.meta.name,
 		FirstMsg:    f.meta.firstUserMsg,
 		LastMsgTime: f.meta.lastMsgTime,
+		Dir:         f.meta.cwd,
 	}
 }
 
