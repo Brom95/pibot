@@ -394,10 +394,22 @@ extension is dropped. The extension measured here uses that half constantly - it
 none of it. Rows 4.11 and 4.12 carry those into the report concept the same chain already moves, and the wording
 table words them: a plugin message is agent-side content, so the adapter may only name it, never phrase it.
 
-What is missing as a fact of the transport: pi exposes no command that lists the slash commands a session has.
-The bridge cannot learn that `/goal` exists, so the command list an interface advertises has to be declared rather
-than discovered - and declaring it inside the bridge would be the kind of knowledge this change exists to move out
-of the bridge.
+What is missing as a fact of the transport, corrected against installed pi 1.5.0 on 2026-11-03: the transport does
+answer `get_commands`, which lists extension commands, prompt templates and skills with each one's `source`
+(`prompt` / `extension` / `skill`) and `sourceInfo` (`path`, `source`, `scope`, `origin`), and the agent adapter
+already reads it into `agent.CommandSpec`. So the bridge can learn that `/goal` exists - but only from a live
+session, which is why the composition measured on the running daemon carried `total=11 bot=11 agent=0`: agent
+commands are merged only while a session is bound, so a menu applied at startup or straight after `/stop` advertises
+the interface's own set alone. What stays genuinely missing is the declared half. pi's manifest declares files, not
+commands: each installed package carries a `package.json` block `pi.extensions` (`pi-goal-x` →
+`extensions/goal.ts`, `pi-background-tasks` → two compiled extension files), and `pi list` prints the loaded sources
+held in `~/.pi/agent/settings.json` under `packages`, while command spellings are registered at runtime by
+`pi.registerCommand()` and in pi-goal-x's case retitled by its own controls. A declared command list therefore means:
+the composition root states which extensions it loads, the live agent states which commands those extensions
+registered and out of which file, and neither the bridge nor the centre invents a name. Telegram's own budgets decide
+what survives the advert - at most 100 commands per `setMyCommands` call, a name of 1-32 characters of `a-z0-9_`
+(the bridge already maps `goal-list` to the safe spelling `goal_list` and maps a press back to the harness-accurate
+name), and a description of 1-256 characters.
 
 Where the wall is, named instead of wished away: RPC degrades the terminal-owned surface. `custom()` returns
 undefined, `onTerminalInput()` is a no-op unsubscribe, working-message and indicator controls, footer, header and
