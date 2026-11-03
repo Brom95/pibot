@@ -87,14 +87,14 @@ func AdvertRefusal(c Command) string {
 	if !commandNamePattern.MatchString(c.Command) {
 		return fmt.Sprintf("command %q is not made only of lowercase letters, digits and underscores", c.Command)
 	}
-	if len(c.Command) > CommandNameMaxLen {
+	if Characters(c.Command) > CommandNameMaxLen {
 		return fmt.Sprintf("command %q runs past Telegram's %d-character name", c.Command, CommandNameMaxLen)
 	}
 	if strings.TrimSpace(c.Description) == "" {
 		return fmt.Sprintf("command %q is declared with no description to advertise", c.Command)
 	}
-	if len(c.Description) > CommandDescriptionMaxLen {
-		return fmt.Sprintf("command %q carries a %d-character description, past Telegram's %d-character one", c.Command, len(c.Description), CommandDescriptionMaxLen)
+	if n := Characters(c.Description); n > CommandDescriptionMaxLen {
+		return fmt.Sprintf("command %q carries a %d-character description, past Telegram's %d-character one", c.Command, n, CommandDescriptionMaxLen)
 	}
 	return ""
 }

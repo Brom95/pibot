@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
@@ -253,11 +252,11 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	botCount, agentCount := 0, 0
 	longestName, longestDescription := 0, 0
 	for _, c := range resolved {
-		if units := telegramUnits(c.Command); units > longestName {
-			longestName = units
+		if n := telegram.Characters(c.Command); n > longestName {
+			longestName = n
 		}
-		if units := telegramUnits(c.Description); units > longestDescription {
-			longestDescription = units
+		if n := telegram.Characters(c.Description); n > longestDescription {
+			longestDescription = n
 		}
 		if botNames[c.Command] {
 			botCount++
@@ -266,51 +265,59 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 		agentCount++
 	}
 
+	// Telegram holds the descriptions of one setMyCommands call to a total of its own,
+	// telegram.MenuDescriptionTotalMax, measured against the Bot API on 2026-11-03: the
+	// answer this project's agent really gives adds up to more description than that, which
+	// is what the live refusal of total=59 bot=11 agent=48 was objecting to - not the number
+	// of commands, since Telegram was measured taking 59 and 100 of them. Shortening the
+	// longest descriptions is tried first because it keeps every command the reader can
+	// press; dropping the agent half is what is left when no short enough description exists.
+	fitted, shortened, ceiling, fits := fitMenuDescriptions(resolved)
+	if fits && shortened > 0 {
+		log.Printf("pibot: menu shortened chat=%d shortened=%d ceiling=%d budget=%d total=%d bot=%d agent=%d", chatID, shortened, ceiling, telegram.MenuDescriptionTotalMax, len(resolved), botCount, agentCount)
+	}
+	if !fits {
+		log.Printf("pibot: menu offer chat=%d carries %d characters of description past Telegram's budget of %d even at %d characters per command (total=%d bot=%d agent=%d)", chatID, descriptionTotal(resolved), telegram.MenuDescriptionTotalMax, menuDescriptionFloor, len(resolved), botCount, agentCount)
+		if agentCount == 0 {
+			return fmt.Errorf("the declared menu alone carries %d characters of description, past Telegram's budget of %d", descriptionTotal(resolved), telegram.MenuDescriptionTotalMax)
+		}
+		return b.narrowMenuToDeclared(ctx, chatID, commands, botCount, agentCount, "the description budget")
+	}
+	resolved = fitted
+
 	signature := menuCommandSignature(resolved)
 	if signature == b.lastMenuCommands {
 		return nil
 	}
-	if err := b.tg.SetMyCommands(ctx, resolved); err == nil {
+	setErr := b.tg.SetMyCommands(ctx, resolved)
+	if setErr == nil {
 		b.lastMenuCommands = signature
 		log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d", chatID, len(resolved), botCount, agentCount)
 		return nil
-	} else if err != nil {
-		log.Printf("pibot: menu refused chat=%d total=%d bot=%d agent=%d longestName=%d longestDescription=%d: %v", chatID, len(resolved), botCount, agentCount, longestName, longestDescription, pollFailureReason(err))
-		if agentCount == 0 {
-			// There is nothing left to narrow to: the refused set was already only the
-			// interface's own declared commands, so the refusal is reported as it stands.
-			return err
-		}
-		// Telegram refused the whole list, not part of it - nothing was registered. The offered
-		// set is re-narrowed to the interface's own declared commands, the half this daemon can
-		// always advertise, so a reader keeps a working menu instead of keeping whatever menu
-		// happened to be registered before this state existed. Measured live on 2026-11-03 at
-		// 08:29:37, where total=59 bot=11 agent=48 was refused outright and the reader was left
-		// with the 11-command menu the previous registration had set.
-		fallback := telegram.DedupeCommands(commands)
-		if err := b.tg.SetMyCommands(ctx, fallback); err != nil {
-			return fmt.Errorf("menu narrowed to %d declared commands and Telegram refused that too: %w", len(fallback), err)
-		}
-		b.lastMenuCommands = menuCommandSignature(fallback)
-		log.Printf("pibot: menu narrowed chat=%d total=%d bot=%d agent=0 after Telegram refused %d agent command(s)", chatID, len(fallback), botCount, agentCount)
-		return nil
 	}
-	return nil
+	log.Printf("pibot: menu refused chat=%d total=%d bot=%d agent=%d longestName=%d longestDescription=%d: %v", chatID, len(resolved), botCount, agentCount, longestName, longestDescription, pollFailureReason(setErr))
+	if agentCount == 0 {
+		// There is nothing left to narrow to: the refused set was already only the
+		// interface's own declared commands, so the refusal is reported as it stands.
+		return setErr
+	}
+	return b.narrowMenuToDeclared(ctx, chatID, commands, botCount, agentCount, "Telegram")
 }
 
-// telegramUnits counts what Telegram counts as the characters of a string: UTF-16 code units,
-// which is how the Bot API states its 1-32 character command name and 1-256 character
-// description bounds. A rune outside the basic plane costs Telegram two of them, so counting
-// runes would measure a smaller number than Telegram does.
-func telegramUnits(s string) int {
-	units := 0
-	for _, r := range s {
-		units++
-		if r > 0xFFFF {
-			units++
-		}
+// narrowMenuToDeclared re-offers the interface's own declared commands after a wider menu
+// was refused or could not be fitted. Telegram registers a whole list or none of it, so a
+// refusal leaves nothing registered: without this the reader keeps whatever menu happened to
+// be registered before this state existed. Measured live on 2026-11-03 at 08:29:37, where
+// total=59 bot=11 agent=48 was refused outright and the reader was left with the 11-command
+// menu the previous registration had set.
+func (b *Bot) narrowMenuToDeclared(ctx context.Context, chatID int64, commands []telegram.Command, botCount, agentCount int, refusedBy string) error {
+	fallback := telegram.DedupeCommands(commands)
+	if err := b.tg.SetMyCommands(ctx, fallback); err != nil {
+		return fmt.Errorf("menu narrowed to %d declared commands and Telegram refused that too: %w", len(fallback), err)
 	}
-	return units
+	b.lastMenuCommands = menuCommandSignature(fallback)
+	log.Printf("pibot: menu narrowed chat=%d total=%d bot=%d agent=0 after %s refused %d agent command(s)", chatID, len(fallback), botCount, refusedBy, agentCount)
+	return nil
 }
 
 // menuCommandSignature is the identity of a resolved menu: its command names and
@@ -482,24 +489,71 @@ func uniqueCommandName(name string, used map[string]bool) string {
 // counted the way Telegram counts it - UTF-16 code units, so an astral character
 // takes two - and keeps whole characters, with the ellipsis inside the limit.
 func telegramCommandDescription(description string) string {
-	if len(utf16.Encode([]rune(description))) <= telegram.CommandDescriptionMaxLen {
+	return shortenDescriptionTo(description, telegram.CommandDescriptionMaxLen)
+}
+
+// shortenDescriptionTo cuts a description to limit Telegram characters and marks the cut
+// with an ellipsis. Telegram counts characters as Unicode code points (telegram.Characters
+// records how that was measured), so a Cyrillic or emoji description is cut by the number
+// of characters the reader sees rather than by bytes.
+func shortenDescriptionTo(description string, limit int) string {
+	if telegram.Characters(description) <= limit {
 		return description
 	}
-	keep := telegram.CommandDescriptionMaxLen - 1 // room for the ellipsis
+	keep := limit - 1 // room for the ellipsis
 	var sb strings.Builder
 	counted := 0
 	for _, r := range description {
-		width := 1
-		if r > 0xFFFF {
-			width = 2
-		}
-		if counted+width > keep {
+		if counted+1 > keep {
 			break
 		}
 		sb.WriteRune(r)
-		counted += width
+		counted++
 	}
 	return strings.TrimRight(sb.String(), " \t\n") + "…"
+}
+
+// menuDescriptionFloor is the shortest a menu description is cut to while an offer is
+// being fitted into Telegram's total description budget. Telegram itself would take a
+// one-character description; this floor is chosen here so a command that stays in the
+// menu still says something to the reader.
+const menuDescriptionFloor = 12
+
+// fitMenuDescriptions shortens the longest descriptions of an offer until its
+// descriptions together fit telegram.MenuDescriptionTotalMax, the budget measured against
+// the Bot API. It returns the fitted offer, how many descriptions were cut, the per-command
+// ceiling it settled on (zero when nothing had to be cut) and whether the offer fits at
+// all - false means even every description at the floor is still too much text for one
+// call, which is where the agent half of a menu has to be dropped instead.
+func fitMenuDescriptions(commands []telegram.Command) ([]telegram.Command, int, int, bool) {
+	if descriptionTotal(commands) <= telegram.MenuDescriptionTotalMax {
+		return commands, 0, 0, true
+	}
+	for ceiling := telegram.CommandDescriptionMaxLen; ceiling >= menuDescriptionFloor; ceiling-- {
+		fitted := make([]telegram.Command, 0, len(commands))
+		shortened := 0
+		for _, c := range commands {
+			description := c.Description
+			if telegram.Characters(description) > ceiling {
+				description = shortenDescriptionTo(description, ceiling)
+				shortened++
+			}
+			fitted = append(fitted, telegram.Command{Command: c.Command, Description: description})
+		}
+		if descriptionTotal(fitted) <= telegram.MenuDescriptionTotalMax {
+			return fitted, shortened, ceiling, true
+		}
+	}
+	return commands, 0, 0, false
+}
+
+// descriptionTotal adds up the descriptions of an offer the way Telegram counts them.
+func descriptionTotal(commands []telegram.Command) int {
+	total := 0
+	for _, c := range commands {
+		total += telegram.Characters(c.Description)
+	}
+	return total
 }
 
 // streamBlockForTag converts a manager stream tag into the universal block kind
