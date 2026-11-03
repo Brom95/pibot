@@ -1722,8 +1722,16 @@ func (s *Session) finish(ev map[string]any) {
 
 // holdForClosingAsk is row 12.6: the run the agent finished with no answer text is asked, once, for the
 // answer the reader did not get. It refuses the shapes that are not that case - an ending already held,
-// an ask already used, a run that streamed an answer live, an errored or aborted ending - and it reports
-// that this agent_end is the continuation closing the run when an ask is already outstanding.
+// an ask already used, an errored or aborted ending - and it reports that this agent_end is the
+// continuation closing the run when an ask is already outstanding.
+//
+// The gate reads the ending and nothing else. Whether a report came is an upstream fact, carried by the
+// ending the agent reported, and what the draft streamed downstream is not evidence about it: prose
+// that travelled downstream earlier, followed by a run that stopped on a tool action, is a run that
+// ended without a report. Streaming is downstream, upstream is upstream, and the two stay independent
+// (the Master, 2026-11-03, after the live journal showed a run closing with text="<what the draft had
+// streamed>" and its agent never asked). The reader still gets what the stream carried: that is a
+// different decision, made in finaliseRun, and this change does not touch it.
 func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	s.mu.Lock()
 	if s.heldEnd != nil {
@@ -1739,11 +1747,7 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	}
 	messages, _ := ev["messages"].([]any)
 	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
-	liveAnswer := ""
-	if s.runStream != nil {
-		liveAnswer = s.runStream.LiveAnswer()
-	}
-	if !agentpi.EndedWithNoWords(stopReason, errMsg, text) || agentpi.AnswerWords(liveAnswer) != "" {
+	if !agentpi.EndedWithNoWords(stopReason, errMsg, text) {
 		s.mu.Unlock()
 		return false
 	}
