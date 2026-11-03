@@ -23,11 +23,16 @@ The system SHALL deliver the agent's private working text -- its reasoning and t
 
 
 ### Requirement: A run draft is the reader's view of the run
-The interface SHALL show a chat's run in the one draft message that grows with it and SHALL NOT deliver the same interim blocks again as a separate message while that draft is being updated. When no draft is live for the chat, the interface SHALL deliver the accumulated interim blocks as their own message so the work is not hidden.
+The interface SHALL show a chat's run in the one draft message that grows with it, carrying the run's working text open inside that draft, and SHALL deliver each accumulation window as its own silent message carrying the same working text with its expanders closed, so the run's thinking and tool actions stay in the chat's history. When no draft is live for the chat, the interface SHALL deliver the accumulated interim blocks as their own message so the work is not hidden.
 
-#### Scenario: A live draft is not answered twice
-- **WHEN** a chat has a run draft being updated and an accumulation window expires
-- **THEN** the interface settles the accumulated blocks rather than sending them as a second message
+#### Scenario: The window copy arrives folded while the stream stays open
+- **WHEN** a chat has a run draft being updated and an accumulation window expires with thinking and tool blocks in it
+- **THEN** the interface delivers those blocks as their own silent message with every thinking and tool expander closed
+- **AND** the live draft keeps the same blocks open
+
+#### Scenario: A window copy is history, not a second live view
+- **WHEN** the window copy is judged against the live draft
+- **THEN** the open working text belongs to the draft and the closed copy belongs to the chat's scrollback: a draft edited in place is not a history a reader can scroll back through. The Master ruled this shape on 2026-11-03, reversing the first version of this requirement — «Стриминг оставь как есть, но в истории должны оставаться все мысли и инструменты. Их можно присылать 30 секундными сообщениями со свернутыми блоками.» — after measuring that the suppressed copy had removed the record: whole messages carried tools and no thinking (13:36:56 tools=7 thinking=0, 13:39 tools=1 thinking=0) while the same run streamed 20 thinking blocks into the draft
 
 #### Scenario: No draft means the blocks still travel
 - **WHEN** no draft is live for the chat and an accumulation window expires with interim blocks in it

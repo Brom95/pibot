@@ -36,6 +36,18 @@ this daemon has actually finished.
 - **AND THEN** the bridge routes it
 - **THEN** it is worked on the prompt side, where it cannot delay an answer to a question
 
+
+### Requirement: A run that carried no answer closes with its outcome line
+The interface SHALL close a run that ended the way a finished run ends and carried no answer text with the outcome line the interface vocabulary names for that ending, and SHALL NOT leave a message of working blocks as the run's closing delivery. A message whose content is thinking or tool blocks SHALL always arrive with notifications disabled.
+
+#### Scenario: A run whose last act was reading a file
+- **WHEN** a run ends with a normal stop reason and its answer text is empty
+- **THEN** the run's closing delivery is the outcome line naming that it carried no answer
+- **AND** the thinking and tool blocks the run produced remain in the interim messages that arrived before it
+
+#### Scenario: A tool action is never read as the run's ending
+- **WHEN** the bridge delivers a message whose only content is a thinking or a tool expander
+- **THEN** that message arrives with notifications disabled
 ## MODIFIED Requirements
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat

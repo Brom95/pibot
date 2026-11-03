@@ -16,6 +16,11 @@ type Code string
 const (
 	// RunInterrupted is the outcome line when the stream ended before the answer did.
 	RunInterrupted Code = "run-interrupted"
+	// RunClosedWithoutAnswer is the outcome line of a run that ended the way a finished run
+	// ends and carried no answer text at all. Without it the last thing a reader sees is the
+	// leftover window dump of working blocks, and a tool action gets read as the run's
+	// finale - the defect the Master reported on 2026-11-03.
+	RunClosedWithoutAnswer Code = "run-closed-without-answer"
 	// DaemonRestarted is the outcome line of a run the drain ended by asking the manager to
 	// finish it. It names the daemon restart: a chat watching a reinstall is not served by an
 	// unexplained interruption.
@@ -162,6 +167,7 @@ const (
 
 var sentences = map[Code]string{
 	RunInterrupted:             "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
+	RunClosedWithoutAnswer:     "🏁 The run ended without writing an answer. What it thought and did is in the messages above; send your message again to get the answer.",
 	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
 	GenerationStopped:          "Generation stopped",
 	DetailLevelsHeader:         "Detail levels:",

@@ -817,19 +817,6 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 	b.bufferMu.Unlock()
 
 	for _, id := range toEmit {
-		// A chat whose draft stream is live already has these blocks in front of the
-		// reader, in the one message that grows with the run. Sending them again is a
-		// second message that reads as a tool-call dump - the noise the Master asked to
-		// stop on 2026-11-03 - so the buffer is settled here instead of emitted.
-		if b.draftStreamLive(id) {
-			b.bufferMu.Lock()
-			if bs := b.bufferStates[id]; bs != nil {
-				bs.blocks = nil
-				bs.windowStart = now
-			}
-			b.bufferMu.Unlock()
-			continue
-		}
 		b.bufferMu.Lock()
 		bs := b.bufferStates[id]
 		// Don't send an empty buffer: only emit when there are accumulated interim blocks.
@@ -856,7 +843,11 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		content := make([]map[string]any, 0, len(blocksCopy))
 		for _, blk := range blocksCopy {
 			markProseBlock(blk)
-			content = append(content, blk)
+			// The window message is the history copy of the working text, and the Master
+			// ruled on 2026-11-03 that this copy arrives collapsed: the open thinking and
+			// tool blocks belong to the live stream, while what the reader scrolls back
+			// through keeps them folded.
+			content = append(content, collapseWorkingBlocks(blk))
 		}
 		blocks := statusLineFor(ctx, b, id).compose(content)
 		if err := b.SendRich(ctx, id, richMessage(blocks), true); err != nil {
@@ -914,22 +905,15 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 		// An unmarked buffer paragraph is prose; a block that already carries a
 		// vocabulary marker keeps the kind it was minted with.
 		markProseBlock(blk)
-		content = append(content, blk)
+		// The same history rule as the window dump: working text arrives folded here,
+		// open only in the live draft.
+		content = append(content, collapseWorkingBlocks(blk))
 	}
 	blocks := statusLineFor(ctx, b, chatID).compose(content)
 	// Buffer content is interim: it arrives silently, never as a notification.
 	if err := b.SendRich(ctx, chatID, richMessage(blocks), true); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
 	}
-}
-
-// draftStreamLive reports that this chat has a run draft being updated in real
-// time, so the interim blocks a buffer is holding are already in front of the
-// reader.
-func (b *Bot) draftStreamLive(chatID int64) bool {
-	b.draftMu.Lock()
-	defer b.draftMu.Unlock()
-	return b.drafts[chatID] != nil
 }
 
 // closeAndRestartDraft drops the current draft stream and starts a fresh draft
@@ -3662,6 +3646,16 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 			b.sendAnswerBlocks(ctx, chatID, stripSynthesizedStopMarker(answerText), false)
 		}
 	}
+	if outcome == outcomeNormal && strings.TrimSpace(answerText) == "" {
+		// A run that ended the way a finished run ends and carried no answer at all
+		// still has to close with words of its own. Without this line the last thing the
+		// reader saw was the leftover window dump of working blocks - a tool action read
+		// as the run's finale, the bug the Master reported on 2026-11-03: "Чтение этого
+		// скила почему-то уходит у тебя как финал рана, это баг".
+		if err := b.SendNotifying(ctx, chatID, noAnswerNotice); err != nil {
+			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
+		}
+	}
 	if outcome == outcomeInterrupted {
 		// The one message that must interrupt the Master: the answer he waits for is not
 		// coming, and that has to be said plainly. A run the drain ended also gets told what cut
@@ -3689,6 +3683,46 @@ const (
 	// outcomeInterrupted: the stream ended before the answer did, whatever the reason.
 	outcomeInterrupted
 )
+
+// noAnswerNotice is the outcome line of a run that ended without an answer: the closing
+// words that keep a working-block dump from being read as the run's ending.
+var noAnswerNotice = tui.Sentence(tui.RunClosedWithoutAnswer)
+
+// collapseWorkingBlocks returns the history shape of a working block: a thinking or a
+// tool expander arrives folded in a window message. The block is copied rather than
+// mutated, because the very same map is standing open in the chat's live draft.
+func collapseWorkingBlocks(blk map[string]any) map[string]any {
+	if blk == nil {
+		return nil
+	}
+	kind, _ := blk["type"].(string)
+	summary, _ := blk["summary"].(string)
+	working := kind == "details" && (strings.Contains(summary, thinkingHeading) || strings.Contains(summary, toolSummaryPrefix))
+	if !working {
+		if nested, ok := blk["blocks"].([]map[string]any); ok {
+			blk["blocks"] = collapseWorkingBlocksIn(nested)
+		}
+		return blk
+	}
+	folded := make(map[string]any, len(blk))
+	for k, v := range blk {
+		folded[k] = v
+	}
+	folded["is_open"] = false
+	if nested, ok := blk["blocks"].([]map[string]any); ok {
+		folded["blocks"] = collapseWorkingBlocksIn(nested)
+	}
+	return folded
+}
+
+// collapseWorkingBlocksIn maps the collapse over a list of blocks.
+func collapseWorkingBlocksIn(blocks []map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(blocks))
+	for _, blk := range blocks {
+		out = append(out, collapseWorkingBlocks(blk))
+	}
+	return out
+}
 
 // interruptionNotice is the plain outcome line for an interrupted run: one short
 // sentence, no formatting markers, and it carries the interruption notification.
