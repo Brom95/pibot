@@ -87,8 +87,15 @@ func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	s.handleEvent(assistantEnd("stop", ""))
 	waitForAsks(t, &asks, 1)
-	if !strings.Contains(strings.ToLower(asks[0]), "do not call a tool") {
-		t.Fatalf("the ask reads %q: it must ask for words and refuse another tool call", asks[0])
+	// The property this asserts is the Master's own wording (2026-11-03): the ask names the final message
+	// the reader never got and asks whether the run really finished. The old ask forbade a tool call; the
+	// Master's question leaves the agent free to finish unfinished work, and the rule that keeps a run from
+	// closing on working blocks lives in the closing delivery's prose rule, not in the ask's phrasing.
+	lowered := strings.ToLower(asks[0])
+	for _, needed := range []string{"without", "final message", "really finish"} {
+		if !strings.Contains(lowered, needed) {
+			t.Fatalf("the ask reads %q: it does not carry %q, which is the Master's sentence", asks[0], needed)
+		}
 	}
 	waitRunClosing(t, out, false, "")
 

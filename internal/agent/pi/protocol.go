@@ -360,7 +360,7 @@ func ExtractThinking(messages []any) string {
 // more tool calls, and it is a request for words rather than for more work: the sentence says no tool
 // call, because an agent that answers the ask with another call is how a run comes to close on working
 // blocks - which is the defect rows 12.1 and 12.3 record the reader complaining about.
-const ClosingAsk = "You stopped without writing an answer for the reader. Write that answer now as plain text: what you did, what changed, and what is still open. Do not call a tool."
+const ClosingAsk = "You finished the run without a final message for the reader. Did you really finish it? If the work is not finished, finish it now; if it is finished, write the final message the reader is waiting for."
 
 // RestartNotice is carried into a session whose run a daemon restart cut (row 12.7). The reason it has
 // to be said out loud is pi's own storage rule (docs/message-types.md): a partial assistant message

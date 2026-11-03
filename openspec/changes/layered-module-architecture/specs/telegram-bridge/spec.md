@@ -50,6 +50,11 @@ A run that ended the way a finished run ends and carried no answer text SHALL be
 - **THEN** the run's closing delivery is the outcome line naming that it carried no answer
 - **AND** the ask is not repeated for that run
 
+#### Scenario: The ask puts the question of whether the work is finished
+- **WHEN** the bridge asks a run that carried no answer text to close itself
+- **THEN** the ask names the final message the reader did not get and puts to the agent whether the work is really finished
+- **AND** an agent whose work is unfinished is not forbidden from finishing it
+
 #### Scenario: A run the reader stopped is not asked to continue
 - **WHEN** a run ended because the reader asked it to stop, or its agent process is gone
 - **THEN** no follow-up ask is issued, and the run closes the way a stopped run closes

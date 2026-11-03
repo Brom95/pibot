@@ -9,12 +9,19 @@ import (
 // they are never shown in a chat, and they are what the bridge has left the agent to say when the
 // reader got nothing. They are pinned here because the row that uses them (12.6 and 12.7 of
 // layered-module-architecture) asks the agent for words and refuses to invent them for it.
-func TestTheClosingAskAsksForWordsAndRefusesAnotherToolCall(t *testing.T) {
-	if !strings.Contains(strings.ToLower(ClosingAsk), "without") || !strings.Contains(strings.ToLower(ClosingAsk), "answer") {
-		t.Fatalf("the closing ask reads %q, which does not name the answer the reader did not get", ClosingAsk)
+// The wording is the Master's own (2026-11-03): «You finished run without final message. Do you really
+// finished it?» The ask names the message that never arrived and puts the question of whether the work is
+// really done to the only party that knows the answer. It is not a demand for a recap, and it is not a
+// request for another tool call: an agent whose work is genuinely unfinished is free to finish it.
+func TestTheClosingAskNamesTheMissingMessageAndAsksWhetherTheRunReallyFinished(t *testing.T) {
+	lowered := strings.ToLower(ClosingAsk)
+	for _, needed := range []string{"without", "final message", "really finish"} {
+		if !strings.Contains(lowered, needed) {
+			t.Fatalf("the closing ask reads %q: it does not carry %q, which is the sentence the Master asked the agent to be asked with", ClosingAsk, needed)
+		}
 	}
-	if !strings.Contains(strings.ToLower(ClosingAsk), "do not call a tool") {
-		t.Fatalf("the closing ask reads %q: an ask that lets the agent answer with another tool call is how a run closes on working blocks again", ClosingAsk)
+	if !strings.Contains(lowered, "reader") {
+		t.Fatalf("the closing ask reads %q: it never names the reader whose message is missing, so the agent has no reason to write one", ClosingAsk)
 	}
 }
 
