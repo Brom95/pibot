@@ -34,6 +34,7 @@ func TestExtractAssistantText(t *testing.T) {
 		t.Fatalf("errMsg = %q, want empty", errMsg)
 	}
 }
+
 // TestFormatToolActionNeverNamesRawArguments keeps the agent adapter from handing a
 // reader the arguments of a tool call as text. Measured live: a script call arrived in
 // the chat as its own raw JSON payload, and the reader could not read the report.
