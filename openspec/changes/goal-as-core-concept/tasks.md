@@ -1,0 +1,78 @@
+# Tasks
+
+Implementation is gated on `layered-module-architecture` being archived: these rows name state that lives in
+packages that change is still moving.
+
+## 1. Vocabulary
+
+- [ ] 1.1 Add the goal concept names to the shared vocabulary the guard checks: goal, objective, goal status,
+  pause reason, evidence, blocker, budget, focus, goal directive, goal step.
+  - Verify: the vocabulary test accepts the new names and still refuses a foreign plugin name; the OpenSpec
+    task concept and a goal step stay separately named.
+
+## 2. Goal state in the centre
+
+- [ ] 2.1 Hold goal state as centre state: objective, status, revision, focus, budgets, evidence, blocker.
+  - Verify: red test first — creating a goal from a conversation request produces state with objective, active
+    status and revision, and exactly one focused goal when two exist.
+- [ ] 2.2 Guard closure: achieved requires recorded evidence, unmet requires a named blocker, and a refusal
+  names the missing piece.
+  - Verify: red test first for each of the three outcomes, including that a refused closure leaves the goal
+    open and a closed goal cannot be resumed.
+- [ ] 2.3 Implement pause reasons: waits-for-the-person, no-progress, budget-spent, aborted.
+  - Verify: an unrelated message does not resume a waits-for-the-person goal; an answer that clears the named
+    wait does; a pause stops continuation.
+
+## 3. Continuation
+
+- [ ] 3.1 Issue one continuation prompt through the existing prompt queue when the agent goes idle and the
+  focused goal is active, and say in the chat that the system is continuing on its own.
+  - Verify: red test first against the idle signal the bus already carries; the conversation records the
+    continuation as its own report block.
+- [ ] 3.2 Add the no-progress guard and the budget wrap-up.
+  - Verify: repeated continuation without substantive work pauses the goal; a spent budget produces a wrap-up
+    naming what remains, then closes or pauses.
+
+## 4. Persistence and turn presentation
+
+- [ ] 4.1 Write state and an append-only event history under this project's state directory, owner-only, with
+  trigger records that carry no objective, step, contract, budget or policy text.
+  - Verify: restart restores the same goal, status, revision and focus; history names every state change.
+- [ ] 4.2 Present the goal block to the agent at the start of each turn.
+  - Verify: a compacted conversation still receives the goal state; the block is not remembered only inside
+    the transcript.
+
+## 5. Adapter recognition
+
+- [ ] 5.1 Carry the intent-keyed goal dictionary in the pi adapter and classify foreign interactions by the
+  goal slot they would change; report what cannot be classified as unmapped.
+  - Verify: two differently named interactions for the same slot produce the same core action; an unplaceable
+    interaction changes nothing and is named as unmapped in the log.
+- [ ] 5.2 Deliver a guard refusal back to the agent as a named refusal.
+  - Verify: an agent-side closure claim without evidence comes back named, and the chat is not told the goal
+    was achieved.
+- [ ] 5.3 Prove goal behaviour works with no harness goal facility present.
+  - Verify: with the adapter's goal dictionary empty, conversation commands still create, hold, pause, resume
+    and close a goal.
+
+## 6. Visibility
+
+- [ ] 6.1 Carry the goal indicator on agent messages while a goal is open, on the existing statusline
+  mechanism, and show nothing when no goal is open.
+  - Verify: red test first; the agent's own text is unchanged by the indicator.
+- [ ] 6.2 Deliver goal state changes as their own report blocks, and make goal controls answerable while a run
+  is standing, with a late answer naming that the goal it aimed at no longer stands.
+  - Verify: red test first for the standing-run case and for the late answer; a goal report never displaces an
+    open question's controls or a run's answer.
+
+## 7. Finish
+
+- [ ] 7.1 Reinstall the daemon and verify the live behaviour end to end: a goal created from the conversation
+  survives a restart, shows its indicator, pauses on an unanswered question, continues on idle with the
+  continuation named in the chat, and closes only with evidence.
+  - Verify: recorded evidence in this file — journal lines with timestamps, the installed binary named, and the
+    test that covers each claim.
+- [ ] 7.2 Run `go build ./...`, `go vet ./...` and `go test ./...` plus `openspec validate --strict` on the
+  final tree and record the pass counts against the baseline.
+- [ ] 7.3 Record what the goal plugin is still used for, if anything, and that no requirement here depends on
+  it.
