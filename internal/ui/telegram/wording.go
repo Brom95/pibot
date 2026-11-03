@@ -40,7 +40,6 @@ const (
 	// content the agent produced, so its own text travels through ReportLine unchanged: rewording it here
 	// would be this daemon editing what its agent said to its reader.
 	ReportAgentNotice Code = "report-agent-notice"
-	ReportAgentStatus Code = "report-agent-status"
 	// DetailLevelsHeader opens the menu that shows how much of each stream a chat sees.
 	DetailLevelsHeader Code = "detail-levels-header"
 	// DetailStreamThinking and DetailStreamToolActions name the two streams whose detail level a
@@ -231,7 +230,6 @@ var sentences = map[Code]string{
 	ReportSummaryStarted:    "↻ Повтор сжатия начат",
 	ReportSummaryFinished:   "↻ Повтор сжатия завершён",
 	ReportAgentNotice:       "ℹ️ Сообщил агент",
-	ReportAgentStatus:       "📌 Статус агента",
 	QuestionHeader:          "❓ Вопрос:",
 	QuestionClosed:          "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
 	FolderMarker:            "📁",
@@ -260,8 +258,12 @@ func ReportLine(info contract.ReportInfo) string {
 		code = ReportSummaryFinished
 	case contract.ReportAgentNotice:
 		code = ReportAgentNotice
-	case contract.ReportAgentStatus:
-		code = ReportAgentStatus
+	// contract.ReportAgentStatus is deliberately absent from this table. The Master ruled on
+	// 2026-11-03 that the agent's own status line is not relayed to him as a report: the text the
+	// adapter hands over arrives mangled, and gluing a sentence in front of mangled text only makes a
+	// broken message look deliberate. Agent status is meant to reach a reader through row 12.2 - one
+	// live line rather than messages arriving mid-stream - so the concept is not worded here, and the
+	// empty answer is what the render paths read as a decline.
 	default:
 		return ""
 	}

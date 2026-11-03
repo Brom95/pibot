@@ -489,11 +489,16 @@ func streamTagForBlock(b *contract.Block) (string, string) {
 		return "heading", b.Text
 	case contract.BlockReport:
 		// The concept travels, the words are this interface's own: the bridge asks the wording table to
-		// say what happened and reads no sentence out of the agent adapter. A report rehydrated from a
-		// stream tag carries already-worded content and no concept - the tag round trip cannot carry a
-		// concept, so that text is shown as it stands, which is named as the limit of the interim path.
+		// say what happened and reads no sentence out of the agent adapter. A concept this interface
+		// declines to show (the agent's own status line) stops here rather than falling through to the
+		// raw text the adapter handed over. A report rehydrated from a stream tag carries already-worded
+		// content and no concept - the tag round trip cannot carry a concept - so that text is shown as
+		// it stands, which is named as the limit of the interim path.
 		line := tui.ReportLine(b.Report)
 		if line == "" {
+			if b.Report.Kind != "" {
+				return "", ""
+			}
 			line = b.Text
 		}
 		return "report", line
@@ -1040,6 +1045,11 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 	case contract.BlockReport:
 		line := tui.ReportLine(block.Report)
 		if line == "" {
+			// A concept this interface declines to show stops here: falling through to the block's own
+			// text is exactly how the agent's mangled status line would reach the reader as a footer.
+			if block.Report.Kind != "" {
+				return nil, false
+			}
 			// A report with no concept behind it reached this path through the tag round trip, which
 			// cannot carry a concept: it already holds wording, so it is shown rather than dropped. A
 			// report with neither a concept nor anything to say is not shown as an empty line.
@@ -4264,6 +4274,15 @@ func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contra
 	}
 	line := tui.ReportLine(block.Report)
 	if line == "" {
+		if block.Report.Kind != "" {
+			// The concept is known and this interface declines it: the agent's own status line is not
+			// relayed as a report message (the ruling is recorded in internal/ui/telegram/wording.go,
+			// and row 12.2 is where agent status is meant to reach a reader at all). Said out loud,
+			// because a decline the journal cannot tell apart from a missing word is indistinguishable
+			// from a bug.
+			log.Printf("pibot: chat %d: this interface declines to relay the agent's report %q as a message", chatID, block.Report.Kind)
+			return
+		}
 		log.Printf("pibot: chat %d: the agent side reported %q and this interface has no word for it", chatID, block.Report.Kind)
 		return
 	}
