@@ -21,7 +21,12 @@ The interface SHALL show, among the chat ’s footer elements, one element repor
 
 ### Requirement: The end of a unit of background work is named by what the daemon saw
 
-When a unit of background work the daemon was holding reaches an end, the state it carries SHALL come from what the daemon saw: an end witnessed with no answer reaching the chat, an end never witnessed, or a result matched to its handle. The daemon SHALL NOT present partial content - a draft, a tool result, a log line, or a file a worker left behind - as though it were an answer that never arrived. This requirement does not restate how an ordinary run that ends without an answer is worded: that rule is in force in the `telegram-bridge` capability, and this change extends it to background units rather than competing with it.
+When a unit of background work the daemon was holding reaches an end, the state it carries SHALL come from what the daemon saw: an end witnessed with no answer reaching the chat, an end never witnessed, or a result matched to its handle. The daemon SHALL NOT present partial content - a draft, a tool result, a log line, or a file a worker left behind - as though it were an answer that never arrived.
+
+#### Scenario: An ordinary run is not covered by this requirement
+
+- **WHEN** an ordinary run the manager was holding ends without delivering an answer
+- **THEN** the wording the chat receives is the one the `telegram-bridge` capability already specifies, and this requirement adds nothing beside it
 
 #### Scenario: A run ends with nothing written
 
