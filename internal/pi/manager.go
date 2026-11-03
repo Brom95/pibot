@@ -922,7 +922,26 @@ func (m *Manager) onProcessExit(s *Session) {
 		m.EmitRunError(s.ChatID, draftID, "Agent process exited unexpectedly", contract.TraceIDFrom(s.ctx))
 		return
 	}
-	if status != "running" || draftID == "" {
+	if draftID == "" {
+		// Nothing to finalise, but a gone process cannot be left marked running: the mark is what every later
+		// reader message collides with, because SendPrompt parks whatever it gets behind a run that no longer
+		// exists. Measured in the live journal on 2026-11-03: onProcessExit chat=123456789 detached=false
+		// status="running" draft="" at 16:58:36, and the readers own message parked at 16:58:56 - which is the
+		// bridge the Master could no longer read.
+		s.mu.Lock()
+		if s.Status == "running" {
+			s.Status = "idle"
+			log.Printf("pibot: chat=%d was marked running with no draft when its process exited: the mark is cleared and the dead session is let go, so the next message reaches a live session", s.ChatID)
+		}
+		s.mu.Unlock()
+		m.mu.Lock()
+		if m.sessions[s.ChatID] == s {
+			m.removeLocked(context.Background(), s)
+		}
+		m.mu.Unlock()
+		return
+	}
+	if status != "running" {
 		// No run in flight for this session: nothing to finalise.
 		return
 	}
@@ -2084,7 +2103,10 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 	if named := strings.TrimSpace(reason); named != "" {
 		text += " The bridge names the reason it gave up on the run: " + named
 	}
-	if err := m.SendPrompt(ctx, chatID, dir, text, nil, nil); err != nil {
+	// The prompt travels on an unbounded context of its own: the prompt opens a run, and a run must not die
+	// when the helper that carried the notice finishes its own short job. A cancelled context here would end
+	// the wake-up announcement the same way the live journal recorded a session dying at 16:58:36.
+	if err := m.SendPrompt(context.Background(), chatID, dir, text, nil, nil); err != nil {
 		log.Printf("pibot: reboot announcement for chat=%d did not reach the agent: %v", chatID, err)
 		return
 	}
