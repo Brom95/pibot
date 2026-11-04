@@ -92,7 +92,7 @@ type Manager struct {
 	// run output on the output bus for the ui layer (and any future transport). The
 	// manager owns both and depends on neither.
 	agentBus  AgentHub
-	outputBus OutputHub
+	outputBus manager.OutputHub
 
 	// uncarriedNoticed names the chats that have already been told, in the run they are in, that a
 	// question cannot be answered from them. One notice per run is enough for a reader to know the shape
@@ -202,7 +202,7 @@ func (m *Manager) AgentBus() AgentHub {
 // OutputBus returns the output bus: the hub universal run output lands on, which
 // is where the centre's door puts what adapters report and where the ui layer subscribes.
 // Returning it is the interface side's half of the seam, not the adapter's.
-func (m *Manager) OutputBus() OutputHub {
+func (m *Manager) OutputBus() manager.OutputHub {
 	return m.outputBus
 }
 

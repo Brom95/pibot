@@ -47,8 +47,9 @@ type AgentEvent struct {
 }
 
 // The buses themselves are the centre's now (task 5.1): the broadcast, its
-// non-blocking rule, and the output bus built from it are internal/manager.Bus /
-// NewBus, bound here as OutputHub and Bus. What stays in this package is AgentHub,
+// non-blocking rule, and the output bus built from it are manager.OutputHub and manager.NewBus,
+// named at that home rather than bound here under a second spelling. What stays in this package is
+// AgentHub,
 // because the events it carries are this package's AgentEvent, which names a Session
 // and moves only when the sessions move. Both buses are implemented by the same
 // centre broadcast: one broadcast, two buses, no second copy.

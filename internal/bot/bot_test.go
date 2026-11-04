@@ -16,6 +16,7 @@ import (
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -1202,7 +1203,7 @@ type stubAgent struct {
 	sessionsByPath   map[string]string
 	sessionsByKey    map[string]struct{ Path, Dir string }
 	detailLevels     map[int64]pi.DetailLevels
-	outputBus        pi.Bus
+	outputBus        manager.OutputHub
 	qaExchanges      []agent.QAExchange
 	abortedChats     []int64
 	agentCommands    []pi.AgentCommand
@@ -1431,9 +1432,9 @@ func (f *stubAgent) SetDetailLevel(chatID int64, stream string, level pi.DetailL
 	f.detailLevels[chatID] = cur
 }
 
-func (f *stubAgent) OutputBus() pi.Bus {
+func (f *stubAgent) OutputBus() manager.OutputHub {
 	if f.outputBus == nil {
-		f.outputBus = pi.NewBus()
+		f.outputBus = manager.NewBus()
 	}
 	return f.outputBus
 }
