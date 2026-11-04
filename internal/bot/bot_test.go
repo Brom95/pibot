@@ -2137,15 +2137,15 @@ func assertValidRichMessage(t *testing.T, rm map[string]any) {
 }
 
 func TestBlockBuilders(t *testing.T) {
-	if got := thinkingBlock(); got["type"] != "thinking" {
+	if got := tui.ThinkingBlock(); got["type"] != "thinking" {
 		t.Errorf("thinkingBlock type = %v, want thinking", got["type"])
 	}
-	got := thinkingBlock()
+	got := tui.ThinkingBlock()
 	if _, ok := got["tag"]; ok {
 		t.Errorf("thinkingBlock must not use the tag field: %v", got)
 	}
 
-	details, ok := streamBlock("preformatted", "read /a: read /a")
+	details, ok := tui.StreamBlock("preformatted", "read /a: read /a", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock preformatted returned not ok")
 	}
@@ -2160,7 +2160,7 @@ func TestBlockBuilders(t *testing.T) {
 		t.Errorf("details must wrap content in a paragraph block: %v", details)
 	}
 
-	bq, ok := streamBlock("thinking", "reasoning")
+	bq, ok := tui.StreamBlock("thinking", "reasoning", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock thinking returned not ok")
 	}
@@ -2181,7 +2181,7 @@ func TestBlockBuilders(t *testing.T) {
 		t.Errorf("thinking details must be open in the run stream (the Master's ruling of 2026-11-03): %v", bq)
 	}
 
-	headline, ok := streamBlock("heading", "Инструменты")
+	headline, ok := tui.StreamBlock("heading", "Инструменты", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock heading returned not ok")
 	}
@@ -2201,7 +2201,7 @@ func TestStreamBlockForTagHeading(t *testing.T) {
 	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Инструменты" {
 		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
 	}
-	tag, text := streamTagForBlock(block)
+	tag, text := tui.StreamTagForBlock(block)
 	if tag != "heading" || text != "Инструменты" {
 		t.Fatalf("streamTagForBlock heading = %q, %q, want heading", tag, text)
 	}
@@ -2448,7 +2448,7 @@ func TestStreamFinaliseAnswerLongProseSplitsIntoParagraphs(t *testing.T) {
 }
 
 func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
-	block, ok := thinkingStreamBlock(strings.Repeat("thought ", 3000))
+	block, ok := tui.ThinkingStreamBlock(strings.Repeat("thought ", 3000), richTextLimit)
 	if !ok {
 		t.Fatal("thinkingStreamBlock returned not ok")
 	}
@@ -2473,7 +2473,7 @@ func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
 }
 
 func TestStreamBlockParagraphResolvesRichText(t *testing.T) {
-	block, ok := streamBlock("paragraph", "Use `go build ./...` now")
+	block, ok := tui.StreamBlock("paragraph", "Use `go build ./...` now", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock paragraph returned not ok")
 	}
@@ -2491,7 +2491,7 @@ func TestStreamBlockParagraphResolvesRichText(t *testing.T) {
 }
 
 func TestStreamBlockPreformattedResolvesNestedRichText(t *testing.T) {
-	block, ok := streamBlock("preformatted", "read /a: read /a")
+	block, ok := tui.StreamBlock("preformatted", "read /a: read /a", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock preformatted returned not ok")
 	}
@@ -2509,7 +2509,7 @@ func TestStreamBlockPreformattedResolvesNestedRichText(t *testing.T) {
 }
 
 func TestToolStreamBlockUsesRichText(t *testing.T) {
-	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: "Run: *bold* now!"})
+	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: "Run: *bold* now!"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2596,7 +2596,7 @@ func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 }
 
 func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
-	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "read", Summary: "read the file"})
+	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "read", Summary: "read the file"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2612,7 +2612,7 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 // TestToolStreamBlockCarriesNoRawPayload: a tool call is named for the reader, not
 // dumped. The payload a call carried must never reach the chat as JSON.
 func TestToolStreamBlockCarriesNoRawPayload(t *testing.T) {
-	block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "codemode", Text: "{\"code\":\"const x = 1\",\"max_output_tokens\":9000}"})
+	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "codemode", Text: "{\"code\":\"const x = 1\",\"max_output_tokens\":9000}"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2635,7 +2635,7 @@ func TestToolStreamBlockCarriesNoRawPayload(t *testing.T) {
 // TestToolStreamBlockRefusesUnnamedRawPayload: a call this bridge cannot name is not
 // content the reader is given, because naming it is all there is to show.
 func TestToolStreamBlockRefusesUnnamedRawPayload(t *testing.T) {
-	if _, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: "{\"command\":\"ls\"}"}); ok {
+	if _, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: "{\"command\":\"ls\"}"}); ok {
 		t.Fatal("an unnamed tool payload must not be rendered as content")
 	}
 }

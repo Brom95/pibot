@@ -352,7 +352,7 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 		}
 		ctx := context.Background()
 
-		content := []map[string]any{thinkingBlock(), streamBlockMust(t, "thinking", "same text")}
+		content := []map[string]any{tui.ThinkingBlock(), streamBlockMust(t, "thinking", "same text")}
 		blocks := statusLineFor(ctx, b, 200).refresh(content)
 		ds := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
 
@@ -387,9 +387,9 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 // streamBlockMust renders a stream block or fails the test.
 func streamBlockMust(t *testing.T, tag, text string) map[string]any {
 	t.Helper()
-	blk, ok := streamBlock(tag, text)
+	blk, ok := tui.StreamBlock(tag, text, richTextLimit)
 	if !ok {
-		t.Fatalf("streamBlock(%q, %q) returned not ok", tag, text)
+		t.Fatalf("tui.StreamBlock(%q, %q, richTextLimit) returned not ok", tag, text)
 	}
 	return blk
 }
@@ -441,16 +441,16 @@ func TestContentBlocksNeverContainDivider(t *testing.T) {
 		"```go\nfmt.Println(\"---\")\n```",
 		"- item one\n- item two\n\n---\n\nafter",
 	} {
-		blocks := richBlocksFromMarkdown(md, true)
+		blocks := tui.RichBlocksFromMarkdown(md, true, richTextLimit)
 		if n := countBlocksOfType(blocks, "divider"); n != 0 {
 			t.Fatalf("markdown %q produced %d divider block(s): %v", md, n, blocks)
 		}
 	}
 
 	for _, tag := range []string{"heading", "paragraph", "thinking", "preformatted", "report"} {
-		blk, ok := streamBlock(tag, "some content")
+		blk, ok := tui.StreamBlock(tag, "some content", richTextLimit)
 		if !ok {
-			t.Fatalf("streamBlock(%q) returned not ok", tag)
+			t.Fatalf("tui.StreamBlock(%q, richTextLimit) returned not ok", tag)
 		}
 		if blk["type"] == "divider" {
 			t.Fatalf("stream block for tag %q is a divider: %v", tag, blk)
@@ -464,7 +464,7 @@ func TestContentBlocksNeverContainDivider(t *testing.T) {
 
 	// A streamed tool action renders as a collapsible details block; its nested
 	// content must not carry a divider either.
-	if blk, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "bash", Text: "ls -la"}); ok {
+	if blk, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "bash", Text: "ls -la"}); ok {
 		if nested, ok := blk["blocks"].([]map[string]any); ok {
 			if n := countBlocksOfType(nested, "divider"); n != 0 {
 				t.Fatalf("tool details nested blocks carry %d divider(s): %v", n, blk)
@@ -504,7 +504,7 @@ func nestedTexts(blk map[string]any) []string {
 // firstReportFooter returns the first report footer block of a message, or nil.
 func firstReportFooter(blocks []map[string]any) map[string]any {
 	for _, blk := range blocks {
-		if isReportFooterBlock(blk) {
+		if tui.IsReportFooterBlock(blk) {
 			return blk
 		}
 	}

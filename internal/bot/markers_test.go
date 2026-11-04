@@ -141,9 +141,9 @@ func backdateBufferWindow(b *Bot, chatID int64) {
 
 // TestSectionAnchorIsMarkedParagraph: a streamed section anchor is a body-size
 // paragraph marked with the bookmark, not a heading block. Red today:
-// streamBlock("heading", …) returns {"type":"heading","size":2}.
+// tui.StreamBlock("heading", …, richTextLimit) returns {"type":"heading","size":2}.
 func TestSectionAnchorIsMarkedParagraph(t *testing.T) {
-	blk, ok := streamBlock("heading", "Инструменты")
+	blk, ok := tui.StreamBlock("heading", "Инструменты", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock heading returned not ok")
 	}
@@ -239,7 +239,7 @@ func TestStreamBlockForTagKeepsHeadingKind(t *testing.T) {
 	if block == nil || block.Kind != contract.BlockHeading || block.Text != "Инструменты" {
 		t.Fatalf("streamBlockForTag heading = %v, want contract.BlockHeading", block)
 	}
-	tag, text := streamTagForBlock(block)
+	tag, text := tui.StreamTagForBlock(block)
 	if tag != "heading" || text != "Инструменты" {
 		t.Fatalf("streamTagForBlock heading = %q, %q, want the heading tag and the unmarked text", tag, text)
 	}
@@ -362,7 +362,7 @@ func TestReportSummaryIsIdenticalInBothPaths(t *testing.T) {
 	if !ok {
 		t.Fatal("renderBatchBlock report returned not ok")
 	}
-	streamed, ok := streamBlock("report", "run report")
+	streamed, ok := tui.StreamBlock("report", "run report", richTextLimit)
 	if !ok {
 		t.Fatal("streamBlock report returned not ok")
 	}

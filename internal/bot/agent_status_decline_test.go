@@ -10,6 +10,8 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // The agent side can hand its own status line to a host to show (internal/agent/pi/showonly.go
@@ -55,7 +57,7 @@ func TestTheBridgedoesNotDeliverTheAgentsOwnStatusLineAsAReportMessage(t *testin
 }
 
 func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawText(t *testing.T) {
-	tag, text := streamTagForBlock(agentStatusBlock())
+	tag, text := tui.StreamTagForBlock(agentStatusBlock())
 	if tag != "" || text != "" {
 		t.Fatalf("a declined report concept produced tag %q and text %q: the interim path fell back to the raw status text the adapter handed over mangled", tag, text)
 	}
@@ -72,7 +74,7 @@ func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawTe
 	// already-worded content and no concept, because the tag round trip cannot carry one, and that
 	// text is shown as it stands.
 	rehydrated := &contract.Block{Kind: contract.BlockReport, Text: "📌 Compacted the context"}
-	tag, text = streamTagForBlock(rehydrated)
+	tag, text = tui.StreamTagForBlock(rehydrated)
 	if tag != "report" || text != "📌 Compacted the context" {
 		t.Fatalf("a report block carrying no concept stopped travelling (tag %q, text %q), which is the interim path this fallback exists for", tag, text)
 	}

@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -543,46 +542,6 @@ func streamBlockForTag(tag, text string) *contract.Block {
 	}
 }
 
-// streamTagForBlock maps a universal block onto its stream tag and text.
-func streamTagForBlock(b *contract.Block) (string, string) {
-	if b == nil {
-		return "", ""
-	}
-	switch b.Kind {
-	case contract.BlockToolCall:
-		text := strings.TrimSpace(b.Text)
-		if text == "" {
-			text = b.ToolName
-			if b.Summary != "" {
-				text = b.ToolName + ": " + b.Summary
-			}
-		}
-		return "preformatted", text
-	case contract.BlockThinking:
-		return "thinking", b.Text
-	case contract.BlockAnswer:
-		return "paragraph", b.Text
-	case contract.BlockHeading:
-		return "heading", b.Text
-	case contract.BlockReport:
-		// The concept travels, the words are this interface's own: the bridge asks the wording table to
-		// say what happened and reads no sentence out of the agent adapter. A concept this interface
-		// declines to show (the agent's own status line) stops here rather than falling through to the
-		// raw text the adapter handed over. A report rehydrated from a stream tag carries already-worded
-		// content and no concept - the tag round trip cannot carry a concept - so that text is shown as
-		// it stands, which is named as the limit of the interim path.
-		line := tui.ReportLine(b.Report)
-		if line == "" {
-			if b.Report.Kind != "" {
-				return "", ""
-			}
-			line = b.Text
-		}
-		return "report", line
-	}
-	return "", ""
-}
-
 // newDraftID allocates the next per-run draft id (a non-zero integer string).
 func (b *Bot) newDraftID() string {
 	b.draftSeq++
@@ -765,7 +724,7 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 	}
 	b.draftMu.Unlock()
 	for _, t := range targets {
-		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.draftID, richMessage(t.blocks), true); err != nil {
+		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.draftID, tui.RichMessage(t.blocks), true); err != nil {
 			log.Printf("bot: draft replay chat %d: %v", t.chatID, err)
 			continue
 		}
@@ -833,10 +792,10 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 			// ruled on 2026-11-03 that this copy arrives collapsed: the open thinking and
 			// tool blocks belong to the live stream, while what the reader scrolls back
 			// through keeps them folded.
-			content = append(content, collapseWorkingBlocks(blk))
+			content = append(content, tui.CollapseWorkingBlocks(blk))
 		}
 		blocks := statusLineFor(ctx, b, id).compose(content)
-		if err := b.SendRich(ctx, id, richMessage(blocks), true); err != nil {
+		if err := b.SendRich(ctx, id, tui.RichMessage(blocks), true); err != nil {
 			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
 			continue
 		}
@@ -851,13 +810,13 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 // send. Used notify selects the delivery mode: the run's final answer notifies,
 // every interim answer is sent with disable_notification=true.
 func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText string, notify bool) {
-	blocks := richBlocksFromMarkdown(answerText, true)
+	blocks := tui.RichBlocksFromMarkdown(answerText, true, richTextLimit)
 	// The prose marker applies to a common message only: an answer the agent wrote
 	// as a document (heading, list, code, table) keeps its structure.
 	tui.MarkProseMessage(blocks)
 	if len(blocks) > 0 {
 		blocks = statusLineFor(ctx, b, chatID).compose(blocks)
-		if err := b.SendRich(ctx, chatID, richMessage(blocks), !notify); err != nil {
+		if err := b.SendRich(ctx, chatID, tui.RichMessage(blocks), !notify); err != nil {
 			log.Printf("bot: sendAnswer chat %d: %v", chatID, err)
 		}
 	}
@@ -893,11 +852,11 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 		tui.MarkProseBlock(blk)
 		// The same history rule as the window dump: working text arrives folded here,
 		// open only in the live draft.
-		content = append(content, collapseWorkingBlocks(blk))
+		content = append(content, tui.CollapseWorkingBlocks(blk))
 	}
 	blocks := statusLineFor(ctx, b, chatID).compose(content)
 	// Buffer content is interim: it arrives silently, never as a notification.
-	if err := b.SendRich(ctx, chatID, richMessage(blocks), true); err != nil {
+	if err := b.SendRich(ctx, chatID, tui.RichMessage(blocks), true); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
 	}
 }
@@ -915,7 +874,7 @@ func (b *Bot) closeAndRestartDraft(ctx context.Context, chatID int64) {
 	if b.drafts == nil {
 		b.drafts = map[int64]*draftState{}
 	}
-	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{thinkingBlock()})
+	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{tui.ThinkingBlock()})
 	ns := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
 	b.drafts[chatID] = ns
 	b.draftMu.Unlock()
@@ -1052,13 +1011,13 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 	}
 	switch block.Kind {
 	case contract.BlockToolCall:
-		return toolStreamBlock(block)
+		return tui.ToolStreamBlock(block)
 	case contract.BlockThinking, contract.BlockHeading:
-		tag, text := streamTagForBlock(block)
+		tag, text := tui.StreamTagForBlock(block)
 		if tag == "" {
 			return nil, false
 		}
-		return streamBlock(tag, text)
+		return tui.StreamBlock(tag, text, richTextLimit)
 	case contract.BlockReport:
 		line := tui.ReportLine(block.Report)
 		if line == "" {
@@ -1075,7 +1034,7 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 		if line == "" {
 			return nil, false
 		}
-		return reportFooterBlock(tui.ToTelegram(line)), true
+		return tui.ReportFooterBlock(tui.ToTelegram(line)), true
 	case contract.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {
@@ -2139,7 +2098,7 @@ func splitTrailing(data string) (string, string) {
 // editToStartMenu rewrites the current message back to the start menu.
 func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
 	rows := b.StartScreenRows(cb.Message.Chat.ID)
-	blocks := []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(startMenuText))}
+	blocks := []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(startMenuText))}
 	richMessage := map[string]any{"blocks": blocks}
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
@@ -2380,7 +2339,7 @@ func detailStreamCode(stream string) tui.Code {
 func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallbackQuery, root string) error {
 	dirs := b.projectDirs(ctx)
 	rows := b.projectListRows(root, dirs, 1)
-	blocks := []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(selectProjectText))}
+	blocks := []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(selectProjectText))}
 	richMessage := map[string]any{"blocks": blocks}
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
@@ -2929,7 +2888,7 @@ func (p statusLineParts) empty() bool {
 // first folds the report footers the content accumulated, so a message carries
 // one report footer however many report blocks it holds.
 func (p statusLineParts) compose(content []map[string]any) []map[string]any {
-	content = foldReportFooters(content)
+	content = tui.FoldReportFooters(content)
 	if p.empty() {
 		return content
 	}
@@ -2982,88 +2941,6 @@ func stripStatusLine(blocks []map[string]any) []map[string]any {
 		out = append(out, blk)
 	}
 	return out
-}
-
-// reportFooterBlock mints the report footer: one collapsible block labeled with
-// the report marker, holding the report text as a body-size paragraph. The batch
-// path and the interim stream path mint it here, so a report reads the same
-// wherever it lands, and it is the only place that labels a report block.
-func reportFooterBlock(richText any) map[string]any {
-	return map[string]any{
-		"type":    "details",
-		"summary": tui.ReportSummary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": richText}},
-		"is_open": false,
-	}
-}
-
-// isReportFooterBlock reports whether a rendered block is a report footer: the
-// collapsible labeled with the report marker.
-func isReportFooterBlock(block map[string]any) bool {
-	if block == nil || block["type"] != "details" {
-		return false
-	}
-	sum, _ := block["summary"].(string)
-	return sum == tui.ReportSummary
-}
-
-// foldReportFooters keeps one report footer per message, not one per report
-// block. A message can accumulate several report blocks - a compaction, a retry,
-// a summarization - and each of them is minted as its own collapsible labeled
-// with the report marker. The label belongs to the message: every report footer
-// after the first folds its nested content into the first one, in delivery
-// order, and gives up its own block.
-//
-// Folding never writes through a block map it was given: the same rendered block
-// is shared by the draft and the buffer state, so the footer that receives the
-// folded content is copied first. That also makes folding idempotent - composing
-// the same list twice folds the same footer, never into itself.
-func foldReportFooters(blocks []map[string]any) []map[string]any {
-	if len(blocks) < 2 {
-		return blocks
-	}
-	out := make([]map[string]any, 0, len(blocks))
-	firstIdx := -1
-	folded := false
-	for _, blk := range blocks {
-		if !isReportFooterBlock(blk) {
-			out = append(out, blk)
-			continue
-		}
-		if firstIdx < 0 {
-			firstIdx = len(out)
-			out = append(out, blk)
-			continue
-		}
-		if !folded {
-			out[firstIdx] = copyReportFooter(out[firstIdx])
-			folded = true
-		}
-		dst := out[firstIdx]
-		nested, _ := dst["blocks"].([]map[string]any)
-		extra, _ := blk["blocks"].([]map[string]any)
-		merged := make([]map[string]any, 0, len(nested)+len(extra))
-		merged = append(merged, nested...)
-		merged = append(merged, extra...)
-		dst["blocks"] = merged
-	}
-	return out
-}
-
-// copyReportFooter duplicates a report footer block and its nested block slice,
-// so folding writes to the copy instead of to a block map another message
-// delivery still holds.
-func copyReportFooter(block map[string]any) map[string]any {
-	dup := make(map[string]any, len(block))
-	for k, v := range block {
-		dup[k] = v
-	}
-	if nested, ok := block["blocks"].([]map[string]any); ok {
-		cp := make([]map[string]any, len(nested))
-		copy(cp, nested)
-		dup["blocks"] = cp
-	}
-	return dup
 }
 
 // statusLineFor builds the chat's statusline as its two regions. Both are empty
@@ -3139,12 +3016,12 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 
 	if len(headerParts) > 0 {
 		parts.header = []map[string]any{
-			telegram.RichBlockParagraph(telegram.RichText(strings.Join(headerParts, " · "))),
-			telegram.RichBlockDivider(),
+			tui.RichBlockParagraph(tui.RichText(strings.Join(headerParts, " · "))),
+			tui.RichBlockDivider(),
 		}
 	}
 	if len(footerParts) > 0 {
-		parts.footer = []map[string]any{telegram.RichBlockFooter(telegram.RichText(strings.Join(footerParts, " · ")))}
+		parts.footer = []map[string]any{tui.RichBlockFooter(tui.RichText(strings.Join(footerParts, " · ")))}
 	}
 	return parts
 }
@@ -3511,7 +3388,7 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	if b.drafts == nil {
 		b.drafts = map[int64]*draftState{}
 	}
-	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{thinkingBlock()})
+	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{tui.ThinkingBlock()})
 	ds := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
 	b.drafts[chatID] = ds
 	// A fresh run follows the normal notification policy again.
@@ -3586,14 +3463,14 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	proseStream := false
 	switch block.Kind {
 	case contract.BlockToolCall:
-		stream, ok = toolStreamBlock(block)
+		stream, ok = tui.ToolStreamBlock(block)
 	case contract.BlockThinking, contract.BlockHeading, contract.BlockReport:
-		tag, text := streamTagForBlock(block)
+		tag, text := tui.StreamTagForBlock(block)
 		if tag == "" {
 			ok = false
 			stream = nil
 		} else {
-			stream, ok = streamBlock(tag, text)
+			stream, ok = tui.StreamBlock(tag, text, richTextLimit)
 		}
 	case contract.BlockAnswer:
 		answerText := strings.TrimSpace(block.Text)
@@ -3965,42 +3842,6 @@ func (b *Bot) refuseUnofferedDirKey(ctx context.Context, cb *telegram.TelegramCa
 // words that keep a working-block dump from being read as the run's ending.
 var noAnswerNotice = tui.Sentence(tui.RunClosedWithoutAnswer)
 
-// collapseWorkingBlocks returns the history shape of a working block: a thinking or a
-// tool expander arrives folded in a window message. The block is copied rather than
-// mutated, because the very same map is standing open in the chat's live draft.
-func collapseWorkingBlocks(blk map[string]any) map[string]any {
-	if blk == nil {
-		return nil
-	}
-	kind, _ := blk["type"].(string)
-	summary, _ := blk["summary"].(string)
-	working := kind == "details" && (strings.Contains(summary, tui.ThinkingHeading) || strings.Contains(summary, tui.ToolSummaryPrefix))
-	if !working {
-		if nested, ok := blk["blocks"].([]map[string]any); ok {
-			blk["blocks"] = collapseWorkingBlocksIn(nested)
-		}
-		return blk
-	}
-	folded := make(map[string]any, len(blk))
-	for k, v := range blk {
-		folded[k] = v
-	}
-	folded["is_open"] = false
-	if nested, ok := blk["blocks"].([]map[string]any); ok {
-		folded["blocks"] = collapseWorkingBlocksIn(nested)
-	}
-	return folded
-}
-
-// collapseWorkingBlocksIn maps the collapse over a list of blocks.
-func collapseWorkingBlocksIn(blocks []map[string]any) []map[string]any {
-	out := make([]map[string]any, 0, len(blocks))
-	for _, blk := range blocks {
-		out = append(out, collapseWorkingBlocks(blk))
-	}
-	return out
-}
-
 // interruptionNotice is the plain outcome line for an interrupted run: one short
 // sentence, no formatting markers, and it carries the interruption notification.
 var interruptionNotice = tui.Sentence(tui.RunInterrupted)
@@ -4060,208 +3901,12 @@ func answerAlreadyDelivered(answerText, liveAnswer string) bool {
 	return strings.TrimSpace(answerText) == strings.TrimSpace(liveAnswer)
 }
 
-// richBlocksFromMarkdown converts markdown-ish assistant text (the final
-// answer, and thinking content) into Telegram rich blocks. Fenced code regions
-// become preformatted blocks carrying clean code text (with the fence language
-// when detected); ATX headings become section heading blocks; markdown lists
-// become list blocks; prose becomes paragraph blocks with Telegram markdown
-// resolved (resolveProse). Block-level constructs survive instead of being
-// stripped into plain text, and over-long prose is split into several paragraph
-// blocks without truncating content, so plain answers are unaffected.
-func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
-	answerText := strings.TrimSpace(text)
-	if answerText == "" {
-		return nil
-	}
-	resolve := func(s string) string {
-		if resolveProse {
-			return tui.ToTelegram(s)
-		}
-		return s
-	}
-	var blocks []map[string]any
-	var prose strings.Builder
-	flushProse := func() {
-		paraText := strings.TrimSpace(prose.String())
-		prose.Reset()
-		if paraText == "" {
-			return
-		}
-		if resolveProse {
-			paraText = tui.ToTelegram(paraText)
-		}
-		for _, chunk := range tui.SplitRichText(paraText, richTextLimit) {
-			if chunk = strings.TrimSpace(chunk); chunk != "" {
-				blocks = append(blocks, telegram.RichBlockParagraph(tui.ProseRichText(chunk)))
-			}
-		}
-	}
-	var list *tui.ListRun
-	flushList := func() {
-		if list == nil {
-			return
-		}
-		if b := richListBlock(list, resolve); b != nil {
-			blocks = append(blocks, b)
-		}
-		list = nil
-	}
-	var tableRows [][]string
-	flushTable := func() {
-		if len(tableRows) == 0 {
-			return
-		}
-		rows := make([][]any, 0, len(tableRows))
-		for i, row := range tableRows {
-			cells := make([]any, 0, len(row))
-			for _, c := range row {
-				cell := map[string]any{"text": tui.ProseRichText(c)}
-				if i == 0 {
-					cell["is_header"] = true
-				}
-				cells = append(cells, cell)
-			}
-			rows = append(rows, cells)
-		}
-		blocks = append(blocks, telegram.RichBlockTable(rows))
-		tableRows = nil
-	}
-	inFence := false
-	lang := ""
-	var code strings.Builder
-	flushCode := func() {
-		if inFence {
-			flushProse()
-			blocks = append(blocks, telegram.RichBlockPreformatted(lang, strings.TrimSpace(code.String())))
-			code.Reset()
-			inFence = false
-		}
-	}
-	for _, line := range strings.Split(answerText, "\n") {
-		trimmed := strings.TrimRight(line, " \t")
-		if inFence {
-			if isFenceEnd(trimmed) {
-				flushCode()
-			} else {
-				code.WriteString(line)
-				code.WriteString("\n")
-			}
-			continue
-		}
-		if tui.IsTableRow(trimmed) {
-			flushProse()
-			flushList()
-			cells := tui.TableCells(trimmed)
-			if len(cells) >= 2 && !tui.IsTableSeparatorRow(cells) {
-				tableRows = append(tableRows, cells)
-			}
-			continue
-		}
-		flushTable()
-		if isFenceStart(trimmed) {
-			inFence = true
-			lang = fenceLanguage(trimmed)
-			code.Reset()
-			continue
-		}
-		if size := tui.HeadingSize(trimmed); size > 0 {
-			flushProse()
-			flushList()
-			blocks = append(blocks, telegram.RichBlockHeading(size, telegram.RichText(tui.UnescapeRichText(resolve(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))))
-			continue
-		}
-		if item, ok := tui.ParseListItem(trimmed); ok {
-			indent := item.Indent
-			if list == nil || !list.Accepts(item, indent) {
-				flushList()
-				list = &tui.ListRun{Ordered: item.Ordered, BaseIndent: indent}
-			}
-			list.Add(item, indent)
-			continue
-		}
-		flushList()
-		if strings.TrimSpace(trimmed) == "" {
-			// A blank line terminates the current markdown paragraph.
-			flushProse()
-			continue
-		}
-		prose.WriteString(line)
-		prose.WriteString("\n")
-	}
-	flushCode()
-	flushProse()
-	flushTable()
-	flushList()
-	return blocks
-}
-
 // richTextLimit is the max rendered rich-text length of one paragraph block
 // before the content is split into several blocks without truncating. The
 // budget is derived from the prose marker: len(tui.ProseMarker) bytes are held
 // free so that the marker a common paragraph message carries can never push a
 // delivered block past Telegram's 4096-byte limit.
 const richTextLimit = telegram.MessageTextMaxLen - len(tui.ProseMarker)
-
-// richListBlock renders a finished list run as a Telegram rich list block. The run
-// already holds the items, their style and their checkbox state: this is the one place
-// that turns them into Telegram block dictionaries, and it stays in the bridge until 4.4
-// moves the rendering itself, because these dictionaries are transport shapes.
-func richListBlock(l *tui.ListRun, resolve func(string) string) map[string]any {
-	if l == nil || len(l.Items) == 0 {
-		return nil
-	}
-	items := make([]any, 0, len(l.Items))
-	for i := range l.Items {
-		if strings.TrimSpace(l.Items[i].Text) == "" {
-			continue
-		}
-		item := map[string]any{
-			"blocks": []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(resolve(l.Items[i].Text)))},
-		}
-		if l.Items[i].Task {
-			item["has_checkbox"] = true
-			item["is_checked"] = l.Items[i].Checked
-		}
-		if l.Ordered {
-			item["type"] = "1"
-			item["value"] = i + 1
-		}
-		items = append(items, item)
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	return telegram.RichBlockList(items)
-}
-
-// isFenceStart reports whether a line opens a code fence. Fences use a run of
-// three or more backticks or tildes as the marker, optionally tagged with a
-// language. A single backtick is inline code, not a fence start.
-// isFenceStart reports whether a line opens a code fence. The rule is internal/format's, shared with
-// the markdown stripper: a run of three or more backticks or tildes, optionally tagged with a
-// language. A single backtick is inline code, not a fence start.
-func isFenceStart(line string) bool { return tui.IsFenceStart(line) }
-
-// isFenceEnd reports whether a line closes a code fence: a bare run of fence
-// marker characters (backticks and/or tildes).
-func isFenceEnd(line string) bool {
-	if line == "" {
-		return false
-	}
-	for _, r := range line {
-		if r != '`' && r != '~' {
-			return false
-		}
-	}
-	return true
-}
-
-// fenceLanguage extracts the optional language tag from a fence opening line.
-func fenceLanguage(line string) string {
-	s := strings.TrimSpace(line)
-	s = strings.TrimLeft(s, "`~")
-	return strings.TrimSpace(s)
-}
 
 // StreamErrorHandler sends a plain-text error message for a failed run. The
 // error is distinct from the streamed rich-message draft: the user gets a plain
@@ -4299,66 +3944,12 @@ func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string)
 	}
 }
 
-// draftBlocksContent renders the draft's blocks into a single string used only
-// to tell whether the draft content actually changed since the last push.
-func draftBlocksContent(blocks []map[string]any) string {
-	if len(blocks) == 0 {
-		return ""
-	}
-	parts := make([]string, 0, len(blocks))
-	for _, b := range blocks {
-		parts = append(parts, blockContentKey(b))
-	}
-	return strings.Join(parts, "|")
-}
-
-// blockContentKey describes one block completely for the draft dedup: its type,
-// its text (plain or rich runs), its summary, and every block nested under it.
-// A collapsible whose summary or nested content changed is different draft
-// content: describing only the type and the top-level text would call two
-// thinking, tool or report blocks identical, and the draft would never be
-// updated with what the agent produced.
-func blockContentKey(block map[string]any) string {
-	if block == nil {
-		return "<nil>"
-	}
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("%T:%v", block["type"], block["text"]))
-	if sum, ok := block["summary"].(string); ok && sum != "" {
-		sb.WriteString("|sum:")
-		sb.WriteString(sum)
-	}
-	switch nested := block["blocks"].(type) {
-	case []map[string]any:
-		if len(nested) > 0 {
-			sb.WriteString("|{")
-			for _, n := range nested {
-				sb.WriteString(blockContentKey(n))
-			}
-			sb.WriteString("}")
-		}
-	case []any:
-		if len(nested) > 0 {
-			sb.WriteString("|{")
-			for _, n := range nested {
-				if m, ok := n.(map[string]any); ok {
-					sb.WriteString(blockContentKey(m))
-				} else {
-					sb.WriteString(fmt.Sprintf("%T:%v", n, n))
-				}
-			}
-			sb.WriteString("}")
-		}
-	}
-	return sb.String()
-}
-
 // saveDraft pushes the partial rich message (blocks so far) as a draft.
 // canStop shows the stop button while the run is in flight. A push whose content
 // is identical to the previous one is skipped, so the draft is not resent for
 // nothing.
 func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *draftState, canStop bool) error {
-	h := draftBlocksContent(ds.blocks)
+	h := tui.DraftBlocksContent(ds.blocks)
 	if h == ds.lastDraftHash {
 		// Identical content since last send; skip to avoid duplicate draft delivery.
 		return nil
@@ -4368,7 +3959,7 @@ func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *draftState, canSt
 	if err != nil {
 		return err
 	}
-	_, err = b.tg.SendRichMessageDraft(ctx, chatID, draftID, richMessage(ds.blocks), canStop)
+	_, err = b.tg.SendRichMessageDraft(ctx, chatID, draftID, tui.RichMessage(ds.blocks), canStop)
 	return err
 }
 
@@ -4384,153 +3975,6 @@ func (b *Bot) finalizeDraft(ctx context.Context, chatID int64, blocks []map[stri
 	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification, nil)
 	return err
-}
-
-// richMessage builds the bare InputRichMessage content (blocks) from the
-// accumulated blocks. The Telegram client places it directly as the rich_message
-// field when sending, so no wrapper, version or draft_id may be added here.
-func richMessage(blocks []map[string]any) map[string]any {
-	return map[string]any{"blocks": blocks}
-}
-
-// thinkingBlock is the "thinking" placeholder shown at the start of a run. It
-// renders an animated "Thinking..." placeholder in the draft and cannot appear
-// in a regular message, so it is dropped on finalise.
-func thinkingBlock() map[string]any {
-	return map[string]any{"type": "thinking", "text": "Thinking..."}
-}
-
-// streamBlock renders an interim block for a stream tag. It returns false for an
-// unknown tag or empty text. Block types follow the Telegram Bot API InputRichBlock
-// shapes: "pre" for preformatted text, "blockquote" for streamed reasoning and
-// "paragraph" for streamed text.
-// toolDetailsBlock renders a tool action as a collapsible details block. The
-// summary carries the one-line "🔧 <tool>: <summary>" header (the tool name
-// plus its argument when known); the nested block holds the action text. The
-// block is collapsed by default, so a run of tool actions reads as compact
-// summaries until the user expands one.
-func toolDetailsBlock(text string) (map[string]any, bool) {
-	t := strings.TrimSpace(text)
-	if t == "" {
-		return nil, false
-	}
-	return map[string]any{
-		"type":    "details",
-		"summary": tui.ToolSummaryPrefix + t,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(t))}},
-	}, true
-}
-
-// toolStreamBlock renders a tool-call block as a collapsible details block. The
-// collapsed summary carries the one-line tool-action header: the bare tool
-// name, without the action arguments. The nested block carries the action
-// payload as a multiline code block with JSON syntax when the action carries a
-// raw tool-call JSON payload, falling back to the human-readable action text.
-// The block is OPEN in the run stream, by the Master's ruling of 2026-11-03: a
-// reader sees what the agent side did without expanding each action, and each
-// action still travels as a block of its own rather than as answer prose.
-func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
-	summary := strings.TrimSpace(b.ToolName)
-	human := strings.TrimSpace(b.Text)
-	if summary == "" {
-		if looksLikeJSONPayload(human) {
-			// A call this bridge cannot name has nothing to show it: naming it is all
-			// the reader would get, and the payload it carried is not the agent speaking.
-			return nil, false
-		}
-		summary = human
-	}
-	if summary == "" {
-		return nil, false
-	}
-	nested := human
-	if nested == "" || looksLikeJSONPayload(nested) {
-		nested = summary
-	}
-	return map[string]any{
-		"type":    "details",
-		"summary": tui.ToolSummaryPrefix + summary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(nested))}},
-		"is_open": true,
-	}, true
-}
-
-// looksLikeJSONPayload reports that a block carries a tool-call argument payload
-// rather than words the agent chose.
-func looksLikeJSONPayload(text string) bool {
-	trimmed := strings.TrimSpace(text)
-	if !strings.HasPrefix(trimmed, "{") {
-		return false
-	}
-	return json.Valid([]byte(trimmed))
-}
-
-// thinkingStreamBlock renders an interim thinking block as a collapsible details
-// block: the summary carries the "Thinking" heading and the nested blocks hold
-// the thinking content as the block body. The block is OPEN in the run stream:
-// the Master's ruling of 2026-11-03 keeps the working text visible without a tap,
-// while the block stays a block of its own so it is never read as answer prose.
-func thinkingStreamBlock(text string) (map[string]any, bool) {
-	t := strings.TrimSpace(text)
-	if t == "" {
-		return nil, false
-	}
-	blocks := richBlocksFromMarkdown(t, true)
-	if len(blocks) == 0 {
-		return nil, false
-	}
-	return map[string]any{
-		"type":    "details",
-		"summary": tui.ThinkingHeading,
-		"blocks":  blocks,
-		"is_open": true,
-	}, true
-}
-
-// streamBlock renders an interim block for a stream tag. It returns false for an
-// unknown tag or empty text.
-//
-// Block shapes follow the Telegram Bot API InputRichBlock types:
-//   - "heading"     -> SectionHeading (size 2) as a visual anchor.
-//   - "preformatted" -> Details: a collapsible tool action whose summary is the
-//     "🔧 <tool>: <summary>" one-line header and whose nested block carries the
-//     action text.
-//   - "thinking"    -> Details: a collapsible thinking block whose summary is the
-//     "Thinking" heading and whose nested block carries the thinking content.
-//   - "paragraph"  -> Paragraph: streamed answer text.
-func streamBlock(tag, text string) (map[string]any, bool) {
-	t := strings.TrimSpace(text)
-	if t == "" {
-		return nil, false
-	}
-	switch tag {
-	case "heading":
-		// A run's section anchor is content, not chrome: it is minted as a
-		// body-size paragraph carrying the section marker instead of a Telegram
-		// heading block. A heading block is the one rich block type that cannot
-		// sit inside a details block, so minting anchors as plain marked
-		// paragraphs is what makes every interim block placeable: only the run's
-		// opening header and closing footer stay outside a details block.
-		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(tui.MarkSection(t)))}, true
-	case "preformatted":
-		block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: t})
-		if !ok {
-			return nil, false
-		}
-		return block, true
-	case "thinking":
-		block, ok := thinkingStreamBlock(t)
-		if !ok {
-			return nil, false
-		}
-		return block, true
-	case "paragraph":
-		return tui.ProseStreamBlock(t), true
-	case "report":
-		return reportFooterBlock(tui.ProseRichText(tui.ToTelegram(t))), true
-	default:
-		return nil, false
-	}
 }
 
 // Detach clears the chat's session routing while keeping the agent instance
@@ -4587,9 +4031,9 @@ func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contra
 // SendRichMenu sends a menu (start screen or project list) as a rich message with
 // rich-text buttons, silently and with the same inline keyboard attached.
 func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []tui.Row) error {
-	blocks := richBlocksFromMarkdown(text, true)
+	blocks := tui.RichBlocksFromMarkdown(text, true, richTextLimit)
 	if len(blocks) == 0 {
-		blocks = []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(strings.TrimSpace(text)))}
+		blocks = []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(strings.TrimSpace(text)))}
 	}
 	richMessage := map[string]any{"blocks": blocks}
 

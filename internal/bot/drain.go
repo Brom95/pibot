@@ -161,7 +161,7 @@ func (b *Bot) AbandonDelivery(ctx context.Context, conv contract.ConversationID,
 			tui.MarkProseBlock(blk)
 			content = append(content, blk)
 		}
-		if err := b.SendRich(ctx, chatID, richMessage(statusLineFor(ctx, b, chatID).compose(content)), true); err != nil {
+		if err := b.SendRich(ctx, chatID, tui.RichMessage(statusLineFor(ctx, b, chatID).compose(content)), true); err != nil {
 			log.Printf("bot: drain flush chat %d: %v", chatID, err)
 			flushErr = err
 		}

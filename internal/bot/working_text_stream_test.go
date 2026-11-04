@@ -170,14 +170,14 @@ func TestWorkingTextBlocksAreOpenInTheRunStream(t *testing.T) {
 // TestThinkingAndToolStreamBlocksAreOpen mints the two blocks directly, so the
 // rule is pinned at the mint point and not only in one delivery path.
 func TestThinkingAndToolStreamBlocksAreOpen(t *testing.T) {
-	think, ok := thinkingStreamBlock(planningProse)
+	think, ok := tui.ThinkingStreamBlock(planningProse, richTextLimit)
 	if !ok {
 		t.Fatal("thinkingStreamBlock returned not ok")
 	}
 	if open, _ := think["is_open"].(bool); !open {
 		t.Errorf("thinkingStreamBlock is_open=%v, want open: %v", think["is_open"], think)
 	}
-	tool, ok := toolStreamBlock(toolCallBlock("bash: journalctl -u pibot.service"))
+	tool, ok := tui.ToolStreamBlock(toolCallBlock("bash: journalctl -u pibot.service"))
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -190,7 +190,7 @@ func TestThinkingAndToolStreamBlocksAreOpen(t *testing.T) {
 // ruling does not cover: a report is a one-line notice about what happened to the
 // run, and the agent-stream-reports spec keeps it collapsed.
 func TestReportsStayCollapsedWhileWorkingTextIsOpen(t *testing.T) {
-	report := reportFooterBlock(tui.ProseRichText("compaction done"))
+	report := tui.ReportFooterBlock(tui.ProseRichText("compaction done"))
 	if open, _ := report["is_open"].(bool); open {
 		t.Errorf("report footer is_open=%v, want collapsed: the ruling covers reasoning and tool actions, not reports", report["is_open"])
 	}
