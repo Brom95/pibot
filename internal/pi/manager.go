@@ -1557,6 +1557,9 @@ type Session struct {
 	// remembers the status lines it already carried so a restated one is not sent as a second message.
 	// Cadence sits here until rows 4.4 and 5.x put that decision on the interface that owns the reader.
 	showOnly *agentpi.ShowOnlyReader
+	// chromeRefused counts the terminal-chrome refusals per method, so the refusal row 4.11 requires the
+	// daemon to state stays a decision it named instead of becoming one line per request.
+	chromeRefused map[string]int
 	// runStream is this run's reconstruction of what the agent produced — its text
 	// as it streamed in, and the tool actions it performed — carried by
 	// internal/agent/pi. This side decides from it what a reader may see and what
@@ -1664,7 +1667,32 @@ func (s *Session) handleShowOnlyEvent(ev map[string]any) {
 	method, _ := ev["method"].(string)
 	switch method {
 	case "setWidget", "setTitle", "set_editor_text":
-		log.Printf("pibot: chat %d: the agent asked for terminal chrome this transport cannot carry: method=%s", s.ChatID, method)
+		s.noteChromeRefusal(method)
+	}
+}
+
+// chromeRefusalReportEvery bounds how often a refused terminal chrome is named after its first refusal.
+// Measured on this daemon 2026-11-04: a loaded pi package asks for a widget roughly three times a second
+// whether or not a run is in flight, which came to 27 784 refusal lines by 07:42 on 2026-11-04 and 68 149
+// on 2026-11-03, against a user journal holding 3.8G. Row 4.11 requires the refusal to be stated and not
+// swallowed; stating it once per request turned the decision into the noise that hides the journal the
+// Master reads.
+const chromeRefusalReportEvery = 100
+
+// noteChromeRefusal states the refusal in the daemon own log and keeps it readable: the first refusal of a
+// method is named on its own, and every chromeRefusalReportEvery requests after it the refusal is named
+// again carrying how many requests it has refused so far. A reader of the journal sees both that the daemon
+// decided and how much it decided against.
+func (s *Session) noteChromeRefusal(method string) {
+	s.mu.Lock()
+	if s.chromeRefused == nil {
+		s.chromeRefused = map[string]int{}
+	}
+	s.chromeRefused[method]++
+	count := s.chromeRefused[method]
+	s.mu.Unlock()
+	if count == 1 || count%chromeRefusalReportEvery == 0 {
+		log.Printf("pibot: chat %d: the agent asked for terminal chrome this transport cannot carry: method=%s refusals=%d", s.ChatID, method, count)
 	}
 }
 
