@@ -36,7 +36,7 @@ func TestWorkingTextDumpArrivesWhileTheDraftStreamIsLiveAndStaysCollapsed(t *tes
 	sendsBefore := len(ft.finalizes)
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[100]; bs != nil {
-		bs.windowStart = time.Now().Add(-31 * time.Second)
+		bs.WindowStart = time.Now().Add(-31 * time.Second)
 	}
 	b.bufferMu.Unlock()
 

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
@@ -31,10 +32,10 @@ func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 		cfg: &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:  ct,
 
-		drafts:         map[int64]*draftState{},
-		batches:        map[int64]*batchState{},
+		drafts:         map[int64]*tui.Draft{},
+		batches:        map[int64]*tui.BatchRun{},
 		pendingDirName: map[int64]string{},
-		bufferStates:   map[int64]*bufferState{},
+		bufferStates:   map[int64]*tui.BufferWindow{},
 		stoppedChats:   map[int64]bool{}}
 	wireAllPorts(b, agentStub)
 	// The drain decides what is in flight by reading the centre's records, so a bridge built for a
@@ -49,7 +50,7 @@ func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 func drainRunInFlight(b *Bot, chatID int64, ref string) {
 	b.runs.OpenRun(chatRef(chatID), ref)
 	b.bufferMu.Lock()
-	b.bufferStates[chatID] = &bufferState{windowStart: time.Now()}
+	b.bufferStates[chatID] = &tui.BufferWindow{WindowStart: time.Now()}
 	b.bufferMu.Unlock()
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
 }

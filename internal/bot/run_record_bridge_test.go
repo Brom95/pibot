@@ -8,6 +8,7 @@ package bot
 
 import (
 	"context"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,10 +30,10 @@ func newRecordBot(t *testing.T) (*Bot, *stubAgent) {
 		cfg: &config.Config{WorkingDir: "/tmp", StateFile: filepath.Join(dir, "pibot-state.json")},
 		tg:  &fakeTransport{},
 
-		drafts:         map[int64]*draftState{},
-		batches:        map[int64]*batchState{},
+		drafts:         map[int64]*tui.Draft{},
+		batches:        map[int64]*tui.BatchRun{},
 		pendingDirName: map[int64]string{},
-		bufferStates:   map[int64]*bufferState{},
+		bufferStates:   map[int64]*tui.BufferWindow{},
 		stoppedChats:   map[int64]bool{}}
 	wireAllPorts(b, agentStub)
 	b.runs = newRunLedger(b.runLedgerFile())

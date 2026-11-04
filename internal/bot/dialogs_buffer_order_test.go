@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 
@@ -18,11 +19,11 @@ import (
 func TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub := &tapHarness{}
-	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	b := &Bot{tg: ft, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}}
 	wireAllPorts(b, agentStub)
 
 	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "накопленный черновик тишины"})
-	if got := len(b.batches[42].blocks); got != 1 {
+	if got := len(b.batches[42].Blocks); got != 1 {
 		t.Fatalf("the batch this test stands on holds %d blocks, want one buffered block", got)
 	}
 
@@ -38,7 +39,7 @@ func TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt(t *testing.T) {
 	held := b.batches[42]
 	stored := 0
 	if held != nil {
-		stored = len(held.blocks)
+		stored = len(held.Blocks)
 	}
 	b.batchMu.Unlock()
 	if stored != 0 {

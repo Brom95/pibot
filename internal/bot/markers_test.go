@@ -132,7 +132,7 @@ func allDeliveredBlocks(ft *fakeTransport) []map[string]any {
 func backdateBufferWindow(b *Bot, chatID int64) {
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[chatID]; bs != nil {
-		bs.windowStart = time.Now().Add(-31 * time.Second)
+		bs.WindowStart = time.Now().Add(-31 * time.Second)
 	}
 	b.bufferMu.Unlock()
 }

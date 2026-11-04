@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded(t *testing.T) {
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 	b.runs.OpenRun(chatRef(42), "session-7")
 	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now()}
+	b.bufferStates[42] = &tui.BufferWindow{WindowStart: time.Now()}
 	b.bufferMu.Unlock()
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(42), true)
 
@@ -73,7 +74,7 @@ func TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded(t *testing.T) {
 	h := &endingHarness{b: b, after: 50 * time.Millisecond, settle: 250 * time.Millisecond}
 	wireAllPorts(b, h)
 	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now()}
+	b.bufferStates[42] = &tui.BufferWindow{WindowStart: time.Now()}
 	b.bufferMu.Unlock()
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(42), true)
 	b.drainTimeout = 6 * time.Second

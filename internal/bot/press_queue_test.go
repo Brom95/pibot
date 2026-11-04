@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"sync"
 	"testing"
 	"time"
@@ -129,7 +130,7 @@ func (s *pressQueueTransport) SendMessageWithMarkup(ctx context.Context, chatID 
 func (s *pressQueueTransport) SendRichMessage(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool, replyMarkup map[string]any) (any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
-func (s *pressQueueTransport) SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error) {
+func (s *pressQueueTransport) SendRichMessageDraft(ctx context.Context, chatID int64, DraftID int64, richMessage map[string]any, canStop bool) (any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
 func (s *pressQueueTransport) EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error {
@@ -240,10 +241,10 @@ func pressQueueBot(t *testing.T, tg *pressQueueTransport, h *blockingHarness) *B
 	b := &Bot{
 		cfg:            &config.Config{WorkingDir: t.TempDir(), StateFile: t.TempDir() + "/pibot-state.json", TelegramAllowedUserID: 0},
 		tg:             tg,
-		drafts:         map[int64]*draftState{},
-		batches:        map[int64]*batchState{},
+		drafts:         map[int64]*tui.Draft{},
+		batches:        map[int64]*tui.BatchRun{},
 		pendingDirName: map[int64]string{},
-		bufferStates:   map[int64]*bufferState{},
+		bufferStates:   map[int64]*tui.BufferWindow{},
 		runs:           manager.NewRunLedgerStore(t.TempDir() + "/press-ledger.json"),
 	}
 	wireAllPorts(b, h)

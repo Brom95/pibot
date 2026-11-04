@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
@@ -21,16 +22,16 @@ import (
 func TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething(t *testing.T) {
 	ft := &fakeTransport{calls: []string{}}
 	agentStub := &tapHarness{}
-	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	b := &Bot{tg: ft, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}}
 	wireAllPorts(b, agentStub)
 
 	// A run whose stream is live in this chat right now: an edited draft carrying interim content, and an
 	// answer the stream is holding because nothing has proved it interim yet.
-	b.drafts[42] = &draftState{
-		draftID:     "777",
-		blocks:      []map[string]any{{"type": "text", "text": "черновик стрима до вопроса"}},
-		heldAnswer:  "половина ответа до вопроса",
-		lastUpdated: time.Now(),
+	b.drafts[42] = &tui.Draft{
+		DraftID:     "777",
+		Blocks:      []map[string]any{{"type": "text", "text": "черновик стрима до вопроса"}},
+		HeldAnswer:  "половина ответа до вопроса",
+		LastUpdated: time.Now(),
 	}
 	b.addBatchBlock(42, &contract.Block{Kind: contract.BlockAnswer, Text: "накопленный буфер до вопроса"})
 
@@ -65,11 +66,11 @@ func TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething(t *testing.T) {
 	if ds == nil {
 		t.Fatalf("the stream was dropped instead of closed: the run cannot go on producing content in this chat after the question")
 	}
-	if len(ds.blocks) > 0 || ds.heldAnswer != "" {
-		t.Fatalf("the stream that was open before the question was not closed: the chat still holds %v blocks and %q (draft id %q)", len(ds.blocks), ds.heldAnswer, ds.draftID)
+	if len(ds.Blocks) > 0 || ds.HeldAnswer != "" {
+		t.Fatalf("the stream that was open before the question was not closed: the chat still holds %v blocks and %q (draft id %q)", len(ds.Blocks), ds.HeldAnswer, ds.DraftID)
 	}
-	if ds.draftID == "777" {
-		t.Fatalf("the run continues on the very draft the question was asked on top of (id %q), so the question sits on a message that goes on being edited", ds.draftID)
+	if ds.DraftID == "777" {
+		t.Fatalf("the run continues on the very draft the question was asked on top of (id %q), so the question sits on a message that goes on being edited", ds.DraftID)
 	}
 	for i, call := range ft.calls {
 		if i > questionAt && strings.HasPrefix(call, "draft ") {

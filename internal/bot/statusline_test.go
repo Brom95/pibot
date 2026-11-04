@@ -353,8 +353,8 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 		ctx := context.Background()
 
 		content := []map[string]any{tui.ThinkingBlock(), streamBlockMust(t, "thinking", "same text")}
-		blocks := statusLineFor(ctx, b, 200).refresh(content)
-		ds := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
+		blocks := statusLineFor(ctx, b, 200).Refresh(content)
+		ds := &tui.Draft{DraftID: b.newDraftID(), Blocks: blocks, LastUpdated: time.Now()}
 
 		if err := b.saveDraft(ctx, 200, ds, true); err != nil {
 			t.Fatalf("%s: first saveDraft: %v", name, err)
@@ -365,7 +365,7 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 
 		// Re-applying the statusline to the same content yields the same blocks and
 		// must not send the draft again.
-		ds.blocks = statusLineFor(ctx, b, 200).refresh(stripStatusLine(ds.blocks))
+		ds.Blocks = statusLineFor(ctx, b, 200).Refresh(tui.StripStatusLine(ds.Blocks))
 		if err := b.saveDraft(ctx, 200, ds, true); err != nil {
 			t.Fatalf("%s: second saveDraft: %v", name, err)
 		}
@@ -374,7 +374,7 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 		}
 
 		// New content must still be delivered.
-		ds.blocks = statusLineFor(ctx, b, 200).refresh(append(stripStatusLine(ds.blocks), streamBlockMust(t, "thinking", "new text")))
+		ds.Blocks = statusLineFor(ctx, b, 200).Refresh(append(tui.StripStatusLine(ds.Blocks), streamBlockMust(t, "thinking", "new text")))
 		if err := b.saveDraft(ctx, 200, ds, true); err != nil {
 			t.Fatalf("%s: third saveDraft: %v", name, err)
 		}
@@ -577,7 +577,7 @@ func TestOneFooterPerMessageNotPerBlock(t *testing.T) {
 		t.Fatalf("the interim message carries %d statusline footer block(s), want one: %v", n, interim)
 	}
 	if got := nestedTexts(firstReportFooter(interim)); len(got) != 2 {
-		t.Fatalf("the interim message lost a report inside its single footer: %v", interim)
+		t.Fatalf("the interim message lost a report inside its single Footer: %v", interim)
 	}
 
 	// The notifying final answer is its own message: one footer, and no report

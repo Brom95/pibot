@@ -19,7 +19,7 @@ import (
 func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub := &tapHarness{}
-	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	b := &Bot{tg: ft, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}}
 	wireAllPorts(b, agentStub)
 
 	b.handleStreamEvent(context.Background(), contract.Event{
@@ -71,7 +71,7 @@ func TestAQuestionAnsweredBeforeTheRunEndsIsNotTouchedAgain(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &tapHarness{}
 	agentStub2 := h
-	b := &Bot{tg: ft, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}}
+	b := &Bot{tg: ft, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}}
 	wireAllPorts(b, agentStub2)
 
 	// The question is rendered into the same chat and under the same handle the tap below carries, because

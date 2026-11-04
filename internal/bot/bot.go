@@ -86,7 +86,7 @@ type Bot struct {
 	// rather than with a fallback that pretends the capability was asked for.
 	dialogs  pi.DialogDoor
 	resumer  agent.Resumer
-	drafts   map[int64]*draftState
+	drafts   map[int64]*tui.Draft
 	draftMu  sync.Mutex
 	lastChat int64
 	// pollRetryDelay is the base wait before polling again after a failed poll. Zero means the
@@ -98,7 +98,7 @@ type Bot struct {
 	pollOffset         int64
 	// batches holds per-chat 30-second batch accumulators sent as a safety net
 	// when the chat is closed and the real-time stream is hidden.
-	batches map[int64]*batchState
+	batches map[int64]*tui.BatchRun
 	batchMu sync.Mutex
 	// pendingDirName holds chatID -> parent dir when waiting for a dir name
 	// for a new directory creation.
@@ -106,7 +106,7 @@ type Bot struct {
 	pendingDirMu   sync.Mutex
 	// bufferStates holds per-chat buffer state for the ~30-second buffer
 	// message: the time the last stream block arrived and whether a run is active.
-	bufferStates map[int64]*bufferState
+	bufferStates map[int64]*tui.BufferWindow
 	bufferMu     sync.Mutex
 	// stoppedChats marks chats whose run the user stopped, so that run's own
 	// closing delivery arrives silently and the stop acknowledgement stays the
@@ -163,46 +163,6 @@ type Bot struct {
 	// answer is still being written (Settle) - and the centre drives no resume into a chat the window
 	// covers. Only the first half keeps a buffer flushing, which is why the bridge reads Running.
 	deliveryWindows manager.DeliveryWindows
-}
-
-// bufferState holds the rendering cadence of a chat's interim blocks: when the current 30-second
-// accumulation window started and what it has accumulated. Whether this chat has a run in flight, and
-// whether its answer is still in the water after that run reported its end, is the centre's record
-// (manager.DeliveryWindows) and not a flag here: the drain and the resume director both need those
-// facts, and a bridge holding its own copy of them is a second answer to one question.
-type bufferState struct {
-	windowStart time.Time
-	blocks      []map[string]any
-}
-
-// batchState holds a 30-second batch accumulator for the safety-net grouping:
-// the accumulated blocks and the time the batch's first block arrived.
-type batchState struct {
-	blocks []*contract.Block
-	start  time.Time
-}
-
-// draftState holds the running rich-message draft for a chat: the Telegram
-// draft id and the blocks accumulated so far. It is recreated per run.
-type draftState struct {
-	draftID string
-	blocks  []map[string]any
-	// liveAnswer holds the trimmed text of an earlier mid-run answer that was
-	// already delivered live as its own message. The manager carries the last
-	// streamed answer text onto the run-end outcome, so finalise compares
-	// against it and skips re-sending text the user already has.
-	liveAnswer string
-	// heldAnswer holds the newest answer text that has NOT been delivered yet.
-	// Only a LATER answer block proves the held text was mid-run; otherwise the
-	// held text is the run's final answer, delivered as the run's one notifying
-	// final message instead of as a silent mid-run message.
-	heldAnswer string
-	// lastDraftHash tracks the last-sent draft content hash to avoid sending
-	// identical draft content twice.
-	lastDraftHash string
-	// lastUpdated tracks when the draft was last pushed so we can relaunch it
-	// every 30 seconds to re-notify the user if they left the chat.
-	lastUpdated time.Time
 }
 
 const (
@@ -560,7 +520,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -701,37 +661,37 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 	interval := time.Duration(batchFlushInterval) * time.Second
 	type replayTarget struct {
 		chatID  int64
-		draftID int64
-		blocks  []map[string]any
+		DraftID int64
+		Blocks  []map[string]any
 	}
 	var targets []replayTarget
 	b.draftMu.Lock()
 	now := time.Now()
 	for chatID, ds := range b.drafts {
-		if ds == nil || len(ds.blocks) == 0 {
+		if ds == nil || len(ds.Blocks) == 0 {
 			continue
 		}
-		if now.Sub(ds.lastUpdated) < interval {
+		if now.Sub(ds.LastUpdated) < interval {
 			continue
 		}
-		draftID, err := strconv.ParseInt(ds.draftID, 10, 64)
+		DraftID, err := strconv.ParseInt(ds.DraftID, 10, 64)
 		if err != nil {
 			continue
 		}
-		ds.lastDraftHash = ""
-		ds.lastUpdated = now
-		targets = append(targets, replayTarget{chatID: chatID, draftID: draftID, blocks: append([]map[string]any(nil), ds.blocks...)})
+		ds.LastDraftHash = ""
+		ds.LastUpdated = now
+		targets = append(targets, replayTarget{chatID: chatID, DraftID: DraftID, Blocks: append([]map[string]any(nil), ds.Blocks...)})
 	}
 	b.draftMu.Unlock()
 	for _, t := range targets {
-		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.draftID, tui.RichMessage(t.blocks), true); err != nil {
+		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.DraftID, tui.RichMessage(t.Blocks), true); err != nil {
 			log.Printf("bot: draft replay chat %d: %v", t.chatID, err)
 			continue
 		}
 		// A replay that succeeded left no trace in the journal, and row 12.4 of layered-module-architecture
 		// reads its live proof from that journal: without this line a heartbeat replay and a fresh stream
 		// update look identical there, and the row cannot be closed by anyone who only reads the log.
-		log.Printf("bot: draft replayed chat=%d draft_id=%d blocks=%d quiet=%ds", t.chatID, t.draftID, len(t.blocks), interval/time.Second)
+		log.Printf("bot: draft replayed chat=%d draft_id=%d blocks=%d quiet=%ds", t.chatID, t.DraftID, len(t.Blocks), interval/time.Second)
 	}
 }
 
@@ -748,14 +708,14 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 	b.bufferMu.Lock()
 	toEmit := make([]int64, 0)
 	for id, bs := range b.bufferStates {
-		if bs == nil || bs.windowStart.IsZero() || !b.deliveryWindows.Running(contract.ConversationIDFromInt64(id)) {
+		if bs == nil || bs.WindowStart.IsZero() || !b.deliveryWindows.Running(contract.ConversationIDFromInt64(id)) {
 			continue
 		}
-		if now.Sub(bs.windowStart) >= time.Duration(batchFlushInterval)*time.Second {
+		if now.Sub(bs.WindowStart) >= time.Duration(batchFlushInterval)*time.Second {
 			toEmit = append(toEmit, id)
 		}
 	}
-	copies := make(map[int64]*bufferState, len(b.bufferStates))
+	copies := make(map[int64]*tui.BufferWindow, len(b.bufferStates))
 	for id, bs := range b.bufferStates {
 		copies[id] = bs
 	}
@@ -765,18 +725,18 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		b.bufferMu.Lock()
 		bs := b.bufferStates[id]
 		// Don't send an empty buffer: only emit when there are accumulated interim blocks.
-		if bs == nil || len(bs.blocks) == 0 {
+		if bs == nil || len(bs.Blocks) == 0 {
 			b.bufferMu.Unlock()
 			continue
 		}
 		// Snapshot the blocks and reset immediately under the lock so any block
 		// arriving during the send goes to the new buffer, not a wiped one.
-		blocksCopy := make([]map[string]any, len(bs.blocks))
-		for i, blk := range bs.blocks {
+		blocksCopy := make([]map[string]any, len(bs.Blocks))
+		for i, blk := range bs.Blocks {
 			blocksCopy[i] = blk
 		}
-		bs.blocks = []map[string]any{}
-		bs.windowStart = now
+		bs.Blocks = []map[string]any{}
+		bs.WindowStart = now
 		b.bufferMu.Unlock()
 		// The new window starts with the run still in flight, and the centre is the one that says so.
 		b.deliveryWindows.Set(contract.ConversationIDFromInt64(id), true)
@@ -794,7 +754,7 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 			// through keeps them folded.
 			content = append(content, tui.CollapseWorkingBlocks(blk))
 		}
-		blocks := statusLineFor(ctx, b, id).compose(content)
+		blocks := statusLineFor(ctx, b, id).Compose(content)
 		if err := b.SendRich(ctx, id, tui.RichMessage(blocks), true); err != nil {
 			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
 			continue
@@ -815,7 +775,7 @@ func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText str
 	// as a document (heading, list, code, table) keeps its structure.
 	tui.MarkProseMessage(blocks)
 	if len(blocks) > 0 {
-		blocks = statusLineFor(ctx, b, chatID).compose(blocks)
+		blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
 		if err := b.SendRich(ctx, chatID, tui.RichMessage(blocks), !notify); err != nil {
 			log.Printf("bot: sendAnswer chat %d: %v", chatID, err)
 		}
@@ -831,13 +791,13 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	// Snapshot the blocks and reset immediately under the lock so no block
 	// arriving during the send is lost or sent twice.
 	blocksCopy := []map[string]any{}
-	if bs != nil && len(bs.blocks) > 0 {
-		blocksCopy = make([]map[string]any, len(bs.blocks))
-		for i, blk := range bs.blocks {
+	if bs != nil && len(bs.Blocks) > 0 {
+		blocksCopy = make([]map[string]any, len(bs.Blocks))
+		for i, blk := range bs.Blocks {
 			blocksCopy[i] = blk
 		}
-		bs.blocks = []map[string]any{}
-		bs.windowStart = time.Now()
+		bs.Blocks = []map[string]any{}
+		bs.WindowStart = time.Now()
 	}
 	hasBlocks := len(blocksCopy) > 0
 	b.bufferMu.Unlock()
@@ -854,7 +814,7 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 		// open only in the live draft.
 		content = append(content, tui.CollapseWorkingBlocks(blk))
 	}
-	blocks := statusLineFor(ctx, b, chatID).compose(content)
+	blocks := statusLineFor(ctx, b, chatID).Compose(content)
 	// Buffer content is interim: it arrives silently, never as a notification.
 	if err := b.SendRich(ctx, chatID, tui.RichMessage(blocks), true); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
@@ -872,10 +832,10 @@ func (b *Bot) closeAndRestartDraft(ctx context.Context, chatID int64) {
 	// Start a new draft stream with a fresh thinking block.
 	b.draftMu.Lock()
 	if b.drafts == nil {
-		b.drafts = map[int64]*draftState{}
+		b.drafts = map[int64]*tui.Draft{}
 	}
-	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{tui.ThinkingBlock()})
-	ns := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
+	blocks := statusLineFor(ctx, b, chatID).Compose([]map[string]any{tui.ThinkingBlock()})
+	ns := &tui.Draft{DraftID: b.newDraftID(), Blocks: blocks, LastUpdated: time.Now()}
 	b.drafts[chatID] = ns
 	b.draftMu.Unlock()
 
@@ -896,7 +856,7 @@ func (b *Bot) flushExpiredBatches(ctx context.Context) {
 	toFlush := make([]int64, 0)
 	for _, id := range chatIDs {
 		bt := b.batches[id]
-		if bt != nil && now.Sub(bt.start) >= time.Duration(batchFlushInterval)*time.Second {
+		if bt != nil && now.Sub(bt.Start) >= time.Duration(batchFlushInterval)*time.Second {
 			toFlush = append(toFlush, id)
 		}
 	}
@@ -912,15 +872,15 @@ func (b *Bot) flushExpiredBatches(ctx context.Context) {
 func (b *Bot) addBatchBlock(chatID int64, block *contract.Block) {
 	b.batchMu.Lock()
 	if b.batches == nil {
-		b.batches = map[int64]*batchState{}
+		b.batches = map[int64]*tui.BatchRun{}
 	}
 	bt := b.batches[chatID]
 	now := time.Now()
 	if bt == nil {
-		bt = &batchState{blocks: []*contract.Block{}, start: now}
+		bt = &tui.BatchRun{Blocks: []*contract.Block{}, Start: now}
 		b.batches[chatID] = bt
 	}
-	bt.blocks = append(bt.blocks, block)
+	bt.Blocks = append(bt.Blocks, block)
 	b.batchMu.Unlock()
 }
 
@@ -946,9 +906,9 @@ func (b *Bot) closeStreamForQuestion(ctx context.Context, chatID int64) {
 		b.draftMu.Unlock()
 		return
 	}
-	blocks := ds.blocks
-	held := ds.heldAnswer
-	b.drafts[chatID] = &draftState{draftID: b.newDraftID(), lastUpdated: time.Now()}
+	blocks := ds.Blocks
+	held := ds.HeldAnswer
+	b.drafts[chatID] = &tui.Draft{DraftID: b.newDraftID(), LastUpdated: time.Now()}
 	b.draftMu.Unlock()
 	if len(blocks) > 0 {
 		if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
@@ -966,7 +926,7 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	bt := b.batches[chatID]
 	delete(b.batches, chatID)
 	b.batchMu.Unlock()
-	if bt == nil || len(bt.blocks) == 0 {
+	if bt == nil || len(bt.Blocks) == 0 {
 		return
 	}
 	// Skip batch delivery if the chat is active: the real-time stream already
@@ -974,16 +934,16 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	// final answer, so the batch would only duplicate content.
 	b.draftMu.Lock()
 	active := false
-	if ds := b.drafts[chatID]; ds != nil && !ds.lastUpdated.IsZero() {
-		active = time.Since(ds.lastUpdated) < time.Duration(batchFlushInterval)*time.Second
+	if ds := b.drafts[chatID]; ds != nil && !ds.LastUpdated.IsZero() {
+		active = time.Since(ds.LastUpdated) < time.Duration(batchFlushInterval)*time.Second
 	}
 	b.draftMu.Unlock()
 	if active {
 		return
 	}
 
-	blocks := make([]map[string]any, 0, len(bt.blocks))
-	for _, block := range bt.blocks {
+	blocks := make([]map[string]any, 0, len(bt.Blocks))
+	for _, block := range bt.Blocks {
 		stream, ok := b.renderBatchBlock(block)
 		if !ok || stream == nil {
 			continue
@@ -994,7 +954,7 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 		return
 	}
 	// Statusline header run, then the batch's stream blocks, then the footer.
-	blocks = statusLineFor(ctx, b, chatID).compose(blocks)
+	blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
 	if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
 		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
 	} else {
@@ -1457,7 +1417,7 @@ func (b *Bot) ledgerDraftRef(chatID int64) contract.DeliveryRef {
 	b.draftMu.Lock()
 	defer b.draftMu.Unlock()
 	if d := b.drafts[chatID]; d != nil {
-		return manager.DraftDelivery(d.draftID)
+		return manager.DraftDelivery(d.DraftID)
 	}
 	return ""
 }
@@ -2754,7 +2714,7 @@ func (b *Bot) resolveStoppedChat(sg *telegram.MessageGenerationStopped) (int64, 
 	defer b.draftMu.Unlock()
 	if sg.DraftID != 0 {
 		for chatID, ds := range b.drafts {
-			id, err := strconv.ParseInt(ds.draftID, 10, 64)
+			id, err := strconv.ParseInt(ds.DraftID, 10, 64)
 			if err == nil && id == sg.DraftID {
 				return chatID, true
 			}
@@ -2791,7 +2751,7 @@ func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) {
 	b.draftMu.Lock()
 	held := ""
 	if ds := b.drafts[chatID]; ds != nil {
-		held = ds.heldAnswer
+		held = ds.HeldAnswer
 		delete(b.drafts, chatID)
 	}
 	b.draftMu.Unlock()
@@ -2828,129 +2788,14 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 	return b.SendNotifying(ctx, chatID, "🛑 Stopping agent...")
 }
 
-// statusEmoji returns the emoji cue for a run state: running ⏳, idle ✅,
-// stopped 🛑. The project cue is 📁 and is appended by statusLine.
-func statusEmoji(state string) string {
-	switch state {
-	case "running":
-		return "⏳"
-	case "stopped":
-		return "🛑"
-	default:
-		return "✅"
-	}
-}
-
-// statusLine renders the compact one-line status: "<emoji> <state> · <project>",
-// falling back to "<emoji> <state>" when no project is bound.
-func statusLine(state string, project string) string {
-	line := statusEmoji(state) + " " + state
-	if project != "" {
-		line += " · " + project
-	}
-	return line
-}
-
-// projectName extracts a short project name from a directory path (the last
-// path component), used to keep the footer statusline compact.
-func projectName(dir string) string {
-	if dir == "" {
-		return ""
-	}
-	name := strings.Trim(dir, "/")
-	if idx := strings.LastIndex(name, "/"); idx >= 0 {
-		name = name[idx+1:]
-	}
-	if name == "" {
-		return dir
-	}
-	return name
-}
-
-// statusLineParts is one chat's statusline split into the two regions a rich
-// message can carry: the header run that sits above the message body (one small
-// plain paragraph plus the divider rule directly under it) and the footer block
-// that sits below it. A region is empty when no enabled element is positioned
-// there, and both are empty when the statusline is off or has nothing to show.
-type statusLineParts struct {
-	header []map[string]any
-	footer []map[string]any
-}
-
-// empty reports whether the statusline contributes no block at all.
-func (p statusLineParts) empty() bool {
-	return len(p.header) == 0 && len(p.footer) == 0
-}
-
-// compose lays out "statusline header run, content, statusline footer". The
-// content blocks are kept untouched and in their original order: compose never
-// inspects their types, because no content block may be a statusline marker. It
-// first folds the report footers the content accumulated, so a message carries
-// one report footer however many report blocks it holds.
-func (p statusLineParts) compose(content []map[string]any) []map[string]any {
-	content = tui.FoldReportFooters(content)
-	if p.empty() {
-		return content
-	}
-	blocks := make([]map[string]any, 0, len(p.header)+len(content)+len(p.footer))
-	blocks = append(blocks, p.header...)
-	blocks = append(blocks, content...)
-	blocks = append(blocks, p.footer...)
-	return blocks
-}
-
-// refresh re-applies the statusline to blocks accumulated across updates: the
-// statusline applied before is stripped and the current one is put back in its
-// place, so a draft keeps one header run and one footer instead of stacking one
-// pair per update. Agent-authored blocks survive untouched wherever they sit.
-// When the statusline is off nothing is stripped at all, so no content block can
-// be consumed as statusline marker.
-func (p statusLineParts) refresh(blocks []map[string]any) []map[string]any {
-	if p.empty() {
-		return blocks
-	}
-	return p.compose(stripStatusLine(blocks))
-}
-
-// stripStatusLine removes the statusline structure from an accumulated block
-// list. The header is the LEADING run of blocks up to and including the first
-// divider; the footer is EVERY footer block, wherever it sits. A draft appends
-// new content after the footer an earlier update put at the end, so that footer
-// ends up in the middle of the accumulated list: trimming only the tail would
-// strand it and the message would carry one footer per block instead of one
-// footer per message. A list that does not begin with a statusline paragraph
-// followed by its divider has no header run and its content is returned whole:
-// content blocks never carry a divider or a footer block, so a heading, list,
-// table or quote anywhere in the draft is content, never a statusline marker.
-func stripStatusLine(blocks []map[string]any) []map[string]any {
-	start := 0
-	for i, blk := range blocks {
-		if blk["type"] == "divider" {
-			start = i + 1
-			break
-		}
-		if i > 0 || blk["type"] != "paragraph" {
-			break
-		}
-	}
-	out := make([]map[string]any, 0, len(blocks)-start)
-	for _, blk := range blocks[start:] {
-		if blk["type"] == "footer" {
-			continue
-		}
-		out = append(out, blk)
-	}
-	return out
-}
-
 // statusLineFor builds the chat's statusline as its two regions. Both are empty
 // when the chat's statusline is disabled or has nothing to render. Every element
 // keeps the position its owner chose in the settings menu; only the shape of the
 // region that carries them is fixed here: the header is a plain paragraph, never
 // a heading block, because a small statusline line must not outshout the content
 // under it, and the state label carries its state word, not a bare emoji.
-func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
-	var parts statusLineParts
+func statusLineFor(ctx context.Context, b *Bot, chatID int64) tui.StatusLineParts {
+	var parts tui.StatusLineParts
 	if !b.agentWired() || !b.statusline.StatusLineEnabled(chatID) {
 		return parts
 	}
@@ -2959,7 +2804,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 		state = "idle"
 	}
 	project := b.sessions.LastDir(chatID)
-	name := projectName(project)
+	name := tui.ProjectName(project)
 	if name == "" {
 		name = project
 	}
@@ -2977,7 +2822,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 		switch element {
 		case "state":
 			if b.statusline.StatusLineOption(chatID, "state") {
-				part = statusEmoji(state) + " " + state
+				part = tui.StatusEmoji(state) + " " + state
 			}
 		case "project":
 			if b.statusline.StatusLineOption(chatID, "project") && name != "" {
@@ -3015,13 +2860,13 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) statusLineParts {
 	}
 
 	if len(headerParts) > 0 {
-		parts.header = []map[string]any{
+		parts.Header = []map[string]any{
 			tui.RichBlockParagraph(tui.RichText(strings.Join(headerParts, " · "))),
 			tui.RichBlockDivider(),
 		}
 	}
 	if len(footerParts) > 0 {
-		parts.footer = []map[string]any{tui.RichBlockFooter(tui.RichText(strings.Join(footerParts, " · ")))}
+		parts.Footer = []map[string]any{tui.RichBlockFooter(tui.RichText(strings.Join(footerParts, " · ")))}
 	}
 	return parts
 }
@@ -3169,7 +3014,7 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if err != nil {
 			return err
 		}
-		return b.Send(ctx, msg.Chat.ID, statusLine(st, b.CurrentProject(msg.Chat.ID)))
+		return b.Send(ctx, msg.Chat.ID, tui.StatusLine(st, b.CurrentProject(msg.Chat.ID)))
 	case "compact":
 		if err := b.prompts.Compact(ctx, msg.Chat.ID, "Compact context"); err != nil {
 			return err
@@ -3386,10 +3231,10 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	}
 	b.draftMu.Lock()
 	if b.drafts == nil {
-		b.drafts = map[int64]*draftState{}
+		b.drafts = map[int64]*tui.Draft{}
 	}
-	blocks := statusLineFor(ctx, b, chatID).compose([]map[string]any{tui.ThinkingBlock()})
-	ds := &draftState{draftID: b.newDraftID(), blocks: blocks, lastUpdated: time.Now()}
+	blocks := statusLineFor(ctx, b, chatID).Compose([]map[string]any{tui.ThinkingBlock()})
+	ds := &tui.Draft{DraftID: b.newDraftID(), Blocks: blocks, LastUpdated: time.Now()}
 	b.drafts[chatID] = ds
 	// A fresh run follows the normal notification policy again.
 	delete(b.stoppedChats, chatID)
@@ -3400,9 +3245,9 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
 	b.bufferMu.Lock()
 	if b.bufferStates == nil {
-		b.bufferStates = map[int64]*bufferState{}
+		b.bufferStates = map[int64]*tui.BufferWindow{}
 	}
-	b.bufferStates[chatID] = &bufferState{windowStart: time.Now()}
+	b.bufferStates[chatID] = &tui.BufferWindow{WindowStart: time.Now()}
 	b.bufferMu.Unlock()
 
 	// A run starting is the moment the agent is certainly there with its tools and
@@ -3442,7 +3287,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	ds := b.drafts[chatID]
 	held := ""
 	if ds != nil {
-		held = ds.heldAnswer
+		held = ds.HeldAnswer
 	}
 	b.draftMu.Unlock()
 	if ds == nil {
@@ -3541,9 +3386,9 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 		}
 		b.draftMu.Lock()
 		if nd := b.drafts[chatID]; nd != nil {
-			nd.heldAnswer = text
+			nd.HeldAnswer = text
 			if held != "" {
-				nd.liveAnswer = held
+				nd.LiveAnswer = held
 			}
 		}
 		b.draftMu.Unlock()
@@ -3552,13 +3397,13 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// Stream all blocks in ONE message: append the block to the draft and update
 	// the draft incrementally so the user sees the run accumulate in a single
 	// message. The final answer is delivered separately by StreamFinaliseHandler.
-	ds.blocks = append(ds.blocks, stream)
+	ds.Blocks = append(ds.Blocks, stream)
 	// Re-apply the statusline: strip the statusline structure it placed before
 	// (the leading header run plus every footer block it left behind) and put the
 	// current one back in its place. Blocks the agent authored are kept untouched
 	// wherever they sit, and the message keeps one footer, not one per block.
-	ds.blocks = statusLineFor(ctx, b, chatID).refresh(ds.blocks)
-	ds.lastUpdated = time.Now()
+	ds.Blocks = statusLineFor(ctx, b, chatID).Refresh(ds.Blocks)
+	ds.LastUpdated = time.Now()
 
 	// Stream the draft incrementally so private chats see the run grow in a single
 	// message in real time.
@@ -3573,8 +3418,8 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[chatID]; bs != nil {
-		if len(bs.blocks) == 0 && stream != nil {
-			bs.windowStart = time.Now()
+		if len(bs.Blocks) == 0 && stream != nil {
+			bs.WindowStart = time.Now()
 		}
 		if stream != nil && !proseStream {
 			// The buffer collects the interim blocks the draft stream does not deliver
@@ -3582,7 +3427,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 			// paragraphs are excluded by their content KIND, which is known before
 			// anything is rendered, so the decision still holds when a paragraph
 			// renders as rich text runs instead of a plain string.
-			bs.blocks = append(bs.blocks, stream)
+			bs.Blocks = append(bs.Blocks, stream)
 		}
 	}
 	b.bufferMu.Unlock()
@@ -3610,15 +3455,15 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	// The answer carried on the run-end outcome is the last answer the agent
 	// streamed, which is the same answer the bot is still holding. Prefer the
 	// run-end text and fall back to the held answer when the run carried none.
-	liveAnswer := ds.liveAnswer
-	heldAnswer := ds.heldAnswer
+	LiveAnswer := ds.LiveAnswer
+	HeldAnswer := ds.HeldAnswer
 	// A run the user stopped already acknowledged through the stop path, so this
 	// closing delivery arrives silently and the acknowledgement stays the run's one
 	// notifying message.
 	userStopped := b.stoppedChats[chatID]
 	delete(b.stoppedChats, chatID)
 	if strings.TrimSpace(answerText) == "" {
-		answerText = heldAnswer
+		answerText = HeldAnswer
 	}
 	// What kind of ending this is decides which message is allowed to notify.
 	outcome := classifyRunStop(stopReason, answerText)
@@ -3626,7 +3471,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 
 	// Track whether interim content was accumulated in the batch before sending.
 	b.batchMu.Lock()
-	hasInterimBatch := b.batches[chatID] != nil && len(b.batches[chatID].blocks) > 0
+	hasInterimBatch := b.batches[chatID] != nil && len(b.batches[chatID].Blocks) > 0
 	b.batchMu.Unlock()
 	// Close the stream: flush the 30-second batch safety net first so interim
 	// content is delivered (silently) before the final answer. The batch only
@@ -3646,8 +3491,8 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	b.draftMu.Unlock()
 	// Held text that is NOT the final answer was interim after all: deliver it
 	// silently before the run's one notifying final message.
-	if heldAnswer != "" && strings.TrimSpace(heldAnswer) != strings.TrimSpace(answerText) {
-		b.sendAnswerBlocks(ctx, chatID, heldAnswer, false)
+	if HeldAnswer != "" && strings.TrimSpace(HeldAnswer) != strings.TrimSpace(answerText) {
+		b.sendAnswerBlocks(ctx, chatID, HeldAnswer, false)
 	}
 	if harnessCallIsWhole(answerText) {
 		// A run whose run-end text is only harness tool-call markup carried no answer: the
@@ -3656,7 +3501,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		log.Printf("bot: run-end text was harness tool-call markup chat %d, treated as no answer", chatID)
 		answerText = ""
 	}
-	if answerText != "" && !answerAlreadyDelivered(answerText, liveAnswer) {
+	if answerText != "" && !answerAlreadyDelivered(answerText, LiveAnswer) {
 		if outcome == outcomeNormal {
 			b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
 		} else {
@@ -3894,11 +3739,11 @@ func stripSynthesizedStopMarker(text string) string {
 // already received as a live mid-run answer message. The manager surfaces the last
 // streamed answer text on the run-end outcome, so without this check an answer
 // streamed mid-run would be sent again as the final message.
-func answerAlreadyDelivered(answerText, liveAnswer string) bool {
-	if liveAnswer == "" {
+func answerAlreadyDelivered(answerText, LiveAnswer string) bool {
+	if LiveAnswer == "" {
 		return false
 	}
-	return strings.TrimSpace(answerText) == strings.TrimSpace(liveAnswer)
+	return strings.TrimSpace(answerText) == strings.TrimSpace(LiveAnswer)
 }
 
 // richTextLimit is the max rendered rich-text length of one paragraph block
@@ -3916,7 +3761,7 @@ func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string)
 	b.draftMu.Lock()
 	held := ""
 	if ds := b.drafts[chatID]; ds != nil {
-		held = ds.heldAnswer
+		held = ds.HeldAnswer
 	}
 	delete(b.drafts, chatID)
 	stopped := b.stoppedChats[chatID]
@@ -3948,18 +3793,18 @@ func (b *Bot) StreamErrorHandler(ctx context.Context, chatID int64, text string)
 // canStop shows the stop button while the run is in flight. A push whose content
 // is identical to the previous one is skipped, so the draft is not resent for
 // nothing.
-func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *draftState, canStop bool) error {
-	h := tui.DraftBlocksContent(ds.blocks)
-	if h == ds.lastDraftHash {
+func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *tui.Draft, canStop bool) error {
+	h := tui.DraftBlocksContent(ds.Blocks)
+	if h == ds.LastDraftHash {
 		// Identical content since last send; skip to avoid duplicate draft delivery.
 		return nil
 	}
-	ds.lastDraftHash = h
-	draftID, err := strconv.ParseInt(ds.draftID, 10, 64)
+	ds.LastDraftHash = h
+	DraftID, err := strconv.ParseInt(ds.DraftID, 10, 64)
 	if err != nil {
 		return err
 	}
-	_, err = b.tg.SendRichMessageDraft(ctx, chatID, draftID, tui.RichMessage(ds.blocks), canStop)
+	_, err = b.tg.SendRichMessageDraft(ctx, chatID, DraftID, tui.RichMessage(ds.Blocks), canStop)
 	return err
 }
 

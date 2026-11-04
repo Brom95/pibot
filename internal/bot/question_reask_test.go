@@ -64,9 +64,9 @@ func TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun(t *testing.T) {
 	b := &Bot{
 		tg:           ft,
 		dialogs:      h,
-		drafts:       map[int64]*draftState{},
-		batches:      map[int64]*batchState{},
-		bufferStates: map[int64]*bufferState{},
+		drafts:       map[int64]*tui.Draft{},
+		batches:      map[int64]*tui.BatchRun{},
+		bufferStates: map[int64]*tui.BufferWindow{},
 	}
 
 	b.handleStreamEvent(context.Background(), contract.Event{Kind: contract.RunStart, Conversation: contract.ConversationID("42")})

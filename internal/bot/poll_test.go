@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"sync"
 	"testing"
@@ -68,10 +69,10 @@ func newPollBot(t *testing.T, tg telegram.Transport) *Bot {
 	b := &Bot{
 		cfg:            &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:             tg,
-		drafts:         map[int64]*draftState{},
-		batches:        map[int64]*batchState{},
+		drafts:         map[int64]*tui.Draft{},
+		batches:        map[int64]*tui.BatchRun{},
 		pendingDirName: map[int64]string{},
-		bufferStates:   map[int64]*bufferState{},
+		bufferStates:   map[int64]*tui.BufferWindow{},
 		stoppedChats:   map[int64]bool{},
 		pollRetryDelay: 10 * time.Millisecond,
 	}

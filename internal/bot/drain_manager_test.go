@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"sync"
 	"testing"
@@ -172,19 +173,19 @@ func TestRunEndedByTheDrainNamesTheRestartInItsOutcomeLine(t *testing.T) {
 		cfg: &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:  ft,
 
-		drafts:         map[int64]*draftState{},
-		bufferStates:   map[int64]*bufferState{},
-		batches:        map[int64]*batchState{},
+		drafts:         map[int64]*tui.Draft{},
+		bufferStates:   map[int64]*tui.BufferWindow{},
+		batches:        map[int64]*tui.BatchRun{},
 		stoppedChats:   map[int64]bool{},
 		pendingDirName: map[int64]string{}}
 	wireAllPorts(b, agentStub)
 	b.markDrainCut(43)
 
 	b.draftMu.Lock()
-	b.drafts[43] = &draftState{draftID: "d43", liveAnswer: "💬 the streamed part"}
+	b.drafts[43] = &tui.Draft{DraftID: "d43", LiveAnswer: "💬 the streamed part"}
 	b.draftMu.Unlock()
 	b.bufferMu.Lock()
-	b.bufferStates[43] = &bufferState{windowStart: time.Now(), blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
+	b.bufferStates[43] = &tui.BufferWindow{WindowStart: time.Now(), Blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
 	b.bufferMu.Unlock()
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(43), true)
 

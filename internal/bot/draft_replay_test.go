@@ -36,7 +36,7 @@ func TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun(t *testing.T) {
 	// The run has been quiet for longer than the window: the reader walked out and back in.
 	b.draftMu.Lock()
 	if ds := b.drafts[131]; ds != nil {
-		ds.lastUpdated = time.Now().Add(-31 * time.Second)
+		ds.LastUpdated = time.Now().Add(-31 * time.Second)
 	}
 	b.draftMu.Unlock()
 

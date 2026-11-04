@@ -161,7 +161,7 @@ func (b *Bot) AbandonDelivery(ctx context.Context, conv contract.ConversationID,
 			tui.MarkProseBlock(blk)
 			content = append(content, blk)
 		}
-		if err := b.SendRich(ctx, chatID, tui.RichMessage(statusLineFor(ctx, b, chatID).compose(content)), true); err != nil {
+		if err := b.SendRich(ctx, chatID, tui.RichMessage(statusLineFor(ctx, b, chatID).Compose(content)), true); err != nil {
 			log.Printf("bot: drain flush chat %d: %v", chatID, err)
 			flushErr = err
 		}
@@ -192,8 +192,8 @@ func (b *Bot) closeAbandonedRun(chatID int64) []map[string]any {
 	if bs == nil {
 		return nil
 	}
-	blocks := bs.blocks
-	bs.blocks = nil
+	blocks := bs.Blocks
+	bs.Blocks = nil
 	return blocks
 }
 

@@ -296,11 +296,11 @@ func TestStoppedRunDeliversInterimSilentlyAndAcknowledgesNotifying(t *testing.T)
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub10 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*tui.Draft{}}
 	wireAllPorts(b, agentStub10)
 
 	b.draftMu.Lock()
-	b.drafts[42] = &draftState{heldAnswer: "💬 half an answer the Master already read"}
+	b.drafts[42] = &tui.Draft{HeldAnswer: "💬 half an answer the Master already read"}
 	b.draftMu.Unlock()
 
 	if err := b.stopRun(ctx, 42); err != nil {
@@ -447,11 +447,11 @@ func TestStoppedRunKeepsOneNotifyingLineAndNoSynthesizedMarker(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
 	agentStub15 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*tui.Draft{}, bufferStates: map[int64]*tui.BufferWindow{}, batches: map[int64]*tui.BatchRun{}, stoppedChats: map[int64]bool{}}
 	wireAllPorts(b, agentStub15)
 
 	b.draftMu.Lock()
-	b.drafts[42] = &draftState{draftID: "d42", heldAnswer: "💬 half an answer the Master already read"}
+	b.drafts[42] = &tui.Draft{DraftID: "d42", HeldAnswer: "💬 half an answer the Master already read"}
 	b.draftMu.Unlock()
 
 	if err := b.stopRun(ctx, 42); err != nil {
@@ -490,14 +490,14 @@ func TestInterruptedRunDeliversContentSilentlyThenOneInterruptingLine(t *testing
 	ctx := context.Background()
 	ft := &fakeTransport{}
 	agentStub16 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*tui.Draft{}, bufferStates: map[int64]*tui.BufferWindow{}, batches: map[int64]*tui.BatchRun{}, stoppedChats: map[int64]bool{}}
 	wireAllPorts(b, agentStub16)
 
 	b.draftMu.Lock()
-	b.drafts[43] = &draftState{draftID: "d43", liveAnswer: "💬 the streamed part"}
+	b.drafts[43] = &tui.Draft{DraftID: "d43", LiveAnswer: "💬 the streamed part"}
 	b.draftMu.Unlock()
 	b.bufferMu.Lock()
-	b.bufferStates[43] = &bufferState{windowStart: time.Now(), blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
+	b.bufferStates[43] = &tui.BufferWindow{WindowStart: time.Now(), Blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
 	b.bufferMu.Unlock()
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(43), true)
 
@@ -534,7 +534,7 @@ func TestFinishedRunSaysNothingAboutInterruption(t *testing.T) {
 	ctx := context.Background()
 	ft := &fakeTransport{}
 	agentStub17 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*draftState{}, bufferStates: map[int64]*bufferState{}, batches: map[int64]*batchState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft, drafts: map[int64]*tui.Draft{}, bufferStates: map[int64]*tui.BufferWindow{}, batches: map[int64]*tui.BatchRun{}, stoppedChats: map[int64]bool{}}
 	wireAllPorts(b, agentStub17)
 
 	b.StreamStartHandler(ctx, 44)

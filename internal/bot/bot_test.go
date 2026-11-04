@@ -162,7 +162,7 @@ func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
 	}
 	send := ft.finalizes[0]
 	if blocks := richBlocks(send.rm); len(blocks) == 0 {
-		t.Fatalf("the start menu rich message must carry blocks: %v", send.rm)
+		t.Fatalf("the start menu rich message must carry Blocks: %v", send.rm)
 	}
 	// The menu keyboard travels with the rich message, so it is observable even
 	// though the delivery is not a plain text send.
@@ -828,7 +828,7 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub25 := h
-	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*draftState{}}
+	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*tui.Draft{}}
 	wireAllPorts(b, agentStub25)
 	b.streamCh = make(chan contract.Event, 8)
 	ctx := context.Background()
@@ -884,11 +884,11 @@ func TestHandleStreamEventRunErrorSendsPlainText(t *testing.T) {
 }
 
 func TestStatusLine(t *testing.T) {
-	if got := statusLine("running", "/a/b"); got != "⏳ running · /a/b" {
-		t.Fatalf("statusLine(running, /a/b) = %q", got)
+	if got := tui.StatusLine("running", "/a/b"); got != "⏳ running · /a/b" {
+		t.Fatalf("tui.StatusLine(running, /a/b) = %q", got)
 	}
-	if got := statusLine("idle", ""); got != "✅ idle" {
-		t.Fatalf("statusLine(idle, \"\") = %q", got)
+	if got := tui.StatusLine("idle", ""); got != "✅ idle" {
+		t.Fatalf("tui.StatusLine(idle, \"\") = %q", got)
 	}
 }
 
@@ -1486,7 +1486,7 @@ type fakeTransport struct {
 }
 
 type richCapture struct {
-	draftID      int64
+	DraftID      int64
 	canStop      bool
 	rm           map[string]any
 	disableNotif bool
@@ -1556,10 +1556,10 @@ func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richM
 	return nil, nil
 }
 
-func (f *fakeTransport) SendRichMessageDraft(ctx context.Context, chatID int64, draftID int64, richMessage map[string]any, canStop bool) (any, error) {
+func (f *fakeTransport) SendRichMessageDraft(ctx context.Context, chatID int64, DraftID int64, richMessage map[string]any, canStop bool) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.drafts = append(f.drafts, richCapture{draftID: draftID, canStop: canStop, rm: richMessage})
+	f.drafts = append(f.drafts, richCapture{DraftID: DraftID, canStop: canStop, rm: richMessage})
 	f.calls = append(f.calls, "draft "+snippetOf(fmt.Sprintf("%v", richMessage)))
 	return nil, nil
 }
@@ -1607,7 +1607,7 @@ func TestStreamHandlers(t *testing.T) {
 	if len(ft.drafts) != 3 {
 		t.Fatalf("expected 3 drafts (start + tool interim + thinking interim), got %d", len(ft.drafts))
 	}
-	if ft.drafts[0].draftID == 0 {
+	if ft.drafts[0].DraftID == 0 {
 		t.Errorf("start draft: draft_id must be non-zero")
 	}
 	if !ft.drafts[0].canStop {
@@ -1958,7 +1958,7 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m.SetDetailStore(ds)
 	ft := &fakeTransport{}
 	agentStub37 := m
-	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*draftState{}}
+	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*tui.Draft{}}
 	wireAllPorts(b, agentStub37)
 	// The bridge needs its records to report what a run did, and the settle point a run end is
 	// reaches through them.
@@ -2044,7 +2044,7 @@ func TestRichBlockStructure(t *testing.T) {
 		t.Fatalf("expected 3 draft pushes (start + tool + thinking), got %d", len(ft.drafts))
 	}
 	for i, d := range ft.drafts {
-		if d.draftID == 0 {
+		if d.DraftID == 0 {
 			t.Errorf("draft %d: draft_id must be non-zero", i)
 		}
 		if !d.canStop {
@@ -2460,7 +2460,7 @@ func TestThinkingStreamBlockSplitsOverLongContent(t *testing.T) {
 	}
 	nested, ok := block["blocks"].([]map[string]any)
 	if !ok || len(nested) < 2 {
-		t.Fatalf("thinking details must wrap content in multiple nested blocks: %v", block)
+		t.Fatalf("thinking details must wrap content in multiple nested Blocks: %v", block)
 	}
 	for i, nb := range nested {
 		if typ, _ := nb["type"].(string); typ != "paragraph" {
@@ -2826,8 +2826,8 @@ func TestBufferMessageEmissionAfterTimeout(t *testing.T) {
 	// block: the window started before the 30-second interval expired.
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[100]; bs != nil {
-		bs.blocks = append(bs.blocks, map[string]any{"type": "paragraph", "text": "buffered update"})
-		bs.windowStart = time.Now().Add(-31 * time.Second)
+		bs.Blocks = append(bs.Blocks, map[string]any{"type": "paragraph", "text": "buffered update"})
+		bs.WindowStart = time.Now().Add(-31 * time.Second)
 	}
 	b.bufferMu.Unlock()
 
@@ -3137,13 +3137,13 @@ func TestStoppedGenerationPreservesSeenContent(t *testing.T) {
 	b.StreamStartHandler(ctx, 42)
 	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "planning the work"))
 	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("paragraph", "the answer so far"))
-	draftID := trackedDraftID(t, b, 42)
+	DraftID := trackedDraftID(t, b, 42)
 
 	u := telegram.TelegramUpdate{
 		UpdateID: 12,
 		StoppedGeneration: &telegram.MessageGenerationStopped{
 			Chat:    telegram.TelegramChat{ID: 42, Type: "private"},
-			DraftID: draftID,
+			DraftID: DraftID,
 		},
 	}
 	if err := b.HandleUpdate(ctx, &u); err != nil {
@@ -3174,13 +3174,13 @@ func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
 
 	b.StreamStartHandler(ctx, 42)
 	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "planning the work"))
-	draftID := trackedDraftID(t, b, 42)
+	DraftID := trackedDraftID(t, b, 42)
 
 	u := telegram.TelegramUpdate{
 		UpdateID: 10,
 		StoppedGeneration: &telegram.MessageGenerationStopped{
 			Chat:    telegram.TelegramChat{ID: 999, Type: "private"},
-			DraftID: draftID,
+			DraftID: DraftID,
 		},
 	}
 	if err := b.HandleUpdate(ctx, &u); err != nil {
@@ -3204,13 +3204,13 @@ func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
 
 	b.StreamStartHandler(ctx, 42)
 	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("thinking", "planning the work"))
-	draftID := trackedDraftID(t, b, 42)
+	DraftID := trackedDraftID(t, b, 42)
 
 	u := telegram.TelegramUpdate{
 		UpdateID: 9,
 		StoppedGeneration: &telegram.MessageGenerationStopped{
 			Chat:    telegram.TelegramChat{ID: 42, Type: "private"},
-			DraftID: draftID,
+			DraftID: DraftID,
 		},
 	}
 	if err := b.HandleUpdate(ctx, &u); err != nil {
@@ -3237,13 +3237,13 @@ func TestStoppedRunNotifiesOnce(t *testing.T) {
 
 	b.StreamStartHandler(ctx, 42)
 	b.StreamUpdateHandler(ctx, 42, streamBlockForTag("paragraph", "answer before stop"))
-	draftID := trackedDraftID(t, b, 42)
+	DraftID := trackedDraftID(t, b, 42)
 
 	u := telegram.TelegramUpdate{
 		UpdateID: 13,
 		StoppedGeneration: &telegram.MessageGenerationStopped{
 			Chat:    telegram.TelegramChat{ID: 42, Type: "private"},
-			DraftID: draftID,
+			DraftID: DraftID,
 		},
 	}
 	if err := b.HandleUpdate(ctx, &u); err != nil {
@@ -3349,9 +3349,9 @@ func trackedDraftID(t *testing.T, b *Bot, chatID int64) int64 {
 	if ds == nil {
 		t.Fatalf("expected a tracked draft for chat %d", chatID)
 	}
-	id, err := strconv.ParseInt(ds.draftID, 10, 64)
+	id, err := strconv.ParseInt(ds.DraftID, 10, 64)
 	if err != nil {
-		t.Fatalf("tracked draft id %q is not numeric: %v", ds.draftID, err)
+		t.Fatalf("tracked draft id %q is not numeric: %v", ds.DraftID, err)
 	}
 	return id
 }

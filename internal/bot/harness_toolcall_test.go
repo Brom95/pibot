@@ -73,7 +73,7 @@ func TestInterimWorkingMessageCarriesNoRunStateFooter(t *testing.T) {
 
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[122]; bs != nil {
-		bs.windowStart = time.Now().Add(-31 * time.Second)
+		bs.WindowStart = time.Now().Add(-31 * time.Second)
 	}
 	b.bufferMu.Unlock()
 	b.emitBufferMessages(ctx)
