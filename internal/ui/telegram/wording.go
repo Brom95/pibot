@@ -370,6 +370,14 @@ func Folder(name string) string {
 	return Sentence(FolderMarker) + " " + name
 }
 
+// SessionExchangePair lays one recorded exchange out the way this interface shows it. The agent's
+// store and the centre carry the question and the answer apart - a pair is two values, not a string -
+// and this is where they become the two lines a reader reads when a session is reopened. Another
+// interface is free to word the same pair another way.
+func SessionExchangePair(question string, answer string) string {
+	return "Q: " + question + "\nA: " + answer
+}
+
 // Command names a command button. The command itself is the centre's fact; the leading slash is how
 // this interface shows one.
 func Command(name string) string {

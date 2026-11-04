@@ -481,7 +481,10 @@ func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 		sessions: []pi.SessionEntry{
 			{ID: "20261024-120000-abc", Path: longDir + "/sess.jsonl", Active: false},
 		},
-		qaPairs: []string{"Q: First question\nA: First answer", "Q: Second question\nA: Second answer"},
+		qaExchanges: []agent.QAExchange{
+			{Question: "First question", Answer: "First answer"},
+			{Question: "Second question", Answer: "Second answer"},
+		},
 	}
 	ft := &fakeTransport{}
 	agentStub14 := h
@@ -1200,7 +1203,7 @@ type stubAgent struct {
 	sessionsByKey    map[string]struct{ Path, Dir string }
 	detailLevels     map[int64]pi.DetailLevels
 	outputBus        pi.Bus
-	qaPairs          []string
+	qaExchanges      []agent.QAExchange
 	abortedChats     []int64
 	agentCommands    []pi.AgentCommand
 	refreshCalls     int
@@ -1314,14 +1317,16 @@ func (f *stubAgent) SwitchSession(ctx context.Context, chatID int64, sessionPath
 	return nil
 }
 
-func (f *stubAgent) LastQAEntries(sessionPath string, limit int) ([]string, error) {
+// LastQAEntries answers the way the centre now answers it: the exchanges arrive as pairs, and the
+// bridge composes the lines a reader reads (internal/ui/telegram SessionExchangePair).
+func (f *stubAgent) LastQAEntries(sessionPath string, limit int) ([]agent.QAExchange, error) {
 	if limit <= 0 {
 		limit = 2
 	}
-	if len(f.qaPairs) > limit {
-		return f.qaPairs[len(f.qaPairs)-limit:], nil
+	if len(f.qaExchanges) > limit {
+		return f.qaExchanges[len(f.qaExchanges)-limit:], nil
 	}
-	return f.qaPairs, nil
+	return f.qaExchanges, nil
 }
 
 func (f *stubAgent) LastDir(chatID int64) string { return f.lastDir }
@@ -1389,8 +1394,10 @@ func (f *stubAgent) ListSessions(projectDir string) ([]pi.SessionEntry, error) {
 	return f.sessions, nil
 }
 
-func (f *stubAgent) DeleteCompletedSessions(projectDir string, active map[string]struct{}) error {
-	return nil
+// DeleteCompletedSessions answers with the number of records removed. The bridge hands no set of live
+// sessions to spare: which sessions are live is the centre's own knowledge (row 3.4).
+func (f *stubAgent) DeleteCompletedSessions(projectDir string) (int, error) {
+	return 1, nil
 }
 
 func (f *stubAgent) LastSession(chatID int64) string { return "" }

@@ -2702,13 +2702,15 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 	if err := b.sessions.SwitchSession(ctx, cb.Message.Chat.ID, sessionPath); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedOpenSession, err.Error()), "", nil)
 	}
-	qaEntries, err := b.catalog.LastQAEntries(sessionPath, 2)
+	exchanges, err := b.catalog.LastQAEntries(sessionPath, 2)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessionAnswers, err.Error()), "", nil)
 	}
+	// The pair is laid out here, in this interface's own words: the store reports a question and an
+	// answer as two values, and another interface may lay the same pair out another way.
 	var summary strings.Builder
-	for _, qa := range qaEntries {
-		summary.WriteString(qa)
+	for _, exchange := range exchanges {
+		summary.WriteString(tui.SessionExchangePair(exchange.Question, exchange.Answer))
 		summary.WriteString("\n\n")
 	}
 	if sendErr := b.Send(ctx, cb.Message.Chat.ID, strings.TrimSpace(summary.String())); sendErr != nil {
@@ -2760,19 +2762,14 @@ func (b *Bot) confirmDelete(ctx context.Context, cb *telegram.TelegramCallbackQu
 // doDelete removes completed sessions and confirms on the current message.
 func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, projectDirOrIndex string) error {
 	projectDir := b.resolveProjectID(projectDirOrIndex)
-	entries, err := b.catalog.ListSessions(projectDir)
+	// Which sessions are finished is the centre's answer rather than something this bridge works out of
+	// a listing and hands back (row 3.4 of layered-module-architecture): the centre holds the
+	// conversations, so it keeps the sessions they are on out of the removal.
+	removed, err := b.catalog.DeleteCompletedSessions(projectDir)
 	if err != nil {
-		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessions, err.Error()), "", nil)
-	}
-	active := map[string]struct{}{}
-	for _, e := range entries {
-		if e.Active {
-			active[e.Path] = struct{}{}
-		}
-	}
-	if err := b.catalog.DeleteCompletedSessions(projectDir, active); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedDeleteSessions, err.Error()), "MarkdownV2", nil)
 	}
+	log.Printf("pibot: completed sessions removed from %s: %d", projectDir, removed)
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.manageMenuKeyboard(b.projectIndex(projectDir)))
 }
 

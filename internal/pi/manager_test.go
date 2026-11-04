@@ -175,88 +175,6 @@ func TestSetStateFileEmptyBindsDefaultDetailStore(t *testing.T) {
 	}
 }
 
-func TestPiSessionDirsReadsCwdFromStore(t *testing.T) {
-	dir := t.TempDir()
-	sessionsDir := filepath.Join(dir, "sessions")
-	if err := os.MkdirAll(filepath.Join(sessionsDir, "--media-x-project"), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	sessionFile := filepath.Join(sessionsDir, "--media-x-project", "2026-10-23.jsonl")
-	if err := os.WriteFile(sessionFile, []byte("{\"type\":\"session\",\"id\":\"abc\",\"cwd\":\"/tmp/proj\"}\n"), 0o644); err != nil {
-		t.Fatalf("write session: %v", err)
-	}
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-	dirs, err := m.PiSessionDirs()
-	if err != nil {
-		t.Fatalf("PiSessionDirs: %v", err)
-	}
-	if _, ok := dirs["/tmp/proj"]; !ok {
-		t.Fatalf("expected /tmp/proj in store dirs, got %v", dirs)
-	}
-}
-
-func TestHasSession(t *testing.T) {
-	dir := t.TempDir()
-	sessionsDir := filepath.Join(dir, "sessions")
-	if err := os.MkdirAll(filepath.Join(sessionsDir, "--a"), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(sessionsDir, "--a", "s.jsonl"), []byte("{\"cwd\":\"/tmp/has\"}\n"), 0o644); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-	has, err := m.HasSession("/tmp/has")
-	if err != nil {
-		t.Fatalf("HasSession: %v", err)
-	}
-	if !has {
-		t.Fatal("expected HasSession(/tmp/has) = true")
-	}
-	has, _ = m.HasSession("/tmp/missing")
-	if has {
-		t.Fatal("expected HasSession(/tmp/missing) = false")
-	}
-}
-
-// TestLastQAEntries returns the last question/answer pairs of a session
-// file, formatted as "Q: ...\nA: ...", in chronological order, up to the
-// requested limit.
-func TestLastQAEntries(t *testing.T) {
-	dir := t.TempDir()
-	sessionFile := filepath.Join(dir, "sess.jsonl")
-	content := strings.Join([]string{
-		`{"type":"message","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}`,
-		`{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"First answer."}]}}`,
-		`{"type":"message","message":{"role":"user","content":[{"type":"text","text":"second question"}]}}`,
-		`{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"Second answer."}]}}`,
-		`{"type":"message","message":{"role":"user","content":[{"type":"text","text":"third question"}]}}`,
-		`{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"Third answer."}]}}`,
-		``,
-	}, "\n")
-	if err := os.WriteFile(sessionFile, []byte(content), 0o644); err != nil {
-		t.Fatalf("write session: %v", err)
-	}
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	got, err := m.LastQAEntries(sessionFile, 2)
-	if err != nil {
-		t.Fatalf("LastQAEntries: %v", err)
-	}
-	want := []string{
-		"Q: second question\nA: Second answer.",
-		"Q: third question\nA: Third answer.",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("LastQAEntries = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("LastQAEntries[%d] = %q, want %q", i, got[i], want[i])
-		}
-	}
-}
-
 // TestGetSessionAttachesPersistedSessionAfterRestart verifies that after a
 // restart (empty in-memory session map) a chat with a persisted session in the
 // overlay gets attached to that session instead of starting a fresh one.
@@ -541,28 +459,6 @@ func TestListSessionsMostRecentFirstAndActiveFlag(t *testing.T) {
 	}
 }
 
-func TestListSessionsIgnoresOtherProjects(t *testing.T) {
-	dir := t.TempDir()
-	sessionsDir := filepath.Join(dir, "sessions")
-	group := filepath.Join(sessionsDir, "--proj")
-	if err := os.MkdirAll(group, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	writeFixtureSession(t, filepath.Join(group, "a.jsonl"), "/tmp/proj-a", 0)
-	writeFixtureSession(t, filepath.Join(group, "b.jsonl"), "/tmp/proj-b", 0)
-
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-
-	entries, err := m.ListSessions("/tmp/proj-a")
-	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
-	}
-	if len(entries) != 1 || entries[0].ID != "a" {
-		t.Fatalf("want only proj-a session a, got %v", entries)
-	}
-}
-
 func TestSessionEntryByPath(t *testing.T) {
 	dir := t.TempDir()
 	sessionsDir := filepath.Join(dir, "sessions")
@@ -612,7 +508,13 @@ func TestSessionEntryByPath(t *testing.T) {
 	}
 }
 
-func TestDeleteCompletedSessions(t *testing.T) {
+// TestDeleteCompletedSessionsProtectsTheSessionALiveChatIsOn is the centre's own half of the delete
+// (row 3.4 of layered-module-architecture): the caller names a project directory, and which records to
+// spare is decided here, from the conversations this centre holds. The halves that belong to the reading -
+// that a removal touches only the records of the directory it was told about, and that another project's
+// record survives - are proven where that reading lives, in internal/agent/pi
+// (TestDeleteFinishedKeepsWhatItIsToldToKeep).
+func TestDeleteCompletedSessionsProtectsTheSessionALiveChatIsOn(t *testing.T) {
 	dir := t.TempDir()
 	sessionsDir := filepath.Join(dir, "sessions")
 	group := filepath.Join(sessionsDir, "--proj")
@@ -629,21 +531,30 @@ func TestDeleteCompletedSessions(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-	// a is active (attached), b and other are completed.
-	active := map[string]struct{}{aPath: {}}
+	// Chat 1 is on a. Nobody hands this delete a set of records to spare.
+	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: aPath}})
 
-	if err := m.DeleteCompletedSessions(projectDir, active); err != nil {
+	removed, err := m.DeleteCompletedSessions(projectDir)
+	if err != nil {
 		t.Fatalf("DeleteCompletedSessions: %v", err)
 	}
+	if removed != 1 {
+		t.Fatalf("DeleteCompletedSessions reported %d removed, want 1", removed)
+	}
 	if _, err := os.Stat(aPath); err != nil {
-		t.Fatalf("active session a was deleted: %v", err)
+		t.Fatalf("the session a live chat is on was deleted: %v", err)
 	}
 	if _, err := os.Stat(bPath); !os.IsNotExist(err) {
-		t.Fatalf("completed session b should be removed, stat err = %v", err)
+		t.Fatalf("the finished session b should be gone, stat err = %v", err)
 	}
-	// Sessions of other projects are untouched.
 	if _, err := os.Stat(otherPath); err != nil {
-		t.Fatalf("other-project session was removed: %v", err)
+		t.Fatalf("a session of another project was removed: %v", err)
+	}
+
+	// A project with nothing finished reports nothing removed and removes nothing.
+	kept, err := m.DeleteCompletedSessions(projectDir)
+	if err != nil || kept != 0 {
+		t.Fatalf("a second clear of the same project = %d, %v, want 0 and no error", kept, err)
 	}
 }
 

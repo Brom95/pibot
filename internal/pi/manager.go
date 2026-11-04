@@ -447,9 +447,11 @@ func (m *Manager) persistLocked() {
 	m.stateWriteFailed = false
 }
 
-// PiSessionDirs reports the working directories the agent has sessions in. Reading
-// them from the agent's store is internal/agent/pi's; this side only reaches it.
-func (m *Manager) PiSessionDirs() (map[string]struct{}, error) {
+// storeProjectDirs reaches the agent's own store for the directories it holds sessions in.
+// The reading is internal/agent/pi's (SessionStore.ProjectDirs, proven there by
+// TestProjectDirsReadsCwdFromStore); this side only reaches it, and it is deliberately not a door
+// the bridge asks through - the bridge reads projects through agent.ProjectSource (row 3.4).
+func (m *Manager) storeProjectDirs() (map[string]struct{}, error) {
 	return m.sessionStore().ProjectDirs()
 }
 
@@ -469,7 +471,7 @@ func (m *Manager) PiSessionDirs() (map[string]struct{}, error) {
 // registry's own lock is never held while the session state lock is, and never inside
 // it.
 func (m *Manager) Merge(ctx context.Context) error {
-	dirs, err := m.PiSessionDirs()
+	dirs, err := m.storeProjectDirs()
 	if err != nil {
 		dirs = map[string]struct{}{}
 	}
@@ -505,7 +507,7 @@ func (m *Manager) ProjectDirs() []string {
 // label and no session count, because those are the interface layer's and a session
 // listing's answers.
 func (m *Manager) Projects(ctx context.Context) ([]agent.ProjectMeta, error) {
-	dirs, err := m.PiSessionDirs()
+	dirs, err := m.storeProjectDirs()
 	if err != nil {
 		return nil, err
 	}
@@ -618,16 +620,31 @@ func (m *Manager) activeSessionPaths() map[string]struct{} {
 	return m.bindings.BoundSessions()
 }
 
-// DeleteCompletedSessions deletes the .jsonl session files of the given project
-// directory that are not in active (i.e. have no active pi instance). It never
-// touches sessions of other projects or sessions listed in active.
-func (m *Manager) DeleteCompletedSessions(projectDir string, active map[string]struct{}) error {
-	return m.sessionStore().DeleteFinished(projectDir, active)
-}
-
-// HasSession verifies a session exists for the given directory in the pi store.
-func (m *Manager) HasSession(dir string) (bool, error) {
-	return m.sessionStore().HasProjectDir(dir)
+// DeleteCompletedSessions removes the finished sessions of one project directory and reports how
+// many went. Which sessions are finished is decided here, from the conversations this centre holds:
+// a session a live conversation is on is never one of them, and that is the only thing this side adds.
+// How a record is removed, and which project a record belongs to, is the agent store's own reading
+// (internal/agent/pi SessionStore.DeleteFinished, proven there by
+// TestDeleteFinishedKeepsWhatItIsToldToKeep) - this side only hands it the set to keep.
+func (m *Manager) DeleteCompletedSessions(projectDir string) (int, error) {
+	records, err := m.sessionStore().Sessions(projectDir)
+	if err != nil {
+		return 0, err
+	}
+	active := m.activeSessionPaths()
+	settled := 0
+	for _, record := range records {
+		if _, live := active[record.Path]; !live {
+			settled++
+		}
+	}
+	if settled == 0 {
+		return 0, nil
+	}
+	if err := m.sessionStore().DeleteFinished(projectDir, active); err != nil {
+		return 0, err
+	}
+	return settled, nil
 }
 
 func (m *Manager) Init(ctx context.Context) error {
@@ -764,19 +781,14 @@ func (m *Manager) attachPersisted(ctx context.Context, chatID int64, dir string,
 	return s, nil
 }
 
-// LastQAEntries returns the last exchanges a recorded session holds, laid out the way
-// this bridge shows them. Which exchanges the session holds, and what counts as an
-// exchange, is internal/agent/pi's reading of its own record.
-func (m *Manager) LastQAEntries(path string, limit int) ([]string, error) {
-	exchanges, err := m.sessionStore().History(path, limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(exchanges))
-	for _, e := range exchanges {
-		out = append(out, fmt.Sprintf("Q: %s\nA: %s", e.Question, e.Answer))
-	}
-	return out, nil
+// LastQAEntries reports the exchanges a recorded session holds as the agent's own store describes
+// them: the question and the answer carried apart. Laying a pair out for a reader is the interface
+// layer's decision (internal/ui/telegram SessionExchangePair words it), and which exchanges a record
+// holds at all is internal/agent/pi's reading of its own record. This side reaches the store through
+// the port the abstraction already declares (Manager.History in session_catalog.go), so the same walk
+// is not done twice.
+func (m *Manager) LastQAEntries(path string, limit int) ([]agent.QAExchange, error) {
+	return m.History(context.Background(), agent.SessionRef(path), limit)
 }
 
 // sessionStore is the agent's own session store as this bridge reaches it. The location

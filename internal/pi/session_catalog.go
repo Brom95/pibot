@@ -179,7 +179,9 @@ func (m *Manager) chatHoldingSession(path string) (int64, bool) {
 
 // ClearSettled deletes the finished sessions of the project this conversation works in and
 // reports how many went. A session any live conversation is on is never one of them, and a
-// conversation with no bound project has no sessions of its own to clear.
+// conversation with no bound project has no sessions of its own to clear. It reaches the same
+// deletion the sessions screen asks for (Manager.DeleteCompletedSessions) rather than walking the
+// store a second way, so the rule about a live session has one answer in this centre.
 func (m *Manager) ClearSettled(ctx context.Context, conv contract.ConversationID) (int, error) {
 	chatID, err := conversationChatID(conv)
 	if err != nil {
@@ -189,24 +191,7 @@ func (m *Manager) ClearSettled(ctx context.Context, conv contract.ConversationID
 	if dir == "" {
 		return 0, nil
 	}
-	records, err := m.sessionStore().Sessions(dir)
-	if err != nil {
-		return 0, err
-	}
-	active := m.activeSessionPaths()
-	settled := 0
-	for _, record := range records {
-		if _, live := active[record.Path]; !live {
-			settled++
-		}
-	}
-	if settled == 0 {
-		return 0, nil
-	}
-	if err := m.DeleteCompletedSessions(dir, active); err != nil {
-		return 0, err
-	}
-	return settled, nil
+	return m.DeleteCompletedSessions(dir)
 }
 
 // History returns the exchanges a recorded session holds, oldest first. The port carries the
