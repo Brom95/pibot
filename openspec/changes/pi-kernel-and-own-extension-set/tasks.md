@@ -24,6 +24,10 @@
 - [ ] 2.6 Prove coexistence: the person's pi keeps its own version, settings and packages, and nothing in pibot's deployment reads or writes the person's agent home.
   - Verify: a before-and-after fingerprint of the person's agent home (file list and hashes) recorded in this file, unchanged by the deployment, plus the two kernel versions the machine now holds.
 
+- [ ] 2.7 Provision the prompt file with the home it lives in. Two facts about it were measured in pi’s own docs: `<agent-dir>/APPEND_SYSTEM.md` adds instructions to pi’s system prompt (`docs/configuration.md:20`), while a project `.pi/APPEND_SYSTEM.md` replaces the agent-directory file rather than combining with it - `docs/configuration.md:39-40` says plainly that files with the same name are not combined - so a project-level file silently discards the deployed one. Rows 2.2-2.6 move the kernel home to `~/.pibot/pi` and none of them carries this file, which means the move as currently written would leave the daemon speaking pi’s default prompt.
+  - The prompt file lives in the agent home only, outside version control. The Master decided that on 2026-11-05, and the copy this repository held was removed from the tree and from the history of the repository.
+  - Verify: the kernel home that rows 2.2-2.6 name holds a prompt file, no `.pi/APPEND_SYSTEM.md` exists in the project tree (the reason is the second measured fact), and `go test ./...` stays green.
+
 ## 3. The settings the removals depend on
 
 - [ ] 3.1 Write the settings file the deployment creates for pibot's home: codemode in `only` mode, the tool selection carrying codemode and tool search, the package list holding the project's own extensions and only the declared external exceptions.
