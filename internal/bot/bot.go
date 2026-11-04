@@ -2508,6 +2508,9 @@ func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallba
 // SendSessionList sends the paginated session list for a project as a new
 // message. Sessions are ordered most-recent-first; the active session is marked.
 func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrIndex string, page int) error {
+	if b.sessionCapabilityAbsent(ctx, chatID) {
+		return nil
+	}
 	projectDir := b.resolveProjectID(projectDirOrIndex)
 	entries, err := b.catalogRead.Sessions(ctx, projectDir)
 	if err != nil {
@@ -2680,8 +2683,32 @@ func sessionLabel(e agent.SessionMeta) string {
 	return label
 }
 
+// sessionCapabilityAbsent is row 5.5's rule on an ask a reader made: a capability this daemon was never
+// wired with is refused where the press stands, with its reason named once in chat and once in the log,
+// rather than a button that does nothing or a crash nobody can read. The shape is the one the resume and
+// the restart refusals already use (TestAHarnessWithoutTheResumeCapabilityIsRefusedWithItsReasonAnnouncedOnce,
+// TestAHarnessWithoutTheRestartCapabilityIsRefusedWithItsReason), and it takes nothing else with it: the
+// ports this daemon was wired for keep answering.
+func (b *Bot) sessionCapabilityAbsent(ctx context.Context, chatID int64) bool {
+	if b.catalogRead != nil {
+		return false
+	}
+	reason := "the agent session catalog is not wired into this bridge"
+	log.Printf("pibot: chat %d: ask refused: %s", chatID, reason)
+	_, err := b.tg.SendMessage(ctx, chatID, tui.Failure(tui.FailedSessionCapabilityAbsent, reason), "", true)
+	if err != nil {
+		logDelivery(chatID, "sendMessage", false)
+	}
+	return true
+}
+
 func (b *Bot) sessionLabelForPath(path string) string {
 	if path == "" {
+		return ""
+	}
+	// A label is not an ask a reader made: with no session catalog wired this says nothing at all, rather
+	// than announcing a refusal in the middle of a screen the reader is already looking at.
+	if b.catalogRead == nil {
 		return ""
 	}
 	// One session, asked by the identity the store gave it. A record this centre does not hold answers
@@ -2720,6 +2747,11 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 	sessionPath, dir, ok := b.sessionKeys().Resolve(arg)
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Could not determine session. Select a session from the list.", "", nil)
+	}
+	// The refusal lands before the chat is reattached and the session switched: a bridge that cannot read
+	// a session does not move a reader onto one first and explain afterwards.
+	if b.sessionCapabilityAbsent(ctx, cb.Message.Chat.ID) {
+		return nil
 	}
 	if _, err := b.sessions.Reattach(ctx, cb.Message.Chat.ID, dir); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedAttachToProject, err.Error()), "", nil)

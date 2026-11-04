@@ -24,25 +24,30 @@ const (
 	FailedCreateNewSession    Code = "failed-to-create-new-session"
 	FailedCreateDirectory     Code = "failed-to-create-directory"
 	FailedAttachToProject     Code = "failed-to-attach-to-project"
+	// FailedSessionCapabilityAbsent is row 5.5's refusal: an ask a reader made through a capability this
+	// daemon was never wired with. The phrase is here; the reason it introduces is the bridge's, because
+	// only the bridge knows which capability it was left without.
+	FailedSessionCapabilityAbsent Code = "failed-because-the-session-capability-is-absent"
 )
 
 var refusalSentences = map[Code]string{
-	FailedRegisterProject:     "Failed to register project: ",
-	FailedStartSession:        "Failed to start session: ",
-	FailedLoadSessions:        "Failed to load sessions: ",
-	FailedParentDirectory:     "Failed to determine parent directory: ",
-	FailedCreateSession:       "Failed to create session: ",
-	FailedSendPrompt:          "Failed to send prompt: ",
-	FailedReattach:            "Failed to reattach: ",
-	FailedReadLogFile:         "Failed to read log file: ",
-	FailedReadDirectory:       "Failed to read directory: ",
-	FailedOpenSession:         "Failed to open session: ",
-	FailedLoadSessionAnswers:  "Failed to load session answers: ",
-	FailedDeleteSessions:      "Failed to delete sessions: ",
-	FailedCreateProjectFolder: "Failed to create project folder: ",
-	FailedCreateNewSession:    "Failed to create new session: ",
-	FailedCreateDirectory:     "Failed to create directory: ",
-	FailedAttachToProject:     "Failed to attach to project: ",
+	FailedRegisterProject:         "Failed to register project: ",
+	FailedStartSession:            "Failed to start session: ",
+	FailedLoadSessions:            "Failed to load sessions: ",
+	FailedParentDirectory:         "Failed to determine parent directory: ",
+	FailedCreateSession:           "Failed to create session: ",
+	FailedSendPrompt:              "Failed to send prompt: ",
+	FailedReattach:                "Failed to reattach: ",
+	FailedReadLogFile:             "Failed to read log file: ",
+	FailedReadDirectory:           "Failed to read directory: ",
+	FailedOpenSession:             "Failed to open session: ",
+	FailedLoadSessionAnswers:      "Failed to load session answers: ",
+	FailedDeleteSessions:          "Failed to delete sessions: ",
+	FailedCreateProjectFolder:     "Failed to create project folder: ",
+	FailedCreateNewSession:        "Failed to create new session: ",
+	FailedCreateDirectory:         "Failed to create directory: ",
+	FailedAttachToProject:         "Failed to attach to project: ",
+	FailedSessionCapabilityAbsent: "Sessions are not available here: ",
 }
 
 func init() {
