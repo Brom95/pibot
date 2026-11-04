@@ -74,5 +74,18 @@ packages that change is still moving.
     test that covers each claim.
 - [ ] 7.2 Run `go build ./...`, `go vet ./...` and `go test ./...` plus `openspec validate --strict` on the
   final tree and record the pass counts against the baseline.
-- [ ] 7.3 Record what the goal plugin is still used for, if anything, and that no requirement here depends on
+- [x] 7.3 Record what the goal plugin is still used for, if anything, and that no requirement here depends on
   it.
+  - **Recorded, because the question stopped being hypothetical.** On 2026-11-04 the Master ordered the plugin
+    out («Удали плагин goal»), and `pi remove npm:pi-goal-x` answered `Removed npm:pi-goal-x`. What it had been
+    used for on this machine: the goal tools the agent could call, a persistent goal widget in the terminal
+    (`goal-state.ts:694`, `:725`, placement `aboveEditor`) and 16 of the 50 agent commands the daemon cached for
+    this chat - measured `cached 50 agent command(s)` at `07:09:49` against `cached 34 agent command(s)` at
+    `08:15:09`, curated hold-out 33 to 17, while the Telegram list stayed `total=29 bot=12 agent=17`, so no
+    command the reader could tap went away.
+  - **And the part that matters for this change: nothing here depended on it.** Every goal-named test in this
+    repository builds its own fixture (`internal/pi/warm_commands_test.go`, `internal/bot/menu_declared_test.go`,
+    `internal/telegram/commands_test.go`, `internal/agent/pi/showonly_test.go`), and `go test ./...` stayed green
+    over 13 packages with the extension gone. 5.3 asked for proof of goal behaviour with no harness goal
+    facility present - the machine now is that state, which is the environment 5.3 wanted and 7.1 has to verify
+    in.
