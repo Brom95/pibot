@@ -154,11 +154,11 @@ func (m *Manager) ChatSessionName(chatID int64) string {
 	if ref == "" {
 		return ""
 	}
-	entry, err := m.SessionEntryByPath(ref)
-	if err != nil || entry == nil {
+	record, err := m.sessionStore().SessionByPath(ref)
+	if err != nil || record == nil {
 		return ""
 	}
-	return entry.Name
+	return record.Name
 }
 
 // chatHoldingSession reports which conversation, if any, is on this session record right now.

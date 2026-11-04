@@ -419,92 +419,60 @@ func writeFixtureSession(t *testing.T, path, cwd string, age time.Duration) {
 	}
 }
 
-func TestListSessionsMostRecentFirstAndActiveFlag(t *testing.T) {
-	dir := t.TempDir()
-	sessionsDir := filepath.Join(dir, "sessions")
-	group := filepath.Join(sessionsDir, "--proj")
-	if err := os.MkdirAll(group, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	projectDir := "/tmp/proj-list"
-	writeFixtureSession(t, filepath.Join(group, "sess-old.jsonl"), projectDir, 2*time.Hour)
-	writeFixtureSession(t, filepath.Join(group, "sess-mid.jsonl"), projectDir, time.Hour)
-	writeFixtureSession(t, filepath.Join(group, "sess-new.jsonl"), projectDir, 0)
+// TestSessionByRefReportsOrRefuses is the centre half of asking about one session by the identity the
+// store gave it: a record it holds is reported with what the core carries about it, a session a live
+// conversation sits on is reported as the current one, and a record it does not hold is refused with the
+// identity named rather than answered as a blank session. The listing half of this reading - which
+// sessions a project holds, and in what order a reader walks them - moved to the screen that renders the
+// listing (internal/bot/session_listing_order_test.go), because ordering a list a person reads is not
+// something the agent store promised.
+func TestSessionByRefReportsOrRefuses(t *testing.T) {
+	projectDir := filepath.Join(t.TempDir(), "project")
+	storeDir := t.TempDir()
+	record := writeSessionRecord(t, storeDir, "group-a", "2026-11-04T10-00-00-aaaa.jsonl", projectDir, "restart the screen work", "restart screen work")
 
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-	// sess-mid is attached to chat 1, so it is the active session.
-	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: filepath.Join(group, "sess-mid.jsonl")}})
+	m := NewManager("/bin/false", nil, projectDir, 2)
+	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
+	m.SetSessionsDir(storeDir)
 
-	entries, err := m.ListSessions(projectDir)
+	meta, err := m.SessionByRef(context.Background(), agent.SessionRef(record))
 	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
+		t.Fatalf("SessionByRef(%s): %v", record, err)
 	}
-	if len(entries) != 3 {
-		t.Fatalf("want 3 sessions, got %d: %v", len(entries), entries)
+	if string(meta.Ref) != record {
+		t.Fatalf("SessionByRef reported ref %q, want the record path %s", meta.Ref, record)
 	}
-	// Most-recent-first order.
-	wantOrder := []string{"sess-new", "sess-mid", "sess-old"}
-	for i, want := range wantOrder {
-		if entries[i].ID != want {
-			t.Fatalf("position %d = %q, want %q", i, entries[i].ID, want)
-		}
+	if meta.Name != "restart screen work" {
+		t.Fatalf("SessionByRef reported name %q, want the name the record carries", meta.Name)
 	}
-	// Only the attached session is flagged active.
-	if !entries[1].Active {
-		t.Fatalf("expected sess-mid (position 1) to be active")
+	if meta.FirstPrompt != "restart the screen work" {
+		t.Fatalf("SessionByRef reported first prompt %q, want the first message the record carries", meta.FirstPrompt)
 	}
-	if entries[0].Active || entries[2].Active {
-		t.Fatalf("unexpected active flags: %v", entries)
+	if meta.Dir != projectDir {
+		t.Fatalf("SessionByRef reported dir %q, want %s", meta.Dir, projectDir)
 	}
-}
+	if meta.Current {
+		t.Fatal("SessionByRef reported a session no conversation is on as current")
+	}
 
-func TestSessionEntryByPath(t *testing.T) {
-	dir := t.TempDir()
-	sessionsDir := filepath.Join(dir, "sessions")
-	group := filepath.Join(sessionsDir, "--proj")
-	if err := os.MkdirAll(group, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	projectDir := "/tmp/proj-path"
-	path := filepath.Join(group, "sess-test.jsonl")
-	writeFixtureSession(t, path, projectDir, 0)
-
-	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
-
-	// Not active.
-	entry, err := m.SessionEntryByPath(path)
+	// The same record once a conversation is on it: whether a session is current is the centre's own
+	// knowledge, and it is also what protects that session from a deletion.
+	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: record}})
+	live, err := m.SessionByRef(context.Background(), agent.SessionRef(record))
 	if err != nil {
-		t.Fatalf("SessionEntryByPath: %v", err)
+		t.Fatalf("SessionByRef on a live session: %v", err)
 	}
-	if entry == nil {
-		t.Fatalf("expected non-nil entry")
-	}
-	if entry.ID != "sess-test" {
-		t.Fatalf("expected id sess-test, got %q", entry.ID)
-	}
-	if entry.Active {
-		t.Fatalf("expected inactive entry")
+	if !live.Current {
+		t.Fatal("the session a live conversation is on was not reported as current")
 	}
 
-	// Active.
-	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: path}})
-	entry2, err := m.SessionEntryByPath(path)
-	if err != nil {
-		t.Fatalf("SessionEntryByPath: %v", err)
+	// A record this store does not hold is refused, with the identity the caller asked about named back.
+	got, err := m.SessionByRef(context.Background(), agent.SessionRef(filepath.Join(storeDir, "group-a", "does-not-exist.jsonl")))
+	if err == nil {
+		t.Fatalf("SessionByRef on a record the store does not hold answered %+v, want a refusal", got)
 	}
-	if entry2 == nil || !entry2.Active {
-		t.Fatalf("expected active entry")
-	}
-
-	// Missing path.
-	missing, err := m.SessionEntryByPath(filepath.Join(group, "does-not-exist.jsonl"))
-	if err != nil {
-		t.Fatalf("SessionEntryByPath: %v", err)
-	}
-	if missing != nil {
-		t.Fatalf("expected nil for missing path")
+	if !strings.Contains(err.Error(), "does-not-exist") {
+		t.Fatalf("the refusal says %q, want it to carry the identity it was asked about", err)
 	}
 }
 

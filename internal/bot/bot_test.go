@@ -354,9 +354,9 @@ func TestSendSessionListCallbackDataFits64Bytes(t *testing.T) {
 	longDir := "/media/brom/storage/Projects/personal/very/long/project/path/that/exceeds"
 	h := &stubAgent{
 		dirs: []string{longDir},
-		sessions: []pi.SessionEntry{
-			{ID: "20261024-120000-abcdef1234567890", Path: longDir + "/20261024-120000-abcdef1234567890.jsonl", Active: true},
-			{ID: "20261024-110000-xyz987654321", Path: longDir + "/20261024-110000-xyz987654321.jsonl", Active: false},
+		sessions: []agent.SessionMeta{
+			{Ref: agent.SessionRef(longDir + "/20261024-120000-abcdef1234567890.jsonl"), Current: true},
+			{Ref: agent.SessionRef(longDir + "/20261024-110000-xyz987654321.jsonl"), Current: false},
 		},
 	}
 	ft := &fakeTransport{}
@@ -390,7 +390,7 @@ func TestSessionListKeyboardHasStartButton(t *testing.T) {
 	agentStub11 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub11)
-	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, nil)
+	keyboard := b.sessionListKeyboard("/tmp/alpha", []agent.SessionMeta{}, 1, nil)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {
 		t.Fatalf("expected inline_keyboard rows, got %v", keyboard["inline_keyboard"])
@@ -415,8 +415,8 @@ func TestHandleCallbackQuerySessionResolvesKey(t *testing.T) {
 	longDir := "/media/brom/storage/Projects/personal/very/long/project/path"
 	h := &stubAgent{
 		dirs: []string{longDir},
-		sessions: []pi.SessionEntry{
-			{ID: "20261024-120000-abc", Path: longDir + "/sess.jsonl", Active: false},
+		sessions: []agent.SessionMeta{
+			{Ref: agent.SessionRef(longDir + "/sess.jsonl"), Current: false},
 		},
 	}
 	ft := &fakeTransport{}
@@ -478,8 +478,8 @@ func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 	longDir := "/tmp/alpha"
 	h := &stubAgent{
 		dirs: []string{longDir},
-		sessions: []pi.SessionEntry{
-			{ID: "20261024-120000-abc", Path: longDir + "/sess.jsonl", Active: false},
+		sessions: []agent.SessionMeta{
+			{Ref: agent.SessionRef(longDir + "/sess.jsonl"), Current: false},
 		},
 		qaExchanges: []agent.QAExchange{
 			{Question: "First question", Answer: "First answer"},
@@ -1128,7 +1128,7 @@ func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub34)
 	cmds := []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension"}}
-	keyboard := b.sessionListKeyboard("/tmp/alpha", []pi.SessionEntry{}, 1, cmds)
+	keyboard := b.sessionListKeyboard("/tmp/alpha", []agent.SessionMeta{}, 1, cmds)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {
 		t.Fatalf("expected inline_keyboard rows, got %v", keyboard["inline_keyboard"])
@@ -1197,7 +1197,7 @@ type stubAgent struct {
 	createdDirs      []string
 	lastDir          string
 	dirs             []string
-	sessions         []pi.SessionEntry
+	sessions         []agent.SessionMeta
 	attachedSessions []string
 	sessionsByPath   map[string]string
 	sessionsByKey    map[string]struct{ Path, Dir string }
@@ -1317,9 +1317,10 @@ func (f *stubAgent) SwitchSession(ctx context.Context, chatID int64, sessionPath
 	return nil
 }
 
-// LastQAEntries answers the way the centre now answers it: the exchanges arrive as pairs, and the
-// bridge composes the lines a reader reads (internal/ui/telegram SessionExchangePair).
-func (f *stubAgent) LastQAEntries(sessionPath string, limit int) ([]agent.QAExchange, error) {
+// History answers the core's own session port (agent.SessionCatalog): the exchanges arrive as pairs and
+// the bridge composes the lines a reader reads (internal/ui/telegram SessionExchangePair). The identity
+// asked about is the core's, not a path this stand-in chose to accept (row 3.4).
+func (f *stubAgent) History(ctx context.Context, ref agent.SessionRef, limit int) ([]agent.QAExchange, error) {
 	if limit <= 0 {
 		limit = 2
 	}
@@ -1390,7 +1391,9 @@ func (f *stubAgent) SendPrompt(ctx context.Context, chatID int64, dir string, te
 	return nil
 }
 
-func (f *stubAgent) ListSessions(projectDir string) ([]pi.SessionEntry, error) {
+// Sessions answers the core's own session port (agent.SessionCatalog), which is how the bridge reads a
+// listing now: what the store holds, reported as the core reports it (row 3.4).
+func (f *stubAgent) Sessions(ctx context.Context, dir string) ([]agent.SessionMeta, error) {
 	return f.sessions, nil
 }
 
@@ -2677,8 +2680,33 @@ func (f *stubAgent) SessionCount() int {
 	return 0
 }
 
-func (f *stubAgent) SessionEntryByPath(path string) (*pi.SessionEntry, error) {
-	return nil, nil
+func (f *stubAgent) SessionByRef(ctx context.Context, ref agent.SessionRef) (agent.SessionMeta, error) {
+	for _, s := range f.sessions {
+		if string(s.Ref) == string(ref) {
+			return s, nil
+		}
+	}
+	return agent.SessionMeta{}, fmt.Errorf("stub: no session %s", ref)
+}
+
+// CurrentSession, SetSession, NameSession and ClearSettled are the conversation-keyed half of the core's
+// session port. The bridge does not ask them through yet - a listing is addressed to a directory and a
+// deletion to a chosen project - so the stub answers them the way an adapter that has no conversation
+// registry would: by saying so.
+func (f *stubAgent) CurrentSession(ctx context.Context, conv contract.ConversationID) (agent.SessionMeta, error) {
+	return agent.SessionMeta{}, fmt.Errorf("stub: no session bound to conversation %s", conv)
+}
+
+func (f *stubAgent) SetSession(ctx context.Context, conv contract.ConversationID, ref agent.SessionRef) error {
+	return fmt.Errorf("stub: this stand-in cannot switch conversation %s onto %s", conv, ref)
+}
+
+func (f *stubAgent) NameSession(ctx context.Context, ref agent.SessionRef, name string) error {
+	return fmt.Errorf("stub: this stand-in cannot name %s", ref)
+}
+
+func (f *stubAgent) ClearSettled(ctx context.Context, conv contract.ConversationID) (int, error) {
+	return 0, fmt.Errorf("stub: this stand-in cannot clear the finished sessions of %s", conv)
 }
 
 func (f *stubAgent) SessionModel(chatID int64) (string, string) {
@@ -2983,9 +3011,9 @@ func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
 		{Name: "compact", Description: "Compact the session history", Source: "core"},
 		{Name: "model", Description: "Show or switch the model", Source: "core"},
 	}
-	kb := b.sessionListKeyboard("/home/user/go/project-x", []pi.SessionEntry{
-		{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
-		{ID: "20261024-110000-xyz987654321", Path: "/home/user/go/project-x/20261024-110000-xyz987654321.jsonl", Active: false},
+	kb := b.sessionListKeyboard("/home/user/go/project-x", []agent.SessionMeta{
+		{Ref: agent.SessionRef("/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl"), Current: true},
+		{Ref: agent.SessionRef("/home/user/go/project-x/20261024-110000-xyz987654321.jsonl"), Current: false},
 	}, 1, cmds)
 	rows := sessionRows(t, kb)
 	if len(rows) > tui.MaxRows {
@@ -3032,10 +3060,10 @@ func TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows(t *te
 	for i := 0; i < 12; i++ {
 		cmds = append(cmds, pi.AgentCommand{Name: fmt.Sprintf("cmd%02d", i), Description: "d", Source: "core"})
 	}
-	sessions := []pi.SessionEntry{}
+	sessions := []agent.SessionMeta{}
 	for i := 0; i < 9; i++ {
 		id := fmt.Sprintf("20261024-120000-s%02dabcdef1234567890", i)
-		sessions = append(sessions, pi.SessionEntry{ID: id, Path: "/home/user/go/project-x/" + id + ".jsonl"})
+		sessions = append(sessions, agent.SessionMeta{Ref: agent.SessionRef("/home/user/go/project-x/" + id + ".jsonl")})
 	}
 	kb := b.sessionListKeyboard("/home/user/go/project-x", sessions, 1, cmds)
 	rows := sessionRows(t, kb)

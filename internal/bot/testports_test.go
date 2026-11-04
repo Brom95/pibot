@@ -46,6 +46,11 @@ type allPorts interface {
 	pi.PromptRunner
 	pi.ChatSessionBinder
 	pi.SessionCatalogReader
+	// agent.SessionCatalog is the core's own session port, which is what the bridge asks a session
+	// listing, a single session, and a finished session's exchanges through since row 3.4 closed. It is
+	// installed as its own field rather than folded into pi.SessionCatalogReader because the two ask the
+	// same centre value with different names: one is the centre's own reader port, the other is the core's.
+	agent.SessionCatalog
 	pi.SessionNamer
 	pi.VerbositySettings
 	pi.StatuslineSettings
@@ -63,6 +68,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	b.prompts = h
 	b.sessions = h
 	b.catalog = h
+	b.catalogRead = h
 	b.naming = h
 	b.verbosity = h
 	b.statusline = h
@@ -80,6 +86,12 @@ func wireAllPorts(b *Bot, h allPorts) {
 	// capability absent, which is a test's way of modelling an adapter without it.
 	if source, ok := h.(agent.ProjectSource); ok {
 		b.projects = source
+	}
+	// The core's session port is installed the same way: a stand-in that answers it is read through it,
+	// and one that does not leaves the listing capability absent rather than answered by a copy the centre
+	// declared for itself (row 3.4).
+	if read, ok := h.(agent.SessionCatalog); ok {
+		b.catalogRead = read
 	}
 }
 

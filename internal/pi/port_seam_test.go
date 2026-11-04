@@ -73,6 +73,15 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	moved := map[string]string{
 		"ProjectDirs":       "Projects",
 		"MergedProjectDirs": "MergedProjects",
+		// Row 3.4 closed the same way, one step later: the three session reads the bridge asked through a
+		// centre-declared reader port are declared in the core's own session port (agent.SessionCatalog in
+		// internal/agent), and the bridge asks them under those names now. The check below is what makes the
+		// move a fact rather than a claim - the member has to be gone from every pi port, and a bridge call
+		// site has to ask the abstraction's name. The entry type the two listing members spoke
+		// (pi.SessionEntry) went with them; the core already carries the same fields (agent.SessionMeta).
+		"ListSessions":       "Sessions",
+		"SessionEntryByPath": "SessionByRef",
+		"LastQAEntries":      "History",
 	}
 	// leftForTransport names each member of the old seam that left for the Telegram interface
 	// module instead of joining any port, because what it does is a Telegram fact: mapping a long
@@ -100,7 +109,7 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 			t.Errorf("%s is still declared on a pi port after moving to the abstraction's project port", seamMember)
 		}
 		if !strings.Contains(bridge, "."+abstractionMember+"(") {
-			t.Errorf("%s was said to move to agent.ProjectSource.%s, but no bridge call site asks for it", seamMember, abstractionMember)
+			t.Errorf("%s was said to move to the abstraction's own port as %s, but no bridge call site asks for it", seamMember, abstractionMember)
 		}
 	}
 	// addedCount names members the old 40-member seam never had - capabilities this change added, each with

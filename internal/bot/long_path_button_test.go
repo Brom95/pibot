@@ -2,13 +2,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -81,7 +81,7 @@ func TestEveryDirectoryButtonFitsWhatAButtonCanCarry(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{
 		dirs:     []string{deep},
-		sessions: []pi.SessionEntry{{ID: "20261103-220000-abcdef1234567890", Path: filepath.Join(deep, "20261103-220000-abcdef1234567890.jsonl")}},
+		sessions: []agent.SessionMeta{{Ref: agent.SessionRef(filepath.Join(deep, "20261103-220000-abcdef1234567890.jsonl"))}},
 	}
 	b := &Bot{cfg: &config.Config{WorkingDir: deep, TelegramProjectRoot: deep}, tg: ft}
 	wireAllPorts(b, h)

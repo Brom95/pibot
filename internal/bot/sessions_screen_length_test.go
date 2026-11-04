@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/pi"
 	"strings"
@@ -32,9 +33,9 @@ func TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands(t *te
 
 	h := &stubAgent{
 		dirs: []string{"/home/user/go/project-x"},
-		sessions: []pi.SessionEntry{
-			{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
-			{ID: "20261024-130000-fedcba09876543210987", Path: "/home/user/go/project-x/20261024-130000-fedcba09876543210987.jsonl", Active: false},
+		sessions: []agent.SessionMeta{
+			{Ref: agent.SessionRef("/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl"), Current: true},
+			{Ref: agent.SessionRef("/home/user/go/project-x/20261024-130000-fedcba09876543210987.jsonl"), Current: false},
 		},
 		agentCommands: cmds,
 	}

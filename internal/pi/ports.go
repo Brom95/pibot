@@ -70,15 +70,24 @@ type SessionNamer interface {
 // What sits behind each member, after row 3.4: which sessions exist, what they are named and what a
 // finished one holds is the agent store's reading (internal/agent/pi SessionStore, proven by its own
 // tests there). What a session listing adds - which session a live conversation is on - and which
-// sessions a deletion must spare are this centre's own knowledge, and the pair a past exchange carries
-// reaches the bridge apart, because laying it out for a reader belongs to the interface module.
+// sessions a deletion must spare are this centre's own knowledge.
+//
+// Three members this port used to declare are gone: asking which sessions a project holds, what one
+// session is, and what a finished session holds is already declared in the core (agent.SessionCatalog:
+// Sessions, SessionByRef, History), and the bridge asks them through that port now. A second
+// declaration of the same capability under this package's own entry type is the coupling row 14.3 named
+// - moving an import line only changes its spelling - so the listing entry type went with them.
+//
+// What stays here is what the core port cannot say yet, and each reason is written rather than assumed:
+// LastSession and SessionName are keyed by a chat, and the chat-to-session registry is the orchestration
+// this package holds (row 14.5 is what moves it, and row 14.3 slice 1 measured the blockers);
+// DeleteCompletedSessions is scoped to the project directory the reader chose on the screen, while
+// agent.SessionCatalog.ClearSettled is scoped to a conversation, and a screen that deletes the project
+// you were browsing cannot be served by a door that only knows the project you are working in.
 type SessionCatalogReader interface {
 	LastSession(chatID int64) string
 	SessionName(chatID int64) string
-	ListSessions(projectDir string) ([]SessionEntry, error)
-	SessionEntryByPath(path string) (*SessionEntry, error)
 	DeleteCompletedSessions(projectDir string) (int, error)
-	LastQAEntries(sessionPath string, limit int) ([]agent.QAExchange, error)
 }
 
 // RestartNoticeCarrier is what the bridge asks when its own records say a daemon restart cut a

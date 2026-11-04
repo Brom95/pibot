@@ -42,6 +42,12 @@ type Bot struct {
 	prompts  pi.PromptRunner
 	sessions pi.ChatSessionBinder
 	catalog  pi.SessionCatalogReader
+	// catalogRead is the same centre value asked a different way: which sessions a project holds,
+	// what one session is, and what a finished session holds are capabilities the core already
+	// declares (agent.SessionCatalog), so the bridge asks them through the core's port instead of a
+	// copy declared in the centre's own vocabulary - which is what row 14.3 measured as the coupling,
+	// and why the reader port's ListSessions, SessionEntryByPath and LastQAEntries members are gone.
+	catalogRead agent.SessionCatalog
 	// naming is the reader door for session names (row 13.4): the centre puts a name on the session this
 	// chat works in through the agent that is live in it, and sessionLabel shows that name in the button.
 	// Row 14.3 slice 1 tried to ask this door through the core instead and measured the blockers, recorded in
@@ -727,7 +733,7 @@ func New(cfg *config.Config) (*Bot, error) {
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*draftState{}, batches: map[int64]*batchState{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*bufferState{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -2503,7 +2509,7 @@ func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallba
 // message. Sessions are ordered most-recent-first; the active session is marked.
 func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrIndex string, page int) error {
 	projectDir := b.resolveProjectID(projectDirOrIndex)
-	entries, err := b.catalog.ListSessions(projectDir)
+	entries, err := b.catalogRead.Sessions(ctx, projectDir)
 	if err != nil {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessage(ctx, chatID, tui.Failure(tui.FailedLoadSessions, err.Error()), "", true); err != nil {
@@ -2511,6 +2517,12 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 		}
 		return nil
 	}
+	// Most-recent-first is this listing's order rather than something the agent store promised: the
+	// core port reports which sessions exist, and how a reader walks them is this interface's call.
+	// The test that used to assert this order sat in the centre next to a listing entry type only this
+	// screen used, and it moved here with the order (TestSessionsAreListedMostRecentFirstAndCurrentFirst
+	// in internal/bot/session_listing_order_test.go).
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].LastActiveAt.After(entries[j].LastActiveAt) })
 	name := filepath.Base(projectDir)
 	if name == "" {
 		name = projectDir
@@ -2590,7 +2602,7 @@ func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []tui.Row {
 // Session pagination shrinks to whatever the remaining row budget allows so the
 // keyboard stays inside tui.MaxRows; if not even one session row would fit, the
 // command controls are dropped rather than emitting a keyboard Telegram rejects.
-func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, page int, commands []pi.AgentCommand) map[string]any {
+func (b *Bot) sessionListKeyboard(projectDir string, entries []agent.SessionMeta, page int, commands []pi.AgentCommand) map[string]any {
 	commandRows := b.agentCommandRows(commands)
 	perPage := tui.MaxRows - 2 - len(commandRows)
 	if perPage < 1 {
@@ -2614,7 +2626,7 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []pi.SessionEntry, 
 	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
-		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.sessionKeys().KeyFor(e.Path, projectDir)), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.sessionKeys().KeyFor(string(e.Ref), projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
 		dirs := b.mergedProjectDirs(context.TODO())
@@ -2647,18 +2659,22 @@ var monthAbbrev = []string{"янг", "фг", "мар", "апр", "май", "юн
 // sessionLabel renders a human-readable session button label: the time of the
 // last message plus, when available, the truncated first user message. The
 // active session is marked with the busy indicator.
-func sessionLabel(e pi.SessionEntry) string {
-	label := "🕐 " + sessionTimeLabel(e.LastMsgTime)
+// sessionLabel renders one session button out of what the core reports about that session: the time it
+// last moved, then the agent's own name for it, or the first thing a user said when it has no name. The
+// fields are agent.SessionMeta's, because the listing reaches the core port now - which half of a session
+// is worth a line, and in what order the two halves read, is this interface's wording.
+func sessionLabel(e agent.SessionMeta) string {
+	label := "🕐 " + sessionTimeLabel(e.LastActiveAt)
 	// The agent's own rule, kept: a session that was named is shown by that name, and
 	// the first message is what an unnamed one is shown by.
-	title := e.FirstMsg
+	title := e.FirstPrompt
 	if e.Name != "" {
 		title = e.Name
 	}
 	if title := format.TruncateContent(title, 44, "…"); title != "" {
 		label += " — " + title
 	}
-	if e.Active {
+	if e.Current {
 		label += " ⏳"
 	}
 	return label
@@ -2668,11 +2684,20 @@ func (b *Bot) sessionLabelForPath(path string) string {
 	if path == "" {
 		return ""
 	}
-	entry, err := b.catalog.SessionEntryByPath(path)
-	if err != nil || entry == nil {
+	// One session, asked by the identity the store gave it. A record this centre does not hold answers
+	// with a refusal rather than a blank, and a button label that cannot be composed is no reason to
+	// tell the reader about it.
+	meta, err := b.catalogRead.SessionByRef(context.TODO(), agent.SessionRef(path))
+	if err != nil {
 		return ""
 	}
-	return sessionLabel(*entry)
+	// A session a record says nothing about - no name, no first message, no recorded activity - has no
+	// label this path can send: the clock alone would reach the reader as a line that says nothing. A
+	// button keeps the clock because a button has to carry some text; a chat message does not.
+	if meta.Name == "" && meta.FirstPrompt == "" && meta.LastActiveAt.IsZero() {
+		return ""
+	}
+	return sessionLabel(meta)
 }
 
 // sessionTimeLabel formats a session's last-activity time for a button label:
@@ -2702,7 +2727,7 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 	if err := b.sessions.SwitchSession(ctx, cb.Message.Chat.ID, sessionPath); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedOpenSession, err.Error()), "", nil)
 	}
-	exchanges, err := b.catalog.LastQAEntries(sessionPath, 2)
+	exchanges, err := b.catalogRead.History(ctx, agent.SessionRef(sessionPath), 2)
 	if err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedLoadSessionAnswers, err.Error()), "", nil)
 	}

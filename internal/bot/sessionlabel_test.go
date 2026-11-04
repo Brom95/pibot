@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/agent"
 )
 
 func TestSessionLabel(t *testing.T) {
@@ -13,28 +13,28 @@ func TestSessionLabel(t *testing.T) {
 
 	tests := []struct {
 		name string
-		e    pi.SessionEntry
+		e    agent.SessionMeta
 		want strings.Builder
 	}{
 		{
 			name: "with first message this year",
-			e: pi.SessionEntry{
-				FirstMsg:    "[telegram] Тестовое сообщение о очень длинном описании сессии",
-				LastMsgTime: base,
+			e: agent.SessionMeta{
+				FirstPrompt:  "[telegram] Тестовое сообщение о очень длинном описании сессии",
+				LastActiveAt: base,
 			},
 		},
 		{
-			name: "active gets busy marker",
-			e: pi.SessionEntry{
-				FirstMsg:    "Привет",
-				LastMsgTime: base,
-				Active:      true,
+			name: "the session a live conversation is on gets the busy marker",
+			e: agent.SessionMeta{
+				FirstPrompt:  "Привет",
+				LastActiveAt: base,
+				Current:      true,
 			},
 		},
 		{
 			name: "no first message falls back to time only",
-			e: pi.SessionEntry{
-				LastMsgTime: base,
+			e: agent.SessionMeta{
+				LastActiveAt: base,
 			},
 		},
 	}
@@ -46,11 +46,12 @@ func TestSessionLabel(t *testing.T) {
 			if !strings.HasPrefix(label, "🕐 ") {
 				t.Errorf("label = %q, want prefix 🕐 ", label)
 			}
-			// Busy marker present iff active.
-			if tc.e.Active && !strings.Contains(label, "⏳") {
+			// The busy marker is present exactly when the core reports this session as the one a
+			// conversation is on.
+			if tc.e.Current && !strings.Contains(label, "⏳") {
 				t.Errorf("label = %q, want ⏳ marker", label)
 			}
-			if !tc.e.Active && strings.Contains(label, "⏳") {
+			if !tc.e.Current && strings.Contains(label, "⏳") {
 				t.Errorf("label = %q, do not want ⏳ marker", label)
 			}
 			// Telegram inline-button text must fit in 64 runes.
@@ -84,12 +85,12 @@ func TestSessionTimeLabelYearBoundaries(t *testing.T) {
 func TestSessionLabelShowsTheAgentsOwnName(t *testing.T) {
 	base := time.Date(2026, 10, 24, 6, 50, 37, 0, time.UTC)
 
-	unnamed := pi.SessionEntry{FirstMsg: "[telegram] первый вопрос", LastMsgTime: base}
+	unnamed := agent.SessionMeta{FirstPrompt: "[telegram] первый вопрос", LastActiveAt: base}
 	if label := sessionLabel(unnamed); !strings.Contains(label, "первый вопрос") {
 		t.Fatalf("label for an unnamed session = %q, want the first message while there is no name", label)
 	}
 
-	named := pi.SessionEntry{Name: "Refactor auth module", FirstMsg: "первый вопрос", LastMsgTime: base}
+	named := agent.SessionMeta{Name: "Refactor auth module", FirstPrompt: "первый вопрос", LastActiveAt: base}
 	label := sessionLabel(named)
 	if !strings.Contains(label, "Refactor auth module") {
 		t.Fatalf("label for a named session = %q, want the name the agent carries", label)
@@ -99,7 +100,7 @@ func TestSessionLabelShowsTheAgentsOwnName(t *testing.T) {
 	}
 
 	// A name longer than the label cap still has to fit the button's 64-rune limit.
-	long := pi.SessionEntry{Name: strings.Repeat("и", 80), LastMsgTime: base}
+	long := agent.SessionMeta{Name: strings.Repeat("и", 80), LastActiveAt: base}
 	if n := len([]rune(sessionLabel(long))); n > 64 {
 		t.Fatalf("label for a long name has %d runes, want <= 64: %q", n, sessionLabel(long))
 	}

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	"strings"
 	"testing"
 
@@ -20,8 +21,8 @@ import (
 func TestTheSessionsScreenCarriesNoAgentCommandBlock(t *testing.T) {
 	h := &stubAgent{
 		dirs: []string{"/home/user/go/project-x"},
-		sessions: []pi.SessionEntry{
-			{ID: "20261024-120000-abcdef1234567890", Path: "/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl", Active: true},
+		sessions: []agent.SessionMeta{
+			{Ref: agent.SessionRef("/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl"), Current: true},
 		},
 		agentCommands: []pi.AgentCommand{
 			{Name: "compact", Description: "Compact the session history", Source: "core"},

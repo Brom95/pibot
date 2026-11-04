@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	"sync"
 	"testing"
 	"time"
@@ -198,7 +199,9 @@ func (h *blockingHarness) StatusLineEnabled(int64) bool            { return fals
 
 // ListSessions is answered with an empty list: this test is about when a press is answered, not about what a
 // session screen looks like.
-func (h *blockingHarness) ListSessions(string) ([]pi.SessionEntry, error) { return nil, nil }
+func (h *blockingHarness) Sessions(context.Context, string) ([]agent.SessionMeta, error) {
+	return nil, nil
+}
 
 // The rest of the centre this test stands on answers with emptiness: the screens the bridge builds out of
 // these answers are not what this test is about, and a stub that panics the moment the bridge asks a question

@@ -550,69 +550,6 @@ func (m *Manager) SessionCount() int {
 	return count
 }
 
-// SessionEntry is one session in a project's session store. FirstMsg holds the
-// text of the session's first user message (used for a human-readable label),
-// and LastMsgTime is when the session was last active.
-// SessionEntry is one session shown in this bridge's session listing. It is built from
-// what internal/agent/pi can say about a stored session, plus Active — whether a running
-// conversation is on that session now, which only a centre holding conversations knows,
-// and which is what protects a live session from being cleared.
-// SessionEntry is one session as this bridge lists it: a record the agent's store
-// reported, plus which conversation is on it now.
-type SessionEntry struct {
-	Path   string
-	ID     string
-	Active bool
-	// Name is what the agent calls this session when the person working with it named it.
-	// An empty Name means it has none, and a name that was cleared counts as none rather
-	// than as an older name still standing.
-	Name string
-	// FirstMsg is the first user message in the session, with the [telegram] marker
-	// stripped. It is the visible title while there is no name.
-	FirstMsg    string
-	LastMsgTime time.Time
-}
-
-// sessionEntry builds this bridge's listing entry from a record the agent's store
-// reported, marking it active when one of this bridge's chats is on it.
-func sessionEntry(record agentpi.SessionRecord, active map[string]struct{}) SessionEntry {
-	_, isActive := active[record.Path]
-	return SessionEntry{
-		Path:        record.Path,
-		ID:          record.ID,
-		Active:      isActive,
-		Name:        record.Name,
-		FirstMsg:    record.FirstMsg,
-		LastMsgTime: record.LastMsgTime,
-	}
-}
-
-// ListSessions returns the sessions of the given project directory.
-// The store reading itself is internal/agent/pi's: this side asks it for one project's
-// sessions and adds what only a centre that holds conversations can know — which of them
-// a conversation is on now, so a running session is protected from being cleared.
-func (m *Manager) ListSessions(projectDir string) ([]SessionEntry, error) {
-	records, err := m.sessionStore().Sessions(projectDir)
-	if err != nil {
-		return nil, err
-	}
-	active := m.activeSessionPaths()
-	entries := make([]SessionEntry, 0, len(records))
-	for _, record := range records {
-		entries = append(entries, sessionEntry(record, active))
-	}
-	return entries, nil
-}
-
-func (m *Manager) SessionEntryByPath(path string) (*SessionEntry, error) {
-	record, err := m.sessionStore().SessionByPath(path)
-	if err != nil || record == nil {
-		return nil, err
-	}
-	entry := sessionEntry(*record, m.activeSessionPaths())
-	return &entry, nil
-}
-
 // activeSessionPaths returns the set of session file paths that are currently
 // attached to a chat (referenced by overlay.Session). A session with an active
 // pi instance is protected from deletion.
@@ -779,16 +716,6 @@ func (m *Manager) attachPersisted(ctx context.Context, chatID int64, dir string,
 		return nil, err
 	}
 	return s, nil
-}
-
-// LastQAEntries reports the exchanges a recorded session holds as the agent's own store describes
-// them: the question and the answer carried apart. Laying a pair out for a reader is the interface
-// layer's decision (internal/ui/telegram SessionExchangePair words it), and which exchanges a record
-// holds at all is internal/agent/pi's reading of its own record. This side reaches the store through
-// the port the abstraction already declares (Manager.History in session_catalog.go), so the same walk
-// is not done twice.
-func (m *Manager) LastQAEntries(path string, limit int) ([]agent.QAExchange, error) {
-	return m.History(context.Background(), agent.SessionRef(path), limit)
 }
 
 // sessionStore is the agent's own session store as this bridge reaches it. The location
@@ -1230,8 +1157,8 @@ func (m *Manager) SessionName(chatID int64) string {
 	if sessionPath == "" {
 		return ""
 	}
-	entry, err := m.SessionEntryByPath(sessionPath)
-	if err != nil || entry == nil {
+	record, err := m.sessionStore().SessionByPath(sessionPath)
+	if err != nil || record == nil {
 		return ""
 	}
 	// Row 13.4: a session the agent named is named by that name, and the first message is what an unnamed one
@@ -1239,10 +1166,10 @@ func (m *Manager) SessionName(chatID int64) string {
 	// gave was invisible in every surface this feeds - while the keyboard label (sessionLabel in the bridge)
 	// already preferred the name. The two readers now follow the same rule. Red measured first: the test held
 	// "restart screen work" against the value this returned, which was "restart the screen work".
-	if entry.Name != "" {
-		return format.TruncateContent(entry.Name, 40, "…")
+	if record.Name != "" {
+		return format.TruncateContent(record.Name, 40, "…")
 	}
-	return format.TruncateContent(entry.FirstMsg, 40, "…")
+	return format.TruncateContent(record.FirstMsg, 40, "…")
 }
 
 // SetRegistered binds a project directory to a chat, persisting it as part of

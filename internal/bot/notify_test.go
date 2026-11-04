@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/agent"
 	"log"
 	"os"
 	"strings"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -160,8 +160,8 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 	dir := "/home/user/project"
 	h := &stubAgent{
 		dirs: []string{dir},
-		sessions: []pi.SessionEntry{
-			{ID: "20261031-120000-abcdef1234567890", Path: dir + "/20261031-120000-abcdef1234567890.jsonl", Active: true},
+		sessions: []agent.SessionMeta{
+			{Ref: agent.SessionRef(dir + "/20261031-120000-abcdef1234567890.jsonl"), Current: true},
 		},
 	}
 

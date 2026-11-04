@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"path/filepath"
+
+	"github.com/brom/pibot/internal/agent"
 )
 
 // TestNamingAChatSessionIsRefusedWhenThereIsNothingToName is the centre half of row 13.4 of
@@ -31,12 +33,12 @@ func TestNamingAChatSessionIsRefusedWhenThereIsNothingToName(t *testing.T) {
 	if _, err := m.NameChatSession(context.Background(), 7, "restart screen work"); err == nil || !strings.Contains(err.Error(), "no live conversation holds") {
 		t.Fatalf("a finished record was named through a chat holding no live conversation: err=%v", err)
 	}
-	entry, err := m.SessionEntryByPath(record)
-	if err != nil || entry == nil {
-		t.Fatalf("SessionEntryByPath(%s): %v", record, err)
+	meta, err := m.SessionByRef(context.Background(), agent.SessionRef(record))
+	if err != nil {
+		t.Fatalf("SessionByRef(%s): %v", record, err)
 	}
-	if entry.Name != "" {
-		t.Fatalf("the refused naming left a name on the record anyway: %q", entry.Name)
+	if meta.Name != "" {
+		t.Fatalf("the refused naming left a name on the record anyway: %q", meta.Name)
 	}
 }
 
