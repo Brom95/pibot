@@ -767,7 +767,12 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 	for _, t := range targets {
 		if _, err := b.tg.SendRichMessageDraft(ctx, t.chatID, t.draftID, richMessage(t.blocks), true); err != nil {
 			log.Printf("bot: draft replay chat %d: %v", t.chatID, err)
+			continue
 		}
+		// A replay that succeeded left no trace in the journal, and row 12.4 of layered-module-architecture
+		// reads its live proof from that journal: without this line a heartbeat replay and a fresh stream
+		// update look identical there, and the row cannot be closed by anyone who only reads the log.
+		log.Printf("bot: draft replayed chat=%d draft_id=%d blocks=%d quiet=%ds", t.chatID, t.draftID, len(t.blocks), interval/time.Second)
 	}
 }
 

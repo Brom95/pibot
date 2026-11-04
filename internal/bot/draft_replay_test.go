@@ -1,7 +1,10 @@
 package bot
 
 import (
+	"bytes"
 	"context"
+	"log"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +40,10 @@ func TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun(t *testing.T) {
 	}
 	b.draftMu.Unlock()
 
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+
 	b.replayLiveDrafts(ctx)
 
 	if len(ft.drafts) == sent {
@@ -53,5 +60,15 @@ func TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun(t *testing.T) {
 	b.replayLiveDrafts(ctx)
 	if len(ft.drafts) != justSent {
 		t.Fatalf("a fresh draft was replayed again (%d sends instead of %d): the heartbeat must wait for its window", len(ft.drafts), justSent)
+	}
+
+	// The live proof this row is owed is a journal measurement, so the replay has to leave a line of its
+	// own there: one line per replay, and none while the draft is fresh.
+	lines := strings.Count(logged.String(), "draft replayed chat=131")
+	if lines != 1 {
+		t.Fatalf("the replay left %d journal lines instead of 1 (%q): a reader of the daemon journal cannot tell a heartbeat replay from a stream update", lines, logged.String())
+	}
+	if !strings.Contains(logged.String(), "draft_id=") || !strings.Contains(logged.String(), "quiet=") {
+		t.Fatalf("the replay line does not name what a reader needs (draft_id and quiet window): %q", logged.String())
 	}
 }
