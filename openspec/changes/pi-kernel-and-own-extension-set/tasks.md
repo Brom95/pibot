@@ -1,0 +1,100 @@
+# Tasks
+
+## 1. Inventory before anything moves
+
+- [ ] 1.1 Measure what the daemon's agent actually uses from each outside package over a live window (journal tool calls and the command inventory), and record the numbers in this file: which tool comes from which package, and how often it is called.
+  - Verify: the recorded counts, taken from the daemon's own journal with the window named, replace every guess about what is depended on.
+- [ ] 1.2 Write the parity list the removals will be judged against: each capability the agent uses, the tool that provides it today, the own extension meant to carry it, and the test that will prove parity.
+  - Verify: the list covers every tool named by 1.1, and no removal row in this file can pass without a line from it.
+- [ ] 1.3 Compare the four agent implementations this project's rule names (opencode, qwen-code, dsh, pi) for each concept this change puts in the core vocabulary - the question an agent asks, a background task, the pipeline as an agent tool, the kernel against an adapter - and write down what each one called the thing and whether the shapes agree.
+  - Verify: the row names the four sources and what each said; a concept is generalized only where the shapes agree, and a shape only one of them carries stays in the project's own package.
+
+## 2. pibot's own pi home
+
+- [ ] 2.1 Write the red test first: the configuration resolves the daemon's state file, temporary directory and run records under `~/.pibot/bot`, not under the person's agent home, and the migration names the location it moved out of. Confirm it fails against the current tree before any code changes.
+  - Verify: red on the tree at HEAD, then green in `go test ./internal/config`.
+- [ ] 2.2 Add the home fields to the configuration (`~/.pibot/pi` for the agent kernel, `~/.pibot/bot` for the application), with defaults, the existing unusable-path guard kept, and the state paths derived from them.
+  - Verify: `go test ./internal/config` covers a fresh default, an explicit override, and a recorded path that cannot be run.
+- [ ] 2.3 Make the adapter spawn its agent child with the project's home in the environment (the pi configuration home, the session directory, the temporary directory) and prove it never points at the person's agent home.
+  - Verify: an adapter test asserts the child environment carries the project's home, and a test asserts a missing home is named rather than defaulted to the person's.
+- [ ] 2.4 Grow `install.sh` to provision both directories: create its own settings and package directory on a fresh install, and on this machine copy the existing agent configuration (settings, credentials at mode 0600, model configuration) and the daemon's state into `~/.pibot`, recording each copied file name and the permissions it set.
+  - Verify: run it on this machine and record the resulting tree; `systemctl --user is-active pibot.service` answers `active` after the restart, and the daemon's startup names the home it is using.
+- [ ] 2.5 Provision the agent kernel pibot runs: a pinned version the deployment installs into pibot's own prefix, the recorded executable path, and a startup record of the version and path actually running.
+  - Verify: the startup line names the kernel version and path; a test covers the recorded-path-cannot-be-run case falling back to the deployment default with the refusal named in the log.
+- [ ] 2.6 Prove coexistence: the person's pi keeps its own version, settings and packages, and nothing in pibot's deployment reads or writes the person's agent home.
+  - Verify: a before-and-after fingerprint of the person's agent home (file list and hashes) recorded in this file, unchanged by the deployment, plus the two kernel versions the machine now holds.
+
+## 3. The settings the removals depend on
+
+- [ ] 3.1 Write the settings file the deployment creates for pibot's home: codemode in `only` mode, the tool selection carrying codemode and tool search, the package list holding the project's own extensions and only the declared external exceptions.
+  - Verify: a test asserts the written settings parse and carry those keys, and a test asserts an undeclared package in pibot's home is reported as not part of the project's set.
+- [ ] 3.2 Remove the codemode toggle package from pibot's installed set and verify the capability it toggled is reachable through the settings instead.
+  - Verify: the agent's tool inventory measured after the removal still contains codemode and tool search, with the inventory recorded here.
+
+## 4. The pipeline gate
+
+- [ ] 4.1 Write the red tests for the gate before writing it: an edit to project code while no change is open is refused with a reason naming the target and the pipeline step; an edit inside an open change's scope proceeds; a measurement, a read or an answer is never refused; the pipeline's own verbs are never gated, including creating the first change.
+  - Verify: the tests run against the extension module and fail on the current tree, where no gate exists.
+- [ ] 4.2 Implement the gate as a tool-call guard in the project's own extension, with the refusal carrying the tool, the target and the step that opens it.
+  - Verify: the 4.1 tests pass, and the repeated attempt on the same target is refused again with the same reason rather than quietly allowed.
+- [ ] 4.3 Prove the gate live: one gated attempt refused, one edit inside an open change allowed, one measurement ungated.
+  - Verify: the three journal lines quoted here, with timestamps, and the refused target proven unmodified.
+- [ ] 4.4 Record the rule in the project's own instructions so a session reads it before it hits the gate, and name what the gate does not cover (simple tasks that change no substance).
+  - Verify: the project's instruction file states the rule and the exemption, and a fresh session's first gated attempt is refused with the reason naming the instruction.
+
+## 5. The project's own question tool
+
+- [ ] 5.1 Write the contract tests first, mirroring what the dialog bridge already guarantees: one dialog per question, one control per option, a tap resolved by position, the answer the centre stored rather than the label displayed, the reader's refusal control carrying a named refusal, and the closing-ask machinery unchanged.
+  - Verify: the tests fail against the current tree for the project's own extension (it does not exist yet) and pass unchanged for the bridge's existing behaviour.
+- [ ] 5.2 Implement the question extension in `pi-extensions/` with that contract and install it into pibot's home as a local source.
+  - Verify: 5.1 passes, and the deployed package list names the extension.
+- [ ] 5.3 Run one live question through the daemon with the third-party question tool absent from pibot's home, and record the round trip.
+  - Verify: the journal lines for the question, the tap and the stored answer, quoted with the message id, and the installed package list showing no third-party question tool.
+
+## 6. The project's own background work
+
+- [ ] 6.1 Scope the extension from the 1.2 parity list, and name which fan-out tools the inventory shows the project actually uses, with their measured call rates.
+  - Verify: the scope here names each tool kept or dropped, with the measurement behind each drop.
+- [ ] 6.2 Implement the long-running work tools - start, status, bounded output read, stop, and the retrieval of a background worker's answer - with the terminal state delivered as a durable notification, and prove a restart drains rather than silently kills.
+  - Verify: tests cover each tool and the drain case, and a live window shows a task outliving the call that started it with its terminal state named.
+- [ ] 6.3 Prove parity per kept tool with tests that mirror the current package's observable behaviour, and record which measurement closed each line of the parity list.
+  - Verify: every kept tool in the 1.2 list has a named test, and no line of the list is marked closed without one.
+- [ ] 6.4 Remove the outside background-tasks package from pibot's installed set only after 6.3 closed every kept line.
+  - Verify: the removal recorded with the parity measurements that allowed it, the agent command inventory measured before and after, and the terminal-chrome refusal rate for that package's timer measured as gone.
+
+## 7. The project's pipeline as agent tools
+
+- [ ] 7.1 Register the pipeline's read side as agent tools with deferred exposure and a small set of direct verbs, matching how ripwire is exposed today.
+  - Verify: the tool inventory the daemon's agent reports contains them, and a planning task completes reading a change's tasks and status through them without a shell call.
+- [ ] 7.2 Register the pipeline's write side - creating a change, archiving a finished change, syncing specs - through the same extension, with the pipeline's own rules kept where the workflow enforces them.
+  - Verify: one real proposal and one real archive completed through the tools, recorded with the change names.
+- [ ] 7.3 Validate through the exposed tool and show the failure named, not only an exit code.
+  - Verify: a deliberately invalid artifact produces a validation failure the agent receives as text naming what is wrong.
+
+## 8. The borrowed web capability, with its end recorded
+
+- [ ] 8.1 Record the exception now: the package, the capability it supplies (search and fetch), the project rule that requires research before implementation, and the row that ends it.
+  - Verify: the record here and an open row that cannot be closed until the project's own tools pass the parity tests.
+- [ ] 8.2 Implement the project's own search and fetch after researching how the public web behaves for an agent (rate limits, robots rules, rendering, redirect and error shapes), with tests mirroring what the borrowed tools provide.
+  - Verify: the parity tests pass against real fetches recorded in this file, and the borrowed tool is still installed at that point.
+- [ ] 8.3 Remove the borrowed web package from pibot's installed set once 8.2 closed, and record the measurement that allowed it.
+  - Verify: the installed set names only the project's own extensions and the declared external exception that remains, with each exception carrying its own end row.
+
+## 9. The collision and the documents
+
+- [ ] 9.1 Write the Master's decision into the rows it re-scopes: rows 14.1-14.7 of `layered-module-architecture` gain the decision (pi is the kernel, other agents are adapters), the date, and a pointer to this change, instead of surviving unmarked.
+  - Verify: `openspec validate --strict` passes for both changes, and a grep over that file shows no requirement contradicting the kernel decision without a pointer.
+- [ ] 9.2 Update the project's standing instructions and architecture document to the new routine: the kernel the core builds on, the two-home layout, how the daemon is rebuilt and restarted now, and which capabilities are the project's own.
+  - Verify: the instruction file's commands run as written, and the documentation drift check reports no stale file or symbol reference in the files this change touched.
+
+## 10. Integration checks
+
+- [ ] 10.1 Run the full gates on the final tree (`go build ./...`, `go vet ./...`, `go test ./...`, the race run over the adapter and the orchestration centre) and record the pass counts against the current baseline.
+  - Verify: the counts recorded here, with no failure and no data race.
+- [ ] 10.2 Run one full live cycle on the provisioned home: a code task through the pipeline (propose, apply, archive), one question, one background task, one gated refusal, one restart with the drain - and record each with its journal timestamps.
+  - Verify: five journal excerpts quoted here, and the daemon's agent reported inventory matching the project's own extension set.
+
+## Workflow follow-up
+
+- Archive this change only after every row above is closed and the exceptions that remain (the borrowed web capability, any kept external package) each carry an open end row.
+- After archiving, verify the four new capabilities landed in the main specs and that `agent-working-rules` gained the gate requirements.
