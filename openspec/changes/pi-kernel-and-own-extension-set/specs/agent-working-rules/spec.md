@@ -49,3 +49,18 @@ The system SHALL provide this gate from an extension this project ships and inst
 #### Scenario: A reader asks what enforces the rule
 - **WHEN** a reader asks who refuses the gated edit
 - **THEN** the answer names the project's extension and the rule it carries, not a package the person installed
+
+### Requirement: A run closes only when its change closes
+The system SHALL hold a run that works inside a change of the pipeline to that change’s task list: a closing report may be written only when the task file carries no unchecked row, or the Master says the work stops, or the row that remains is held by a decision or an action only the Master can take. The system SHALL keep that count readable rather than remembered, so the criterion the run holds to names the change and the number of rows still open in it.
+
+#### Scenario: Rows remain and the next row is the agent’s
+- **WHEN** a run reaches the point where it would write its closing report while the task file of the change it works in carries an unchecked row whose next step belongs to the agent
+- **THEN** no closing report is written, and the next row is worked in the same run
+
+#### Scenario: Rows remain and the blocker is the Master’s
+- **WHEN** an open row cannot move without a decision or an action only the Master can take
+- **THEN** the run names the row it holds and what it needs from him, and asks through the dialog bridge rather than in prose
+
+#### Scenario: The Master stops the work with rows still open
+- **WHEN** the Master says the work stops while unchecked rows remain
+- **THEN** the report says what is done and what remains, and no row is marked closed to make the report look finished

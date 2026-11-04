@@ -87,6 +87,20 @@ OpenSpec pipeline (propose, apply, archive) before implementation:
 No code or docs edits outside an active change in `openspec/changes/` are
 allowed; start new work with the propose step (`/opsx-propose`).
 
+## A run closes only when the change closes
+
+When the work belongs to a change in `openspec/changes/`, that change’s task file is the completion
+criterion for the run. Before any closing report, run the count and quote it:
+
+```bash
+grep -c "^- \[ \]" openspec/changes/<change>/tasks.md
+```
+
+The run may write its report only when the count is 0, or the Master says the work stops, or the row that
+remains is held by something only the Master can do - a decision he makes, a tap in his Telegram, a secret
+he holds. While rows remain and the next step belongs to the agent, that step is taken in the same run, and
+the report names the count instead of remembering it. A row is never ticked to make a report look finished:
+a row closes when its Verify line is satisfied, and work that did not satisfy it stays open.
 ## Remove duplication
 
 When implementing, look for and remove duplication: shared helpers, repeated

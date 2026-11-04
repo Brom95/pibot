@@ -1,11 +1,11 @@
 ---
 name: completion-criterion
-description: Turn the Master's request into one verifiable completion criterion for the run, keep the run going until that criterion is met, and stop only when a question or an action only the Master can take is genuinely required. Use at the start of any run that asks for work (code, a fix, an investigation, a multi-step task), after a reboot or a compaction, and before writing any closing report.
+description: Turn the Master's request into one verifiable completion criterion for the run, keep the run going until that criterion is met, and stop only when a question or an action only the Master can take is genuinely required. Use at the start of any run that asks for work (code, a fix, an investigation, a multi-step task), after a reboot or a compaction, and before writing any closing report. Use it for any run working inside an OpenSpec change in `openspec/changes/`, where the criterion is that change’s count of open rows.
 license: MIT
 compatibility: Assumes a shell and the pibot daemon; the loop-breaking question half needs the ask-the-master skill (.pi/skills/ask-the-master/SKILL.md) and the Telegram dialog bridge.
 metadata:
   author: brom
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Completion criterion
@@ -29,6 +29,27 @@ A criterion is a fact about the world, not about my activity. «I ran the tests�
 ./internal/bot` prints `ok` and the row in `openspec/changes/<change>/tasks.md` is `[x]`» is one. One
 condition, not a list of wishes: if two facts must hold, one of them is the criterion and the other is a step.
 
+## 1a. When the work belongs to a change
+
+Work inside `openspec/changes/<change>/` takes its criterion from that change’s task file, and the three
+lines then read:
+
+```text
+DONE WHEN   the change’s task file carries no unchecked row, or the Master said the work stops
+CHECK       grep -c "^- \[ \]" openspec/changes/<change>/tasks.md   (must print 0, quoted in the report)
+NOT DONE IF rows remain and I stopped because a row advanced, because a restart cut me, or because my
+            window feels full
+```
+
+The count is what makes this a criterion rather than a mood: it is a fact outside my intention, it survives
+a reboot, and I cannot argue with it. Two consequences follow. A row is ticked when its Verify line is
+satisfied, never to make a report look finished. And when the count says rows remain while I am about to
+report, the report is not written - the next row whose step is mine gets taken in the same run, and the
+residue of a row I cannot move gets named instead of hidden.
+
+The same rule stands in `AGENTS.md` as a project instruction, so it is in the window even when this skill
+was never loaded. The skill is what turns it into a criterion I hold to; the standing rule is what keeps it
+from being missed.
 ## 2. Hold the run to it
 
 Before ending any turn, run `CHECK` and quote what it printed. Then:
