@@ -240,6 +240,48 @@ func ThinkingBlock() map[string]any {
 	return map[string]any{"type": "thinking", "text": "Thinking..."}
 }
 
+// RenderBatchBlock turns one agent block of a batch into the block this interface
+// shows, and declines the ones it does not show. A report whose concept this interface
+// refuses to render stops here: falling through to the block own text is exactly how a
+// mangled agent status line would reach the reader as a footer. A report with no concept
+// behind it already holds wording, so it is shown rather than dropped. Batch prose is
+// the same content kind as streamed prose, so it is marked by the same helper. The
+// paragraph limit arrives as a parameter, per Decision 15.
+func RenderBatchBlock(block *contract.Block, paragraphLimit int) (map[string]any, bool) {
+	if block == nil {
+		return nil, false
+	}
+	switch block.Kind {
+	case contract.BlockToolCall:
+		return ToolStreamBlock(block)
+	case contract.BlockThinking, contract.BlockHeading:
+		tag, text := StreamTagForBlock(block)
+		if tag == "" {
+			return nil, false
+		}
+		return StreamBlock(tag, text, paragraphLimit)
+	case contract.BlockReport:
+		line := ReportLine(block.Report)
+		if line == "" {
+			if block.Report.Kind != "" {
+				return nil, false
+			}
+			line = block.Text
+		}
+		if line == "" {
+			return nil, false
+		}
+		return ReportFooterBlock(ToTelegram(line)), true
+	case contract.BlockAnswer:
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			return nil, false
+		}
+		return map[string]any{"type": "paragraph", "text": ProseRichText(ToTelegram(MarkProse(text)))}, true
+	}
+	return nil, false
+}
+
 // ToolStreamBlock renders a tool-call block as a collapsible details block. The
 // collapsed summary carries the one-line tool-action header: the bare tool
 // name, without the action arguments. The nested block carries the action

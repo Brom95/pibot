@@ -875,12 +875,11 @@ func (b *Bot) addBatchBlock(chatID int64, block *contract.Block) {
 		b.batches = map[int64]*tui.BatchRun{}
 	}
 	bt := b.batches[chatID]
-	now := time.Now()
 	if bt == nil {
-		bt = &tui.BatchRun{Blocks: []*contract.Block{}, Start: now}
+		bt = &tui.BatchRun{}
 		b.batches[chatID] = bt
 	}
-	bt.Blocks = append(bt.Blocks, block)
+	bt.Add(block, time.Now())
 	b.batchMu.Unlock()
 }
 
@@ -929,31 +928,23 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	if bt == nil || len(bt.Blocks) == 0 {
 		return
 	}
-	// Skip batch delivery if the chat is active: the real-time stream already
-	// delivered the draft incrementally and StreamFinaliseHandler sends the
-	// final answer, so the batch would only duplicate content.
+	// Skip batch delivery while the live stream delivers: the draft was updated
+	// incrementally and StreamFinaliseHandler sends the final answer, so a batch
+	// message would duplicate content. The rule of when the stream still delivers is
+	// stated in tui.Draft.StreamedRecently.
 	b.draftMu.Lock()
-	active := false
-	if ds := b.drafts[chatID]; ds != nil && !ds.LastUpdated.IsZero() {
-		active = time.Since(ds.LastUpdated) < time.Duration(batchFlushInterval)*time.Second
-	}
+	streamed := b.drafts[chatID].StreamedRecently(time.Now(), time.Duration(batchFlushInterval)*time.Second)
 	b.draftMu.Unlock()
-	if active {
+	if streamed {
 		return
 	}
-
-	blocks := make([]map[string]any, 0, len(bt.Blocks))
-	for _, block := range bt.Blocks {
-		stream, ok := b.renderBatchBlock(block)
-		if !ok || stream == nil {
-			continue
-		}
-		blocks = append(blocks, stream)
-	}
+	// The batch rendering belongs to the presentation: it renders every block and
+	// declines the ones this interface does not show.
+	blocks := bt.Render(richTextLimit)
 	if len(blocks) == 0 {
 		return
 	}
-	// Statusline header run, then the batch's stream blocks, then the footer.
+	// Statusline header run, then the batch stream blocks, then the footer.
 	blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
 	if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
 		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
@@ -962,49 +953,6 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 			log.Printf("bot: sendChatAction typing batch chat %d: %v", chatID, err)
 		}
 	}
-}
-
-// renderBatchBlock converts a stream block into a rich block for batch rendering.
-func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
-	if block == nil {
-		return nil, false
-	}
-	switch block.Kind {
-	case contract.BlockToolCall:
-		return tui.ToolStreamBlock(block)
-	case contract.BlockThinking, contract.BlockHeading:
-		tag, text := tui.StreamTagForBlock(block)
-		if tag == "" {
-			return nil, false
-		}
-		return tui.StreamBlock(tag, text, richTextLimit)
-	case contract.BlockReport:
-		line := tui.ReportLine(block.Report)
-		if line == "" {
-			// A concept this interface declines to show stops here: falling through to the block's own
-			// text is exactly how the agent's mangled status line would reach the reader as a footer.
-			if block.Report.Kind != "" {
-				return nil, false
-			}
-			// A report with no concept behind it reached this path through the tag round trip, which
-			// cannot carry a concept: it already holds wording, so it is shown rather than dropped. A
-			// report with neither a concept nor anything to say is not shown as an empty line.
-			line = block.Text
-		}
-		if line == "" {
-			return nil, false
-		}
-		return tui.ReportFooterBlock(tui.ToTelegram(line)), true
-	case contract.BlockAnswer:
-		text := strings.TrimSpace(block.Text)
-		if text == "" {
-			return nil, false
-		}
-		// Batch prose is the same content kind as streamed prose, so it is marked
-		// by the same helper: no delivery path writes the marker literal itself.
-		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(tui.MarkProse(text)))}, true
-	}
-	return nil, false
 }
 
 // handleUpdate processes a single Telegram update, logging incoming events and

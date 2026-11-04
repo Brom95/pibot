@@ -224,7 +224,36 @@
   - **A defect the moved test found in the code it moved.** The old composition recorded the menu-entry-to-agent-command mapping for every command it *considered*, then cut the offer to the entry limit afterwards - so the routing map claimed entries the reader was never shown, and a command typed by hand could reach an agent command no menu ever advertised. `ComposeMenu` now records the mapping only when the entry actually made it into the offer, which is what `TestAComposedMenuCutsAtTheStatedEntryLimitAndDropsOnlyAgentEntries` pins: five registered entries against a limit of five carry three mappings, not six.
   - **Verification as this row states it.** The menu tests pass in both places they now live: `go test ./internal/bot ./internal/ui/telegram` (with four new tests here: the entry cut, the refusal to shadow a declared command, the budget fit including the case where even every description at the floor is too much - which is where the agent half has to be dropped - and the signature that cannot be forged by another command's text), and the byte-limit test still refuses a key Telegram will not deliver: `go test ./internal/telegram -run TestCheckCallbackKey -v` passes by rejecting a 128-character key while accepting one exactly at the stated limit.
 
-- [ ] 4.4 Move draft assembly, batch cadence, the 30-second buffer, coalescing and rich-block rendering with entity encoding into `internal/ui/telegram`, and verify the streaming, coalescing and statusline rendering tests pass there unchanged
+- [x] 4.4 Move draft assembly, batch cadence, the 30-second buffer, coalescing and rich-block rendering with entity encoding into `internal/ui/telegram`, and verify the streaming, coalescing and statusline rendering tests pass there unchanged
+  - **Closed 2026-11-04 night, measured against this row's own closure sentence.** The named cluster is gone from
+    the bridge: a search over `internal/bot`, `internal/format` and `internal/pi` finds **0 definitions** of
+    `proseRichText`, `unescapeRichText`, `markProseBlock`, `proseStreamBlock`, `toolStreamBlock`,
+    `thinkingStreamBlock`, `reportFooterBlock`, `isReportFooterBlock`, `streamTagForBlock`, `renderBatchBlock` and
+    `toolDetailsBlock` ✓ every remaining occurrence in the bridge is a call to `tui.*`. The 30-second buffer state,
+    the batch accumulator and the draft live in `internal/ui/telegram/cadence.go` (105 lines) together with their
+    rules: `BufferWindow.ExpiredWindow`, `BatchRun.ExpiredBatch`, `BatchRun.Add`, `BatchRun.Render` and
+    `Draft.StreamedRecently`. Batch rendering lives in `render_blocks.go` (395 lines) as
+    `RenderBatchBlock(block, paragraphLimit)` ✓ the decline of a concept this interface refuses to show is decided
+    in the presentation, and `flushBatch` renders nothing. All eight `RichBlock*` constructors are in the
+    presentation; `internal/telegram` defines 0. `internal/bot/bot.go` is 3899 lines against 4377 at the start of
+    the row.
+  - **How the tests were verified, said exactly.** `go test ./internal/... -count=1` → 12 packages ok.
+    `internal/bot` passes 262 tests ✓ the same count as before the move ✓ and no test logic was touched: three call
+    sites (`agent_status_decline_test.go:69`, `:81`, `markers_test.go:361`) now call
+    `tui.RenderBatchBlock(…, richTextLimit)`, and one `t.Fatal` message in `markers_test.go` was reworded to name
+    the function that answers now ✓ assertions unchanged. The moved rules also got their own tests in the
+    presentation: `internal/ui/telegram/batch_render_test.go` holds three of them ✓ a batch starts at the moment
+    its first block arrives and keeps arrival order ✓ a report whose concept this interface declines is dropped
+    while an answer and a thinking run render ✓ batch delivery defers to a stream that still delivers.
+    Presentation test functions: 94.
+  - **Where the layer line fell, and why it is not a fudge.** `addBatchBlock` (11 lines of map and mutex),
+    `flushBatch` and `finalizeDraft` stay in the bridge as delivery orchestration ✓ `finalizeDraft` is one
+    empty-list return, one `logDelivery` and one `tg.SendRichMessage` call, with no block composition in it, and the
+    assembly the row names lives in `tui.Draft`, `tui.DraftBlocksContent` and `tui.BlockContentKey`. The bridge
+    keeps the per-chat maps, the mutexes and the tickers (`startBatchTicker`, `flushExpiredBatches`, `addBatchBlock`,
+    `flushBatch`), because sending is the interface's job ✓ the rules of what accumulates, when a window is due,
+    what a batch renders to and when a batch must not duplicate the stream are stated in `internal/ui/telegram`.
+
   - **The pure half of the clause moved first.** `internal/ui/telegram/list.go` (103 lines) now owns `LeadingSpaces`, `ListItem`, `ParseListItem`, `ListEntry`, `ListRun` with `Accepts` and `Add`. `Accepts` names when the caller must flush the list it is holding (a style change, or an indent shallower than the run's base); `Add` folds one item in and lets a deeper line continue the item above it, which is how a wrapped list line keeps one checkbox instead of becoming a second item. That rule used to be implicit inside the bridge's streaming loop.
   - **The bridge got 75 lines shorter and one duplicated helper less.** `internal/bot/bot.go` went from 4377 to 4302 lines: `parsedListItem`, `richListItem`, `richListState`, `parseListItem` and `leadingSpaces` are gone, and the streaming loop reads `item.Indent` instead of computing the indentation itself. The `regexp` import that only the moved parser needed went with it.
   - **Why the rendering itself is still in the bridge, written in the code.** `richListBlock` (moved out of `richListState.block`) builds the Telegram dictionaries - `has_checkbox`, `is_checked`, `type`, `value` - through `telegram.RichBlockParagraph` and `telegram.RichBlockList` (`internal/telegram/types.go:160-190`). Those are transport shapes, and `internal/ui/telegram` is not allowed to import `internal/telegram`, so the emission moves only when the block builders move. Saying `the rendering lives in the presentation layer` while it calls a transport helper would be a package name, not a fact.

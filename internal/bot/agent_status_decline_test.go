@@ -66,7 +66,7 @@ func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawTe
 	agentStub2 := &stubAgent{}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub2)
-	if stream, ok := b.renderBatchBlock(agentStatusBlock()); ok {
+	if stream, ok := tui.RenderBatchBlock(agentStatusBlock(), richTextLimit); ok {
 		t.Fatalf("the batch path rendered a declined report concept as %v", stream)
 	}
 
@@ -78,7 +78,7 @@ func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawTe
 	if tag != "report" || text != "📌 Compacted the context" {
 		t.Fatalf("a report block carrying no concept stopped travelling (tag %q, text %q), which is the interim path this fallback exists for", tag, text)
 	}
-	if _, ok := b.renderBatchBlock(rehydrated); !ok {
+	if _, ok := tui.RenderBatchBlock(rehydrated, richTextLimit); !ok {
 		t.Fatal("the batch path stopped showing a report block that carries no concept")
 	}
 }

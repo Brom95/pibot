@@ -66,3 +66,40 @@ func (r *BatchRun) ExpiredBatch(now time.Time, window time.Duration) bool {
 	}
 	return now.Sub(r.Start) >= window
 }
+
+// Add appends a block to the batch, starting the batch at the moment its first block
+// arrives. The bridge holds the per-chat map; the rule of what a batch is made of lives
+// here.
+func (r *BatchRun) Add(block *contract.Block, now time.Time) {
+	if r.Start.IsZero() {
+		r.Start = now
+	}
+	r.Blocks = append(r.Blocks, block)
+}
+
+// Render turns the blocks a batch accumulated into message content in arrival order,
+// dropping the blocks this interface declines to show.
+func (r *BatchRun) Render(paragraphLimit int) []map[string]any {
+	if r == nil {
+		return nil
+	}
+	blocks := make([]map[string]any, 0, len(r.Blocks))
+	for _, block := range r.Blocks {
+		stream, ok := RenderBatchBlock(block, paragraphLimit)
+		if !ok || stream == nil {
+			continue
+		}
+		blocks = append(blocks, stream)
+	}
+	return blocks
+}
+
+// StreamedRecently reports whether a live draft of this chat was pushed inside the
+// window. It is the rule the batch delivery defers to: while the stream delivers, a
+// batch message would only duplicate what the reader already has.
+func (d *Draft) StreamedRecently(now time.Time, window time.Duration) bool {
+	if d == nil || d.LastUpdated.IsZero() {
+		return false
+	}
+	return now.Sub(d.LastUpdated) < window
+}

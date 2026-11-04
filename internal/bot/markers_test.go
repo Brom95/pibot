@@ -356,11 +356,11 @@ func TestBufferDoesNotReSendBoldProseParagraph(t *testing.T) {
 // renderer produce the identical report summary from one vocabulary entry.
 func TestReportSummaryIsIdenticalInBothPaths(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	_ = &Bot{cfg: &config.Config{}, tg: ft}
 
-	batch, ok := b.renderBatchBlock(&contract.Block{Kind: contract.BlockReport, Text: "run report"})
+	batch, ok := tui.RenderBatchBlock(&contract.Block{Kind: contract.BlockReport, Text: "run report"}, richTextLimit)
 	if !ok {
-		t.Fatal("renderBatchBlock report returned not ok")
+		t.Fatal("tui.RenderBatchBlock on a report returned not ok")
 	}
 	streamed, ok := tui.StreamBlock("report", "run report", richTextLimit)
 	if !ok {
