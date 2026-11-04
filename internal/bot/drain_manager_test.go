@@ -130,8 +130,8 @@ func TestDrainDeliversTheAnswerOfTheRunTheManagerEnded(t *testing.T) {
 			t.Fatalf("the drain announced a timeout for an answer it delivered: %q", c.text)
 		}
 	}
-	if n := b.activeRunCount(); n != 0 {
-		t.Fatalf("drain exited with %d run(s) still in flight", n)
+	if n := len(b.runs.OpenRuns()); n != 0 {
+		t.Fatalf("drain exited while the ledger still holds %d open run(s)", n)
 	}
 }
 

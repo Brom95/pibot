@@ -90,8 +90,8 @@ func TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded(t *testing.T) {
 		t.Errorf("the drain let the process exit after %v with the run it asked about still open in "+
 			"the ledger, which is what makes the next process resume a chat whose run already ended", elapsed)
 	}
-	if b.activeRunCount() != 0 {
-		t.Errorf("the run was left in flight")
+	if n := len(b.runs.OpenRuns()); n != 0 {
+		t.Errorf("the ledger still holds %d open run(s) after the drain settled it", n)
 	}
 	for _, c := range ft.plainSends {
 		if strings.Contains(c.text, "drain wait") {

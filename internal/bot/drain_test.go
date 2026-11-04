@@ -110,8 +110,8 @@ func TestDrainWaitsForTheRunInProgress(t *testing.T) {
 	if ct.polls != 0 {
 		t.Fatalf("drain issued %d polls, want 0", ct.polls)
 	}
-	if b.activeRunCount() != 0 {
-		t.Fatalf("drain finished while %d runs are still in flight", b.activeRunCount())
+	if n := len(b.runs.OpenRuns()); n != 0 {
+		t.Fatalf("drain finished while the ledger still holds %d open run(s)", n)
 	}
 }
 

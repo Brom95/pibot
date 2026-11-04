@@ -244,6 +244,17 @@ func (s *RunLedgerStore) MarkStopNote(conv contract.ConversationID, reason strin
 
 // RecordDelivery states which draft or message a conversation's answer went into, and returns
 // whether anything changed, so re-stating the same reference is not charged for a rewrite.
+// DraftDelivery names, in the ledger's own vocabulary, the draft a run streamed into: the
+// ledger stores and returns a delivery identity opaquely, so the format of that identity is the
+// record's rule and not the transport layer's - a second transport writing into this record would
+// not have to know how a draft is spelled in another layer's state. A run that streamed into
+// nothing names nothing.
+func DraftDelivery(draftID string) contract.DeliveryRef {
+	if draftID == "" {
+		return ""
+	}
+	return contract.DeliveryRef("draft:" + draftID)
+}
 func (s *RunLedgerStore) RecordDelivery(conv contract.ConversationID, ref contract.DeliveryRef) bool {
 	if !s.enabled() || ref == "" {
 		return false

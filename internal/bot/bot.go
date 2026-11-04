@@ -805,7 +805,7 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		// identity of what the bridge delivered -- a message id, or the draft Telegram
 		// finalised -- is recorded first, because it is the one delivery fact the agent
 		// cannot read out of its own session history.
-		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(b.ledgerDraftRef(chatID)))
+		b.runs.RecordDelivery(chatRef(chatID), b.ledgerDraftRef(chatID))
 		b.runs.CloseRun(chatRef(chatID))
 		// The run is over in every sense the next process could mistake for an unfinished one.
 		b.endRunSettlement(chatID)
@@ -1270,21 +1270,6 @@ func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 	return b, nil
 }
 
-// activeRunCount reports how many chats have a run whose delivery has not finished.
-// The buffer state is what the run lifecycle marks active, so it is the same signal
-// the draft path uses.
-func (b *Bot) activeRunCount() int {
-	b.bufferMu.Lock()
-	defer b.bufferMu.Unlock()
-	n := 0
-	for _, bs := range b.bufferStates {
-		if bs != nil && bs.active {
-			n++
-		}
-	}
-	return n
-}
-
 // syncDeliveryWindowLocked states this chat's delivery window to the centre: an answer is being
 // written for it, or it is not. The window is the bridge's own buffer state read out loud - a run still
 // in flight, or one whose end was reported while its answer is still being delivered, keeps the window
@@ -1652,14 +1637,15 @@ func (b *Bot) savePollOffset(offset int64) {
 	telegram.NewPollOffsetStore(b.pollOffsetFile()).Save(offset)
 }
 
-// ledgerDraftRef returns the draft a chat's run streamed into, as an opaque
-// reference. It exists so an answer Telegram finalised from the draft still has an
-// identity on the ledger.
-func (b *Bot) ledgerDraftRef(chatID int64) string {
+// ledgerDraftRef names the draft this chat's run streamed into as the delivery the
+// ledger records. The bridge holds the draft id, which is Telegram's identity for the
+// draft it made; naming it in the ledger's own vocabulary is the centre's rule, so this
+// layer hands the id over and asks the record what a draft is called there.
+func (b *Bot) ledgerDraftRef(chatID int64) contract.DeliveryRef {
 	b.draftMu.Lock()
 	defer b.draftMu.Unlock()
-	if d := b.drafts[chatID]; d != nil && d.draftID != "" {
-		return "draft:" + d.draftID
+	if d := b.drafts[chatID]; d != nil {
+		return manager.DraftDelivery(d.draftID)
 	}
 	return ""
 }
