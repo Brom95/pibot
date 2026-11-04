@@ -17,7 +17,7 @@ import (
 )
 
 // This file is the only place in the program that can make the service restart: it starts the unit that
-// rebuilds the daemon through its own installer and brings the service back up. The bridge reaches it
+// rebuilds the daemon plainly and brings the service back up. The bridge reaches it
 // through a door it was handed (bot.SetRestartDoor) and no unit inside any conversation is offered the
 // path at all, which is why the unit-escape rule is enforced here and nowhere else.
 //
@@ -27,20 +27,35 @@ import (
 
 // restartEnvVar is the record the installer leaves in the unit it writes: the directory it installed
 // from, which is the only directory a rebuild can happen in. systemd hands it to the bridge in the
-// service environment, so nothing has to guess, and the installer keeps its standing rule of never
-// touching the settings file.
+// service environment, so nothing has to guess.
 const restartEnvVar = "PIBOT_RESTART_PROJECT_DIR"
 
+// The plain rebuild the standing rule names (row 13.6, the Master's «используй обычную пересборку
+// бинарника и прямой перезапуск сервиса», 2026-11-03; AGENTS.md writes the same two commands). The
+// installed binary path and the service unit are the two facts the installer chose when it wrote this
+// deployment, and a self-restart has to name them exactly as the deployment did.
+const installedBinary = "$HOME/.local/bin/pibot"
+const serviceUnit = "pibot.service"
+
+// plainRestartScript is the command the self-restart unit runs: rebuild the binary the way an ordinary
+// change is rebuilt, then ask the init system for the restart directly. The installer is what a change
+// to the unit, the bot token or the drain constants is for - which is what AGENTS.md says, and a
+// self-restart changes none of those three.
+func plainRestartScript(dir string) string {
+	return "cd " + strconv.Quote(dir) + " && go build -o " + strconv.Quote(installedBinary) + " . && systemctl --user restart " + serviceUnit
+}
+
 // rebuildDirProblem says what makes a directory unusable as a rebuild directory, or nil when a rebuild
-// can actually happen there. A directory without the installer is not a rebuild directory, and starting
-// a unit for one only produces a restart the chat was told about and that never happens.
+// can actually happen there. The plain rebuild reads the Go module, so a directory without the module
+// record is not a rebuild directory - and starting a unit for one only produces a restart the chat was
+// told about and that never happens.
 func rebuildDirProblem(dir string) error {
 	if strings.TrimSpace(dir) == "" {
 		return fmt.Errorf("no rebuild directory is recorded: the service carries no %s", restartEnvVar)
 	}
-	info, err := os.Stat(filepath.Join(dir, "install.sh"))
+	info, err := os.Stat(filepath.Join(dir, "go.mod"))
 	if err != nil || info.IsDir() {
-		return fmt.Errorf("%s carries no install.sh, so it is not a rebuild directory", dir)
+		return fmt.Errorf("%s carries no go.mod, so it is not a rebuild directory", dir)
 	}
 	return nil
 }
@@ -62,7 +77,7 @@ func resolveRestartProjectDir(lookup func(string) string) (string, bool) {
 }
 
 // restartDoor is the door the bridge was handed: it performs the restart in a transient unit that
-// rebuilds the daemon through its own installer and then restarts the service.
+// rebuilds the daemon plainly and then restarts the service.
 //
 // The unit name carries the request time because a transient unit cannot be created twice under one
 // name while its record still exists.
@@ -82,7 +97,7 @@ func (d restartDoor) RequestRestart(ctx context.Context, cause contract.StopCaus
 	}
 
 	unit := "pibot-restart-" + strconv.FormatInt(time.Now().Unix(), 10)
-	script := "cd " + strconv.Quote(d.dir) + " && ./install.sh --non-interactive"
+	script := plainRestartScript(d.dir)
 	out, err := exec.CommandContext(ctx, "systemd-run", "--quiet", "--user", "--unit="+unit,
 		"/usr/bin/env", "bash", "-c", script).CombinedOutput()
 	if err != nil {
@@ -118,7 +133,7 @@ func errText(reason string) error { return errors.New(reason) }
 // its refusal will carry. It names the value the installer was supposed to record, so that a reader can
 // act on the refusal instead of guessing at it.
 func unrecordedDeploymentReason() string {
-	return fmt.Sprintf("%s is not recorded as a directory carrying install.sh", restartEnvVar)
+	return fmt.Sprintf("%s is not recorded as a directory carrying go.mod, which is what a rebuild runs in", restartEnvVar)
 }
 
 // agentRestartDoor names the port the root hands the bridge. It is the agent's port and not a root's

@@ -23,8 +23,8 @@ import (
 func TestTheRootDeclaresRestartabilityOnlyOverARebuildDirectoryItCanUse(t *testing.T) {
 	project := t.TempDir()
 	plain := t.TempDir()
-	if err := os.WriteFile(filepath.Join(project, "install.sh"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("write the installer: %v", err)
+	if err := os.WriteFile(filepath.Join(project, "go.mod"), []byte("module github.com/brom/pibot\n"), 0o644); err != nil {
+		t.Fatalf("write the module record: %v", err)
 	}
 
 	recorded := declaresRestartability(func(name string) string {
@@ -50,9 +50,9 @@ func TestTheRootDeclaresRestartabilityOnlyOverARebuildDirectoryItCanUse(t *testi
 		return ""
 	})
 	if unusable.CanRestart {
-		t.Fatalf("a directory carrying no install.sh was declared restartable: %+v", unusable)
+		t.Fatalf("a directory carrying no Go module was declared restartable: %+v", unusable)
 	}
-	if !strings.Contains(unusable.Reason, "install.sh") {
+	if !strings.Contains(unusable.Reason, "go.mod") {
 		t.Fatalf("the refusal does not say what is missing: %q", unusable.Reason)
 	}
 

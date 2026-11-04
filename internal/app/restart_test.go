@@ -19,15 +19,15 @@ import (
 // so a chat is never told "Restarting:" about a unit that could only fail — which is what the live
 // deployment would do today, because the daemon's working directory
 // (/media/brom/storage/Projects/personal) carries no installer.
-func TestARebuildDirectoryWithoutAnInstallerIsRefused(t *testing.T) {
+func TestARebuildDirectoryWithoutAModuleIsRefused(t *testing.T) {
 	empty := t.TempDir()
 
 	err := restartDoor{dir: empty}.RequestRestart(context.Background(), contract.StopCause("a test asked for it"))
 
 	if err == nil {
-		t.Fatalf("a rebuild directory with no install.sh was accepted and a unit was started for it: %s", empty)
+		t.Fatalf("a rebuild directory carrying no Go module was accepted and a unit was started for it: %s", empty)
 	}
-	if !strings.Contains(err.Error(), "install.sh") {
+	if !strings.Contains(err.Error(), "go.mod") {
 		t.Fatalf("the refusal does not name what is missing: %v", err)
 	}
 }
@@ -38,8 +38,8 @@ func TestARebuildDirectoryWithoutAnInstallerIsRefused(t *testing.T) {
 func TestTheRebuildDirectoryIsTheOneTheDeploymentRecorded(t *testing.T) {
 	project := t.TempDir()
 	plain := t.TempDir()
-	if err := os.WriteFile(filepath.Join(project, "install.sh"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("write the installer: %v", err)
+	if err := os.WriteFile(filepath.Join(project, "go.mod"), []byte("module github.com/brom/pibot\n"), 0o644); err != nil {
+		t.Fatalf("write the module record: %v", err)
 	}
 
 	dir, ok := resolveRestartProjectDir(func(string) string { return project })
@@ -48,7 +48,7 @@ func TestTheRebuildDirectoryIsTheOneTheDeploymentRecorded(t *testing.T) {
 	}
 
 	if got, taken := resolveRestartProjectDir(func(string) string { return plain }); taken {
-		t.Fatalf("a directory carrying no install.sh was taken as a rebuild target: %q", got)
+		t.Fatalf("a directory carrying no Go module was taken as a rebuild target: %q", got)
 	}
 
 	// No record is never filled in with wherever the process happens to be working. That is exactly
@@ -68,7 +68,7 @@ func TestAHeldRestartOverAnUnusableRebuildDirectoryIsRefusedAtTheSettlePoint(t *
 	if err == nil {
 		t.Fatal("a held restart was issued over a directory that cannot rebuild")
 	}
-	if !strings.Contains(err.Error(), "install.sh") {
+	if !strings.Contains(err.Error(), "go.mod") {
 		t.Fatalf("the refusal does not name what is missing: %v", err)
 	}
 }
