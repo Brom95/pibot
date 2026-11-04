@@ -118,6 +118,9 @@ type Bot struct {
 	// disk rather than from memory that no longer exists. The bridge holds a pointer to it
 	// and no rule of its own about it; the record's rules and its writer are the centre's.
 	runs *manager.RunLedgerStore
+	// delivery holds the identities this bridge recorded for the messages it
+	// delivered, and only this package can read them (row 14.8).
+	delivery deliveryHandles
 	// streamCh is the output-bus subscription channel: the manager publishes
 	// universal run events here and the bot dispatches them onto the drafts.
 	streamCh chan contract.Event
@@ -3784,7 +3787,7 @@ func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string
 	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
 	if err == nil {
-		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(telegram.MessageIDOf(resp)))
+		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
 	}
 	return err
 }
@@ -3865,7 +3868,7 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) erro
 		if err != nil {
 			return err
 		}
-		b.runs.RecordDelivery(chatRef(chatID), contract.DeliveryRef(telegram.MessageIDOf(resp)))
+		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
 	}
 	return nil
 }
