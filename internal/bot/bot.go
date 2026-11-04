@@ -709,7 +709,7 @@ func markProseMessage(blocks []map[string]any) {
 // paragraph the stream carries arrives marked and no delivery stage has to add
 // the marker itself.
 func proseStreamBlock(text string) map[string]any {
-	return map[string]any{"type": "paragraph", "text": proseRichText(tui.ToTelegram(markProse(text)))}
+	return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(markProse(text)))}
 }
 
 // newDraftID allocates the next per-run draft id (a non-zero integer string).
@@ -1207,7 +1207,7 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 		}
 		// Batch prose is the same content kind as streamed prose, so it is marked
 		// by the same helper: no delivery path writes the marker literal itself.
-		return map[string]any{"type": "paragraph", "text": proseRichText(tui.ToTelegram(markProse(text)))}, true
+		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(markProse(text)))}, true
 	}
 	return nil, false
 }
@@ -2263,7 +2263,7 @@ func splitTrailing(data string) (string, string) {
 // editToStartMenu rewrites the current message back to the start menu.
 func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
 	rows := b.StartScreenRows(cb.Message.Chat.ID)
-	blocks := []map[string]any{telegram.RichBlockParagraph(proseRichText(startMenuText))}
+	blocks := []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(startMenuText))}
 	richMessage := map[string]any{"blocks": blocks}
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
@@ -2504,7 +2504,7 @@ func detailStreamCode(stream string) tui.Code {
 func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallbackQuery, root string) error {
 	dirs := b.projectDirs(ctx)
 	rows := b.projectListRows(root, dirs, 1)
-	blocks := []map[string]any{telegram.RichBlockParagraph(proseRichText(selectProjectText))}
+	blocks := []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(selectProjectText))}
 	richMessage := map[string]any{"blocks": blocks}
 	replyMarkup := map[string]any{}
 	if len(rows) > 0 {
@@ -4046,7 +4046,7 @@ func harnessCallActionBlock(text string) map[string]any {
 	return map[string]any{
 		"type":    "details",
 		"summary": summary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(tui.ToTelegram(args))}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(args))}},
 		"is_open": true,
 	}
 }
@@ -4214,9 +4214,9 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 		if resolveProse {
 			paraText = tui.ToTelegram(paraText)
 		}
-		for _, chunk := range splitRichText(paraText, richTextLimit) {
+		for _, chunk := range tui.SplitRichText(paraText, richTextLimit) {
 			if chunk = strings.TrimSpace(chunk); chunk != "" {
-				blocks = append(blocks, telegram.RichBlockParagraph(proseRichText(chunk)))
+				blocks = append(blocks, telegram.RichBlockParagraph(tui.ProseRichText(chunk)))
 			}
 		}
 	}
@@ -4239,7 +4239,7 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 		for i, row := range tableRows {
 			cells := make([]any, 0, len(row))
 			for _, c := range row {
-				cell := map[string]any{"text": proseRichText(c)}
+				cell := map[string]any{"text": tui.ProseRichText(c)}
 				if i == 0 {
 					cell["is_header"] = true
 				}
@@ -4272,11 +4272,11 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 			}
 			continue
 		}
-		if isTableRowLine(trimmed) {
+		if tui.IsTableRow(trimmed) {
 			flushProse()
 			flushList()
-			cells := splitTableRowCells(trimmed)
-			if len(cells) >= 2 && !isTableSeparatorRow(cells) {
+			cells := tui.TableCells(trimmed)
+			if len(cells) >= 2 && !tui.IsTableSeparatorRow(cells) {
 				tableRows = append(tableRows, cells)
 			}
 			continue
@@ -4288,10 +4288,10 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 			code.Reset()
 			continue
 		}
-		if size := headingSize(trimmed); size > 0 {
+		if size := tui.HeadingSize(trimmed); size > 0 {
 			flushProse()
 			flushList()
-			blocks = append(blocks, telegram.RichBlockHeading(size, telegram.RichText(unescapeRichText(resolve(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))))
+			blocks = append(blocks, telegram.RichBlockHeading(size, telegram.RichText(tui.UnescapeRichText(resolve(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))))
 			continue
 		}
 		if item, ok := tui.ParseListItem(trimmed); ok {
@@ -4319,137 +4319,12 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 	return blocks
 }
 
-// isTableRowLine reports whether a trimmed line is a markdown table row:
-// it must start with a pipe. Table rows are detected outside code fences so
-// that a final answer renders them as a native rich table block instead of
-// leaking raw pipe markers into prose.
-// isTableRowLine reports whether a line is a markdown table row. Table rows are detected outside
-// code fences so that a final answer renders them as a native rich table block instead of leaking raw
-// pipe markers into prose. The test itself lives with the rules, which 4.4 moved to internal/ui/telegram.
-func isTableRowLine(line string) bool { return tui.IsTableRow(line) }
-
-// splitTableRowCells splits one markdown table row into its trimmed cells,
-// dropping the empty wrappers produced by the leading and trailing pipes. A
-// row such as "| a | b |" yields [a b]; "| --- | :-- |" yields [--- :--].
-// splitTableRowCells splits one markdown table row into its trimmed cells. The concept lives in
-// internal/ui/telegram now, where 4.4 moved the markdown rules; the bridge reads the one utility
-// instead of carrying its own copy of the pipe stripping.
-func splitTableRowCells(line string) []string { return tui.TableCells(line) }
-
-// isTableSeparatorRow reports whether the cells form a GFM separator row:
-// every cell holds only dashes and alignment colons (for example --- or :--).
-func isTableSeparatorRow(cells []string) bool {
-	if len(cells) == 0 {
-		return false
-	}
-	for _, c := range cells {
-		if c == "" {
-			return false
-		}
-		for _, r := range c {
-			if r != '-' && r != ':' && r != '_' {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// headingSize reports the ATX markdown heading level (1-6) of a line, or 0
-// when the line is not a heading. A heading marker must be followed by a space
-// (or end of line) and carry non-empty content.
-func headingSize(line string) int {
-	level := 0
-	i := 0
-	for i < len(line) && line[i] == '#' && level < 6 {
-		level++
-		i++
-	}
-	if level == 0 || (i < len(line) && line[i] != ' ' && line[i] != '\t') || strings.TrimSpace(line[i:]) == "" {
-		return 0
-	}
-	return level
-}
-
 // richTextLimit is the max rendered rich-text length of one paragraph block
 // before the content is split into several blocks without truncating. The
 // budget is derived from the prose marker: len(proseMarker) bytes are held
 // free so that the marker a common paragraph message carries can never push a
 // delivered block past Telegram's 4096-byte limit.
 const richTextLimit = telegram.MessageTextMaxLen - len(proseMarker)
-
-// splitRichText splits s into chunks of at most limit characters, preferring
-// line boundaries, so over-long content becomes several blocks instead of one
-// over-limit rich text.
-func splitRichText(s string, limit int) []string {
-	if limit <= 0 || len(s) <= limit {
-		return []string{s}
-	}
-	var chunks []string
-	for len(s) > limit {
-		cut := limit
-		if idx := strings.LastIndexByte(s[:limit], '\n'); idx >= 0 {
-			cut = idx + 1
-		}
-		chunks = append(chunks, strings.TrimSpace(s[:cut]))
-		s = s[cut:]
-	}
-	chunks = append(chunks, strings.TrimSpace(s))
-	return chunks
-}
-
-// proseRichText converts resolved prose into rich text: plain runs stay plain
-// strings and bold spans become bold rich text objects, so a final rich message
-// carries rich text instead of markdown markers such as "*bold*".
-func proseRichText(s string) any {
-	// Single resolve + unescape pass over resolved prose: strip markdown that
-	// has no rich-text equivalent (inline code, tables, leftovers) and convert
-	// bold markers into bold rich text. The result carries no raw markdown.
-	s = tui.StripMarkdownTables(s)
-	s = tui.StripProseInline(s)
-	s = tui.NormalizeBoldMarkers(s)
-	spans := tui.BoldSpans(s)
-	if len(spans) == 0 {
-		// Escapes are removed last: while they are still in the text they mark which
-		// characters are literals, so stripping cannot invent emphasis from them.
-		return unescapeRichText(s)
-	}
-	runs := make([]any, 0, len(spans)*2+1)
-	prev := 0
-	for _, sp := range spans {
-		if sp[0] > prev {
-			runs = append(runs, unescapeRichText(tui.StripProseInline(s[prev:sp[0]])))
-		}
-		content := unescapeRichText(tui.StripProseInline(s[sp[0]+1 : sp[1]-1]))
-		runs = append(runs, map[string]any{"type": "bold", "text": content})
-		prev = sp[1]
-	}
-	if prev < len(s) {
-		runs = append(runs, unescapeRichText(tui.StripProseInline(s[prev:])))
-	}
-	if len(runs) == 1 {
-		return runs[0]
-	}
-	return runs
-}
-
-// unescapeRichText strips markdown escape backslashes from plain rich text, so
-// a final rich message carries literal characters instead of "\!"/"\*" markers.
-func unescapeRichText(s string) string {
-	if !strings.ContainsRune(s, '\\') {
-		return s
-	}
-	runes := []rune(s)
-	var b strings.Builder
-	b.Grow(len(s))
-	for i := 0; i < len(runes); i++ {
-		if runes[i] == '\\' && i+1 < len(runes) {
-			i++
-		}
-		b.WriteRune(runes[i])
-	}
-	return b.String()
-}
 
 // richListBlock renders a finished list run as a Telegram rich list block. The run
 // already holds the items, their style and their checkbox state: this is the one place
@@ -4465,7 +4340,7 @@ func richListBlock(l *tui.ListRun, resolve func(string) string) map[string]any {
 			continue
 		}
 		item := map[string]any{
-			"blocks": []map[string]any{telegram.RichBlockParagraph(proseRichText(resolve(l.Items[i].Text)))},
+			"blocks": []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(resolve(l.Items[i].Text)))},
 		}
 		if l.Items[i].Task {
 			item["has_checkbox"] = true
@@ -4666,7 +4541,7 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 	return map[string]any{
 		"type":    "details",
 		"summary": toolSummaryPrefix + t,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(tui.ToTelegram(t))}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(t))}},
 	}, true
 }
 
@@ -4699,7 +4574,7 @@ func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	return map[string]any{
 		"type":    "details",
 		"summary": toolSummaryPrefix + summary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(tui.ToTelegram(nested))}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(nested))}},
 		"is_open": true,
 	}, true
 }
@@ -4760,7 +4635,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		// sit inside a details block, so minting anchors as plain marked
 		// paragraphs is what makes every interim block placeable: only the run's
 		// opening header and closing footer stay outside a details block.
-		return map[string]any{"type": "paragraph", "text": proseRichText(tui.ToTelegram(markSection(t)))}, true
+		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(markSection(t)))}, true
 	case "preformatted":
 		block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: t})
 		if !ok {
@@ -4776,7 +4651,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 	case "paragraph":
 		return proseStreamBlock(t), true
 	case "report":
-		return reportFooterBlock(proseRichText(tui.ToTelegram(t))), true
+		return reportFooterBlock(tui.ProseRichText(tui.ToTelegram(t))), true
 	default:
 		return nil, false
 	}
@@ -4838,7 +4713,7 @@ func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contra
 func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows []tui.Row) error {
 	blocks := richBlocksFromMarkdown(text, true)
 	if len(blocks) == 0 {
-		blocks = []map[string]any{telegram.RichBlockParagraph(proseRichText(strings.TrimSpace(text)))}
+		blocks = []map[string]any{telegram.RichBlockParagraph(tui.ProseRichText(strings.TrimSpace(text)))}
 	}
 	richMessage := map[string]any{"blocks": blocks}
 

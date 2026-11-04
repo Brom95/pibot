@@ -7,6 +7,7 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // This file keeps row 12.1 of layered-module-architecture honest: the agent's
@@ -189,7 +190,7 @@ func TestThinkingAndToolStreamBlocksAreOpen(t *testing.T) {
 // ruling does not cover: a report is a one-line notice about what happened to the
 // run, and the agent-stream-reports spec keeps it collapsed.
 func TestReportsStayCollapsedWhileWorkingTextIsOpen(t *testing.T) {
-	report := reportFooterBlock(proseRichText("compaction done"))
+	report := reportFooterBlock(tui.ProseRichText("compaction done"))
 	if open, _ := report["is_open"].(bool); open {
 		t.Errorf("report footer is_open=%v, want collapsed: the ruling covers reasoning and tool actions, not reports", report["is_open"])
 	}

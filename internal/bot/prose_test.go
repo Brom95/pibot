@@ -38,10 +38,10 @@ func proseRunText(t *testing.T, v any) string {
 // stripped out of an identifier.
 func TestProseRichTextKeepsUnderscoreNames(t *testing.T) {
 	in := tui.ToTelegram("Use mcp__ripwire__uses and /opsx_propose here")
-	got := proseRunText(t, proseRichText(in))
+	got := proseRunText(t, tui.ProseRichText(in))
 	for _, want := range []string{"mcp__ripwire__uses", "/opsx_propose"} {
 		if !strings.Contains(got, want) {
-			t.Fatalf("proseRichText(%q) = %q, want it to contain %q", in, got, want)
+			t.Fatalf("tui.ProseRichText(%q) = %q, want it to contain %q", in, got, want)
 		}
 	}
 	if strings.Contains(got, "\\") {
@@ -53,9 +53,9 @@ func TestProseRichTextKeepsUnderscoreNames(t *testing.T) {
 // rich conversion.
 func TestProseRichTextKeepsCodeSpanContent(t *testing.T) {
 	in := tui.ToTelegram("call `mcp__ripwire__uses` now")
-	got := proseRunText(t, proseRichText(in))
+	got := proseRunText(t, tui.ProseRichText(in))
 	if !strings.Contains(got, "mcp__ripwire__uses") {
-		t.Fatalf("proseRichText(%q) = %q, want the code text verbatim", in, got)
+		t.Fatalf("tui.ProseRichText(%q) = %q, want the code text verbatim", in, got)
 	}
 	if strings.Contains(got, "`") {
 		t.Fatalf("proseRichText left code backticks in %q", got)
@@ -66,16 +66,16 @@ func TestProseRichTextKeepsCodeSpanContent(t *testing.T) {
 // must keep: markdown is stripped while the escapes still mark which characters
 // are literals, so an escaped underscore survives as one underscore.
 func TestProseRichTextUnescapesLiteralUnderscore(t *testing.T) {
-	got := proseRunText(t, proseRichText(`foo\_bar\_baz`))
+	got := proseRunText(t, tui.ProseRichText(`foo\_bar\_baz`))
 	if got != "foo_bar_baz" {
-		t.Fatalf("proseRichText(`foo\\_bar\\_baz`) = %q, want %q", got, "foo_bar_baz")
+		t.Fatalf("tui.ProseRichText(`foo\\_bar\\_baz`) = %q, want %q", got, "foo_bar_baz")
 	}
 }
 
 // TestProseRichTextStillFormatsBoldUnderline keeps the formatting that works
 // today: genuine delimiters are consumed and never leak as markers.
 func TestProseRichTextStillFormatsBoldUnderline(t *testing.T) {
-	got := proseRunText(t, proseRichText(tui.ToTelegram("This is __underline__ and *bold* text")))
+	got := proseRunText(t, tui.ProseRichText(tui.ToTelegram("This is __underline__ and *bold* text")))
 	if got != "This is underline and bold text" {
 		t.Fatalf("proseRichText markers leak: %q", got)
 	}
