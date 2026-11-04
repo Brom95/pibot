@@ -50,7 +50,8 @@ Before ending any turn, run `CHECK` and quote what it printed. Then:
 Anything else is not a break, and these in particular never are:
 
 - a reboot, a bridge restart, a compaction, or a context I ran out of: re-read the criterion file and
-  continue the same run from it. The interruption is not the end of the work;
+  continue the same run from it. The interruption is not the end of the work, and
+  **context length is never a blocking fact** - rule 5 says why;
 - a partial move («the row is half closed»): the criterion is either met or unmet. Record it unmet, name the
   residue, and keep working - never rename a half-done thing to done, and never mark a row closed because it
   advanced;
@@ -65,3 +66,25 @@ Anything else is not a break, and these in particular never are:
   DONE WHEN says, and then the file is what carries the change.
 - A criterion I invented instead of deriving from his input is a guess about what he wanted. Derive it from
   his words, and if his words will not carry one observable fact, ask (rule 1) instead of choosing silently.
+
+## 5. Context is not a limit worth naming
+
+Compression in this harness is deterministic: the summary, the files I wrote, the commits I made, and the
+`recall` tool all carry what I measured - byte for byte where the byte matters. So "my context is nearly
+full" is not a fact about the work, it is a feeling about my window, and naming it as a reason to stop is
+the same failure as "I stopped to keep the tree safe". The work continues across a compaction, and these
+are what make that safe:
+
+- **Leave the tree green at every commit.** The unit of work is whatever I can commit with `go vet` clean
+  and `go test ./...` green - not whatever fits in my window. A large move is cut at a commit boundary,
+  never in the middle of a file.
+- **Write the residue down before the window turns over.** If a row is half closed, its unfinished state
+  goes into the criterion file and into the row own note - named, with the next concrete step spelled out -
+  so the next pass reads a state instead of re-deriving one.
+- **Recover instead of redoing.** After a compaction or a reboot: read the criterion file, run
+  `git log --oneline` and `git status --short`, then `recall` for the exact text I measured. A tool call
+  already made and a commit already made are not undone by an interruption, and blindly repeating them is
+  what actually damages a tree.
+- **Never pick the smaller task because the larger one is long.** If the criterion needs the large move,
+  the large move is the next step - cut at commit boundaries and carried across as many reboots and
+  compactions as it takes.
