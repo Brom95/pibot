@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brom/pibot/internal/format"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // richTextOf flattens the rich text a paragraph block carries so a test can read
@@ -37,7 +37,7 @@ func proseRunText(t *testing.T, v any) string {
 // delivered a tool name with its underscores removed, because the markers were
 // stripped out of an identifier.
 func TestProseRichTextKeepsUnderscoreNames(t *testing.T) {
-	in := format.ToTelegram("Use mcp__ripwire__uses and /opsx_propose here")
+	in := tui.ToTelegram("Use mcp__ripwire__uses and /opsx_propose here")
 	got := proseRunText(t, proseRichText(in))
 	for _, want := range []string{"mcp__ripwire__uses", "/opsx_propose"} {
 		if !strings.Contains(got, want) {
@@ -52,7 +52,7 @@ func TestProseRichTextKeepsUnderscoreNames(t *testing.T) {
 // TestProseRichTextKeepsCodeSpanContent keeps a code span verbatim through the
 // rich conversion.
 func TestProseRichTextKeepsCodeSpanContent(t *testing.T) {
-	in := format.ToTelegram("call `mcp__ripwire__uses` now")
+	in := tui.ToTelegram("call `mcp__ripwire__uses` now")
 	got := proseRunText(t, proseRichText(in))
 	if !strings.Contains(got, "mcp__ripwire__uses") {
 		t.Fatalf("proseRichText(%q) = %q, want the code text verbatim", in, got)
@@ -75,7 +75,7 @@ func TestProseRichTextUnescapesLiteralUnderscore(t *testing.T) {
 // TestProseRichTextStillFormatsBoldUnderline keeps the formatting that works
 // today: genuine delimiters are consumed and never leak as markers.
 func TestProseRichTextStillFormatsBoldUnderline(t *testing.T) {
-	got := proseRunText(t, proseRichText(format.ToTelegram("This is __underline__ and *bold* text")))
+	got := proseRunText(t, proseRichText(tui.ToTelegram("This is __underline__ and *bold* text")))
 	if got != "This is underline and bold text" {
 		t.Fatalf("proseRichText markers leak: %q", got)
 	}

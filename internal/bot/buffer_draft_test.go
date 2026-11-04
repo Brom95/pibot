@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/format"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
@@ -110,7 +109,7 @@ func TestRunThatCarriedNoAnswerDoesNotCloseWithWorkingBlocks(t *testing.T) {
 	// The run must close with the outcome line the ui/telegram vocabulary names for this
 	// ending, and that line must be the notifying delivery: the reader has to learn the run
 	// is over without reading a tool expander as its finale.
-	wantClosing := format.ToTelegram(tui.Sentence(tui.RunClosedWithoutAnswer))
+	wantClosing := tui.ToTelegram(tui.Sentence(tui.RunClosedWithoutAnswer))
 	var closing bool
 	for _, p := range ft.plainSends {
 		if strings.Contains(p.text, wantClosing) && p.disableNotif != true {

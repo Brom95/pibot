@@ -709,7 +709,7 @@ func markProseMessage(blocks []map[string]any) {
 // paragraph the stream carries arrives marked and no delivery stage has to add
 // the marker itself.
 func proseStreamBlock(text string) map[string]any {
-	return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markProse(text)))}
+	return map[string]any{"type": "paragraph", "text": proseRichText(tui.ToTelegram(markProse(text)))}
 }
 
 // newDraftID allocates the next per-run draft id (a non-zero integer string).
@@ -1199,7 +1199,7 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 		if line == "" {
 			return nil, false
 		}
-		return reportFooterBlock(format.ToTelegram(line)), true
+		return reportFooterBlock(tui.ToTelegram(line)), true
 	case contract.BlockAnswer:
 		text := strings.TrimSpace(block.Text)
 		if text == "" {
@@ -1207,7 +1207,7 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 		}
 		// Batch prose is the same content kind as streamed prose, so it is marked
 		// by the same helper: no delivery path writes the marker literal itself.
-		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markProse(text)))}, true
+		return map[string]any{"type": "paragraph", "text": proseRichText(tui.ToTelegram(markProse(text)))}, true
 	}
 	return nil, false
 }
@@ -1678,8 +1678,8 @@ func (b *Bot) reaskOpenQuestion(ctx context.Context, chatID int64) {
 // markup, silently: a menu the Master opened with his own tap must not ping him.
 // Long text is chunked and every chunk carries the keyboard.
 func (b *Bot) SendMarkup(ctx context.Context, chatID int64, text string, replyMarkup map[string]any) error {
-	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, telegram.MessageTextMaxLen)
+	tgText := tui.ToTelegram(text)
+	chunks := tui.Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, c, "MarkdownV2", true, replyMarkup); err != nil {
@@ -4046,7 +4046,7 @@ func harnessCallActionBlock(text string) map[string]any {
 	return map[string]any{
 		"type":    "details",
 		"summary": summary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(args))}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(tui.ToTelegram(args))}},
 		"is_open": true,
 	}
 }
@@ -4199,7 +4199,7 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 	}
 	resolve := func(s string) string {
 		if resolveProse {
-			return format.ToTelegram(s)
+			return tui.ToTelegram(s)
 		}
 		return s
 	}
@@ -4212,7 +4212,7 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 			return
 		}
 		if resolveProse {
-			paraText = format.ToTelegram(paraText)
+			paraText = tui.ToTelegram(paraText)
 		}
 		for _, chunk := range splitRichText(paraText, richTextLimit) {
 			if chunk = strings.TrimSpace(chunk); chunk != "" {
@@ -4325,16 +4325,16 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 // leaking raw pipe markers into prose.
 // isTableRowLine reports whether a line is a markdown table row. Table rows are detected outside
 // code fences so that a final answer renders them as a native rich table block instead of leaking raw
-// pipe markers into prose. The test itself is internal/format's, shared with the stripper.
-func isTableRowLine(line string) bool { return format.IsTableRow(line) }
+// pipe markers into prose. The test itself lives with the rules, which 4.4 moved to internal/ui/telegram.
+func isTableRowLine(line string) bool { return tui.IsTableRow(line) }
 
 // splitTableRowCells splits one markdown table row into its trimmed cells,
 // dropping the empty wrappers produced by the leading and trailing pipes. A
 // row such as "| a | b |" yields [a b]; "| --- | :-- |" yields [--- :--].
 // splitTableRowCells splits one markdown table row into its trimmed cells. The concept lives in
-// internal/format now; the bridge reads the one utility instead of carrying its own copy of the pipe
-// stripping.
-func splitTableRowCells(line string) []string { return format.TableCells(line) }
+// internal/ui/telegram now, where 4.4 moved the markdown rules; the bridge reads the one utility
+// instead of carrying its own copy of the pipe stripping.
+func splitTableRowCells(line string) []string { return tui.TableCells(line) }
 
 // isTableSeparatorRow reports whether the cells form a GFM separator row:
 // every cell holds only dashes and alignment colons (for example --- or :--).
@@ -4405,10 +4405,10 @@ func proseRichText(s string) any {
 	// Single resolve + unescape pass over resolved prose: strip markdown that
 	// has no rich-text equivalent (inline code, tables, leftovers) and convert
 	// bold markers into bold rich text. The result carries no raw markdown.
-	s = format.StripMarkdownTables(s)
-	s = format.StripProseInline(s)
-	s = format.NormalizeBoldMarkers(s)
-	spans := format.BoldSpans(s)
+	s = tui.StripMarkdownTables(s)
+	s = tui.StripProseInline(s)
+	s = tui.NormalizeBoldMarkers(s)
+	spans := tui.BoldSpans(s)
 	if len(spans) == 0 {
 		// Escapes are removed last: while they are still in the text they mark which
 		// characters are literals, so stripping cannot invent emphasis from them.
@@ -4418,14 +4418,14 @@ func proseRichText(s string) any {
 	prev := 0
 	for _, sp := range spans {
 		if sp[0] > prev {
-			runs = append(runs, unescapeRichText(format.StripProseInline(s[prev:sp[0]])))
+			runs = append(runs, unescapeRichText(tui.StripProseInline(s[prev:sp[0]])))
 		}
-		content := unescapeRichText(format.StripProseInline(s[sp[0]+1 : sp[1]-1]))
+		content := unescapeRichText(tui.StripProseInline(s[sp[0]+1 : sp[1]-1]))
 		runs = append(runs, map[string]any{"type": "bold", "text": content})
 		prev = sp[1]
 	}
 	if prev < len(s) {
-		runs = append(runs, unescapeRichText(format.StripProseInline(s[prev:])))
+		runs = append(runs, unescapeRichText(tui.StripProseInline(s[prev:])))
 	}
 	if len(runs) == 1 {
 		return runs[0]
@@ -4489,7 +4489,7 @@ func richListBlock(l *tui.ListRun, resolve func(string) string) map[string]any {
 // isFenceStart reports whether a line opens a code fence. The rule is internal/format's, shared with
 // the markdown stripper: a run of three or more backticks or tildes, optionally tagged with a
 // language. A single backtick is inline code, not a fence start.
-func isFenceStart(line string) bool { return format.IsFenceStart(line) }
+func isFenceStart(line string) bool { return tui.IsFenceStart(line) }
 
 // isFenceEnd reports whether a line closes a code fence: a bare run of fence
 // marker characters (backticks and/or tildes).
@@ -4666,7 +4666,7 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 	return map[string]any{
 		"type":    "details",
 		"summary": toolSummaryPrefix + t,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(t))}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(tui.ToTelegram(t))}},
 	}, true
 }
 
@@ -4699,7 +4699,7 @@ func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	return map[string]any{
 		"type":    "details",
 		"summary": toolSummaryPrefix + summary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(format.ToTelegram(nested))}},
+		"blocks":  []map[string]any{{"type": "paragraph", "text": proseRichText(tui.ToTelegram(nested))}},
 		"is_open": true,
 	}, true
 }
@@ -4760,7 +4760,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		// sit inside a details block, so minting anchors as plain marked
 		// paragraphs is what makes every interim block placeable: only the run's
 		// opening header and closing footer stay outside a details block.
-		return map[string]any{"type": "paragraph", "text": proseRichText(format.ToTelegram(markSection(t)))}, true
+		return map[string]any{"type": "paragraph", "text": proseRichText(tui.ToTelegram(markSection(t)))}, true
 	case "preformatted":
 		block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: t})
 		if !ok {
@@ -4776,7 +4776,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 	case "paragraph":
 		return proseStreamBlock(t), true
 	case "report":
-		return reportFooterBlock(proseRichText(format.ToTelegram(t))), true
+		return reportFooterBlock(proseRichText(tui.ToTelegram(t))), true
 	default:
 		return nil, false
 	}
@@ -4827,7 +4827,7 @@ func (b *Bot) renderAgentReport(ctx context.Context, chatID int64, block *contra
 		log.Printf("pibot: chat %d: the agent side reported %q and this interface has no word for it", chatID, block.Report.Kind)
 		return
 	}
-	rm := map[string]any{"blocks": []map[string]any{{"type": "paragraph", "text": format.ToTelegram(line)}}}
+	rm := map[string]any{"blocks": []map[string]any{{"type": "paragraph", "text": tui.ToTelegram(line)}}}
 	if err := b.SendRich(ctx, chatID, rm, true); err != nil {
 		log.Printf("bot: sendRichMessage agent report chat %d: %v", chatID, err)
 	}
@@ -4869,8 +4869,8 @@ func logDelivery(chatID int64, method string, notify bool) {
 // for the message that ends a run - the stop acknowledgement and the agent error
 // that caught a live run - because every other bot message arrives silently.
 func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) error {
-	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, telegram.MessageTextMaxLen)
+	tgText := tui.ToTelegram(text)
+	chunks := tui.Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", true)
 		resp, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", false)
@@ -4886,8 +4886,8 @@ func (b *Bot) SendNotifying(ctx context.Context, chatID int64, text string) erro
 // and failure strings must not interrupt the Master. Only the message that ends a
 // run notifies, and that delivery goes through SendNotifying.
 func (b *Bot) Send(ctx context.Context, chatID int64, text string) error {
-	tgText := format.ToTelegram(text)
-	chunks := format.Chunk(tgText, telegram.MessageTextMaxLen)
+	tgText := tui.ToTelegram(text)
+	chunks := tui.Chunk(tgText, telegram.MessageTextMaxLen)
 	for _, c := range chunks {
 		logDelivery(chatID, "sendMessage", false)
 		if _, err := b.tg.SendMessage(ctx, chatID, c, "MarkdownV2", true); err != nil {
