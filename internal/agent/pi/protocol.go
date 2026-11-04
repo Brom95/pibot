@@ -9,17 +9,20 @@ import (
 	"github.com/brom/pibot/internal/contract"
 )
 
-// TelegramPrefix marks a message pi receives as text the interface layer
-// delivered from Telegram, so the agent can tell a reader's words from its own
-// instructions. It is pi-facing knowledge and lives here for that reason: the
+// ReaderPrefix marks a message pi receives as text an interface delivered for a
+// reader, so the agent can tell a reader's words from its own instructions. The
+// marker names the reader and never the transport: the Master decided on 2026-11-04
+// (layered-module-architecture row 14.6, dialog token 7, option 1) that a transport
+// fact stays with the concrete interface side, so the agent is never told which
+// interface its reader arrived on. It is pi-facing knowledge and lives here for that reason: the
 // centre hands over text and says who it came from, and this package decides
 // how that is written so pi's own command detection keeps working.
-const TelegramPrefix = "[telegram]"
+const ReaderPrefix = "[reader]"
 
 // AgentFacingMessage composes the message pi is given for one delivered text.
 //
 // The pi agent's prompt-template and slash-command detection requires the
-// message to start with "/". The [telegram] prefix breaks that detection, so it
+// message to start with "/". The reader marker breaks that detection, so it
 // is kept off the agent-facing message for commands and used only for non-command
 // text. Saved attachments are listed by path so the agent can open them: the
 // bytes themselves travel through the session's working directory, not the
@@ -29,7 +32,7 @@ func AgentFacingMessage(text string, attachments []string) string {
 	if strings.HasPrefix(text, "/") {
 		message = text
 	} else {
-		message = TelegramPrefix + " " + text
+		message = ReaderPrefix + " " + text
 	}
 	if len(attachments) > 0 {
 		message += "\n\nAttachments were saved to these local paths:\n- " + strings.Join(attachments, "\n- ")

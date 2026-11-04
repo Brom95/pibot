@@ -7,17 +7,20 @@ import (
 	"github.com/brom/pibot/internal/agent"
 )
 
-// resumeNoticeWords is what the agent is told when its side of a conversation was cut short:
-// the adapter's own sentence about its own session. It states one fact, and it is built from the
-// two values the centre is allowed to carry - which session was reopened, and the identity of the
-// last message the interface delivered - so no prompt or answer can leak into it even by accident.
+// resumeNotice is what the agent is told when its side of a conversation was cut short: the
+// adapter’s own sentence about its own session. It states one fact and nothing else, and it is
+// built only from whether the centre carries a delivery at all - so no prompt or answer can leak
+// into it even by accident. The identity of the delivered message stays on the bridge’s side:
+// contract.DeliveryRef holds a value only the bridge can interpret, and the Master decided on
+// 2026-11-04 (layered-module-architecture row 14.6, dialog token 7, option 1) that the agent is
+// told whether a delivery was recorded and never what the transport called it.
 func resumeNotice(req agent.ResumeRequest) string {
 	if req.LastDelivery == "" {
 		return "[pibot] The bridge restarted while your run was in progress. " +
 			"The bridge has no record of a delivered message in this chat."
 	}
-	return fmt.Sprintf("[pibot] The bridge restarted while your run was in progress. "+
-		"The last message the bridge delivered in this chat carried the identity %s.", string(req.LastDelivery))
+	return "[pibot] The bridge restarted while your run was in progress. " +
+		"The bridge has a record of a delivered message in this chat."
 }
 
 // ResumeRun returns this conversation to the session the request names and tells the agent the one

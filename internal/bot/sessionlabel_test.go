@@ -19,7 +19,7 @@ func TestSessionLabel(t *testing.T) {
 		{
 			name: "with first message this year",
 			e: agent.SessionMeta{
-				FirstPrompt:  "[telegram] Тестовое сообщение о очень длинном описании сессии",
+				FirstPrompt:  "[reader] Тестовое сообщение о очень длинном описании сессии",
 				LastActiveAt: base,
 			},
 		},
@@ -85,7 +85,7 @@ func TestSessionTimeLabelYearBoundaries(t *testing.T) {
 func TestSessionLabelShowsTheAgentsOwnName(t *testing.T) {
 	base := time.Date(2026, 10, 24, 6, 50, 37, 0, time.UTC)
 
-	unnamed := agent.SessionMeta{FirstPrompt: "[telegram] первый вопрос", LastActiveAt: base}
+	unnamed := agent.SessionMeta{FirstPrompt: "[reader] первый вопрос", LastActiveAt: base}
 	if label := sessionLabel(unnamed); !strings.Contains(label, "первый вопрос") {
 		t.Fatalf("label for an unnamed session = %q, want the first message while there is no name", label)
 	}

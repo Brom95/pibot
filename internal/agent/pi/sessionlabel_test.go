@@ -15,10 +15,35 @@ func sampleSession(t *testing.T) string {
 	records := []string{
 		`{"type":"session","cwd":"/tmp/proj","ts":"2026-10-23T16:35:59.000Z"}`,
 		`{"type":"model_change","model":"unsloth/x"}`,
-		`{"type":"message","id":"a1","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"[telegram] Тестовое сообщение"}]}}`,
+		`{"type":"message","id":"a1","timestamp":"2026-10-23T16:35:59.440Z","message":{"role":"user","content":[{"type":"text","text":"[reader] Тестовое сообщение"}]}}`,
 		`{"type":"message","id":"a2","timestamp":"2026-10-23T17:12:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Привет!"}]}}`,
 	}
 	return strings.Join(records, "\n") + "\n"
+}
+
+// TestARecordWrittenUnderTheOldMarkerKeepsItsText records the consequence of row 14.6 instead of
+// smoothing it over: session stores written while the marker named Telegram hold that text as stored
+// data, and the strip in this package removes only the marker this adapter writes today. A label
+// built from such a record keeps the old tag until the record ages out of the store - this adapter
+// does not rewrite records it does not own, and it may not grow a second transport word just to tidy
+// an old label, which is the rule the row closed on.
+func TestARecordWrittenUnderTheOldMarkerKeepsItsText(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "2026-11-04T19-20-00-000Z_legacy.jsonl")
+	records := []string{
+		`{"type":"session","cwd":"/tmp/proj","ts":"2026-11-04T19:20:00.000Z"}`,
+		`{"type":"message","id":"a1","timestamp":"2026-11-04T19:20:01.000Z","message":{"role":"user","content":[{"type":"text","text":"[telegram] legacy prompt"}]}}`,
+	}
+	if err := os.WriteFile(p, []byte(strings.Join(records, "\n")+"\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	meta, err := parseSessionMeta(p)
+	if err != nil {
+		t.Fatalf("parseSessionMeta: %v", err)
+	}
+	if meta.firstUserMsg != "[telegram] legacy prompt" {
+		t.Errorf("firstUserMsg = %q, want the stored text left as it was written", meta.firstUserMsg)
+	}
 }
 
 func TestParseSessionMeta(t *testing.T) {
@@ -36,7 +61,7 @@ func TestParseSessionMeta(t *testing.T) {
 		t.Errorf("cwd = %q, want /tmp/proj", cwd)
 	}
 	if firstUserMsg != "Тестовое сообщение" {
-		t.Errorf("firstUserMsg = %q, want first user text without [telegram] prefix", firstUserMsg)
+		t.Errorf("firstUserMsg = %q, want first user text without the reader marker", firstUserMsg)
 	}
 	want := time.Date(2026, 10, 23, 17, 12, 4, 0, time.UTC)
 	if !lastMsgTime.Equal(want) {

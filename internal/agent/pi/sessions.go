@@ -366,7 +366,7 @@ func firstUserMessageText(entry map[string]any) string {
 		}
 	}
 	full := strings.Join(parts, " ")
-	return strings.TrimSpace(strings.TrimPrefix(full, TelegramPrefix))
+	return strings.TrimSpace(strings.TrimPrefix(full, ReaderPrefix))
 }
 
 // messageTextAndRole returns the joined text of a session entry's message and the role

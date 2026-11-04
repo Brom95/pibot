@@ -21,8 +21,11 @@ func TestTheAdapterOwnsTheNoticeSentence(t *testing.T) {
 	if !strings.Contains(notice, "restarted") {
 		t.Fatalf("the notice does not state the restart: %q", notice)
 	}
-	if !strings.Contains(notice, "13837") {
-		t.Fatalf("the notice does not name the last delivered message: %q", notice)
+	if strings.Contains(notice, "13837") {
+		t.Fatalf("the notice narrated a delivery identity only the bridge can interpret: %q", notice)
+	}
+	if !strings.Contains(notice, "delivered message") {
+		t.Fatalf("the notice does not say a message was delivered: %q", notice)
 	}
 	// One fact, no instruction about how to resume and no claim about a result.
 	for _, banned := range []string{"continue", "resume", "retry", "re-send", "call", "use", "answer", "result"} {

@@ -29,7 +29,7 @@ func TestSavedAttachmentsReachTheAgentAsPaths(t *testing.T) {
 	if !strings.Contains(message, "read the document I sent") {
 		t.Fatalf("the attachment note displaced the reader's own words: %q", message)
 	}
-	// The note itself, not the message: the [telegram] marker the adapter prefixes is a carried
+	// The note itself, not the message: the reader marker the adapter prefixes is a carried
 	// value and a different question (row 14.6 names it). What this test owns is the sentence the adapter
 	// composes about the saved file.
 	note := message[strings.Index(message, "Attachments"):]

@@ -8,41 +8,49 @@ import (
 	"github.com/brom/pibot/internal/contract"
 )
 
-// TestTheDeliveryTokenIsQuotedAndNotRead is the opaque-token rule at the point where it can actually
-// fail: the sentence the pi adapter composes for a resumed session. agent.ResumeRequest.LastDelivery is a
-// contract.DeliveryRef, and contract/identity.go says plainly that a DeliveryRef replaces a transport
-// message id rather than explaining one. The adapter may name the token to its agent - that is what the
-// token is for - but it must not interpret it: the moment this code converts the value, splits it, or
-// branches on its shape, the transport's identity has become the adapter's business.
-//
-// Two tokens with nothing in common but their position in the request are run through the same composer,
-// and the two sentences are required to differ by nothing except the token itself.
-func TestTheDeliveryTokenIsQuotedAndNotRead(t *testing.T) {
+// TestTheDeliveryTokenStaysOnTheBridgeSide is row 14.6 after the Master answered it (2026-11-04,
+// dialog token 7, option 1): a transport fact stays with the concrete interface side. The test was
+// written before that answer as TestTheDeliveryTokenIsQuotedAndNotRead, which required the notice to
+// carry contract.DeliveryRef verbatim - the token quoted to the agent but not read by it. The Master
+// chose the narrower rule, so the identity now stops at the bridge and the notice says only whether a
+// delivery was recorded. The property this test guards is the same one the old name pointed at: the
+// composer must not read the value. It is measured the hard way - two tokens that share nothing but
+// their position in the request must produce one identical sentence, and neither sentence may contain
+// the token. A composer that parsed the value would have to tell them apart, and a composer that
+// pasted it would leak it.
+func TestTheDeliveryTokenStaysOnTheBridgeSide(t *testing.T) {
+	const oddToken = "opaque-thing://not-a-path"
+	const numericToken = "13837"
 	odd := resumeNotice(agent.ResumeRequest{
 		Session:      agent.SessionRef("ref"),
-		LastDelivery: contract.DeliveryRef("opaque-thing://not-a-path"),
+		LastDelivery: contract.DeliveryRef(oddToken),
 	})
 	numeric := resumeNotice(agent.ResumeRequest{
 		Session:      agent.SessionRef("ref"),
-		LastDelivery: contract.DeliveryRef("13837"),
+		LastDelivery: contract.DeliveryRef(numericToken),
 	})
 
-	if !strings.Contains(odd, "opaque-thing://not-a-path") {
-		t.Fatalf("the token was not carried verbatim into the notice: %q", odd)
+	if odd != numeric {
+		t.Fatalf("the composer treated two tokens differently, so it read one of them or carried one into the sentence:\n odd: %q\n numeric: %q", odd, numeric)
 	}
-	if !strings.Contains(numeric, "13837") {
-		t.Fatalf("the token was not carried verbatim into the notice: %q", numeric)
+	for _, token := range []string{oddToken, numericToken} {
+		if strings.Contains(odd, token) {
+			t.Fatalf("the notice carried the token %q into text the agent reads: %q", token, odd)
+		}
 	}
-
-	// The same sentence for two tokens that share no shape: a composer that read the token would have to
-	// say something different about a value it could parse and one it could not.
-	if strings.Replace(odd, "opaque-thing://not-a-path", "<token>", 1) != strings.Replace(numeric, "13837", "<token>", 1) {
-		t.Fatalf("the composer treated the two tokens differently, so it read one of them:\n odd: %q\n numeric: %q", odd, numeric)
+	if !strings.Contains(odd, "delivered message") {
+		t.Fatalf("the notice for a chat with a recorded delivery does not say a message was delivered: %q", odd)
 	}
 
 	// Nothing delivered is a fact about the bridge, not a token with an empty value.
 	nothing := resumeNotice(agent.ResumeRequest{Session: agent.SessionRef("ref")})
-	if strings.Contains(nothing, "<token>") || nothing == odd || nothing == numeric {
-		t.Fatalf("an absent delivery was rendered as a token: %q", nothing)
+	if nothing == odd {
+		t.Fatalf("an absent delivery was rendered as a recorded one: %q", nothing)
+	}
+	if !strings.Contains(nothing, "no record") {
+		t.Fatalf("the notice for a chat with no recorded delivery does not say so: %q", nothing)
+	}
+	if strings.Contains(strings.ToLower(odd+nothing), "telegram") {
+		t.Fatalf("the notice names the transport, which is the bridge's business and not the agent's: %q / %q", odd, nothing)
 	}
 }

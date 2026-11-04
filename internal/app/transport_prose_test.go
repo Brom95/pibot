@@ -26,6 +26,10 @@ import (
 // client, the Telegram interface module, the bridge - is exempt for the same reason the import guard groups
 // it that way: naming the transport is that side's job. The wiring is exempt because naming a concrete side
 // is its job too.
+// Two rules run over one scan. The first is a sentence of three words or more. The second, added by
+// 14.6, is a single bracketed tag: the tag form slips past a word-count rule completely, because
+// "[telegram]" is one word - and a tag is the cleanest case of the rule, since it is the transport’s
+// own name stamped into text the other side must read.
 func TestNoTransportNameIsSpelledAsProseOnTheAgentSideOrTheCore(t *testing.T) {
 	root := filepath.Join("..", "..")
 	exempt := map[string]bool{
@@ -35,6 +39,7 @@ func TestNoTransportNameIsSpelledAsProseOnTheAgentSideOrTheCore(t *testing.T) {
 		"internal/app":         true,
 	}
 	var offenders []string
+	var tags []string
 	checked := 0
 
 	walkErr := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, entry fs.DirEntry, err error) error {
@@ -71,6 +76,15 @@ func TestNoTransportNameIsSpelledAsProseOnTheAgentSideOrTheCore(t *testing.T) {
 			if !strings.Contains(strings.ToLower(text), "telegram") {
 				return true
 			}
+			// The second rule is 14.6’s: a bracketed tag is not a sentence, so a word-count rule lets
+			// it through, yet a tag is the strongest form of a transport assumption - it is stamped into
+			// text another reader would later have to un-say. A tag naming the transport belongs to the
+			// concrete interface side and nowhere else.
+			tag := strings.ToLower(strings.TrimSpace(text))
+			if strings.HasPrefix(tag, "[") && strings.HasSuffix(tag, "]") && len(strings.Fields(tag)) == 1 {
+				tags = append(tags, fmt.Sprintf("%s:%d stamps %q in %s", rel, fileSet.Position(lit.Pos()).Line, text, pkg))
+				return true
+			}
 			if len(strings.Fields(text)) < 3 {
 				return true
 			}
@@ -84,6 +98,9 @@ func TestNoTransportNameIsSpelledAsProseOnTheAgentSideOrTheCore(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatalf("no source file was scanned, so nothing was measured")
+	}
+	if len(tags) != 0 {
+		t.Fatalf("%d bracketed transport tag(s) outside the concrete interface side: a transport stamped as a marker where only the bridge may name it: %s", len(tags), strings.Join(tags, "; "))
 	}
 	if len(offenders) != 0 {
 		t.Fatalf("%d sentence(s) name a transport outside the concrete interface side: a transport assumption written as prose on the agent side or in the core is one another interface layer would have to erase, which is what 14.x refuses\n  %s", len(offenders), strings.Join(offenders, "\n  "))
