@@ -107,7 +107,7 @@ func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *
 		if cmd.Process == nil {
 			return os.ErrProcessDone
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 	}
 	// Bounded on purpose: a child that ignores the shutdown signal is terminated by os.Process.Kill
 	// after this delay rather than holding the process open (os/exec, Cmd.WaitDelay).
@@ -256,13 +256,34 @@ func (c *Client) Stop(ctx context.Context) error {
 	c.stopped = true
 	c.mu.Unlock()
 	if c.cmd != nil && c.cmd.Process != nil {
-		// The group first: what the child started is this adapter's to close. The direct kill stands as
-		// the fallback for a child that somehow has no group of its own.
-		if err := syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL); err != nil {
-			_ = c.cmd.Process.Kill()
-		}
+		// Ask the group to end first. What the child started belongs to this adapter, and the child can
+		// close it itself: pi answers SIGTERM by killing the detached processes it tracks and disposing
+		// its runtime (rpc-mode.js:275-287, :585-595), which is how its MCP servers - each started in a
+		// group of its own, measured 2026-11-04: ripwire pgid 2775389, duckdu pgid 2775390 - reach the
+		// end. A SIGKILL straight away skips that handler and leaves them for the supervisor, which is
+		// the shape row 13.5 measured as "Killing process ... (ripwire) with signal SIGKILL" on every stop
+		// job. The direct kill stays as the fallback for a child with no group of its own.
+		endChildGroup(c.cmd.Process.Pid)
 	}
 	return nil
+}
+
+// endChildGroup ends a started child and asks its group to end with it, giving the child the window
+// its own shutdown handler needs to close the processes it spawned. A child that ignores the ask gets
+// the hard signal; a child with no group of its own gets the direct kill.
+func endChildGroup(pid int) {
+	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+	}
+	for attempt := 0; attempt < 30; attempt++ {
+		if syscall.Kill(pid, 0) != nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
 }
 
 func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse, error) {
