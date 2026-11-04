@@ -822,6 +822,16 @@ Two things the Master said, recorded as standing constraints rather than as a re
     scenarios. What remains as a task, because it changed the system rather than watching it: row 14.6 closed the
     two values a prose scan cannot see - the reader marker stamped into agent-facing text and the raw transport id
     inside a delivery reference.
+  - **Measured 2026-11-04 with the scope named.** The nine non-test Go files of **internal/bot** ask
+    **internal/pi** for 15 names over 24 sites: AgentCommand 7, ImageContent 3, DialogDoor 2, and one site
+    each for PromptRunner, ChatSessionBinder, SessionCatalogReader, SessionNamer, VerbositySettings,
+    StatuslineSettings, UsageReader, CommandWarmer, RestartNoticeCarrier, NewManager, Trace, PersistedChat.
+    None of the 15 names is declared in **internal/manager**, **internal/contract**, or **internal/agent**.
+    Only **ImageContent** has a declaration outside **internal/pi**, in **internal/agent/pi**. This is the
+    gap 14.3 exists to close.
+  - **The row stays open as the design row.** These numbers answer its first question only. The state each
+    side owns, and where one agent starts and a session ends, are still owed before 14.3 can start.
+
 - [ ] 14.5 The centre and the pi translation share one package, and that sharing is the edge the guard now carries as debt. `internal/pi` is where the orchestration lives (the chat-to-session registry, the run state, the doors a reader is given through `internal/pi/ports.go`) and also where pi-specific knowledge lives (reading pi 's own session store at manager.go 451, 503, 555, 589, and driving pi processes through `internal/agent/pi`). The single recorded edge - `internal/pi` importing `internal/agent/pi` - is that entanglement showing itself at the import boundary: a centre that has to reach an implementation because part of its own job is being done by that implementation. What the split has to leave behind: a centre that asks the generalized agent for what it needs, `internal/agent/pi` answering it, and the wiring - not the centre - holding the concrete adapter. What it must not become: one package renamed into two that still reach into each other 's internals, which the guard would keep reporting as one debt under two names.
   - **Where the cut actually falls, measured on this tree (the row stays open; the split is not done).** The
     binding facts are already the centre's: `internal/manager/bindings.go` defines `manager.Bindings`, and the
