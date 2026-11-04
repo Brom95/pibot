@@ -2,7 +2,10 @@ package manager
 
 import (
 	"context"
+	"encoding/json"
 	"log"
+	"os"
+	"sort"
 	"strconv"
 	"sync"
 
@@ -16,6 +19,13 @@ type openDialog struct {
 	token  string
 	dialog agent.Dialog
 	done   chan agent.DialogAnswer
+	// onMessage is the reader-facing layer's own reference to the message a question's controls rode on.
+	// The centre stores it and never reads it: it is kept so a process that starts again can take those
+	// controls off the older message.
+	onMessage string
+	// reasked says this open question has already been offered for a re-ask, so one question is re-asked
+	// once and not once per stale message.
+	reasked bool
 	// shown says this question has been put in front of the chat. A chat is shown one question at a time:
 	// the centre keeps every question the asking side asked, but a second question waits its turn instead
 	// of joining the first one in front of the reader.
@@ -33,6 +43,9 @@ type DialogLedger struct {
 	next   int
 	open   map[string]*openDialog
 	byConv map[contract.ConversationID][]*openDialog
+	// path is where this ledger remembers the questions it is holding. Whoever wires the ledger decides
+	// where it sits; without it the ledger stays in-process.
+	path string
 }
 
 // NewDialogLedger builds the ledger over the output bus the centre already publishes runs onto: a
@@ -62,6 +75,7 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 	show := l.nextToShowLocked(conv) == opened
 	opened.shown = show
 	l.mu.Unlock()
+	l.save()
 
 	if show && hub != nil {
 		hub.Publish(contract.Event{
@@ -79,6 +93,7 @@ func (l *DialogLedger) Ask(ctx context.Context, conv contract.ConversationID, di
 		return answer
 	case <-ctx.Done():
 		l.close(opened, RefusalWaitEnded)
+		l.save()
 		return agent.DialogAnswer{Refused: true, Reason: RefusalWaitEnded}
 	}
 }
@@ -150,6 +165,220 @@ type OpenQuestion struct {
 	Token  string
 	Prompt string
 	Kind   agent.DialogKind
+}
+
+// The questions this daemon was asked and left unanswered have to outlive the process that asked them
+// (row 4.4 of stale-question-controls-and-late-callback-answers): this daemon restarts for every code
+// change, and a question that dies with the run that asked it leaves controls standing on a message
+// nothing can answer. The ledger keeps its own copy on disk for that reason. Where the document sits is
+// decided by whoever wires the ledger - the ledger only says what it has to remember, and only what is
+// still open is written, because a question the reader answered is never asked again.
+type dialogRecord struct {
+	Conversation contract.ConversationID `json:"conversation"`
+	ID           string                  `json:"id,omitempty"`
+	Token        string                  `json:"token"`
+	Kind         agent.DialogKind        `json:"kind,omitempty"`
+	Prompt       string                  `json:"prompt"`
+	Options      []string                `json:"options,omitempty"`
+	Recommended  string                  `json:"recommended,omitempty"`
+	Shown        bool                    `json:"shown,omitempty"`
+	OnMessage    string                  `json:"on_message,omitempty"`
+}
+
+type dialogDocument struct {
+	LastToken int            `json:"last_token"`
+	Questions []dialogRecord `json:"questions,omitempty"`
+}
+
+// SetPath gives the ledger a document to remember itself in. Without it the ledger stays in-process,
+// which is what it was before this row.
+func (l *DialogLedger) SetPath(path string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.path = path
+	l.mu.Unlock()
+}
+
+// Load puts back the questions this daemon was holding when it last stopped, and returns how many it
+// put back. A restored question keeps the handle the centre issued for it, so a tap already standing on
+// the reader's screen still resolves it, and it keeps the message its controls rode on, so those
+// controls can be taken off when the question is put in front of the reader again.
+func (l *DialogLedger) Load() int {
+	if l == nil || l.path == "" {
+		return 0
+	}
+	raw, err := os.ReadFile(l.path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("pibot: the open questions could not be read from %s: %v", l.path, err)
+		}
+		return 0
+	}
+	var doc dialogDocument
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		log.Printf("pibot: the open questions in %s are not readable, so no question is restored: %v", l.path, err)
+		return 0
+	}
+	l.mu.Lock()
+	restored := 0
+	for _, rec := range doc.Questions {
+		if rec.Token == "" || l.open[rec.Token] != nil {
+			continue
+		}
+		id := rec.ID
+		if id == "" {
+			id = rec.Token
+		}
+		opened := &openDialog{
+			conv:      rec.Conversation,
+			token:     rec.Token,
+			dialog:    agent.Dialog{ID: id, Kind: rec.Kind, Prompt: rec.Prompt, Options: append([]string(nil), rec.Options...), Recommended: rec.Recommended},
+			done:      make(chan agent.DialogAnswer, 1),
+			shown:     rec.Shown,
+			onMessage: rec.OnMessage,
+		}
+		l.open[rec.Token] = opened
+		l.byConv[rec.Conversation] = append(l.byConv[rec.Conversation], opened)
+		restored++
+	}
+	if doc.LastToken > l.next {
+		l.next = doc.LastToken
+	}
+	l.mu.Unlock()
+	return restored
+}
+
+// MarkShown records what the reader-facing layer did with a question: that it was put in front of the
+// chat, and the message its controls rode on. The reference is carried as text the centre stores and
+// never reads - it is the other layer's identity for its own message, the same way a delivery reference
+// is carried on the run ledger.
+func (l *DialogLedger) MarkShown(conv contract.ConversationID, token string, onMessage string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	opened, ok := l.open[token]
+	if !ok || opened.conv != conv {
+		l.mu.Unlock()
+		return
+	}
+	opened.shown = true
+	if onMessage != "" {
+		opened.onMessage = onMessage
+	}
+	l.saveLocked()
+	l.mu.Unlock()
+}
+
+// ReaskedDialog is one question a run is asked to put back in front of the reader: the same words, the
+// same options in the same order, on the handle the centre issued for it.
+type ReaskedDialog struct {
+	Token       string
+	Prompt      string
+	Options     []string
+	Recommended string
+	Kind        agent.DialogKind
+	OnMessage   string
+}
+
+// TakeForReask hands the oldest question this conversation still has open - once per question. A second
+// call for the same open question answers nothing, because a re-ask is one question and not one per
+// stale message. A question the reader answered is not offered at all: resolving one removes it from the
+// ledger and from the document that remembers it.
+func (l *DialogLedger) TakeForReask(conv contract.ConversationID) (ReaskedDialog, bool) {
+	if l == nil {
+		return ReaskedDialog{}, false
+	}
+	l.mu.Lock()
+	var oldest *openDialog
+	for _, one := range l.byConv[conv] {
+		select {
+		case <-one.done:
+			continue
+		default:
+		}
+		if one.reasked {
+			continue
+		}
+		if oldest == nil {
+			oldest = one
+		}
+	}
+	if oldest == nil {
+		l.mu.Unlock()
+		return ReaskedDialog{}, false
+	}
+	oldest.reasked = true
+	oldest.shown = true
+	out := ReaskedDialog{
+		Token:       oldest.token,
+		Prompt:      oldest.dialog.Prompt,
+		Options:     append([]string(nil), oldest.dialog.Options...),
+		Recommended: oldest.dialog.Recommended,
+		Kind:        oldest.dialog.Kind,
+		OnMessage:   oldest.onMessage,
+	}
+	l.saveLocked()
+	l.mu.Unlock()
+	return out, true
+}
+
+// saveLocked writes the open questions out. Call it with l.mu held. The write is a temporary file and a
+// rename, with the same privacy the run ledger keeps: a half-written question document must never be
+// what a starting daemon reads.
+func (l *DialogLedger) saveLocked() {
+	if l.path == "" {
+		return
+	}
+	doc := dialogDocument{LastToken: l.next}
+	for _, one := range l.open {
+		doc.Questions = append(doc.Questions, dialogRecord{
+			Conversation: one.conv,
+			ID:           one.dialog.ID,
+			Token:        one.token,
+			Kind:         one.dialog.Kind,
+			Prompt:       one.dialog.Prompt,
+			Options:      append([]string(nil), one.dialog.Options...),
+			Recommended:  one.dialog.Recommended,
+			Shown:        one.shown,
+			OnMessage:    one.onMessage,
+		})
+	}
+	sort.Slice(doc.Questions, func(i, j int) bool {
+		a, aok := strconv.Atoi(doc.Questions[i].Token)
+		b, bok := strconv.Atoi(doc.Questions[j].Token)
+		if aok == nil && bok == nil {
+			return a < b
+		}
+		return doc.Questions[i].Token < doc.Questions[j].Token
+	})
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		log.Printf("pibot: the open questions could not be written: %v", err)
+		return
+	}
+	tmp := l.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		log.Printf("pibot: the open questions could not be written to %s: %v", tmp, err)
+		return
+	}
+	if err := os.Rename(tmp, l.path); err != nil {
+		log.Printf("pibot: the open questions at %s could not be replaced: %v", l.path, err)
+		os.Remove(tmp)
+	}
+}
+
+// save writes the open questions out under the ledger lock. Every path that opens, resolves or closes a
+// question reaches it, so what is on disk is what the centre is actually holding.
+func (l *DialogLedger) save() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.saveLocked()
 }
 
 func (l *DialogLedger) OpenQuestions(conv contract.ConversationID) []OpenQuestion {
@@ -234,6 +463,7 @@ func (l *DialogLedger) CloseConversation(conv contract.ConversationID) {
 	for _, one := range opened {
 		l.close(one, RefusalConversationClosed)
 	}
+	l.save()
 }
 
 // OpenCount reports how many questions are still open in one conversation. The daemon reports it the
@@ -280,6 +510,7 @@ func (l *DialogLedger) resolve(conv contract.ConversationID, token string, answe
 	}
 	next := l.showNextLocked(conv)
 	hub := l.hub
+	l.saveLocked()
 	l.mu.Unlock()
 	opened.done <- answer
 	if next != nil {

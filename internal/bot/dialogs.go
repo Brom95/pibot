@@ -143,6 +143,12 @@ func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, te
 		log.Printf("pibot: question chat=%d token=%q was delivered without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
 		return
 	}
+	if door, ok := b.dialogs.(questionMemory); ok {
+		// The centre is told which of this bridge's messages the controls rode on, so a process that starts
+		// again can take them off (row 4.4). The reference is this layer's own identity for its message and
+		// the centre stores it without reading it.
+		door.MarkQuestionShown(chatID, token, strconv.FormatInt(id, 10))
+	}
 	b.questionMsgMu.Lock()
 	defer b.questionMsgMu.Unlock()
 	if b.questionMessages == nil {

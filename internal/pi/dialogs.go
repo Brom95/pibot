@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"log"
+	"path/filepath"
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
@@ -19,7 +20,18 @@ import (
 func (m *Manager) dialogLedger() *manager.DialogLedger {
 	m.mu.Lock()
 	if m.dialogs == nil {
-		m.dialogs = manager.NewDialogLedger(m.outputBus)
+		ledger := manager.NewDialogLedger(m.outputBus)
+		// The questions this daemon is holding are remembered beside the state file it already keeps,
+		// because this daemon restarts for every code change and a question must not die with the process
+		// that asked it (row 4.4 of stale-question-controls-and-late-callback-answers). Where the document
+		// sits is decided here, in the layer that knows where this deployment keeps its state.
+		if m.stateFile != "" {
+			ledger.SetPath(filepath.Join(filepath.Dir(m.stateFile), "pibot-dialogs.json"))
+			if restored := ledger.Load(); restored > 0 {
+				log.Printf("pibot: %d unanswered question(s) restored from the previous process", restored)
+			}
+		}
+		m.dialogs = ledger
 	}
 	ledger := m.dialogs
 	m.mu.Unlock()
@@ -106,6 +118,22 @@ func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
 		Conversation: conv,
 		Text:         dialog.Prompt,
 	})
+}
+
+// MarkQuestionShown tells the centre that this chat was shown a question and which of the bridge's
+// messages its controls rode on. The reference is carried as text the centre stores and never reads:
+// it is the reader-facing layer's identity for its own message, the same way a delivery reference is
+// carried on the run ledger. Without it a question that outlives the process has no older message to
+// strip its controls from.
+func (m *Manager) MarkQuestionShown(chatID int64, token string, onMessage string) {
+	m.dialogLedger().MarkShown(contract.ConversationIDFromInt64(chatID), token, onMessage)
+}
+
+// TakeQuestionForReask asks this chat for the question it still has open and has not been re-asked
+// yet, handing back the same words, the same options in the same order, the handle the centre issued,
+// and the message the old controls rode on. It reports false when nothing is left to re-ask.
+func (m *Manager) TakeQuestionForReask(chatID int64) (manager.ReaskedDialog, bool) {
+	return m.dialogLedger().TakeForReask(contract.ConversationIDFromInt64(chatID))
 }
 
 // AnswerDialogIndex resolves one open question of one chat by the position the reader tapped. The value

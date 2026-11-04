@@ -788,6 +788,9 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 	switch ev.Kind {
 	case contract.RunStart:
 		b.StreamStartHandler(ctx, chatID)
+		// A question the previous process left unanswered is asked again here, once, before this run is
+		// allowed to leave it behind again (row 4.4 of stale-question-controls-and-late-callback-answers).
+		b.reaskOpenQuestion(ctx, chatID)
 	case contract.RunBlock:
 		b.StreamUpdateHandler(ctx, chatID, ev.Block)
 	case contract.RunEnd:
@@ -1648,6 +1651,53 @@ func (b *Bot) ledgerDraftRef(chatID int64) contract.DeliveryRef {
 		return manager.DraftDelivery(d.draftID)
 	}
 	return ""
+}
+
+// questionMemory is the half of the dialog door this bridge uses for a question its previous process
+// left unanswered: it tells the centre which of this bridge's messages a question's controls rode on, and
+// it asks the centre for the question this chat still has open. It is named here rather than as a member
+// of pi.DialogDoor because re-asking is not an act of answering: a bridge that is not given this door
+// leaves the older question exactly where it is, and the daemon says so in its own log instead of asking
+// twice.
+type questionMemory interface {
+	MarkQuestionShown(chatID int64, token string, onMessage string)
+	TakeQuestionForReask(chatID int64) (manager.ReaskedDialog, bool)
+}
+
+// reaskOpenQuestion puts the question a previous run left unanswered back in front of the reader, at the
+// start of this chat's next run (row 4.4 of stale-question-controls-and-late-callback-answers). Three
+// facts are held here: the question is asked again with the same words and the same options in the same
+// order, on the handle the centre issued for it, so a tap still standing on the older message resolves
+// it; the older message loses its controls at this moment, because nothing is waiting behind them any
+// more; and a re-ask this bridge could not deliver is named in the journal rather than left silent.
+//
+// The centre hands each open question once, so a chat holding one stale question is asked it one more
+// time and not once per message it left behind.
+func (b *Bot) reaskOpenQuestion(ctx context.Context, chatID int64) {
+	door, ok := b.dialogs.(questionMemory)
+	if !ok || door == nil {
+		return
+	}
+	one, ok := door.TakeQuestionForReask(chatID)
+	if !ok {
+		return
+	}
+	if one.OnMessage != "" {
+		id, err := strconv.ParseInt(one.OnMessage, 10, 64)
+		if err != nil || id == 0 {
+			log.Printf("pibot: the re-ask for chat=%d names %q as the message its controls rode on, which this bridge cannot edit", chatID, one.OnMessage)
+		} else {
+			text := one.Prompt
+			if reason := tui.Sentence(tui.QuestionClosed); reason != "" {
+				text += "\n\n" + reason
+			}
+			if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, id, text, "", tui.ClearInlineKeyboard()); err != nil {
+				log.Printf("pibot: the controls of the re-asked question in chat=%d could not be taken off message %d: %v", chatID, id, err)
+			}
+		}
+	}
+	log.Printf("pibot: chat=%d is asked its unanswered question again (token=%q): %q", chatID, one.Token, one.Prompt)
+	b.renderQuestion(ctx, chatID, one.Token, one.Prompt, one.Options, one.Recommended)
 }
 
 // SendMarkup sends a plain MarkdownV2 message with an inline keyboard reply
