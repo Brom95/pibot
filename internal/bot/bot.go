@@ -159,24 +159,21 @@ type Bot struct {
 	// chat's budget. Guarded by resumeMu.
 	resumeMu     sync.Mutex
 	resumeLedger *manager.RunLedger
-	// deliveryWindows is the centre's delivery-window fact, stated by this bridge wherever its
-	// own delivery state changes (syncDeliveryWindowLocked): while a chat has an answer being
-	// written, the centre drives no resume into it.
+	// deliveryWindows is the centre's own record of this chat's delivery window. This bridge states
+	// which half the window is - a run in flight (Set), or a run that reported its end while its
+	// answer is still being written (Settle) - and the centre drives no resume into a chat the window
+	// covers. Only the first half keeps a buffer flushing, which is why the bridge reads Running.
 	deliveryWindows manager.DeliveryWindows
 }
 
-// bufferState holds buffer progress state for a chat: the start time of the
-// current 30-second accumulation window, whether a run is currently active,
-// and the interim blocks accumulated so far for the buffer message.
+// bufferState holds the rendering cadence of a chat's interim blocks: when the current 30-second
+// accumulation window started and what it has accumulated. Whether this chat has a run in flight, and
+// whether its answer is still in the water after that run reported its end, is the centre's record
+// (manager.DeliveryWindows) and not a flag here: the drain and the resume director both need those
+// facts, and a bridge holding its own copy of them is a second answer to one question.
 type bufferState struct {
 	windowStart time.Time
-	active      bool
-	// settling means the run reported its end but the bridge has not finished with it: the
-	// answer is still being delivered and the run's record in the ledger is still open. A drain
-	// that ignores this lets the process exit mid-finalisation, and the record it leaves open is
-	// what makes the next process resume a chat whose run already ended.
-	settling bool
-	blocks   []map[string]any
+	blocks      []map[string]any
 }
 
 // batchState holds a 30-second batch accumulator for the safety-net grouping:
@@ -916,7 +913,7 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 	b.bufferMu.Lock()
 	toEmit := make([]int64, 0)
 	for id, bs := range b.bufferStates {
-		if bs == nil || !bs.active || bs.windowStart.IsZero() {
+		if bs == nil || bs.windowStart.IsZero() || !b.deliveryWindows.Running(contract.ConversationIDFromInt64(id)) {
 			continue
 		}
 		if now.Sub(bs.windowStart) >= time.Duration(batchFlushInterval)*time.Second {
@@ -945,9 +942,9 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		}
 		bs.blocks = []map[string]any{}
 		bs.windowStart = now
-		bs.active = true
-		b.syncDeliveryWindowLocked(id)
 		b.bufferMu.Unlock()
+		// The new window starts with the run still in flight, and the centre is the one that says so.
+		b.deliveryWindows.Set(contract.ConversationIDFromInt64(id), true)
 
 		// An unmarked buffer paragraph is prose, so it gets the prose marker. A
 		// block that already carries a vocabulary marker (a section anchor, for
@@ -1273,43 +1270,20 @@ func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
 	return b, nil
 }
 
-// syncDeliveryWindowLocked states this chat's delivery window to the centre: an answer is being
-// written for it, or it is not. The window is the bridge's own buffer state read out loud - a run still
-// in flight, or one whose end was reported while its answer is still being delivered, keeps the window
-// open; a delivery that finished, or one a drain abandoned, closes it. The resume director reads that
-// fact instead of asking this bridge whether it is busy, which is the question the design no longer
-// allows the centre to ask (research.md §9).
-//
-// b.bufferMu must be held.
-func (b *Bot) syncDeliveryWindowLocked(chatID int64) {
-	bs := b.bufferStates[chatID]
-	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), bs != nil && (bs.active || bs.settling))
-}
-
-// beginRunSettlement marks the moment a run stops being in flight without being finished: its
-// answer is still being delivered and its record in the ledger is still open. Every path that
-// reports a run's end goes through this, so a drain waiting for unsettled runs is waiting for what
-// the bridge itself declared, not for a flag a caller happens to set.
+// beginRunSettlement states the second half of this chat's delivery window to the centre: the run is no
+// longer in flight, and its answer is still being delivered while its record in the ledger is still
+// open. Every path that reports a run's end goes through this, so a drain waiting for unsettled runs
+// waits for what the centre holds, and the resume director drives no second agent into a chat whose
+// answer is still in the water.
 func (b *Bot) beginRunSettlement(chatID int64) {
-	b.bufferMu.Lock()
-	defer b.bufferMu.Unlock()
-	if bs := b.bufferStates[chatID]; bs != nil {
-		bs.active = false
-		bs.settling = true
-		// The window stays open: the run reported its end, and its answer is still being
-		// written. That stretch is exactly where a resume must not drive a second agent in.
-		b.syncDeliveryWindowLocked(chatID)
-	}
+	conv := contract.ConversationIDFromInt64(chatID)
+	b.deliveryWindows.Set(conv, false)
+	b.deliveryWindows.Settle(conv, true)
 }
 
-// endRunSettlement clears the mark once the answer is delivered and the run's record is closed.
+// endRunSettlement closes the window once the answer is delivered and the run's record is closed.
 func (b *Bot) endRunSettlement(chatID int64) {
-	b.bufferMu.Lock()
-	defer b.bufferMu.Unlock()
-	if bs := b.bufferStates[chatID]; bs != nil {
-		bs.settling = false
-		b.syncDeliveryWindowLocked(chatID)
-	}
+	b.deliveryWindows.Settle(contract.ConversationIDFromInt64(chatID), false)
 }
 
 // finishDrain is what the poll loop does once a drain has been requested. The loop has already
@@ -3668,11 +3642,14 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	delete(b.stoppedChats, chatID)
 	b.draftMu.Unlock()
 
+	// A run in flight is a fact the centre holds from the moment the run starts, and the buffer
+	// window is the bridge's own cadence: two different things, stated in two different places.
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
 	b.bufferMu.Lock()
 	if b.bufferStates == nil {
 		b.bufferStates = map[int64]*bufferState{}
 	}
-	b.bufferStates[chatID] = &bufferState{windowStart: time.Now(), active: true}
+	b.bufferStates[chatID] = &bufferState{windowStart: time.Now()}
 	b.bufferMu.Unlock()
 
 	// A run starting is the moment the agent is certainly there with its tools and
@@ -3840,10 +3817,9 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// 30-second buffer message can collect all interim blocks and send them
 	// together in ONE rich message. Start the 30-second window when the first
 	// buffer message is added.
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
 	b.bufferMu.Lock()
 	if bs := b.bufferStates[chatID]; bs != nil {
-		bs.active = true
-		b.syncDeliveryWindowLocked(chatID)
 		if len(bs.blocks) == 0 && stream != nil {
 			bs.windowStart = time.Now()
 		}

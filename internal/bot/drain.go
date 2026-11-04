@@ -183,13 +183,14 @@ func (b *Bot) AbandonDelivery(ctx context.Context, conv contract.ConversationID,
 func (b *Bot) closeAbandonedRun(chatID int64) []map[string]any {
 	b.bufferMu.Lock()
 	defer b.bufferMu.Unlock()
+	// The window shuts by the same act that clears the state, and it shuts where the fact lives: a
+	// centre that still saw an answer in the water would keep waiting for one that no longer exists.
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), false)
+	b.deliveryWindows.Settle(contract.ConversationIDFromInt64(chatID), false)
 	bs := b.bufferStates[chatID]
 	if bs == nil {
 		return nil
 	}
-	bs.active = false
-	bs.settling = false
-	b.syncDeliveryWindowLocked(chatID)
 	blocks := bs.blocks
 	bs.blocks = nil
 	return blocks

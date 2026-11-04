@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -48,19 +49,15 @@ func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 func drainRunInFlight(b *Bot, chatID int64, ref string) {
 	b.runs.OpenRun(chatRef(chatID), ref)
 	b.bufferMu.Lock()
-	b.bufferStates[chatID] = &bufferState{windowStart: time.Now(), active: true}
-	b.syncDeliveryWindowLocked(chatID)
+	b.bufferStates[chatID] = &bufferState{windowStart: time.Now()}
 	b.bufferMu.Unlock()
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
 }
 
 // drainAnswerDelivered closes both halves, in the order a run that delivered its answer closes them.
 func drainAnswerDelivered(b *Bot, chatID int64) {
-	b.bufferMu.Lock()
-	if bs := b.bufferStates[chatID]; bs != nil {
-		bs.active = false
-	}
-	b.syncDeliveryWindowLocked(chatID)
-	b.bufferMu.Unlock()
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), false)
+	b.deliveryWindows.Settle(contract.ConversationIDFromInt64(chatID), false)
 	b.runs.CloseRun(chatRef(chatID))
 }
 

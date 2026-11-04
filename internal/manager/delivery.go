@@ -98,9 +98,18 @@ func (d *DeliveryRefs) Count() int {
 //
 // A DeliveryWindows is usable exactly as declared, and it is held in memory only: a process that died
 // has no answer in progress, which is the same answer a fresh start gets today.
+// deliveryWindow is one conversation's two halves of the stretch the centre holds: a run in flight, and
+// the span after that run reported its end while its answer is still being written and its record is
+// still open. Both halves keep the conversation unsettled for a drain and off-limits to the resume
+// director; only the first half keeps the bridge flushing buffer messages for it, which is why they are
+// two flags and not one.
+type deliveryWindow struct {
+	running  bool
+	settling bool
+}
 type DeliveryWindows struct {
-	mu   sync.Mutex
-	open map[contract.ConversationID]bool
+	mu     sync.Mutex
+	states map[contract.ConversationID]deliveryWindow
 }
 
 // Set states the window for one conversation: an answer is being written for it, or it is not.
@@ -110,29 +119,66 @@ func (w *DeliveryWindows) Set(chat contract.ConversationID, inProgress bool) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !inProgress {
-		delete(w.open, chat)
+	state := w.states[chat]
+	state.running = inProgress
+	if !state.running && !state.settling {
+		delete(w.states, chat)
 		return
 	}
-	if w.open == nil {
-		w.open = make(map[contract.ConversationID]bool, 1)
+	if w.states == nil {
+		w.states = make(map[contract.ConversationID]deliveryWindow, 1)
 	}
-	w.open[chat] = true
+	w.states[chat] = state
 }
 
 // InProgress reports whether an answer for this conversation is being written right now.
 func (w *DeliveryWindows) InProgress(chat contract.ConversationID) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.open[chat]
+	state := w.states[chat]
+	return state.running || state.settling
 }
+
+// Running reports whether a run is in flight for this conversation right now - the half of the stretch
+// that keeps a buffer window flushing, as opposed to InProgress, which is the half a drain waits for.
+func (w *DeliveryWindows) Running(chat contract.ConversationID) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.states[chat].running
+}
+
+// Settle states the second half of the stretch: this run reported its end, and its answer is still being
+// written with the run's record still open. Stated, not counted, for the same reason the window itself
+// is stated: a layer that reports its own state cannot leak an open window the way an unmatched
+// begin/end pair can.
+func (w *DeliveryWindows) Settle(chat contract.ConversationID, settling bool) {
+	if chat == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	state := w.states[chat]
+	state.settling = settling
+	if !state.running && !state.settling {
+		delete(w.states, chat)
+		return
+	}
+	if w.states == nil {
+		w.states = make(map[contract.ConversationID]deliveryWindow, 1)
+	}
+	w.states[chat] = state
+}
+
+// Settle states the second half: this run reported its end, and its answer is still being written with
+// the run's record still open. Stated, not counted, for the same reason the window itself is stated - a
+// layer that reports its own state cannot leak an open window the way an unmatched begin/end pair can.
 
 // InProgressCount reports how many conversations have an answer being written right now. It is the
 // number a drain counts before it stops a process.
 func (w *DeliveryWindows) InProgressCount() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return len(w.open)
+	return len(w.states)
 }
 
 // InProgressChats reports which conversations have an answer in the water, as a set a caller may
@@ -143,9 +189,9 @@ func (w *DeliveryWindows) InProgressCount() int {
 func (w *DeliveryWindows) InProgressChats() map[contract.ConversationID]bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := make(map[contract.ConversationID]bool, len(w.open))
-	for chat, open := range w.open {
-		if open {
+	out := make(map[contract.ConversationID]bool, len(w.states))
+	for chat, state := range w.states {
+		if state.running || state.settling {
 			out[chat] = true
 		}
 	}

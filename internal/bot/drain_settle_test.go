@@ -22,8 +22,9 @@ func TestDrainWaitsUntilTheRunThatReportedItsEndIsRecorded(t *testing.T) {
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 	b.runs.OpenRun(chatRef(42), "session-7")
 	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
+	b.bufferStates[42] = &bufferState{windowStart: time.Now()}
 	b.bufferMu.Unlock()
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(42), true)
 
 	// What the bridge does when a run reports its end, in the order it does it: the run stops
 	// being in flight, the answer is delivered, and only then the run's record closes.
@@ -72,8 +73,9 @@ func TestDrainStaysUntilTheRunItAskedTheManagerToEndIsRecorded(t *testing.T) {
 	h := &endingHarness{b: b, after: 50 * time.Millisecond, settle: 250 * time.Millisecond}
 	wireAllPorts(b, h)
 	b.bufferMu.Lock()
-	b.bufferStates[42] = &bufferState{windowStart: time.Now(), active: true}
+	b.bufferStates[42] = &bufferState{windowStart: time.Now()}
 	b.bufferMu.Unlock()
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(42), true)
 	b.drainTimeout = 6 * time.Second
 	b.BeginDrain()
 

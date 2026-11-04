@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"log"
 	"os"
 	"strings"
@@ -496,8 +497,9 @@ func TestInterruptedRunDeliversContentSilentlyThenOneInterruptingLine(t *testing
 	b.drafts[43] = &draftState{draftID: "d43", liveAnswer: "💬 the streamed part"}
 	b.draftMu.Unlock()
 	b.bufferMu.Lock()
-	b.bufferStates[43] = &bufferState{windowStart: time.Now(), active: true, blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
+	b.bufferStates[43] = &bufferState{windowStart: time.Now(), blocks: []map[string]any{{"type": "text", "text": "accumulated interim work"}}}
 	b.bufferMu.Unlock()
+	b.deliveryWindows.Set(contract.ConversationIDFromInt64(43), true)
 
 	b.StreamFinaliseHandler(ctx, 43, "the unfinished part", "")
 
