@@ -114,10 +114,14 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 	return nil, c.refuse("Screens", "no component in this centre decides which views a conversation can show", "5.1 moves the screen decisions here once the bridge is not the only thing composing them")
 }
 
-// Sessions and ForgetSession refuse: the session catalogue this conversation reads from and the
-// sessions it may drop are still held behind the agent seam.
+// Sessions refuses, and its reason is not the one it used to carry: reading the catalogue is the
+// centre's own ask since 3.4 moved it onto agent.SessionCatalog, so internal/pi no longer holds
+// this question at all. What still lives in internal/bot is the composition of the row a reader is
+// shown - which record, what its button says, which session the conversation is on - and answering
+// here while the bridge composes the same rows would be two places spelling one screen. The drop
+// half (ForgetSession below) genuinely still travels through the agent seam.
 func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]ui.SessionRow, error) {
-	return nil, c.refuse("Sessions", "the session catalogue this conversation reads from is still held by internal/pi", "9.3 moves the session catalogue into the centre")
+	return nil, c.refuse("Sessions", "the catalogue reads are already this centre's ask (agent.SessionCatalog, 3.4), but the rows a reader is shown are still composed by internal/bot", "5.2 moves the composition of a session row here, so one place spells the screen")
 }
 
 func (c *Centre) ForgetSession(ctx context.Context, conv contract.ConversationID, ref string) error {
