@@ -47,3 +47,15 @@
 
 - [ ] 5.1 `go test ./...`, `go vet ./...`, `go build .`, `openspec validate background-work-visibility --strict`, and `openspec validate --all --strict` with the same count of passing units as before this change.
 - [ ] 5.2 Rebuild with `go build -o ~/.local/bin/pibot .` and restart with `systemctl --user restart pibot.service`, confirm `is-active`, and read the journal afterwards rather than adding tricks around the drain window.
+
+## 6. Reconciliation with `pi-kernel-and-own-extension-set` (written 2026-11-04)
+
+- [ ] 6.1 Row 2.2 has the adapter "recognize the launch events of the program this adapter speaks for". Today that program carries the third-party background package; `pi-kernel-and-own-extension-set` 6.2 replaces it with the project's own extension.
+  - Verify: 2.2 names the source of the launch event it recognizes, and its test passes with the outside package absent from the installed set - which is the state 6.4 of that change creates.
+- [ ] 6.2 Rows 1.4 and 2.4 move a unit out of the unfinished set by matching a result to a recorded handle, and that handle is produced by whatever started the work. `pi-kernel-and-own-extension-set` 6.2 is the row that will produce it.
+  - Verify: the handle contract recorded in that change names the fields this change stores, and 1.4's test runs on a handle the project's own extension emitted.
+- [ ] 6.3 Rows 4.1, 4.2, 4.3 and 4.6 start background work for real on the running daemon. Until `pi-kernel-and-own-extension-set` 6.2 exists, the only way to start one is the outside package; after its row 6.4 removes that package, only the project's own tools can start one.
+  - Verify: each live proof here quotes which tool started the unit, and the order taken is stated - either these proofs run before that removal or they are re-run through the project's own tools.
+- [ ] 6.4 Row 1.5 forbids an agent event shape or a transport shape crossing into the centre. Once the source of the events is the project's own extension, that boundary is easier to hold and is not relaxed.
+  - Verify: 1.5 unchanged, and green with the project's own extension in place.
+

@@ -82,8 +82,8 @@
 
 ## 9. The collision and the documents
 
-- [ ] 9.1 Write the Master's decision into the rows it re-scopes: rows 14.1-14.7 of `layered-module-architecture` gain the decision (pi is the kernel, other agents are adapters), the date, and a pointer to this change, instead of surviving unmarked.
-  - Verify: `openspec validate --strict` passes for both changes, and a grep over that file shows no requirement contradicting the kernel decision without a pointer.
+- [ ] 9.1 Write the Master's decision into the rows it re-scopes. Half of it is done: on 2026-11-04 a re-scope paragraph naming the decision, its date and this change was written at the head of section 14 of `layered-module-architecture`, and that change's new section 15 carries the rows the decision moves. What remains is the per-row pointer on 14.1-14.7 themselves and a re-read of each of those seven rows against the paragraph, so a row that the decision empties is closed or rewritten rather than left measured and open.
+  - Verify: `openspec validate --strict` passes for both changes, and a grep over that file shows no requirement contradicting the kernel decision without a pointer on the row that states it.
 - [ ] 9.2 Update the project's standing instructions and architecture document to the new routine: the kernel the core builds on, the two-home layout, how the daemon is rebuilt and restarted now, and which capabilities are the project's own.
   - Verify: the instruction file's commands run as written, and the documentation drift check reports no stale file or symbol reference in the files this change touched.
 
@@ -93,6 +93,24 @@
   - Verify: the counts recorded here, with no failure and no data race.
 - [ ] 10.2 Run one full live cycle on the provisioned home: a code task through the pipeline (propose, apply, archive), one question, one background task, one gated refusal, one restart with the drain - and record each with its journal timestamps.
   - Verify: five journal excerpts quoted here, and the daemon's agent reported inventory matching the project's own extension set.
+
+- [ ] 10.3 Split the two main specs that fail `openspec validate --all --strict` today, so this change's own gate can read green. Measured 2026-11-04: `spec/statusline-element-placement` (one requirement over 500 characters) and `spec/telegram-bridge` (four of them) are the only two failing items of eighteen, and both fail for the same reason - requirement text carrying examples and edge cases that belong in scenarios.
+  - Verify: `openspec validate --all --strict` reports 0 failed items, and the split keeps every requirement's scenarios and every reference to them intact.
+
+## 11. Contracts the other open changes hold here (written 2026-11-04, while reconciling the open changes)
+
+- [ ] 11.1 Row 5.1's contract list has to carry what `stale-question-controls-and-late-callback-answers` already guarantees, because that change's open row 4.4 re-asks an unanswered question at the start of the next run. A contract narrower than what row 4.4 proved would let the project's own question tool pass tests this project already retired.
+  - Verify: the contract tests name all four: position-resolved taps carried by data the reader sends, the question held in the centre rather than in the harness, the reader's own refusal control closing a held question with its answer lost, and the re-ask at the start of the next run.
+- [ ] 11.2 Row 6.2 emits the handle `background-work-visibility` rows 1.4 and 2.4 match a result to, and that handle has to survive a restart, because those rows report an unfinished unit as unknown rather than inventing its end.
+  - Verify: the contract recorded in 6.2 names the handle's fields and where the centre stores it, and states that the handle the project's own tool emits is the one those tests read.
+- [ ] 11.3 Rows 6.2 and 7.x produce tool results the reader reads, and `readable-codemode-tool-output` rows 1a-1c are the path that carries `tool_execution_end` content into the reader's messages.
+  - Verify: one rendered result from each of the project's own tools quoted in the journal, or a named row in that change holding the gap open with what is missing.
+- [ ] 11.4 Row 9.2 and `emergency-stop-for-runs` row 9 edit the same instruction file, the latter for the rebuild routine and the restart rows.
+  - Verify: after both land the file carries one rebuild routine and one restart routine, and the row that landed second records what it kept from the other.
+- [ ] 11.5 Rows 2.2 and 2.4 land before `layered-module-architecture` row 7.1 wires the composition root that owns data paths, or the paths get wired twice and 7.1 has to be reopened.
+  - Verify: the order stated in both files, and 7.1's record showing it reads the paths from the configuration that carries the two homes.
+- [ ] 11.6 Row 1.3 is the one place this round compares the four implementations for the concepts it moves; `goal-as-core-concept` row 1.1 cites that comparison instead of repeating it.
+  - Verify: the comparison written with opencode, qwen-code, dsh and pi named with what each called the thing, and a pointer recorded in the goal change's own reconciliation section.
 
 ## Workflow follow-up
 

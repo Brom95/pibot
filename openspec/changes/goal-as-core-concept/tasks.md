@@ -67,7 +67,7 @@ packages that change is still moving.
 
 ## 7. Finish
 
-- [ ] 7.1 Reinstall the daemon and verify the live behaviour end to end: a goal created from the conversation
+- [ ] 7.1 Rebuild and restart the daemon directly (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`, journal read afterwards) and verify the live behaviour end to end: a goal created from the conversation
   survives a restart, shows its indicator, pauses on an unanswered question, continues on idle with the
   continuation named in the chat, and closes only with evidence.
   - Verify: recorded evidence in this file — journal lines with timestamps, the installed binary named, and the
@@ -89,3 +89,15 @@ packages that change is still moving.
     over 13 packages with the extension gone. 5.3 asked for proof of goal behaviour with no harness goal
     facility present - the machine now is that state, which is the environment 5.3 wanted and 7.1 has to verify
     in.
+
+## 8. Reconciliation with `pi-kernel-and-own-extension-set` (written 2026-11-04)
+
+- [ ] 8.1 The Master's decision of 2026-11-04, recorded where it was asked: goal lives in the centre, in the shape these rows already plan, and not as a pi extension. The external goal package stays removed and must not return as a package.
+  - Verify: 1.1's names land in the Go shared vocabulary, and the extension set `pi-kernel-and-own-extension-set` 3.1 writes into pibot's settings carries no goal package.
+- [ ] 8.2 Row 1.1 places goal names in the shared vocabulary. `pi-kernel-and-own-extension-set` 1.3 is the row that compares the four implementations for the concepts this round of work places.
+  - Verify: 1.1 cites that comparison instead of repeating it, and the comparison names opencode, qwen-code, dsh and pi with what each called the thing.
+- [ ] 8.3 Row 4.1 writes goal state and an append-only event history under "this project's state directory", owner-only. `pi-kernel-and-own-extension-set` 2.2 moves that directory under `~/.pibot/bot`.
+  - Verify: 4.1's test asserts the goal state and its history resolve there, with the owner-only permission it promises today.
+- [ ] 8.4 Row 7.1 verifies the live behaviour after a reinstall, and row 5.3 needs a machine with no harness goal facility - which is what this machine is since the package was removed.
+  - Verify: 7.1's record names the home it ran in, the kernel version it ran, the binary revision, and the absence of any goal facility in that home.
+

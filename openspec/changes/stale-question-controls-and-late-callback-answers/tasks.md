@@ -61,3 +61,13 @@
   - The working side is one side, so runs are worked one at a time as before. Nothing in this change makes two runs run at once, and a chat that sends a prompt while a run works still waits for the working side.
   - Row 4.3 needed a tap from the reader and was held live on 2026-11-02 20:43:46. Row 4.2 was closed 2026-11-03 as not obtainable rather than proven: the controls vanish the moment a question is answered, so a closed question with live controls cannot be produced for a check on demand, and the bridge cannot tap for itself.
   - A press is acknowledged the moment it is fetched, but it is worked only when the one working side reaches it, and a shutdown can close the question in between. Measured 2026-11-02: presses fetched at 21:25:33 and 21:25:39 were worked at 21:26:27, after `conversation_closed` had already refused their question in the same second. From the reader side there was no difference between a tap that landed and a tap that never happened, which is what he described. This change does not make a press that arrived before a refusal honoured as an answer to the question it was aimed at; row 4.4 is what closes the reader-facing half of that gap.
+
+## 6. Reconciliation with `pi-kernel-and-own-extension-set` (written 2026-11-04)
+
+- [ ] 6.1 Row 4.4 re-asks an unanswered question at the start of the next run. `pi-kernel-and-own-extension-set` 5.1 writes the contract tests for the project's own question tool, and a contract narrower than what 4.4 already guarantees would make the own tool pass tests this change already proved obsolete.
+  - Verify: the contract list there covers position-resolved taps, the question held in the centre, the reader's own refusal control, and the re-ask at the start of the next run.
+- [ ] 6.2 The controls this change fixed - the callback data the reader taps, the question held in the centre, the refusal a closed question carries - live in the bridge and the centre, not in the third-party question tool that `pi-kernel-and-own-extension-set` 5.3 removes.
+  - Verify: after that removal this change's callback and refusal tests pass unchanged, with no third-party question tool in the installed set.
+- [ ] 6.3 Row 4.2 was closed as not obtainable rather than proven. `pi-kernel-and-own-extension-set` 6.2 makes a background unit's terminal state a durable notification, which is the mechanism that could make such a proof obtainable later.
+  - Verify: if that proof is ever attempted, the row is opened in the change that owns the background capability, and this closed row is left as the record of what was measured on 2026-11-03.
+
