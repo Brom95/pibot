@@ -988,6 +988,15 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 }
 
 func (m *Manager) removeLocked(ctx context.Context, s *Session) {
+	m.endSessionLocked(ctx, s)
+	delete(m.sessions, s.ChatID)
+}
+
+// endSessionLocked drops one session's subscriptions and ends the pi process it holds, whichever
+// pool the session was in. Ending the process means the group the adapter gave it: what a child
+// agent started is the adapter's to close (internal/agent/pi/client.go:101-110), and a process left
+// running here is a process systemd will find in the unit's control group.
+func (m *Manager) endSessionLocked(ctx context.Context, s *Session) {
 	if s.unsub != nil {
 		s.unsub()
 	}
@@ -997,7 +1006,6 @@ func (m *Manager) removeLocked(ctx context.Context, s *Session) {
 	if s.Client != nil {
 		_ = s.Client.Stop(ctx)
 	}
-	delete(m.sessions, s.ChatID)
 }
 
 // Get returns the session for a chat without creating it.
@@ -1022,6 +1030,11 @@ func (m *Manager) Close(ctx context.Context, chatID int64) error {
 	return nil
 }
 
+// CloseAll ends every pi process this manager holds, in either pool: the chats it routes now and
+// the chats it detached between runs. A chat left in the detached pool with its process alive is
+// exactly what the live journal reported as a left-over process in the unit's control group - row
+// 13.5 of layered-module-architecture, measured on 2026-11-04 at 13:11:37, 13:17:28, 17:17:57 and
+// 17:28:54, each stop carrying "Killing process ... (ripwire)" and the same for duckdu, sh and node.
 func (m *Manager) CloseAll(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1029,6 +1042,13 @@ func (m *Manager) CloseAll(ctx context.Context) {
 		m.removeLocked(ctx, s)
 	}
 	m.sessions = map[int64]*Session{}
+	for _, s := range m.detached {
+		s.mu.Lock()
+		s.detached = false
+		s.mu.Unlock()
+		m.endSessionLocked(ctx, s)
+	}
+	m.detached = map[int64]*Session{}
 }
 
 func (m *Manager) SetDir(ctx context.Context, chatID int64, dir string) error {
