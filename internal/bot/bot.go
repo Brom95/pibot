@@ -2032,7 +2032,7 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 		return b.SendDetailLevelMenu(ctx, chatID, arg)
 	}
 	stream, levelArg := splitTrailing(arg)
-	level, ok := pi.DetailLevelFromString(levelArg)
+	level, ok := manager.DetailLevelFromString(levelArg)
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Invalid option.", "", nil)
 	}
@@ -2158,7 +2158,7 @@ func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
 
 // detailMenuKeyboard builds the top-level settings keyboard: one link per
 // stream showing its current level, the statusline submenu, plus a back button.
-func (b *Bot) detailMenuKeyboard(levels pi.DetailLevels) map[string]any {
+func (b *Bot) detailMenuKeyboard(levels manager.DetailLevels) map[string]any {
 	rows := []tui.Row{
 		tui.Row{
 			tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamThinking, detailLevelCode(levels.Thinking)), CallbackData: tui.DetailActionCallback(detailStreamThinking), StylePrimary: false},
@@ -2209,9 +2209,9 @@ func (b *Bot) keyboard(rows []tui.Row) map[string]any {
 // inline keyboard by hand — map literals for text, callback_data and inline_keyboard, the key spelled
 // out with Sprintf and the label spelled in Russian here — which put the wire shape in two places and
 // the second one in the centre. The keys and the assembly belong to the interface adapter now.
-func (b *Bot) detailLevelKeyboard(stream string, current pi.DetailLevel) map[string]any {
+func (b *Bot) detailLevelKeyboard(stream string, current manager.DetailLevel) map[string]any {
 	row := tui.Row{}
-	for _, l := range []pi.DetailLevel{pi.DetailOff, pi.DetailSummary, pi.DetailFull} {
+	for _, l := range []manager.DetailLevel{manager.DetailOff, manager.DetailSummary, manager.DetailFull} {
 		code := detailLevelCode(l)
 		label := tui.Sentence(code)
 		if l == current {
@@ -2226,11 +2226,11 @@ func (b *Bot) detailLevelKeyboard(stream string, current pi.DetailLevel) map[str
 // detailLevelCode names the wording the interface table carries for one detail level. The centre
 // owns which levels exist and what a callback carries; the word a reader sees is looked up, never
 // spelled here.
-func detailLevelCode(l pi.DetailLevel) tui.Code {
+func detailLevelCode(l manager.DetailLevel) tui.Code {
 	switch l {
-	case pi.DetailSummary:
+	case manager.DetailSummary:
 		return tui.DetailLevelSummary
-	case pi.DetailFull:
+	case manager.DetailFull:
 		return tui.DetailLevelFull
 	default:
 		return tui.DetailLevelOff

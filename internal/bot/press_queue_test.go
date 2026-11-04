@@ -214,7 +214,7 @@ func (h *blockingHarness) RefreshAgentCommands(context.Context, int64) error { r
 func (h *blockingHarness) HasAgentCommands(int64) bool                       { return false }
 func (h *blockingHarness) PersistedChats() []pi.PersistedChat                { return nil }
 func (h *blockingHarness) WarmAgentCommands(context.Context, int64) error    { return nil }
-func (h *blockingHarness) DetailLevels(int64) pi.DetailLevels                { return pi.DetailLevels{} }
+func (h *blockingHarness) DetailLevels(int64) manager.DetailLevels           { return manager.DetailLevels{} }
 func (h *blockingHarness) ProjectDirs() []string                             { return nil }
 func (h *blockingHarness) MergedProjectDirs() []string                       { return nil }
 func (h *blockingHarness) LastDir(int64) string                              { return "" }

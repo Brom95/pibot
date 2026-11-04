@@ -587,10 +587,10 @@ func TestHandleCallbackQueryDetailSetsLevel(t *testing.T) {
 		t.Fatalf("HandleCallbackQuery: %v", err)
 	}
 	levels := h.detailLevels[42]
-	if levels.Thinking != pi.DetailFull {
+	if levels.Thinking != manager.DetailFull {
 		t.Fatalf("expected thinking=full, got %q", levels.Thinking)
 	}
-	if levels.ToolAction != pi.DetailOff {
+	if levels.ToolAction != manager.DetailOff {
 		t.Fatalf("expected toolAction=off, got %q", levels.ToolAction)
 	}
 }
@@ -605,10 +605,10 @@ func TestHandleCallbackQueryDetailStreamsAreIndependent(t *testing.T) {
 	for _, tc := range []struct {
 		data   string
 		stream string
-		level  pi.DetailLevel
+		level  manager.DetailLevel
 	}{
-		{"detail:thinking:summary", "thinking", pi.DetailSummary},
-		{"detail:toolAction:full", "toolAction", pi.DetailFull},
+		{"detail:thinking:summary", "thinking", manager.DetailSummary},
+		{"detail:toolAction:full", "toolAction", manager.DetailFull},
 	} {
 		cb := &telegram.TelegramCallbackQuery{
 			ID:   "1",
@@ -624,7 +624,7 @@ func TestHandleCallbackQueryDetailStreamsAreIndependent(t *testing.T) {
 			t.Fatalf("HandleCallbackQuery(%s): %v", tc.data, err)
 		}
 		levels := h.detailLevels[42]
-		var got pi.DetailLevel
+		var got manager.DetailLevel
 		if tc.stream == "thinking" {
 			got = levels.Thinking
 		} else {
@@ -1202,7 +1202,7 @@ type stubAgent struct {
 	attachedSessions []string
 	sessionsByPath   map[string]string
 	sessionsByKey    map[string]struct{ Path, Dir string }
-	detailLevels     map[int64]pi.DetailLevels
+	detailLevels     map[int64]manager.DetailLevels
 	outputBus        manager.OutputHub
 	qaExchanges      []agent.QAExchange
 	abortedChats     []int64
@@ -1406,23 +1406,23 @@ func (f *stubAgent) DeleteCompletedSessions(projectDir string) (int, error) {
 
 func (f *stubAgent) LastSession(chatID int64) string { return "" }
 
-func (f *stubAgent) DetailLevels(chatID int64) pi.DetailLevels {
+func (f *stubAgent) DetailLevels(chatID int64) manager.DetailLevels {
 	if f.detailLevels == nil {
-		return *pi.DefaultDetailLevels()
+		return *manager.DefaultDetailLevels()
 	}
 	return f.detailLevels[chatID]
 }
 
-func (f *stubAgent) SetDetailLevel(chatID int64, stream string, level pi.DetailLevel) {
+func (f *stubAgent) SetDetailLevel(chatID int64, stream string, level manager.DetailLevel) {
 	if f.detailLevels == nil {
-		f.detailLevels = map[int64]pi.DetailLevels{}
+		f.detailLevels = map[int64]manager.DetailLevels{}
 	}
 	cur := f.detailLevels[chatID]
 	if cur.Thinking == "" {
-		cur.Thinking = pi.DetailOff
+		cur.Thinking = manager.DetailOff
 	}
 	if cur.ToolAction == "" {
-		cur.ToolAction = pi.DetailOff
+		cur.ToolAction = manager.DetailOff
 	}
 	if stream == "thinking" {
 		cur.Thinking = level
@@ -1952,7 +1952,7 @@ func TestStreamUpdateDeliversInterimThinkingImmediately(t *testing.T) {
 
 func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m := pi.NewManager("", nil, "", 2)
-	ds, err := pi.LoadDetailStore("")
+	ds, err := manager.LoadDetailStore("")
 	if err != nil {
 		t.Fatalf("LoadDetailStore: %v", err)
 	}
