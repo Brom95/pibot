@@ -18,6 +18,7 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // countBlocksOfType counts the blocks of a given type in a delivered message.
@@ -483,7 +484,7 @@ func countReportFooters(blocks []map[string]any) int {
 			continue
 		}
 		sum, _ := blk["summary"].(string)
-		if strings.Contains(richTextOf(blk), reportSummary) || strings.Contains(sum, reportSummary) {
+		if strings.Contains(richTextOf(blk), tui.ReportSummary) || strings.Contains(sum, tui.ReportSummary) {
 			n++
 		}
 	}

@@ -105,8 +105,8 @@ func TestWorkingTextReachesTheChatAsBlocksOfItsOwn(t *testing.T) {
 		if c["type"] != "details" {
 			t.Fatalf("working text arrived as a %v block (summary %q): the agent's private text must travel as a block of its own, never as answer prose", c["type"], c["summary"])
 		}
-		if !strings.HasPrefix(c["summary"].(string), thinkingHeading) {
-			t.Fatalf("working text travelled under the summary %q, want the %q heading so the reader knows it is not the answer", c["summary"], thinkingHeading)
+		if !strings.HasPrefix(c["summary"].(string), tui.ThinkingHeading) {
+			t.Fatalf("working text travelled under the summary %q, want the %q heading so the reader knows it is not the answer", c["summary"], tui.ThinkingHeading)
 		}
 	}
 
@@ -149,12 +149,12 @@ func TestWorkingTextBlocksAreOpenInTheRunStream(t *testing.T) {
 			}
 			open, has := blk["is_open"].(bool)
 			switch {
-			case strings.HasPrefix(sum, thinkingHeading):
+			case strings.HasPrefix(sum, tui.ThinkingHeading):
 				sawThinking = true
 				if !has || !open {
 					t.Errorf("thinking block in the run stream is collapsed (%v): the Master asked for the working text open in the stream", blk["is_open"])
 				}
-			case strings.HasPrefix(sum, toolSummaryPrefix):
+			case strings.HasPrefix(sum, tui.ToolSummaryPrefix):
 				sawTool = true
 				if !has || !open {
 					t.Errorf("tool block in the run stream is collapsed (%v): the Master asked for the working text open in the stream", blk["is_open"])

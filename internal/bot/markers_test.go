@@ -19,6 +19,7 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // richTextOf renders a block's rich text as plain text for assertions: a plain
@@ -102,7 +103,7 @@ func firstIndexOfMarkedParagraph(blocks []map[string]any, marker string) int {
 func unmarkedParagraphCount(blocks []map[string]any) int {
 	n := 0
 	for _, blk := range blocks {
-		if blk != nil && blk["type"] == "paragraph" && !hasContentMarker(richTextOf(blk)) {
+		if blk != nil && blk["type"] == "paragraph" && !tui.HasContentMarker(richTextOf(blk)) {
 			n++
 		}
 	}
@@ -211,10 +212,10 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 	}
 	// The prose paragraph that followed the interim blocks is marked once in the
 	// draft, and the anchor keeps its own marker: two kinds, two markers.
-	if n := countMarkedParagraphs(draft, proseMarker); n != 1 {
+	if n := countMarkedParagraphs(draft, tui.ProseMarker); n != 1 {
 		t.Fatalf("draft carries %d prose paragraph(s), want the one marked prose paragraph: %v", n, draft)
 	}
-	if n := countMarkedParagraphs(draft, sectionMarker); n != 1 {
+	if n := countMarkedParagraphs(draft, tui.SectionMarker); n != 1 {
 		t.Fatalf("draft carries %d section anchor paragraph(s), want 1: %v", n, draft)
 	}
 	for _, blk := range draft {
@@ -222,10 +223,10 @@ func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 			continue
 		}
 		text := richTextOf(blk)
-		if strings.Contains(text, "bold note") && !strings.HasPrefix(text, proseMarker) {
+		if strings.Contains(text, "bold note") && !strings.HasPrefix(text, tui.ProseMarker) {
 			t.Errorf("prose paragraph reached the draft unmarked: %v", blk)
 		}
-		if strings.HasPrefix(text, proseMarker) && strings.Contains(richTextOf(blk), "\U0001F516") {
+		if strings.HasPrefix(text, tui.ProseMarker) && strings.Contains(richTextOf(blk), "\U0001F516") {
 			t.Errorf("one block carries two markers: %v", blk)
 		}
 	}
@@ -420,8 +421,8 @@ func TestSplitRichTextKeepsMarkerOnFirstChunk(t *testing.T) {
 			t.Errorf("chunk %d carries %d bytes, over Telegram's %d-byte block limit: the split budget richTextLimit=%d holds room for the 5-byte prose marker",
 				i, n, telegram.MessageTextMaxLen, richTextLimit)
 		}
-		if i == 0 && richTextByteLen(blk)-len(proseMarker) > richTextLimit {
-			t.Errorf("chunk 0 carries %d bytes of prose on top of the marker, over the %d-byte budget", richTextByteLen(blk)-len(proseMarker), richTextLimit)
+		if i == 0 && richTextByteLen(blk)-len(tui.ProseMarker) > richTextLimit {
+			t.Errorf("chunk 0 carries %d bytes of prose on top of the marker, over the %d-byte budget", richTextByteLen(blk)-len(tui.ProseMarker), richTextLimit)
 		}
 		if i > 0 && strings.HasPrefix(richTextOf(blk), "💬 ") {
 			t.Errorf("chunk %d re-marks the continuation of one paragraph: %v", i, blk)
@@ -436,18 +437,18 @@ func TestSplitRichTextKeepsMarkerOnFirstChunk(t *testing.T) {
 // can never push a delivered block over Telegram's limit. Red today: the budget
 // is a magic "- 5" that is not tied to the marker.
 func TestRichTextLimitDerivedFromProseMarker(t *testing.T) {
-	if proseMarker != "💬 " {
-		t.Fatalf("proseMarker = %q, want the speech balloon followed by one space", proseMarker)
+	if tui.ProseMarker != "💬 " {
+		t.Fatalf("tui.ProseMarker = %q, want the speech balloon followed by one space", tui.ProseMarker)
 	}
-	if len(proseMarker) != 5 {
-		t.Fatalf("proseMarker is %d bytes, want 5: a single code point plus a space, with no variation selector", len(proseMarker))
+	if len(tui.ProseMarker) != 5 {
+		t.Fatalf("tui.ProseMarker is %d bytes, want 5: a single code point plus a space, with no variation selector", len(tui.ProseMarker))
 	}
-	if strings.ContainsRune(proseMarker, '️') {
-		t.Fatalf("proseMarker %q carries a variation selector, which would make the budget wrong", proseMarker)
+	if strings.ContainsRune(tui.ProseMarker, '️') {
+		t.Fatalf("tui.ProseMarker %q carries a variation selector, which would make the budget wrong", tui.ProseMarker)
 	}
-	if richTextLimit != telegram.MessageTextMaxLen-len(proseMarker) {
+	if richTextLimit != telegram.MessageTextMaxLen-len(tui.ProseMarker) {
 		t.Fatalf("richTextLimit = %d, want Telegram's %d minus the %d-byte marker it must leave room for",
-			richTextLimit, telegram.MessageTextMaxLen, len(proseMarker))
+			richTextLimit, telegram.MessageTextMaxLen, len(tui.ProseMarker))
 	}
 }
 
@@ -478,13 +479,13 @@ func TestBufferCarriesInterimKindsAndNoProse(t *testing.T) {
 		t.Fatal("expected a buffer message")
 	}
 	blocks := stripStatuslineRegions(richBlocks(ft.finalizes[len(ft.finalizes)-1].rm))
-	if n := countMarkedParagraphs(blocks, sectionMarker); n != 1 {
+	if n := countMarkedParagraphs(blocks, tui.SectionMarker); n != 1 {
 		t.Fatalf("buffer carries %d section anchor paragraph(s), want the one marked anchor: %v", n, blocks)
 	}
 	if n := countBlocksOfType(blocks, "details"); n < 2 {
 		t.Fatalf("buffer carries %d details block(s), want thinking and the tool action: %v", n, blocks)
 	}
-	if n := countMarkedParagraphs(blocks, proseMarker); n != 0 {
+	if n := countMarkedParagraphs(blocks, tui.ProseMarker); n != 0 {
 		t.Errorf("buffer re-sent prose the draft already delivered: %d prose paragraph(s) in %v", n, blocks)
 	}
 }

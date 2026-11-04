@@ -2167,8 +2167,8 @@ func TestBlockBuilders(t *testing.T) {
 	if bq["type"] != "details" {
 		t.Errorf("thinking type = %v, want details", bq["type"])
 	}
-	if summary, ok := bq["summary"].(string); !ok || summary != thinkingHeading {
-		t.Errorf("thinking details summary = %v, want heading %q", bq["summary"], thinkingHeading)
+	if summary, ok := bq["summary"].(string); !ok || summary != tui.ThinkingHeading {
+		t.Errorf("thinking details summary = %v, want heading %q", bq["summary"], tui.ThinkingHeading)
 	}
 	nested2, ok := bq["blocks"].([]map[string]any)
 	if !ok || len(nested2) != 1 || nested2[0]["type"] != "paragraph" {
@@ -2604,8 +2604,8 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 		t.Fatalf("block = %v, want details", block)
 	}
 	summary, ok := block["summary"].(string)
-	if !ok || summary != toolSummaryPrefix+"read" {
-		t.Fatalf("tool details summary = %v, want %q", summary, toolSummaryPrefix+"read")
+	if !ok || summary != tui.ToolSummaryPrefix+"read" {
+		t.Fatalf("tool details summary = %v, want %q", summary, tui.ToolSummaryPrefix+"read")
 	}
 }
 
@@ -2617,8 +2617,8 @@ func TestToolStreamBlockCarriesNoRawPayload(t *testing.T) {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
 	summary, _ := block["summary"].(string)
-	if summary != toolSummaryPrefix+"codemode" {
-		t.Fatalf("tool details summary = %v, want %q", summary, toolSummaryPrefix+"codemode")
+	if summary != tui.ToolSummaryPrefix+"codemode" {
+		t.Fatalf("tool details summary = %v, want %q", summary, tui.ToolSummaryPrefix+"codemode")
 	}
 	nested, ok := block["blocks"].([]map[string]any)
 	if !ok || len(nested) != 1 {

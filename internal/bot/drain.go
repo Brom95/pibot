@@ -9,6 +9,7 @@ import (
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // The bridge's half of a drain, which is a deliberately small half: the window this bridge is
@@ -157,7 +158,7 @@ func (b *Bot) AbandonDelivery(ctx context.Context, conv contract.ConversationID,
 	if len(blocks) > 0 {
 		content := make([]map[string]any, 0, len(blocks))
 		for _, blk := range blocks {
-			markProseBlock(blk)
+			tui.MarkProseBlock(blk)
 			content = append(content, blk)
 		}
 		if err := b.SendRich(ctx, chatID, richMessage(statusLineFor(ctx, b, chatID).compose(content)), true); err != nil {

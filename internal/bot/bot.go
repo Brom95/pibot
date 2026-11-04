@@ -583,135 +583,6 @@ func streamTagForBlock(b *contract.Block) (string, string) {
 	return "", ""
 }
 
-// thinkingHeading is the heading text of a rendered thinking block; the thinking
-// content itself is carried as the block's body (nested content blocks). The
-// heading carries the thinking emoji so the reasoning trail reads as a
-// distinct, expandable thought.
-const thinkingHeading = "🧠 Thinking"
-
-// toolSummaryPrefix marks a rendered tool action block inside a details block,
-// so thinking blocks can be told apart from tool action blocks.
-const toolSummaryPrefix = "🔧 "
-
-// The content marker vocabulary maps every universal content kind to exactly
-// one marker: prose "💬 ", thinking "🧠 Thinking", tool action "🔧 ", report
-// "📋 Report" and section anchor "🔖 ". A marker is minted by these constants
-// and by markProse / markSection below and is never retyped inline by a delivery
-// path, so the same kind reads the same way in the draft, the buffer message,
-// the final answer and the batch safety net. Each glyph is a single code point
-// with no variation selector: proseMarker is 5 bytes, which is the room the
-// rich-text budget reserves for it.
-const (
-	// proseMarker marks a common (prose) paragraph message.
-	proseMarker = "💬 "
-	// sectionMarker marks a run's section anchor, which is a body-size
-	// paragraph rather than a heading block.
-	sectionMarker = "🔖 "
-	// reportSummary is the details summary of a report block.
-	reportSummary = "📋 Report"
-)
-
-// contentMarkers lists every vocabulary marker. It is the single place that
-// knows what "already marked" means, so a block can never end up carrying two
-// markers of the same or of two different kinds.
-var contentMarkers = []string{reportSummary, thinkingHeading, proseMarker, sectionMarker, toolSummaryPrefix}
-
-// hasContentMarker reports whether text already starts with a vocabulary
-// marker, which is how the prefix helpers stay idempotent.
-func hasContentMarker(text string) bool {
-	for _, marker := range contentMarkers {
-		if strings.HasPrefix(text, marker) {
-			return true
-		}
-	}
-	return false
-}
-
-// markProse prepends the prose marker to prose text exactly once. Text that
-// already carries any vocabulary marker is returned untouched, so a paragraph
-// that passes through several delivery stages is marked once, and a paragraph
-// that is not prose (a section anchor, for example) is never given the prose
-// marker.
-func markProse(text string) string {
-	if strings.TrimSpace(text) == "" || hasContentMarker(text) {
-		return text
-	}
-	return proseMarker + text
-}
-
-// markSection prepends the section marker to a run's section anchor text. Like
-// markProse it is idempotent, so an anchor that reaches another delivery stage
-// is not marked twice.
-func markSection(text string) string {
-	if strings.TrimSpace(text) == "" || hasContentMarker(text) {
-		return text
-	}
-	return sectionMarker + text
-}
-
-// markProseBlock applies the prose marker to a rendered paragraph block, plain
-// or rich text, and reports whether it marked anything. It is the recognition
-// predicate and the mint point in one: a block that already carries a
-// vocabulary marker keeps the kind it was minted with, so the sites that only
-// have a rendered block (replayed buffer state, for example) decide what is
-// prose by reading the marker constants instead of a literal, and no block ever
-// ends up carrying two markers.
-func markProseBlock(block map[string]any) bool {
-	if block == nil || block["type"] != "paragraph" {
-		return false
-	}
-	switch v := block["text"].(type) {
-	case string:
-		if hasContentMarker(v) {
-			return false
-		}
-		block["text"] = proseMarker + v
-		return true
-	case []any:
-		if len(v) == 0 {
-			return false
-		}
-		if plain, ok := v[0].(string); ok {
-			if hasContentMarker(plain) {
-				return false
-			}
-			v[0] = proseMarker + plain
-			return true
-		}
-		// Rich text that opens with a styled run: the marker goes in front of
-		// it as its own plain run.
-		block["text"] = append([]any{proseMarker}, v...)
-		return true
-	}
-	return false
-}
-
-// markProseMessage marks a common message. When every block of a rendered
-// message is a paragraph the message is common prose, so its first paragraph
-// carries the prose marker and the rest of the paragraphs are the continuation
-// of the same prose. A document-style message (headings, lists, code, tables)
-// keeps the structure the agent wrote and is not force-marked.
-func markProseMessage(blocks []map[string]any) {
-	for _, block := range blocks {
-		if block == nil || block["type"] != "paragraph" {
-			return
-		}
-	}
-	for _, block := range blocks {
-		if markProseBlock(block) {
-			return
-		}
-	}
-}
-
-// proseStreamBlock renders interim prose as a marked paragraph stream block.
-// It is the one place the draft's prose paragraph is minted, so every prose
-// paragraph the stream carries arrives marked and no delivery stage has to add
-// the marker itself.
-func proseStreamBlock(text string) map[string]any {
-	return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(markProse(text)))}
-}
-
 // newDraftID allocates the next per-run draft id (a non-zero integer string).
 func (b *Bot) newDraftID() string {
 	b.draftSeq++
@@ -952,7 +823,7 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 		// marker; thinking/tool/report blocks are untouched.
 		content := make([]map[string]any, 0, len(blocksCopy))
 		for _, blk := range blocksCopy {
-			markProseBlock(blk)
+			tui.MarkProseBlock(blk)
 			// The window message is the history copy of the working text, and the Master
 			// ruled on 2026-11-03 that this copy arrives collapsed: the open thinking and
 			// tool blocks belong to the live stream, while what the reader scrolls back
@@ -978,7 +849,7 @@ func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText str
 	blocks := richBlocksFromMarkdown(answerText, true)
 	// The prose marker applies to a common message only: an answer the agent wrote
 	// as a document (heading, list, code, table) keeps its structure.
-	markProseMessage(blocks)
+	tui.MarkProseMessage(blocks)
 	if len(blocks) > 0 {
 		blocks = statusLineFor(ctx, b, chatID).compose(blocks)
 		if err := b.SendRich(ctx, chatID, richMessage(blocks), !notify); err != nil {
@@ -1014,7 +885,7 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	for _, blk := range blocksCopy {
 		// An unmarked buffer paragraph is prose; a block that already carries a
 		// vocabulary marker keeps the kind it was minted with.
-		markProseBlock(blk)
+		tui.MarkProseBlock(blk)
 		// The same history rule as the window dump: working text arrives folded here,
 		// open only in the live draft.
 		content = append(content, collapseWorkingBlocks(blk))
@@ -1207,7 +1078,7 @@ func (b *Bot) renderBatchBlock(block *contract.Block) (map[string]any, bool) {
 		}
 		// Batch prose is the same content kind as streamed prose, so it is marked
 		// by the same helper: no delivery path writes the marker literal itself.
-		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(markProse(text)))}, true
+		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(tui.MarkProse(text)))}, true
 	}
 	return nil, false
 }
@@ -3115,7 +2986,7 @@ func stripStatusLine(blocks []map[string]any) []map[string]any {
 func reportFooterBlock(richText any) map[string]any {
 	return map[string]any{
 		"type":    "details",
-		"summary": reportSummary,
+		"summary": tui.ReportSummary,
 		"blocks":  []map[string]any{{"type": "paragraph", "text": richText}},
 		"is_open": false,
 	}
@@ -3128,7 +2999,7 @@ func isReportFooterBlock(block map[string]any) bool {
 		return false
 	}
 	sum, _ := block["summary"].(string)
-	return sum == reportSummary
+	return sum == tui.ReportSummary
 }
 
 // foldReportFooters keeps one report footer per message, not one per report
@@ -3738,10 +3609,10 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 				// A call written inside a paragraph: the reader is never shown the tags,
 				// and the naming is recorded in the log so the action is not invisible.
 				log.Printf("bot: harness tool call written inside prose chat %d: %s", chatID, strings.Join(harnessCallNames(answerText), ", "))
-				stream, ok = proseStreamBlock(stripped), true
+				stream, ok = tui.ProseStreamBlock(stripped), true
 				proseStream = true
 			} else {
-				stream, ok = proseStreamBlock(answerText), true
+				stream, ok = tui.ProseStreamBlock(answerText), true
 				proseStream = true
 			}
 		}
@@ -3753,7 +3624,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 		// stream to the draft.
 		text := strings.TrimSpace(block.Text)
 		if text != "" {
-			stream, ok = proseStreamBlock(text), true
+			stream, ok = tui.ProseStreamBlock(text), true
 			proseStream = true
 		}
 	}
@@ -4038,7 +3909,7 @@ func harnessCallActionBlock(text string) map[string]any {
 	if len(names) == 0 {
 		return nil
 	}
-	summary := toolSummaryPrefix + strings.Join(names, ", ")
+	summary := tui.ToolSummaryPrefix + strings.Join(names, ", ")
 	args := strings.TrimSpace(harnessCallStripTags(text))
 	if args == "" {
 		args = summary
@@ -4098,7 +3969,7 @@ func collapseWorkingBlocks(blk map[string]any) map[string]any {
 	}
 	kind, _ := blk["type"].(string)
 	summary, _ := blk["summary"].(string)
-	working := kind == "details" && (strings.Contains(summary, thinkingHeading) || strings.Contains(summary, toolSummaryPrefix))
+	working := kind == "details" && (strings.Contains(summary, tui.ThinkingHeading) || strings.Contains(summary, tui.ToolSummaryPrefix))
 	if !working {
 		if nested, ok := blk["blocks"].([]map[string]any); ok {
 			blk["blocks"] = collapseWorkingBlocksIn(nested)
@@ -4321,10 +4192,10 @@ func richBlocksFromMarkdown(text string, resolveProse bool) []map[string]any {
 
 // richTextLimit is the max rendered rich-text length of one paragraph block
 // before the content is split into several blocks without truncating. The
-// budget is derived from the prose marker: len(proseMarker) bytes are held
+// budget is derived from the prose marker: len(tui.ProseMarker) bytes are held
 // free so that the marker a common paragraph message carries can never push a
 // delivered block past Telegram's 4096-byte limit.
-const richTextLimit = telegram.MessageTextMaxLen - len(proseMarker)
+const richTextLimit = telegram.MessageTextMaxLen - len(tui.ProseMarker)
 
 // richListBlock renders a finished list run as a Telegram rich list block. The run
 // already holds the items, their style and their checkbox state: this is the one place
@@ -4540,7 +4411,7 @@ func toolDetailsBlock(text string) (map[string]any, bool) {
 	}
 	return map[string]any{
 		"type":    "details",
-		"summary": toolSummaryPrefix + t,
+		"summary": tui.ToolSummaryPrefix + t,
 		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(t))}},
 	}, true
 }
@@ -4573,7 +4444,7 @@ func toolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	}
 	return map[string]any{
 		"type":    "details",
-		"summary": toolSummaryPrefix + summary,
+		"summary": tui.ToolSummaryPrefix + summary,
 		"blocks":  []map[string]any{{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(nested))}},
 		"is_open": true,
 	}, true
@@ -4605,7 +4476,7 @@ func thinkingStreamBlock(text string) (map[string]any, bool) {
 	}
 	return map[string]any{
 		"type":    "details",
-		"summary": thinkingHeading,
+		"summary": tui.ThinkingHeading,
 		"blocks":  blocks,
 		"is_open": true,
 	}, true
@@ -4635,7 +4506,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		// sit inside a details block, so minting anchors as plain marked
 		// paragraphs is what makes every interim block placeable: only the run's
 		// opening header and closing footer stay outside a details block.
-		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(markSection(t)))}, true
+		return map[string]any{"type": "paragraph", "text": tui.ProseRichText(tui.ToTelegram(tui.MarkSection(t)))}, true
 	case "preformatted":
 		block, ok := toolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, Text: t})
 		if !ok {
@@ -4649,7 +4520,7 @@ func streamBlock(tag, text string) (map[string]any, bool) {
 		}
 		return block, true
 	case "paragraph":
-		return proseStreamBlock(t), true
+		return tui.ProseStreamBlock(t), true
 	case "report":
 		return reportFooterBlock(tui.ProseRichText(tui.ToTelegram(t))), true
 	default:

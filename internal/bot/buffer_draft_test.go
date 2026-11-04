@@ -126,7 +126,7 @@ func TestRunThatCarriedNoAnswerDoesNotCloseWithWorkingBlocks(t *testing.T) {
 			continue
 		}
 		body := dumpText(f.rm)
-		if strings.Contains(body, toolSummaryPrefix) || strings.Contains(body, thinkingHeading) {
+		if strings.Contains(body, tui.ToolSummaryPrefix) || strings.Contains(body, tui.ThinkingHeading) {
 			t.Fatalf("a notifying message carried working text as its content: %q", body)
 		}
 	}
