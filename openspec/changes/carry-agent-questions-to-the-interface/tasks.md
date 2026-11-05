@@ -271,6 +271,9 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     ~/.local/bin/pibot, and the restart was issued at 07:32:5x UTC. The restart cut the call that
     issued it (the tool reported the bash call aborted at 20.5 s), exactly as the drain window of
     240 s and TimeoutStopSec=300 predict.
+  - **Second restart measured 2026-11-05 07:54 UTC.** After row 6.1 the binary was rebuilt again (9405675 bytes, 10:52 MSK) and the
+    direct restart was issued again; it cut the call that issued it a second time (aborted at 45.1 s). After the
+    reboot: pibot.service active, ExecStart /home/brom/.local/bin/pibot.
   journal read afterwards) and verify live: one run that ends with its question outstanding gets no closing
   ask, and one ending whose call was written as text is named with that cause in the chat.
   - Verify: recorded here — journal timestamps, the Telegram message ids, the binary named, and the test
