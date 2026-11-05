@@ -26,6 +26,10 @@ export interface Goal {
   revision: number;
   evidence: string[];
   blocker: string | null;
+  // The task file an apply act opened this goal on, and the open-row count read at the last turn boundary.
+  // Both are null for a goal a reader opened by hand (rows 5.4 and 5.5).
+  source?: string | null;
+  openRows?: number | null;
   budget: GoalBudget;
   noProgressStreak: number;
   createdAt: string;

@@ -41,6 +41,13 @@ import {
   resumeGoal,
   statusLine,
   normalizeWait,
+  parseApplyAct,
+  tasksPathFor,
+  readTaskCounts,
+  budgetFromOpenRows,
+  envContinuationLimit,
+  envWallSecondsLimit,
+  progressEvidence,
 } from "../src/goal.ts";
 
 const GOAL_BLOCK_CUSTOM_TYPE = "pibot-goal-block";
@@ -229,6 +236,53 @@ export default function (pi: ExtensionAPI) {
     say(ctx, "pibot goal: close refused - write close achieved <evidence> or close unmet <blocker>", "warning");
   }
 
+// Row 5.4. An apply act that names a change this project can see opens one goal and takes its budget from
+// the open-row count. An act that names nothing usable opens nothing and spends nothing. A second act for
+// the same change keeps the goal it already opened instead of stacking a second one. The apply text itself
+// is never handled here, so the prompt template still expands and the apply still runs.
+function applyAct(text: string, ctx: ExtensionContext): boolean {
+  const change = parseApplyAct(text);
+  if (!change) return false;
+  const cwd = typeof ctx.cwd === "string" && ctx.cwd !== "" ? ctx.cwd : process.cwd();
+  const path = tasksPathFor(cwd, change);
+  const counts = readTaskCounts(path);
+  if (!counts) return false;
+  const nowIso = iso();
+  const kept = state.goals.find((x) => x.source === path && (x.status === GOAL_STATUS_ACTIVE || x.status === GOAL_STATUS_PAUSED));
+  if (kept) {
+    const before = typeof kept.openRows === "number" ? kept.openRows : counts.open;
+    const evidence = progressEvidence(before, counts.open);
+    kept.openRows = counts.open;
+    if (evidence) {
+      kept.evidence = kept.evidence.concat([evidence]);
+      kept.noProgressStreak = 0;
+      progressSinceContinuation = true;
+    }
+    kept.revision += 1;
+    state.focusedGoalId = kept.id;
+    persist(ctx, "apply-kept", { change, openRows: counts.open, closedRows: counts.done, evidence });
+    say(ctx, "pibot goal " + kept.id + " kept for " + change + ": " + counts.open + " open task rows, " + counts.done + " closed", "info");
+    showGoal(ctx);
+    return true;
+  }
+  const tier = budgetFromOpenRows(counts.open);
+  // The environment override wins over the tier when it is set, so a short measurement window can force a
+  // smaller budget than the size of the work asks for.
+  const envContinuations = envContinuationLimit();
+  const envWallSeconds = envWallSecondsLimit();
+  const continuations = envContinuations === null ? tier.continuations : envContinuations;
+  const wallSeconds = envWallSeconds === null ? tier.wallSeconds : envWallSeconds;
+  const opened = newGoal("apply openspec change " + change, nowIso, { continuations, wallSeconds });
+  opened.source = path;
+  opened.openRows = counts.open;
+  state.goals.push(opened);
+  state.focusedGoalId = opened.id;
+  persist(ctx, "apply-open", { change, openRows: counts.open, closedRows: counts.done, budget: { continuations, wallSeconds } });
+  say(ctx, "pibot goal " + opened.id + " opened by the apply act on " + change + ": " + counts.open + " open task rows, " + counts.done + " closed, budget " + continuations + " continuations over " + wallSeconds + " s", "info");
+  showGoal(ctx);
+  return true;
+}
+
   // Row 1.3 and row 6.4. A message the extension sent itself is never a reader act.
   pi.on("input", async (event, ctx) => {
     const text = typeof event.text === "string" ? event.text : "";
@@ -242,6 +296,9 @@ export default function (pi: ExtensionAPI) {
       handleAct(act, ctx, "reader-input");
       return { action: "handled" };
     }
+    // Row 5.4: an OpenSpec apply act opens its own goal. The act is not swallowed here - the handler returns
+    // continue so the prompt template still expands and the apply still runs.
+    applyAct(text, ctx);
     const g = goal();
     // Row 5.2. An unrelated message never resumes a waiting goal. A message that names the wait the goal
     // recorded clears it. The rule is a name match, and its weakness is stated: it matches the recorded wait
@@ -295,6 +352,23 @@ export default function (pi: ExtensionAPI) {
   pi.on("turn_end", async (event, ctx) => {
     const g = goal();
     if (!g) return undefined;
+    // Row 5.5: for a goal an apply act opened, the task file is the progress this goal measures. A drop in
+    // open rows is recorded evidence, and it is also what keeps the no-progress guard from firing.
+    if (typeof g.source === "string" && g.source !== "") {
+      const counts = readTaskCounts(g.source);
+      if (counts) {
+        const before = typeof g.openRows === "number" ? g.openRows : counts.open;
+        const evidence = progressEvidence(before, counts.open);
+        g.openRows = counts.open;
+        if (evidence) {
+          g.evidence = g.evidence.concat([evidence]);
+          g.noProgressStreak = 0;
+          g.revision += 1;
+          progressSinceContinuation = true;
+          persist(ctx, "task-progress", { openRows: counts.open, closedRows: counts.done, evidence });
+        }
+      }
+    }
     const results = Array.isArray(event.toolResults) ? event.toolResults : [];
     if (results.length > 0) {
       progressSinceContinuation = true;

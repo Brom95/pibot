@@ -2,6 +2,8 @@
 // 4.2, 6.2 and 6.3. These names live only in this extension: pi has no goal facade, so under the project rule
 // of 2026-11-05 no centre package may name them.
 
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Goal } from "./state.ts";
 
 export const GOAL_STATUS_ACTIVE = "active";
@@ -32,11 +34,29 @@ function envNumber(name: string, fallback: number): number {
 }
 
 export function defaultContinuationLimit(): number {
-  return envNumber("PIBOT_GOAL_CONTINUATION_LIMIT", DEFAULT_CONTINUATION_LIMIT);
+  const override = envContinuationLimit();
+  return override === null ? DEFAULT_CONTINUATION_LIMIT : override;
 }
 
 export function defaultWallSecondsLimit(): number {
-  return envNumber("PIBOT_GOAL_WALL_SECONDS_LIMIT", DEFAULT_WALL_SECONDS_LIMIT);
+  const override = envWallSecondsLimit();
+  return override === null ? DEFAULT_WALL_SECONDS_LIMIT : override;
+}
+
+// The override read on its own, so a goal an apply act opened can take its budget from the environment
+// instead of from the task-row tier. No override answers as null, and then the tier decides.
+export function envContinuationLimit(): number | null {
+  const raw = process.env.PIBOT_GOAL_CONTINUATION_LIMIT;
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+}
+
+export function envWallSecondsLimit(): number | null {
+  const raw = process.env.PIBOT_GOAL_WALL_SECONDS_LIMIT;
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
 }
 
 export function defaultNoProgressLimit(): number {
@@ -128,6 +148,10 @@ export function renderGoalBlock(goal: Goal, now: string): string {
     "status: " + goal.status + (goal.pauseReason ? " (" + goal.pauseReason + ")" : ""),
     "budget left: " + left.continuations + " continuations, " + left.wallSeconds + " s",
   ];
+  if (goal.source) {
+    const rows = typeof goal.openRows === "number" ? goal.openRows : -1;
+    lines.push("task file: " + goal.source + (rows >= 0 ? " | open rows " + rows : " | open rows unknown"));
+  }
   if (goal.evidence.length > 0) lines.push("evidence: " + goal.evidence.slice(-3).join(" | "));
   if (goal.blocker) lines.push("blocker: " + goal.blocker);
   lines.push("close rule: achieved needs recorded evidence, unmet needs a named blocker.");
@@ -144,6 +168,79 @@ export function renderContinuationBlock(goal: Goal, now: string): string {
 export interface GoalAct {
   kind: string;
   argument: string;
+}
+
+// Rows 5.4 and 5.5: the OpenSpec apply act as a goal trigger, and its task file as the budget and the
+// progress signal. The pi processing order puts the input event on the raw text before a prompt template
+// expands (docs/extensions.md:1114-1119, event.text is raw), so the apply template name arrives here as
+// plain text. The openspec CLI offers no apply command and no hook (openspec --help, 11:16 UTC), so this
+// is the only place the act can be seen.
+export const APPLY_COMMAND = "/opsx-apply";
+export const TASK_ROW_OPEN = "- [ ] ";
+export const TASK_ROW_DONE = "- [x] ";
+
+// The change the apply act names, or null when it names nothing usable. A flag (--store x) is not a name.
+export function parseApplyAct(text: string): string | null {
+  const trimmed = (text || "").trim();
+  if (trimmed.toLowerCase().indexOf(APPLY_COMMAND) !== 0) return null;
+  const rest = trimmed.slice(APPLY_COMMAND.length).trim();
+  if (rest === "") return null;
+  const parts = rest.split(/\s+/);
+  const name = parts[0];
+  if (name === "" || name.indexOf("-") === 0) return null;
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return null;
+  return name;
+}
+
+export function tasksPathFor(cwd: string, change: string): string {
+  return join(cwd, "openspec", "changes", change, "tasks.md");
+}
+
+export interface TaskCounts {
+  path: string;
+  open: number;
+  done: number;
+}
+
+// The same criterion this project uses to close a run: an open row is a line that starts with the open-task
+// marker (AGENTS.md, "A run closes only when the change closes"). Null when the file does not exist, which
+// is the answer to "this apply names no change I can see".
+export function readTaskCounts(path: string): TaskCounts | null {
+  if (!existsSync(path)) return null;
+  let text = "";
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+  let open = 0;
+  let done = 0;
+  for (const line of text.split("\n")) {
+    const trimmed = line.trimStart();
+    if (trimmed.indexOf(TASK_ROW_OPEN) === 0) open += 1;
+    else if (trimmed.indexOf(TASK_ROW_DONE) === 0) done += 1;
+  }
+  return { path, open, done };
+}
+
+// The budget is taken from the size of the work, not from a constant. The environment override still wins
+// inside newGoal, so a short measurement window can force a smaller number.
+export interface TaskBudget {
+  continuations: number;
+  wallSeconds: number;
+}
+
+export function budgetFromOpenRows(open: number): TaskBudget {
+  if (open >= 10) return { continuations: 8, wallSeconds: 2400 };
+  if (open >= 4) return { continuations: 4, wallSeconds: 900 };
+  return { continuations: 2, wallSeconds: 900 };
+}
+
+// A drop in open rows is the progress this goal measures. The evidence names both counts so a reader can
+// retrace it. No change, no evidence.
+export function progressEvidence(before: number, after: number): string | null {
+  if (after >= before) return null;
+  return "task rows closed: open " + before + " -> open " + after;
 }
 
 export function parseGoalAct(text: string): GoalAct | null {

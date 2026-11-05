@@ -97,3 +97,22 @@ The system SHALL show, on the existing status line of agent messages, that a goa
 #### Scenario: No goal, no element
 - **WHEN** agent messages are rendered while the conversation holds no open goal
 - **THEN** the status line carries no goal element
+
+### Requirement: An apply act opens a goal automatically
+The system SHALL open one goal automatically when a reader message invokes the OpenSpec apply command for a change whose task file exists in the working directory, and SHALL take the budget of that goal from the open task-row count in that file. The apply act itself SHALL reach the agent unchanged. A second apply act for the same change SHALL not open a second goal.
+
+#### Scenario: The apply act opens the goal
+- **WHEN** a reader message invokes the apply command for a change whose task file carries open rows
+- **THEN** one goal opens, its objective names the change, its budget is taken from the open-row count, the chat carries the open notice, the status line shows the goal, and the apply act still reaches the agent
+
+#### Scenario: An apply act that names no change opens nothing
+- **WHEN** a reader message invokes the apply command and no task file answers what it names
+- **THEN** no goal opens, no budget is spent, and the apply act still reaches the agent
+
+#### Scenario: A repeated apply does not stack goals
+- **WHEN** a second apply act names a change that already holds an open goal
+- **THEN** the existing goal is kept, no second goal opens, and the open-row count is refreshed as recorded evidence
+
+#### Scenario: Task progress counts as progress
+- **WHEN** the open-row count of the task file drops while the goal is active
+- **THEN** the drop is recorded as evidence, and the no-progress guard does not fire on that turn

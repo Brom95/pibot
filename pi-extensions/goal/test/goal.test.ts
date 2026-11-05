@@ -2,7 +2,7 @@
 // Run: node --test pi-extensions/goal/test/  (node strips the TypeScript types itself; no build step).
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 process.env.PIBOT_GOAL_STATE_DIR = "/tmp/pibot-goal-test-state-" + process.pid;
@@ -37,6 +37,12 @@ const {
   statusLine,
   normalizeWait,
   PAUSE_BY_READER,
+  parseApplyAct,
+  tasksPathFor,
+  readTaskCounts,
+  budgetFromOpenRows,
+  progressEvidence,
+  APPLY_COMMAND,
 } = await import("../src/goal.ts");
 
 const T0 = "2026-11-05T10:00:00.000Z";
@@ -275,3 +281,51 @@ test("the history is append-only", () => {
     assert.ok(line.indexOf(PAUSE_WAITS) < 0);
     assert.equal(answerClearsWait("any message at all", g.blocker), false);
   });
+
+// Rows 5.4 and 5.5: the apply act as a goal trigger, and the task file as the budget and the progress signal.
+test("the apply act names a change, or it names nothing", () => {
+  assert.equal(APPLY_COMMAND, "/opsx-apply");
+  assert.equal(parseApplyAct("/opsx-apply carry-the-plan"), "carry-the-plan");
+  assert.equal(parseApplyAct("  /opsx-apply carry-the-plan with the tasks  "), "carry-the-plan");
+  assert.equal(parseApplyAct("/opsx-apply --store other"), null);
+  assert.equal(parseApplyAct("/opsx-apply"), null);
+  assert.equal(parseApplyAct("/opsx-archive carry-the-plan"), null);
+  assert.equal(parseApplyAct("/goal show"), null);
+  assert.equal(parseApplyAct("apply carry-the-plan now"), null);
+});
+
+test("the open-row count is read from the task file, and a missing file answers that nothing is named", () => {
+  const dir = "/tmp/pibot-goal-test-tasks-" + process.pid;
+  mkdirSync(dir + "/openspec/changes/demo", { recursive: true });
+  writeFileSync(dir + "/openspec/changes/demo/tasks.md", "## 1. Section\n- [x] 1.1 done one\n- [ ] 1.2 open one\n  - Verify: not a row\n- [ ] 1.3 open two\n", { mode: 0o600 });
+  const path = tasksPathFor(dir, "demo");
+  assert.equal(path, dir + "/openspec/changes/demo/tasks.md");
+  const counts = readTaskCounts(path);
+  assert.ok(counts !== null);
+  assert.equal(counts.open, 2);
+  assert.equal(counts.done, 1);
+  assert.equal(readTaskCounts(tasksPathFor(dir, "absent")), null);
+});
+
+test("the budget comes from the size of the work", () => {
+  assert.deepEqual(budgetFromOpenRows(1), { continuations: 2, wallSeconds: 900 });
+  assert.deepEqual(budgetFromOpenRows(3), { continuations: 2, wallSeconds: 900 });
+  assert.deepEqual(budgetFromOpenRows(4), { continuations: 4, wallSeconds: 900 });
+  assert.deepEqual(budgetFromOpenRows(9), { continuations: 4, wallSeconds: 900 });
+  assert.deepEqual(budgetFromOpenRows(10), { continuations: 8, wallSeconds: 2400 });
+  assert.deepEqual(budgetFromOpenRows(25), { continuations: 8, wallSeconds: 2400 });
+});
+
+test("a drop in open rows is evidence, and no drop is not", () => {
+  assert.equal(progressEvidence(5, 3), "task rows closed: open 5 -> open 3");
+  assert.equal(progressEvidence(3, 3), null);
+  assert.equal(progressEvidence(3, 5), null);
+  const g = newGoal("apply openspec change demo", T0, budgetFromOpenRows(2));
+  g.source = tasksPathFor("/tmp", "demo");
+  g.openRows = 2;
+  assert.equal(g.budget.continuationLimit, 2);
+  const block = renderGoalBlock(g, T1);
+  assert.ok(block.indexOf("task file:") >= 0);
+  assert.ok(block.indexOf("open rows 2") >= 0);
+  assert.ok(block.length <= BLOCK_CHAR_CEILING);
+});
