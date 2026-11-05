@@ -38,7 +38,7 @@ daemon stops measured at 08:13:42, 08:16:40 and 08:21:05, so no restart loop is 
 
 ## What Changes
 
-- The agent adapter recognises an agent question by the answer it asks the reader to supply — one choice
+- The agent adapter meets the kernel facade entity first: `extension_ui_request` with `id` and `method`, the four dialog methods carried as a question and the five fire-and-forget methods never answered. It then reads the answer slot a record states, for a record whose method is not one of the kernel names. — one choice
   out of a list, yes or no, or text — and never by the method name or the package that carried it. What it
   recognises, it hands to the centre as an `agent.Dialog`. **BREAKING** for the measured refusal path: a
   question this chat can answer is no longer refused as "asked in the agent own interface".
@@ -50,6 +50,42 @@ daemon stops measured at 08:13:42, 08:16:40 and 08:21:05, so no restart loop is 
   run that truly wrote no words and asked nothing.
 - The question concept and the ending kinds get names this project publishes, and the row that places them
   records what opencode, qwen-code, dsh and pi each call the thing.
+
+## Rule change of 2026-11-05: the kernel is pi, and pi owns the deciding role
+
+The Master changed the deciding rule for core vocabulary: «Меняем правило, мы теперь ориентируемся на pi.
+У остальных можно подсматривать решение, но делаем все именно вокруг pi. Сейчас мы полагаем, что в pi
+всегда будет известная фасаду сущность, которую он может переложить на язык менеджера. Ui тоже должен
+понимать, что от агента может прийти вопрос.» This change carries that decision, because this change is what
+places the question concept.
+
+The facade entity is measured from pi own docs (`docs/rpc-extension-ui.md` read 2026-11-05 under
+`~/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs/`). It is one record,
+closed and enumerated: every request carries `type: "extension_ui_request"`, a unique `id` and a
+`method` (line 29), in two categories — **dialog methods** `select`, `confirm`, `input`,
+`editor`, which "emit an `extension_ui_request` on stdout and block until the client sends back an
+`extension_ui_response` on stdin with the matching `id`" (line 7), and **fire-and-forget methods**
+`notify`, `setStatus`, `setWidget`, `setTitle`, `set_editor_text`, which "do not expect
+a response" (line 8). Responses are sent for dialog methods only (line 174). `custom()` returns
+`undefined` in RPC mode (line 16), which is the named limit of this kernel for a question a plugin wants
+answered in its own interface. A timeout in a dialog request auto-resolves on the agent side, and "the client
+does not need to track timeouts" (line 10).
+
+**What this re-decides in this change.** The four-way comparison of row 1.1 stays as evidence and is no longer
+the deciding test: pi decides. The answer-slot reading of row 3.2 is no longer the main mechanism either — it is
+what the adapter does when the record it received is not the facade it knows, and it must not invent kernel
+semantics for such a record. The consequence for the earlier measurement is stated plainly: the refusal path
+measured 0 live occurrences (see the correction in the Why section) because pi emits only the nine documented
+methods, and the question tool this daemon runs reaches the reader through `select`.
+
+**Collision with an open requirement, recorded as the kernel rule demands.**
+`pi-kernel-and-own-extension-set` (unarchived) holds "Another agent stays an adapter, not a constraint on
+the core" with the scenario "A concept is placed in the core vocabulary" (`specs/pi-kernel/spec.md:27-28`),
+and AGENTS.md carried the sentence "pi 's docs alone are never the whole answer - the point of the rule is the
+comparison, not one implementation 's opinion". This change removes that sentence from AGENTS.md (AGENTS.md row
+7.1) and keeps the other half of the requirement intact: the row that places a concept still names what each
+consulted source said, so the decision can be retraced (row 1.1 does exactly that). What changed is who decides,
+not whether the reading is recorded.
 
 ## Capabilities
 
@@ -77,8 +113,7 @@ daemon stops measured at 08:13:42, 08:16:40 and 08:21:05, so no restart loop is 
   ticked) — belongs to `layered-module-architecture`, open at 82/98. This proposal names the collision; a
   row here leaves the pointer in that change's tasks, which is what `pi-kernel` requires of a decision that
   narrows an open requirement.
-- **Vocabulary**: the question is a candidate core concept. The comparison row names the four
-  implementations AGENTS.md requires and what each called the thing.
+- **Vocabulary**: the question concept joins the core in the shape of the pi facade entity, and the interface side is named as a party that has to understand that a question can arrive from the agent (rule change of 2026-11-05, and AGENTS.md row 7.1). Row 1.1 keeps the comparison it measured as reference evidence.
 - **Tests, red first**: `internal/agent/pi/answer_words_test.go`, `internal/agent/pi/agent_words_test.go`,
   `internal/pi/closing_ask_test.go`, `internal/pi/closing_ask_settle_test.go`,
   `internal/ui/telegram/wording_test.go`.

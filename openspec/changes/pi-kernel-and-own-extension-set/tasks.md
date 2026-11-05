@@ -126,3 +126,15 @@
 
 - Archive this change only after every row above is closed and the exceptions that remain (the borrowed web capability, any kept external package) each carry an open end row.
 - After archiving, verify the four new capabilities landed in the main specs and that `agent-working-rules` gained the gate requirements.
+
+## Pointers from later changes (continued)
+
+- `carry-agent-questions-to-the-interface` carries the Master decision of 2026-11-05 that re-scopes the
+  scenario "A concept is placed in the core vocabulary" in this change's `specs/pi-kernel/spec.md`: the
+  kernel (pi) decides what joins the core vocabulary, by the facade entity the adapter can meet, and the other
+  implementations are consulted for reference rather than being the deciding comparison. The reading of those
+  implementations is still required and is still written in the row that places the concept (that change carries
+  it at its row 1.1, measured 2026-11-05). The sentence "pi 's docs alone are never the whole answer - the point
+  of the rule is the comparison, not one implementation 's opinion" was removed from AGENTS.md by that change,
+  so this scenario is no longer satisfied by the comparison alone. Written 2026-11-05 as a pointer row, not a
+  checkbox, so the count of this change is not changed by it.

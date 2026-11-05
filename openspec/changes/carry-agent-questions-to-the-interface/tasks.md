@@ -235,3 +235,37 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     of several open questions still names its question instead of guessing.
   - Verify line for the wording: the reader is told, in the interface's own sentence table, that the typed
     words decided the answer and that the press was superseded.
+
+## 7. The rule change of 2026-11-05 and the documentation it re-decided
+
+- [x] 7.1 Rewrite the core-vocabulary rule in `AGENTS.md` so the kernel decides: a concept pi exposes
+  through a facade the adapter can meet joins the core in the shape of that facade, and the other
+  implementations are consulted for reference and no longer decide.
+  - Verify: `git diff AGENTS.md` shows the old deciding sentence removed — "pi 's docs alone are never the
+    whole answer - the point of the rule is the comparison, not one implementation 's opinion" — and the new
+    section quotes the Master decision of 2026-11-05. Measured: +27 -21 lines, `AGENTS.md` at 150 lines.
+  - **What was kept on purpose:** the demand to write down what each consulted source said, in the row that
+    places the concept. That half of the old rule is what `pi-kernel`'s scenario "A concept is placed in the
+    core vocabulary" needs, and row 1.1 satisfies it.
+- [x] 7.2 State the facade entity in the spec delta and in design.md, from pi own docs, with its measured method
+  list and its documented limits.
+  - Verify: `specs/agent-questions/spec.md` carries "The kernel facade entity is what the adapter meets
+    first" with three scenarios (dialog method, fire-and-forget, a method the kernel does not name) and "An
+    interface understands that a question can arrive from the agent" with three scenarios; design.md carries D7
+    with the doc line numbers it was read from; `openspec validate --strict` passes.
+- [ ] 7.3 Make the interface side prove it understands an agent question, in the interface own tests: a question
+  arriving from the agent is rendered on the existing controls, is never rendered as answer text or as an outcome
+  line, keeps its controls while its run closes, and reports a refusal with the reader own reason.
+  - Verify: red first in `internal/ui/telegram` and `internal/bot` against the new requirement, then
+    green, and `TestARenderingDecisionReadsNoAgentProtocolShape` still passes.
+  - **The seam this row must not cross:** the facade names stay in `internal/agent/pi`. The interface learns
+    that a question arrived from the centre own question concept, not from the record that produced it.
+  - **Re-measure this row before writing it.** `internal/ui/telegram/rendering_boundary_test.go:23` bans
+    the words `tool_call`, `message_update`, `agent_end` and others from the rendering package,
+    and `TestPackageDependencyArrows` already refuses the import. The four facade names are not on that
+    banned list today, so this row has to add them there rather than assume the guard covers them.
+- [x] 7.4 Carry the kernel decision into `pi-kernel-and-own-extension-set` rows, so no open requirement
+  survives the decision unmarked.
+  - Verify: a pointer row in that change names the decision of 2026-11-05 and what it re-scopes (its
+    `specs/pi-kernel/spec.md:27-28` scenario and the AGENTS.md sentence this change removed), and
+    `openspec validate --strict` passes on both changes.

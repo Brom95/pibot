@@ -121,24 +121,30 @@ asking: the bridge is what carries a question and what brings the answer back.
 
 ## Deciding what is a core concept and what is private
 
-Before a concept is placed in the core vocabulary - or refused as adapter-specific - compare it across the
-four agent implementations the Master named (2026-11-03): opencode, qwen-code, dsh and pi. Read what each one
-calls the thing, what shape it gives it, and whether the shapes agree. The comparison is what decides
-generalization; a name that feels general because it is familiar is not evidence.
+The kernel decides, and the kernel is pi. The Master changed this rule on 2026-11-05: «Меняем
+правило, мы теперь ориентируемся на pi. У остальных можно подсматривать решение, но делаем все
+именно вокруг pi. Сейчас мы полагаем, что в pi всегда будет известная фасаду сущность, которую он
+может переложить на язык менеджера. Ui тоже должен понимать, что от агента может прийти вопрос.»
 
-- All four carry it with the same shape: it is a candidate core concept. Name it after the shared shape, not
-  after any one implementation.
-- Only one of them carries it: it is private to that adapter and stays in that adapter ’s own package, however
-  natural its name would look in the core.
-- Two of them agree on the thing and disagree on the shape (a session keyed by id against a session keyed by
-  path, a command carrying a source triple against a plain name): the core holds the smaller shape both can
-  express, and each adapter translates up to it.
-- Write the comparison down where the decision lives: name the four sources and what each one said, in the
-  row of the OpenSpec change that places the concept. A conclusion nobody can retrace is a preference.
+- A concept that pi exposes through a facade the adapter can meet is placed in the core vocabulary in
+  the shape of that facade, and the facade translates it into the language the manager speaks. Name the
+  facade entity, its fields and its response from pi own docs, and keep the facade names inside
+  `internal/agent/pi`: no other package names them.
+- A concept pi has no facade for stays in the package of whoever needs it, however natural its name
+  would look in the core.
+- Look at what the other implementations do before you invent a shape - opencode, qwen-code, dsh - and
+  write down what each one said, in the row of the OpenSpec change that places the concept. Their
+  agreement is evidence, and it no longer decides: pi decides. A conclusion nobody can retrace is still
+  a preference, so the reading is still recorded.
+- Where another implementation carries more than pi own facade gives, do not widen the core to fit it.
+  Keep the extra in that adapter own package, or state it as a limit of the kernel and name what the
+  reader loses.
+- The interface side is part of the rule: an interface has to understand that a question can arrive from
+  the agent, and it renders that question with the controls it already owns instead of treating it as
+  answer text or as a run outcome.
+- Where to look, measured on this machine on 2026-11-03: `pi` at `~/.pi/agent/bin/pi`, with its own docs
+  under `~/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs`; `dsh` at
+  `~/.local/bin/dsh`; opencode ’s state at `~/.local/share/opencode` (read its source from the opencode
+  repository, not from its database); qwen-code is not installed here, so read its documentation or
+  repository rather than guessing at its vocabulary.
 
-Where to look, measured on this machine on 2026-11-03: `dsh` at `~/.local/bin/dsh`; `pi` at
-`~/.pi/agent/bin/pi`, with its own docs under
-`~/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs`; opencode ’s state at
-`~/.local/share/opencode` (read its source from the opencode repository, not from its database); qwen-code is
-not installed here, so read its documentation or repository rather than guessing at its vocabulary. pi ’s docs
-alone are never the whole answer - the point of the rule is the comparison, not one implementation ’s opinion.

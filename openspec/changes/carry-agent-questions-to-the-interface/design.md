@@ -93,3 +93,23 @@ the asking side. Rejected because both measured implementations carry the typed 
 flag would make the reader's ability depend on which plugin happened to ask. Alternative rejected: a separate
 question kind for "options plus free text". Rejected because it splits one reader act into two kinds the
 ledger then has to guess between.
+
+### D7. The kernel is pi, and the facade entity is the thing the adapter meets
+Decided by the Master on 2026-11-05, quoted in proposal.md. The facade is measured from pi own docs,
+`docs/rpc-extension-ui.md`: one record type `extension_ui_request` with a unique `id` and a
+`method` (line 29); four dialog methods that block until `extension_ui_response` with the matching
+`id` (line 7, and responses are sent for dialog methods only, line 174); five fire-and-forget methods that
+expect no response (line 8); `custom()` returning `undefined` in RPC mode (line 16); and the timeout
+rule in which the agent side auto-resolves and "the client does not need to track timeouts" (line 10).
+
+Consequences written where they bite: (1) row 3.2's answer-slot reading is demoted to the path the adapter takes
+when the record it received is not the facade it knows — defensive, not the main rule; (2) the four-way
+comparison of row 1.1 stays recorded as reference evidence and stops being the deciding test; (3) the refusal
+this kernel cannot avoid is `custom()` — the named limit `agent.DialogUnsupported` and
+`Manager::declineChatDialog` exist for; (4) the timeout rule means the centre does not own a question's
+deadline when the asking side set one, which is what the ledger wait already assumes.
+
+**The measured reason the refusal path looked dead.** pi emits only the nine documented methods, and the question
+tool this daemon runs reaches the reader through `select`. That matches the 0 daemon lines measured for the
+refusal path (see the correction in proposal.md), and it is why the facade-first rule costs nothing the slot rule
+did not already give.
