@@ -10,10 +10,7 @@ adapter recognises it, what the centre holds, and what no layer may do to it.
 ### Requirement: The kernel facade entity is what the adapter meets first
 The agent adapter SHALL recognise an agent question from the facade entity the kernel defines for extension UI:
 one request record with a unique identifier and a method name. The dialog methods of that facade are carried as
-a question and translated into this project own question concept, which is the language the centre speaks. A
-fire-and-forget record of that facade MUST NOT be answered as a question. A facade method name MUST NOT appear
-in the centre own wording or in the words a reader reads.
-
+a question. A fire-and-forget record of that facade MUST NOT be answered as a question.
 #### Scenario: A dialog method carries a question upward
 - **WHEN** a request arrives on one of the four dialog methods
 - **THEN** it reaches the centre as this project own question concept with the prompt and the options the asking
