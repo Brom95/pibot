@@ -39,6 +39,12 @@ var agentProtocolVocabulary = []string{
 	// mid-run report is about, and the adapter that reads them is the only place allowed to know them.
 	"compaction_start", "auto_retry_start", "auto_retry_end", "summarization_retry_scheduled",
 	"summarization_retry_attempt_start", "summarization_retry_finished",
+	// The kernel extension-UI facade names join the list by task 1.2 of
+	// carry-agent-questions-to-the-interface (the Master rule of 2026-11-05). The shape of the facade
+	// joins the core vocabulary; the method names themselves stay in internal/agent/pi, measured from
+	// docs/rpc-extension-ui.md line 29 (the record type and its id and method pair), line 7 (the four
+	// dialog methods) and line 8 (the five fire-and-forget methods).
+	"extension_ui_response", "select", "confirm", "input", "editor", "notify", "setStatus", "setWidget", "setTitle", "set_editor_text",
 	"message_update", "message_end", "tool_execution_start", "tool_execution_end",
 	"agent_start", "agent_end", "agent_settled", "agent_exit", "agent_state",
 	"extension_ui_request", "assistantMessageEvent", "stopReason", "toolName",
@@ -325,6 +331,11 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"ReportSummaryRetryScheduled": true, "ReportSummaryRetryStarted": true, "ReportSummaryRetryFinished": true,
 		"ReportAgentNotice": true, "ReportAgentStatus": true,
 		"Block.Report": true, "ReportInfo.Kind": true, "ReportInfo.Attempt": true, "ReportInfo.Detail": true,
+		// The two run-ending kinds arrive with row 1.2 of carry-agent-questions-to-the-interface: the
+		// agent side measures which ending happened, the centre reads only the kind, and the interface
+		// owns the words. Added 2026-11-05, the day the Master set the rule that the kernel decides what
+		// joins the core vocabulary (openspec/changes/carry-agent-questions-to-the-interface, task 1.2).
+		"RunEndingWithoutAnswerWords": true, "RunEndingCallNotExecuted": true,
 		"Event.Kind": true, "Event.Conversation": true, "Event.Run": true,
 		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,
 		"Event.Trace": true, "Event.Provenance": true,

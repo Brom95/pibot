@@ -452,8 +452,8 @@ func EndedWithNoWords(stopReason, errMsg, text string) bool {
 // the run is how manager and agent come to disagree about the same ending, which is what the Master
 // reported at 08:15:11 (Telegram message 18822).
 const (
-	EndingNoWords    = "no_words"
-	EndingCallAsText = "call_as_text"
+	EndingNoWords    = contract.RunEndingWithoutAnswerWords
+	EndingCallAsText = contract.RunEndingCallNotExecuted
 )
 
 // EndingCarriesCallAsText reports the ending whose whole assistant text is tool-call markup. The rule is

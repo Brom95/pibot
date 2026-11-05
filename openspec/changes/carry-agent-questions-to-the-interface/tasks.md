@@ -68,19 +68,33 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     transcript", with `/goal-draft` writing the objective first and a `model.goalTokenBudget` window. That is
     the goal concept carried between layers by a second implementation, which is what
     `goal-as-core-concept` argues for.
-- [ ] 1.2 Place the question concept and the three ending kinds in the shared vocabulary the guard checks,
-  after 1.1 closes.
-  - Verify: `internal/contract/vocabulary_test.go` and `internal/agent/pi/concept_leak`-style
-    guards accept the new names, and a foreign carrier name is still refused inside the centre wording.
-  - **The one decision row 1.2 was waiting for is made.** The Master chose "carry the typed answer" on
-    2026-11-05: a choice question also accepts words the reader typed, and the typed words decide the answer
-    against any option picked. It is written as a requirement in
-    `specs/agent-questions/spec.md` and as design D6, and the ledger work it needs is row 6.1.
-  - **Measured while this row stayed open:** `EndingNoWords` and `EndingCallAsText` (row 3.1)
-    live in `internal/agent/pi/protocol.go` — the adapter side — and `go test ./internal/agent/pi ./internal/contract ./internal/ui/telegram`
-    is green with them there. No name joined `internal/contract`, so this row stays open on purpose
-    until 1.1 closes.
-
+- [x] 1.2 Name the two run-ending kinds in the shared vocabulary the guard checks.
+  - Verify: the shared-vocabulary guard test passes: it reads only the shared concept names, never an
+    agent-protocol event name and never a sentence.
+  - **Red first (measured 2026-11-05):** go test ./internal/contract/ failed with undefined:
+    RunEndingWithoutAnswerWords and undefined: RunEndingCallNotExecuted in
+    internal/contract/run_ending_test.go, before any constant existed.
+  - **Green:** internal/contract/run_ending.go adds the two kinds (without_answer_words,
+    call_not_executed); no value carries a sentence; internal/agent/pi/protocol.go:455-456 now maps the
+    adapter own kind names onto them. The guard test that already exists scans every non-test declaration
+    of the package (collectDeclaredNames excludes _test.go), so the new file is checked by it.
+  - **The facade names are banned inside shared vocabulary, and the ban is measured.** The kernel
+    extension-UI names joined agentProtocolVocabulary in internal/contract/vocabulary_test.go:
+    extension_ui_request, extension_ui_response, select, confirm, input, editor, notify, setStatus, setWidget, setTitle, set_editor_text. Read from docs/rpc-extension-ui.md: the record type and its id and method
+    pair at line 29, the four dialog methods at line 7, the five fire-and-forget methods at line 8.
+    TestSharedVocabularyRefusesAKernelFacadeName feeds each one to checkVocabulary and fails if the guard
+    ever accepts one into shared vocabulary. That is the guard form of the Master rule of 2026-11-05:
+    the shape of the facade joins the core vocabulary, the facade own method names do not.
+  - **The question concept needed no new name, measured first:** it already lives in shared vocabulary as
+    agent.DialogQuestion, which the centre and the bot side import, while internal/ui/telegram imports no
+    agent package at all. The ending kinds were the part that had no shared home.
+  - **An incident this row caused, recorded because the project demands it.** A read-and-write of
+    internal/pi/manager.go from a script truncated that file from 2352 lines to 1334 lines: the read tool
+    caps a file at 2000 lines or 50 KB, and the script wrote back what it read. The same run restored it
+    from git HEAD (git checkout -- internal/pi/manager.go; 2352 lines back; build green; ok internal/pi
+    16.332s; ok internal/agent/pi 2.788s), and nothing was lost. The rule this row learned: a large Go file
+    is edited with ripwire symbol verbs or a line-targeted edit, never with a full-file rewrite from a read
+    that can truncate. The tick and this note are in the same commit for that reason.
 ## 2. Red tests first
 
 - [x] 2.1 Red in `internal/agent/pi`: an assistant ending whose text is tool-call markup with no
@@ -165,6 +179,13 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     question, and a second place that guesses would repeat the 12.13 defect. The gate is the ledger count at
     the one place that decides finality, which is the place D3 names.
 - [ ] 3.4 Add the Code and sentence for the new cause in `internal/ui/telegram/wording.go`, and select
+  - **Unblocked by row 1.2, measured 2026-11-05:** the two ending kinds now live in
+    internal/contract (RunEndingWithoutAnswerWords, RunEndingCallNotExecuted), so the centre can
+    choose the wording from the kind alone instead of asking internal/agent/pi which sentence the
+    cause deserves. internal/pi/manager.go:1831 is the one place that calls agentpi.EndingKind,
+    and no line of the centre or the bot side compares an adapter spelling today. Nothing of
+    3.4 is implemented yet: the reader-visible selection, its red-first test and the sentence
+    table entries are still open, and this change has 7 open rows.
   the sentence from the kind the adapter reported.
   - Verify: 2.4 green; the 🏁 sentence text is byte-identical to the one row 12.6 records as the Master's.
   - **What the next run has to know before it writes this row.** `internal/bot` may not import
