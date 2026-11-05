@@ -131,10 +131,28 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     `ok`, and `closing_ask_test.go` and `closing_ask_settle_test.go` are inside that green run.
   - **What the test refuses, stated plainly:** no ask sent, `s.heldEnd` still nil, and the ledger still
     reports `OpenCount == 1` for that chat, so no outcome line is composed for the run.
-- [ ] 2.4 Red in `internal/ui/telegram`: the 🏁 sentence is published only for the no-words kind, and
+- [x] 2.4 Red in `internal/ui/telegram`: the 🏁 sentence is published only for the no-words kind, and
   the `call_as_text` kind takes its own sentence that names the cause and how the reader continues.
   - Verify: red first, then green in `go test ./internal/ui/telegram`, and
     `TestARenderingDecisionReadsNoAgentProtocolShape` still passes.
+  - **Red first, measured 2026-11-05 07:36 UTC.** `internal/bot/closing_cause_test.go` was written
+    before any code, and `go test ./internal/bot -run ClosingLine` failed the build:
+    `undefined: outcomeCallNotExecuted` at three sites, `undefined: closingNoticeFor`, and
+    `undefined: tui.RunClosedCallNotExecuted`.
+  - **A second red, mine, recorded.** The first patch added the comment for the new outcome and forgot
+    the identifier line, so the build failed again with
+    `internal/bot/bot.go:3468:45: undefined: outcomeCallNotExecuted`. Fixed by adding the identifier at
+    `internal/bot/bot.go:3508`.
+  - **Green:** 13 packages report `ok`, no FAIL line and no --- FAIL block; internal/bot 6.968s,
+    internal/ui/telegram 0.016s, `go vet ./...` silent. `TestARenderingDecisionReadsNoAgentProtocolShape`
+    is inside that green run: the new sentence names no tool, no protocol event and no facade method.
+  - **Duplication removed.** `var noAnswerNotice` was deleted from `internal/bot/bot.go` once its last
+    use site moved to `closingNoticeFor`: the wording table is the single source of the closing line.
+  - **The limit of this row, named.** The bridge names this ending from its own markup rule
+    (`harnessCallIsWhole`, `internal/bot/bot.go:3516`), not from the kind the adapter measured,
+    because `internal/bot` may not import `internal/agent/pi` (`TestPackageDependencyArrows`) and the
+    finalise door carries only (chatID, text, stopReason). Row 8.1 carries the shared kind through that
+    door and retires the duplicate classifier.
 
 ## 3. Implementation
 
@@ -178,7 +196,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     decided in the adapter. It was not built: the adapter cannot see whether the centre still waits on a
     question, and a second place that guesses would repeat the 12.13 defect. The gate is the ledger count at
     the one place that decides finality, which is the place D3 names.
-- [ ] 3.4 Add the Code and sentence for the new cause in `internal/ui/telegram/wording.go`, and select
+- [x] 3.4 Add the Code and sentence for the new cause in `internal/ui/telegram/wording.go`, and select
   - **Unblocked by row 1.2, measured 2026-11-05:** the two ending kinds now live in
     internal/contract (RunEndingWithoutAnswerWords, RunEndingCallNotExecuted), so the centre can
     choose the wording from the kind alone instead of asking internal/agent/pi which sentence the
@@ -188,6 +206,13 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     table entries are still open, and this change has 7 open rows.
   the sentence from the kind the adapter reported.
   - Verify: 2.4 green; the 🏁 sentence text is byte-identical to the one row 12.6 records as the Master's.
+  - **Green, measured 2026-11-05 07:39 UTC.** `internal/ui/telegram/wording.go` gained the Code
+    `run-closed-call-not-executed` and its sentence, +7 -0 in that file. That diff carries no deletion,
+    which is also the proof that the 🏁 sentence stayed byte-identical to the one row 12.6 records as the
+    Master's. The selection lives in `closingNoticeFor` (`internal/bot/bot.go:3646`): it reads a Code and
+    spells no sentence.
+  - **What the reader gets now for the 08:15:11 ending:** a run that wrote its request as text is no
+    longer reported as a run that ended with no answer to give.
   - **What the next run has to know before it writes this row.** `internal/bot` may not import
     `internal/agent/pi` (`internal/bot/bot.go:548` and `:1107` record it, and
     `TestPackageDependencyArrows` enforces it), so the ending kind can only cross that seam as a name the
@@ -247,6 +272,17 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     nothing, and reported no error. Whether that answer is a protocol error is upstream's to decide. Nothing
     here waits on it, and no code in this repo was changed for it.
 
+## 8. The seam the closing line still crosses
+- [ ] 8.1 Carry `contract.RunEndingCallNotExecuted` and `contract.RunEndingWithoutAnswerWords` through the
+  stream-finalise door (`StreamFinaliseHandler(ctx, chatID, text, stopReason)` at
+  `internal/bot/bot.go:3399`), and verify the bridge stops classifying the ending itself:
+  `harnessCallIsWhole` keeps its use for stripping markup only, and `classifyRunStop` no longer needs it.
+  - Verify: red first in `internal/bot` (the outcome for a markup-only run-end text comes from the kind the
+    centre passed, not from the bridge own guess), then green, and `TestPackageDependencyArrows` still refuses
+    `internal/agent/pi` in the bot side.
+  - Why this row exists: rows 2.4 and 3.4 left two places that name the same ending - the adapter classifier
+    and the bridge markup rule. AGENTS.md requires one place. The blocked path is the door signature, which is
+    why the shared names of row 1.2 had to land first.
 ## Pointers from later changes
 
 - `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).

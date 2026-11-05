@@ -21,6 +21,12 @@ const (
 	// leftover window dump of working blocks, and a tool action gets read as the run's
 	// finale - the defect the Master reported on 2026-11-03.
 	RunClosedWithoutAnswer Code = "run-closed-without-answer"
+	// RunClosedCallNotExecuted is the outcome line of a run that wrote its request to the reader as
+	// text, so the bridge executed nothing and no answer was ever awaited. It is not the line above:
+	// that one says the run ended with no answer, and this ending had something to answer (row 3.4 of
+	// openspec/changes/carry-agent-questions-to-the-interface; the defect the Master reported
+	// 2026-11-05 at 08:15:11, Telegram message 18822).
+	RunClosedCallNotExecuted Code = "run-closed-call-not-executed"
 	// DaemonRestarted is the outcome line of a run the drain ended by asking the manager to
 	// finish it. It names the daemon restart: a chat watching a reinstall is not served by an
 	// unexplained interruption.
@@ -168,6 +174,7 @@ const (
 var sentences = map[Code]string{
 	RunInterrupted:             "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
 	RunClosedWithoutAnswer:     "🏁 The run ended without writing an answer. What it thought and did is in the messages above; send your message again to get the answer.",
+	RunClosedCallNotExecuted:   "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
 	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
 	GenerationStopped:          "Generation stopped",
 	DetailLevelsHeader:         "Detail levels:",

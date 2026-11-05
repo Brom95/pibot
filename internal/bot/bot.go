@@ -3465,13 +3465,13 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 			b.sendAnswerBlocks(ctx, chatID, stripSynthesizedStopMarker(answerText), false)
 		}
 	}
-	if outcome == outcomeNormal && strings.TrimSpace(answerText) == "" {
+	if (outcome == outcomeNormal || outcome == outcomeCallNotExecuted) && strings.TrimSpace(answerText) == "" {
 		// A run that ended the way a finished run ends and carried no answer at all
 		// still has to close with words of its own. Without this line the last thing the
 		// reader saw was the leftover window dump of working blocks - a tool action read
 		// as the run's finale, the bug the Master reported on 2026-11-03: "Чтение этого
 		// скила почему-то уходит у тебя как финал рана, это баг".
-		if err := b.SendNotifying(ctx, chatID, noAnswerNotice); err != nil {
+		if err := b.SendNotifying(ctx, chatID, closingNoticeFor(outcome)); err != nil {
 			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
 		}
 	}
@@ -3501,6 +3501,11 @@ const (
 	outcomeStopped
 	// outcomeInterrupted: the stream ended before the answer did, whatever the reason.
 	outcomeInterrupted
+	// outcomeCallNotExecuted: the run wrote its request to the reader as text, so the bridge
+	// executed nothing and no answer was ever awaited (row 2.4 of
+	// openspec/changes/carry-agent-questions-to-the-interface). The line written for a run with no
+	// answer words tells a reader there was nothing to answer, and this ending had something to answer.
+	outcomeCallNotExecuted
 )
 
 // harnessCallOpen, harnessCallClose and harnessFuncMark are the tags the agent harness
@@ -3637,9 +3642,16 @@ func (b *Bot) refuseUnofferedDirKey(ctx context.Context, cb *telegram.TelegramCa
 	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Sentence(tui.FailedUnofferedDirectoryKey), "", nil)
 }
 
-// noAnswerNotice is the outcome line of a run that ended without an answer: the closing
-// words that keep a working-block dump from being read as the run's ending.
-var noAnswerNotice = tui.Sentence(tui.RunClosedWithoutAnswer)
+// closingNoticeFor picks which closing line the reader gets, from the ending the bridge measured.
+// The words belong to the wording table (internal/ui/telegram/wording.go): the bridge names the Code
+// and spells no sentence here (rows 2.4 and 3.4 of
+// openspec/changes/carry-agent-questions-to-the-interface).
+func closingNoticeFor(outcome runOutcome) string {
+	if outcome == outcomeCallNotExecuted {
+		return tui.Sentence(tui.RunClosedCallNotExecuted)
+	}
+	return tui.Sentence(tui.RunClosedWithoutAnswer)
+}
 
 // interruptionNotice is the plain outcome line for an interrupted run: one short
 // sentence, no formatting markers, and it carries the interruption notification.
@@ -3666,6 +3678,11 @@ func classifyRunStop(stopReason, text string) runOutcome {
 	}
 	switch strings.ToLower(strings.TrimSpace(stopReason)) {
 	case "stop", "end_turn", "end", "completed", "finalized", "eos":
+		if harnessCallIsWhole(text) {
+			// The finished run carried nothing but the request the agent meant to send. This is not
+			// the no-words ending, and it must not take the no-words line.
+			return outcomeCallNotExecuted
+		}
 		return outcomeNormal
 	case "user_stopped", "stopped":
 		return outcomeStopped
