@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // TestNamingAChatSessionIsRefusedWhenThereIsNothingToName is the centre half of row 13.4 of
@@ -22,7 +23,7 @@ func TestNamingAChatSessionIsRefusedWhenThereIsNothingToName(t *testing.T) {
 	storeDir := t.TempDir()
 	m := NewManager("/bin/false", nil, projectDir, 2)
 	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
-	m.SetSessionsDir(storeDir)
+	m.SetSessionRecords(agentpi.SessionStore{Dir: storeDir})
 
 	if _, err := m.NameChatSession(context.Background(), 7, "restart screen work"); err == nil || !strings.Contains(err.Error(), "no session bound to it") {
 		t.Fatalf("a chat with nothing bound to it was answered as if it had a session to name: err=%v", err)
@@ -56,7 +57,7 @@ func TestTheCentreReportsTheNameARecordCarriesRatherThanTheFirstMessage(t *testi
 	storeDir := t.TempDir()
 	m := NewManager("/bin/false", nil, projectDir, 2)
 	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
-	m.SetSessionsDir(storeDir)
+	m.SetSessionRecords(agentpi.SessionStore{Dir: storeDir})
 
 	named := writeSessionRecord(t, storeDir, "group-a", "2026-11-03T11-00-00-aaaa.jsonl", projectDir, "restart the screen work", "restart screen work")
 	unnamed := writeSessionRecord(t, storeDir, "group-a", "2026-11-03T12-00-00-bbbb.jsonl", projectDir, "🏁 The run ended without writing an answer", "")

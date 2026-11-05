@@ -66,6 +66,40 @@ type SessionCatalog interface {
 	History(ctx context.Context, ref SessionRef, limit int) ([]QAExchange, error)
 }
 
+// SessionRecords is the concrete agent side's reading of the records its own agent keeps about its
+// sessions: which of its projects hold records, what one record says about itself, what a record holds
+// inside it, and how many of them may be removed while the centre holds none of them.
+//
+// It exists because a centre must not open an agent's files. The centre holds conversations, the agent
+// holds records, and every question the centre asks about a record travels through this port: the
+// centre never names a directory an agent walks, a record format, or a record type it cannot read.
+// Row 14.5 of layered-module-architecture is the row that measured the centre doing all three inside
+// the same package that also translated for that agent.
+//
+// What a record has to do with a running conversation is not here: only the centre knows which
+// conversations are live, so the centre marks "current" itself and this side answers with no opinion
+// about it.
+type SessionRecords interface {
+	// ProjectsWithRecords reports the project directories this agent holds session records in.
+	ProjectsWithRecords(ctx context.Context) ([]ProjectMeta, error)
+
+	// RecordsIn lists the records of one project directory, most recent first.
+	RecordsIn(ctx context.Context, dir string) ([]SessionMeta, error)
+
+	// RecordByRef reports one record. The second answer says whether this agent holds the record at
+	// all, so a record that does not exist is never answered as a record with empty fields.
+	RecordByRef(ctx context.Context, ref SessionRef) (SessionMeta, bool, error)
+
+	// RecordExchanges returns the question-and-answer pairs one record holds, oldest first, at most
+	// limit of them. A limit of zero means this side's own default.
+	RecordExchanges(ctx context.Context, ref SessionRef, limit int) ([]QAExchange, error)
+
+	// ClearUnheld removes the records of one project directory that the centre says it does not hold
+	// and reports how many went. A record named in held is never removed, and another project's
+	// records are never touched.
+	ClearUnheld(ctx context.Context, dir string, held []SessionRef) (int, error)
+}
+
 // ProjectSource is the ability to report the directories the agent knows as projects:
 // what is currently known, and what is known once each source the agent has is merged.
 //

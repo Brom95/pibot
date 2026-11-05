@@ -5,25 +5,16 @@ import (
 	"fmt"
 
 	"github.com/brom/pibot/internal/agent"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/contract"
 )
 
-// Manager is the answerer of the declared agent.SessionCatalog port. The store half of it
-// comes from the adapter store this centre already reaches (sessionStore), and the half that
-// needs a conversation - what this conversation is on, and switching it onto another session -
-// comes from the bindings and the session machinery only the centre holds. That is why the
-// port is answered here and not in the adapter: neither side alone has both halves.
+// Manager is the answerer of the declared agent.SessionCatalog port. The half of it that reads a
+// record comes from the agent side through agent.SessionRecords, handed to this centre at wiring
+// (row 14.5 of layered-module-architecture). The half that needs a conversation - what this
+// conversation is on, and switching it onto another session - comes from the bindings and the
+// session machinery only the centre holds. That is why the port is answered here and not in the
+// adapter: neither side alone has both halves.
 var _ agent.SessionCatalog = (*Manager)(nil)
-
-// SetSessionsDir names the agent session store this manager reads the catalog from. SetState
-// derives a default next to the state file; this names it explicitly, which is also the seam
-// a test uses to point the catalog at a store it wrote itself.
-func (m *Manager) SetSessionsDir(dir string) {
-	m.stateMu.Lock()
-	defer m.stateMu.Unlock()
-	m.sessionsDir = dir
-}
 
 // conversationChatID reads the numeric identity out of a conversation identity. The port is
 // addressed by conversation, and this bridge identifies a conversation by its chat number.
@@ -35,40 +26,33 @@ func conversationChatID(conv contract.ConversationID) (int64, error) {
 	return chatID, nil
 }
 
-// agentSessionMeta turns one store record into what the port reports about it. Turns and
-// Waiting stay at zero: no path through this store counts them today, and a zero the port
-// reports is the adapter saying it does not know, not the agent saying the session is empty.
-func agentSessionMeta(record agentpi.SessionRecord, current bool) agent.SessionMeta {
-	return agent.SessionMeta{
-		Ref:          agent.SessionRef(record.Path),
-		Name:         record.Name,
-		Dir:          record.Dir,
-		Current:      current,
-		FirstPrompt:  record.FirstMsg,
-		LastActiveAt: record.LastMsgTime,
-	}
+// markCurrent states which record a live conversation is on. The agent side answers every record it
+// reports with Current=false, because which conversations are live is knowledge about conversations
+// and only this centre holds them; this is the one place allowed to turn it on.
+func markCurrent(meta agent.SessionMeta, active map[string]struct{}) agent.SessionMeta {
+	_, live := active[string(meta.Ref)]
+	meta.Current = live
+	return meta
 }
 
-// Sessions lists the agent sessions of one project directory. A session a live conversation
-// is on now is reported as current: that is the only currency of "current" a listing not
-// addressed to one conversation can honestly carry.
+// Sessions lists the agent sessions of one project directory. A session a live conversation is on now
+// is reported as current: that is the only currency of "current" a listing not addressed to one
+// conversation can honestly carry.
 func (m *Manager) Sessions(ctx context.Context, dir string) ([]agent.SessionMeta, error) {
-	records, err := m.sessionStore().Sessions(dir)
+	records, err := m.recordReading().RecordsIn(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
 	active := m.activeSessionPaths()
 	out := make([]agent.SessionMeta, 0, len(records))
 	for _, record := range records {
-		_, live := active[record.Path]
-		out = append(out, agentSessionMeta(record, live))
+		out = append(out, markCurrent(record, active))
 	}
 	return out, nil
 }
 
-// CurrentSession reports the session this conversation is on. A conversation with nothing
-// bound to it is said so: an empty SessionMeta would read as a session that exists and has
-// no name.
+// CurrentSession reports the session this conversation is on. A conversation with nothing bound to it
+// is said so: an empty SessionMeta would read as a session that exists and has no name.
 func (m *Manager) CurrentSession(ctx context.Context, conv contract.ConversationID) (agent.SessionMeta, error) {
 	chatID, err := conversationChatID(conv)
 	if err != nil {
@@ -81,42 +65,41 @@ func (m *Manager) CurrentSession(ctx context.Context, conv contract.Conversation
 	return m.SessionByRef(ctx, agent.SessionRef(path))
 }
 
-// SessionByRef reports one session by the identity the store gives it, which is the path of
-// its record. A record the store does not hold is refused rather than answered with a blank.
+// SessionByRef reports one session by the identity the agent side gives it, which for this agent is
+// the path of its record. A record the agent does not hold is refused rather than answered with a blank.
 func (m *Manager) SessionByRef(ctx context.Context, ref agent.SessionRef) (agent.SessionMeta, error) {
-	record, err := m.sessionStore().SessionByPath(string(ref))
+	meta, held, err := m.recordReading().RecordByRef(ctx, ref)
 	if err != nil {
 		return agent.SessionMeta{}, err
 	}
-	if record == nil {
-		return agent.SessionMeta{}, fmt.Errorf("session catalog: the agent store holds no session %s", ref)
+	if !held {
+		return agent.SessionMeta{}, fmt.Errorf("session catalog: the agent holds no session %s", ref)
 	}
-	_, live := m.activeSessionPaths()[record.Path]
-	return agentSessionMeta(*record, live), nil
+	return markCurrent(meta, m.activeSessionPaths()), nil
 }
 
-// SetSession switches this conversation onto the named session. The switch itself is the
-// centre operation it has always been: reopening a session means replacing the machinery
-// behind a conversation, which is what SwitchSession does.
+// SetSession switches this conversation onto the named session. The switch itself is the centre
+// operation it has always been: reopening a session means replacing the machinery behind a
+// conversation, which is what SwitchSession does. The record is checked through the port first
+// because a switch onto a record the agent does not hold is a bug to report, not a session to open.
 func (m *Manager) SetSession(ctx context.Context, conv contract.ConversationID, ref agent.SessionRef) error {
 	chatID, err := conversationChatID(conv)
 	if err != nil {
 		return err
 	}
-	record, err := m.sessionStore().SessionByPath(string(ref))
+	_, held, err := m.recordReading().RecordByRef(ctx, ref)
 	if err != nil {
 		return err
 	}
-	if record == nil {
-		return fmt.Errorf("session catalog: cannot switch conversation %s onto %s: the agent store holds no such session", conv, ref)
+	if !held {
+		return fmt.Errorf("session catalog: cannot switch conversation %s onto %s: the agent holds no such session", conv, ref)
 	}
-	return m.SwitchSession(ctx, chatID, record.Path)
+	return m.SwitchSession(ctx, chatID, string(ref))
 }
 
-// NameSession names a session the agent is working in, or clears the name when name is empty.
-// The agent names a session through the session it is live in, so a record no live
-// conversation holds cannot be renamed through this port, and the refusal says why rather than
-// pretending success.
+// NameSession names a session the agent is working in, or clears the name when name is empty. The
+// agent names a session through the session it is live in, so a record no live conversation holds
+// cannot be renamed through this port, and the refusal says why rather than pretending success.
 func (m *Manager) NameSession(ctx context.Context, ref agent.SessionRef, name string) error {
 	chatID, found := m.chatHoldingSession(string(ref))
 	if !found {
@@ -128,12 +111,13 @@ func (m *Manager) NameSession(ctx context.Context, ref agent.SessionRef, name st
 	})
 }
 
-// NameChatSession is the reader door for the same rule (row 13.4): the interface layer holds a chat, not a
-// record path, so the centre resolves the chat to the session it works in and names it through NameSession.
-// The rule travels unchanged - a name is put on a session by the agent that is live in it - and both halves of
-// "there is nothing to name" are said plainly: a chat with no session bound to it, and a session no live
-// conversation holds. The name reported back is what the reader asked for, because pi records a naming as a
-// session_info entry in the session record as it takes it, and the store reads that entry back out again.
+// NameChatSession is the reader door for the same rule (row 13.4): the interface layer holds a chat, not
+// a record path, so the centre resolves the chat to the session it works in and names it through
+// NameSession. The rule travels unchanged - a name is put on a session by the agent that is live in it -
+// and both halves of "there is nothing to name" are said plainly: a chat with no session bound to it,
+// and a session no live conversation holds. The name reported back is what the reader asked for,
+// because pi records a naming as a session_info entry in the session record as it takes it, and the
+// agent side reads that entry back out again.
 func (m *Manager) NameChatSession(ctx context.Context, chatID int64, name string) (string, error) {
 	ref := m.LastSession(chatID)
 	if ref == "" {
@@ -145,20 +129,20 @@ func (m *Manager) NameChatSession(ctx context.Context, chatID int64, name string
 	return name, nil
 }
 
-// ChatSessionName answers the other half of the reader door (row 13.4): what this session is called, when it
-// is called at all. Only the name the record carries is reported - an unnamed session answers empty rather
-// than borrowing its first message, because a reader who is told a first message is a name learns nothing
-// about whether the session has one.
+// ChatSessionName answers the other half of the reader door (row 13.4): what this session is called,
+// when it is called at all. Only the name the agent recorded is reported - an unnamed session answers
+// empty rather than borrowing its first message, because a reader who is told a first message is a name
+// learns nothing about whether the session has one.
 func (m *Manager) ChatSessionName(chatID int64) string {
 	ref := m.LastSession(chatID)
 	if ref == "" {
 		return ""
 	}
-	record, err := m.sessionStore().SessionByPath(ref)
-	if err != nil || record == nil {
+	meta, held, err := m.recordReading().RecordByRef(context.Background(), agent.SessionRef(ref))
+	if err != nil || !held {
 		return ""
 	}
-	return record.Name
+	return meta.Name
 }
 
 // chatHoldingSession reports which conversation, if any, is on this session record right now.
@@ -177,11 +161,11 @@ func (m *Manager) chatHoldingSession(path string) (int64, bool) {
 	return 0, false
 }
 
-// ClearSettled deletes the finished sessions of the project this conversation works in and
-// reports how many went. A session any live conversation is on is never one of them, and a
-// conversation with no bound project has no sessions of its own to clear. It reaches the same
-// deletion the sessions screen asks for (Manager.DeleteCompletedSessions) rather than walking the
-// store a second way, so the rule about a live session has one answer in this centre.
+// ClearSettled deletes the finished sessions of the project this conversation works in and reports how
+// many went. A session any live conversation is on is never one of them, and a conversation with no
+// bound project has no sessions of its own to clear. It reaches the same deletion the sessions screen
+// asks for (Manager.DeleteCompletedSessions) rather than walking the agent side a second way, so the
+// rule about a live session has one answer in this centre.
 func (m *Manager) ClearSettled(ctx context.Context, conv contract.ConversationID) (int, error) {
 	chatID, err := conversationChatID(conv)
 	if err != nil {
@@ -194,17 +178,9 @@ func (m *Manager) ClearSettled(ctx context.Context, conv contract.ConversationID
 	return m.DeleteCompletedSessions(dir)
 }
 
-// History returns the exchanges a recorded session holds, oldest first. The port carries the
-// pair as two values because how a past exchange is laid out for a reader is the interface
-// layer's decision, not the adapter's string.
+// History returns the exchanges a recorded session holds, oldest first. The port carries the pair as
+// two values because how a past exchange is laid out for a reader is the interface layer's decision,
+// not the adapter's string.
 func (m *Manager) History(ctx context.Context, ref agent.SessionRef, limit int) ([]agent.QAExchange, error) {
-	exchanges, err := m.sessionStore().History(string(ref), limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]agent.QAExchange, 0, len(exchanges))
-	for _, exchange := range exchanges {
-		out = append(out, agent.QAExchange{Question: exchange.Question, Answer: exchange.Answer})
-	}
-	return out, nil
+	return m.recordReading().RecordExchanges(ctx, ref, limit)
 }

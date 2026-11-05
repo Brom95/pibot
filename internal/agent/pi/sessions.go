@@ -2,6 +2,7 @@ package pi
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/brom/pibot/internal/agent"
 )
 
 // SessionRecord is one session the agent holds, as its own store describes it: where the
@@ -121,6 +124,20 @@ func (s SessionStore) ProjectDirs() (map[string]struct{}, error) {
 }
 
 // HasProjectDir reports whether the agent holds at least one session for dir.
+// DefaultStoreDir states where this agent keeps its session records for an application state
+// file: the directory named "sessions" beside it. An empty state file answers the location beside
+// the state file this agent uses when none was configured. Row 14.5 of layered-module-architecture
+// moved this fact here: the centre used to derive it in SetStateFile, which is one agent's
+// arrangement stated by a layer that cannot know it.
+func DefaultStoreDir(stateFile string) string {
+	if stateFile == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, ".pi", "agent", "sessions")
+		}
+		return ""
+	}
+	return filepath.Join(filepath.Dir(stateFile), "sessions")
+}
 func (s SessionStore) HasProjectDir(dir string) (bool, error) {
 	dirs, err := s.ProjectDirs()
 	if err != nil {
@@ -251,6 +268,115 @@ func (s SessionStore) History(path string, limit int) ([]SessionExchange, error)
 		pairs = pairs[len(pairs)-limit:]
 	}
 	return pairs, nil
+}
+
+// The port half of this store. agent.SessionRecords is what a centre asks in, and every method here
+// answers it in the shared description of a session rather than in this package's own record type. Row
+// 14.5 of layered-module-architecture moved these five reads out of the centre, which had been
+// reaching the store as its own machinery: it built this value, named SessionRecord, and derived the
+// directory this store walks.
+var _ agent.SessionRecords = SessionStore{}
+
+// ProjectsWithRecords reports the project directories this agent holds session records in, ordered by
+// directory so two calls answer the same sequence to the same store.
+func (s SessionStore) ProjectsWithRecords(ctx context.Context) ([]agent.ProjectMeta, error) {
+	dirs, err := s.ProjectDirs()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.ProjectMeta, 0, len(dirs))
+	for dir := range dirs {
+		out = append(out, agent.ProjectMeta{Dir: dir})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Dir < out[j].Dir })
+	return out, nil
+}
+
+// RecordsIn lists the records of one project directory, most recent first, each described in the
+// port's words. Current stays false for every one of them: which of these a live conversation is on
+// is knowledge about running conversations, and this side has none.
+func (s SessionStore) RecordsIn(ctx context.Context, dir string) ([]agent.SessionMeta, error) {
+	records, err := s.Sessions(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.SessionMeta, 0, len(records))
+	for _, record := range records {
+		out = append(out, sessionMetaOf(record))
+	}
+	return out, nil
+}
+
+// RecordByRef reports one record, and says plainly whether this agent holds it at all. A record the
+// store does not carry answers false rather than an empty SessionMeta, because an empty description
+// reads like a session that exists and has nothing to say.
+func (s SessionStore) RecordByRef(ctx context.Context, ref agent.SessionRef) (agent.SessionMeta, bool, error) {
+	record, err := s.SessionByPath(string(ref))
+	if err != nil {
+		return agent.SessionMeta{}, false, err
+	}
+	if record == nil {
+		return agent.SessionMeta{}, false, nil
+	}
+	return sessionMetaOf(*record), true, nil
+}
+
+// RecordExchanges returns the question-and-answer pairs one record holds, oldest first. The pair
+// travels as two values: how a past exchange is laid out for a reader is decided by whoever shows it.
+func (s SessionStore) RecordExchanges(ctx context.Context, ref agent.SessionRef, limit int) ([]agent.QAExchange, error) {
+	exchanges, err := s.History(string(ref), limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.QAExchange, 0, len(exchanges))
+	for _, exchange := range exchanges {
+		out = append(out, agent.QAExchange{Question: exchange.Question, Answer: exchange.Answer})
+	}
+	return out, nil
+}
+
+// ClearUnheld removes the records of one project directory that the centre says it does not hold, and
+// counts what went. Which records a conversation still uses is the centre's knowledge; this side
+// knows only how to remove a record and what it means for a record to belong to a project. A record
+// named in held is never removed, and no other project's records are touched.
+func (s SessionStore) ClearUnheld(ctx context.Context, dir string, held []agent.SessionRef) (int, error) {
+	keep := map[string]struct{}{}
+	for _, ref := range held {
+		keep[string(ref)] = struct{}{}
+	}
+	files, err := s.readFiles()
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, f := range files {
+		if f.meta.cwd != dir {
+			continue
+		}
+		if _, ok := keep[f.path]; ok {
+			continue
+		}
+		if err := os.Remove(f.path); err != nil && !os.IsNotExist(err) {
+			return removed, fmt.Errorf("delete session %s: %w", f.path, err)
+		}
+		removed++
+	}
+	return removed, nil
+}
+
+// sessionMetaOf describes one store record in the words the port reports. Turns and Waiting stay at
+// zero: no path through this store counts them today, and a zero the port reports is the adapter
+// saying it does not know, not the agent saying the session is empty. Current is left false for the
+// same reason in the other direction: this side is not the one that knows which conversations are
+// live.
+func sessionMetaOf(record SessionRecord) agent.SessionMeta {
+	return agent.SessionMeta{
+		Ref:          agent.SessionRef(record.Path),
+		Name:         record.Name,
+		Dir:          record.Dir,
+		FirstPrompt:  record.FirstMsg,
+		LastActiveAt: record.LastMsgTime,
+	}
 }
 
 // SessionExchange is one question a user asked and the answer the agent gave in a

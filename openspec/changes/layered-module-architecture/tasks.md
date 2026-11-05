@@ -849,6 +849,53 @@ Two things the Master said, recorded as standing constraints rather than as a re
     `UsageReader`, `CommandWarmer`) — the centre owns them, `internal/pi` answers the core asks without importing
     an implementation, and that is the condition that removes the recorded edge and unblocks 14.3 and 14.1.
 
+  - **Slice 1 landed 2026-11-05: the record half of the entanglement is gone; the row stays open because the
+    client half is not touched.** Red first, per the project rule:
+    `internal/pi/agent_records_port_test.go` (`TestTheCentreReadsAgentRecordsOnlyThroughThePort`) names six
+    spellings a centre may not use - `agentpi.SessionStore`, `agentpi.SessionRecord`,
+    `agentpi.SessionExchange`, `agentpi.ParseSessionInfo`, `sessionStore(`, `sessionsDir` - and it was red
+    on the tree at HEAD, listing 18 sites: `manager.go` 128, 368, 455, 567, 581, 724
+    (twice), 725 (twice), 1180; `protocol_bindings.go` 26; `session_catalog.go` 25, 41,
+    56, 87, 106, 157, 201. Green now, same test, same names.
+  - **The port is `agent.SessionRecords`, five asks.** `ProjectsWithRecords`, `RecordsIn`, `RecordByRef`,
+    `RecordExchanges`, `ClearUnheld` (`internal/agent/ports.go`), recorded in `portShape` with its reason.
+    Two of them answer with a second value because an empty value reads wrong: `RecordByRef` reports whether
+    the agent holds the record at all, and `ClearUnheld` counts what it removed. `Current` is not the
+    adapter's to state - which conversations are live is knowledge about conversations - so the concrete side
+    answers `Current=false` for every record and `internal/pi/session_catalog.go:markCurrent` is the one place
+    allowed to turn it on.
+  - **The concrete side answers in its own package, proven against the real value.** `internal/agent/pi/sessions.go`
+    carries `var _ agent.SessionRecords = SessionStore{}` and the five methods; `sessionMetaOf` is the single
+    translation from `SessionRecord` to `agent.SessionMeta`, and `SessionRecord` never leaves the package any
+    more. `internal/agent/pi/session_records_port_test.go` (5 tests) reads a real store directory written the
+    way the agent writes one: ordering most recent first, name/dir/first-prompt/last-active read back out, a
+    missing record refused rather than answered blank, a pair carried as two values, and `ClearUnheld` removing
+    exactly the unheld records of the one project it was told about.
+  - **The location rule moved to the side that owns it.** `Manager.SetStateFile` no longer derives a
+    `sessions` directory, and the `sessionsDir` field is gone. `agentpi.DefaultStoreDir(stateFile)` states where
+    this agent keeps its records (proven by `TestDefaultStoreDirSitsBesideTheStateFile`), and the composition
+    root builds the concrete value: `internal/app/app.go:112` passes
+    `agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)}` through `bot.Run`, and
+    `internal/bot/bot.go:527` hands it to the centre with `pm.SetSessionRecords(records)`. The centre's own
+    fallback when nothing was handed it is `noRecords`, which refuses each ask with `errNoSessionRecords`
+    instead of reporting an agent that has no sessions. `architecture_test.go` carries the new edge in
+    `transitionalArrows["internal/app"]` with its reason, and the row for `internal/pi` keeps the client edge it
+    still exercises.
+  - **Measured after the slice, same method as the row used.** Uses of `agentpi.` in production files of
+    `internal/pi`: 23 in `manager.go`, 8 in `protocol_bindings.go`, 0 in `session_catalog.go`, 0 in
+    `ports.go`, 0 in `dialogs.go` - 31 in total, against 35 before. The record half of them is now 0: every
+    record reach goes through `recordReading()` (9 sites). What remains is client and protocol work in
+    `manager.go` (prompt building, event-to-block translation, the show-only reader, the run stream, the two
+    notices, `ErrRPCTimeout`) plus the `Client`/`RpcResponse`/`ToolAction` bindings, so the recorded edge
+    `internal/pi` -> `internal/agent/pi` and its exemption in `adapterExceptions` stay. `TestParseSessionInfo`,
+    `TestParseSessionInfoFailsOnUnsuccessfulGetState` and `TestParseSessionInfoEmptyData` moved to
+    `internal/agent/pi/parse_session_info_test.go` with their names, and the binding they reached through
+    (`protocol_bindings.go:26`) is deleted: a helper is tested where it is declared.
+  - **Gates.** `go build ./...` clean, `go vet ./...` clean, `go test ./... -count=1` answers 13 packages
+    `ok`. What the row still waits on is unchanged and unchanged-by-measurement: the live session set
+    (`manager.go:177-178`) and the reader doors in `internal/pi/ports.go`, which is the half that lets the
+    recorded edge be deleted and 14.3 and 14.1 start.
+
 - [x] 14.6 A transport name travels upward inside a value the agent reads, not only inside a sentence. Measured while 10.3 mapped scenario 21 and 14.2 watched transport facts stay in the bridge. Two instances. (1) The prompt prefix `[telegram] ` (`internal/agent/pi/protocol.go:17`, `TelegramPrefix`) is prepended to every text the bridge hands pi, and the agent side strips it again to label sessions (`internal/agent/pi/sessions.go:369`) - so the transport is named in text the agent reads and in text the agent stores. (2) The value of `contract.DeliveryRef` is a raw Telegram message id today (`internal/bot/bot.go:4733` builds it from `telegram.MessageIDOf`, `:4814` stores it, `internal/pi/resume.go:20` quotes it back in a sentence), although `internal/contract/identity.go:115` states a DeliveryRef replaces a transport message id. Row 6.5 closed the *type* boundary and never moved the value. Why the import guard cannot see either: no package crosses a boundary here - a name written in a string and a number carried in an alias both pass every check the tree has. What this row must decide, and must not decide twice: whether a transport marker in a prompt is a fact the agent is allowed to know about how its reader arrived, or a fact only the interface may know; and whether a delivery identity becomes a token the bridge alone can interpret, which is what 12.2 already does for the key that comes back on a press. Where an answer belongs in pi vocabulary: pi names a message identity `string` and never explains it; the transport-naming decision is this project 's, not pi 's.
   - **Decided by the Master on 2026-11-04 at 19:18:33 (dialog token 7, option 1: «Транспорт знает только интерфейс»).** A transport fact stays with the concrete interface side: the agent is never told which interface its reader arrived on, and a delivery identity is a value only the bridge can interpret. Both instances this row measured were live when the answer arrived, and both close on his answer rather than on a rule invented here.
   - **Instance (1), the marker, closed by renaming what the adapter stamps into agent-facing text.** `internal/agent/pi/protocol.go:17` held `const TelegramPrefix = "[telegram]"`, and `AgentFacingMessage` prefixed it to every non-command text, so pi read a transport word and stored it in its own session record, which `internal/agent/pi/sessions.go:369` then stripped again to build a label. The constant is now `ReaderPrefix = "[reader]"`: the marker still separates a reader’s words from pi’s own instructions, still stays off a text that starts with `/` so pi keeps its command detection, and names the reader instead of the transport. `TestTextTheAgentSideHandsPiNamesNoTransport` is the new check, written on the text that leaves the package rather than on a constant name.

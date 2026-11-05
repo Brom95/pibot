@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // TestManagerAnswersTheDeclaredProjectSourcePort is row 3.4's port half, first half,
@@ -38,6 +39,7 @@ func TestManagerAnswersTheDeclaredProjectSourcePort(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+	m.SetSessionRecords(agentpi.SessionStore{Dir: sessionsDir})
 
 	projects, err := m.Projects(context.Background())
 	if err != nil {
@@ -69,6 +71,7 @@ func TestProjectsCarriesOnlyTheDirectoryThePortCarries(t *testing.T) {
 	}
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+	m.SetSessionRecords(agentpi.SessionStore{Dir: sessionsDir})
 
 	projects, err := m.Projects(context.Background())
 	if err != nil {

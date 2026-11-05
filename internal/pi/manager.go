@@ -120,12 +120,17 @@ type Manager struct {
 	// client, because 5.1 has moved the rule and not yet the loop that applies it.
 	idle manager.IdlePolicy
 
+	// records is the agent side's reading of its own session records, handed to this centre at
+	// wiring (row 14.5). This package never builds it, never names the directory it walks, and
+	// never reads a record type it cannot read: every question about a record is asked through
+	// agent.SessionRecords. A centre that was handed nothing answers with noRecords, which
+	// refuses rather than reporting an agent that has no sessions.
+	records agent.SessionRecords
 	// stateMu guards the persisted state and the merged working set. It is
 	// separate from mu so that RPC calls made while persisting do not hold the
 	// session lock.
-	stateMu     sync.Mutex
-	stateFile   string
-	sessionsDir string
+	stateMu   sync.Mutex
+	stateFile string
 	// stateStore is the centre's reader and writer of the state document. The harness
 	// decides when it is called; what the document looks like is not decided here.
 	stateStore *manager.StateStore
@@ -349,11 +354,13 @@ func agentCommandsFrom(specs []agent.CommandSpec) []AgentCommand {
 	return commands
 }
 
-// SetStateFile points the manager at the pibot state file and derives the pi
-// session store directory from it (the sibling "sessions" directory). An empty
-// path falls back to the default pibot state file location so persisted
-// state (sessions and detail levels) stays bound even when the caller did not
-// configure a state file.
+// SetStateFile points the manager at the pibot state file. An empty path falls back to
+// the default pibot state file location so persisted state and detail levels stay bound
+// even when the caller did not configure a state file.
+//
+// It derives nothing about the agent any more (row 14.5 of layered-module-architecture).
+// The location of an agent's records belongs to the agent side, and the only way this
+// centre reaches them is the value SetSessionRecords hands it.
 func (m *Manager) SetStateFile(path string) {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
@@ -365,7 +372,6 @@ func (m *Manager) SetStateFile(path string) {
 	m.stateFile = path
 	if path != "" {
 		m.stateStore = manager.NewStateStore(path)
-		m.sessionsDir = filepath.Join(filepath.Dir(path), "sessions")
 		// Detail levels live next to the state file so they survive restarts.
 		ds, err := LoadDetailStore(filepath.Join(filepath.Dir(path), "pibot-detail-levels.json"))
 		if err != nil {
@@ -447,12 +453,20 @@ func (m *Manager) persistLocked() {
 	m.stateWriteFailed = false
 }
 
-// storeProjectDirs reaches the agent's own store for the directories it holds sessions in.
-// The reading is internal/agent/pi's (SessionStore.ProjectDirs, proven there by
-// TestProjectDirsReadsCwdFromStore); this side only reaches it, and it is deliberately not a door
+// recordedProjectDirs asks the agent side which of its projects hold session records. The reading
+// is the adapter's (internal/agent/pi SessionStore.ProjectsWithRecords, proven there by
+// TestProjectsWithRecordsOrdersTheDirectories); this side only asks. It is deliberately not a door
 // the bridge asks through - the bridge reads projects through agent.ProjectSource (row 3.4).
-func (m *Manager) storeProjectDirs() (map[string]struct{}, error) {
-	return m.sessionStore().ProjectDirs()
+func (m *Manager) recordedProjectDirs(ctx context.Context) (map[string]struct{}, error) {
+	projects, err := m.recordReading().ProjectsWithRecords(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dirs := make(map[string]struct{}, len(projects))
+	for _, project := range projects {
+		dirs[project.Dir] = struct{}{}
+	}
+	return dirs, nil
 }
 
 // Merge reads the agent session store and merges it with the overlay into the
@@ -471,7 +485,7 @@ func (m *Manager) storeProjectDirs() (map[string]struct{}, error) {
 // registry's own lock is never held while the session state lock is, and never inside
 // it.
 func (m *Manager) Merge(ctx context.Context) error {
-	dirs, err := m.storeProjectDirs()
+	dirs, err := m.recordedProjectDirs(ctx)
 	if err != nil {
 		dirs = map[string]struct{}{}
 	}
@@ -507,7 +521,7 @@ func (m *Manager) ProjectDirs() []string {
 // label and no session count, because those are the interface layer's and a session
 // listing's answers.
 func (m *Manager) Projects(ctx context.Context) ([]agent.ProjectMeta, error) {
-	dirs, err := m.storeProjectDirs()
+	dirs, err := m.recordedProjectDirs(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -557,31 +571,19 @@ func (m *Manager) activeSessionPaths() map[string]struct{} {
 	return m.bindings.BoundSessions()
 }
 
-// DeleteCompletedSessions removes the finished sessions of one project directory and reports how
-// many went. Which sessions are finished is decided here, from the conversations this centre holds:
-// a session a live conversation is on is never one of them, and that is the only thing this side adds.
-// How a record is removed, and which project a record belongs to, is the agent store's own reading
-// (internal/agent/pi SessionStore.DeleteFinished, proven there by
-// TestDeleteFinishedKeepsWhatItIsToldToKeep) - this side only hands it the set to keep.
+// DeleteCompletedSessions removes the records of one project directory that no conversation this
+// centre holds is on, and reports how many went. Which records are held is this side's knowledge:
+// a record a live conversation is on is named in the set handed over, and nothing else about a
+// record is decided here. What it means for a record to belong to a project, and how one is
+// removed, is the agent side's own reading (internal/agent/pi SessionStore.ClearUnheld, proven
+// there by TestClearUnheldRemovesOnlyWhatTheCentreDoesNotHoldAndCountsIt).
 func (m *Manager) DeleteCompletedSessions(projectDir string) (int, error) {
-	records, err := m.sessionStore().Sessions(projectDir)
-	if err != nil {
-		return 0, err
+	held := m.activeSessionPaths()
+	refs := make([]agent.SessionRef, 0, len(held))
+	for path := range held {
+		refs = append(refs, agent.SessionRef(path))
 	}
-	active := m.activeSessionPaths()
-	settled := 0
-	for _, record := range records {
-		if _, live := active[record.Path]; !live {
-			settled++
-		}
-	}
-	if settled == 0 {
-		return 0, nil
-	}
-	if err := m.sessionStore().DeleteFinished(projectDir, active); err != nil {
-		return 0, err
-	}
-	return settled, nil
+	return m.recordReading().ClearUnheld(context.Background(), projectDir, refs)
 }
 
 func (m *Manager) Init(ctx context.Context) error {
@@ -718,11 +720,52 @@ func (m *Manager) attachPersisted(ctx context.Context, chatID int64, dir string,
 	return s, nil
 }
 
-// sessionStore is the agent's own session store as this bridge reaches it. The location
-// of the store is part of the agent's state this bridge was configured with, so the
-// store is derived from it rather than held separately.
-func (m *Manager) sessionStore() agentpi.SessionStore {
-	return agentpi.SessionStore{Dir: m.sessionsDir}
+// SetSessionRecords hands this centre the agent side's reading of its own session records. It is
+// called once, at wiring, before the centre serves anything: the value is the concrete agent side's,
+// and this package keeps no store value, no store location, and no record type of its own (row
+// 14.5). A wiring that hands nothing is not read as an agent with no sessions: recordReading
+// answers that case with a refusal.
+func (m *Manager) SetSessionRecords(records agent.SessionRecords) {
+	m.records = records
+}
+
+// recordReading is the one place this package reaches for the port, so a centre that was never
+// wired fails at the ask instead of reporting an agent whose sessions are empty.
+func (m *Manager) recordReading() agent.SessionRecords {
+	if m.records == nil {
+		return noRecords{}
+	}
+	return m.records
+}
+
+// noRecords is what this centre answers with when nobody handed it a reading of the agent's
+// records. Every ask refuses, because "I cannot reach the agent's records" and "the agent has no
+// sessions" are different facts and only the first one is true here.
+type noRecords struct{}
+
+var _ agent.SessionRecords = noRecords{}
+
+// errNoSessionRecords names the missing wiring, so a refusal says which seam was left open.
+var errNoSessionRecords = errors.New("no agent session records were handed to this centre (SetSessionRecords)")
+
+func (noRecords) ProjectsWithRecords(context.Context) ([]agent.ProjectMeta, error) {
+	return nil, errNoSessionRecords
+}
+
+func (noRecords) RecordsIn(context.Context, string) ([]agent.SessionMeta, error) {
+	return nil, errNoSessionRecords
+}
+
+func (noRecords) RecordByRef(context.Context, agent.SessionRef) (agent.SessionMeta, bool, error) {
+	return agent.SessionMeta{}, false, errNoSessionRecords
+}
+
+func (noRecords) RecordExchanges(context.Context, agent.SessionRef, int) ([]agent.QAExchange, error) {
+	return nil, errNoSessionRecords
+}
+
+func (noRecords) ClearUnheld(context.Context, string, []agent.SessionRef) (int, error) {
+	return 0, errNoSessionRecords
 }
 
 // Create starts a new session for a chat in the given directory, replacing any
@@ -1177,8 +1220,8 @@ func (m *Manager) SessionName(chatID int64) string {
 	if sessionPath == "" {
 		return ""
 	}
-	record, err := m.sessionStore().SessionByPath(sessionPath)
-	if err != nil || record == nil {
+	record, held, err := m.recordReading().RecordByRef(context.Background(), agent.SessionRef(sessionPath))
+	if err != nil || !held {
 		return ""
 	}
 	// Row 13.4: a session the agent named is named by that name, and the first message is what an unnamed one
@@ -1189,7 +1232,7 @@ func (m *Manager) SessionName(chatID int64) string {
 	if record.Name != "" {
 		return format.TruncateContent(record.Name, 40, "…")
 	}
-	return format.TruncateContent(record.FirstMsg, 40, "…")
+	return format.TruncateContent(record.FirstPrompt, 40, "…")
 }
 
 // SetRegistered binds a project directory to a chat, persisting it as part of

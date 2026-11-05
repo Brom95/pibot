@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -224,6 +225,7 @@ func TestMergeCombinesStoreAndOverlay(t *testing.T) {
 	}
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+	m.SetSessionRecords(agentpi.SessionStore{Dir: sessionsDir})
 	if err := m.SetRegistered(1, "/tmp/registered"); err != nil {
 		t.Fatalf("SetRegistered: %v", err)
 	}
@@ -262,39 +264,6 @@ func TestSetRegisteredPersistsAndReloads(t *testing.T) {
 	}
 	if got := m2.LastDir(4242); got != "/tmp/persisted" {
 		t.Fatalf("reloaded LastDir = %q, want /tmp/persisted", got)
-	}
-}
-
-func TestParseSessionInfo(t *testing.T) {
-	path, id, err := parseSessionInfo(&RpcResponse{Success: true, Data: map[string]any{
-		"sessionFile": "/home/user/.pi/agent/sessions/--a/s.jsonl",
-		"sessionId":   "sess-1",
-	}})
-	if err != nil {
-		t.Fatalf("parseSessionInfo: %v", err)
-	}
-	if path != "/home/user/.pi/agent/sessions/--a/s.jsonl" {
-		t.Fatalf("sessionPath = %q", path)
-	}
-	if id != "sess-1" {
-		t.Fatalf("sessionID = %q", id)
-	}
-}
-
-func TestParseSessionInfoFailsOnUnsuccessfulGetState(t *testing.T) {
-	_, _, err := parseSessionInfo(&RpcResponse{Success: false, Error: "no session"})
-	if err == nil {
-		t.Fatal("expected error for unsuccessful get_state")
-	}
-}
-
-func TestParseSessionInfoEmptyData(t *testing.T) {
-	path, id, err := parseSessionInfo(&RpcResponse{Success: true})
-	if err != nil {
-		t.Fatalf("parseSessionInfo: %v", err)
-	}
-	if path != "" || id != "" {
-		t.Fatalf("expected empty path/id, got %q %q", path, id)
 	}
 }
 
@@ -433,7 +402,7 @@ func TestSessionByRefReportsOrRefuses(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, projectDir, 2)
 	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
-	m.SetSessionsDir(storeDir)
+	m.SetSessionRecords(agentpi.SessionStore{Dir: storeDir})
 
 	meta, err := m.SessionByRef(context.Background(), agent.SessionRef(record))
 	if err != nil {
@@ -499,6 +468,7 @@ func TestDeleteCompletedSessionsProtectsTheSessionALiveChatIsOn(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+	m.SetSessionRecords(agentpi.SessionStore{Dir: sessionsDir})
 	// Chat 1 is on a. Nobody hands this delete a set of records to spare.
 	m.bindings.Replace(map[int64]*ChatState{1: {Dir: projectDir, Session: aPath}})
 
@@ -1186,6 +1156,7 @@ func TestSessionNameMarksShortenedName(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(dir, "pibot-state.json"))
+	m.SetSessionRecords(agentpi.SessionStore{Dir: sessionsDir})
 	m.bindings.Replace(map[int64]*ChatState{
 		1: {Session: writeSession("long.jsonl", longMsg)},
 		2: {Session: writeSession("short.jsonl", shortMsg)},

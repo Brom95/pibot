@@ -21,11 +21,10 @@ type (
 )
 
 var (
-	Start            = agentpi.Start
-	newSilentClient  = agentpi.NewSilentClient
-	parseSessionInfo = agentpi.ParseSessionInfo
-	errStopped       = agentpi.ErrStopped
-	errRPCTimeout    = agentpi.ErrRPCTimeout
+	Start           = agentpi.Start
+	newSilentClient = agentpi.NewSilentClient
+	errStopped      = agentpi.ErrStopped
+	errRPCTimeout   = agentpi.ErrRPCTimeout
 )
 
 // The detail policy is the centre's now (task 5.1): the levels a chat shows, the

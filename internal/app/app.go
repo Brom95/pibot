@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/bot"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
@@ -106,7 +107,10 @@ func drainWindowFromEnvironment(lookup func(string) string) manager.DrainWindow 
 // Run is the one call the launcher makes: configuration in, the daemon's whole life inside, its end
 // reason out.
 func Run(ctx context.Context, cfg *config.Config) error {
-	bridge, err := bot.Run(ctx, cfg)
+	// Row 14.5 of layered-module-architecture: the root is the place that names the concrete
+	// agent side and hands its reading of the agent session records to the bridge, which hands it
+	// to the centre. The centre no longer derives where an agent keeps its records.
+	bridge, err := bot.Run(ctx, cfg, agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)})
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

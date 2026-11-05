@@ -516,13 +516,16 @@ func (b *Bot) newDraftID() string {
 // one says so instead of probing a value for the methods it hoped it had.
 func (b *Bot) agentWired() bool { return b.prompts != nil }
 
-func New(cfg *config.Config) (*Bot, error) {
+func New(cfg *config.Config, records agent.SessionRecords) (*Bot, error) {
 	if cfg.TelegramBotToken == "" {
 		return nil, fmt.Errorf("telegram bot token is not configured")
 	}
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	pm.SetStateFile(cfg.StateFile)
+	// Row 14.5 of layered-module-architecture: the reading of the agent's own records is handed
+	// to the centre by the wiring, not derived by the centre and not built by this bridge.
+	pm.SetSessionRecords(records)
 	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
@@ -998,8 +1001,8 @@ func (b *Bot) handleUpdate(ctx context.Context, u *telegram.TelegramUpdate) {
 // Run wires the bot from config and runs it: it builds the transport and the
 // manager, connects the manager output bus to the run stream, and serves the
 // Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *config.Config) (*Bot, error) {
-	b, err := New(cfg)
+func Run(ctx context.Context, cfg *config.Config, records agent.SessionRecords) (*Bot, error) {
+	b, err := New(cfg, records)
 	if err != nil {
 		return nil, err
 	}

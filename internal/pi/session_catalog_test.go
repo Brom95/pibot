@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -55,7 +56,7 @@ func TestSessionCatalogAnswersFromTheAgentsOwnStore(t *testing.T) {
 
 	m := NewManager("/bin/false", nil, projectDir, 2)
 	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
-	m.SetSessionsDir(storeDir)
+	m.SetSessionRecords(agentpi.SessionStore{Dir: storeDir})
 
 	metas, err := m.Sessions(context.Background(), projectDir)
 	if err != nil {
@@ -110,7 +111,7 @@ func TestSessionCatalogAnswersFromTheAgentsOwnStore(t *testing.T) {
 func TestSessionCatalogRefusesWhatTheAdapterCannotDo(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
-	m.SetSessionsDir(t.TempDir())
+	m.SetSessionRecords(agentpi.SessionStore{Dir: t.TempDir()})
 
 	conv := contract.ConversationIDFromInt64(88)
 

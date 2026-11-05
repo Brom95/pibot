@@ -354,6 +354,14 @@ func repoRoot(t *testing.T) string {
 var portShape = map[string][]string{
 	"RunDriver":      {"Abort", "Compact", "PromptRun"},
 	"SessionCatalog": {"ClearSettled", "CurrentSession", "History", "NameSession", "SessionByRef", "Sessions", "SetSession"},
+	// SessionRecords arrives with change layered-module-architecture, row 14.5. The centre read the
+	// agent's own session records as its own machinery: it built the adapter's store value, named the
+	// store's record type and derived the directory that store walks. Five reads, none of them a question
+	// a different agent could answer. The port is the shape the centre asks in instead, and the five
+	// members stay five because which projects hold records, what the records of one project are, what
+	// one record says, what one record holds inside it and what may be removed are facts a caller can
+	// want apart.
+	"SessionRecords": {"ClearUnheld", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn"},
 	"ProjectSource":  {"MergedProjects", "Projects"},
 	"CommandSource":  {"Commands", "RefreshCommands"},
 	"RuntimeFacts":   {"Stats", "Status"},
