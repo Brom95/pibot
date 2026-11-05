@@ -5,7 +5,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
 
 ## 1. Vocabulary and the comparison the rule requires
 
-- [ ] 1.1 Record what the four implementations AGENTS.md names call the thing this change places: the
+- [x] 1.1 Record what the four implementations AGENTS.md names call the thing this change places: the
   question an agent asks the reader. What is measured already: pi names it `select`, `confirm`,
   `input`, `editor` on the extension-UI sub-protocol (docs/rpc-extension-ui.md) and this repo's
   adapter already maps those four into `agent.Dialog` (`internal/agent/pi/dialog.go`); dsh
@@ -17,6 +17,57 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   carries its question shape on this machine, so their answer shape is unread.
   - Verify: the row names the four sources with the shape each one gives the question, and names what was
     read here against what was read from a repository or docs. No concept is generalized from a name alone.
+  - **What each of the four said, read on 2026-11-05.** Two of them are read from this machine, two from
+    their repositories or docs, and each line below says which.
+    - **pi — read here.** The extension-UI sub-protocol exposes four host calls the extension waits on:
+      `select`, `confirm`, `input`, `editor` (`docs/rpc-extension-ui.md`, and this repo's adapter maps them at
+      `internal/agent/pi/dialog.go`). pi puts the question in the host, not in a model tool. A question tool
+      this daemon also runs comes from a package (`npm:@juicesharp/rpiv-ask-user-question`), not from pi.
+    - **dsh — read from its repository, `deepseek-ai/deepseek-harness` at `master`, 2026-11-05.** The
+      `packages/interaction/` README names it "the human-collaboration plane" and "the question/answer seam
+      that lets a running agent pause for a human decision", split into three packages: `user-questions/`
+      ("Defines the validated question schema and scoped answerer waterfall an agent pauses on", `ctx.userQuestions`),
+      `tool-ask-user/` ("Exposes the `ask_user_question` tool so the model can ask the human for a decision",
+      `ctx.tools`), and `user-approval/` (one-shot allow/reject, "fails closed without one", `ctx.approval`). The
+      subsystem reference (`docs/subsystems/user-questions.md`) gives the shape: a request carries a stable `id`
+      "echoed back with the answer so batched questions remain routable", `question`, `detail` ("rendered with
+      the question but kept out of option labels"), `header`, `options[] {label, description}` where `label` is
+      "the user-facing option text and also the model-facing selected value", `multiSelect`, and a presentation
+      `intent` (`plan-review`, `approval`; `approval` "rejects multi-select and timed waits"). The answer
+      returns "one answer item per question id", `selected` holds chosen labels and `custom` carries a typed
+      "Other" answer that overrides the selection on a single-select. The npm registry confirms the plugin id
+      `@deepseek-ai/dsh-user-questions` (latest 0.0.1-rc.3, next 0.2.2-rc.1, BSD-3-Clause).
+    - **opencode — read from its docs, opencode.ai/docs/tools/, 2026-11-05.** It is a built-in tool named
+      `question`: "Ask the user questions during execution", permission-controlled (`"question": "allow"` in
+      `opencode.json`). Each question carries a header, the question text and a list of options; "Users can
+      select from the provided options or type a custom answer", and with several questions the reader
+      "navigate[s] between them before submitting all answers". The plan agent "Allows the question tool"
+      (`opencode.ai/docs/agents/`, read earlier and recorded in `goal-as-core-concept/research.md`).
+    - **qwen-code — read from its repository, `QwenLM/qwen-code` at `main`, 2026-11-05.** `docs/users/features/`
+      lists 41 entries and none names a question, a clarification, an ask, a dialog or a confirm tool. The
+      human-decision shape it does carry is `approval-mode.md` and `auto-mode.md`: permission decisions, not
+      questions the agent asks.
+  - **What the comparison decides.** Three of the four carry a question the agent asks the reader, with the
+    same four parts: the agent emits it, it names the options, the reader answers by picking or by typing, and
+    it stays pending until answered. One of the four (qwen-code) does not carry it at all, so this is a shared
+    shape of three, not a universal one, and that is stated rather than smoothed. The smaller shape all three
+    can express is what the core keeps: an id the answer is routed back on, the prompt, the options, and a
+    refusal or a typed answer. `agent.Dialog` (`internal/agent/dialog.go`) already carries id, kind, prompt,
+    options, a recommended option, a text placeholder and a timeout, and `DialogLedger` already holds the
+    pending lifecycle and the re-ask rule, so the shape is not invented here.
+  - **One real gap the comparison found, and it is a finding, not a requirement yet.** dsh and opencode both
+    let the reader type a custom answer to a question that also offered options, and dsh states that the typed
+    answer overrides the picked one for a single-select. This daemon answers a choice question by position
+    only (`DialogLedger::AnswerIndex`) and takes typed words only for a text question
+    (`DialogLedger::AnswerSoleTextQuestion`). Row 1.2 has to say whether the shared shape carries that part,
+    and the choice belongs to the Master.
+  - **Side evidence for the other change, recorded where it can be used.** qwen-code's
+    `docs/users/features/goals.md` states: "A Goal keeps Qwen Code working across turns until a stated
+    condition is met", set with `/goal <condition>`, and "when the model proposes that the objective is
+    complete or blocked, an independent verifier judges that proposal from the most recent part of the Goal's
+    transcript", with `/goal-draft` writing the objective first and a `model.goalTokenBudget` window. That is
+    the goal concept carried between layers by a second implementation, which is what
+    `goal-as-core-concept` argues for.
 - [ ] 1.2 Place the question concept and the three ending kinds in the shared vocabulary the guard checks,
   after 1.1 closes.
   - Verify: `internal/contract/vocabulary_test.go` and `internal/agent/pi/concept_leak`-style
