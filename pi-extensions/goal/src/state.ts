@@ -12,9 +12,12 @@ export const STATE_SCHEMA_VERSION = 1;
 export const STATE_FILE_MODE = 0o600;
 
 export interface GoalBudget {
-  continuationLimit: number;
+  // A null limit means no limit: the goal keeps being continued until a person pauses it, a closure
+  // closes it, or the run is aborted. The Master took the limits out on 2026-11-05 (row 6.5); an
+  // environment value puts a number back.
+  continuationLimit: number | null;
   continuationsUsed: number;
-  wallSecondsLimit: number;
+  wallSecondsLimit: number | null;
   activatedAt: string;
 }
 
@@ -26,6 +29,9 @@ export interface Goal {
   revision: number;
   evidence: string[];
   blocker: string | null;
+  // Names the route that recorded the wait: "ask_user_question" when a question the agent put to the
+  // reader paused the goal (row 5.3), null for a wait a reader or a marker named.
+  waitSource?: string | null;
   // The task file an apply act opened this goal on, and the open-row count read at the last turn boundary.
   // Both are null for a goal a reader opened by hand (rows 5.4 and 5.5).
   source?: string | null;

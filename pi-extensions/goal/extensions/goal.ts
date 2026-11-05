@@ -44,10 +44,12 @@ import {
   parseApplyAct,
   tasksPathFor,
   readTaskCounts,
-  budgetFromOpenRows,
   envContinuationLimit,
   envWallSecondsLimit,
   progressEvidence,
+  questionPause,
+  questionResume,
+  QUESTION_TOOL_NAME,
 } from "../src/goal.ts";
 
 const GOAL_BLOCK_CUSTOM_TYPE = "pibot-goal-block";
@@ -143,7 +145,23 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
-  function handleAct(act: { kind: string; argument: string } | null, ctx: ExtensionContext, source: string): void {
+  // The budget words a notice carries: the limits are off unless a number was asked for (row 6.5).
+function usedWords(budget: { continuationLimit: number | null; continuationsUsed: number }): string {
+  return budget.continuationLimit === null
+    ? budget.continuationsUsed + " used, no limit"
+    : budget.continuationsUsed + " of " + budget.continuationLimit + " continuations used";
+}
+
+// The budget words a notice carries: the limits are off unless a number was asked for (row 6.5).
+function budgetWords(budget: { continuationLimit: number | null; wallSecondsLimit: number | null }): string {
+  if (budget.continuationLimit === null && budget.wallSecondsLimit === null) return "no limits";
+  const parts: string[] = [];
+  parts.push(budget.continuationLimit === null ? "no continuation limit" : budget.continuationLimit + " continuations");
+  parts.push(budget.wallSecondsLimit === null ? "no wall limit" : budget.wallSecondsLimit + " s wall");
+  return parts.join(", ");
+}
+
+function handleAct(act: { kind: string; argument: string } | null, ctx: ExtensionContext, source: string): void {
     if (!act) return;
     const nowIso = iso();
     const g = goal();
@@ -265,20 +283,18 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
     showGoal(ctx);
     return true;
   }
-  const tier = budgetFromOpenRows(counts.open);
-  // The environment override wins over the tier when it is set, so a short measurement window can force a
-  // smaller budget than the size of the work asks for.
-  const envContinuations = envContinuationLimit();
-  const envWallSeconds = envWallSecondsLimit();
-  const continuations = envContinuations === null ? tier.continuations : envContinuations;
-  const wallSeconds = envWallSeconds === null ? tier.wallSeconds : envWallSeconds;
-  const opened = newGoal("apply openspec change " + change, nowIso, { continuations, wallSeconds });
+  // Row 6.5: no budget is set here. A goal an apply act opens is unlimited like every other goal, and an
+  // environment value is what puts a number back on it.
+  const opened = newGoal("apply openspec change " + change, nowIso, {
+    continuations: envContinuationLimit(),
+    wallSeconds: envWallSecondsLimit(),
+  });
   opened.source = path;
   opened.openRows = counts.open;
   state.goals.push(opened);
   state.focusedGoalId = opened.id;
-  persist(ctx, "apply-open", { change, openRows: counts.open, closedRows: counts.done, budget: { continuations, wallSeconds } });
-  say(ctx, "pibot goal " + opened.id + " opened by the apply act on " + change + ": " + counts.open + " open task rows, " + counts.done + " closed, budget " + continuations + " continuations over " + wallSeconds + " s", "info");
+  persist(ctx, "apply-open", { change, openRows: counts.open, closedRows: counts.done, budget: opened.budget });
+  say(ctx, "pibot goal " + opened.id + " opened by the apply act on " + change + ": " + counts.open + " open task rows, " + counts.done + " closed, " + budgetWords(opened.budget), "info");
   showGoal(ctx);
   return true;
 }
@@ -349,9 +365,35 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
 
   // Row 6.3: the agent records evidence, a blocker, a wait or a closure claim with marker lines in its own
   // answer text. A claim without the missing piece is refused here and the goal stays open.
+  // Row 6.5: the agent marker is read before the focused-goal check, because the marker is how an agent
+  // opens the first goal of this conversation. GOAL-OPEN: takes effect only while no goal is open, so an
+  // agent that echoes the marker legend cannot stack goals.
   pi.on("turn_end", async (event, ctx) => {
+    const nowIso = iso();
+    const content = (event.message as { content?: unknown } | undefined)?.content;
+    const parts: string[] = [];
+    if (typeof content === "string") parts.push(content);
+    else if (Array.isArray(content)) {
+      for (const block of content) {
+        const b = block as { type?: unknown; text?: unknown };
+        if (b && b.type === "text" && typeof b.text === "string") parts.push(b.text);
+      }
+    }
+    const found = readMarkers(parts.join("\n"));
+    const openGoals = state.goals.filter((x) => x.status === GOAL_STATUS_ACTIVE || x.status === GOAL_STATUS_PAUSED);
+    if (found.open && openGoals.length === 0) {
+      const openedByAgent = newGoal(found.open, nowIso, {
+        continuations: envContinuationLimit(),
+        wallSeconds: envWallSecondsLimit(),
+      });
+      state.goals.push(openedByAgent);
+      state.focusedGoalId = openedByAgent.id;
+      persist(ctx, "agent-open", { objective: openedByAgent.objective, budget: openedByAgent.budget });
+      say(ctx, "pibot goal " + openedByAgent.id + " opened by the agent: " + openedByAgent.objective + " (" + budgetWords(openedByAgent.budget) + ")", "info");
+      showGoal(ctx);
+    }
     const g = goal();
-    if (!g) return undefined;
+    if (!g || g.status !== GOAL_STATUS_ACTIVE) return undefined;
     // Row 5.5: for a goal an apply act opened, the task file is the progress this goal measures. A drop in
     // open rows is recorded evidence, and it is also what keeps the no-progress guard from firing.
     if (typeof g.source === "string" && g.source !== "") {
@@ -374,16 +416,6 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
       progressSinceContinuation = true;
       g.noProgressStreak = 0;
     }
-    const content = (event.message as { content?: unknown } | undefined)?.content;
-    const parts: string[] = [];
-    if (typeof content === "string") parts.push(content);
-    else if (Array.isArray(content)) {
-      for (const block of content) {
-        const b = block as { type?: unknown; text?: unknown };
-        if (b && b.type === "text" && typeof b.text === "string") parts.push(b.text);
-      }
-    }
-    const found = readMarkers(parts.join("\n"));
     let moved = false;
     if (found.evidence.length > 0) {
       g.evidence = g.evidence.concat(found.evidence);
@@ -412,6 +444,44 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
     }
     if (moved) persist(ctx, "turn", { evidence: g.evidence.length, status: g.status });
     else showGoal(ctx);
+    return undefined;
+  });
+  // Row 5.3. A question the agent put to the reader is a wait the goal can name by itself: in this host a
+  // question is a tool call named ask_user_question. The pause happens before the tool runs, so the settle
+  // boundary that follows it requests nothing, and the answer resumes the goal.
+  pi.on("tool_call", async (event, ctx) => {
+    const g = goal();
+    const blocker = questionPause(g, event.toolName, event.input);
+    if (!g || blocker === null || blocker === "") return undefined;
+    g.blocker = blocker;
+    g.waitSource = QUESTION_TOOL_NAME;
+    pauseGoal(g, PAUSE_WAITS);
+    persist(ctx, "question-wait", { tool: event.toolName, blocker });
+    say(ctx, "pibot goal " + g.id + " paused (waits-for-the-person): the agent asked the reader - " + blocker, "info");
+    showGoal(ctx);
+    return undefined;
+  });
+
+  // The answer to that question is the resume. No word matching is needed on this route: the tool result is
+  // the fact that the question stopped waiting.
+  pi.on("tool_result", async (event, ctx) => {
+    const g = goal();
+    const res = questionResume(g, event.toolName, event.isError === true);
+    if (res.action === "none" || !g) return undefined;
+    if (res.action === "keep-paused") {
+      persist(ctx, "question-failed", { tool: event.toolName, blocker: g.blocker });
+      say(ctx, "pibot goal " + g.id + " stays paused (waits-for-the-person): " + res.why, "warning");
+      return undefined;
+    }
+    const done = resumeGoal(g, iso());
+    if (!done.ok) {
+      say(ctx, "pibot " + (done.refusal || "resume refused"), "warning");
+      return undefined;
+    }
+    g.waitSource = null;
+    persist(ctx, "question-answered", { tool: event.toolName, why: res.why });
+    say(ctx, "pibot goal " + g.id + " resumed: " + res.why, "info");
+    showGoal(ctx);
     return undefined;
   });
 
@@ -446,18 +516,23 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
       return undefined;
     }
     const left = budgetLeft(g, nowIso);
-    if (left.continuations <= 0 || left.wallSeconds <= 0) {
+    // Row 6.5: a null limit is no limit, so a guard cannot fire on it. A number an environment value put
+    // back is read as a real limit.
+    const spentContinuations = left.continuations !== null && left.continuations <= 0;
+    const spentWall = left.wallSeconds !== null && left.wallSeconds <= 0;
+    if (spentContinuations || spentWall) {
       pauseGoal(g, PAUSE_BUDGET);
       persist(ctx, "pause", { reason: PAUSE_BUDGET, whatRemains: g.objective });
-      const wrap = "pibot goal " + g.id + " budget spent. The goal stays open with this still undone: " + g.objective + " (used " + g.budget.continuationsUsed + " of " + g.budget.continuationLimit + " continuations).";
+      const wrap = "pibot goal " + g.id + " budget spent. The goal stays open with this still undone: " + g.objective + " (used " + usedWords(g.budget) + ").";
       say(ctx, wrap, "warning");
       try {
         pi.sendMessage({ customType: GOAL_ENTRY_TYPE, content: wrap, display: true }, { triggerTurn: false });
       } catch {}
       return undefined;
     }
-    if (!progressSinceContinuation) g.noProgressStreak += 1;
-    if (g.noProgressStreak >= defaultNoProgressLimit()) {
+    const noProgressLimit = defaultNoProgressLimit();
+    if (!progressSinceContinuation && noProgressLimit !== null) g.noProgressStreak += 1;
+    if (noProgressLimit !== null && g.noProgressStreak >= noProgressLimit) {
       pauseGoal(g, PAUSE_NO_PROGRESS);
       persist(ctx, "pause", { reason: PAUSE_NO_PROGRESS, streak: g.noProgressStreak });
       say(ctx, "pibot goal " + g.id + " paused (no-progress): " + g.noProgressStreak + " continuations in a row produced no recorded state change", "warning");
@@ -468,7 +543,7 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
     progressSinceContinuation = false;
     continuationInFlight = false;
     persist(ctx, "continuation", { used: g.budget.continuationsUsed, limit: g.budget.continuationLimit });
-    say(ctx, "pibot goal " + g.id + ": the system continues on its own (" + g.budget.continuationsUsed + " of " + g.budget.continuationLimit + " continuations used)", "info");
+    say(ctx, "pibot goal " + g.id + ": the system continues on its own (" + usedWords(g.budget) + ")", "info");
     pi.sendUserMessage(renderContinuationBlock(g, nowIso), { deliverAs: "followUp" });
     return { continue: true } as never;
   });

@@ -56,6 +56,12 @@ only an answer that plainly clears the named wait may. A pause MUST stop automat
 - **THEN** the goal is paused with a reason naming the decision it waits for
 - **AND** automatic continuation stops
 
+#### Scenario: A question the agent asked names the wait
+
+- **WHEN** the agent puts a question to the reader while a goal is active
+- **THEN** the goal is paused with a reason naming that question
+- **AND** the answer to that question makes the goal active again, naming the question it cleared
+
 #### Scenario: An unrelated message arrives during that pause
 
 - **WHEN** the person sends a message that does not answer the named wait
@@ -65,9 +71,9 @@ only an answer that plainly clears the named wait may. A pause MUST stop automat
 ### Requirement: Continue an active goal when the agent goes idle
 
 When a conversation becomes idle while a goal is active, the system MUST decide whether to issue one
-continuation turn for that goal, and MUST say in the conversation that it is continuing on its own. Repeating
-continuation without substantive progress MUST pause the goal. When a budget is spent, the system MUST issue a
-wrap-up instead of further work: a turn that names what remains and then closes or pauses the goal.
+continuation turn for that goal, and MUST say in the conversation that it is continuing on its own. The system
+MUST NOT stop a goal on an automatic progress limit or turn limit: only a reader act, a closure act, an
+aborted run or a limit a person set stops one.
 
 #### Scenario: An active goal continues after the agent stops
 
@@ -75,17 +81,16 @@ wrap-up instead of further work: a turn that names what remains and then closes 
 - **THEN** one continuation turn is issued for that goal
 - **AND** the conversation is told the system is continuing the goal itself
 
-#### Scenario: Continuation makes no progress
+#### Scenario: No automatic limit stops an active goal
 
-- **WHEN** continuation turns repeat without substantive work in them
-- **THEN** the goal is paused with a no-progress reason
-- **AND** further automatic continuation stops
+- **WHEN** continuation turns repeat while no person has set a limit
+- **THEN** one continuation turn is issued at each idle boundary and no pause reason is recorded
 
-#### Scenario: A budget runs out
+#### Scenario: A limit a person set runs out
 
-- **WHEN** a goal's budget is spent while the goal is still open
-- **THEN** a wrap-up turn names what remains unfinished
-- **AND** the goal is closed or paused rather than continued
+- **WHEN** a limit a person set is spent while the goal is still open
+- **THEN** a wrap-up turn names what remains unfinished, and the system issues no further work turn
+- **AND** the goal is paused with that reason rather than continued
 
 ### Requirement: Keep the goal across a restart and across compaction
 

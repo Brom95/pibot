@@ -26,10 +26,17 @@ const {
   PAUSE_WAITS,
   budgetLeft,
   closeGoal,
+  defaultContinuationLimit,
+  defaultNoProgressLimit,
+  defaultWallSecondsLimit,
   focusedGoal,
   newGoal,
   parseGoalAct,
   pauseGoal,
+  questionPause,
+  questionResume,
+  questionWaitText,
+  QUESTION_TOOL_NAME,
   readMarkers,
   renderContinuationBlock,
   renderGoalBlock,
@@ -40,7 +47,6 @@ const {
   parseApplyAct,
   tasksPathFor,
   readTaskCounts,
-  budgetFromOpenRows,
   progressEvidence,
   APPLY_COMMAND,
 } = await import("../src/goal.ts");
@@ -51,6 +57,13 @@ const T1 = "2026-11-05T10:20:00.000Z";
 test("the goal shape carries every name the spec names", () => {
   const g = newGoal("carry the plan to the end", T0);
   assert.equal(g.status, GOAL_STATUS_ACTIVE);
+  // Row 6.5: the limits are out. A fresh goal carries no limit and no wall budget.
+  assert.equal(g.budget.continuationLimit, null);
+  assert.equal(g.budget.wallSecondsLimit, null);
+  assert.equal(g.budget.continuationsUsed, 0);
+  const left = budgetLeft(g, "2026-11-05T11:00:00.000Z");
+  assert.equal(left.continuations, null);
+  assert.equal(left.wallSeconds, null);
   assert.equal(typeof g.id, "string");
   assert.equal(g.revision, 1);
   assert.equal(g.objective, "carry the plan to the end");
@@ -58,7 +71,7 @@ test("the goal shape carries every name the spec names", () => {
   assert.ok(Array.isArray(g.evidence) && g.evidence.length === 0);
   assert.equal(g.blocker, null);
   assert.equal(g.pauseReason, null);
-  assert.ok(g.budget.continuationLimit > 0 && g.budget.wallSecondsLimit > 0);
+  assert.ok(g.budget.continuationLimit === null && g.budget.wallSecondsLimit === null);
 });
 
 test("closure as achieved is refused while no evidence is recorded", () => {
@@ -307,24 +320,76 @@ test("the open-row count is read from the task file, and a missing file answers 
   assert.equal(readTaskCounts(tasksPathFor(dir, "absent")), null);
 });
 
-test("the budget comes from the size of the work", () => {
-  assert.deepEqual(budgetFromOpenRows(1), { continuations: 2, wallSeconds: 900 });
-  assert.deepEqual(budgetFromOpenRows(3), { continuations: 2, wallSeconds: 900 });
-  assert.deepEqual(budgetFromOpenRows(4), { continuations: 4, wallSeconds: 900 });
-  assert.deepEqual(budgetFromOpenRows(9), { continuations: 4, wallSeconds: 900 });
-  assert.deepEqual(budgetFromOpenRows(10), { continuations: 8, wallSeconds: 2400 });
-  assert.deepEqual(budgetFromOpenRows(25), { continuations: 8, wallSeconds: 2400 });
+test("a question the agent asked pauses the goal, and the answer resumes it", () => {
+  const g = newGoal("carry the plan to the end", T0);
+  const input = { questions: [{ question: "Which route do we take?", header: "Route", options: [{ label: "A" }] }] };
+  const blocker = questionPause(g, QUESTION_TOOL_NAME, input);
+  assert.equal(blocker, "Which route do we take?");
+  assert.equal(questionPause(g, "bash", input), null, "another tool is none of this business");
+  assert.equal(questionPause(g, QUESTION_TOOL_NAME, { questions: [] }), null, "no question names nothing");
+  assert.equal(questionWaitText({ questions: [{ header: "Route" }] }), "Route");
+  g.blocker = blocker;
+  g.waitSource = QUESTION_TOOL_NAME;
+  pauseGoal(g, PAUSE_WAITS);
+  assert.equal(g.status, GOAL_STATUS_PAUSED);
+  assert.equal(g.pauseReason, PAUSE_WAITS);
+  const answered = questionResume(g, QUESTION_TOOL_NAME, false);
+  assert.equal(answered.action, "resume");
+  assert.equal(questionResume(g, QUESTION_TOOL_NAME, true).action, "keep-paused");
+  assert.equal(questionResume(g, "read", false).action, "none");
+  const manual = newGoal("a goal with a hand named wait", T0);
+  pauseGoal(manual, PAUSE_WAITS);
+  assert.equal(questionResume(manual, QUESTION_TOOL_NAME, false).action, "none", "a wait a reader named keeps its own rule");
+  const res = resumeGoal(g, T1);
+  assert.ok(res.ok);
+  assert.equal(g.status, GOAL_STATUS_ACTIVE);
+  assert.equal(g.pauseReason, null);
+});
+test("no limit exists by default, and an environment value puts a number back", () => {
+  assert.equal(defaultContinuationLimit(), null);
+  assert.equal(defaultWallSecondsLimit(), null);
+  assert.equal(defaultNoProgressLimit(), null);
+  process.env.PIBOT_GOAL_CONTINUATION_LIMIT = "3";
+  process.env.PIBOT_GOAL_WALL_SECONDS_LIMIT = "60";
+  process.env.PIBOT_GOAL_NO_PROGRESS_LIMIT = "2";
+  try {
+    assert.equal(defaultContinuationLimit(), 3);
+    assert.equal(defaultWallSecondsLimit(), 60);
+    assert.equal(defaultNoProgressLimit(), 2);
+    const capped = newGoal("capped goal", T0, { continuations: defaultContinuationLimit(), wallSeconds: defaultWallSecondsLimit() });
+    assert.equal(capped.budget.continuationLimit, 3);
+    assert.equal(capped.budget.wallSecondsLimit, 60);
+    assert.equal(budgetLeft(capped, T0).continuations, 3);
+  } finally {
+    delete process.env.PIBOT_GOAL_CONTINUATION_LIMIT;
+    delete process.env.PIBOT_GOAL_WALL_SECONDS_LIMIT;
+    delete process.env.PIBOT_GOAL_NO_PROGRESS_LIMIT;
+  }
+  assert.equal(defaultContinuationLimit(), null);
+});
+
+test("the agent opens a goal with GOAL-OPEN: in its own answer", () => {
+  const found = readMarkers("working now\nGOAL-OPEN: land the measured tuner\nGOAL-EVIDENCE: read the help text");
+  assert.equal(found.open, "land the measured tuner");
+  assert.deepEqual(found.evidence, ["read the help text"]);
+  const none = readMarkers("GOAL-EVIDENCE: only evidence, no objective");
+  assert.equal(none.open, null);
+  const empty = readMarkers("GOAL-OPEN:   ");
+  assert.equal(empty.open, null);
+  const openGoal = newGoal(found.open || "none", T0);
+  assert.equal(openGoal.budget.continuationLimit, null);
 });
 
 test("a drop in open rows is evidence, and no drop is not", () => {
   assert.equal(progressEvidence(5, 3), "task rows closed: open 5 -> open 3");
   assert.equal(progressEvidence(3, 3), null);
   assert.equal(progressEvidence(3, 5), null);
-  const g = newGoal("apply openspec change demo", T0, budgetFromOpenRows(2));
+  const g = newGoal("apply openspec change demo", T0);
   g.source = tasksPathFor("/tmp", "demo");
   g.openRows = 2;
-  assert.equal(g.budget.continuationLimit, 2);
+  assert.equal(g.budget.continuationLimit, null);
   const block = renderGoalBlock(g, T1);
+  assert.ok(block.indexOf("budget: none") >= 0);
   assert.ok(block.indexOf("task file:") >= 0);
   assert.ok(block.indexOf("open rows 2") >= 0);
   assert.ok(block.length <= BLOCK_CHAR_CEILING);

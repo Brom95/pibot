@@ -19,28 +19,28 @@ export const PAUSE_NO_PROGRESS = "no-progress";
 export const PAUSE_BUDGET = "budget-spent";
 export const PAUSE_ABORTED = "aborted";
 
-// Provisional numbers. Row 6.2 replaces them with numbers from a measured window.
+// The numbers row 6.2 measured. They are no longer defaults (row 6.5 took the limits out): they are the
+// record of the window that produced them, and an environment value is what puts a number back.
 export const DEFAULT_CONTINUATION_LIMIT = 4;
 export const DEFAULT_WALL_SECONDS_LIMIT = 900;
 export const NO_PROGRESS_LIMIT = 2;
 
-// The defaults are overridable from the environment, and the override is what makes the budget limit
-// measurable in a short harness window instead of only provable by a task long enough to spend 900 s.
-function envNumber(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (typeof raw !== "string" || raw.trim() === "") return fallback;
+// Limits are off unless a number is asked for: no default limit exists any more (row 6.5, the Master
+// decision of 2026-11-05). An environment value is the way to put a number back, and it is also what
+// makes a guard measurable in a short window.
+export function defaultContinuationLimit(): number | null {
+  return envContinuationLimit();
+}
+
+export function defaultWallSecondsLimit(): number | null {
+  return envWallSecondsLimit();
+}
+
+export function defaultNoProgressLimit(): number | null {
+  const raw = process.env.PIBOT_GOAL_NO_PROGRESS_LIMIT;
+  if (typeof raw !== "string" || raw.trim() === "") return null;
   const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
-}
-
-export function defaultContinuationLimit(): number {
-  const override = envContinuationLimit();
-  return override === null ? DEFAULT_CONTINUATION_LIMIT : override;
-}
-
-export function defaultWallSecondsLimit(): number {
-  const override = envWallSecondsLimit();
-  return override === null ? DEFAULT_WALL_SECONDS_LIMIT : override;
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
 }
 
 // The override read on its own, so a goal an apply act opened can take its budget from the environment
@@ -59,9 +59,7 @@ export function envWallSecondsLimit(): number | null {
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
 }
 
-export function defaultNoProgressLimit(): number {
-  return envNumber("PIBOT_GOAL_NO_PROGRESS_LIMIT", NO_PROGRESS_LIMIT);
-}
+
 export const OBJECTIVE_MAX_CHARS = 400;
 export const BLOCK_CHAR_CEILING = 900;
 
@@ -73,6 +71,9 @@ export const EVIDENCE_MARKER = "GOAL-EVIDENCE:";
 export const CLAIM_MARKER = "GOAL-CLAIM-ACHIEVED";
 export const BLOCKER_MARKER = "GOAL-BLOCKER:";
 export const WAIT_MARKER = "GOAL-WAIT-FOR:";
+// The agent route to a goal: the agent names the objective in its own answer and the extension opens
+// the goal. Row 6.5 - the Master decision of 2026-11-05 that the agent may start a goal itself.
+export const OPEN_MARKER = "GOAL-OPEN:";
 
 let counter = 0;
 
@@ -127,16 +128,18 @@ export function secondsSince(iso: string, now: string): number {
 }
 
 export interface BudgetLeft {
-  continuations: number;
-  wallSeconds: number;
+  // null means no limit, and a guard that meets null does not fire (row 6.5).
+  continuations: number | null;
+  wallSeconds: number | null;
 }
 
 export function budgetLeft(goal: Goal, now: string): BudgetLeft {
   const used = secondsSince(goal.budget.activatedAt, now);
-  return {
-    continuations: Math.max(0, goal.budget.continuationLimit - goal.budget.continuationsUsed),
-    wallSeconds: Math.max(0, goal.budget.wallSecondsLimit - used),
-  };
+  const continuations = goal.budget.continuationLimit === null
+    ? null
+    : Math.max(0, goal.budget.continuationLimit - goal.budget.continuationsUsed);
+  const wallSeconds = goal.budget.wallSecondsLimit === null ? null : Math.max(0, goal.budget.wallSecondsLimit - used);
+  return { continuations, wallSeconds };
 }
 
 // The block that opens a turn: a fixed compact shape with a character ceiling, not a growing text.
@@ -146,7 +149,9 @@ export function renderGoalBlock(goal: Goal, now: string): string {
     GOAL_BLOCK_HEAD + " " + goal.id + "]",
     "objective: " + goal.objective,
     "status: " + goal.status + (goal.pauseReason ? " (" + goal.pauseReason + ")" : ""),
-    "budget left: " + left.continuations + " continuations, " + left.wallSeconds + " s",
+    left.continuations === null && left.wallSeconds === null
+      ? "budget: none - no limit, the goal runs until a person, a closure or an abort stops it"
+      : "budget left: " + (left.continuations === null ? "no continuation limit" : left.continuations + " continuations") + ", " + (left.wallSeconds === null ? "no wall limit" : left.wallSeconds + " s"),
   ];
   if (goal.source) {
     const rows = typeof goal.openRows === "number" ? goal.openRows : -1;
@@ -155,7 +160,7 @@ export function renderGoalBlock(goal: Goal, now: string): string {
   if (goal.evidence.length > 0) lines.push("evidence: " + goal.evidence.slice(-3).join(" | "));
   if (goal.blocker) lines.push("blocker: " + goal.blocker);
   lines.push("close rule: achieved needs recorded evidence, unmet needs a named blocker.");
-  lines.push("markers: " + EVIDENCE_MARKER + " <fact you checked>, " + CLAIM_MARKER + " to claim closure, " + BLOCKER_MARKER + " <what blocks you>, " + WAIT_MARKER + " <what you wait for>.");
+  lines.push("markers: " + EVIDENCE_MARKER + " <fact you checked>, " + CLAIM_MARKER + " to claim closure, " + BLOCKER_MARKER + " <what blocks you>, " + WAIT_MARKER + " <what you wait for>, " + OPEN_MARKER + " <objective> when no goal is open.");
   const text = lines.join("\n");
   return text.length <= BLOCK_CHAR_CEILING ? text : text.slice(0, BLOCK_CHAR_CEILING);
 }
@@ -225,16 +230,6 @@ export function readTaskCounts(path: string): TaskCounts | null {
 
 // The budget is taken from the size of the work, not from a constant. The environment override still wins
 // inside newGoal, so a short measurement window can force a smaller number.
-export interface TaskBudget {
-  continuations: number;
-  wallSeconds: number;
-}
-
-export function budgetFromOpenRows(open: number): TaskBudget {
-  if (open >= 10) return { continuations: 8, wallSeconds: 2400 };
-  if (open >= 4) return { continuations: 4, wallSeconds: 900 };
-  return { continuations: 2, wallSeconds: 900 };
-}
 
 // A drop in open rows is the progress this goal measures. The evidence names both counts so a reader can
 // retrace it. No change, no evidence.
@@ -306,6 +301,52 @@ export function closeGoal(goal: Goal, status: string, detail: string): ClosureRe
   return { ok: false, refusal: "closure refused: unknown closing status " + status };
 }
 
+// Row 5.3. A question the agent put to the reader is a wait the goal can name without being told: in this
+// host a question is a tool call, and the tool name is read from the installed ask-user-question extension
+// (ask-user-question.ts:86, ASK_USER_QUESTION_TOOL_NAME). If that extension is not loaded, no wait is
+// recognised and the route does not exist - stated as a limit, not guessed at.
+export const QUESTION_TOOL_NAME = "ask_user_question";
+
+export function questionWaitText(input: unknown): string {
+  const data = input as { questions?: unknown } | undefined;
+  const list = Array.isArray(data?.questions) ? data.questions : [];
+  for (const item of list) {
+    const q = item as { question?: unknown; header?: unknown };
+    const text = typeof q?.question === "string" ? q.question.trim() : "";
+    const short = typeof q?.header === "string" ? q.header.trim() : "";
+    const chosen = text !== "" ? text : short;
+    if (chosen !== "") return chosen.slice(0, 160);
+  }
+  return "";
+}
+
+// A question pauses an active goal only. A closed goal, a goal that is already paused, and a call of any
+// other tool are none of this business.
+export function questionPause(goal: Goal | null, toolName: string, input: unknown): string | null {
+  if (toolName !== QUESTION_TOOL_NAME) return null;
+  if (!goal || goal.status !== GOAL_STATUS_ACTIVE) return null;
+  const text = questionWaitText(input);
+  return text === "" ? null : text;
+}
+
+export interface QuestionResume {
+  action: string;
+  why: string;
+}
+
+// The answer is the resume. A question that ended with an error answered nothing, so the goal stays paused
+// and the failure is named. Only a wait this route recorded is resumed here; a wait a reader or a marker
+// named keeps its own resume rule.
+export function questionResume(goal: Goal | null, toolName: string, isError: boolean): QuestionResume {
+  if (toolName !== QUESTION_TOOL_NAME) return { action: "none", why: "" };
+  if (!goal) return { action: "none", why: "" };
+  if (goal.status !== GOAL_STATUS_PAUSED || goal.pauseReason !== PAUSE_WAITS || goal.waitSource !== QUESTION_TOOL_NAME) {
+    return { action: "none", why: "" };
+  }
+  if (isError) return { action: "keep-paused", why: "the question ended with an error, so nothing was answered" };
+  return { action: "resume", why: "the reader answered the question the goal was waiting for" };
+}
+
 export function pauseGoal(goal: Goal, reason: string): void {
   if (goal.status === GOAL_STATUS_ACHIEVED || goal.status === GOAL_STATUS_UNMET) return;
   goal.status = GOAL_STATUS_PAUSED;
@@ -331,10 +372,11 @@ export interface MarkerFindings {
   claim: boolean;
   blocker: string | null;
   wait: string | null;
+  open: string | null;
 }
 
 export function readMarkers(text: string): MarkerFindings {
-  const out: MarkerFindings = { evidence: [], claim: false, blocker: null, wait: null };
+  const out: MarkerFindings = { evidence: [], claim: false, blocker: null, wait: null, open: null };
   for (const line of (text || "").split("\n")) {
     const t = line.trim();
     if (t.startsWith(EVIDENCE_MARKER)) {
@@ -346,6 +388,9 @@ export function readMarkers(text: string): MarkerFindings {
     } else if (t.startsWith(WAIT_MARKER)) {
       const value = t.slice(WAIT_MARKER.length).trim();
       if (value !== "") out.wait = value.slice(0, 300);
+    } else if (t.startsWith(OPEN_MARKER)) {
+      const value = t.slice(OPEN_MARKER.length).trim();
+      if (value !== "" && out.open === null) out.open = value.slice(0, OBJECTIVE_MAX_CHARS);
     } else if (t.includes(CLAIM_MARKER)) {
       out.claim = true;
     }
@@ -406,6 +451,8 @@ export function statusLine(goal: Goal | null, now: string): string | null {
   const left = budgetLeft(goal, now);
   const objective = goal.objective.length > 48 ? goal.objective.slice(0, 48) + "..." : goal.objective;
   const pause = goal.pauseReason ? "/" + goal.pauseReason : "";
-  const used = goal.budget.continuationsUsed + "/" + goal.budget.continuationLimit;
+  const used = goal.budget.continuationLimit === null
+    ? goal.budget.continuationsUsed + " used, no limit"
+    : goal.budget.continuationsUsed + "/" + goal.budget.continuationLimit;
   return "goal " + goal.id + " " + goal.status + pause + " | " + objective + " | continuations " + used;
 }

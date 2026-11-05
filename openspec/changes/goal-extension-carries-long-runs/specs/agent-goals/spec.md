@@ -32,10 +32,10 @@ The system SHALL keep exactly one focused goal for a conversation when several g
 - **THEN** exactly one of them is focused and the goal block names it
 
 ### Requirement: An open goal is continued
-The system SHALL request one continuation when the agent reaches a settle boundary, the focused goal is active, and a budget remains, and SHALL tell the reader in the chat that the system is continuing on its own. A continuation the system requested SHALL be recorded in the conversation as its own report block, not as answer text.
+The system SHALL request one continuation when the agent reaches a settle boundary, the focused goal is active, and no limit a person set is spent, and SHALL tell the reader in the chat that the system is continuing on its own. A continuation the system requested SHALL be recorded in the conversation as its own report block, not as answer text.
 
 #### Scenario: Idle with an active goal
-- **WHEN** the agent goes idle while the focused goal is active and a budget remains
+- **WHEN** the agent goes idle while the focused goal is active and no limit a person set is spent
 - **THEN** one continuation is requested and the chat carries the continuation notice as its own report block
 
 #### Scenario: A paused goal is not continued
@@ -57,16 +57,16 @@ The system SHALL deliver the goal state of the focused goal together with the ac
 - **WHEN** a continuation the system requested starts a turn
 - **THEN** that turn carries the goal block naming the objective, the status, the focus and the remaining budget
 
-### Requirement: A limit stops the continuation
-The system SHALL stop continuing an open goal when a turn budget is spent, when a wall-clock budget is spent, or when repeated continuations produce no substantive progress. Each stop names its reason: budget-spent, no-progress, waits-for-the-person or aborted. A spent budget produces a wrap-up that names what remains, then closes or pauses the goal.
+### Requirement: No automatic limit stops the goal
+The system SHALL continue an active focused goal at a settle boundary without an automatic turn limit, wall-clock limit or no-progress limit. The system stops a goal only when a reader pauses or closes it, when a closure act closes it, or when the run is aborted. A limit a person set through the environment is honoured: it names its reason (budget-spent or no-progress) and a spent limit produces a wrap-up that names what remains, then pauses the goal.
 
-#### Scenario: No progress pauses the goal
-- **WHEN** continuations repeat without substantive work on the focused goal
-- **THEN** the goal is paused with the reason no-progress and no further continuation is requested
+#### Scenario: No automatic limit stops an active goal
+- **WHEN** continuations repeat while no limit is set
+- **THEN** each settle boundary requests one continuation and no pause act is recorded
 
-#### Scenario: A spent budget produces a wrap-up
-- **WHEN** the budget of the focused goal is spent
-- **THEN** the conversation carries a wrap-up naming what remains, and the goal is closed with evidence or paused with the reason budget-spent
+#### Scenario: A limit a person set produces a wrap-up when it is spent
+- **WHEN** a continuation limit set through the environment is spent
+- **THEN** the conversation carries a wrap-up naming what remains, and the goal is paused with the reason budget-spent
 
 #### Scenario: An unrelated message does not resume a waiting goal
 - **WHEN** a message that does not answer the named wait arrives while the goal is paused as waits-for-the-person
@@ -99,15 +99,15 @@ The system SHALL show, on the existing status line of agent messages, that a goa
 - **THEN** the status line carries no goal element
 
 ### Requirement: An apply act opens a goal automatically
-The system SHALL open one goal automatically when a reader message invokes the OpenSpec apply command for a change whose task file exists in the working directory, and SHALL take the budget of that goal from the open task-row count in that file. The apply act itself SHALL reach the agent unchanged. A second apply act for the same change SHALL not open a second goal.
+The system SHALL open one goal automatically when a reader message invokes the OpenSpec apply command for a change whose task file exists in the working directory, and SHALL name the open task-row count of that file in the open notice. The apply act itself SHALL reach the agent unchanged. A second apply act for the same change SHALL not open a second goal.
 
 #### Scenario: The apply act opens the goal
 - **WHEN** a reader message invokes the apply command for a change whose task file carries open rows
-- **THEN** one goal opens, its objective names the change, its budget is taken from the open-row count, the chat carries the open notice, the status line shows the goal, and the apply act still reaches the agent
+- **THEN** one goal opens with no limit set, its objective names the change, the open notice names the open-row count, the status line shows the goal, and the apply act still reaches the agent
 
 #### Scenario: An apply act that names no change opens nothing
 - **WHEN** a reader message invokes the apply command and no task file answers what it names
-- **THEN** no goal opens, no budget is spent, and the apply act still reaches the agent
+- **THEN** no goal opens, no goal state is written, and the apply act still reaches the agent
 
 #### Scenario: A repeated apply does not stack goals
 - **WHEN** a second apply act names a change that already holds an open goal
@@ -115,4 +115,25 @@ The system SHALL open one goal automatically when a reader message invokes the O
 
 #### Scenario: Task progress counts as progress
 - **WHEN** the open-row count of the task file drops while the goal is active
-- **THEN** the drop is recorded as evidence, and the no-progress guard does not fire on that turn
+- **THEN** the drop is recorded as evidence, and a no-progress limit a person set does not fire on that turn
+
+### Requirement: The agent may open a goal itself
+The system SHALL open one goal when the agent names an objective in its own answer while no goal is open for the conversation, and SHALL name in the open notice that the agent opened it and what limit is in force. While a goal is open for the conversation, an objective named in an answer SHALL open no second goal.
+
+#### Scenario: The agent opens the first goal of the conversation
+- **WHEN** the agent names an objective in its answer and no goal is open for that conversation
+- **THEN** one goal opens active with that objective and no limit, the chat carries the open notice that names the agent as the one who opened it, and the status line shows the goal
+
+#### Scenario: An objective named while a goal is open opens nothing
+- **WHEN** an answer names an objective while the conversation already holds an open or paused goal
+- **THEN** no second goal opens, the open goal keeps its focus, and no open notice is sent
+### Requirement: A question the agent asked is a named wait
+The system SHALL pause an active focused goal when the agent puts a question to the reader through the question act this host exposes, and SHALL name that question as the wait. While a goal is paused on that wait the system requests no continuation. The system SHALL make the goal active again when that question is answered, and the resume names the question it cleared.
+
+#### Scenario: The question pauses the goal before it is answered
+- **WHEN** the agent puts a question to the reader while the focused goal is active
+- **THEN** the goal is paused with the reason waits-for-the-person, the blocker names the question, and no continuation is requested while the question waits
+
+#### Scenario: The answer resumes the goal
+- **WHEN** the question that paused the goal is answered through the same act
+- **THEN** the goal is active again, and the resume notice names the question it cleared
