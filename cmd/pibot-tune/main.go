@@ -23,6 +23,9 @@ func main() {
 	provider := flag.String("provider", "", "provider name, default the bridge file and then the pi settings file")
 	modelFlag := flag.String("model", "", "model id, default the bridge file and then the pi settings file")
 	measure := flag.Bool("measure", false, "run the bounded measurement suite against the engine and print what it measured, writing nothing")
+	derive := flag.Bool("derive", false, "run the measurement suite, then print the candidate values the measurements produce against the live configuration, writing nothing")
+	workerCost := flag.Int("worker-cost-seconds", 0, "slot time one worker attempt is allowed to cost, default the allowance written in tasks.md")
+	contentionFactor := flag.Int("contention-factor", 0, "factor that turns a measured request wall into a timeout, default the allowance written in tasks.md")
 	prefillSizes := flag.String("prefill-sizes", "", "comma-separated prompt sizes for the prefill probe, default the budget written in tasks.md row 4.1")
 	queueSize := flag.Int("queue-size", 0, "requests the queue probe sends at once, default the budget")
 	requestCeiling := flag.Int("request-ceiling-seconds", 0, "wall ceiling for one probe request, default the budget")
@@ -52,8 +55,8 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println(tune.EngineReport(model, engine))
-	if !*measure {
-		fmt.Println("no measurement was run: pass -measure to ask the engine what it costs. The command writes nothing either way.")
+	if !*measure && !*derive {
+		fmt.Println("no measurement was run: pass -measure to ask the engine what it costs, or -derive to ask what the measurements produce. The command writes nothing either way.")
 		return
 	}
 	budget := tune.DefaultBudget()
@@ -75,16 +78,41 @@ func main() {
 		budget.SuiteCeiling = time.Duration(*suiteCeiling) * time.Second
 	}
 	measurement, runErr := tune.RunMeasurement(context.Background(), model.BaseURL, model.ModelID, model, budget, nil)
-	// A suite a ceiling stopped still prints the rows it reached, because a reader has to see how far the
-	// measurement got before reading the refusal.
-	if len(measurement.Thinking) > 0 || len(measurement.Prefill) > 0 || measurement.QueueParallel.Label != "" {
-		fmt.Println(tune.MeasureReport(measurement))
-	}
 	if runErr != nil {
+		// A suite a ceiling stopped still prints the rows it reached, because a reader has to see how far the
+		// measurement got before reading the refusal.
+		if len(measurement.Thinking) > 0 || len(measurement.Prefill) > 0 || measurement.Worker.Label != "" || measurement.QueueParallel.Label != "" {
+			fmt.Println(tune.MeasureReport(measurement))
+		}
 		fmt.Fprintln(os.Stderr, "pibot-tune:", runErr)
 		os.Exit(1)
 	}
 	fmt.Println(tune.MeasureReport(measurement))
+	if !*derive {
+		return
+	}
+	allowance := tune.DefaultAllowance()
+	if *workerCost > 0 {
+		allowance.WorkerCost = time.Duration(*workerCost) * time.Second
+	}
+	if *contentionFactor > 0 {
+		allowance.ContentionFactor = *contentionFactor
+	}
+	cfg, err := tune.ReadEngineConfig(home.EngineConfigPath())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pibot-tune:", err)
+		os.Exit(1)
+	}
+	candidates, err := tune.Derive(measurement, engine, cfg, allowance)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pibot-tune:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("allowance used: %s of slot time for one worker attempt, contention factor %d\n", allowance.WorkerCost, allowance.ContentionFactor)
+	fmt.Println(tune.DerivationReport(candidates))
+	// The count of keys read is stated because the requirement that keys a tuner does not derive are left
+	// alone has to be visible in the run, not only in a test.
+	fmt.Printf("the derivation read %d keys from %s and wrote nothing\n", len(cfg.Order), cfg.Path)
 }
 
 // parseIntList reads the prompt sizes a person named on the command line. A size that is not a positive

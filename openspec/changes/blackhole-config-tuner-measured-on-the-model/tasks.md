@@ -76,12 +76,89 @@
   - Mutation checks on the four new guards, 13:50:59 UTC, each applied to `internal/tune/probe.go` and then reverted: removing the per-request ceiling report fails exactly `TestAProbeRowOverTheCeilingIsRefused`; widening the prompt-size tolerance from 2 percent to 90 percent fails exactly `TestAPromptThatCameOutADifferentSizeIsAFinding`; ignoring the thinking-level map fails three tests (`TestThinkingProbeSpellsLevelsTheWayTheEngineWants`, `TestThinkingCostNamesReasoningCharactersAndCompletionTokens`, `TestEngineEffortForUsesTheMapThisMachineCarries`) because three tests read that map; removing the suite-ceiling naming fails exactly `TestTheSuiteCeilingIsNamedWhenItStopsARun`. Restored tree: 35 tests pass, `gofmt -l` silent, `go vet` silent.
   - Verify: the live numbers quoted, and every derived worker budget names the queue cost it measured.
 
+- [x] 4.5 Add the worker-shaped row the derivation needed and row 4.1 left out: one request with a prompt as
+  large as the biggest worker prompt the configuration can ask for, and an answer cap long enough to be a real
+  answer.
+  - Why this row exists: every prefill row caps generation at 8 tokens on purpose, so the suite measured the
+    cost of reading a prompt and never the cost of a worker attempt. Row 5.1 has to derive
+    `workerAttemptTimeoutMs` from a cost, and a cost the suite never measured is not a measurement. Found while
+    writing the derivation, before any timeout number was written down.
+  - `WorkerProbe` (internal/tune/probe.go) asks 40000 prompt tokens with an answer cap of 2000 tokens and
+    thinking spelled off, and `Budget.WorkerCeiling()` gives it twice the prefill ceiling (3m0s) because a
+    worker row pays for a full prompt and a full answer. `askOnce` now takes the ceiling the caller names, so
+    the number the rule enforces and the number a refusal names are one number.
+  - Measured three times on the live engine: 21.004s at 14:02:54 UTC, 21.088s at 14:24:58 UTC and 21.012s at
+    14:38:06 UTC, each with 40025 prompt tokens measured, engine-reported prefill 20515.8 / 20571.5 / 20563.1 ms
+    at 1951 / 1946 / 1946 tokens per second, and generation 466 / 496 / 428 ms at 62 / 58 / 68 tokens per second.
+    The answer the model chose was 29 completion tokens, so the cap bounds the request and not the answer, and
+    the decode half of a worker attempt costs about half a second at this prompt - the prefill half is the cost.
+  - Contention is what the timeout has to survive, and it is measured: the same 1222-token thinking request with
+    thinking off took 1.834s at 14:36:58 UTC, 1.946s at 13:48:13 UTC and 26.355s at 14:00:23 UTC, and a
+    1012-token prefill row took 29.267s wall while the engine reported prompt_ms 1088.0 at 14:21:49 UTC. The
+    spread is a queue in front of the probe, and it is the reason the allowance carries a contention factor
+    instead of a bare measured cost.
+  - `TestTheWorkerProbeRefusesABudgetThatNamesNoWorkerRow` and `TestTheWorkerProbeIsHeldToItsOwnWiderCeiling`
+    cover the row. The second test found a real defect: `askOnce` applied the prefill ceiling to every probe,
+    so a worker row was killed by the wrong ceiling and the refusal named the wrong number. Red first: the test
+    failed with "the probe worker-attempt did not answer inside its ceiling of 100ms" while the worker ceiling
+    was 200ms.
+  - Verify: the three measured walls quoted, the ceiling the row is held to named, and the ceiling the refusal
+    names proven by a test that outlives it.
+
 ## 5. The derivation table
 
-- [ ] 5.1 Write the derivation table with one row per key: the key, the measurement it consumes, and the source the shape is borrowed from.
-  - Verify: a test asserts no table row yields a value while its measurement is absent. A second test enforces the pairing rule that `observeAfterTokens` must not exceed `observerChunkMaxTokens`, and fails while a candidate breaks it - the engine warning measured on 2026-11-05 is the reason the rule exists.
-- [ ] 5.2 Report a reader-facing key instead of writing it.
-  - Verify: a test where a candidate differs on a reader-facing key (status gauge, worker notification switch, recall response cap): the output names the difference and the live file keeps its value.
+- [x] 5.1 Write the derivation table with one row per key: the key, the measurement it consumes, and the source the shape is borrowed from.
+  - `DerivationTable()` in internal/tune/derive.go carries 17 rows, each naming the key, its kind, the rule, the
+    measurement the rule consumes, the borrowed shape with its source line, and - for a row that is not derived -
+    the measurement it would need before it could be derived. Four kinds exist: derived, reader-facing, underived,
+    never written. A candidate carries the rule text of its table row and the write permission of its table row
+    (`candidateRule`, `writableOf`), so the table is the only place that decides either.
+  - Two measured numbers carry the cost rules, both stated in `DefaultAllowance()`: a worker attempt may cost 25s
+    of slot time (the measured worker row was 21.0s, rounded up to the next 5s), and the contention factor 16 is
+    the next power of two above the 13.5 times inflation measured between the same request shape at 13:48:13 UTC
+    and at 14:00:23 UTC.
+  - The monotonic rule is written as code: `checkNoUnauthorisedRise` refuses a derived value above the value the
+    file carries today unless the table marks that key as a ceiling. A timeout is a ceiling (a bigger number is a
+    bigger allowance); a prompt bound is not (a bigger number is a bigger demand on the single slot).
+  - `measuredPrefillRate` costs a prompt at the nearest measured band at or above its size, never at a faster band
+    below or above it, because the rate climbs with size on this engine (977 tokens per second at 1012 against
+    1955 at 40012) and the faster rate is the cheaper estimate.
+  - Verify lines satisfied: `TestNoDerivedValueSurvivesTheRemovalOfItsMeasurement` removes the worker row, the
+    prefill rows and the thinking rows one at a time and each refusal names the key that lost its measurement;
+    `TestThePairingRuleLowersATriggerThatAsksForMoreThanOneBatchHolds` enforces the pairing rule with the live
+    fixture 59000 against 40000; `TestEveryTableKeyAppearsInTheDerivationOutput` fails if a table row produces no
+    candidate, or if a derived row names no measurement, or if any row names no borrowed shape.
+  - Mutation checks on the derivation guards, 14:35:19 UTC and 14:36:19 UTC, each applied to
+    `internal/tune/derive.go` and then reverted, each failing exactly one test: dropping the contention factor
+    (`TestWorkerTimeoutComesFromTheMeasuredWorkerRow`); making the lowering loop pick the smallest measured size
+    (`TestAnUnaffordableLivePromptIsLoweredToTheLargestSizeThatWasMeasured`); making the pairing rule never lower
+    (`TestThePairingRuleLowersATriggerThatAsksForMoreThanOneBatchHolds`); keying the rise guard on the wrong field
+    (`TestOnlyACeilingKeyMayRiseAboveTheValueTheFileCarries`); removing the agreement shortcut on a reader-facing
+    difference (`TestAReaderFacingAgreementIsReadAsAnAgreement`); making every key writable
+    (`TestThePoolTargetIsStatedAndNotWritten`); keeping the stage entry without its thinking rows
+    (`TestNoDerivedValueSurvivesTheRemovalOfItsMeasurement`); and two mutations of the band rule - taking the
+    biggest measured row (`TestASmallLivePromptIsCostedAtTheNearestMeasuredBandAboveIt`) and taking the row strictly
+    above instead of at the size (`TestAnUnaffordableLivePromptIsLoweredToTheLargestSizeThatWasMeasured`). Restored
+    tree: 55 tests pass, `go vet` silent.
+  - Verify: satisfied as written.
+- [x] 5.2 Report a reader-facing key instead of writing it.
+  - Four keys are reader-facing: `statusBar`, `showWorkerNotifications`, `recallResponseMaxChars`,
+    `retainedToolOutputMaxTokens`. Each carries kind reader-facing and `Writable: false`, and its candidate value is
+    the value the file carries, so a write act has nothing to write on them.
+  - `readerDifference` puts two values side by side for the person who owns the switch: the value the file carries
+    and what a measured finding asks for, with the measurement named in the sentence. `readerRecommendations()`
+    carries a measured request for two of the four (`statusBar` yes, from the gauge being the only visible sign of
+    context pressure and the daemon rendering status text as a status element; `showWorkerNotifications` no, from
+    the 302 setStatus records measured in 150 idle seconds on 2026-11-05) and states nil for the other two, because
+    the suite measured nothing that bears on them. A nil is printed as "no measurement in the suite bears on this
+    switch", which is a limit and not a preference.
+  - `TestADifferenceOnAReaderFacingKeyIsNamedAndTheFileKeepsItsValue` is the verify line written as code: a fixture
+    where the file carries `showWorkerNotifications` yes and `statusBar` no, the measured findings ask for the
+    opposite; the candidate keeps the file value, the report names both values and names the 302-record measurement
+    behind the request, and the two keys with no measurement say so.
+  - `TestAReaderFacingAgreementIsReadAsAnAgreement` closes the other half: when the file already carries what the
+    measurement asks for, the report says that instead of opening a decision the reader has nothing to decide.
+  - Verify: satisfied as written.
 
 ## 6. The write path
 
@@ -101,10 +178,56 @@
 
 ## 8. The live comparison against the hand-tuned baseline
 
-- [ ] 8.1 Run the command report-only on this machine's model and write the comparison against the 2026-11-05 hand-tuned values into this row.
-  - Verify: the two sets side by side, each derived value carrying the measurement behind it, and every key where the tuner disagrees with the hand value named with the reason for the disagreement.
+- [x] 8.1 Run the command report-only on this machine's model and write the comparison against the 2026-11-05 hand-tuned values into this row.
+  - Live run: ``go run ./cmd/pibot-tune -derive`` 14:36:58 UTC to 14:38:06 UTC, exit 0, against
+    ``strata/qwen3.8-flash-next-iq3_xxs`` at ``http://127.0.0.1:8080/v1``, reading 41 keys from
+    ``/home/brom/.pi/agent/pi-blackhole/pi-blackhole-config.json`` and writing nothing. Allowance used: 25s of slot
+    time per worker attempt, contention factor 16.
+  - The two sets side by side. Hand is the value the file carried after the 2026-11-05 hand tune; derived is what
+    the measurement produced; the measurement column states what the derived value came from.
+
+| key | hand | derived | measurement behind the derived value |
+| --- | --- | --- | --- |
+| ``observerChunkMaxTokens`` | 40000 | 40000, kept | the 40012-token row cost 20.5s at 1955 tokens per second, inside the 25s allowance, under the vendor share cap 120000 |
+| ``observeAfterTokens`` | 40000 | 40000, kept | the pairing rule against the observer bound 40000, with the engine warning of 09:22 UTC as its reason |
+| ``reflectorInputMaxTokens`` | 24000 | 24000, kept | 12.3s at the 1955 tokens per second band, under the vendor share cap 80000 |
+| ``dropperInputMaxTokens`` | 20000 | 20000, kept | 10.2s at the same band, under the vendor share cap 80000 |
+| ``observationsPoolMaxTokens`` | 20000 | 20000, kept | 10.2s, because the pool is read back inside a worker prompt |
+| ``observationsPoolTargetTokens`` | 10000 | 10000, stated and not written | half of the pool maximum, and the vendor loader resets the key anyway (``docs/CONFIG.md``:434-440) |
+| the three stage model entries | thinking off | thinking off, kept | 0 reasoning characters and 15 completion tokens at off against 368 and 90 at the configured level max, spelled xhigh for this model entry |
+| ``workerAttemptTimeoutMs`` | 300000 | 340000 | the 21.012s measured worker attempt times the measured contention factor 16, rounded up to 340s |
+| ``providerIdleTimeoutMs`` | 60000 | 60000, underived | no row of the suite measures an idle provider connection |
+| ``reflectAfterTokens`` | 100000 | 100000, underived | no row measures what a session produces between observations |
+| ``agentMaxTokens`` | 3000 | 3000, underived | the suite measured probe answers of 15 to 154 completion tokens, which is not a run |
+| ``agentMaxTurns`` | 4 | 4, underived | no row measures turns |
+| ``statusBar``, ``showWorkerNotifications``, ``recallResponseMaxChars``, ``retainedToolOutputMaxTokens`` | yes, no, 48000, 20000 | reported, never written | reader-facing kind, ``Writable: false`` |
+| ``compactAfterPreset`` | default | never written | design D6 |
+
+  - One disagreement, named with its reason: ``workerAttemptTimeoutMs``, 300000 against 340000. The hand value is
+    smaller than the measured need of this machine (336.2s of measured worker cost, plus the queue headroom the
+    contention factor carries), and the table marks that key a ceiling, so a rise is what the measurement
+    authorises. The rise was not applied: this run wrote nothing, and the write act is rows 6.1 to 6.3.
+  - The tuner reproduced every hand-tuned cost limit it can measure, and it refuses to invent the four it cannot:
+    ``reflectAfterTokens``, ``agentMaxTokens``, ``agentMaxTurns`` and ``providerIdleTimeoutMs`` stay at the hand
+    values with the missing measurement named in the report.
+  - Verify: satisfied as written - the two sets side by side, each derived value carrying its measurement, and the
+    single disagreement named with its reason.
 - [ ] 8.2 State the reload question from the live run instead of closing it.
-  - Verify: the report names whether a fresh agent process read the written file. If that run did not measure it, this row says it is unmeasured and names the path that would measure it.
+  - Stated from the live run, and still open. The run of 14:36:58 UTC wrote nothing, so no fresh agent process read
+    a written file during it, and the question stays unmeasured. The command states the question in its own report
+    on every derivation run, in one line that the code writes (``reloadQuestion`` in ``internal/tune/derive.go`):
+    the reload question stays open, this run wrote nothing, whether a running engine process re-reads this file
+    after a write is unmeasured on this machine, the named path that ends the question is a fresh process, and the
+    command never restarts the daemon because a restart costs a drain of up to 4 minutes.
+  - The path that would measure it, named rather than taken: after the write act of row 6.2 lands, write one
+    derived value, start a fresh agent process, and read the per-session observational-memory cursor files under
+    ``~/.pi/agent/pi-blackhole/`` - the pair ``<session>-pending.json`` and ``<session>-pending.stale.json`` - for
+    the worker states the hand tune changed on 2026-11-05 between 12:11 and 12:27 MSK, from ``skipped`` and
+    ``not_due`` to ``recorded`` and ``empty``. A fresh process that carries the new numbers is the measurement; a
+    fresh process that carries the old ones says the file is read somewhere else.
+  - Verify: the report line exists in the code and in the live run, and this row states the question as unmeasured
+    with the path that would close it. The row stays open until the write act of row 6.2 exists, because the only
+    measurement that closes it needs a write.
 
 ## 9. Verify and land
 

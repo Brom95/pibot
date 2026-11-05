@@ -238,7 +238,8 @@ func stripTrailingCommas(text string) (string, int) {
 	return out.String(), firstRemovedLine
 }
 
-// The bytes the scan above compares, named once. A JSON string ends at 34 and an escape starts at 92.
+// The bytes the JSON scans in this package compare, named once. A JSON string ends at 34 and an escape
+// starts at 92. The config reader and the lenient reader of the model file share this one family.
 const (
 	jsonQuote          = 34
 	jsonBackslash      = 92
@@ -249,4 +250,6 @@ const (
 	jsonCarriageReturn = 13
 	jsonCloseBracket   = 93
 	jsonCloseBrace     = 125
+	jsonOpenBrace      = 123
+	jsonColon          = 58
 )

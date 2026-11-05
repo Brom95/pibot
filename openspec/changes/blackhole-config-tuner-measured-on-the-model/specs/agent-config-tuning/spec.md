@@ -106,3 +106,36 @@ The tuner package SHALL carry its own row in every module guard that classifies 
 #### Scenario: A layer of the running process reaches for the tool
 - **WHEN** a package of the core, the centre or either concrete side imports the tuner package
 - **THEN** the guard test refuses the edge and names the group each package belongs to
+
+### Requirement: A reader-facing key is reported and never written
+The tuner SHALL report each reader-facing key of the engine configuration - the context gauge switch, the worker notification switch, the recall response cap and the retained tool output cap - and SHALL NOT write any of them, whatever its measurements say.
+
+#### Scenario: A measured finding disagrees with the value the file carries
+- **WHEN** a measured fact about this machine asks for a different value of a reader-facing key
+- **THEN** the report states the value the file carries and the value the finding asks for
+- **AND** it names the measurement behind the request
+- **AND** the file keeps its own value
+
+#### Scenario: The file already carries what the finding asks for
+- **WHEN** the value the file carries equals what the measured finding asks for
+- **THEN** the report states that agreement
+- **AND** it opens no decision the reader has nothing to decide
+
+#### Scenario: No measurement bears on the key
+- **WHEN** no measurement in the run bears on a reader-facing key
+- **THEN** the report states that fact
+- **AND** it states no preference in place of the missing measurement
+
+### Requirement: A derived value does not rise above the value the configuration carries
+The tuner SHALL keep every derived value at or below the value the live configuration carries, except on a key its derivation table marks a ceiling, where a larger number is a larger allowance and not a larger demand on the engine slot.
+
+#### Scenario: A measured cost exceeds the timeout the file carries
+- **WHEN** a measured worker attempt costs more than the worker timeout the file carries
+- **AND** the key is marked a ceiling in the derivation table
+- **THEN** the tuner proposes the larger timeout
+- **AND** it names the measured attempt cost and the contention factor it multiplied
+
+#### Scenario: No measured row asks for a larger prompt bound
+- **WHEN** the measured rows ask for no larger prompt bound and the key is not marked a ceiling
+- **THEN** the tuner refuses the rise
+- **AND** it names the key and the rule that refused it

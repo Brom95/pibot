@@ -330,6 +330,36 @@ func TestEngineEffortForUsesTheMapThisMachineCarries(t *testing.T) {
 	}
 }
 
+func TestTheWorkerProbeRefusesABudgetThatNamesNoWorkerRow(t *testing.T) {
+	server := httptest.NewServer((&probeLog{}).handler())
+	defer server.Close()
+	b := testBudget()
+	b.WorkerPromptTokens = 0
+	_, err := WorkerProbe(context.Background(), server.URL+"/v1", "x", testConfig(), b, server.Client())
+	if err == nil || !strings.Contains(err.Error(), "names no prompt size") {
+		t.Fatalf("the worker probe accepted a budget with no prompt size and returned %v; it has to refuse and name what is missing", err)
+	}
+}
+
+func TestTheWorkerProbeIsHeldToItsOwnWiderCeiling(t *testing.T) {
+	b := testBudget()
+	b.WorkerPromptTokens = 10
+	b.WorkerMaxTokens = 20
+	log := &probeLog{sleep: 300 * time.Millisecond, answers: []recordedAnswer{answerPrefill}}
+	server := httptest.NewServer(log.handler())
+	defer server.Close()
+	// The prefill ceiling is narrowed to 100ms. A worker row is allowed twice it, so a 300ms request
+	// outlives the doubled ceiling and the refusal has to name the worker ceiling, not the prefill one.
+	b.PerRequestCeiling = 100 * time.Millisecond
+	_, err := WorkerProbe(context.Background(), server.URL+"/v1", "x", testConfig(), b, server.Client())
+	if err == nil {
+		t.Fatalf("a worker row of 300ms was accepted under a ceiling of %s", b.WorkerCeiling())
+	}
+	if !strings.Contains(err.Error(), "200ms") || !strings.Contains(err.Error(), "refused rather than believed") {
+		t.Errorf("the refusal %q does not name the worker ceiling of 200ms (twice the 100ms prefill ceiling)", err.Error())
+	}
+}
+
 func TestMeasureReportNamesTheBudgetTheWaitsAndTheCaveat(t *testing.T) {
 	m := Measurement{
 		Budget:     DefaultBudget(),
@@ -341,6 +371,7 @@ func TestMeasureReportNamesTheBudgetTheWaitsAndTheCaveat(t *testing.T) {
 			{Label: "thinking-3-low", Effort: "low", PromptTokens: 460, CompletionTokens: 72, ReasoningChars: 291, ContentChars: 39, Wall: 2190 * time.Millisecond},
 		},
 		Prefill:       []ProbeRow{{Label: "prefill-5-of-5", PromptTokens: 40012, NamedPromptTokens: 40000, CompletionTokens: 8, Wall: 20976 * time.Millisecond, Timings: ChatTimings{PromptTokens: 40012, PromptMS: 20825.0, PromptPerSecond: 1921.3, PredictedMS: 129.1}}},
+		Worker:        ProbeRow{Label: "worker-attempt", Effort: "none", NamedPromptTokens: 40000, PromptTokens: 40012, CompletionTokens: 640, ReasoningChars: 0, Wall: 60900 * time.Millisecond, Timings: ChatTimings{PromptTokens: 40012, PromptMS: 20481.3, PromptPerSecond: 1954, PredictedMS: 40000, PredictedPerSecond: 57}},
 		QueueParallel: ProbeRow{Label: "queue-parallel-all", Wall: 480 * time.Millisecond, SubWalls: []time.Duration{120 * time.Millisecond, 480 * time.Millisecond, 250 * time.Millisecond, 360 * time.Millisecond}},
 		QueueSerial:   ProbeRow{Label: "queue-serial", Wall: 650 * time.Millisecond, SubWalls: []time.Duration{240 * time.Millisecond, 160 * time.Millisecond, 120 * time.Millisecond, 130 * time.Millisecond}},
 		Fingerprints:  map[string]string{"queue": "abc123"},
@@ -349,11 +380,13 @@ func TestMeasureReportNamesTheBudgetTheWaitsAndTheCaveat(t *testing.T) {
 	want := []string{
 		"measurement against http://127.0.0.1:8080/v1 for qwen3.8-flash-next-iq3_xxs",
 		"budget: 5 prefill sizes up to 40000 tokens",
-		"ceiling 1m30s per request and 5m0s for the suite",
+		"a worker row of 40000 tokens with an answer capped at 2000 tokens",
+		"ceiling 1m30s per prefill request, 3m0s for a worker row and 5m0s for the suite",
 		"engine reports prompt_ms 20825.0 (1921 tokens per second)",
 		"thinking at max produced 435 reasoning characters and 96 completion tokens against 0 and 15 at none",
 		"4 requests at once took 480ms (spread 120ms to 480ms), the same 4 in series took 650ms",
 		"caveat: the engine answers one slot at a time",
+		"worker-attempt: effort none, asked for 40000 prompt tokens and the engine measured 40012",
 		"prompt fingerprint queue: abc123",
 	}
 	for _, piece := range want {

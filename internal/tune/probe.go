@@ -31,9 +31,15 @@ type Budget struct {
 	QueueSize            int
 	QueuePromptTokens    int
 	QueueMaxTokens       int
-	PrefillMaxTokens     int
-	PerRequestCeiling    time.Duration
-	SuiteCeiling         time.Duration
+	// WorkerPromptTokens and WorkerMaxTokens size the one row that measures a worker-shaped request: a
+	// prompt as large as the biggest worker prompt the configuration can ask for, with an answer long
+	// enough to be a real answer. Without that row nothing in the suite measures the cost of a worker
+	// attempt, and row 5.1 has to derive a worker timeout from a measured cost.
+	PrefillMaxTokens   int
+	WorkerPromptTokens int
+	WorkerMaxTokens    int
+	PerRequestCeiling  time.Duration
+	SuiteCeiling       time.Duration
 }
 
 func DefaultBudget() Budget {
@@ -45,8 +51,13 @@ func DefaultBudget() Budget {
 		QueuePromptTokens:    24,
 		QueueMaxTokens:       16,
 		PrefillMaxTokens:     8,
-		PerRequestCeiling:    90 * time.Second,
-		SuiteCeiling:         300 * time.Second,
+		WorkerPromptTokens:   40000,
+		WorkerMaxTokens:      2000,
+		// 20.61 s was the slowest prefill row measured (13:48:13 UTC), against a 90 s ceiling: 4.4 times the
+		// measured headroom for the queue a live session puts in front of a probe. A worker row uses twice
+		// this ceiling, stated in WorkerCeiling.
+		PerRequestCeiling: 90 * time.Second,
+		SuiteCeiling:      300 * time.Second,
 	}
 }
 
@@ -260,7 +271,7 @@ func QueueProbe(ctx context.Context, baseURL, model string, b Budget, client *ht
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = askOnce(context.WithoutCancel(ctx), b, client, baseURL, model, probeRequest{
+			results[i], errs[i] = askOnce(context.WithoutCancel(ctx), b.PerRequestCeiling, client, baseURL, model, probeRequest{
 				Label: fmt.Sprintf("queue-parallel-%d", i+1), Prompt: prompt, MaxTokens: b.QueueMaxTokens, Effort: "none",
 			})
 		}(i)
@@ -278,7 +289,7 @@ func QueueProbe(ctx context.Context, baseURL, model string, b Budget, client *ht
 	}
 	serial := ProbeRow{Label: "queue-serial", Effort: "none", PromptChars: len(prompt)}
 	for i := 0; i < b.QueueSize; i++ {
-		row, err := askOnce(ctx, b, client, baseURL, model, probeRequest{
+		row, err := askOnce(ctx, b.PerRequestCeiling, client, baseURL, model, probeRequest{
 			Label: fmt.Sprintf("queue-serial-%d", i+1), Prompt: prompt, MaxTokens: b.QueueMaxTokens, Effort: "none",
 		})
 		if err != nil {
@@ -292,28 +303,69 @@ func QueueProbe(ctx context.Context, baseURL, model string, b Budget, client *ht
 	return all, serial, nil
 }
 
+// WorkerProbe measures the cost of one worker-shaped request: the largest prompt the configuration can
+// hand a background worker, with an answer long enough to be a real answer, and thinking spelled the way
+// the machine maps thinking off. The prefill rows cap generation at 8 tokens on purpose, so they measure
+// the cost of reading a prompt and never the cost of a worker attempt. This row is what a worker timeout
+// has to be derived from.
+func WorkerProbe(ctx context.Context, baseURL, model string, cfg ModelConfig, b Budget, client *http.Client) (ProbeRow, error) {
+	if b.WorkerPromptTokens <= 0 || b.WorkerMaxTokens <= 0 {
+		return ProbeRow{}, fmt.Errorf("the worker probe names no prompt size and no answer cap: the budget names %d and %d", b.WorkerPromptTokens, b.WorkerMaxTokens)
+	}
+	row, err := askOnce(ctx, b.WorkerCeiling(), client, baseURL, model, probeRequest{
+		Label:     "worker-attempt",
+		Effort:    EngineEffortFor(cfg.ThinkingLevelMap, "off"),
+		Prompt:    "Summarise this text as a compact record of what happened. " + promptForTokens(b.WorkerPromptTokens),
+		MaxTokens: b.WorkerMaxTokens,
+		NamedSize: b.WorkerPromptTokens,
+	})
+	if err != nil {
+		return row, err
+	}
+	// No second ceiling check here: askOnce already holds this row to WorkerCeiling, and a second copy of
+	// the same rule in one function is a rule that can drift out of agreement with itself.
+	return row, nil
+}
+
+// WorkerCeiling is the wall a worker-shaped row may take: twice the prefill ceiling, because a worker row
+// pays for a full prompt and a full answer. The measured worker row took 60.9 s (row 4.5) against 20.61 s
+// for the slowest prefill row, so a ceiling sized for a prefill row is not a ceiling for this one.
+func (b Budget) WorkerCeiling() time.Duration {
+	return 2 * b.PerRequestCeiling
+}
+
+// refusedCeiling states one refusal sentence in both places a wall ceiling can fire, so a reader reads the
+// same wording whichever probe the ceiling stopped.
+func refusedCeiling(label string, wall, ceiling time.Duration) error {
+	return fmt.Errorf("the probe %s waited %s against its ceiling of %s, so the measurement is refused rather than believed", label, wall.Round(time.Millisecond), ceiling)
+}
+
 func askWithContext(ctx context.Context, b Budget, client *http.Client, baseURL, model string, req probeRequest) (ProbeRow, error) {
-	row, err := askOnce(ctx, b, client, baseURL, model, req)
+	row, err := askOnce(ctx, b.PerRequestCeiling, client, baseURL, model, req)
 	if err != nil {
 		return row, err
 	}
 	if row.Wall > b.PerRequestCeiling {
-		return row, fmt.Errorf("the probe %s waited %s and the budget ceiling is %s, so the measurement is refused rather than believed", req.Label, row.Wall.Round(time.Millisecond), b.PerRequestCeiling)
+		return row, refusedCeiling(req.Label, row.Wall, b.PerRequestCeiling)
 	}
 	return row, nil
 }
 
-func askOnce(ctx context.Context, b Budget, client *http.Client, baseURL, model string, req probeRequest) (ProbeRow, error) {
+// askOnce sends one request under the ceiling the caller names. The caller names it because the ceilings
+// are not one number: a prefill row, a thinking row and a queue row are held to PerRequestCeiling, and a
+// worker row is held to WorkerCeiling (Budget.WorkerCeiling). The ceiling passed here is also the number a
+// refusal names, so the rule and the report read the same value.
+func askOnce(ctx context.Context, ceiling time.Duration, client *http.Client, baseURL, model string, req probeRequest) (ProbeRow, error) {
 	if client == nil {
-		client = &http.Client{Timeout: b.PerRequestCeiling}
+		client = &http.Client{Timeout: ceiling}
 	}
-	callCtx, cancel := context.WithTimeout(ctx, b.PerRequestCeiling)
+	callCtx, cancel := context.WithTimeout(ctx, ceiling)
 	defer cancel()
 	row, err := askEngine(callCtx, baseURL, model, req, client)
 	// A ceiling that fired during the request is named here rather than left to the http client, because the
 	// requirement says the report names the wait the measurement caused and the ceiling that bounded it.
 	if callCtx.Err() == context.DeadlineExceeded {
-		return row, fmt.Errorf("the probe %s did not answer inside its ceiling of %s, so the measurement is refused rather than believed", req.Label, b.PerRequestCeiling)
+		return row, fmt.Errorf("the probe %s did not answer inside its ceiling of %s, so the measurement is refused rather than believed", req.Label, ceiling)
 	}
 	return row, err
 }
@@ -328,8 +380,10 @@ func PromptFingerprint(prompt string) string {
 // Measurement is one bounded run of the suite: the three probes, the budget that bounded them, the wall
 // each probe waited, and the fingerprint of the prompts that produced the numbers.
 type Measurement struct {
+	// Worker is the one row measured as a worker attempt: a full prompt and a full answer.
 	Thinking      []ProbeRow
 	Prefill       []ProbeRow
+	Worker        ProbeRow
 	QueueParallel ProbeRow
 	QueueSerial   ProbeRow
 	Budget        Budget
@@ -363,6 +417,11 @@ func RunMeasurement(ctx context.Context, baseURL, model string, cfg ModelConfig,
 	if err != nil {
 		return m, withCeiling(err, ctx, b)
 	}
+	worker, workerErr := WorkerProbe(ctx, baseURL, model, cfg, b, client)
+	m.Worker = worker
+	if workerErr != nil {
+		return m, withCeiling(workerErr, ctx, b)
+	}
 	parallel, serial, err := QueueProbe(ctx, baseURL, model, b, client)
 	m.QueueParallel = parallel
 	m.QueueSerial = serial
@@ -392,7 +451,7 @@ func withCeiling(err error, ctx context.Context, b Budget) error {
 func MeasureReport(m Measurement) string {
 	lines := []string{
 		"measurement against " + m.EngineBase + " for " + m.ModelID + " started " + m.Started.Format("2006-01-02T15:04:05Z"),
-		"budget: " + fmt.Sprintf("%d", len(m.Budget.PrefillSizes)) + " prefill sizes up to " + fmt.Sprintf("%d", largest(m.Budget.PrefillSizes)) + " tokens, generation capped at " + fmt.Sprintf("%d", m.Budget.PrefillMaxTokens) + " tokens, " + fmt.Sprintf("%d", m.Budget.QueueSize) + " concurrent requests, ceiling " + m.Budget.PerRequestCeiling.String() + " per request and " + m.Budget.SuiteCeiling.String() + " for the suite",
+		"budget: " + fmt.Sprintf("%d", len(m.Budget.PrefillSizes)) + " prefill sizes up to " + fmt.Sprintf("%d", largest(m.Budget.PrefillSizes)) + " tokens, a worker row of " + fmt.Sprintf("%d", m.Budget.WorkerPromptTokens) + " tokens with an answer capped at " + fmt.Sprintf("%d", m.Budget.WorkerMaxTokens) + " tokens, generation capped at " + fmt.Sprintf("%d", m.Budget.PrefillMaxTokens) + " tokens on a prefill row, " + fmt.Sprintf("%d", m.Budget.QueueSize) + " concurrent requests, ceiling " + m.Budget.PerRequestCeiling.String() + " per prefill request, " + m.Budget.WorkerCeiling().String() + " for a worker row and " + m.Budget.SuiteCeiling.String() + " for the suite",
 	}
 	for _, row := range m.Thinking {
 		lines = append(lines, fmt.Sprintf("%s: effort %s, %d prompt tokens, %d completion tokens, %d reasoning characters, %d answer characters, waited %s", row.Label, quoteOr(row.Effort, "unset"), row.PromptTokens, row.CompletionTokens, row.ReasoningChars, row.ContentChars, row.Wall.Round(time.Millisecond)))
@@ -405,6 +464,9 @@ func MeasureReport(m Measurement) string {
 		if finding := PromptSizeFinding(row.NamedPromptTokens, row.PromptTokens); finding != "" {
 			lines = append(lines, "finding: "+finding)
 		}
+	}
+	if m.Worker.Label != "" {
+		lines = append(lines, workerLine(m.Worker, m.Budget.WorkerCeiling()))
 	}
 	if m.QueueParallel.Label != "" {
 		lines = append(lines, fmt.Sprintf("queue: %d requests at once took %s (spread %s to %s), the same %d in series took %s", m.Budget.QueueSize, m.QueueParallel.Wall.Round(time.Millisecond), shortest(m.QueueParallel.SubWalls), longest(m.QueueParallel.SubWalls), m.Budget.QueueSize, m.QueueSerial.Wall.Round(time.Millisecond)))
@@ -454,6 +516,15 @@ func PromptSizeFinding(named, measured int) string {
 		return ""
 	}
 	return fmt.Sprintf("the probe asked for %d prompt tokens and the engine measured %d, so this row does not describe a %d-token prompt", named, measured, named)
+}
+
+// workerLine states one worker row: what it asked for, what the engine measured, and what the row cost.
+func workerLine(row ProbeRow, ceiling time.Duration) string {
+	return fmt.Sprintf("%s: effort %s, asked for %d prompt tokens and the engine measured %d, %d completion tokens, %d reasoning characters, engine reports prompt_ms %s at %s tokens per second and generation %s at %s tokens per second, waited %s against a ceiling of %s",
+		row.Label, quoteOr(row.Effort, "unset"), row.NamedPromptTokens, row.PromptTokens, row.CompletionTokens, row.ReasoningChars,
+		fmt.Sprintf("%.1f", row.Timings.PromptMS), fmt.Sprintf("%.0f", row.Timings.PromptPerSecond),
+		fmt.Sprintf("%.0f", row.Timings.PredictedMS), fmt.Sprintf("%.0f", row.Timings.PredictedPerSecond),
+		row.Wall.Round(time.Millisecond), ceiling.Round(time.Millisecond))
 }
 
 func quoteOr(value, fallback string) string {
