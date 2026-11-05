@@ -93,8 +93,16 @@ The tuner SHALL NOT restart a service, send a chat message, or start an agent se
 - **AND** it does not restart the daemon
 
 ### Requirement: The tuner package is signed in the dependency guard
-The tuner package SHALL carry its own row in the module dependency guard, naming what it may import and why, and the guard SHALL refuse an import that row does not name.
+The tuner package SHALL carry its own row in every module guard that classifies a package, naming what it may import and why, and each guard SHALL refuse an import or a classification that row does not name. A tool that measures the machine is classified apart from the layers of the running process: it may read the shared settings leaf and nothing else, and no package of the running process may import it.
 
 #### Scenario: The tuner reaches for an adapter
 - **WHEN** the tuner package imports a package its guard row does not name
 - **THEN** the guard test fails with the package, the import and the missing row named
+
+#### Scenario: A new package is left unclassified
+- **WHEN** a package is added to the module that no guard table names
+- **THEN** a guard test fails and names that package and the missing row
+
+#### Scenario: A layer of the running process reaches for the tool
+- **WHEN** a package of the core, the centre or either concrete side imports the tuner package
+- **THEN** the guard test refuses the edge and names the group each package belongs to

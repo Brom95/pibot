@@ -123,3 +123,38 @@ func TestChangelogKeyIsTheShapeSettingsJsonCarries(t *testing.T) {
 		t.Errorf("the key does not carry the scope field the live file carries: %s", key)
 	}
 }
+
+func TestStaleKeyUsesTheInstalledNumberNotTheRecord(t *testing.T) {
+	// Two fixture trees that disagree with their own settings record, the way this machine does.
+	live := writeVersionFixture(t, "0.5.17", "0.5.16")
+	got, err := ReadEngineVersions(live)
+	if err != nil {
+		t.Fatalf("read refused: %v", err)
+	}
+	if got.Disagreement() == "" {
+		t.Fatal("the fixture does not reproduce the disagreement this row exists for")
+	}
+	// A result set keyed on the settings record number is stale even though that number is real.
+	reason := got.StaleKeyReason("0.5.16")
+	if reason == "" {
+		t.Fatal("a result set keyed on the settings record was accepted as current")
+	}
+	if !strings.Contains(reason, "measured on engine 0.5.16") || !strings.Contains(reason, "this engine is 0.5.17") {
+		t.Errorf("the stale-key finding does not name both numbers: %s", reason)
+	}
+	// The same tree with the record number carried as the key: the installed number is what counts.
+	if current := got.StaleKeyReason("0.5.17"); current != "" {
+		t.Errorf("a result set measured on the installed number was called stale: %s", current)
+	}
+	other := writeVersionFixture(t, "0.6.1", "0.6.1")
+	otherVersions, err := ReadEngineVersions(other)
+	if err != nil {
+		t.Fatalf("read refused: %v", err)
+	}
+	if otherVersions.Disagreement() != "" {
+		t.Fatalf("the second fixture was expected to agree: %s", otherVersions.Disagreement())
+	}
+	if reason := otherVersions.StaleKeyReason("0.5.17"); !strings.Contains(reason, "0.6.1") {
+		t.Errorf("the second tree did not make the stored key stale in its own terms: %s", reason)
+	}
+}

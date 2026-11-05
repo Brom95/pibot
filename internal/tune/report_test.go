@@ -50,3 +50,25 @@ func TestIdentityReportCarriesTheFindingAndNamesTheMissingRecord(t *testing.T) {
 		t.Errorf("a missing record was reported as a version disagreement:\n%s", noRecord)
 	}
 }
+
+func TestEngineReportNamesTheModelTheWindowAndBothEndpoints(t *testing.T) {
+	model := ModelConfig{
+		Provider: "strata", ProviderFrom: "settings.json defaultProvider",
+		ModelID: "qwen3.8-flash-next-iq3_xxs", ModelFrom: "settings.json defaultModel",
+		BaseURL: "http://127.0.0.1:8080/v1", ConfiguredContextWindow: 250000, MaxTokens: 80000,
+		Notes: []string{"/home/brom/.pi/agent/models.json is not strict JSON: a trailing comma at line 37"},
+	}
+	engine := EngineWindow{
+		HealthMaxContext: 262144, ModelsNCtx: 262144, EngineModel: "qwen3.8-flash-next-iq3_xxs",
+		HealthFrom: "http://127.0.0.1:8080/health", ModelsFrom: "http://127.0.0.1:8080/v1/models",
+	}
+	got := EngineReport(model, engine)
+	for _, want := range []string{"strata", "qwen3.8-flash-next-iq3_xxs", "http://127.0.0.1:8080/v1", "250000", "262144", "12144", "trailing comma"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the engine report does not name %q:\n%s", want, got)
+		}
+	}
+	if !strings.Contains(got, "health") || !strings.Contains(got, "models") {
+		t.Errorf("the engine report does not name both endpoints it read:\n%s", got)
+	}
+}

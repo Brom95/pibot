@@ -15,6 +15,8 @@ import (
 func main() {
 	pibotHome := flag.String("pibot-home", "", "candidate pibot-owned pi kernel home, default <HOME>/.pibot/pi")
 	homeDir := flag.String("home", "", "HOME to resolve under, default the environment")
+	provider := flag.String("provider", "", "provider name, default the bridge file and then the pi settings file")
+	modelFlag := flag.String("model", "", "model id, default the bridge file and then the pi settings file")
 	flag.Parse()
 	home, err := tune.ResolveAgentHome(tune.ResolveOptions{PibotPiHome: *pibotHome, HomeDir: *homeDir})
 	if err != nil {
@@ -29,4 +31,15 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println(tune.IdentityReport(home, versions))
+	model, err := tune.ReadModelConfig(home.Dir, *provider, *modelFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pibot-tune:", err)
+		os.Exit(1)
+	}
+	engine, err := tune.ReadEngineWindow(model.BaseURL, nil)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pibot-tune:", err)
+		os.Exit(1)
+	}
+	fmt.Println(tune.EngineReport(model, engine))
 }
