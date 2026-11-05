@@ -15,12 +15,21 @@ received the 🏁 line at 08:15:11 (message 18822) and no answer; the agent was 
 ran. Manager and agent disagreed about what the ending meant, and the daemon described it wrongly to both
 sides.
 
-The second measured gap is the same disagreement at the adapter boundary: over 2026-11-01..05 the journal
-counts 32 lines `agent asked with a method this bridge does not speak` and 4 notices published to chats
-(`Manager::declineChatDialog`, `internal/pi/dialogs.go:116`, `contract.QuestionUncarried`). A question
-the agent asks reaches this bridge and is refused at the adapter (`dialogFromRequest`,
-`internal/agent/pi/dialog.go`) instead of travelling upward as the question concept the layers already
-carry (`agent.Dialog`, `agent.DialogHost`, `agent.DialogAnswer` in `internal/agent/dialog.go`).
+The second gap is at the adapter boundary, and it is a design gap rather than a counted live defect.
+`dialogFromRequest` (`internal/agent/pi/dialog.go`) recognises a question only by four method names —
+`select`, `confirm`, `input`, `editor` — and any other name is refused before its payload is read
+(`dispatchDialog`, log line at `internal/agent/pi/dialog.go:166`), so the reader is told "this question
+cannot be answered from the chat" for a call that may have asked for a perfectly answerable choice.
+
+**A measurement of mine that was wrong, and why it is written here.** My first count of that refusal path
+was "32 journal lines and 4 chats told", from `journalctl --user -u pibot.service --since 2026-11-01 | grep
+-c "method this bridge does not speak"`. That method does not measure what it looks like it measures: this
+daemon writes the agent's own thinking text and its own answer text into the journal, and my earlier turns
+wrote that exact phrase while reasoning about it. Re-measured on 2026-11-05 09:21..09:45 with the daemon
+own log prefix as the filter, every match in that window is a thinking block or a Telegram send body, and no
+daemon log line. One genuine prefixed line exists somewhere in 2026-10-20..2026-11-05 (the histogram printed
+one before the query timed out). The count of the live occurrences is therefore not measured; the code path
+is, and it is what the Master's decision of 2026-11-05 is about.
 
 The Master decided on 2026-11-05, through the dialog bridge: the layers must understand the concept of a
 question to the user; the agent level catches such calls and hands them upward already as a question

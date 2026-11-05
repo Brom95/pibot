@@ -39,11 +39,18 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     `<function=bash>…pwd…` as a markup-only ending. It is not one: `AnswerWords` removes the
     markup *lines* only when no `tool_call` block spans them, so the plain word `pwd` survives
     and the ending is a run that wrote something. The test now asserts that boundary in the other direction.
-- [ ] 2.2 Red in `internal/agent/pi`: a question carried on a name the adapter has never seen, with
+- [x] 2.2 Red in `internal/agent/pi`: a question carried on a name the adapter has never seen, with
   options offered, reaches `agent.Dialog` with the same kind and the same options in the same order as
   the known carrier does.
   - Verify: red first, then green in `go test ./internal/agent/pi`, and the existing
     `TestADialogThisTransportCannotCarryIsNamedAndNeverAnswered` still passes unchanged.
+  - **The live count I claimed for this gap was wrong, and the row says so.** My "32 refusals since
+    2026-11-01" came from an unfiltered journal grep. This daemon logs the agent's own thinking and answer
+    text, and my earlier turns wrote that very phrase, so the grep counted words about the refusal instead of
+    refusals. Re-measured 2026-11-05 09:21..09:45 with the `pibot:` log prefix as the filter: no daemon line,
+    every match a thinking block or a Telegram send body. One prefixed line exists somewhere in
+    2026-10-20..2026-11-05. What is measured is the code path (`internal/agent/pi/dialog.go:166`), not its
+    volume.
 - [x] 2.3 Red in `internal/pi`: a run that ends while its own question is still open sends no closing
   ask and publishes no line saying the run wrote no answer, and the question keeps its controls.
   - Verify: red first against `holdForClosingAsk` (`internal/pi/manager.go:1815`), then green in
@@ -76,10 +83,17 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     That sentence is agent-facing, so it joined the `agentFacing` map the guard already keeps with one
     reason per entry, beside `ClosingAsk`, `RestartNotice` and `RebootNotice`. The guard was
     not loosened and no sentence moved into the reader's table.
-- [ ] 3.2 Extend `dialogFromRequest` (`internal/agent/pi/dialog.go`) with the answer-shape
+- [x] 3.2 Extend `dialogFromRequest` (`internal/agent/pi/dialog.go`) with the answer-shape
   decision, and keep `showOnlyMethods` and the named refusal exactly where they are.
   - Verify: 2.2 green; the journal line "agent asked with a method this bridge does not speak" fires only
     for a carrier whose answer shape is genuinely absent.
+  - **What landed.** `dialogFromRequest` refuses a show-only name before it reads any payload, keeps the four
+    known carriers unchanged, and for an unknown name reads the answer slot the record states: a non-empty
+    `options` list is a choice, a `placeholder`/`prefill`/`multiline` slot is text, a stated
+    `yes_no`/`yesNo`/`confirm`/`boolean` is yes-or-no. No slot stated is refused by name, which is the
+    honest answer about a record that asks for nothing. Two helpers: `answerOptions` (now shared by the
+    known `select` carrier and the slot reader — the duplication of the option loop is gone) and
+    `dialogReadsAnswerSlots`. The carried `agent.Dialog` holds no carrier name anywhere in it.
 - [x] 3.3 Refuse the closing ask for the outstanding-question kind inside `holdForClosingAsk`, beside
   the refusals the row 12.6-12.13 machinery already carries.
   - Verify: 2.3 green; `closingAskChainLimit` and `closingAskGraceDefault` unchanged.
@@ -98,6 +112,14 @@ unchecked row here has its next step belonging to the agent. Every code row is r
 - [ ] 3.4 Add the Code and sentence for the new cause in `internal/ui/telegram/wording.go`, and select
   the sentence from the kind the adapter reported.
   - Verify: 2.4 green; the 🏁 sentence text is byte-identical to the one row 12.6 records as the Master's.
+  - **What the next run has to know before it writes this row.** `internal/bot` may not import
+    `internal/agent/pi` (`internal/bot/bot.go:548` and `:1107` record it, and
+    `TestPackageDependencyArrows` enforces it), so the ending kind can only cross that seam as a name the
+    centre and the bridge both take from `internal/contract` — which is row 1.2, and row 1.2 waits on 1.1.
+    Second finding: the bridge already spells its own markup rule (`harnessCallIsWhole`,
+    `internal/bot/bot.go:3516`, called from `StreamFinaliseHandler` at `:3451` and `StreamUpdateHandler` at
+    `:3257`) and it duplicates the adapter's `AnswerWords` regexes. AGENTS.md asks for the duplication to be
+    consolidated, so this row lands together with 1.2, not beside it.
 
 ## 4. Reconciliation with the changes this one narrows
 
