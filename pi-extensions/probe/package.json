@@ -1,0 +1,9 @@
+{
+  "name": "pi-goal-probe",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Throwaway probe for row 1.1 and row 1.3 of goal-extension-carries-long-runs: measures whether the settle-boundary continuation and the input boundary fire in the RPC mode pibot drives.",
+  "pi": {
+    "extensions": ["./extensions/probe.ts"]
+  }
+}

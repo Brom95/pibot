@@ -25,9 +25,9 @@ func TestUserFacingSentencesAreNotWrittenInTheCentre(t *testing.T) {
 	// and the design puts pi-facing words in the agent adapter (row 3.3). They are listed rather than
 	// ignored - and TestTheWordsTheAgentIsAskedWithNeverReachAChat below is what keeps them out of a chat.
 	agentFacing := map[string]string{
-		"ClosingAsk":    "row 12.6: the ask the bridge sends the agent for the answer a run left unwritten",
-		"RestartNotice": "row 12.7: the notice the bridge carries into a session whose run a restart cut",
-		"RebootNotice":  "row 12.9: the notice the bridge speaks to the agent at the wake-up of the last working session of a chat",
+		"ClosingAsk":                  "row 12.6: the ask the bridge sends the agent for the answer a run left unwritten",
+		"RestartNotice":               "row 12.7: the notice the bridge carries into a session whose run a restart cut",
+		"RebootNotice":                "row 12.9: the notice the bridge speaks to the agent at the wake-up of the last working session of a chat",
 		"ClosingAskForUnexecutedCall": "row 3.1 of carry-agent-questions-to-the-interface: the ask the bridge sends the agent when its tool call was written as text and never executed",
 	}
 	dirs := []string{"../../bot", "../../agent", "../../agent/pi", "../../format"}
