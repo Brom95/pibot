@@ -14,9 +14,9 @@ import (
 // message at 16:58:56) and what made the bridge unreadable to the Master.
 func TestADeadProcessNeverLeavesTheSessionMarkedRunning(t *testing.T) {
 	m := NewManager("", nil, t.TempDir(), 2)
-	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 	m.mu.Lock()
-	m.sessions[42] = s
+	m.sessions[convOf(42)] = s
 	m.mu.Unlock()
 	s.mu.Lock()
 	s.Status = "running"
@@ -31,7 +31,7 @@ func TestADeadProcessNeverLeavesTheSessionMarkedRunning(t *testing.T) {
 		t.Fatalf("a dead process left the chat marked running with no draft to finalise: the next reader message would park behind a run that does not exist any more")
 	}
 	m.mu.Lock()
-	held := m.sessions[42]
+	held := m.sessions[convOf(42)]
 	m.mu.Unlock()
 	if held == s {
 		t.Fatalf("the session of a dead process stayed bound to the chat: the next message would be sent to a client that is gone, instead of rebuilding a live one")

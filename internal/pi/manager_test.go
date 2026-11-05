@@ -203,7 +203,7 @@ func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
 	if s.Dir != "/tmp" {
 		t.Fatalf("GetSession dir = %q, want /tmp", s.Dir)
 	}
-	if _, ok := m.sessions[77]; !ok {
+	if _, ok := m.sessions[convOf(77)]; !ok {
 		t.Fatal("GetSession: expected session registered for chat 77")
 	}
 	if switchedTo != "/tmp/sess.jsonl" {
@@ -276,15 +276,15 @@ func TestReattachDetachedNoDoubleUnlock(t *testing.T) {
 	chatID := int64(42)
 	dir := "/tmp/proj"
 
-	s := &Session{ChatID: chatID, Dir: dir, Status: "idle"}
-	m.sessions[chatID] = s
+	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle"}
+	m.sessions[contract.ConversationIDFromInt64(chatID)] = s
 
 	// Detach moves the session into the detached pool — exactly the state that
 	// triggered the double-unlock in Reattach.
 	if err := m.Detach(context.Background(), chatID); err != nil {
 		t.Fatalf("Detach: %v", err)
 	}
-	if _, ok := m.detached[chatID]; !ok {
+	if _, ok := m.detached[contract.ConversationIDFromInt64(chatID)]; !ok {
 		t.Fatalf("expected session in detached pool")
 	}
 
@@ -305,8 +305,8 @@ func TestGetSessionReusesDetachedSession(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	ctx := context.Background()
 	chatID, dir := int64(42), "/tmp/proj"
-	s := &Session{ChatID: chatID, Dir: dir, Status: "idle", Manager: m, ctx: ctx}
-	m.sessions[chatID] = s
+	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle", Manager: m, ctx: ctx}
+	m.sessions[contract.ConversationIDFromInt64(chatID)] = s
 	if err := m.Detach(ctx, chatID); err != nil {
 		t.Fatalf("Detach: %v", err)
 	}
@@ -318,7 +318,7 @@ func TestGetSessionReusesDetachedSession(t *testing.T) {
 	if got != s {
 		t.Fatalf("GetSession returned %v, want the detached session %v", got, s)
 	}
-	if _, ok := m.detached[chatID]; ok {
+	if _, ok := m.detached[contract.ConversationIDFromInt64(chatID)]; ok {
 		t.Fatal("GetSession: detached session should have been promoted to active")
 	}
 }
@@ -356,14 +356,14 @@ func TestGetSessionDeadDetachedFallsBackToSpawn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	chatID, dir := int64(42), "/tmp/proj"
-	s := &Session{ChatID: chatID, Dir: dir, Status: "idle", Manager: m, ctx: ctx}
-	m.sessions[chatID] = s
+	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle", Manager: m, ctx: ctx}
+	m.sessions[contract.ConversationIDFromInt64(chatID)] = s
 	if err := m.Detach(ctx, chatID); err != nil {
 		t.Fatalf("Detach: %v", err)
 	}
 	// Simulate the detached process dying while it was idle.
 	m.onProcessExit(s)
-	if _, ok := m.detached[chatID]; ok {
+	if _, ok := m.detached[contract.ConversationIDFromInt64(chatID)]; ok {
 		t.Fatal("onProcessExit: dead detached session should be removed from the pool")
 	}
 	got, err := m.GetSession(ctx, chatID, dir)
@@ -512,7 +512,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
 	// agent_start -> run_start on the output bus with a non-zero draft id.
 	s.handleEvent(map[string]any{"type": "agent_start"})
@@ -593,7 +593,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	var startEv contract.Event
@@ -708,7 +708,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	select {
@@ -782,7 +782,7 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
 	s.handleEvent(map[string]any{"type": "agent_start"})
 	var startEv contract.Event
@@ -875,8 +875,8 @@ func TestFinishPublishesRunError(t *testing.T) {
 	out := make(chan contract.Event, 8)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
-	s := &Session{ChatID: 5, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "7"}
-	m.sessions[5] = s
+	s := &Session{ConvID: convOf(5), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "7"}
+	m.sessions[convOf(5)] = s
 	s.finish(map[string]any{"messages": []any{map[string]any{"role": "assistant", "stopReason": "error", "errorMessage": "boom"}}})
 	select {
 	case ev := <-out:
@@ -896,7 +896,7 @@ func TestOnProcessExitPublishesRunError(t *testing.T) {
 	out := make(chan contract.Event, 8)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
-	s := &Session{ChatID: 9, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "3", detached: true}
+	s := &Session{ConvID: convOf(9), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "3", detached: true}
 	m.onProcessExit(s)
 	select {
 	case ev := <-out:
@@ -921,8 +921,8 @@ func TestOnProcessExitFinalizesRunningSession(t *testing.T) {
 	out := make(chan contract.Event, 8)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
-	s := &Session{ChatID: 7, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "5"}
-	m.sessions[7] = s
+	s := &Session{ConvID: convOf(7), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "5"}
+	m.sessions[convOf(7)] = s
 	m.onProcessExit(s)
 	s.mu.Lock()
 	status := s.Status
@@ -972,8 +972,8 @@ func TestSwitchSessionRestartsWedgedClient(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	m.sessions[4242] = &Session{ChatID: 4242, Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	m.sessions[4242].Client = newSilentClient()
+	m.sessions[convOf(4242)] = &Session{ConvID: convOf(4242), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
+	m.sessions[convOf(4242)].Client = newSilentClient()
 
 	err := m.SwitchSession(ctx, 4242, "/tmp/sessions/test.jsonl")
 	if err == nil {
@@ -991,8 +991,8 @@ func TestAbortClearsStuckRunningStatus(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	s := &Session{ChatID: 12, Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
-	m.sessions[12] = s
+	s := &Session{ConvID: convOf(12), Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
+	m.sessions[convOf(12)] = s
 	s.Client = newSilentClient()
 
 	if err := m.Abort(ctx, 12); err == nil {
@@ -1021,7 +1021,7 @@ func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
 
 	// Status is already idle here: Abort cleared the running marker before the
 	// agent process ended, so finalise must still treat agent_end as terminal.
-	s := &Session{ChatID: 42, Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "7"}
+	s := &Session{ConvID: convOf(42), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "7"}
 	s.handleEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
@@ -1063,9 +1063,9 @@ func TestSendPromptRetriesWedgedClientInsteadOfParking(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	s := &Session{ChatID: 77, Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
+	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
 	wedged := newSilentClient()
-	m.sessions[77] = s
+	m.sessions[convOf(77)] = s
 	s.Client = wedged
 	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
 		return newSilentClient(), nil

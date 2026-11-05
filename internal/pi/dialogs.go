@@ -68,27 +68,27 @@ type OpenDialog struct {
 // stored with the question.
 type chatDialogHost struct {
 	m      *Manager
-	chatID int64
+	convID contract.ConversationID
 }
 
 // AskDialog puts one agent question in front of this chat and waits for the answer the reader gives.
 // The wait happens on the adapter own goroutine (internal/agent/pi), never on the read loop that
 // carries the run stream above it.
 func (h chatDialogHost) AskDialog(ctx context.Context, dialog agent.Dialog) agent.DialogAnswer {
-	return h.m.dialogLedger().Ask(ctx, contract.ConversationIDFromInt64(h.chatID), dialog)
+	return h.m.dialogLedger().Ask(ctx, h.convID, dialog)
 }
 
 // DeclineUnsupported tells the chat that a question was asked which cannot be answered from it. The
 // question is not answered here in any form: an answer would be invented, and silence would leave the
 // reader with a run that stopped and no word about why it stopped.
 func (h chatDialogHost) DeclineUnsupported(_ context.Context, dialog agent.Dialog) {
-	h.m.declineChatDialog(h.chatID, dialog)
+	h.m.declineChatDialog(h.convID, dialog)
 }
 
 // declineChatDialog publishes the notice that one of this chat questions cannot be answered from the
 // chat. It travels on the same bus a run travels on, and the interface side owns the words: this package
 // states the fact and does not phrase it.
-func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
+func (m *Manager) declineChatDialog(conv contract.ConversationID, dialog agent.Dialog) {
 	ledger := m.dialogLedger()
 	if ledger == nil {
 		return
@@ -98,15 +98,14 @@ func (m *Manager) declineChatDialog(chatID int64, dialog agent.Dialog) {
 		// named where the daemon own log can show it.
 		return
 	}
-	conv := contract.ConversationIDFromInt64(chatID)
 	if !m.takeUncarriedNoticeSlot(conv) {
 		// Named in the log rather than in the chat: the reader was already told once in this run, and
 		// a second copy of the same sentence is noise - while a log line is where a daemon keeps its own
 		// count of what arrived.
-		log.Printf("pibot: chat=%d was already told a question cannot be answered from it, so a later one was not announced", chatID)
+		log.Printf("pibot: chat=%s was already told a question cannot be answered from it, so a later one was not announced", conv)
 		return
 	}
-	log.Printf("pibot: chat=%d is being told that a question cannot be answered from it", chatID)
+	log.Printf("pibot: chat=%s is being told that a question cannot be answered from it", conv)
 	m.mu.Lock()
 	hub := m.outputBus
 	m.mu.Unlock()
@@ -152,8 +151,7 @@ func (m *Manager) RefuseDialog(chatID int64, token string) bool {
 // CloseChatDialogs closes every question still open in one chat. The asking side stopped meaning them,
 // so a tap that arrives later answers nothing, and each open wait resolves as a refusal rather than
 // leaving a run paused on a process that no longer exists.
-func (m *Manager) CloseChatDialogs(chatID int64) {
-	conv := contract.ConversationIDFromInt64(chatID)
+func (m *Manager) CloseChatDialogs(conv contract.ConversationID) {
 	m.dialogLedger().CloseConversation(conv)
 	// A new run gets its own allowance to name a question this chat cannot answer, so the slot is given
 	// back with the run it belonged to.

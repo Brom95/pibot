@@ -959,6 +959,56 @@ Two things the Master said, recorded as standing constraints rather than as a re
     `internal/manager` beside the `internal/pi` `sessions` map would be two answers to one question, and the
     no-duplication rule of `AGENTS.md` forbids that. A red guard written on the key change comes before the
     change, per the bugfix rule of `AGENTS.md`.
+  - **Slice 2 step 2a landed 2026-11-05: the live session set is keyed by the conversation identity. The row stays
+    open, because a chat number still crosses centre doors at 96 declarations and 61 external call sites.** Red
+    first, per the bugfix rule of `AGENTS.md`. `internal/pi/live_session_key_test.go`
+    (`TestTheLiveSessionRegistryIsKeyedByConversation`) reads the manager type by reflection and holds three facts:
+    every `map[*Session]` field is keyed by `contract.ConversationID`, `restartNotices` is keyed by it, and `Session`
+    carries a `ConvID` of that type. Red was demonstrated against `cf89563`, the commit this change had reached: the
+    test file alone was copied into a throw-away `git worktree` at that commit, and it answered four named failures
+    - `sessions` keyed by `int64`, `detached` keyed by `int64`, `restartNotices` keyed by `int64`, and `Session`
+    carrying no `ConvID`. The same file is green on the tree it describes.
+  - **What the centre keys by a conversation now.** `Session.ConvID contract.ConversationID` replaced
+    `Session.ChatID int64` (`manager.go:1535-1536`). The pools follow the value: `sessions` and `detached` are
+    `map[contract.ConversationID]*Session` (`manager.go:69`, `:70`, built at `:1088`, `:1095`), and `restartNotices`
+    is `map[contract.ConversationID]string` (`manager.go:174`, `:189`) - the shape its own comment had always claimed
+    for row 12.7. `takeDetachedLocked` converts once and hands a conversation to `Session.sessionMatches`
+    (`manager.go:859`), `onProcessExit` closes the dialogs of its own conversation (`manager.go:894`), the dialog
+    host a client is given carries `convID` (`manager.go:1028`, `dialogs.go:69-71`), and the remembered chat the
+    startup loop walks carries `ConvID` (`warm_commands.go:28`, read at `:44`, ordered at `:46`). Three locals named
+    `chatID` that hold a conversation were renamed to `conv`, because a name that disagrees with its type is read
+    wrong at the next visit.
+  - **The doors a conversation now goes through.** `EmitRunStart`, `EmitRunBlock`, `EmitRunEnd`, `EmitRunError` and
+    `EmitAgentReport` take the conversation they report on (`manager.go:2054`, `:2065`, `:2084`, `:2094`), so the
+    centre no longer builds a `contract.ConversationID` on its way out to the bus it owns. `CloseChatDialogs` and
+    `declineChatDialog` take a conversation and stopped converting inside each method (`dialogs.go:154`, `:91`).
+    `chatHoldingSession` answers a `contract.ConversationID` (`session_catalog.go:164`). 17 production log lines
+    report the conversation with `chat=%s`, and `go vet` reports no verb against a value of the wrong type.
+  - **One conversion pair, no second parser.** `conversationChatID` (`session_catalog.go:22`) is the one place that
+    reads a chat number out of a conversation identity and reports a failure. `chatIDNumber` (`session_catalog.go:35`)
+    is written on top of it for the calls that have no error path to carry one: 7 calls on 5 lines
+    (`manager.go:2027`, `:2028` - a parked prompt handed to a fresh run; `session_catalog.go:123`, `:172`; and 2 in
+    the ordering at `warm_commands.go:46`). It names the failure in the journal and names the row that removes it.
+  - **Measured after the step, by the same method the row used.** Uses of `agentpi.` in production files of
+    `internal/pi` stay at 31 (23 in `manager.go`, 8 in `protocol_bindings.go`): step 2a keyed the registry and moved
+    no client call. The residue is measured too. Production `internal/pi` declares 96 `chatID int64` parameters
+    (`manager.go` 46, `ports.go` 32, `dialogs.go` 13, `session_catalog.go` 2, `warm_commands.go` 2, `trace.go` 1) and
+    uses that name 242 times. Outside `internal/pi`, 61 production call sites pass a chat number into one of those
+    doors: `internal/bot/bot.go` 46, `internal/bot/dialogs.go` 5, `internal/manager/runledger_store.go` 4,
+    `internal/telegram/client.go` 2, `internal/agent/pi/sessions.go` 2, `internal/bot/drain.go` 1,
+    `internal/manager/drain.go` 1 - and 24 test call sites do the same. One `map[int64]` survives in production
+    `internal/pi` (`manager.go:426`, the `manager.ChatState` document the state store reads back). Tests now state a
+    number through `convOf`, declared only in `_test.go` files (`internal/pi/identity_test_helpers_test.go`,
+    `internal/bot/identity_test_helpers_test.go`) and used at 61 places, so no production path can reach it.
+  - **Gates after the step.** `go build ./...` clean, `go vet ./...` clean, `go test ./... -count=1` answers 13
+    packages `ok`, and `go test -race -count=1` answers `ok` for `internal/pi`, `internal/bot`, `internal/agent` and
+    `internal/agent/pi`. The recorded edge `internal/pi` -> `internal/agent/pi`, its `adapterExceptions` exemption and
+    the block on 14.3 and 14.1 all stay.
+  - **What step 2b takes, and the fact that put 2a first.** `Abort` (`manager.go:1429`) and `Compact`
+    (`manager.go:1452`) are still keyed by a chat number, while `agent.RunDriver.PromptRun` and `agent.RunDriver.Abort`
+    are keyed by a conversation. With the registry keyed by the conversation, group 1 (3 uses) and group 2 (2 uses)
+    can be answered through `agent.RunDriver`, and the number then stops at `internal/bot`, the adapter that named it.
+    Step 2c (groups 3 to 6) still waits on a concept decision of its own.
 
 - [x] 14.6 A transport name travels upward inside a value the agent reads, not only inside a sentence. Measured while 10.3 mapped scenario 21 and 14.2 watched transport facts stay in the bridge. Two instances. (1) The prompt prefix `[telegram] ` (`internal/agent/pi/protocol.go:17`, `TelegramPrefix`) is prepended to every text the bridge hands pi, and the agent side strips it again to label sessions (`internal/agent/pi/sessions.go:369`) - so the transport is named in text the agent reads and in text the agent stores. (2) The value of `contract.DeliveryRef` is a raw Telegram message id today (`internal/bot/bot.go:4733` builds it from `telegram.MessageIDOf`, `:4814` stores it, `internal/pi/resume.go:20` quotes it back in a sentence), although `internal/contract/identity.go:115` states a DeliveryRef replaces a transport message id. Row 6.5 closed the *type* boundary and never moved the value. Why the import guard cannot see either: no package crosses a boundary here - a name written in a string and a number carried in an alias both pass every check the tree has. What this row must decide, and must not decide twice: whether a transport marker in a prompt is a fact the agent is allowed to know about how its reader arrived, or a fact only the interface may know; and whether a delivery identity becomes a token the bridge alone can interpret, which is what 12.2 already does for the key that comes back on a press. Where an answer belongs in pi vocabulary: pi names a message identity `string` and never explains it; the transport-naming decision is this project 's, not pi 's.
   - **Decided by the Master on 2026-11-04 at 19:18:33 (dialog token 7, option 1: «Транспорт знает только интерфейс»).** A transport fact stays with the concrete interface side: the agent is never told which interface its reader arrived on, and a delivery identity is a value only the bridge can interpret. Both instances this row measured were live when the answer arrived, and both close on his answer rather than on a rule invented here.

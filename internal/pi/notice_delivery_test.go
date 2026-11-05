@@ -50,8 +50,8 @@ func TestAOneWayNoticeReachesAChatWithNoRunInFlight(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 73, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
-	m.sessions[73] = s
+	s := &Session{ConvID: convOf(73), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(73)] = s
 
 	s.handleEvent(noticeEvent("notify"))
 	evs := drainReports(t, out)
@@ -99,8 +99,8 @@ func TestARestatedStatusIsCarriedOnceToAQuietChat(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 74, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
-	m.sessions[74] = s
+	s := &Session{ConvID: convOf(74), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(74)] = s
 
 	status := func(text string) map[string]any {
 		return map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": text}
@@ -130,8 +130,8 @@ func TestAOneWayNoticeRidesTheDraftOfTheRunInFlight(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 75, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
-	m.sessions[75] = s
+	s := &Session{ConvID: convOf(75), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(75)] = s
 	s.startStream()
 	s.mu.Lock()
 	runDraft := s.draftID
@@ -172,8 +172,8 @@ func TestAReportEventIsNotDeliveredAsARun(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 76, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
-	m.sessions[76] = s
+	s := &Session{ConvID: convOf(76), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(76)] = s
 	s.handleEvent(map[string]any{"type": "extension_ui_request", "method": "notify", "message": "a word said outside a run"})
 
 	for _, ev := range drainReports(t, out) {

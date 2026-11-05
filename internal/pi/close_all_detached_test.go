@@ -32,11 +32,11 @@ import (
 func TestACloseAllStopsTheProcessOfADetachedChat(t *testing.T) {
 	m := NewManager("", nil, "/tmp", 4)
 	waiting := newSilentClient()
-	m.detached[72] = &Session{ChatID: 72, Dir: "/tmp", Client: waiting, detached: true}
+	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", Client: waiting, detached: true}
 
 	m.CloseAll(context.Background())
 
-	if _, ok := m.detached[72]; ok {
+	if _, ok := m.detached[convOf(72)]; ok {
 		t.Fatal("CloseAll left the detached chat in the pool: its pi process outlives the daemon that started it")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -53,8 +53,8 @@ func TestACloseAllStopsEveryProcessItHolds(t *testing.T) {
 	m := NewManager("", nil, "/tmp", 4)
 	routed := newSilentClient()
 	waiting := newSilentClient()
-	m.sessions[71] = &Session{ChatID: 71, Dir: "/tmp", Client: routed}
-	m.detached[72] = &Session{ChatID: 72, Dir: "/tmp", Client: waiting, detached: true}
+	m.sessions[convOf(71)] = &Session{ConvID: convOf(71), Dir: "/tmp", Client: routed}
+	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", Client: waiting, detached: true}
 
 	m.CloseAll(context.Background())
 

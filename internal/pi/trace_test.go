@@ -30,7 +30,7 @@ func TestRunEndCarriesTraceID(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 42, Dir: "/tmp", Status: "idle", Manager: m, ctx: contract.WithTraceID(context.Background(), "555"), draftID: "7"}
+	s := &Session{ConvID: convOf(42), Dir: "/tmp", Status: "idle", Manager: m, ctx: contract.WithTraceID(context.Background(), "555"), draftID: "7"}
 	s.handleEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
@@ -69,8 +69,8 @@ func TestRunEndCarriesTraceID(t *testing.T) {
 func TestSendPromptParkKeepsCorrelationID(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	ctx := contract.WithTraceID(context.Background(), "777")
-	s := &Session{ChatID: 55, Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
-	m.sessions[55] = s
+	s := &Session{ConvID: convOf(55), Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
+	m.sessions[convOf(55)] = s
 
 	if err := m.SendPrompt(ctx, 55, "/tmp", "queued?", nil, nil); err != nil {
 		t.Fatalf("SendPrompt: %v", err)

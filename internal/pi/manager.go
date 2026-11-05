@@ -66,8 +66,8 @@ func statusLineSetting(element string) (manager.StatusElement, error) {
 
 type Manager struct {
 	mu          sync.Mutex
-	sessions    map[int64]*Session
-	detached    map[int64]*Session
+	sessions    map[contract.ConversationID]*Session
+	detached    map[contract.ConversationID]*Session
 	maxSessions int
 	cliPath     string
 	args        []string
@@ -171,7 +171,7 @@ type Manager struct {
 
 	// restartNotices is what row 12.7 owes per conversation: the restart that cut this conversation's run,
 	// said once to the agent of that session rather than narrated to the chat. Guarded by stateMu.
-	restartNotices map[int64]string
+	restartNotices map[contract.ConversationID]string
 }
 
 func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Manager {
@@ -179,14 +179,14 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		maxSessions = 8
 	}
 	return &Manager{
-		sessions:       map[int64]*Session{},
-		detached:       map[int64]*Session{},
+		sessions:       map[contract.ConversationID]*Session{},
+		detached:       map[contract.ConversationID]*Session{},
 		maxSessions:    maxSessions,
 		cliPath:        cliPath,
 		args:           args,
 		cwd:            cwd,
 		idle:           manager.NewIdlePolicy(0),
-		restartNotices: map[int64]string{},
+		restartNotices: map[contract.ConversationID]string{},
 		runRefs:        manager.NewRunRefs(),
 		projects:       manager.NewProjectRegistry(),
 		startClient: func(ctx context.Context, dir string) (*Client, error) {
@@ -253,7 +253,7 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	// application instead of caching its absence.
 	m.mu.Lock()
 	hasSession := false
-	if s, ok := m.sessions[chatID]; ok {
+	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
 		hasSession = s.Client != nil
 	}
 	m.mu.Unlock()
@@ -395,7 +395,7 @@ func (m *Manager) setDirOverlay(chatID int64, dir string) {
 // it in the overlay, persisting the change.
 func (m *Manager) captureSession(ctx context.Context, chatID int64) {
 	m.mu.Lock()
-	s := m.sessions[chatID]
+	s := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	m.mu.Unlock()
 	if s == nil || s.Client == nil {
 		return
@@ -661,7 +661,7 @@ func (m *Manager) GetOrCreate(ctx context.Context, chatID int64, dir string) (*S
 // prompt right after a detach resumes the same process.
 func (m *Manager) GetSession(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()
-	if s, ok := m.sessions[chatID]; ok {
+	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
 		m.mu.Unlock()
 		return s, nil
 	}
@@ -772,7 +772,7 @@ func (noRecords) ClearUnheld(context.Context, string, []agent.SessionRef) (int, 
 // previously known session for that chat.
 func (m *Manager) Create(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()
-	if s, ok := m.sessions[chatID]; ok {
+	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
 		m.removeLocked(ctx, s)
 	}
 	m.setDirOverlay(chatID, dir)
@@ -790,15 +790,15 @@ func (m *Manager) Create(ctx context.Context, chatID int64, dir string) (*Sessio
 func (m *Manager) Detach(ctx context.Context, chatID int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s, ok := m.sessions[chatID]
+	s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	if !ok {
 		return nil
 	}
-	delete(m.sessions, chatID)
+	delete(m.sessions, contract.ConversationIDFromInt64(chatID))
 	s.mu.Lock()
 	s.detached = true
 	s.mu.Unlock()
-	m.detached[chatID] = s
+	m.detached[contract.ConversationIDFromInt64(chatID)] = s
 	return nil
 }
 
@@ -811,7 +811,7 @@ func (m *Manager) Detach(ctx context.Context, chatID int64) error {
 // fresh pi instance started for the session dir and retries once.
 func (m *Manager) withFreshClient(ctx context.Context, chatID int64, run func(*Client) error) error {
 	m.mu.Lock()
-	s, ok := m.sessions[chatID]
+	s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	m.mu.Unlock()
 	if !ok || s == nil {
 		return fmt.Errorf("no session for chat %d", chatID)
@@ -855,8 +855,8 @@ func (m *Manager) SwitchSession(ctx context.Context, chatID int64, sessionPath s
 // and project dir we are resuming: the chat must be the same and the process
 // must run in the same project directory. Anything else is not a resume
 // candidate and is dropped so a fresh process gets spawned instead.
-func (s *Session) sessionMatches(chatID int64, dir string) bool {
-	return s != nil && s.ChatID == chatID && s.Dir == dir
+func (s *Session) sessionMatches(conv contract.ConversationID, dir string) bool {
+	return s != nil && s.ConvID == conv && s.Dir == dir
 }
 
 // takeDetachedLocked promotes a detached session for chatID in dir to the
@@ -866,19 +866,20 @@ func (s *Session) sessionMatches(chatID int64, dir string) bool {
 // returned so the caller falls back to spawning a fresh process. Callers must
 // hold m.mu.
 func (m *Manager) takeDetachedLocked(ctx context.Context, chatID int64, dir string) (*Session, bool) {
-	s, ok := m.detached[chatID]
+	conv := contract.ConversationIDFromInt64(chatID)
+	s, ok := m.detached[conv]
 	if !ok {
 		return nil, false
 	}
-	if !s.sessionMatches(chatID, dir) {
+	if !s.sessionMatches(conv, dir) {
 		m.removeLocked(ctx, s)
 		return nil, false
 	}
-	delete(m.detached, chatID)
+	delete(m.detached, conv)
 	s.mu.Lock()
 	s.detached = false
 	s.mu.Unlock()
-	m.sessions[chatID] = s
+	m.sessions[conv] = s
 	m.setDirOverlay(chatID, dir)
 	return s, true
 }
@@ -890,8 +891,8 @@ func (m *Manager) takeDetachedLocked(ctx context.Context, chatID int64, dir stri
 func (m *Manager) onProcessExit(s *Session) {
 	// The process that asked is gone, so every question it left open in this chat closes as a refusal:
 	// a tap arriving later answers nothing, and no run stays paused on a dead process.
-	m.CloseChatDialogs(s.ChatID)
-	log.Printf("pibot: onProcessExit chat=%d detached=%v status=%q draft=%q", s.ChatID, s.detached, s.Status, s.draftID)
+	m.CloseChatDialogs(s.ConvID)
+	log.Printf("pibot: onProcessExit chat=%s detached=%v status=%q draft=%q", s.ConvID, s.detached, s.Status, s.draftID)
 	s.mu.Lock()
 	detached := s.detached
 	draftID := s.draftID
@@ -899,8 +900,8 @@ func (m *Manager) onProcessExit(s *Session) {
 	s.mu.Unlock()
 	if detached {
 		m.mu.Lock()
-		if m.detached[s.ChatID] == s {
-			delete(m.detached, s.ChatID)
+		if m.detached[s.ConvID] == s {
+			delete(m.detached, s.ConvID)
 		}
 		m.mu.Unlock()
 		if draftID == "" {
@@ -908,7 +909,7 @@ func (m *Manager) onProcessExit(s *Session) {
 		}
 		// A dead process surfaces as a run error: the ui answers the user with a
 		// plain message instead of a half-finished stream.
-		m.EmitRunError(s.ChatID, draftID, "Agent process exited unexpectedly", contract.TraceIDFrom(s.ctx))
+		m.EmitRunError(s.ConvID, draftID, "Agent process exited unexpectedly", contract.TraceIDFrom(s.ctx))
 		return
 	}
 	if draftID == "" {
@@ -920,11 +921,11 @@ func (m *Manager) onProcessExit(s *Session) {
 		s.mu.Lock()
 		if s.Status == "running" {
 			s.Status = "idle"
-			log.Printf("pibot: chat=%d was marked running with no draft when its process exited: the mark is cleared and the dead session is let go, so the next message reaches a live session", s.ChatID)
+			log.Printf("pibot: chat=%s was marked running with no draft when its process exited: the mark is cleared and the dead session is let go, so the next message reaches a live session", s.ConvID)
 		}
 		s.mu.Unlock()
 		m.mu.Lock()
-		if m.sessions[s.ChatID] == s {
+		if m.sessions[s.ConvID] == s {
 			m.removeLocked(context.Background(), s)
 		}
 		m.mu.Unlock()
@@ -941,12 +942,12 @@ func (m *Manager) onProcessExit(s *Session) {
 	s.mu.Lock()
 	s.Status = "idle"
 	s.mu.Unlock()
-	m.EmitRunEnd(s.ChatID, draftID, "", "", contract.TraceIDFrom(s.ctx))
+	m.EmitRunEnd(s.ConvID, draftID, "", "", contract.TraceIDFrom(s.ctx))
 }
 
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()
-	if s, ok := m.sessions[chatID]; ok {
+	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
 		if s.Dir == dir {
 			m.mu.Unlock()
 			return s, nil
@@ -997,7 +998,7 @@ func (m *Manager) startClientFresh(ctx context.Context, dir string) (*Client, er
 
 func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	log.Printf("pibot: startLocked chat=%d dir=%q", chatID, dir)
-	s := &Session{ChatID: chatID, Dir: dir, Status: "idle", Manager: m, ctx: ctx}
+	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle", Manager: m, ctx: ctx}
 	cli, err := m.startClientFresh(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -1014,7 +1015,7 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 		go func() {
 			for ev := range s.agentCh {
 				t, _ := ev.Raw["type"].(string)
-				log.Printf("pibot: agent bus event chat=%d kind=%v type=%q", s.ChatID, ev.Kind, t)
+				log.Printf("pibot: agent bus event chat=%s kind=%v type=%q", s.ConvID, ev.Kind, t)
 				s.handleEvent(ev.Raw)
 			}
 		}()
@@ -1024,15 +1025,15 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 		s.Client.SetOnExit(func() { m.onProcessExit(s) })
 		// A question the agent asks its reader is answered by the centre on this chat behalf: the host is
 		// bound here, where a session and its chat are known together.
-		s.Client.SetDialogHost(chatDialogHost{m: m, chatID: s.ChatID})
+		s.Client.SetDialogHost(chatDialogHost{m: m, convID: s.ConvID})
 	}
-	m.sessions[chatID] = s
+	m.sessions[contract.ConversationIDFromInt64(chatID)] = s
 	return s, nil
 }
 
 func (m *Manager) removeLocked(ctx context.Context, s *Session) {
 	m.endSessionLocked(ctx, s)
-	delete(m.sessions, s.ChatID)
+	delete(m.sessions, s.ConvID)
 }
 
 // endSessionLocked drops one session's subscriptions and ends the pi process it holds, whichever
@@ -1055,7 +1056,7 @@ func (m *Manager) endSessionLocked(ctx context.Context, s *Session) {
 func (m *Manager) Get(chatID int64) (*Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s, ok := m.sessions[chatID]
+	s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	if !ok {
 		return nil, nil
 	}
@@ -1065,7 +1066,7 @@ func (m *Manager) Get(chatID int64) (*Session, error) {
 func (m *Manager) Close(ctx context.Context, chatID int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s, ok := m.sessions[chatID]
+	s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	if !ok {
 		return nil
 	}
@@ -1084,20 +1085,20 @@ func (m *Manager) CloseAll(ctx context.Context) {
 	for _, s := range m.sessions {
 		m.removeLocked(ctx, s)
 	}
-	m.sessions = map[int64]*Session{}
+	m.sessions = map[contract.ConversationID]*Session{}
 	for _, s := range m.detached {
 		s.mu.Lock()
 		s.detached = false
 		s.mu.Unlock()
 		m.endSessionLocked(ctx, s)
 	}
-	m.detached = map[int64]*Session{}
+	m.detached = map[contract.ConversationID]*Session{}
 }
 
 func (m *Manager) SetDir(ctx context.Context, chatID int64, dir string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s, ok := m.sessions[chatID]
+	s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	if !ok {
 		return nil
 	}
@@ -1504,7 +1505,7 @@ func (m *Manager) OnSessionSettled(s *Session) {
 func (m *Manager) runIdleCleanup(s *Session) {
 	m.mu.Lock()
 	window := m.idle.Window()
-	_, stillDetached := m.detached[s.ChatID]
+	_, stillDetached := m.detached[s.ConvID]
 	m.mu.Unlock()
 	if !stillDetached {
 		return
@@ -1513,7 +1514,7 @@ func (m *Manager) runIdleCleanup(s *Session) {
 	defer timer.Stop()
 	<-timer.C
 	m.mu.Lock()
-	delete(m.detached, s.ChatID)
+	delete(m.detached, s.ConvID)
 	m.mu.Unlock()
 	s.mu.Lock()
 	s.detached = false
@@ -1532,7 +1533,7 @@ func (m *Manager) runIdleCleanup(s *Session) {
 // declaration, and this package holds no second copy of it.
 
 type Session struct {
-	ChatID  int64
+	ConvID  contract.ConversationID
 	Dir     string
 	Client  *Client
 	Manager *Manager
@@ -1590,7 +1591,7 @@ type Session struct {
 
 func (s *Session) handleEvent(ev map[string]any) {
 	t, _ := ev["type"].(string)
-	log.Printf("pibot: agent event chat=%d type=%q", s.ChatID, t)
+	log.Printf("pibot: agent event chat=%s type=%q", s.ConvID, t)
 	switch t {
 	case "agent_start":
 		s.mu.Lock()
@@ -1604,7 +1605,7 @@ func (s *Session) handleEvent(ev map[string]any) {
 			// second run_start, and the answer this continuation writes closes the draft its blocks already
 			// travelled on. Opening a fresh draft here would leave the held run open in the ledger with a
 			// run_start nothing ever closes.
-			log.Printf("pibot: agent resumed the held run chat=%d draft=%q", s.ChatID, draftID)
+			log.Printf("pibot: agent resumed the held run chat=%s draft=%q", s.ConvID, draftID)
 			break
 		}
 		s.startStream()
@@ -1694,7 +1695,7 @@ func (s *Session) noteChromeRefusal(method string) {
 	count := s.chromeRefused[method]
 	s.mu.Unlock()
 	if count == 1 || count%chromeRefusalReportEvery == 0 {
-		log.Printf("pibot: chat %d: the agent asked for terminal chrome this transport cannot carry: method=%s refusals=%d", s.ChatID, method, count)
+		log.Printf("pibot: chat %s: the agent asked for terminal chrome this transport cannot carry: method=%s refusals=%d", s.ConvID, method, count)
 	}
 }
 
@@ -1720,7 +1721,7 @@ func (s *Session) startStream() {
 	s.draftID = s.Manager.nextDraftID()
 	s.runStream = agentpi.NewRunStream()
 	s.mu.Unlock()
-	s.Manager.EmitRunStart(s.ChatID, s.draftID, s.promptText, contract.TraceIDFrom(s.ctx))
+	s.Manager.EmitRunStart(s.ConvID, s.draftID, s.promptText, contract.TraceIDFrom(s.ctx))
 }
 
 // onToolExecutionStart fires for every tool the agent runs. It surfaces the
@@ -1836,13 +1837,13 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	ask := s.askCloser
 	client := s.Client
 	ctx := s.ctx
-	chatID := s.ChatID
+	conv := s.ConvID
 	s.mu.Unlock()
-	log.Printf("pibot: run closed with no answer chat=%d stop=%q: asking the agent for the answer it did not write", chatID, stopReason)
+	log.Printf("pibot: run closed with no answer chat=%s stop=%q: asking the agent for the answer it did not write", conv, stopReason)
 	go func() {
 		err := askCloserCall(ctx, ask, client, agentpi.ClosingAsk)
 		if err != nil {
-			log.Printf("pibot: closing ask refused chat=%d: %v", chatID, err)
+			log.Printf("pibot: closing ask refused chat=%s: %v", conv, err)
 			// The ask never reached the agent: there is no continuation to wait for, so the held ending
 			// closes now and the interface outcome line is what the reader gets.
 			s.closeHeldEnd()
@@ -1900,14 +1901,14 @@ func (s *Session) deferHeldEndToAskDeadline() bool {
 	s.askGraceTimer = time.AfterFunc(grace, func() {
 		s.mu.Lock()
 		s.askGraceTimer = nil
-		chatID := s.ChatID
+		conv := s.ConvID
 		s.mu.Unlock()
-		log.Printf("pibot: closing ask brought no continuation chat=%d within %s: the held run closes with its outcome line", chatID, grace)
+		log.Printf("pibot: closing ask brought no continuation chat=%s within %s: the held run closes with its outcome line", conv, grace)
 		s.closeHeldEnd()
 	})
-	chatID := s.ChatID
+	conv := s.ConvID
 	s.mu.Unlock()
-	log.Printf("pibot: agent settled with the closing ask still owed chat=%d: the run is held %s longer for the answer the ask may produce", chatID, grace)
+	log.Printf("pibot: agent settled with the closing ask still owed chat=%s: the run is held %s longer for the answer the ask may produce", conv, grace)
 	return true
 }
 
@@ -2010,9 +2011,9 @@ func (s *Session) finalizeRun(ev map[string]any) {
 			// A failed run surfaces as a first-class error event, distinct from
 			// the run's streamed output: the error text travels on the error event
 			// so the ui can answer the user with a plain message.
-			s.Manager.EmitRunError(s.ChatID, draftID, errMsg, traceID)
+			s.Manager.EmitRunError(s.ConvID, draftID, errMsg, traceID)
 		} else {
-			s.Manager.EmitRunEnd(s.ChatID, draftID, finaliseText, stopReason, traceID)
+			s.Manager.EmitRunEnd(s.ConvID, draftID, finaliseText, stopReason, traceID)
 		}
 	}
 
@@ -2023,8 +2024,8 @@ func (s *Session) finalizeRun(ev map[string]any) {
 	if hasNext {
 		go func() {
 			deliverCtx := contract.WithTraceID(s.ctx, next.Trace)
-			_ = s.Manager.SendPrompt(deliverCtx, s.ChatID, s.Dir, next.Text, nil, nil)
-			Trace(deliverCtx, s.ChatID, "handoff", next.Text)
+			_ = s.Manager.SendPrompt(deliverCtx, chatIDNumber(s.ConvID), s.Dir, next.Text, nil, nil)
+			Trace(deliverCtx, chatIDNumber(s.ConvID), "handoff", next.Text)
 		}()
 	}
 }
@@ -2050,51 +2051,51 @@ func agentBusEventKind(ev map[string]any) agentEventKind {
 
 // EmitRunStart reports a run_start to the centre for the chat: the run's
 // first streamed text together with the draft id the ui binds the live draft to.
-func (m *Manager) EmitRunStart(chatID int64, draftID string, firstText string, traceID contract.TraceID) {
+func (m *Manager) EmitRunStart(conv contract.ConversationID, draftID string, firstText string, traceID contract.TraceID) {
 	// No context is in reach here, and the centre's door does not consult one: a run's
 	// last report is the one that says it ended, and that arrives after its context is gone.
-	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunStart, Run: contract.RunRef(draftID), Text: firstText, Trace: contract.TraceID(traceID)}); err != nil {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunStart, Run: contract.RunRef(draftID), Text: firstText, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_start report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_start chat=%d draft=%q text=%q trace=%q", chatID, draftID, firstText, traceID)
+	log.Printf("pibot: emit run_start chat=%s draft=%q text=%q trace=%q", conv, draftID, firstText, traceID)
 }
 
 // EmitRunBlock reports one interim universal block of a run to the centre,
 // carrying the draft the streamed message belongs to.
-func (m *Manager) EmitRunBlock(chatID int64, draftID string, block *contract.Block, traceID contract.TraceID) {
-	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunBlock, Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)}); err != nil {
+func (m *Manager) EmitRunBlock(conv contract.ConversationID, draftID string, block *contract.Block, traceID contract.TraceID) {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunBlock, Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_block report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_block chat=%d draft=%q block=%+v trace=%q", chatID, draftID, block, traceID)
+	log.Printf("pibot: emit run_block chat=%s draft=%q block=%+v trace=%q", conv, draftID, block, traceID)
 }
 
 // EmitAgentReport publishes a one-way word the agent side said about what it did, on its
 // own rather than inside a run's draft: no run is claimed, no draft is opened, and no answer
 // is invented for a chat that never asked for one.
-func (m *Manager) EmitAgentReport(chatID int64, block *contract.Block, traceID contract.TraceID) {
-	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.AgentReport, Block: block, Trace: contract.TraceID(traceID)}); err != nil {
+func (m *Manager) EmitAgentReport(conv contract.ConversationID, block *contract.Block, traceID contract.TraceID) {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.AgentReport, Block: block, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: agent_report report refused: %v", err)
 	}
-	log.Printf("pibot: emit agent_report chat=%d block=%+v trace=%q", chatID, block, traceID)
+	log.Printf("pibot: emit agent_report chat=%s block=%+v trace=%q", conv, block, traceID)
 }
 
 // EmitRunEnd reports the run's final outcome to the centre: the final
 // answer text (empty when the answer was streamed live) and the stop reason.
-func (m *Manager) EmitRunEnd(chatID int64, draftID string, text, stopReason string, traceID contract.TraceID) {
-	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunEnd, Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(stopReason), Trace: contract.TraceID(traceID)}); err != nil {
+func (m *Manager) EmitRunEnd(conv contract.ConversationID, draftID string, text, stopReason string, traceID contract.TraceID) {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunEnd, Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(stopReason), Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_end report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_end chat=%d draft=%q text=%q stop=%q trace=%q", chatID, draftID, text, stopReason, traceID)
+	log.Printf("pibot: emit run_end chat=%s draft=%q text=%q stop=%q trace=%q", conv, draftID, text, stopReason, traceID)
 }
 
 // EmitRunError reports a run error to the centre: a first-class error
 // outcome distinct from the run's streamed output, carrying the error text the
 // ui layer surfaces to the user as a plain message.
-func (m *Manager) EmitRunError(chatID int64, draftID string, text string, traceID contract.TraceID) {
-	if err := m.Reporter().Report(context.Background(), contract.ConversationIDFromInt64(chatID), contract.Event{Kind: contract.RunError, Run: contract.RunRef(draftID), Text: text, Trace: contract.TraceID(traceID)}); err != nil {
+func (m *Manager) EmitRunError(conv contract.ConversationID, draftID string, text string, traceID contract.TraceID) {
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunError, Run: contract.RunRef(draftID), Text: text, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_error report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_error chat=%d draft=%q text=%q trace=%q", chatID, draftID, text, traceID)
+	log.Printf("pibot: emit run_error chat=%s draft=%q text=%q trace=%q", conv, draftID, text, traceID)
 }
 
 // nextDraftID is the transitional seam that still hands a session its draft id as a
@@ -2119,7 +2120,7 @@ func (s *Session) emitBlock(block *contract.Block) bool {
 	if draftID == "" {
 		return false
 	}
-	s.Manager.EmitRunBlock(s.ChatID, draftID, block, contract.TraceIDFrom(s.ctx))
+	s.Manager.EmitRunBlock(s.ConvID, draftID, block, contract.TraceIDFrom(s.ctx))
 	return true
 }
 
@@ -2138,7 +2139,7 @@ func (s *Session) carryAsItsOwnReport(block *contract.Block) {
 	if s.Manager == nil || block == nil {
 		return
 	}
-	s.Manager.EmitAgentReport(s.ChatID, block, contract.TraceIDFrom(s.ctx))
+	s.Manager.EmitAgentReport(s.ConvID, block, contract.TraceIDFrom(s.ctx))
 }
 
 // messageUpdate folds one of pi's incremental message events into the run's
@@ -2237,9 +2238,9 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 	ctx, cancel := context.WithTimeout(context.Background(), driveNoticeTimeout)
 	defer cancel()
 	m.stateMu.Lock()
-	reason, owed := m.restartNotices[chatID]
+	reason, owed := m.restartNotices[contract.ConversationIDFromInt64(chatID)]
 	if owed {
-		delete(m.restartNotices, chatID)
+		delete(m.restartNotices, contract.ConversationIDFromInt64(chatID))
 	}
 	m.stateMu.Unlock()
 	if _, err := m.GetOrCreate(ctx, chatID, dir); err != nil {
@@ -2281,12 +2282,12 @@ func (m *Manager) driveRestartNotice(chatID int64) {
 		return
 	}
 	m.stateMu.Lock()
-	reason, owed := m.restartNotices[chatID]
+	reason, owed := m.restartNotices[contract.ConversationIDFromInt64(chatID)]
 	if !owed {
 		m.stateMu.Unlock()
 		return
 	}
-	delete(m.restartNotices, chatID)
+	delete(m.restartNotices, contract.ConversationIDFromInt64(chatID))
 	m.stateMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), driveNoticeTimeout)
@@ -2311,15 +2312,15 @@ func (m *Manager) driveRestartNotice(chatID int64) {
 
 func (m *Manager) noteCutRunLocked(chatID int64, reason string) {
 	if m.restartNotices == nil {
-		m.restartNotices = map[int64]string{}
+		m.restartNotices = map[contract.ConversationID]string{}
 	}
-	if _, owed := m.restartNotices[chatID]; owed {
+	if _, owed := m.restartNotices[contract.ConversationIDFromInt64(chatID)]; owed {
 		return
 	}
 	if strings.TrimSpace(reason) == "" {
 		reason = "the daemon restarted while this conversation was working"
 	}
-	m.restartNotices[chatID] = reason
+	m.restartNotices[contract.ConversationIDFromInt64(chatID)] = reason
 }
 
 // takeRestartNotice returns the notice this conversation owes, and takes it off the list: one notice per
@@ -2327,10 +2328,10 @@ func (m *Manager) noteCutRunLocked(chatID int64, reason string) {
 func (m *Manager) takeRestartNotice(chatID int64) string {
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
-	notice, owed := m.restartNotices[chatID]
+	notice, owed := m.restartNotices[contract.ConversationIDFromInt64(chatID)]
 	if !owed {
 		return ""
 	}
-	delete(m.restartNotices, chatID)
+	delete(m.restartNotices, contract.ConversationIDFromInt64(chatID))
 	return notice
 }

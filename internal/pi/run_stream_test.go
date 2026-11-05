@@ -62,8 +62,8 @@ func TestMessageUpdateEndMarkerWithoutDeltasKeepsTheConversationAlive(t *testing
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 71, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
-	m.sessions[71] = s
+	s := &Session{ConvID: convOf(71), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(71)] = s
 	s.startStream()
 
 	s.handleEvent(streamEvent(3, "text_end", ""))
@@ -97,8 +97,8 @@ func TestFinishCarriesTheAnswerWhenTheLiveStreamProducedNone(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 72, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
-	m.sessions[72] = s
+	s := &Session{ConvID: convOf(72), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
+	m.sessions[convOf(72)] = s
 	s.draftID = "1"
 
 	s.handleEvent(streamEvent(0, "text_end", ""))
@@ -119,8 +119,8 @@ func TestFinishDoesNotRepeatAnAnswerThatStreamedLive(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 73, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
-	m.sessions[73] = s
+	s := &Session{ConvID: convOf(73), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
+	m.sessions[convOf(73)] = s
 	s.draftID = "1"
 
 	s.handleEvent(streamEvent(0, "text_delta", "The answer "))
@@ -161,8 +161,8 @@ func TestSummaryLevelRunCollapsesItsOwnToolLedger(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ChatID: 74, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
-	m.sessions[74] = s
+	s := &Session{ConvID: convOf(74), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
+	m.sessions[convOf(74)] = s
 	s.startStream()
 
 	for _, tool := range []string{"bash", "read"} {

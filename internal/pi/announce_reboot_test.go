@@ -31,7 +31,8 @@ func TestTheStartupWarmTellsEveryRememberedSessionItWarmed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	for _, remembered := range m.PersistedChats() {
-		_ = m.WarmAgentCommands(ctx, remembered.ChatID)
+		chatID, _ := remembered.ConvID.Int64()
+		_ = m.WarmAgentCommands(ctx, chatID)
 	}
 
 	seen := map[string]bool{}

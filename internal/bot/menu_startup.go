@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 
+	"github.com/brom/pibot/internal/contract"
+
 	"github.com/brom/pibot/internal/pi"
 )
 
@@ -29,19 +31,27 @@ func (b *Bot) warmMenusAtStartup(ctx context.Context) {
 		lastChat := b.lastChat
 		b.draftMu.Unlock()
 		if lastChat != 0 {
-			chats = []pi.PersistedChat{{ChatID: lastChat}}
+			chats = []pi.PersistedChat{{ConvID: contract.ConversationIDFromInt64(lastChat)}}
 		}
 	}
 	for _, chat := range chats {
+		chatID, isNumber := chat.ConvID.Int64()
+		if !isNumber {
+			// A remembered conversation with no chat number cannot be warmed by this bridge: the menu door it
+			// would set takes a Telegram chat number. The skip is said in the journal rather than answered with
+			// a chat that does not exist.
+			log.Printf("pibot: startup warm skipped for conversation %s: this bridge names a chat by number", chat.ConvID)
+			continue
+		}
 		if chat.Session != "" {
-			if err := b.commands.WarmAgentCommands(ctx, chat.ChatID); err != nil {
-				log.Printf("pibot: startup warm failed for chat=%d: %v", chat.ChatID, pollFailureReason(err))
+			if err := b.commands.WarmAgentCommands(ctx, chatID); err != nil {
+				log.Printf("pibot: startup warm failed for chat=%d: %v", chatID, pollFailureReason(err))
 			}
 		}
-		if err := b.applyMenuCommands(ctx, chat.ChatID); err != nil {
+		if err := b.applyMenuCommands(ctx, chatID); err != nil {
 			// A menu that could not be set is not a reason to refuse to run: the menu is set
 			// again on the next delivery, and a bridge that sits down here serves nobody.
-			log.Printf("pibot: menu commands could not be set at startup for chat=%d: %v", chat.ChatID, pollFailureReason(err))
+			log.Printf("pibot: menu commands could not be set at startup for chat=%d: %v", chatID, pollFailureReason(err))
 		}
 	}
 }

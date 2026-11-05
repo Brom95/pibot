@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/contract"
 	"log"
 	"sort"
 )
@@ -24,7 +25,7 @@ type agentCommandsKey struct {
 // working in. The bridge's own memory of which chat to serve is a field that dies with
 // the process, so this is the only list a restarting daemon can act on.
 type PersistedChat struct {
-	ChatID  int64
+	ConvID  contract.ConversationID
 	Dir     string
 	Session string
 }
@@ -40,9 +41,9 @@ func (m *Manager) PersistedChats() []PersistedChat {
 		if state == nil {
 			continue
 		}
-		chats = append(chats, PersistedChat{ChatID: chatID, Dir: state.BoundDir(), Session: state.BoundSession()})
+		chats = append(chats, PersistedChat{ConvID: contract.ConversationIDFromInt64(chatID), Dir: state.BoundDir(), Session: state.BoundSession()})
 	}
-	sort.Slice(chats, func(i, j int) bool { return chats[i].ChatID < chats[j].ChatID })
+	sort.Slice(chats, func(i, j int) bool { return chatIDNumber(chats[i].ConvID) < chatIDNumber(chats[j].ConvID) })
 	return chats
 }
 

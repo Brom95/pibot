@@ -26,7 +26,7 @@ func TestATerminalChromeRefusalIsNamedOnceAndNotOncePerRequest(t *testing.T) {
 	log.SetOutput(&buf)
 	defer log.SetOutput(prev)
 
-	s := &Session{ChatID: 4242}
+	s := &Session{ConvID: convOf(4242)}
 	for i := 0; i < 250; i++ {
 		s.handleShowOnlyEvent(map[string]any{"method": "setWidget", "id": "goal-x", "lines": []string{"a"}})
 	}

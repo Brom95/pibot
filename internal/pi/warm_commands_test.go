@@ -156,7 +156,7 @@ func TestAChatWithNoRememberedSessionIsNotWarmedAtAll(t *testing.T) {
 	if len(chats) != 1 {
 		t.Fatalf("the centre remembered %d chat(s) from its state file, wanted 1", len(chats))
 	}
-	if chats[0].ChatID != 1 || chats[0].Dir != project || chats[0].Session != "" {
+	if chats[0].ConvID != convOf(1) || chats[0].Dir != project || chats[0].Session != "" {
 		t.Fatalf("the centre read the remembered chat wrong: %+v", chats[0])
 	}
 }

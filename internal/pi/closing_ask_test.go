@@ -51,7 +51,7 @@ func askTestSession(t *testing.T, asks *askRecorder) (*Manager, *Session, chan c
 	out := make(chan contract.Event, 32)
 	m.OutputBus().Subscribe(out)
 	t.Cleanup(func() { m.OutputBus().Unsubscribe(out) })
-	s := &Session{Manager: m, ChatID: 42, ctx: context.Background()}
+	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 	s.askCloser = func(_ context.Context, message string) error {
 		asks.record(message)
 		return nil

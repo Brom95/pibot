@@ -1298,7 +1298,7 @@ func (f *stubAgent) CloseAll(ctx context.Context) {}
 
 func (f *stubAgent) Create(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
-	return &pi.Session{ChatID: chatID, Dir: dir}, nil
+	return &pi.Session{ConvID: convOf(chatID), Dir: dir}, nil
 }
 
 func (f *stubAgent) Detach(ctx context.Context, chatID int64) error { return nil }
@@ -1306,12 +1306,12 @@ func (f *stubAgent) Detach(ctx context.Context, chatID int64) error { return nil
 func (f *stubAgent) Reattach(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
 	f.attachedSessions = append(f.attachedSessions, dir)
-	return &pi.Session{ChatID: chatID, Dir: dir}, nil
+	return &pi.Session{ConvID: convOf(chatID), Dir: dir}, nil
 }
 
 func (f *stubAgent) GetOrCreate(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
-	return &pi.Session{ChatID: chatID, Dir: dir}, nil
+	return &pi.Session{ConvID: convOf(chatID), Dir: dir}, nil
 }
 
 func (f *stubAgent) SwitchSession(ctx context.Context, chatID int64, sessionPath string) error {
@@ -1969,9 +1969,9 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	defer m.OutputBus().Unsubscribe(b.streamCh)
 	ctx := context.Background()
 
-	m.EmitRunStart(100, "1", "Привет", "")
-	m.EmitRunBlock(100, "1", &contract.Block{Kind: contract.BlockHeading, Text: "Ответ"}, "")
-	m.EmitRunEnd(100, "1", "Final answer.", "stop", "")
+	m.EmitRunStart(convOf(100), "1", "Привет", "")
+	m.EmitRunBlock(convOf(100), "1", &contract.Block{Kind: contract.BlockHeading, Text: "Ответ"}, "")
+	m.EmitRunEnd(convOf(100), "1", "Final answer.", "stop", "")
 
 	// The real chain must deliver: interim heading (silent) + final answer (notify). The
 	// stream loop is stopped the same way the tests stop it everywhere else: routing is

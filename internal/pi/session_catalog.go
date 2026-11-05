@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
@@ -24,6 +25,20 @@ func conversationChatID(conv contract.ConversationID) (int64, error) {
 		return 0, fmt.Errorf("session catalog: conversation %q carries no usable chat identity", conv)
 	}
 	return chatID, nil
+}
+
+// chatIDNumber is the number-reading half of the one conversion above, for the places that have no error
+// path to carry one: a log line, a sort, or a hand-off to machinery keyed by a chat number. Row 14.5 step
+// 2a-2 is the row that removes it. Each call of this helper is a place where this centre still hands a
+// conversation to such machinery, and the row names the count. An identity with no usable chat number is a
+// caller bug, and it is named in the log rather than answered with a chat that does not exist.
+func chatIDNumber(conv contract.ConversationID) int64 {
+	number, err := conversationChatID(conv)
+	if err != nil {
+		log.Printf("pibot: %v", err)
+		return 0
+	}
+	return number
 }
 
 // markCurrent states which record a live conversation is on. The agent side answers every record it
@@ -101,11 +116,11 @@ func (m *Manager) SetSession(ctx context.Context, conv contract.ConversationID, 
 // agent names a session through the session it is live in, so a record no live conversation holds
 // cannot be renamed through this port, and the refusal says why rather than pretending success.
 func (m *Manager) NameSession(ctx context.Context, ref agent.SessionRef, name string) error {
-	chatID, found := m.chatHoldingSession(string(ref))
+	conv, found := m.chatHoldingSession(string(ref))
 	if !found {
 		return fmt.Errorf("session catalog: no live conversation holds %s, and the agent names a session only through the session it is working in: a finished record cannot be named through this port", ref)
 	}
-	return m.withFreshClient(ctx, chatID, func(cli *Client) error {
+	return m.withFreshClient(ctx, chatIDNumber(conv), func(cli *Client) error {
 		_, err := cli.SetSessionName(ctx, name)
 		return err
 	})
@@ -146,19 +161,19 @@ func (m *Manager) ChatSessionName(chatID int64) string {
 }
 
 // chatHoldingSession reports which conversation, if any, is on this session record right now.
-func (m *Manager) chatHoldingSession(path string) (int64, bool) {
+func (m *Manager) chatHoldingSession(path string) (contract.ConversationID, bool) {
 	m.mu.Lock()
-	chats := make([]int64, 0, len(m.sessions))
-	for chatID := range m.sessions {
-		chats = append(chats, chatID)
+	convs := make([]contract.ConversationID, 0, len(m.sessions))
+	for conv := range m.sessions {
+		convs = append(convs, conv)
 	}
 	m.mu.Unlock()
-	for _, chatID := range chats {
-		if m.LastSession(chatID) == path {
-			return chatID, true
+	for _, conv := range convs {
+		if m.LastSession(chatIDNumber(conv)) == path {
+			return conv, true
 		}
 	}
-	return 0, false
+	return "", false
 }
 
 // ClearSettled deletes the finished sessions of the project this conversation works in and reports how

@@ -45,8 +45,8 @@ func TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer(t
 	answers := agentCommandsForFallbackTest(3)
 	ft := &fakeTransport{}
 	h := warmedMenuHarness(answers, []pi.PersistedChat{
-		{ChatID: 42, Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
-		{ChatID: 43, Dir: "/tmp/other-project", Session: ""},
+		{ConvID: convOf(42), Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
+		{ConvID: convOf(43), Dir: "/tmp/other-project", Session: ""},
 	}, nil)
 	agentStub := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
@@ -87,7 +87,7 @@ func TestAStartupWarmThatFailedLeavesTheReaderTheInterfacesOwnMenu(t *testing.T)
 
 	ft := &fakeTransport{}
 	h := warmedMenuHarness(agentCommandsForFallbackTest(3), []pi.PersistedChat{
-		{ChatID: 42, Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
+		{ConvID: convOf(42), Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
 	}, errors.New("the agent refused"))
 	agentStub2 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
