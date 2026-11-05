@@ -334,16 +334,52 @@ export interface QuestionResume {
   why: string;
 }
 
-// The answer is the resume. A question that ended with an error answered nothing, so the goal stays paused
-// and the failure is named. Only a wait this route recorded is resumed here; a wait a reader or a marker
-// named keeps its own resume rule.
-export function questionResume(goal: Goal | null, toolName: string, isError: boolean): QuestionResume {
+export interface QuestionResult {
+  answered: boolean;
+  refused: boolean;
+  text: string;
+}
+
+// The two envelope texts the question act itself spells, read in the installed package source:
+// tool/response-envelope.ts:9-11 - DECLINE_MESSAGE "User declined to answer questions", ENVELOPE_PREFIX
+// "User has answered your questions:". The Master ruled on 2026-11-05 (row 5.7) that a refusal is not an
+// answer, so only the answered envelope clears the wait. Anything the reading does not recognise holds the
+// goal paused: the conservative side of the ruling, named rather than guessed at.
+export const QUESTION_DECLINE_TEXT = "User declined to answer questions";
+export const QUESTION_ANSWER_PREFIX = "User has answered your questions:";
+
+export function questionResultText(content: unknown): string {
+  if (typeof content === "string") return content.slice(0, 300);
+  const list = Array.isArray(content) ? content : [];
+  const parts: string[] = [];
+  for (const block of list) {
+    const b = block as { type?: unknown; text?: unknown };
+    if (b && b.type === "text" && typeof b.text === "string") parts.push(b.text);
+  }
+  return parts.join(" ").slice(0, 300);
+}
+
+export function questionResult(content: unknown, isError: boolean): QuestionResult {
+  const text = questionResultText(content);
+  if (isError) return { answered: false, refused: true, text };
+  if (text.indexOf(QUESTION_ANSWER_PREFIX) >= 0) return { answered: true, refused: false, text };
+  return { answered: false, refused: true, text };
+}
+
+// Only a wait this route recorded is read here; a wait a reader or a marker named keeps its own resume rule
+// (D7). An answer resumes. A refusal, a decline or an unrecognised result holds the pause and names why.
+export function questionResume(goal: Goal | null, toolName: string, result: QuestionResult): QuestionResume {
   if (toolName !== QUESTION_TOOL_NAME) return { action: "none", why: "" };
   if (!goal) return { action: "none", why: "" };
   if (goal.status !== GOAL_STATUS_PAUSED || goal.pauseReason !== PAUSE_WAITS || goal.waitSource !== QUESTION_TOOL_NAME) {
     return { action: "none", why: "" };
   }
-  if (isError) return { action: "keep-paused", why: "the question ended with an error, so nothing was answered" };
+  if (!result.answered) {
+    const why = result.text.indexOf(QUESTION_DECLINE_TEXT) >= 0
+      ? "the reader refused the question, so the wait is not cleared"
+      : "the question ended with no answer the reading recognises, so the wait is not cleared";
+    return { action: "keep-paused", why };
+  }
   return { action: "resume", why: "the reader answered the question the goal was waiting for" };
 }
 

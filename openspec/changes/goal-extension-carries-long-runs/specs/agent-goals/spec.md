@@ -128,7 +128,7 @@ The system SHALL open one goal when the agent names an objective in its own answ
 - **WHEN** an answer names an objective while the conversation already holds an open or paused goal
 - **THEN** no second goal opens, the open goal keeps its focus, and no open notice is sent
 ### Requirement: A question the agent asked is a named wait
-The system SHALL pause an active focused goal when the agent puts a question to the reader through the question act this host exposes, and SHALL name that question as the wait. While a goal is paused on that wait the system requests no continuation. The system SHALL make the goal active again when that question is answered, and the resume names the question it cleared.
+The system SHALL pause an active focused goal when the agent puts a question to the reader through the question act this host exposes, and SHALL name that question as the wait. While a goal is paused on that wait the system requests no continuation. The system makes the goal active again only when that question is answered; a question that ends with no answer holds the pause and names that the wait is not cleared.
 
 #### Scenario: The question pauses the goal before it is answered
 - **WHEN** the agent puts a question to the reader while the focused goal is active
@@ -137,3 +137,7 @@ The system SHALL pause an active focused goal when the agent puts a question to 
 #### Scenario: The answer resumes the goal
 - **WHEN** the question that paused the goal is answered through the same act
 - **THEN** the goal is active again, and the resume notice names the question it cleared
+
+#### Scenario: A question that was refused holds the pause
+- **WHEN** the question that paused the goal ends with no answer - a refusal, a decline, or a result the reading does not recognise
+- **THEN** the goal stays paused with the question still named as the wait, and the notice states that the wait is not cleared

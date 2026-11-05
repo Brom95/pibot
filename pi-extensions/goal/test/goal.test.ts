@@ -35,6 +35,7 @@ const {
   pauseGoal,
   questionPause,
   questionResume,
+  questionResult,
   questionWaitText,
   QUESTION_TOOL_NAME,
   readMarkers,
@@ -333,10 +334,18 @@ test("a question the agent asked pauses the goal, and the answer resumes it", ()
   pauseGoal(g, PAUSE_WAITS);
   assert.equal(g.status, GOAL_STATUS_PAUSED);
   assert.equal(g.pauseReason, PAUSE_WAITS);
-  const answered = questionResume(g, QUESTION_TOOL_NAME, false);
-  assert.equal(answered.action, "resume");
-  assert.equal(questionResume(g, QUESTION_TOOL_NAME, true).action, "keep-paused");
-  assert.equal(questionResume(g, "read", false).action, "none");
+  const answeredResult = questionResult([{ type: "text", text: 'User has answered your questions: "Which route?"="Apply now".' }], false);
+  assert.ok(answeredResult.answered);
+  assert.ok(!answeredResult.refused);
+  assert.equal(questionResume(g, QUESTION_TOOL_NAME, answeredResult).action, "resume");
+  const declined = questionResult([{ type: "text", text: "User declined to answer questions" }], false);
+  assert.ok(declined.refused);
+  assert.equal(questionResume(g, QUESTION_TOOL_NAME, declined).action, "keep-paused");
+  const unknown = questionResult("something the reading does not know", false);
+  assert.ok(unknown.refused, "an unrecognised result holds the pause");
+  assert.equal(questionResume(g, QUESTION_TOOL_NAME, unknown).action, "keep-paused");
+  assert.equal(questionResult("User has answered your questions:", true).answered, false, "an error result is not an answer");
+  assert.equal(questionResume(g, "read", answeredResult).action, "none");
   const manual = newGoal("a goal with a hand named wait", T0);
   pauseGoal(manual, PAUSE_WAITS);
   assert.equal(questionResume(manual, QUESTION_TOOL_NAME, false).action, "none", "a wait a reader named keeps its own rule");

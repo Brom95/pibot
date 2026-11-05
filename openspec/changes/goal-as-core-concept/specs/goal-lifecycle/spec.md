@@ -62,6 +62,12 @@ only an answer that plainly clears the named wait may. A pause MUST stop automat
 - **THEN** the goal is paused with a reason naming that question
 - **AND** the answer to that question makes the goal active again, naming the question it cleared
 
+#### Scenario: The person refuses the question
+
+- **WHEN** a question the agent asked ends with no answer - a refusal, a decline, or a result that carries no answer
+- **THEN** the goal stays paused with that question named as the wait
+- **AND** the system states that the wait is not cleared
+
 #### Scenario: An unrelated message arrives during that pause
 
 - **WHEN** the person sends a message that does not answer the named wait

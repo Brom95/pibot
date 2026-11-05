@@ -49,6 +49,7 @@ import {
   progressEvidence,
   questionPause,
   questionResume,
+  questionResult,
   QUESTION_TOOL_NAME,
 } from "../src/goal.ts";
 
@@ -466,10 +467,11 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
   // the fact that the question stopped waiting.
   pi.on("tool_result", async (event, ctx) => {
     const g = goal();
-    const res = questionResume(g, event.toolName, event.isError === true);
+    const result = questionResult(event.content, event.isError === true);
+    const res = questionResume(g, event.toolName, result);
     if (res.action === "none" || !g) return undefined;
     if (res.action === "keep-paused") {
-      persist(ctx, "question-failed", { tool: event.toolName, blocker: g.blocker });
+      persist(ctx, "question-refused", { tool: event.toolName, blocker: g.blocker, result: result.text });
       say(ctx, "pibot goal " + g.id + " stays paused (waits-for-the-person): " + res.why, "warning");
       return undefined;
     }
