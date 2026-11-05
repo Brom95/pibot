@@ -151,6 +151,11 @@ const (
 	// question, and names the question it was taken for: an answer that vanishes into a run without a word
 	// looks like a message the daemon threw away.
 	QuestionAnswered Code = "question-answered"
+	// QuestionAnsweredByTypedWords is the confirmation a chat gets when its own typed words closed a
+	// question that offered options: the words decided the answer, the press the reader could have made
+	// instead is superseded, and nothing was guessed (row 6.1 of
+	// carry-agent-questions-to-the-interface, the Master decision of 2026-11-05).
+	QuestionAnsweredByTypedWords Code = "question-answered-by-typed-words"
 	// QuestionUncarried tells the chat that a question was asked which this interface cannot answer. It
 	// is said out loud because the alternative is a run that stopped with no explanation, and an answer
 	// invented here would be the daemon choosing what the reader meant.
@@ -215,37 +220,38 @@ var sentences = map[Code]string{
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
 	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
-	MenuNewSession:          "🚀 New session",
-	MenuProjects:            "🗂 Projects",
-	MenuLastSession:         "🕐 Last working session",
-	MenuSettings:            "⚙️ Settings",
-	ProjectAdd:              "🆕 Add project",
-	DirChoose:               "Choose current directory",
-	DirCreate:               "🆕 Create new dir",
-	DirUp:                   "⬀ ../",
-	SessionNew:              "➕ New session",
-	PagerPrev:               "⬅ Prev",
-	PagerManage:             "⚙ Manage",
-	PagerNext:               "➡ Next",
-	SessionsDeleteAll:       "🗑 Delete all sessions",
-	ConfirmDelete:           "▸ Удалить",
-	Cancel:                  "Отмена",
-	QuestionAnswered:        "✅ Твой ответ передан на вопрос:",
-	QuestionUncarried:       "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
-	QuestionAmbiguous:       "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
-	QuestionTaken:           "✅ Принятый вариант:",
-	QuestionTakenUnnamed:    "✅ Ответ принят.",
-	QuestionRefusalTaken:    "✅ Отказ принят.",
-	ReportContextCompacted:  "⏳ Контекст сжат",
-	ReportStepRetryStarted:  "↻ Повтор шага",
-	ReportStepRetryFinished: "↻ Повтор шага завершён",
-	ReportSummaryScheduled:  "↻ Повтор сжатия отложен",
-	ReportSummaryStarted:    "↻ Повтор сжатия начат",
-	ReportSummaryFinished:   "↻ Повтор сжатия завершён",
-	ReportAgentNotice:       "ℹ️ Сообщил агент",
-	QuestionHeader:          "❓ Вопрос:",
-	QuestionClosed:          "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
-	FolderMarker:            "📁",
+	MenuNewSession:               "🚀 New session",
+	MenuProjects:                 "🗂 Projects",
+	MenuLastSession:              "🕐 Last working session",
+	MenuSettings:                 "⚙️ Settings",
+	ProjectAdd:                   "🆕 Add project",
+	DirChoose:                    "Choose current directory",
+	DirCreate:                    "🆕 Create new dir",
+	DirUp:                        "⬀ ../",
+	SessionNew:                   "➕ New session",
+	PagerPrev:                    "⬅ Prev",
+	PagerManage:                  "⚙ Manage",
+	PagerNext:                    "➡ Next",
+	SessionsDeleteAll:            "🗑 Delete all sessions",
+	ConfirmDelete:                "▸ Удалить",
+	Cancel:                       "Отмена",
+	QuestionAnswered:             "✅ Твой ответ передан на вопрос:",
+	QuestionAnsweredByTypedWords: "✅ Твои слова переданы на вопрос с вариантами. Нажатие варианта больше не действует:",
+	QuestionUncarried:            "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
+	QuestionAmbiguous:            "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
+	QuestionTaken:                "✅ Принятый вариант:",
+	QuestionTakenUnnamed:         "✅ Ответ принят.",
+	QuestionRefusalTaken:         "✅ Отказ принят.",
+	ReportContextCompacted:       "⏳ Контекст сжат",
+	ReportStepRetryStarted:       "↻ Повтор шага",
+	ReportStepRetryFinished:      "↻ Повтор шага завершён",
+	ReportSummaryScheduled:       "↻ Повтор сжатия отложен",
+	ReportSummaryStarted:         "↻ Повтор сжатия начат",
+	ReportSummaryFinished:        "↻ Повтор сжатия завершён",
+	ReportAgentNotice:            "ℹ️ Сообщил агент",
+	QuestionHeader:               "❓ Вопрос:",
+	QuestionClosed:               "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
+	FolderMarker:                 "📁",
 }
 
 // ReportLine words a report concept for a reader of Telegram and adds the values the agent gave:

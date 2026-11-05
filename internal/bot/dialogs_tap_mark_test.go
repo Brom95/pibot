@@ -20,9 +20,9 @@ type tapHarness struct {
 	index    int
 }
 
-func (h *tapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
-func (h *tapHarness) OpenTextQuestionCount(int64) int         { return 0 }
-func (h *tapHarness) AnswerSoleTextQuestion(int64, string) (pi.OpenDialog, bool) {
+func (h *tapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
+func (h *tapHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
+func (h *tapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
 	return pi.OpenDialog{}, false
 }
 
@@ -174,11 +174,11 @@ type silentTapHarness struct {
 	allPorts
 }
 
-func (silentTapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
+func (silentTapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
 
-func (silentTapHarness) OpenTextQuestionCount(int64) int { return 0 }
+func (silentTapHarness) OpenAnswerableQuestionCount(int64) int { return 0 }
 
-func (silentTapHarness) AnswerSoleTextQuestion(int64, string) (pi.OpenDialog, bool) {
+func (silentTapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
 	return pi.OpenDialog{}, false
 }
 

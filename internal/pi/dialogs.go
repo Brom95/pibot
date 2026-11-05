@@ -44,22 +44,28 @@ func (m *Manager) dialogLedger() *manager.DialogLedger {
 type DialogDoor interface {
 	AnswerDialogIndex(chatID int64, token string, index int) bool
 	RefuseDialog(chatID int64, token string) bool
-	// AnswerSoleTextQuestion hands the words the chat typed to the one text question that chat has open,
+	// AnswerSoleQuestion hands the words the chat typed to the one text question that chat has open,
 	// and reports which question it was. It reports false when the chat has more than one open or none:
 	// guessing which question a message was meant for would land an answer on the wrong run.
-	AnswerSoleTextQuestion(chatID int64, value string) (OpenDialog, bool)
-	// OpenTextQuestionCount reports how many text questions this chat has open, so the interface can say
+	AnswerSoleQuestion(chatID int64, value string) (OpenDialog, bool)
+	// OpenAnswerableQuestionCount reports how many text questions this chat has open, so the interface can say
 	// what it is not doing instead of doing it silently.
-	OpenTextQuestionCount(chatID int64) int
-	// OpenTextQuestions names the text questions this chat has open, so an interface can tell the reader
+	OpenAnswerableQuestionCount(chatID int64) int
+	// OpenAnswerableQuestions names the text questions this chat has open, so an interface can tell the reader
 	// what is open instead of leaving them to guess.
-	OpenTextQuestions(chatID int64) []OpenDialog
+	OpenAnswerableQuestions(chatID int64) []OpenDialog
 }
 
 // OpenDialog is one question this daemon is holding open, as the interface side is told about it.
 type OpenDialog struct {
 	Token  string
 	Prompt string
+	// Kind names what kind of question this is, so the interface can say which act closed it. The
+	// kernel facade answers a select with a value, so which act produced that value is not something
+	// the kernel reports to the asking side: the ledger knows it, the interface words it, and that is
+	// a limit of the kernel named here rather than widened around (row 6.1 of
+	// carry-agent-questions-to-the-interface).
+	Kind agent.DialogKind
 }
 
 // chatDialogHost is the ledger bound to one chat. The binding lives here rather than in the ledger
@@ -181,31 +187,32 @@ func (m *Manager) clearUncarriedNoticeSlot(conv contract.ConversationID) {
 	delete(m.uncarriedNoticed, conv)
 }
 
-// AnswerSoleTextQuestion hands the words this chat typed to the one text question this chat has open,
+// AnswerSoleQuestion hands the words this chat typed to the one text question this chat has open,
 // naming which question took it. It answers nothing when this chat has more than one text question open
 // or none: choosing which question a message meant is the reader own act, not a guess this daemon makes
 // on their behalf.
-func (m *Manager) AnswerSoleTextQuestion(chatID int64, value string) (OpenDialog, bool) {
-	opened, ok := m.dialogLedger().AnswerSoleTextQuestion(contract.ConversationIDFromInt64(chatID), value)
+func (m *Manager) AnswerSoleQuestion(chatID int64, value string) (OpenDialog, bool) {
+	opened, ok := m.dialogLedger().AnswerSoleQuestion(contract.ConversationIDFromInt64(chatID), value)
 	if !ok {
 		return OpenDialog{}, false
 	}
-	return OpenDialog{Token: opened.Token, Prompt: opened.Prompt}, true
+	return OpenDialog{Token: opened.Token, Prompt: opened.Prompt, Kind: opened.Kind}, true
 }
 
-// OpenTextQuestions names the text questions this chat has open, in the order they were opened.
-func (m *Manager) OpenTextQuestions(chatID int64) []OpenDialog {
+// OpenAnswerableQuestions names the questions this chat has open that a typed message can answer - a
+// text question or a choice question - in the order they were opened.
+func (m *Manager) OpenAnswerableQuestions(chatID int64) []OpenDialog {
 	var out []OpenDialog
 	for _, one := range m.dialogLedger().OpenQuestions(contract.ConversationIDFromInt64(chatID)) {
-		if one.Kind == agent.DialogText {
-			out = append(out, OpenDialog{Token: one.Token, Prompt: one.Prompt})
+		if one.Kind == agent.DialogText || one.Kind == agent.DialogChoice {
+			out = append(out, OpenDialog{Token: one.Token, Prompt: one.Prompt, Kind: one.Kind})
 		}
 	}
 	return out
 }
 
-// OpenTextQuestionCount reports how many text questions this chat has open.
-func (m *Manager) OpenTextQuestionCount(chatID int64) int {
+// OpenAnswerableQuestionCount reports how many text questions this chat has open.
+func (m *Manager) OpenAnswerableQuestionCount(chatID int64) int {
 	count := 0
 	for _, one := range m.dialogLedger().OpenQuestions(contract.ConversationIDFromInt64(chatID)) {
 		if one.Kind == agent.DialogText {

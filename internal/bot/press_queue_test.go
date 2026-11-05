@@ -191,11 +191,11 @@ func (h *blockingHarness) SendPrompt(ctx context.Context, chatID int64, dir stri
 }
 
 func (h *blockingHarness) RefuseDialog(chatID int64, token string) bool { return true }
-func (h *blockingHarness) AnswerSoleTextQuestion(int64, string) (pi.OpenDialog, bool) {
+func (h *blockingHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
 	return pi.OpenDialog{}, false
 }
-func (h *blockingHarness) OpenTextQuestionCount(int64) int         { return 0 }
-func (h *blockingHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
+func (h *blockingHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
+func (h *blockingHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
 func (h *blockingHarness) StatusLineEnabled(int64) bool            { return false }
 
 // ListSessions is answered with an empty list: this test is about when a press is answered, not about what a

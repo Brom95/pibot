@@ -404,15 +404,22 @@ func (l *DialogLedger) OpenQuestions(conv contract.ConversationID) []OpenQuestio
 	return out
 }
 
-// AnswerSoleTextQuestion hands the words the reader typed to the one text question this conversation has
+// AnswerSoleQuestion hands the words the reader typed to the one question this conversation has open
+// that a typed message can answer: a text question, or - since row 6.1 of
+// carry-agent-questions-to-the-interface (the Master decision of 2026-11-05) - a choice question. The
+// question that took the answer comes back with its kind, because the interface has to say which act
+// closed a question that offered options.
 // open. It answers nothing when there is not exactly one: guessing which question a message was meant for
 // is how an answer lands on the wrong run, and the reader is asked which question they mean instead.
-func (l *DialogLedger) AnswerSoleTextQuestion(conv contract.ConversationID, value string) (OpenQuestion, bool) {
+func (l *DialogLedger) AnswerSoleQuestion(conv contract.ConversationID, value string) (OpenQuestion, bool) {
 	open := l.OpenQuestions(conv)
 	var sole OpenQuestion
 	found := 0
 	for _, one := range open {
-		if one.Kind == agent.DialogText {
+		// A question the reader can close with the words they type: a text question, and - since row 6.1
+		// of carry-agent-questions-to-the-interface (the Master decision of 2026-11-05) - a choice question
+		// too. A yes-no question keeps its own controls: the daemon does not turn words into yes or no.
+		if one.Kind == agent.DialogText || one.Kind == agent.DialogChoice {
 			sole = one
 			found++
 		}

@@ -18,9 +18,9 @@ type staleTapHarness struct {
 	allPorts
 }
 
-func (h *staleTapHarness) OpenTextQuestions(int64) []pi.OpenDialog { return nil }
-func (h *staleTapHarness) OpenTextQuestionCount(int64) int         { return 0 }
-func (h *staleTapHarness) AnswerSoleTextQuestion(int64, string) (pi.OpenDialog, bool) {
+func (h *staleTapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
+func (h *staleTapHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
+func (h *staleTapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
 	return pi.OpenDialog{}, false
 }
 func (h *staleTapHarness) StatusLineEnabled(int64) bool              { return false }

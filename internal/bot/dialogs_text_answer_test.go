@@ -18,9 +18,9 @@ type dialogHarness struct {
 	answerSent string
 }
 
-func (h *dialogHarness) OpenTextQuestions(int64) []pi.OpenDialog { return h.open }
+func (h *dialogHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return h.open }
 
-func (h *dialogHarness) OpenTextQuestionCount(int64) int { return len(h.open) }
+func (h *dialogHarness) OpenAnswerableQuestionCount(int64) int { return len(h.open) }
 
 // The tap half is not what these tests are about: an answer that arrives on a control is recorded here so
 // the door is really implemented, and a test that expected a tap to answer something would see it.
@@ -28,7 +28,7 @@ func (h *dialogHarness) AnswerDialogIndex(int64, string, int) bool { return fals
 
 func (h *dialogHarness) RefuseDialog(int64, string) bool { return false }
 
-func (h *dialogHarness) AnswerSoleTextQuestion(_ int64, value string) (pi.OpenDialog, bool) {
+func (h *dialogHarness) AnswerSoleQuestion(_ int64, value string) (pi.OpenDialog, bool) {
 	if len(h.open) != 1 {
 		return pi.OpenDialog{}, false
 	}
@@ -82,10 +82,10 @@ func TestAMessageCarryingMediaIsNeverTakenAsAnAnswer(t *testing.T) {
 	}
 }
 
-// TestSeveralOpenTextQuestionsAreNamedRatherThanGuessed: the daemon says what is open, says it did not
+// TestSeveralOpenAnswerableQuestionsAreNamedRatherThanGuessed: the daemon says what is open, says it did not
 // take the message, and lets the message go on as an ordinary prompt. Choosing which question a message
 // meant is the reader own act, and a guess lands an answer on the wrong run.
-func TestSeveralOpenTextQuestionsAreNamedRatherThanGuessed(t *testing.T) {
+func TestSeveralOpenAnswerableQuestionsAreNamedRatherThanGuessed(t *testing.T) {
 	ft := &fakeTransport{}
 	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "First?"}, {Token: "8", Prompt: "Second?"}}}
 	agentStub3 := harness

@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/agent"
 	"log"
 	"strconv"
 	"strings"
@@ -230,7 +231,7 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	if door == nil {
 		return false
 	}
-	open := door.OpenTextQuestions(chatID)
+	open := door.OpenAnswerableQuestions(chatID)
 	if len(open) == 0 {
 		return false
 	}
@@ -244,12 +245,15 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		}
 		return false
 	}
-	opened, ok := door.AnswerSoleTextQuestion(chatID, text)
+	opened, ok := door.AnswerSoleQuestion(chatID, text)
 	if !ok {
 		return false
 	}
 	log.Printf("pibot: chat=%d message taken as the answer to open question token=%q", chatID, opened.Token)
-	if said := tui.Sentence(tui.QuestionAnswered); said != "" {
+	// The line the chat gets depends on the act that closed its question: typed words that answered a
+	// question which offered options supersede the press the reader could have made instead (row 6.1 of
+	// carry-agent-questions-to-the-interface).
+	if said := answerNoticeFor(opened.Kind); said != "" {
 		if _, err := b.tg.SendMessage(ctx, chatID, said+" "+opened.Prompt, "", true); err != nil {
 			log.Printf("pibot: could not tell chat=%d that its message answered a question: %v", chatID, err)
 		}
@@ -288,4 +292,16 @@ func (b *Bot) markQuestionTaken(ctx context.Context, cb *telegram.TelegramCallba
 	if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, cb.Message.ID, text, "", tui.ClearInlineKeyboard()); err != nil {
 		log.Printf("pibot: the accepted answer could not be written on question token=%q chat=%d: %v", token, chatID, err)
 	}
+}
+
+// answerNoticeFor picks the sentence that confirms an answer the reader gave by typing words. A question
+// that offered options needs its own line: the reader has to be told that the words decided the answer
+// and that a press for an option no longer counts. The words themselves live in the wording table
+// (internal/ui/telegram/wording.go); this function names a Code and spells no sentence (row 6.1 of
+// carry-agent-questions-to-the-interface).
+func answerNoticeFor(kind agent.DialogKind) string {
+	if kind == agent.DialogChoice {
+		return tui.Sentence(tui.QuestionAnsweredByTypedWords)
+	}
+	return tui.Sentence(tui.QuestionAnswered)
 }

@@ -251,7 +251,7 @@ func TestTheChatMessageAnswersTheOneOpenTextQuestion(t *testing.T) {
 	}()
 	hub.next(t)
 
-	opened, ok := ledger.AnswerSoleTextQuestion(conv, "Lilith")
+	opened, ok := ledger.AnswerSoleQuestion(conv, "Lilith")
 	if !ok || opened.Prompt != "Which name?" {
 		t.Fatalf("the one open text question was not taken: ok=%v opened=%+v", ok, opened)
 	}
@@ -284,7 +284,7 @@ func TestTheChatMessageAnswersTheOneOpenTextQuestion(t *testing.T) {
 	if got := ledger.OpenCount(conv); got != 2 {
 		t.Fatalf("%d questions held open, want both held while only one is shown", got)
 	}
-	taken, ok := ledger.AnswerSoleTextQuestion(conv, "the words the reader typed")
+	taken, ok := ledger.AnswerSoleQuestion(conv, "the words the reader typed")
 	if !ok || taken.Prompt != "First?" {
 		t.Fatalf("the typed message was not taken for the question the chat was shown: ok=%v taken=%+v", ok, taken)
 	}
@@ -292,7 +292,7 @@ func TestTheChatMessageAnswersTheOneOpenTextQuestion(t *testing.T) {
 	if late.Text != "Second?" {
 		t.Fatalf("the question that took its turn in front of the chat arrived as %q", late.Text)
 	}
-	if _, ok := ledger.AnswerSoleTextQuestion(conv, "the words meant for the second"); !ok {
+	if _, ok := ledger.AnswerSoleQuestion(conv, "the words meant for the second"); !ok {
 		t.Fatalf("the question shown in its own turn could not take the words written for it")
 	}
 	for i := 0; i < 2; i++ {
@@ -514,7 +514,7 @@ func TestATypedMessageAnswersTheQuestionTheChatWasShown(t *testing.T) {
 	}()
 	time.Sleep(300 * time.Millisecond)
 
-	open, ok := ledger.AnswerSoleTextQuestion(conv, "the words the reader typed")
+	open, ok := ledger.AnswerSoleQuestion(conv, "the words the reader typed")
 	if !ok {
 		t.Fatalf("the centre refused to take the typed message for the one question the chat was shown")
 	}

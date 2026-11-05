@@ -293,7 +293,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
 
 ## 6. The reader act the comparison found, and the Master decided
 
-- [ ] 6.1 A choice question answered by typed words: `DialogLedger` resolves a typed answer for a
+- [x] 6.1 A choice question answered by typed words: `DialogLedger` resolves a typed answer for a
   question whose kind is `DialogChoice`, a typed answer beats a press for the same question, and the
   asking side is told which act the reader made.
   - Verify: red first in `internal/manager` and `internal/bot` (the existing
@@ -302,6 +302,50 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     of several open questions still names its question instead of guessing.
   - Verify line for the wording: the reader is told, in the interface's own sentence table, that the typed
     words decided the answer and that the press was superseded.
+  - **Red first in both packages, measured 2026-11-05 07:47 UTC.** `internal/manager/typed_answer_choice_test.go`
+    and `internal/bot/typed_answer_wording_test.go` were written before any code, and both packages refused the
+    build: `ledger.AnswerSoleQuestion undefined (type *DialogLedger has no field or method AnswerSoleQuestion)`
+    at three sites, `undefined: answerNoticeFor` at two, and `undefined: tui.QuestionAnsweredByTypedWords`.
+  - **Green, measured 2026-11-05 07:52 UTC:** 13 packages report `ok`, no FAIL line, `go vet` silent, gofmt
+    silent. The new tests: `TestTypedWordsAnswerTheOneOpenChoiceQuestion`,
+    `TestTypedWordsAnswerTheQuestionStandingInFrontOfTheChat`, `TestTypedWordsDoNotAnswerAYesNoQuestion`
+    (internal/manager 0.012s), and `TestAnswerLineForATextAnswerNamesTheActAndTheSupersededPress` (internal/bot).
+  - **What the ledger now does.** `AnswerSoleQuestion` accepts a text question and a choice question
+    (`internal/manager/dialogs.go`), and `Answer` already applied no option validation, so the typed words reach
+    the asking side as `agent.DialogAnswer.Value` unchanged. A press that arrives after the typed answer is
+    refused by the stale rule the earlier change wrote: the new test asserts `AnswerIndex` returns false for a
+    question typed words already closed. A yes-no question keeps its own controls: typed words are not turned
+    into yes or no.
+  - **The door names were renamed because they would otherwise lie.** `AnswerSoleTextQuestion` to
+    `AnswerSoleQuestion`, `OpenTextQuestions` to `OpenAnswerableQuestions`, `OpenTextQuestionCount` to
+    `OpenAnswerableQuestionCount` - in `internal/manager`, `internal/pi` (door interface and implementation) and
+    `internal/bot` (the call site and six test harnesses). "Answerable" is defined in the door comment: a
+    question a typed message can answer, which is a text question or a choice question.
+  - **A second red, mine, and the fact it taught.** My first version of the middle test asserted that typed
+    words answer nothing when two questions are open. The ledger does not work that way and never did:
+    `OpenQuestions` names only a question the chat was shown (`internal/manager/dialogs.go:392`), and the centre
+    shows one question at a time, so the eligible set is the question standing in front of the chat. The test
+    now states the real rule with a choice question in front and a text question waiting its turn. The naming
+    rule for several open questions stays covered by
+    `TestSeveralOpenAnswerableQuestionsAreNamedRatherThanGuessed` in `internal/bot`, which stayed green through
+    the rename.
+  - **Two patch failures of mine, recorded because they changed what I trusted.** Two attempts to patch the
+    Go tree through a generated Python script failed with Python syntax errors caused by my own escaping, and
+    the build still ran anyway, because the shell chain read the exit status of `tail` rather than of the
+    script - so an unpatched tree looked like a patched one, and only the failing test exposed it. The tree was
+    then patched through full-file read-and-write, which is safe only for a file the read tool returns whole
+    (measured here: 19081, 10376, 13617 and 22571 bytes; each one under the 50 KB and 2000 line caps). Rule:
+    check the exit status of the patch step itself, never the exit status of the command that printed it.
+  - **The kernel limit, named in the code that hits it.** The reader own act (a press or typed words) is not
+    carried to the asking side: the kernel facade answers a `select` with a value
+    (`docs/rpc-extension-ui.md`), so the asking side receives one value whichever act produced it. `Kind` was
+    added to `pi.OpenDialog` so the *interface* can name the act, and the limit is written in the struct comment
+    rather than widened around with a new core field.
+  - **The reader wording landed in the language of its own group.** Measured: the neighbouring entry in the
+    table is `QuestionAnswered: "✅ Твой ответ передан на вопрос:"`, so the new Code carries a Russian sentence
+    too: `question-answered-by-typed-words`. `answerNoticeFor` in `internal/bot/dialogs.go` names the Code and
+    spells no sentence.
+
 
 ## 7. The rule change of 2026-11-05 and the documentation it re-decided
 

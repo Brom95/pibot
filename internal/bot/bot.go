@@ -1282,7 +1282,7 @@ func (b *Bot) chatHasOpenTextQuestion(chatID int64) bool {
 	if door == nil {
 		return false
 	}
-	return door.OpenTextQuestionCount(chatID) > 0
+	return door.OpenAnswerableQuestionCount(chatID) > 0
 }
 
 // acknowledgePress tells Telegram that a press on a control was seen, at the moment it was fetched. It says only
