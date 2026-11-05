@@ -236,11 +236,22 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   recognises the other concept, and no name is shared between their mappings.
   - Verify: a row in each change points at the other, and `openspec validate --strict` passes on both.
   - **Where it landed.** The same prose-pointer section in `openspec/changes/goal-as-core-concept/tasks.md`.
-- [ ] 4.3 Record the relation to `pi-kernel-and-own-extension-set`: the question tool that reaches the
+- [x] 4.3 Record the relation to `pi-kernel-and-own-extension-set`: the question tool that reaches the
   reader today comes from `npm:@juicesharp/rpiv-ask-user-question`, and 2.2 must pass with that package
   absent, because rows 4.x of that change replace it.
   - Verify: 2.2 run with the adapter mapping empty of that package name, and the parity rule of that change
     named in this file.
+  - **Measured, and the answer is that there is nothing to retire on the Go side.** `git grep -n
+    "rpiv-ask-user-question" -- '*.go' | grep -v _test` returns no hits (2026-11-05): no non-test Go source names
+    that package, so `internal/agent/pi` already answers a question without it. The name lives only in plan and
+    research files (`design.md` and `proposal.md` of this change, `layered-module-architecture/research.md`, the
+    archive of `telegram-dialog-bridge`), where it records what the agent side loads.
+  - **The parity rule named, as the row demands.** `specs/pibot-owned-extensions/spec.md` scenarios "The
+    replacement reaches parity", "Parity is not there yet" and "Parity is measured" (lines 64-75) and that
+    change's design.md:66 (parity gaps: removing an outside counterpart while an own extension is incomplete
+    takes capability away). The pointer row that states this dependency was written into that change's tasks
+    file in the same commit, so neither change carries the fact alone.
+
 
 ## 5. Finish
 

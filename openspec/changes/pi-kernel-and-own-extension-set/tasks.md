@@ -138,3 +138,13 @@
   of the rule is the comparison, not one implementation 's opinion" was removed from AGENTS.md by that change,
   so this scenario is no longer satisfied by the comparison alone. Written 2026-11-05 as a pointer row, not a
   checkbox, so the count of this change is not changed by it.
+
+- `carry-agent-questions-to-the-interface` records the dependency this change must retire: the question tool that
+  reaches the reader today is `npm:@juicesharp/rpiv-ask-user-question`, and no non-test Go source in this repo
+  names it (measured 2026-11-05 with `git grep -n "rpiv-ask-user-question" -- '*.go' | grep -v _test`: no hits;
+  the name appears only in plan and research files, in this change, in `layered-module-architecture/research.md`
+  and in the archive of `telegram-dialog-bridge`). The Go adapter therefore keeps no mapping to retire: what the
+  parity rule of `specs/pibot-owned-extensions/spec.md` scenarios "The replacement reaches parity", "Parity is
+  not there yet" and "Parity is measured" (lines 64-75) and design.md:66 judges is the extension side, and the
+  question half is already carried without that package name. Written 2026-11-05 as a pointer row, not a
+  checkbox, so the open-row count of this change is not changed by it.
