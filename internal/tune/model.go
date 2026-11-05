@@ -26,7 +26,11 @@ type ModelConfig struct {
 	ConfiguredContextWindow int
 	MaxTokens               int
 	Reasoning               bool
-	ThinkingLevelMap        map[string]string
+	// DefaultThinkingLevel is the level the machine names for its session agent, read from the pi
+	// settings file. The thinking probe compares thinking off against this level, because a derivation
+	// that keeps workers on the session model has to say what the level would have cost.
+	DefaultThinkingLevel string
+	ThinkingLevelMap     map[string]string
 	// Notes carries the findings about the files themselves, including a malformed model file. A note
 	// never changes a file: the tuner writes the engine configuration and nothing else.
 	Notes []string
@@ -65,8 +69,9 @@ func ReadModelConfig(agentHome, providerFlag, modelFlag string) (ModelConfig, er
 		out.Notes = append(out.Notes, fmt.Sprintf("%s cannot be parsed (%v), so the pi settings file supplies the model", bridgePath, err))
 	}
 	var settings struct {
-		DefaultProvider string `json:"defaultProvider"`
-		DefaultModel    string `json:"defaultModel"`
+		DefaultProvider      string `json:"defaultProvider"`
+		DefaultModel         string `json:"defaultModel"`
+		DefaultThinkingLevel string `json:"defaultThinkingLevel"`
 	}
 	if data, err := os.ReadFile(settingsPath); err != nil {
 		out.Notes = append(out.Notes, fmt.Sprintf("no pi settings file at %s", settingsPath))
@@ -120,6 +125,10 @@ func ReadModelConfig(agentHome, providerFlag, modelFlag string) (ModelConfig, er
 	out.MaxTokens = found.MaxTokens
 	out.Reasoning = found.Reasoning
 	out.ThinkingLevelMap = found.ThinkingLevelMap
+	out.DefaultThinkingLevel = settings.DefaultThinkingLevel
+	if out.DefaultThinkingLevel == "" {
+		out.Notes = append(out.Notes, fmt.Sprintf("%s names no defaultThinkingLevel, so the thinking probe has no configured level to compare thinking off against", settingsPath))
+	}
 	return out, nil
 }
 

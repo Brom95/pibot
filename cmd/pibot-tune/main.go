@@ -1,22 +1,32 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/brom/pibot/internal/tune"
 )
 
 // pibot-tune is the command entry of the config tuner. It is a tool the daemon is pointed at, not a
 // second centre inside it: the only thing it may reach is the tuner package, which the dependency
-// guard holds as a ceiling (architecture_test.go finalArrows). Today it carries the identity half of
-// a tuning run and writes nothing at all: the write act arrives with its own tests and its own gate.
+// guard holds as a ceiling (architecture_test.go finalArrows). Today it carries the identity half and
+// the measurement half of a tuning run, and it writes nothing at all: the write act arrives with its
+// own tests and its own gate.
 func main() {
 	pibotHome := flag.String("pibot-home", "", "candidate pibot-owned pi kernel home, default <HOME>/.pibot/pi")
 	homeDir := flag.String("home", "", "HOME to resolve under, default the environment")
 	provider := flag.String("provider", "", "provider name, default the bridge file and then the pi settings file")
 	modelFlag := flag.String("model", "", "model id, default the bridge file and then the pi settings file")
+	measure := flag.Bool("measure", false, "run the bounded measurement suite against the engine and print what it measured, writing nothing")
+	prefillSizes := flag.String("prefill-sizes", "", "comma-separated prompt sizes for the prefill probe, default the budget written in tasks.md row 4.1")
+	queueSize := flag.Int("queue-size", 0, "requests the queue probe sends at once, default the budget")
+	requestCeiling := flag.Int("request-ceiling-seconds", 0, "wall ceiling for one probe request, default the budget")
+	suiteCeiling := flag.Int("suite-ceiling-seconds", 0, "wall ceiling for the whole measurement, default the budget")
 	flag.Parse()
 	home, err := tune.ResolveAgentHome(tune.ResolveOptions{PibotPiHome: *pibotHome, HomeDir: *homeDir})
 	if err != nil {
@@ -42,4 +52,59 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println(tune.EngineReport(model, engine))
+	if !*measure {
+		fmt.Println("no measurement was run: pass -measure to ask the engine what it costs. The command writes nothing either way.")
+		return
+	}
+	budget := tune.DefaultBudget()
+	if *prefillSizes != "" {
+		sizes, sizeErr := parseIntList(*prefillSizes)
+		if sizeErr != nil {
+			fmt.Fprintln(os.Stderr, "pibot-tune:", sizeErr)
+			os.Exit(1)
+		}
+		budget.PrefillSizes = sizes
+	}
+	if *queueSize > 0 {
+		budget.QueueSize = *queueSize
+	}
+	if *requestCeiling > 0 {
+		budget.PerRequestCeiling = time.Duration(*requestCeiling) * time.Second
+	}
+	if *suiteCeiling > 0 {
+		budget.SuiteCeiling = time.Duration(*suiteCeiling) * time.Second
+	}
+	measurement, runErr := tune.RunMeasurement(context.Background(), model.BaseURL, model.ModelID, model, budget, nil)
+	// A suite a ceiling stopped still prints the rows it reached, because a reader has to see how far the
+	// measurement got before reading the refusal.
+	if len(measurement.Thinking) > 0 || len(measurement.Prefill) > 0 || measurement.QueueParallel.Label != "" {
+		fmt.Println(tune.MeasureReport(measurement))
+	}
+	if runErr != nil {
+		fmt.Fprintln(os.Stderr, "pibot-tune:", runErr)
+		os.Exit(1)
+	}
+	fmt.Println(tune.MeasureReport(measurement))
+}
+
+// parseIntList reads the prompt sizes a person named on the command line. A size that is not a positive
+// number is refused rather than skipped, because a silently dropped size would shrink the measurement.
+func parseIntList(text string) ([]int, error) {
+	parts := strings.Split(text, ",")
+	out := make([]int, 0, len(parts))
+	for _, part := range parts {
+		trimmed := strings.TrimSpace(part)
+		if trimmed == "" {
+			continue
+		}
+		value, err := strconv.Atoi(trimmed)
+		if err != nil || value <= 0 {
+			return nil, fmt.Errorf("-prefill-sizes carries %q which is not a positive prompt size", part)
+		}
+		out = append(out, value)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("-prefill-sizes names no prompt size")
+	}
+	return out, nil
 }
