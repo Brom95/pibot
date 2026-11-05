@@ -162,12 +162,86 @@
 
 ## 6. The write path
 
-- [ ] 6.1 Write the red test first for the report-only default: no file changes.
-  - Verify: red then green in `go test ./internal/tune`, with the target file hash compared before and after the run.
-- [ ] 6.2 Implement backup, temporary-file-then-move, preservation of unknown keys, and refusal of a candidate that does not parse.
-  - Verify: red tests first for each of the four. A candidate that does not parse leaves the live file byte-identical and names the fault position. A live file carrying a hand-edited key keeps it, and the report names the key it preserved.
-- [ ] 6.3 Run the engine load check on the candidate before any write: start `pi --mode rpc` with an empty stdin and carry the notify lines into the report.
-  - Verify: a live run against a candidate that reproduces the 2026-11-05 mismatch shows the engine warning text in the report, and a clean candidate reports zero warning lines.
+- [x] 6.1 Write the red test first for the report-only default: no file changes.
+  - ``TestTheReportOnlyActLeavesTheTargetFileHashUnchanged`` (``internal/tune/write_test.go``) hashes the target
+    file with sha256 before and after ``PlanWrite`` and ``DerivationReport``, and refuses any ``.bak`` or ``.tmp``
+    entry in the configuration directory.
+  - Red-first stated honestly: this one landed green the moment it was written, because the report-only default
+    already held since the measurement and derivation chunks. The red-first evidence of this chunk is rows 6.2
+    and 6.3: ``go vet`` refused at 15:03:47 UTC with ``internal/tune/write_test.go:64:17: undefined: PlanWrite`;
+    at 15:09:18 UTC with ``internal/tune/check_test.go:34:18: undefined: buildScratchHome``.
+  - Verify: the target file hash compared before and after the run - satisfied, and the run names that the test
+    was green on arrival instead of claiming a red that did not happen.
+- [x] 6.2 Implement backup, temporary-file-then-move, preservation of unknown keys, and refusal of a candidate that does not parse.
+  - Four guards in ``internal/tune/write.go``, each written from a test that failed first: ``InstallWrite`` copies
+    the live file to ``<path>.bak-<stamp>`` at mode 0600 before it changes anything (the stamp shape the hand
+    practice uses, ``bak-20261105T0816``); the content is written to ``.pi-blackhole-config.json.tmp-<stamp>`` in
+    the same directory, re-read from disk, re-parsed, and only then renamed into place; every key no row of the
+    derivation table names is carried over and named in the report; a candidate that does not parse is refused and
+    the refusal names the byte position.
+  - Key order is a guard of its own: ``emitJSON`` writes in the order ``EngineConfig.Order`` carries, and
+    ``InstallWrite`` reads the installed file back with the tuner own reader and refuses if the order moved,
+    naming the backup that holds what the file carried before.
+  - Duplication removed on measurement, not on taste. The first version parsed the candidate twice - once in
+    memory and once from the bytes on disk. A mutation that deleted the in-memory parse failed no test at all,
+    which is the signature of a redundant guard, so the in-memory parse is gone and the remaining check reads the
+    bytes that would actually be installed. After the consolidation, deleting the remaining guard fails exactly
+    ``TestACandidateThatDoesNotParseIsRefusedAndNamesTheFaultPosition``, and deleting the removal of the temporary
+    file on refusal fails the same test.
+  - Mutation checks on the write guards, 15:15:24 UTC, 15:16:02 UTC, 15:17:16 UTC and 15:17:46 UTC, each applied
+    to ``internal/tune/write.go`` or ``internal/tune/check.go`` and then reverted:
+    making every candidate writable - 2 tests fail (``TestAKeyTheTunerMayNotWriteIsNeverWritten`;
+    ``TestTheWriteReportNamesTheBackupAndTheKeysItInstalled``), which is two guards on one rule and not one;
+    inverting the preserved-key loop - 2 tests fail; leaving the temporary file on disk after a refusal - 1 test;
+    taking the backup after the change instead of before it - 1 test; emitting keys in map order instead of file
+    order - 5 tests fail, because ``InstallWrite`` reads the installed file back and refuses the moved order;
+    not naming the fault position - 1 test; treating every candidate warning as a new one - 1 test; removing the
+    only parse guard - 1 test. Two mutants changed no test at all and are named as such: dropping the stderr
+    channel of the engine verdict (the same fault also arrives as a notify request, measured at 14:55:03 UTC, so
+    the mutant is equivalent and not a gap), and the first attempt at the parse-guard mutation, which reported
+    zero failures only because it broke the build with ``declared and not used`` - a false green the harness now
+    reports as ``build_broken`` instead of a pass.
+  - ``TestAKeyTheTunerMayNotWriteIsNeverWritten`` holds the reader-facing rule inside the write act itself: a
+    candidate for ``statusBar`` or ``showWorkerNotifications`` with a value the file does not carry lands in the
+    refused list and never in the emitted content.
+  - Verify: red tests first for each of the four - satisfied (the compile refusal of 15:03:47 UTC is the red
+    state); a candidate that does not parse leaves the live file byte-identical and names the fault position -
+    satisfied; a live file carrying a hand-edited key keeps it and the report names the key it preserved -
+    satisfied (``handEditedMark`` and the hand-written ``compactAfterPresets`` curve both survive, and both are
+    named in ``InstallReport``).
+- [x] 6.3 Run the engine load check on the candidate before any write: start `pi --mode rpc` with an empty stdin and carry the notify lines into the report.
+  - ``internal/tune/check.go``: ``LoadCheck.Run`` builds a scratch agent home (``buildScratchHome``) that carries
+    the candidate file at mode 0600, the ``settings.json`` and ``models.json`` of the home it came from, and a
+    symlink to the ``npm`` tree the engine extension sits in - without that link the extension never loads and
+    the check would report a clean file it never read. It starts ``pi --mode rpc`` with a closed stdin, no prompt
+    and no model request, and carries back the engine own sentences: the vendor loader warns on stderr with a
+    ``blackhole:`` prefix and the same fault arrives on the rpc stream as a ``notify`` request, so the two are
+    deduplicated into one line.
+  - Measured, and it changes design D7: the engine reads this file when the extension loads at process start. The
+    warnings appeared in runs that sent no prompt at all (14:55:43 UTC and 15:14:06 UTC), and each check run costs
+    1.2 s with no request on the engine slot.
+  - Live runs of ``go run ./cmd/pibot-tune -check <file>``, 15:14 UTC, against the real home and the real engine:
+    a candidate that reproduces the 2026-11-05 hand mismatch (a ``compactAfterPresets`` entry that is not an
+    array and an unknown ``compactAfterPreset`` name) - the report carries the two engine sentences verbatim,
+    ``the engine named 2 warning line(s) about this file``, and the exit is 1; the live file itself - zero warning
+    lines; the derived candidate (``workerAttemptTimeoutMs`` 340000, the only value the derivation would change)
+    - zero warning lines and the line ``the engine named nothing about the candidate that it does not already name
+    about the file it reads today, so the candidate is installable``, exit 0.
+  - The rule that decides what stops a write: ``NewWarnings`` names only the warnings the candidate added. A
+    warning the live file already causes is the reader own problem - it is reported, not blamed on a write the
+    tuner has not done. ``TestOnlyAWarningTheCandidateAddedStopsTheWrite`` holds it.
+  - What the check does not catch, stated as a limit and not as a pass: a numeric prompt bound the engine cannot
+    honour is accepted in silence - ``observerChunkMaxTokens`` 500000 against the 262144 window the engine
+    reported produced no engine warning (14:56:29 UTC) - and a value that is not the shape the loader expects is
+    dropped in silence when it is not an object (``compactAfterPresets`` set to a bare string, 14:55:03 UTC). The
+    load check is a refusal of what the engine names, not a feasibility test of every number: the derivation cost
+    test of row 5.1 is what bounds a prompt.
+  - ``TestTheEngineOwnVerdictOnACandidateReachesTheReport`` runs the check twice inside ``go test`` (15.97 s at
+    15:10:40 UTC): a candidate that parses produces zero warnings, a candidate that does not parse produces the
+    engine sentence naming ``invalid JSON`` and the file name.
+  - Verify: a live run against a candidate that reproduces the 2026-11-05 mismatch shows the engine warning text
+    in the report - satisfied at 15:14:06 UTC; a clean candidate reports zero warning lines - satisfied at
+    15:14:18 UTC.
 
 ## 7. The result store
 
