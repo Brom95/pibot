@@ -914,6 +914,52 @@ Two things the Master said, recorded as standing constraints rather than as a re
     5 and 6 (3 uses) are the adapter words and the adapter error that the centre reads; row 5.5 (the centre
     owns the refusal wording) and row 14.6 (a transport fact stays with the interface) both cross them.
 
+  - **Slice 2 order decided by the Master 2026-11-05 (option 1: the live session set first), and the
+    four-implementation comparison that names its shape.** The rule of `AGENTS.md` says a concept joins the
+    core vocabulary only after the four named implementations are compared. What each one said, measured on
+    2026-11-05. pi (the installed release docs under
+    `~/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs`): a session has
+    an id (a UUID, or a caller-supplied one through `--session-id`) and a record path
+    `~/.pi/agent/sessions/--<path>--/<timestamp>_<id>.jsonl`, grouped by working directory; `--session <id>`
+    resumes by id and `--continue` takes the newest of the directory. At pi own RPC boundary the live
+    session is addressed by the record path: the adapter sends the command with `switch_session` and a
+    `sessionPath` field (`internal/agent/pi/client.go:464`), so pi mixes the two and names its live session
+    by the file. opencode (`opencode.ai/docs/cli/`): `--session` takes a Session ID to continue,
+    `--continue` continues the last session, `opencode session list` and `opencode session delete
+    <sessionID>` - the id the tool issues is the address, and no file path appears in the CLI. dsh
+    (installed here as `~/.local/bin/dsh`, a symlink to `@deepseek-ai/dsh/lib/bin.js`): over its own sources
+    the name `sessionId` appears 6020 times, `session_id` 139, `resumeSession` 44, `sessionPath` 24,
+    `sessionKey` 11 - id first, with a path carried as an attribute. qwen-code
+    (`qwenlm.github.io/qwen-code-docs/en/users/features/commands/`, not installed here): `qwen sessions
+    list` walks saved transcripts and `qwen sessions ps` lists live registry rows that carry the id, a name,
+    a directory, a kind (`tui`, `external`, `headless`, `serve`) and a PID. The docs state that a saved
+    record «remains a separate row when the same session also has a live registry record». Transferable to
+    our tree: all four address a session by an identity the agent issues, all four carry a directory with
+    it, and qwen states plainly that live-ness is a registry of its own keyed by the same identity rather
+    than a second copy of the record. That is the shape the live session set has to take in the centre: a
+    registry keyed by the centre own conversation identity, holding the agent session identity as an opaque
+    value. Not transferable: the record path as the address of a live process - that is pi arrangement at
+    its RPC boundary (`client.go:464`) and only the pi adapter may read it. Measured on this tree the centre
+    already only carries that value and never opens it: the `filepath.` calls in production `internal/pi`
+    are on its own state documents (`manager.go:369`, `:376`, `dialogs.go:29`), never on a session path, and
+    12 sites carry `BoundSession()` and `LastSession()` values unchanged.
+
+  - **The order slice 2 takes, with the measured reason.** Step 2a: the centre gets the live-run registry
+    keyed by `contract.ConversationID` - which conversation has a live agent process, its run status, and
+    its parked prompt queue - and `internal/pi` keys `sessions` and `detached` by that conversation identity
+    instead of the `int64` chat number. Step 2a comes first because both blocking facts sit there: the
+    centre own `Abort` (`manager.go:1428`) and `Compact` (`manager.go:1451`) are chat-keyed while
+    `agent.RunDriver.PromptRun` and `agent.RunDriver.Abort` are conversation-keyed. Step 2b: with the key
+    changed, group 1 (3 uses) and group 2 (2 uses) become answers the adapter gives through
+    `agent.RunDriver`, and the centre stops building the text a pi process reads. Step 2c: groups 3 to 6 (12
+    uses, the two sentences and the error identity) stay behind, and groups 3 and 4 need a concept decision
+    of their own with its own comparison, because the tree has no door for them today. **What slice 2
+    refuses to do.** It does not split `internal/pi` into two packages that reach into each other, which is
+    the failure this row names. A half step is refused for the same reason: a live-run registry in
+    `internal/manager` beside the `internal/pi` `sessions` map would be two answers to one question, and the
+    no-duplication rule of `AGENTS.md` forbids that. A red guard written on the key change comes before the
+    change, per the bugfix rule of `AGENTS.md`.
+
 - [x] 14.6 A transport name travels upward inside a value the agent reads, not only inside a sentence. Measured while 10.3 mapped scenario 21 and 14.2 watched transport facts stay in the bridge. Two instances. (1) The prompt prefix `[telegram] ` (`internal/agent/pi/protocol.go:17`, `TelegramPrefix`) is prepended to every text the bridge hands pi, and the agent side strips it again to label sessions (`internal/agent/pi/sessions.go:369`) - so the transport is named in text the agent reads and in text the agent stores. (2) The value of `contract.DeliveryRef` is a raw Telegram message id today (`internal/bot/bot.go:4733` builds it from `telegram.MessageIDOf`, `:4814` stores it, `internal/pi/resume.go:20` quotes it back in a sentence), although `internal/contract/identity.go:115` states a DeliveryRef replaces a transport message id. Row 6.5 closed the *type* boundary and never moved the value. Why the import guard cannot see either: no package crosses a boundary here - a name written in a string and a number carried in an alias both pass every check the tree has. What this row must decide, and must not decide twice: whether a transport marker in a prompt is a fact the agent is allowed to know about how its reader arrived, or a fact only the interface may know; and whether a delivery identity becomes a token the bridge alone can interpret, which is what 12.2 already does for the key that comes back on a press. Where an answer belongs in pi vocabulary: pi names a message identity `string` and never explains it; the transport-naming decision is this project 's, not pi 's.
   - **Decided by the Master on 2026-11-04 at 19:18:33 (dialog token 7, option 1: «Транспорт знает только интерфейс»).** A transport fact stays with the concrete interface side: the agent is never told which interface its reader arrived on, and a delivery identity is a value only the bridge can interpret. Both instances this row measured were live when the answer arrived, and both close on his answer rather than on a rule invented here.
   - **Instance (1), the marker, closed by renaming what the adapter stamps into agent-facing text.** `internal/agent/pi/protocol.go:17` held `const TelegramPrefix = "[telegram]"`, and `AgentFacingMessage` prefixed it to every non-command text, so pi read a transport word and stored it in its own session record, which `internal/agent/pi/sessions.go:369` then stripped again to build a label. The constant is now `ReaderPrefix = "[reader]"`: the marker still separates a reader’s words from pi’s own instructions, still stays off a text that starts with `/` so pi keeps its command detection, and names the reader instead of the transport. `TestTextTheAgentSideHandsPiNamesNoTransport` is the new check, written on the text that leaves the package rather than on a constant name.
