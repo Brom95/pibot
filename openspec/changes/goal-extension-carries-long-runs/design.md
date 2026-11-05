@@ -73,6 +73,10 @@ The extension state is the authority. The compaction engine deterministic summar
 
 A turn budget, a wall-clock budget, a waits-for-the-person pause, an aborted pause, and a no-progress guard whose test is a state change in the goal: a step closed, evidence recorded, or the revision moved. The concrete numbers come from a measurement taken during row 6.1, not from a guess in the plan.
 
+The numbers are measured and written in row 6.2: continuation limit 4, wall budget 900 s, no-progress limit 2 continuations in a row with no recorded state change. All three are overridable through `PIBOT_GOAL_CONTINUATION_LIMIT`, `PIBOT_GOAL_WALL_SECONDS_LIMIT` and `PIBOT_GOAL_NO_PROGRESS_LIMIT`, which is what lets a 130 s harness window prove a limit that 900 s cannot. Both guards fired live: no-progress at 10:39:26, and budget-spent at 10:47 with the limits set to 1 continuation and 120 s.
+
+Two shapes the plan first stated loosely, and the measurement fixed. (1) A pause the reader performs is not a wait. `paused-by-the-reader` names the person act; `waits-for-the-person` names only a wait act (`/goal wait ...` or the `GOAL-WAIT-FOR:` marker). The first version reported `waits-for-the-person` for a bare `/goal pause`, which stated a wait that never existed. (2) The resume rule is a word-name match and states its own weakness: the recorded wait drops a leading "for", every significant recorded word (three characters or more, not a stop word) has to appear in the message, and prefix matching lets another inflection count - "pick" names "picks". It reads the words a person wrote, never the meaning of the answer, so an answer that repeats the words without answering can clear a wait. Measured 11:08:43 to 11:12:33 in goal `g5110815096-1`: the run at 8.5 s to 13.98 s settled with no continuation while the goal waited; the message "the master picks route A" resumed it; a plain pause in a second window settled at 10.89 s with no continuation.
+
 ### D8 What the reference implementations said, measured on 2026-11-05
 
 The project rule requires the reading even though `pi` now decides.
@@ -110,6 +114,7 @@ What the reading carries into the design: the closure guard, the four pause reas
 
 ## Open Questions
 
-- The concrete budget numbers (turns, minutes) and the no-progress threshold. They change no requirement, only its numbers.
+- Closed by measurement (row 6.2): continuation limit 4, wall budget 900 s, no-progress 2.
 - Whether the goal indicator reaches the status line through the existing status-setting handle or through a widget. Row 7.2 measures both and picks.
 - Whether one conversation should hold two goals with a focus, or refuse a second goal outright. The spec keeps the focus rule; a refusal is a later decision and changes no requirement.
+- Open, and written as row 5.3: a question the agent put to the reader through the dialog bridge is invisible to the goal extension. `pi` has no facade for a question one extension asked, and the bridge state lives on the pibot side, so today only the no-progress guard catches that shape - after 2 wasted continuations, measured firing at 10:39:26. Either the extension is told that a question waits, or this stays a limit of the design and the explicit wait act is the only honest route.

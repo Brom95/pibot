@@ -70,7 +70,11 @@ The system SHALL stop continuing an open goal when a turn budget is spent, when 
 
 #### Scenario: An unrelated message does not resume a waiting goal
 - **WHEN** a message that does not answer the named wait arrives while the goal is paused as waits-for-the-person
-- **THEN** the goal stays paused, and an answer that clears the named wait resumes it
+- **THEN** the goal stays paused, the wait stays named, and no continuation is requested
+
+#### Scenario: An answer that names the wait resumes the goal
+- **WHEN** a reader message names every thing the recorded wait names
+- **THEN** the goal is active again, the resume is recorded with the wait it cleared, and the next settle boundary may continue it
 
 ### Requirement: Closure needs evidence or a blocker
 The system SHALL close a goal as achieved only with evidence recorded in the goal state, and as unmet only with a named blocker. A closure claim that lacks the missing piece is refused, the refusal names the missing piece, the goal stays open, and the reader is not told the goal was achieved. A closed goal cannot be resumed.

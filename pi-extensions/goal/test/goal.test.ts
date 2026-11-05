@@ -35,6 +35,8 @@ const {
   renderGoalBlock,
   resumeGoal,
   statusLine,
+  normalizeWait,
+  PAUSE_BY_READER,
 } = await import("../src/goal.ts");
 
 const T0 = "2026-11-05T10:00:00.000Z";
@@ -239,3 +241,37 @@ test("the history is append-only", () => {
   assert.ok(lines[1].includes("continuation"));
   assert.equal(statSync(historyPath("conv-3")).mode & 0o777, 0o600);
 });
+
+// Row 5.2: the wait rule, the wait normalizer, and the pause a reader performs.
+  test("the wait act records the thing it waits for, not the whole sentence", () => {
+    assert.equal(normalizeWait("for the master to pick a route"), "the master to pick a route");
+    assert.equal(normalizeWait("the master to pick a route"), "the master to pick a route");
+    assert.equal(normalizeWait("for an answer"), "an answer");
+  });
+  test('an answer in another inflection clears the wait it answers', () => {
+    const wait = normalizeWait("for the master to pick a route");
+    assert.equal(answerClearsWait("the master picks route A", wait), true);
+    assert.equal(answerClearsWait("the master picked route B", wait), true);
+    // An answer that drops one of the things the wait named does not clear it.
+    assert.equal(answerClearsWait("route chosen: routing goes to A", wait), false);
+  });
+  test('an unrelated message never clears the wait', () => {
+    const wait = normalizeWait("for the master to pick a route");
+    assert.equal(answerClearsWait("ok", wait), false);
+    assert.equal(answerClearsWait("", wait), false);
+    assert.equal(answerClearsWait("I checked the logs and the build is green", wait), false);
+    assert.equal(answerClearsWait("the build passed", wait), false);
+  });
+  test("one shared word cannot clear a wait that names two things", () => {
+    assert.equal(answerClearsWait("the approval arrived", "the master approval"), false);
+    assert.equal(answerClearsWait("master approved, approval logged", "the master approval"), true);
+  });
+  test("a pause by the reader names the reader act, not a wait", () => {
+    const g = newGoal("hold it", "2026-11-05T10:00:00.000Z");
+    pauseGoal(g, PAUSE_BY_READER);
+    assert.equal(g.pauseReason, PAUSE_BY_READER);
+    const line = statusLine(g, "2026-11-05T10:01:00.000Z") || "";
+    assert.ok(line.indexOf(PAUSE_BY_READER) >= 0);
+    assert.ok(line.indexOf(PAUSE_WAITS) < 0);
+    assert.equal(answerClearsWait("any message at all", g.blocker), false);
+  });

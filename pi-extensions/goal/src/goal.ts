@@ -10,6 +10,9 @@ export const GOAL_STATUS_ACHIEVED = "achieved";
 export const GOAL_STATUS_UNMET = "unmet";
 
 export const PAUSE_WAITS = "waits-for-the-person";
+// A reader pause is a person act, not a limit. It gets its own reason so the status line never says the
+// goal waits for a person when the person only asked it to stop.
+export const PAUSE_BY_READER = "paused-by-the-reader";
 export const PAUSE_NO_PROGRESS = "no-progress";
 export const PAUSE_BUDGET = "budget-spent";
 export const PAUSE_ABORTED = "aborted";
@@ -255,11 +258,47 @@ export function readMarkers(text: string): MarkerFindings {
 
 // Row 5.2. A waiting goal is cleared by an answer that names the wait it recorded. The rule is a name match
 // on the recorded wait text, and its weakness is stated in design: it compares the words, not the meaning.
+// The vocabulary of the wait rule. Words shorter than three characters and the stop words below carry no
+// name, so they cannot clear a wait on their own.
+const WAIT_STOP_WORDS = ["the", "that", "this", "with", "from", "into", "onto", "over", "then", "than", "them", "they", "their", "your", "ours", "of", "to", "and", "or", "in", "on", "is", "are", "was", "it", "as", "by", "be", "will", "would", "should", "could", "when", "what", "which", "who", "how", "me", "we", "you", "he", "she", "for"];
+
+function significantWords(text: string): string[] {
+  return text.toLowerCase().split(" ").map((word) => word.replace(/[^a-z0-9]/g, "")).filter((word) => word.length >= 3 && WAIT_STOP_WORDS.indexOf(word) < 0);
+}
+
+// Two words name the same thing when one is a prefix of the other and the shorter one has three characters
+// or more: "pick" names "picks", "route" names "routes". That is how an answer in a different inflection
+// still clears the wait it answers.
+function wordNamesSame(a: string, b: string): boolean {
+  const short = a.length <= b.length ? a : b;
+  const long = a.length <= b.length ? b : a;
+  return short.length >= 3 && long.indexOf(short) === 0;
+}
+
+// A wait act written as "wait for the master to pick a route" records the thing the goal waits for, not the
+// whole sentence: the leading "for" is dropped so a later answer can name the same thing.
+export function normalizeWait(text: string): string {
+  const parts = (text || "").trim().split(" ").filter((part) => part !== "");
+  if (parts.length > 1 && parts[0].toLowerCase().replace(/[^a-z0-9]/g, "") === "for") parts.shift();
+  return parts.join(" ");
+}
+
 export function answerClearsWait(text: string, wait: string | null): boolean {
-  if (!wait) return false;
-  const wanted = wait.trim().toLowerCase();
+  const wanted = (wait || "").trim();
   if (wanted === "") return false;
-  return (text || "").toLowerCase().includes(wanted);
+  const message = (text || "").trim();
+  if (message === "") return false;
+  if (message.toLowerCase().indexOf(wanted.toLowerCase()) >= 0) return true;
+  const recorded = significantWords(wanted);
+  if (recorded.length === 0) return false;
+  const said = significantWords(message);
+  if (said.length === 0) return false;
+  // Every significant word the goal recorded has to appear in the message. One common word never clears a
+  // wait. The rule is still a name match: it reads the words the person wrote, not the meaning of the answer.
+  for (const word of recorded) {
+    if (!said.some((other) => wordNamesSame(word, other))) return false;
+  }
+  return true;
 }
 // The status text stays stable while a turn runs: it names the goal, its status and the continuation count,
 // and it leaves the wall clock out. The daemon turns every change of this text into a report block, so a

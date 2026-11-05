@@ -27,6 +27,7 @@ import {
   PAUSE_BUDGET,
   PAUSE_NO_PROGRESS,
   PAUSE_WAITS,
+  PAUSE_BY_READER,
   answerClearsWait,
   budgetLeft,
   closeGoal,
@@ -39,6 +40,7 @@ import {
   renderGoalBlock,
   resumeGoal,
   statusLine,
+  normalizeWait,
 } from "../src/goal.ts";
 
 const GOAL_BLOCK_CUSTOM_TYPE = "pibot-goal-block";
@@ -161,7 +163,9 @@ export default function (pi: ExtensionAPI) {
       return;
     }
     if (act.kind === "pause") {
-      pauseGoal(g, act.argument.trim() === PAUSE_WAITS ? PAUSE_WAITS : PAUSE_WAITS);
+      // A bare pause names the reader act. Only the wait act, and only the pause that writes the wait
+      // reason out in full, says the goal waits for a person.
+      pauseGoal(g, act.argument.trim().toLowerCase() === PAUSE_WAITS ? PAUSE_WAITS : PAUSE_BY_READER);
       persist(ctx, "pause", { source, reason: g.pauseReason });
       say(ctx, "pibot goal " + g.id + " paused (" + g.pauseReason + ")", "info");
       return;
@@ -204,7 +208,7 @@ export default function (pi: ExtensionAPI) {
         say(ctx, "pibot goal: wait refused - name what you wait for", "warning");
         return;
       }
-      g.blocker = act.argument.trim().slice(0, 300);
+      g.blocker = normalizeWait(act.argument).slice(0, 300);
       pauseGoal(g, PAUSE_WAITS);
       persist(ctx, "wait", { source, wait: g.blocker });
       say(ctx, "pibot goal " + g.id + " paused (waits-for-the-person): " + g.blocker, "info");
@@ -318,7 +322,7 @@ export default function (pi: ExtensionAPI) {
       moved = true;
     }
     if (found.wait) {
-      g.blocker = found.wait;
+      g.blocker = normalizeWait(found.wait);
       pauseGoal(g, PAUSE_WAITS);
       moved = true;
       say(ctx, "pibot goal " + g.id + " paused (waits-for-the-person): " + g.blocker, "info");
