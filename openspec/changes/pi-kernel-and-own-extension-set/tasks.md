@@ -148,3 +148,29 @@
   not there yet" and "Parity is measured" (lines 64-75) and design.md:66 judges is the extension side, and the
   question half is already carried without that package name. Written 2026-11-05 as a pointer row, not a
   checkbox, so the open-row count of this change is not changed by it.
+
+- `carry-agent-questions-to-the-interface` records two Master decisions of 2026-11-05 about the outside package
+  `npm:pi-blackhole` (version 0.5.16 in `~/.pi/agent/settings.json`), which this change judges for removal under
+  the parity rule of `specs/pibot-owned-extensions/spec.md`:
+  - **Observational memory is switched on**: `~/.pi/agent/pi-blackhole/pi-blackhole-config.json` now carries
+    `"memory": true` (was `false`; 38 keys preserved, read back and compared; backup
+    `pi-blackhole-config.json.bak-20261105T0816`). Measured meaning: "OM workers run (observer, reflector,
+    dropper). OM content injected into compaction summaries" (vendor `docs/CONFIG.md:370-377`).
+  - **The three stages stay on the session model, on purpose.** No `observerModel`, `reflectorModel` or
+    `dropperModel` key is written. Candidate order in the vendor source is stage model, then stage fallbacks,
+    then `config.model`, and the session model only as the last resort inside `resolveModel`
+    (`src/om/runtime.ts:538-547`); `sessionFallback` stays `true`. So the workers run on
+    `strata/qwen3.8-flash-next-iq3_xxs` at `http://127.0.0.1:8080/v1`, the same local server that serves the
+    main run, and the vendor comments state that a session-model stage has no fallback candidate to cool down
+    to. Worker triggers are `agent_start` and every `turn_end`. Budgets in force: `agentMaxTokens 8192`,
+    `agentMaxTurns 8`, `observeAfterTokens 59000`, `reflectAfterTokens 100000`, pool caps 60000 and 8000.
+  - **When it takes effect, measured.** No daemon restart was issued: the live child `pi` pid 3297670 is older
+    than the edit and holds the old config, and the centre releases an unused session after
+    `DefaultIdleWindow = 10 * time.Minute` (`internal/manager/idle.go:10`), after which the next message starts
+    a fresh `pi --mode rpc` process (`internal/agent/pi/client.go:73-94`) that reads the new config. `/new` in
+    the chat forces the same path.
+  - **What this adds to the parity work of this change:** the OM layer (observations, reflections, the dropper
+    and the `recall` tool that reads the raw session file) is now a capability the agent uses on this machine.
+    Rows 1.2 and 6.x must judge an own-extension replacement against it too, not only against the question tool
+    and the compaction summary. Written 2026-11-05 as a pointer row, not a checkbox: the open-row count of this
+    change is unchanged by it.
