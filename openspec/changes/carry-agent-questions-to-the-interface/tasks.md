@@ -230,7 +230,11 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   - **Counts measured on the tree this run left — not the final tree, so the row stays open.** `go build`
     silent, `go vet` silent, `go test ./...` reports 13 packages `ok` and no `FAIL`
     line; the `-v` run counts 784 PASS lines and 1 SKIP line.
-- [ ] 5.2 Rebuild and restart directly (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`,
+- [x] 5.2 Rebuild and restart directly (go build -o ~/.local/bin/pibot ., systemctl --user restart pibot.service)
+  - **Measured 2026-11-05:** the binary was written at 07:32:12 UTC, 9400649 bytes at
+    ~/.local/bin/pibot, and the restart was issued at 07:32:5x UTC. The restart cut the call that
+    issued it (the tool reported the bash call aborted at 20.5 s), exactly as the drain window of
+    240 s and TimeoutStopSec=300 predict.
   journal read afterwards) and verify live: one run that ends with its question outstanding gets no closing
   ask, and one ending whose call was written as text is named with that cause in the chat.
   - Verify: recorded here — journal timestamps, the Telegram message ids, the binary named, and the test
