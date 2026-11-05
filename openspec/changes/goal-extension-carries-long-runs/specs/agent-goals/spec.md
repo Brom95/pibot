@@ -46,6 +46,17 @@ The system SHALL request one continuation when the agent reaches a settle bounda
 - **WHEN** the run is aborted before the requested continuation can start
 - **THEN** the goal stays active with its budget unchanged and no closure is claimed
 
+#### Scenario: The system own continuation message is not a reader act
+- **WHEN** the goal block the system delivered for a continuation reaches the extension own input path again
+- **THEN** it is not read as a reader act, it does not move the focus, it does not resume a paused goal, and it is not counted as progress toward the goal
+
+### Requirement: A continuation carries the goal block
+The system SHALL deliver the goal state of the focused goal together with the act that requests a continuation, so that the continued turn opens with that state rather than with text the agent wrote earlier in the transcript.
+
+#### Scenario: The continuation opens with the goal block
+- **WHEN** a continuation the system requested starts a turn
+- **THEN** that turn carries the goal block naming the objective, the status, the focus and the remaining budget
+
 ### Requirement: A limit stops the continuation
 The system SHALL stop continuing an open goal when a turn budget is spent, when a wall-clock budget is spent, or when repeated continuations produce no substantive progress. Each stop names its reason: budget-spent, no-progress, waits-for-the-person or aborted. A spent budget produces a wrap-up that names what remains, then closes or pauses the goal.
 

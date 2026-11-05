@@ -116,3 +116,10 @@ packages that change is still moving.
   when the Goal is paused, cleared, or stopped by a limit; `/goal-draft` writes the objective first and
   `model.goalTokenBudget` bounds what it may spend. Written 2026-11-05 as a pointer row, not a checkbox, so the
   count of this change is not changed by it.
+
+## Pointer rows from goal-extension-carries-long-runs (2026-11-05, no row of this change is ticked by them)
+
+- The completion criterion of a long task now lives in the pibot-owned pi extension at 'pi-extensions/goal/', on the Master decision of 2026-11-05 that the extension owns it fully. The gate at the head of this file (lines 3-4, implementation gated on 'layered-module-architecture') no longer binds that half of this plan: no goal state of that extension sits in a package that change is moving, and 'goal-extension-carries-long-runs' edits no Go source at all.
+- Rows 2.1, 2.2 and 2.3 of this change stay open and stay gated exactly as they were written. What they still own is unchanged: the goal concept in centre vocabulary, its guard row and the centre state. The extension owns the live goal, its state file, its budgets and its closure guard.
+- Rows 3.1, 3.2 and 4.2 name behaviour the extension now implements: the goal block presented to the agent, the continuation of an open goal, and the closure guard. Each of those rows still owns the centre-side shape it names, and none of them is closed by the extension landing first. What each one now has to answer changes: the question is no longer whether the behaviour exists, it is whether the centre names it or the extension does, on the pi facade rule of 2026-11-05. pi exposes no goal facade, and a search of pi own docs found a goal only as a section of its compaction summary format ('goal-extension-carries-long-runs' design.md, Context and D1).
+- The reference reading that places the concept is recorded in 'goal-extension-carries-long-runs' design.md section D8 (opencode goal plugin, DraconDev/opencode-auto-continue, dsh with "no goal concept found", pi, npm:pi-blackhole), and its measured landing is in that change own tasks.md section 10.

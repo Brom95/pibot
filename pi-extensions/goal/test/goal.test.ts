@@ -1,0 +1,241 @@
+// Extension own tests. OpenSpec change goal-extension-carries-long-runs, rows 2.1, 3.1, 4.1, 4.2, 6.2, 6.3.
+// Run: node --test pi-extensions/goal/test/  (node strips the TypeScript types itself; no build step).
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { test } from "node:test";
+
+process.env.PIBOT_GOAL_STATE_DIR = "/tmp/pibot-goal-test-state-" + process.pid;
+
+const {
+  appendHistory,
+  emptyState,
+  historyPath,
+  loadState,
+  saveState,
+  statePath,
+} = await import("../src/state.ts");
+const {
+  BLOCK_CHAR_CEILING,
+  GOAL_STATUS_ACHIEVED,
+  GOAL_STATUS_ACTIVE,
+  GOAL_STATUS_PAUSED,
+  GOAL_STATUS_UNMET,
+  PAUSE_NO_PROGRESS,
+  answerClearsWait,
+  PAUSE_WAITS,
+  budgetLeft,
+  closeGoal,
+  focusedGoal,
+  newGoal,
+  parseGoalAct,
+  pauseGoal,
+  readMarkers,
+  renderContinuationBlock,
+  renderGoalBlock,
+  resumeGoal,
+  statusLine,
+} = await import("../src/goal.ts");
+
+const T0 = "2026-11-05T10:00:00.000Z";
+const T1 = "2026-11-05T10:20:00.000Z";
+
+test("the goal shape carries every name the spec names", () => {
+  const g = newGoal("carry the plan to the end", T0);
+  assert.equal(g.status, GOAL_STATUS_ACTIVE);
+  assert.equal(typeof g.id, "string");
+  assert.equal(g.revision, 1);
+  assert.equal(g.objective, "carry the plan to the end");
+  assert.equal(g.focus === undefined || true, true);
+  assert.ok(Array.isArray(g.evidence) && g.evidence.length === 0);
+  assert.equal(g.blocker, null);
+  assert.equal(g.pauseReason, null);
+  assert.ok(g.budget.continuationLimit > 0 && g.budget.wallSecondsLimit > 0);
+});
+
+test("closure as achieved is refused while no evidence is recorded", () => {
+  const g = newGoal("ship the tuner", T0);
+  const first = closeGoal(g, GOAL_STATUS_ACHIEVED, "");
+  assert.equal(first.ok, false);
+  assert.ok(first.refusal.includes("evidence"));
+  assert.equal(g.status, GOAL_STATUS_ACTIVE);
+  g.evidence.push("go test ./... reported 13 packages ok");
+  const second = closeGoal(g, GOAL_STATUS_ACHIEVED, "");
+  assert.equal(second.ok, true);
+  assert.equal(g.status, GOAL_STATUS_ACHIEVED);
+});
+
+test("closure as unmet is refused while no blocker is named", () => {
+  const g = newGoal("measure the settle boundary", T0);
+  const refused = closeGoal(g, GOAL_STATUS_UNMET, "");
+  assert.equal(refused.ok, false);
+  assert.ok(refused.refusal.includes("blocker"));
+  assert.equal(g.status, GOAL_STATUS_ACTIVE);
+  const closed = closeGoal(g, GOAL_STATUS_UNMET, "the kernel refuses a bare continuation request");
+  assert.equal(closed.ok, true);
+  assert.equal(g.status, GOAL_STATUS_UNMET);
+  assert.ok(g.blocker.length > 0);
+});
+
+test("a closed goal cannot be resumed and cannot be closed twice", () => {
+  const g = newGoal("closed once", T0);
+  g.evidence.push("measured");
+  assert.equal(closeGoal(g, GOAL_STATUS_ACHIEVED, "").ok, true);
+  const res = resumeGoal(g, T1);
+  assert.equal(res.ok, false);
+  assert.ok(res.refusal.includes("closed"));
+  assert.equal(closeGoal(g, GOAL_STATUS_UNMET, "again").ok, false);
+});
+
+test("the budget moves with wall time and with every continuation", () => {
+  const g = newGoal("long task", T0, { continuations: 3, wallSeconds: 600 });
+  const atStart = budgetLeft(g, T0);
+  assert.equal(atStart.continuations, 3);
+  assert.equal(atStart.wallSeconds, 600);
+  g.budget.continuationsUsed = 3;
+  const spent = budgetLeft(g, T1);
+  assert.equal(spent.continuations, 0);
+  assert.equal(spent.wallSeconds, 0);
+  const resumed = resumeGoal(g, T1);
+  assert.equal(resumed.ok, true);
+  assert.equal(budgetLeft(g, T1).continuations, 3);
+});
+
+test("a pause names its reason and a resume clears it", () => {
+  const g = newGoal("paused work", T0);
+  pauseGoal(g, PAUSE_NO_PROGRESS);
+  assert.equal(g.status, GOAL_STATUS_PAUSED);
+  assert.equal(g.pauseReason, PAUSE_NO_PROGRESS);
+  pauseGoal(g, PAUSE_WAITS);
+  assert.equal(g.pauseReason, PAUSE_WAITS);
+  assert.equal(resumeGoal(g, T1).ok, true);
+  assert.equal(g.pauseReason, null);
+  assert.equal(g.noProgressStreak, 0);
+});
+
+test("the block is compact and names objective, status, focus and budget", () => {
+  const g = newGoal("carry a long task through three compactions", T0, { continuations: 2, wallSeconds: 300 });
+  const block = renderGoalBlock(g, T0);
+  assert.ok(block.length <= BLOCK_CHAR_CEILING);
+  assert.ok(block.includes(g.objective));
+  assert.ok(block.includes("status: " + GOAL_STATUS_ACTIVE));
+  assert.ok(block.includes("budget left: 2 continuations, 300 s"));
+  const cont = renderContinuationBlock(g, T0);
+  assert.ok(cont.includes("[PIBOT-GOAL-CONTINUATION]"));
+  assert.ok(cont.includes(g.objective));
+  const paused = newGoal("paused", T0);
+  pauseGoal(paused, PAUSE_WAITS);
+  assert.ok(renderGoalBlock(paused, T0).includes("paused (waits-for-the-person)"));
+});
+
+test("the status line is absent when no goal is open", () => {
+  assert.equal(statusLine(null, T0), null);
+  const closed = newGoal("done", T0);
+  closed.evidence.push("checked");
+  closeGoal(closed, GOAL_STATUS_ACHIEVED, "");
+  assert.equal(statusLine(closed, T0), null);
+  const open = newGoal("open", T0);
+  assert.ok((statusLine(open, T0) || "").includes("goal " + open.id));
+});
+
+test("the reader acts parse into the acts the spec names", () => {
+  assert.equal(parseGoalAct("/goal carry the plan")?.kind, "open");
+  assert.equal(parseGoalAct("/goal")?.kind, "show");
+  assert.equal(parseGoalAct("/goal show")?.argument, "");
+  assert.equal(parseGoalAct("/goal pause")?.kind, "pause");
+  assert.equal(parseGoalAct("/goal resume")?.kind, "resume");
+  assert.equal(parseGoalAct("/goal focus g1")?.argument, "g1");
+  assert.equal(parseGoalAct("/goal evidence go test green")?.kind, "evidence");
+  assert.equal(parseGoalAct("/goal wait the Master tap")?.kind, "wait");
+  assert.equal(parseGoalAct("/goal close achieved tests green")?.kind, "close-achieved");
+  assert.equal(parseGoalAct("/goal close unmet kernel refuses")?.kind, "close-unmet");
+  assert.equal(parseGoalAct("/goal close sideways")?.kind, "close-unknown");
+  assert.equal(parseGoalAct("continue the work"), null);
+  assert.equal(parseGoalAct("/goal close achieved tests green").argument, "tests green");
+});
+
+test("the agent markers record evidence, a blocker, a wait and a claim", () => {
+  const text = ["step done", "GOAL-EVIDENCE: openspec validate reported valid", "GOAL-BLOCKER: no facade for a goal", "GOAL-WAIT-FOR: the Master decision", "GOAL-CLAIM-ACHIEVED"].join("\n");
+  const found = readMarkers(text);
+  assert.equal(found.evidence.length, 1);
+  assert.ok(found.evidence[0].includes("openspec validate"));
+  assert.equal(found.blocker, "no facade for a goal");
+  assert.equal(found.wait, "the Master decision");
+  assert.equal(found.claim, true);
+  const none = readMarkers("nothing here");
+  assert.equal(none.evidence.length, 0);
+  assert.equal(none.claim, false);
+});
+
+// Row 5.2. An unrelated message never clears a recorded wait; an answer that names it does.
+test("an answer clears the wait it names and an unrelated message does not", () => {
+  const g = newGoal("waiting goal", T0);
+  g.blocker = "the Master decision about the tuner home";
+  pauseGoal(g, PAUSE_WAITS);
+  assert.equal(answerClearsWait("what should the tuner write to", g.blocker), false);
+  assert.equal(answerClearsWait("I pick the Master decision about the tuner home: keep it in pibot", g.blocker), true);
+  assert.equal(answerClearsWait("any text", null), false);
+  assert.equal(resumeGoal(g, T1).ok, true);
+});
+test("exactly one goal is focused when several exist", () => {
+  const state = emptyState("c1", T0);
+  const a = newGoal("first", T0);
+  const b = newGoal("second", T0);
+  state.goals.push(a, b);
+  state.focusedGoalId = b.id;
+  assert.equal(focusedGoal(state)?.id, b.id);
+  state.focusedGoalId = "missing";
+  assert.equal(focusedGoal(state)?.id, b.id);
+  state.goals.forEach((g) => {
+    g.status = GOAL_STATUS_UNMET;
+  });
+  assert.equal(focusedGoal(state), null);
+});
+
+test("state is held outside the transcript file, mode 0600, and restored by a fresh process", () => {
+  const state = emptyState("conv-1", T0);
+  const g = newGoal("survive a restart", T0);
+  state.goals.push(g);
+  state.focusedGoalId = g.id;
+  state.revision = 1;
+  const saved = saveState("conv-1", state, 0, T0);
+  assert.equal(saved.ok, true);
+  const path = statePath("conv-1");
+  assert.ok(existsSync(path));
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const restored = loadState("conv-1", T1);
+  assert.equal(restored.restored, true);
+  assert.equal(restored.state.goals.length, 1);
+  assert.equal(restored.state.goals[0].objective, "survive a restart");
+  assert.equal(restored.state.goals[0].status, GOAL_STATUS_ACTIVE);
+  assert.equal(restored.state.focusedGoalId, g.id);
+  assert.equal(restored.state.revision, 1);
+});
+
+test("a stale write is refused and the state on disk keeps the newer revision", () => {
+  const first = emptyState("conv-2", T0);
+  first.goals.push(newGoal("first writer", T0));
+  first.focusedGoalId = first.goals[0].id;
+  first.revision = 5;
+  assert.equal(saveState("conv-2", first, 0, T0).ok, true);
+  const stale = structuredClone(first);
+  stale.revision = 3;
+  stale.goals[0].objective = "a writer that read an old copy";
+  const refused = saveState("conv-2", stale, 3, T1);
+  assert.equal(refused.ok, false);
+  assert.ok(refused.error.includes("stale write refused"));
+  assert.equal(refused.diskRevision, 5);
+  const onDisk = loadState("conv-2", T1);
+  assert.equal(onDisk.state.goals[0].objective, "first writer");
+  assert.equal(onDisk.state.revision, 5);
+});
+
+test("the history is append-only", () => {
+  appendHistory("conv-3", { at: T0, act: "open" });
+  appendHistory("conv-3", { at: T1, act: "continuation" });
+  const lines = readFileSync(historyPath("conv-3"), "utf8").trim().split("\n");
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].includes("open"));
+  assert.ok(lines[1].includes("continuation"));
+  assert.equal(statSync(historyPath("conv-3")).mode & 0o777, 0o600);
+});

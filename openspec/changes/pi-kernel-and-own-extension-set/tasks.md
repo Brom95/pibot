@@ -253,3 +253,7 @@
     tokens where thinking `low` produced 438 reasoning characters and 162 completion tokens. A shorter reflection is a
     shorter record. No measurement of the quality of that record exists yet, and this row states it as an open cost
     rather than as a win.
+
+## Pointer row from goal-extension-carries-long-runs (2026-11-05, a pointer row, not a tick)
+
+- This change created 'pi-extensions/', the home this change own design.md:27 decided ("A 'pi-extensions/' directory holds the project pi extensions as TypeScript modules, loaded through jiti with no compilation step"), and it declared the first local source there: 'pi-extensions/goal/'. Measured loaded set before: 'npm:pi-blackhole', 'npm:pi-background-tasks@latest', 'npm:pi-unsloth-webtools', 'npm:@juicesharp/rpiv-ask-user-question' plus the throwaway probe that row 1.1 used and row 1.2 removed. Measured loaded set after: the same four npm sources plus 'pibot/pi-extensions/goal'. Nothing was removed from the set that existed before. Measured tool inventory: unchanged - the extension registers no tool, only the '/goal' command and event handlers. Rows 2.1-2.7 of this change (the home move) own the path this source lives in, and the goal extension resolves its own state home through 'PI_CODING_AGENT_DIR' so that move needs one function change in 'pi-extensions/goal/src/state.ts', not a new decision.
