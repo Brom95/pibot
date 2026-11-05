@@ -174,3 +174,82 @@
     Rows 1.2 and 6.x must judge an own-extension replacement against it too, not only against the question tool
     and the compaction summary. Written 2026-11-05 as a pointer row, not a checkbox: the open-row count of this
     change is unchanged by it.
+
+  **Correction to the row above, written later the same day (2026-11-05).** The budgets it names as in force
+  (`agentMaxTokens 8192`, `agentMaxTurns 8`, `observeAfterTokens 59000`, `observerChunkMaxTokens 60000`,
+  `observationsPoolMaxTokens 60000`, `providerIdleTimeoutMs 0`, `workerAttemptTimeoutMs 0`) were superseded the same
+  day. Read the two rows below before acting on those numbers.
+
+- **Pointer: the blackhole config was re-tuned against the measured limits of the local inference engine
+  (2026-11-05, first edit of the day).** Written 2026-11-05 as a pointer row, not a checkbox: the open-row count of
+  this change is unchanged by it.
+  - **Engine facts measured on this machine.** One engine process (`strata-vision`, pid 3272303) behind one front
+    process on port 8080, `--max-context 262144`, `--kv int8`, `--kv-resident 32768`, `--spec 4`, vision in a separate
+    process with `max_tokens: 300`; `/health` answers `max_context: 262144` and `/v1/models` answers `n_ctx: 262144`
+    (`/home/brom/.local/state/strata/launch/iq3_xxs-256k.json`). pi is told `contextWindow 250000`, so pi declares
+    12 144 tokens less than the engine serves (`~/.pi/agent/models.json`:28). The bridge allows `maxSessions: 8`
+    (`~/.pi/agent/pibot.json`), so up to eight sessions can queue on that one slot.
+  - **Keys changed, and the measured reason for each.** `providerIdleTimeoutMs` 0 to 60000 (`0` means no wrapper at
+    all, `docs/CONFIG.md`:518-524); `workerAttemptTimeoutMs` 0 to 300000 (hard deadline for one worker loop,
+    `docs/CONFIG.md`:534-539); `agentMaxTokens` 8192 to 3000 (vendor default); `agentMaxTurns` 8 to 4 (vendor default
+    is 16); `observerChunkMaxTokens` 60000 to 40000; `reflectorInputMaxTokens` 40000 to 24000;
+    `dropperInputMaxTokens` 40000 to 20000; `observationsPoolMaxTokens` 60000 to 20000, so the observation lines
+    injected into a summary cost 11 % of the ~177 250-token working budget instead of 34 %;
+    `observationsPoolTargetTokens` 30000 to 10000 (the key is a documented no-op and the loader resets it to
+    `floor(max/2)`, `docs/CONFIG.md`:434-440); `showWorkerNotifications` true to false, because the bridge renders an
+    agent-side notice as its own chat message (`internal/contract/content.go`:54-56) and routine worker toasts would
+    multiply messages in a long run. 38 keys before, 38 after, same key set (read back and compared); backup
+    `pi-blackhole-config.json.bak-20261105T0903`.
+  - **A defect my own edit created, and its fix, measured.** After the first change the smoke test
+    `pi --mode rpc` carried a blackhole warning: "observeAfterTokens (59000) exceeds observerChunkMaxTokens (24000);
+    the observer cannot see a full trigger's worth of content in one batch, so each observation pass runs in multiple
+    batches." `observeAfterTokens` was set to 40000 to match `observerChunkMaxTokens` 40000, and the re-run reported 0
+    warning lines. Compaction settings were left alone: `compaction: "auto"`, `compactionEngine: "blackhole"`,
+    `midRunCompaction: "resume"`, `compactAfterPreset: "default"`, `reflectAfterTokens 100000`,
+    `retainedToolOutputMaxTokens 20000`, `recallResponseMaxChars 48000`.
+  - **Restart measured.** `systemctl --user restart pibot.service` at 12:10:04 MSK: drain requested, 12:10:32
+    "waiting up to 4m0s for 1 run(s) in flight", 12:10:47 "asking the agent adapter to end their turns", 12:11:17
+    "giving up on chat 123456789 after 1m13.462355211s", interrupted notice sent, `Stopped` and `Started` at 12:11:18,
+    new daemon pid 3320368, state `active`. No Go source changed, so no rebuild was run.
+
+- **Pointer: the observational-memory stages now run on the session model with thinking off, measured against the
+  local engine (2026-11-05, second edit).** Written 2026-11-05 as a pointer row, not a checkbox: the open-row count
+  of this change is unchanged by it.
+  - **What was written.** `~/.pi/agent/pi-blackhole/pi-blackhole-config.json` now carries `observerModel`,
+    `reflectorModel` and `dropperModel`, each `{ "thinking": "off" }` with no `provider` and no `id`: 41 keys, the
+    other 38 unchanged (read back and compared), backup `pi-blackhole-config.json.bak-20261105T0918`. Smoke test
+    `pi --mode rpc` after the write: 0 warning lines.
+  - **Why the shape is legal, read from the vendor source.** `OmModelConfig.thinking` accepts `off`, `minimal`, `low`,
+    `medium`, `high`, `xhigh`, `max` and defaults to `low` when unset (`docs/CONFIG.md`:574-576). A thinking-only entry
+    "is never tried as a model candidate - it only supplies the stage thinking level while the worker tracks the
+    session model via `sessionFallback` (default `true`)" (`docs/CONFIG.md`:580, `src/om/runtime.ts`:544-545). Stage
+    precedence: candidate thinking, then stage entry thinking, then `config.model.thinking`, then `low`
+    (`src/om/consolidation.ts`:517-531). Reading that corrects my own report of the same day: with no model key at all
+    the workers already ran at thinking `low`, not at the session level.
+  - **How `off` reaches this engine.** `~/.pi/agent/models.json`:30-36 maps thinking levels for
+    `qwen3.8-flash-next-iq3_xxs` with `"off": "none"`, so pi sends `reasoning_effort: "none"` to
+    `http://127.0.0.1:8080/v1` (`api: "openai-completions"`, `~/.pi/agent/models.json`:20).
+  - **Engine acceptance, measured by direct requests to that server.** Tiny request (`max_tokens 64`): default 2.1 s
+    with `reasoning_content` of 153 characters and 40 completion tokens; `reasoning_effort: "none"` 0.3 s, no
+    `reasoning_content` key at all, 2 completion tokens; `reasoning_effort: "low"` 0.9 s with 117 reasoning characters;
+    `chat_template_kwargs {"thinking": false}` 0.6 s and still 126 reasoning characters, so that route does not switch
+    thinking off on this engine.
+  - **Worker-shaped comparison, 6 requests, order alternated, a distinct prompt per repetition, `max_tokens 300`**
+    (`none`: 10.2 s, 12.0 s, 1.3 s, mean 7.8 s, 0 reasoning characters, mean 30 completion tokens; `low`: 199.4 s,
+    71.3 s, 3.4 s, mean 91.4 s, mean 438 reasoning characters, mean 162 completion tokens). The direction held in all
+    three pairs. The spread is wide, and the test did not separate the wait behind the main run on the single slot, so
+    the means name a direction and not a budget.
+  - **The workers ran, measured.**
+    `~/.pi/agent/pi-blackhole/01a1aa16-7673-7683-a699-8e222923e925-pending.json`, written 12:27 MSK: observer
+    `recorded`, reflector `recorded`, dropper `empty`. The 12:11 MSK copy in `...pending.stale.json` read observer
+    `not_due`, reflector `skipped`, dropper `skipped`. Three `custom` session entries carried into this session at
+    09:20:09, 09:22:19 and 09:27:01 UTC.
+  - **What is not isolated yet.** Whether the running `pi` process re-read the thinking level after 12:18 or kept the
+    value it read at its 12:11 start: not measured. What closes it: the `## Observations` and `## Reflections` blocks of
+    the next deterministic compaction summary, and a run span read from the journal against today's spans (22 min 14 s,
+    25 min 09 s, 25 min 17 s, 23 min 45 s). No restart was issued for this edit, and `/new` forces the fresh-process
+    path if certainty is wanted now.
+  - **What the switch trades.** In the same test shape, thinking off produced 0 reasoning characters and 30 completion
+    tokens where thinking `low` produced 438 reasoning characters and 162 completion tokens. A shorter reflection is a
+    shorter record. No measurement of the quality of that record exists yet, and this row states it as an open cost
+    rather than as a win.
