@@ -2,7 +2,6 @@
 
 This file is the completion criterion of the run that works it. No closing report is written while an
 unchecked row here has its next step belonging to the agent. Every code row is red first, per AGENTS.md.
-
 ## 1. Vocabulary and the comparison the rule requires
 
 - [x] 1.1 Record what the four implementations AGENTS.md names call the thing this change places: the
@@ -153,7 +152,6 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     because `internal/bot` may not import `internal/agent/pi` (`TestPackageDependencyArrows`) and the
     finalise door carries only (chatID, text, stopReason). Row 8.1 carries the shared kind through that
     door and retires the duplicate classifier.
-
 ## 3. Implementation
 
 - [x] 3.1 Add the ending-kind classifier in `internal/agent/pi` beside `EndedWithNoWords`
@@ -221,7 +219,6 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     `internal/bot/bot.go:3516`, called from `StreamFinaliseHandler` at `:3451` and `StreamUpdateHandler` at
     `:3257`) and it duplicates the adapter's `AnswerWords` regexes. AGENTS.md asks for the duplication to be
     consolidated, so this row lands together with 1.2, not beside it.
-
 ## 4. Reconciliation with the changes this one narrows
 
 - [x] 4.1 Leave a pointer row in `layered-module-architecture` beside rows 12.6, 12.9 and 12.13
@@ -251,8 +248,6 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     change's design.md:66 (parity gaps: removing an outside counterpart while an own extension is incomplete
     takes capability away). The pointer row that states this dependency was written into that change's tasks
     file in the same commit, so neither change carries the fact alone.
-
-
 ## 5. Finish
 
 - [x] 5.1 Run go build ./..., go vet ./... and go test ./... plus the change own test files
@@ -285,26 +280,6 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     pi answered `stopReason: "stop"` twice for a turn that carried a tool call in text and executed
     nothing, and reported no error. Whether that answer is a protocol error is upstream's to decide. Nothing
     here waits on it, and no code in this repo was changed for it.
-
-## 8. The seam the closing line still crosses
-- [ ] 8.1 Carry `contract.RunEndingCallNotExecuted` and `contract.RunEndingWithoutAnswerWords` through the
-  stream-finalise door (`StreamFinaliseHandler(ctx, chatID, text, stopReason)` at
-  `internal/bot/bot.go:3399`), and verify the bridge stops classifying the ending itself:
-  `harnessCallIsWhole` keeps its use for stripping markup only, and `classifyRunStop` no longer needs it.
-  - Verify: red first in `internal/bot` (the outcome for a markup-only run-end text comes from the kind the
-    centre passed, not from the bridge own guess), then green, and `TestPackageDependencyArrows` still refuses
-    `internal/agent/pi` in the bot side.
-  - Why this row exists: rows 2.4 and 3.4 left two places that name the same ending - the adapter classifier
-    and the bridge markup rule. AGENTS.md requires one place. The blocked path is the door signature, which is
-    why the shared names of row 1.2 had to land first.
-## Pointers from later changes
-
-- `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).
-  This change applies the same recognition shape to a **question** (design D2). Neither recognises the other
-  concept, and no mapping name is shared. The Master stated the kernel-level meaning of the goal concept on
-  2026-11-05: the system knows a goal exists and can operate on it between the layers — the same carrying
-  rule this change writes for a question.
-
 ## 6. The reader act the comparison found, and the Master decided
 
 - [x] 6.1 A choice question answered by typed words: `DialogLedger` resolves a typed answer for a
@@ -359,8 +334,6 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     table is `QuestionAnswered: "✅ Твой ответ передан на вопрос:"`, so the new Code carries a Russian sentence
     too: `question-answered-by-typed-words`. `answerNoticeFor` in `internal/bot/dialogs.go` names the Code and
     spells no sentence.
-
-
 ## 7. The rule change of 2026-11-05 and the documentation it re-decided
 
 - [x] 7.1 Rewrite the core-vocabulary rule in `AGENTS.md` so the kernel decides: a concept pi exposes
@@ -394,3 +367,34 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   - Verify: a pointer row in that change names the decision of 2026-11-05 and what it re-scopes (its
     `specs/pi-kernel/spec.md:27-28` scenario and the AGENTS.md sentence this change removed), and
     `openspec validate --strict` passes on both changes.
+- [x] 7.5 Fix the language rule in the `ask-the-master` skill so it matches the decision of 2026-11-05.
+  - Verify: `.pi/skills/ask-the-master/SKILL.md` rule 9 no longer says the question takes the language the
+    Master writes in; it names the decision of 2026-11-05 and the loaded file that carries it, and points at
+    `AGENTS.md` "Deciding what is a core concept and what is private" so the two texts cannot drift apart
+    again. Verified by a re-read of the file after the edit, not from the edit receipt.
+  - **Measured, and the conflict is real, not a wording taste.** Rule 9 read "Ask in the language the Master
+    writes in. These instructions are English; the question, the options and the descriptions are not." while
+    the loaded `~/.pi/agent/APPEND_SYSTEM.md` says the opposite for every bridge question, on the Master's
+    decision of 2026-11-05. Both readings were live in this change at the same time: row 1.2 asked in English
+    while the skill said otherwise, and the plan carried no row that named the conflict.
+  - **Scope named.** The edit touches one rule line in one skill file, under section 7, the section the Master's
+    rule change opened. No other rule of that skill changed.
+
+## 8. The seam the closing line still crosses
+- [ ] 8.1 Carry `contract.RunEndingCallNotExecuted` and `contract.RunEndingWithoutAnswerWords` through the
+  stream-finalise door (`StreamFinaliseHandler(ctx, chatID, text, stopReason)` at
+  `internal/bot/bot.go:3399`), and verify the bridge stops classifying the ending itself:
+  `harnessCallIsWhole` keeps its use for stripping markup only, and `classifyRunStop` no longer needs it.
+  - Verify: red first in `internal/bot` (the outcome for a markup-only run-end text comes from the kind the
+    centre passed, not from the bridge own guess), then green, and `TestPackageDependencyArrows` still refuses
+    `internal/agent/pi` in the bot side.
+  - Why this row exists: rows 2.4 and 3.4 left two places that name the same ending - the adapter classifier
+    and the bridge markup rule. AGENTS.md requires one place. The blocked path is the door signature, which is
+    why the shared names of row 1.2 had to land first.
+## Pointers from later changes
+
+- `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).
+  This change applies the same recognition shape to a **question** (design D2). Neither recognises the other
+  concept, and no mapping name is shared. The Master stated the kernel-level meaning of the goal concept on
+  2026-11-05: the system knows a goal exists and can operate on it between the layers — the same carrying
+  rule this change writes for a question.
