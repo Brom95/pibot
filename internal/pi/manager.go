@@ -1828,20 +1828,35 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	}
 	messages, _ := ev["messages"].([]any)
 	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
-	if !agentpi.EndedWithNoWords(stopReason, errMsg, text) {
-		s.mu.Unlock()
-		return false
-	}
-	s.closingAskUsed++
-	s.heldEnd = &heldRunEnd{ev: ev}
-	ask := s.askCloser
-	client := s.Client
-	ctx := s.ctx
+	kind := agentpi.EndingKind(stopReason, errMsg, text)
+	centre := s.Manager
 	conv := s.ConvID
 	s.mu.Unlock()
-	log.Printf("pibot: run closed with no answer chat=%s stop=%q: asking the agent for the answer it did not write", conv, stopReason)
+	if kind == "" {
+		return false
+	}
+	// A run that closed while its own question still waits for the reader is not a run that forgot to
+	// write an answer. Asking it for words competes with the answer the centre already waits for, and the
+	// measurement of 2026-11-05 showed what that competition produced: the ask at 08:14:39, the give-up at
+	// 08:15:09, the 🏁 line at 08:15:11 (message 18822), and the question still open in the ledger. The
+	// question keeps its controls and the next run re-asks it, which is the rule telegram-bridge already
+	// carries. The ledger is read outside the session lock on purpose: a question can stay open for as long
+	// as a reader takes, and no session rule may be frozen behind that wait.
+	if centre != nil && centre.dialogLedger().OpenCount(conv) > 0 {
+		log.Printf("pibot: run closed with its question still open chat=%s stop=%q kind=%s: no closing ask is sent, the question waits for the reader", conv, stopReason, kind)
+		return false
+	}
+	ask := agentpi.ClosingAskFor(kind)
+	s.mu.Lock()
+	s.closingAskUsed++
+	s.heldEnd = &heldRunEnd{ev: ev}
+	askCloser := s.askCloser
+	client := s.Client
+	ctx := s.ctx
+	s.mu.Unlock()
+	log.Printf("pibot: run closed with no answer chat=%s stop=%q kind=%s: asking the agent for the answer it did not write", conv, stopReason, kind)
 	go func() {
-		err := askCloserCall(ctx, ask, client, agentpi.ClosingAsk)
+		err := askCloserCall(ctx, askCloser, client, ask)
 		if err != nil {
 			log.Printf("pibot: closing ask refused chat=%s: %v", conv, err)
 			// The ask never reached the agent: there is no continuation to wait for, so the held ending

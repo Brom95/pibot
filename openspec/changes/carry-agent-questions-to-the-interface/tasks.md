@@ -1,0 +1,148 @@
+# Tasks
+
+This file is the completion criterion of the run that works it. No closing report is written while an
+unchecked row here has its next step belonging to the agent. Every code row is red first, per AGENTS.md.
+
+## 1. Vocabulary and the comparison the rule requires
+
+- [ ] 1.1 Record what the four implementations AGENTS.md names call the thing this change places: the
+  question an agent asks the reader. What is measured already: pi names it `select`, `confirm`,
+  `input`, `editor` on the extension-UI sub-protocol (docs/rpc-extension-ui.md) and this repo's
+  adapter already maps those four into `agent.Dialog` (`internal/agent/pi/dialog.go`); dsh
+  reserves two plugin ids for it, `@deepseek-ai/dsh-user-questions` and
+  `@deepseek-ai/dsh-user-approval`
+  (`~/.dsh/profiles/web/node_modules/dshmarket/src/patch.ts:70-94`); opencode allows the question
+  tool inside its read-only plan agent and qwen-code publishes no question page (both recorded in
+  `goal-as-core-concept/research.md`). What is missing: neither dsh nor opencode nor qwen-code
+  carries its question shape on this machine, so their answer shape is unread.
+  - Verify: the row names the four sources with the shape each one gives the question, and names what was
+    read here against what was read from a repository or docs. No concept is generalized from a name alone.
+- [ ] 1.2 Place the question concept and the three ending kinds in the shared vocabulary the guard checks,
+  after 1.1 closes.
+  - Verify: `internal/contract/vocabulary_test.go` and `internal/agent/pi/concept_leak`-style
+    guards accept the new names, and a foreign carrier name is still refused inside the centre wording.
+  - **Measured while this row stayed open:** `EndingNoWords` and `EndingCallAsText` (row 3.1)
+    live in `internal/agent/pi/protocol.go` — the adapter side — and `go test ./internal/agent/pi ./internal/contract ./internal/ui/telegram`
+    is green with them there. No name joined `internal/contract`, so this row stays open on purpose
+    until 1.1 closes.
+
+## 2. Red tests first
+
+- [x] 2.1 Red in `internal/agent/pi`: an assistant ending whose text is tool-call markup with no
+  executed call and no error is classified as `call_as_text`, and not as the existing no-words kind.
+  - Verify: red on the tree at HEAD before any code changes, then green in `go test ./internal/agent/pi`.
+  - **Red measured first.** `internal/agent/pi/ending_kind_test.go` was written before any code, and
+    the package did not build: `ending_kind_test.go:21:11: undefined: EndingKind`, `:22:14: undefined: EndingCallAsText`,
+    `:25:10: undefined: ClosingAskFor`.
+  - **Green after row 3.1.** `go test ./internal/agent/pi -run 'Ending|Markup'` reports `ok`.
+  - **One sample of mine was wrong, and it is the instructive kind.** I first wrote
+    `<function=bash>…pwd…` as a markup-only ending. It is not one: `AnswerWords` removes the
+    markup *lines* only when no `tool_call` block spans them, so the plain word `pwd` survives
+    and the ending is a run that wrote something. The test now asserts that boundary in the other direction.
+- [ ] 2.2 Red in `internal/agent/pi`: a question carried on a name the adapter has never seen, with
+  options offered, reaches `agent.Dialog` with the same kind and the same options in the same order as
+  the known carrier does.
+  - Verify: red first, then green in `go test ./internal/agent/pi`, and the existing
+    `TestADialogThisTransportCannotCarryIsNamedAndNeverAnswered` still passes unchanged.
+- [x] 2.3 Red in `internal/pi`: a run that ends while its own question is still open sends no closing
+  ask and publishes no line saying the run wrote no answer, and the question keeps its controls.
+  - Verify: red first against `holdForClosingAsk` (`internal/pi/manager.go:1815`), then green in
+    `go test ./internal/pi`; `closing_ask_test.go` and `closing_ask_settle_test.go` stay green.
+  - **Red measured first.** `internal/pi/closing_ask_open_question_test.go` was written before any
+    code, and the package build failed. The assertions are the case the journal of 2026-11-05 measured: a
+    question open in the ledger plus a no-words ending.
+  - **Green after row 3.3.** `go test ./internal/pi -run 'Question|Unexecuted|ClosingAsk'` reports
+    `ok`, and `closing_ask_test.go` and `closing_ask_settle_test.go` are inside that green run.
+  - **What the test refuses, stated plainly:** no ask sent, `s.heldEnd` still nil, and the ledger still
+    reports `OpenCount == 1` for that chat, so no outcome line is composed for the run.
+- [ ] 2.4 Red in `internal/ui/telegram`: the 🏁 sentence is published only for the no-words kind, and
+  the `call_as_text` kind takes its own sentence that names the cause and how the reader continues.
+  - Verify: red first, then green in `go test ./internal/ui/telegram`, and
+    `TestARenderingDecisionReadsNoAgentProtocolShape` still passes.
+
+## 3. Implementation
+
+- [x] 3.1 Add the ending-kind classifier in `internal/agent/pi` beside `EndedWithNoWords`
+  (`protocol.go:436`), keep the existing helper for the no-words case, and report the kind to the centre.
+  - Verify: 2.1 green; no keyword search appears in `internal/pi`.
+  - **What landed.** `EndingNoWords`, `EndingCallAsText`, `EndingCarriesCallAsText` and
+    `EndingKind` in `internal/agent/pi/protocol.go`, beside `EndedWithNoWords`, which is
+    left intact and still exercised by its own tests. `EndingKind` reuses `AnswerWords` and the
+    two markup regexes that already exist — no second markup rule. `ClosingAskFor(kind)` chooses the
+    sentence, and `ClosingAskForUnexecutedCall` names the call the bridge did not execute. The centre
+    reads only the kind: `internal/pi/manager.go` holds no markup keyword test.
+  - **The guard that caught my first placement.** `internal/ui/telegram/wording_test.go`
+    `TestUserFacingSentencesAreNotWrittenInTheCentre` failed with `../../agent/pi/protocol.go:491 declares ClosingAskForUnexecutedCall`.
+    That sentence is agent-facing, so it joined the `agentFacing` map the guard already keeps with one
+    reason per entry, beside `ClosingAsk`, `RestartNotice` and `RebootNotice`. The guard was
+    not loosened and no sentence moved into the reader's table.
+- [ ] 3.2 Extend `dialogFromRequest` (`internal/agent/pi/dialog.go`) with the answer-shape
+  decision, and keep `showOnlyMethods` and the named refusal exactly where they are.
+  - Verify: 2.2 green; the journal line "agent asked with a method this bridge does not speak" fires only
+    for a carrier whose answer shape is genuinely absent.
+- [x] 3.3 Refuse the closing ask for the outstanding-question kind inside `holdForClosingAsk`, beside
+  the refusals the row 12.6-12.13 machinery already carries.
+  - Verify: 2.3 green; `closingAskChainLimit` and `closingAskGraceDefault` unchanged.
+  - **What landed.** `holdForClosingAsk` reads the ending kind from the adapter and refuses the ask
+    when `Manager.dialogLedger().OpenCount(conv) > 0`, next to the refusals rows 12.6 and 12.13
+    already carry, and logs `run closed with its question still open chat=… stop=… kind=…: no closing ask is sent, the question waits for the reader`.
+    Neither constant moved.
+  - **The session lock is released before the ledger is read, and why.** `dialogLedger()` takes the
+    manager lock, and an open question can outlast a reader's answer, so holding `s.mu` across it can
+    freeze a manager rule behind a reader. The kind is computed under `s.mu`, the ledger is read
+    outside it, and the counters are taken again under `s.mu`.
+  - **A design deviation, named.** design.md D3 also sketches a third kind, `asked_and_waiting`,
+    decided in the adapter. It was not built: the adapter cannot see whether the centre still waits on a
+    question, and a second place that guesses would repeat the 12.13 defect. The gate is the ledger count at
+    the one place that decides finality, which is the place D3 names.
+- [ ] 3.4 Add the Code and sentence for the new cause in `internal/ui/telegram/wording.go`, and select
+  the sentence from the kind the adapter reported.
+  - Verify: 2.4 green; the 🏁 sentence text is byte-identical to the one row 12.6 records as the Master's.
+
+## 4. Reconciliation with the changes this one narrows
+
+- [x] 4.1 Leave a pointer row in `layered-module-architecture` beside rows 12.6, 12.9 and 12.13
+  naming that this change narrows "A run that carried no answer is given to the agent to close before the
+  interface closes it" (`openspec/changes/layered-module-architecture/specs/telegram-bridge/spec.md:40`)
+  with the outstanding-question rule and the cause-named line.
+  - Verify: the pointer is in that change's tasks file, and this proposal already names the collision.
+  - **Where it landed.** A `## Pointers from later changes` section at the end of that change's
+    `tasks.md`, written as prose so the checkbox count of that change is not changed by a pointer.
+- [x] 4.2 Record the relation to `goal-as-core-concept`: its design D3 recognises a goal interaction by
+  the slot it changes, and this change applies the same recognition shape to a question. Neither one
+  recognises the other concept, and no name is shared between their mappings.
+  - Verify: a row in each change points at the other, and `openspec validate --strict` passes on both.
+  - **Where it landed.** The same prose-pointer section in `openspec/changes/goal-as-core-concept/tasks.md`.
+- [ ] 4.3 Record the relation to `pi-kernel-and-own-extension-set`: the question tool that reaches the
+  reader today comes from `npm:@juicesharp/rpiv-ask-user-question`, and 2.2 must pass with that package
+  absent, because rows 4.x of that change replace it.
+  - Verify: 2.2 run with the adapter mapping empty of that package name, and the parity rule of that change
+    named in this file.
+
+## 5. Finish
+
+- [ ] 5.1 Run `go build ./...`, `go vet ./...` and `go test ./...` plus
+  `openspec validate --strict` on the final tree, and record the pass counts against the baseline.
+  - **Counts measured on the tree this run left — not the final tree, so the row stays open.** `go build`
+    silent, `go vet` silent, `go test ./...` reports 13 packages `ok` and no `FAIL`
+    line; the `-v` run counts 784 PASS lines and 1 SKIP line.
+- [ ] 5.2 Rebuild and restart directly (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`,
+  journal read afterwards) and verify live: one run that ends with its question outstanding gets no closing
+  ask, and one ending whose call was written as text is named with that cause in the chat.
+  - Verify: recorded here — journal timestamps, the Telegram message ids, the binary named, and the test
+    that covers each claim.
+- [x] 5.3 Record the upstream question, without acting on it: whether pi should report a text-written tool
+  call as a protocol error.
+  - Verify: one row of text naming the measured session record and no code change made for it.
+  - **Recorded.** In the session `2026-11-05T05-02-41-268Z_01a1aa16-7673-7683-a699-8e222923e925.jsonl`
+    pi answered `stopReason: "stop"` twice for a turn that carried a tool call in text and executed
+    nothing, and reported no error. Whether that answer is a protocol error is upstream's to decide. Nothing
+    here waits on it, and no code in this repo was changed for it.
+
+## Pointers from later changes
+
+- `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).
+  This change applies the same recognition shape to a **question** (design D2). Neither recognises the other
+  concept, and no mapping name is shared. The Master stated the kernel-level meaning of the goal concept on
+  2026-11-05: the system knows a goal exists and can operate on it between the layers — the same carrying
+  rule this change writes for a question.

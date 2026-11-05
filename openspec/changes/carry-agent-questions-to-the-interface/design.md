@@ -1,0 +1,85 @@
+# Design
+
+## Context
+
+The question already crosses three layers today: the adapter turns one RPC record into `agent.Dialog` and
+answers it through `agent.DialogHost` (`internal/agent/pi/dialog.go`, `internal/pi/dialogs.go`); the centre
+holds it in `DialogLedger` (`internal/manager/dialogs.go`); the interface renders controls and owns the
+words (`internal/ui/telegram/wording.go`). What is missing is the recognition step and the ending
+classification. See proposal.md for the measured failures.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One question concept named by every layer between the adapter and the interface.
+- Recognition by answer shape, so a new harness or a new package needs a mapping and not a new rule.
+- An ending is reported with the cause the adapter measured, to the agent and to the chat.
+
+**Non-Goals:**
+- No terminal chrome becomes a chat message: `custom()`, `setWidget`, `setTitle` and `set_editor_text` stay
+  refused (docs/rpc-extension-ui.md; `ShowOnlyReader`, `internal/agent/pi/showonly.go`).
+- No replacement of `npm:@juicesharp/rpiv-ask-user-question`: `pi-kernel-and-own-extension-set` rows 4.x own
+  that, and the parity rule there governs it.
+- No change to the drain, to `closingAskChainLimit`, or to the re-ask rule.
+
+## Decisions
+
+### D1. Ending kinds live in the adapter, and the centre only reads the kind
+`internal/agent/pi` classifies an ending into the kinds it can prove from the record it received:
+`no_words` (today's case, kept), `call_as_text` (new: a tool-call markup in the assistant text, no executed
+call, no error), and `asked_and_waiting` (new: the run asked the reader something that has no answer yet).
+The centre receives a kind and picks the ask and the reader line from it. Alternative rejected: a keyword
+search inside `internal/pi`. The centre would then re-read agent protocol records it is not allowed to read
+(`layer-boundaries` of `layered-module-architecture`), and a wording test already refuses a rendering
+decision that reads an agent protocol shape (`internal/ui/telegram/rendering_boundary_test.go:22`).
+
+### D2. Recognition is by answer slot, not by carrier name
+`dialogFromRequest` gains the second decision the project already uses for goals: classify by what the
+interaction asks the reader to supply (`goal-as-core-concept` design D3). The known carriers stay; an
+unknown carrier that names options, a yes or no, or a text field is carried as that shape. Alternative
+rejected: a per-package allow-list. It re-couples the centre to the packages the `pi-kernel` change is
+removing.
+
+### D3. The outstanding-question gate sits in the same function that decides finality
+`holdForClosingAsk` is the one place that decides whether an ending is final, so the new
+`asked_and_waiting` kind is refused there, beside the existing refusals for an ending already held, an ask
+already used and an errored or aborted ending. Alternative considered: a check in `DialogLedger`. Rejected
+because the ledger cannot see the ending, and a second decision point is how rows 12.13 got their defect.
+
+### D4. One new Code per cause, and the 🏁 sentence untouched
+`internal/ui/telegram/wording.go` gains a Code and sentence for `call_as_text`. The existing
+`RunClosedWithoutAnswer` sentence is not reworded, because row 12.6 records that its wording is the
+Master's own. Alternative rejected: one sentence with the cause appended. It would make one line carry two
+different verdicts, which is the vocabulary collision this project refuses.
+
+### D5. The kind names stay adapter-private until the four-way comparison lands
+The comparison row runs before any of these names enters the shared vocabulary: pi names the question as
+`select`, `confirm`, `input`, `editor` on the extension-UI sub-protocol (docs/rpc-extension-ui.md, measured in
+this repo's adapter), dsh carries a dedicated plugin for it (`@deepseek-ai/dsh-user-questions` and
+`@deepseek-ai/dsh-user-approval` in the reserved package list at
+`~/.dsh/profiles/web/node_modules/dshmarket/src/patch.ts:70-94`), opencode allows the question tool inside
+its read-only plan agent (`goal-as-core-concept` research.md, from opencode.ai/docs/agents/), qwen-code
+publishes approval modes and no question page (same research.md). The four agree that a question is a thing
+the agent emits and a host answers, and disagree on the shape, so the core keeps the smaller shape
+`agent.Dialog` already carries.
+
+## Risks / Trade-offs
+
+- **False positive on prose that quotes markup** → the classifier requires the whole assistant text to be
+  call markup with no answer words beside it, which is the rule `AnswerWords` already applies
+  (`internal/agent/pi/answer_words_test.go`, row 12.9), and the ask is sent at most
+  `closingAskChainLimit` times.
+- **A question that never gets an answer holds its run open** → the existing bounds stay: the ask grace
+  `closingAskGraceDefault = 30s`, the re-ask rule of `telegram-bridge:1660`, and the reader refusal control.
+  The hold never becomes an infinite run.
+- **Recognition by shape accepts a carrier the transport cannot answer** → the refusal path stays for what
+  the transport cannot build, and it is stated with the transport's reason, so nothing is ever answered by
+  the daemon.
+- **A narrow pi-side repair is not ours** → the adapter names the cause instead. Whether pi should parse
+  text-written calls at all is an upstream question, recorded as an open question and not a requirement
+  here.
+
+## Open Questions
+
+- Whether the upstream `earendil-works/pi` should be asked to report an unexecuted text-written call as a
+  protocol error. Answering this changes no requirement here.

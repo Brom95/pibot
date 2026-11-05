@@ -1073,3 +1073,7 @@ Two things the Master said, recorded as standing constraints rather than as a re
 
 - Archive the change once the project's review requirements are satisfied, so `layer-boundaries` becomes a main spec and the `telegram-bridge` wording lands.
 - Verify the archived result: `openspec/specs/layer-boundaries/spec.md` exists and `openspec/specs/telegram-bridge/spec.md` carries the five modified requirements.
+
+## Pointers from later changes
+
+- `carry-agent-questions-to-the-interface` narrows a rule this change carries. The narrowed requirement is "A run that carried no answer is given to the agent to close before the interface closes it" (its `specs/telegram-bridge/spec.md:40`, rows 12.6, 12.9 and 12.13): a run that ends with its own question outstanding is no longer sent the closing ask, and an ending whose tool call was written as text is no longer reported to the reader as a run that wrote no answer. Written 2026-11-05. Written as prose rows so the checkbox count of this change is not changed by a pointer.

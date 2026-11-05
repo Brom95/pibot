@@ -443,3 +443,58 @@ func EndedWithNoWords(stopReason, errMsg, text string) bool {
 	}
 	return false
 }
+
+// EndingNoWords and EndingCallAsText name the two endings the bridge can tell apart from the record it
+// received, and both are endings the agent reached on its own with no answer words. Row 12.6 established
+// the first one. The second one is measured on 2026-11-05: the turn at 08:08:20 and the turn at 08:14:39
+// each closed with the assistant text holding the tool-call markup and nothing else, and pi executed
+// nothing for either of them and reported no error. Telling an agent that wrote a call that it finished
+// the run is how manager and agent come to disagree about the same ending, which is what the Master
+// reported at 08:15:11 (Telegram message 18822).
+const (
+	EndingNoWords    = "no_words"
+	EndingCallAsText = "call_as_text"
+)
+
+// EndingCarriesCallAsText reports the ending whose whole assistant text is tool-call markup. The rule is
+// the one row 12.9 already applies to answer words: the markup is removed, and a run that wrote anything
+// else beside it is not this ending.
+func EndingCarriesCallAsText(text string) bool {
+	if AnswerWords(text) != "" {
+		return false
+	}
+	return answerToolCallBlocks.MatchString(text) || answerToolCallFragments.MatchString(text)
+}
+
+// EndingKind reports which closing ending an event carries, or an empty string for an ending the closing
+// ask does not belong to at all. It is EndedWithNoWords split into the two cases it was already telling
+// apart, so the centre can ask about the cause instead of asserting a finish it did not measure. The
+// stop-reason exclusions of EndedWithNoWords are kept unchanged: a run the reader stopped, an interrupted
+// run and an errored run each have their own handling.
+func EndingKind(stopReason, errMsg, text string) string {
+	if errMsg != "" || AnswerWords(text) != "" {
+		return ""
+	}
+	if EndingCarriesCallAsText(text) {
+		return EndingCallAsText
+	}
+	switch strings.ToLower(strings.TrimSpace(stopReason)) {
+	case "stop", "end_turn", "end", "completed", "finalized", "eos", "":
+		return EndingNoWords
+	}
+	return ""
+}
+
+// ClosingAskForUnexecutedCall is what the bridge hands the agent for the ending whose call never ran. It
+// says what the bridge measured and what the agent can still do about it, and it does not claim the run
+// finished.
+const ClosingAskForUnexecutedCall = "Your last message carried a tool call written as text, and the bridge did not execute that call. The run is not finished, and the reader has no answer. Re-issue the call in the form this harness takes calls, or write the final message the reader is waiting for."
+
+// ClosingAskFor chooses the sentence the bridge sends from the ending kind it measured. The no-words
+// sentence is the one row 12.6 records as the Master own and is not reworded here.
+func ClosingAskFor(kind string) string {
+	if kind == EndingCallAsText {
+		return ClosingAskForUnexecutedCall
+	}
+	return ClosingAsk
+}

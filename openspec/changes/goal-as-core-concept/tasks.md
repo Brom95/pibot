@@ -101,3 +101,7 @@ packages that change is still moving.
 - [ ] 8.4 Row 7.1 verifies the live behaviour after a reinstall, and row 5.3 needs a machine with no harness goal facility - which is what this machine is since the package was removed.
   - Verify: 7.1's record names the home it ran in, the kernel version it ran, the binary revision, and the absence of any goal facility in that home.
 
+
+## Pointers from later changes
+
+- `carry-agent-questions-to-the-interface` re-uses the recognition shape this change writes for a goal interaction (its design D3: classify by the slot the interaction changes). It applies that shape to a question interaction, in its own mapping and under its own names: neither change recognises the other concept. The Master stated the kernel-level meaning of the goal concept on 2026-11-05 — the system knows a goal exists and can operate on it between the layers. Written 2026-11-05. Written as prose rows so the checkbox count of this change is not changed by a pointer.
