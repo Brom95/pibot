@@ -83,3 +83,13 @@ the agent emits and a host answers, and disagree on the shape, so the core keeps
 
 - Whether the upstream `earendil-works/pi` should be asked to report an unexecuted text-written call as a
   protocol error. Answering this changes no requirement here.
+
+### D6. A choice question takes a typed answer, and the typed answer wins
+Decided by the Master on 2026-11-05, from the row 1.1 measurement: dsh returns `selected` labels plus a
+`custom` typed answer, and for a single-select "custom overrides the selected choice"; opencode lets the
+reader "select from the provided options or type a custom answer". So the carried shape keeps one answer door
+for both acts, and the typed words decide when both arrive. Alternative rejected: a `CustomAllowed` flag set by
+the asking side. Rejected because both measured implementations carry the typed answer unconditionally, and a
+flag would make the reader's ability depend on which plugin happened to ask. Alternative rejected: a separate
+question kind for "options plus free text". Rejected because it splits one reader act into two kinds the
+ledger then has to guess between.

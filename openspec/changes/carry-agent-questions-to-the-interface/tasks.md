@@ -72,6 +72,10 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   after 1.1 closes.
   - Verify: `internal/contract/vocabulary_test.go` and `internal/agent/pi/concept_leak`-style
     guards accept the new names, and a foreign carrier name is still refused inside the centre wording.
+  - **The one decision row 1.2 was waiting for is made.** The Master chose "carry the typed answer" on
+    2026-11-05: a choice question also accepts words the reader typed, and the typed words decide the answer
+    against any option picked. It is written as a requirement in
+    `specs/agent-questions/spec.md` and as design D6, and the ledger work it needs is row 6.1.
   - **Measured while this row stayed open:** `EndingNoWords` and `EndingCallAsText` (row 3.1)
     live in `internal/agent/pi/protocol.go` — the adapter side — and `go test ./internal/agent/pi ./internal/contract ./internal/ui/telegram`
     is green with them there. No name joined `internal/contract`, so this row stays open on purpose
@@ -219,3 +223,15 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   concept, and no mapping name is shared. The Master stated the kernel-level meaning of the goal concept on
   2026-11-05: the system knows a goal exists and can operate on it between the layers — the same carrying
   rule this change writes for a question.
+
+## 6. The reader act the comparison found, and the Master decided
+
+- [ ] 6.1 A choice question answered by typed words: `DialogLedger` resolves a typed answer for a
+  question whose kind is `DialogChoice`, a typed answer beats a press for the same question, and the
+  asking side is told which act the reader made.
+  - Verify: red first in `internal/manager` and `internal/bot` (the existing
+    `TestSeveralOpenTextQuestionsAreNamedRatherThanGuessed` and the
+    `takeTextQuestionAnswer` path are the ones this row changes), then green; a typed answer for one
+    of several open questions still names its question instead of guessing.
+  - Verify line for the wording: the reader is told, in the interface's own sentence table, that the typed
+    words decided the answer and that the press was superseded.

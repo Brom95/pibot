@@ -73,3 +73,25 @@ a reader reads.
 #### Scenario: A reader asks what the daemon carried
 - **WHEN** a reader reads the daemon own account of a question
 - **THEN** the account names this project own concept and not a package tool name
+
+## ADDED Requirements
+
+### Requirement: A question that offered options also takes a typed answer
+The carried question shape SHALL let the reader answer a choice question with words they typed, and the typed
+words SHALL decide the answer against any option the reader also picked. The asking side is told which of the
+two the reader gave. The Master decided this shape on 2026-11-05, after row 1.1 measured that dsh and opencode
+both give their reader that choice.
+
+#### Scenario: The reader types instead of choosing
+- **WHEN** a choice question is open and the reader sends words instead of pressing an option control
+- **THEN** the question is answered by those words, the asking side is told the answer was typed, and no option
+  is invented for the reader
+
+#### Scenario: A typed answer and a press both arrive
+- **WHEN** the reader presses one option and types words for the same open question
+- **THEN** the typed words decide the answer, and the press is reported as superseded rather than dropped in
+  silence
+
+#### Scenario: Several questions are open and the words name no one
+- **WHEN** a chat holds more than one open question and the reader types words that name none of them
+- **THEN** no question is answered, and the reader is told which questions are open
