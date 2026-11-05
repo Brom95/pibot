@@ -1,5 +1,40 @@
 # Proposal
 
+## Cancellation (2026-11-05, the Master own act)
+
+**This change was cancelled and its code was removed. It was never archived as finished, and the capability
+`agent-config-tuning` was never added to the main specs.** At 18:44 UTC 2026-11-05 the Master wrote in
+the Telegram dialog: "давай отменим эту работу и это изменение, оно больше не нужно, проведи отмену аккуратно
+через openspec" - cancel this work and this change, it is no longer needed, carry the cancellation out cleanly
+through openspec. Asked what to do with the code already on master, he chose "one commit deletes it" at
+18:45 UTC.
+
+| What | Where it stands after the cancellation |
+| --- | --- |
+| The code | `internal/tune`, the command entry `cmd/pibot-tune` (the whole `cmd/` tree, which
+  did not exist before this change), and both dependency-guard amendments (the arrow rows, and the fifth package
+  group named "a tool") are deleted by one commit named in `tasks.md`. The result store that was still
+  uncommitted was dropped without being committed. |
+| The engine configuration | Untouched. Every act this change ran was report-only; `workerAttemptTimeoutMs` still
+  carries the hand-tuned 300000. The `-write` act was implemented and demonstrated on a scratch home and was
+  never run against the live file. |
+| The store directory | `~/.pi/agent/tune-results`, created by a live store run at 15:39 UTC, was deleted at
+  18:5x UTC. It held one record. |
+| The measurements | Kept here and in `tasks.md`, because they are facts about this machine and not about a
+  tuner that no longer exists. |
+| The plan artifacts | Archived under `openspec/changes/archive/` with this section on top, so the reasoning and
+  the measurements stay readable and `openspec list` no longer offers the change as active. |
+
+Two numbers this change measured and a later tuning effort will want: prefill on this engine runs 948 tokens per
+second at a 1012-token prompt and 1952 tokens per second at 40012, so a small-prompt rate is not an engine
+property; and one worker attempt at a 40000-token prompt with thinking off costs about 21 s of the single slot,
+20.5 s of it prefill, while the same small request measured 1.946 s idle and 26.355 s behind a live session - a
+contention inflation of 13.5 times. The derivation this change built agreed with the hand-tuned 2026-11-05
+numbers on every key it could derive, and disagreed on `workerAttemptTimeoutMs` alone (300000 carried,
+340000 derived from a measured 21.012 s).
+
+The rows this change never satisfied, and what each of them was waiting for, are counted in `tasks.md`. Row
+8.2 could close only with a write act plus a fresh process, and that write act was the Master own decision.
 ## Why
 
 The compaction engine on this machine runs on numbers nobody measured against the model that runs it. The vendor states the opposite intent: "Defaults target ~128k context models and work out of the box - no tuning required" (vendor `README.md`:163), and "The trigger auto-scales to your model's context window" (vendor `llms.txt`:141). This machine is not that case, measured 2026-11-05:

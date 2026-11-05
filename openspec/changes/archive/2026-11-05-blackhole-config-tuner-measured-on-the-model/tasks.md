@@ -245,9 +245,9 @@
 
 ## 7. The result store
 
-- [ ] 7.1 Store each result set at mode 0600 under the pibot state home, keyed by installed engine version, model id, provider base URL, engine-reported window and schema version.
+- [ ] 7.1 Store each result set at mode 0600 under the pibot state home, keyed by installed engine version, model id, provider base URL, engine-reported window and schema version. -- CANCELLED by the Master at 18:44 UTC 2026-11-05, see the record at the end of this file.
   - Verify: red test first - the mode measured on disk rather than asserted, each key field checked, and a stale record kept with the version it was measured on instead of overwritten.
-- [ ] 7.2 Reuse a stored result set only on a full key match.
+- [ ] 7.2 Reuse a stored result set only on a full key match. -- CANCELLED by the Master at 18:44 UTC 2026-11-05, see the record at the end of this file.
   - Verify: four fixtures - same model with a different engine version, same engine version with a different model, a different base URL, and a full match. The output names which one it reused and names the refusal reason for each of the other three.
 
 ## 8. The live comparison against the hand-tuned baseline
@@ -286,7 +286,7 @@
     values with the missing measurement named in the report.
   - Verify: satisfied as written - the two sets side by side, each derived value carrying its measurement, and the
     single disagreement named with its reason.
-- [ ] 8.2 State the reload question from the live run instead of closing it.
+- [ ] 8.2 State the reload question from the live run instead of closing it. -- CANCELLED by the Master at 18:44 UTC 2026-11-05, see the record at the end of this file.
   - Stated from the live run, and still open. The run of 14:36:58 UTC wrote nothing, so no fresh agent process read
     a written file during it, and the question stays unmeasured. The command states the question in its own report
     on every derivation run, in one line that the code writes (``reloadQuestion`` in ``internal/tune/derive.go`):
@@ -305,11 +305,11 @@
 
 ## 9. Verify and land
 
-- [ ] 9.1 Run the repo gate: `go build ./...`, `go vet ./...`, `gofmt -l` silent, `go test ./...` green with `internal/tune` named in the output.
+- [ ] 9.1 Run the repo gate: `go build ./...`, `go vet ./...`, `gofmt -l` silent, `go test ./...` green with `internal/tune` named in the output. -- CANCELLED by the Master at 18:44 UTC 2026-11-05, see the record at the end of this file.
   - Verify: the pass count quoted and no FAIL line, with the dependency guard tests named. Rebuild `~/.local/bin/pibot` and restart `pibot.service` only if Go source the daemon runs changed.
-- [ ] 9.2 Write the pointer row into `pi-kernel-and-own-extension-set` own tasks file: the tuner is the tool its rows 2.2 and 2.4 will feed, and the tuner's home resolution is what the moved home has to satisfy.
+- [ ] 9.2 Write the pointer row into `pi-kernel-and-own-extension-set` own tasks file: the tuner is the tool its rows 2.2 and 2.4 will feed, and the tuner's home resolution is what the moved home has to satisfy. -- CANCELLED by the Master at 18:44 UTC 2026-11-05, see the record at the end of this file.
   - Verify: the pointer row exists, the open-row count of that change is unchanged by it, and `openspec validate --strict` passes for both changes.
-- [ ] 9.3 `openspec archive` this change once every row above is satisfied.
+- [ ] 9.3 `openspec archive` this change once every row above is satisfied. -- CANCELLED by the Master at 18:44 UTC 2026-11-05, see the record at the end of this file.
   - Verify: the archive entry named and the synced spec listed.
 
 ## 10. Measurement log
@@ -323,3 +323,41 @@
 - 13:43:16 UTC, first live suite run `-measure`: it measured 6678 tokens for a named size of 40000 because the prompt builder repeated `"hello world "`, and it handed the engine `xhigh` because the model entry maps max to xhigh. Both facts went into the code and into tests (`promptForTokens`, `PromptSizeFinding`, `TestEngineEffortForUsesTheMapThisMachineCarries`). Second run 13:48:13 UTC measured the named sizes.
 - 13:50:59 UTC, rows 4.1 to 4.4 landed: 35 tests in `internal/tune` pass, mutation checks recorded above, `go build ./...`, `go vet ./...` and `gofmt -l .` silent. `internal/tune/probe.go` is 486 lines, `probe_test.go` 361, `cmd/pibot-tune/main.go` 110.
 
+## Cancellation (2026-11-05)
+
+The Master cancelled this change at 18:44 UTC 2026-11-05: "давай отменим эту работу и это изменение, оно больше
+не нужно, проведи отмену аккуратно через openspec". The change was never completed and is not archived as
+completed; its spec delta was never synced into the main specs, so no capability named `agent-config-tuning`
+exists in `openspec/specs`.
+
+- Rows satisfied in code, with tests and a live run, and never closed because the change was cancelled: 1.1, 1.2,
+  2.1, 2.2, 3.1, 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2, 6.1, 6.2, 6.3, 8.1 - 16 ticked rows. Open at the moment
+  of cancellation, 7 rows: 7.1 and 7.2 (the result store: implemented in `internal/tune/store.go` with its
+  tests, 78 tests passing in `internal/tune` at 15:33:14 UTC, a live store write measured at 15:39:25 UTC, live
+  reuse at 15:41:11 UTC and two live refusals of near-matching records at 15:42:38 and 15:44:01 UTC - the code
+  worked and the rows were still unticked when the word came, so they stay unticked), 8.2 (needed a write act,
+  which belonged to the Master), 9.1 the repo gate over a tree this cancellation changes, 9.2 the pointer row into
+  `pi-kernel-and-own-extension-set`, and 9.3 this change own archive act.
+- What the deletion commit removes, by the Master choice of "one commit deletes it": `internal/tune/` in full
+  (home, version, model, engine, probe, derive, the engine-config reader and key order, write, check, report, and
+  their tests), `cmd/` in full including `cmd/pibot-tune/`, the `internal/tune` and `cmd/pibot-tune` rows in the
+  dependency guard of `architecture_test.go`, and the fifth package group named "a tool" plus the widened
+  walker in `internal/app/replaceability_test.go`. Both guard files are restored to their content at commit
+  `513934f`, the commit before this change own first commit: measured with `git log --oneline 513934f..HEAD` over
+  those two files, the tuner commits are the only ones that ever touched them, so that content is exactly what
+  was there before this change. No non-test file outside `internal/tune` and `cmd/` was ever changed by this
+  change, which is why removing it cannot change how the running daemon answers Telegram.
+- Dropped without ever being committed: `internal/tune/store.go`, `internal/tune/store_test.go`, the exported
+  side-effect-free `StateFile()` in `internal/config` with its test, and the `-store-dir` and `-remeasure` flags in
+  the command entry. They were discarded with `git checkout` and a delete, not reverted, because they never
+  reached history.
+- What the act left on the machine: `~/.pi/agent/tune-results/` (directory mode 0700, one record at mode 0600,
+  written by the live store run at 15:39:25 UTC). Deleted at 18:5x UTC as part of the cancellation, because a
+  directory named for a tool that no longer exists is not evidence, it is litter.
+- What another change lost: `goal-extension-carries-long-runs` row 9.2 had its carrier chosen at 15:58 UTC
+  2026-11-05 as the apply act on this change, and that apply act is what opened the goal this work ran under
+  (`g5131412575-1`). The row stays open and needs another carrier; recorded in that change own task file. The
+  goal mechanism the carrier tested is unaffected by this cancellation: it opened the goal with no limits, kept
+  delivering continuations across the whole tuner run, and read the open-row count of this file as progress.
+- `pi-kernel-and-own-extension-set` rows 2.2 and 2.4 were never promised a tuner by any committed row: the
+  pointer row this change would have written (row 9.2 here) was never written, so nothing has to be unwound there.
