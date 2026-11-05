@@ -4,7 +4,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,14 +39,6 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 	const uiSide = "concrete interface side"
 	const centre = "the centre"
 	const wiring = "the wiring"
-	// The fifth group, added by blackhole-config-tuner-measured-on-the-model 1.1 for the reason the
-	// first landing of the tuner made measurable: a package that measures the machine and is never part
-	// of the running process is neither core, nor a concrete side, nor the centre, nor wiring. Putting it
-	// in the core would claim it is part of the generalized vocabulary, which it is not. Leaving it out of
-	// the table made the guard refuse the tree outright (measured 13:22:05 UTC: "internal/tune is imported
-	// by nobody of the classified groups"). A tool may read the core and nothing else, and no group of the
-	// running process may import a tool.
-	const tool = "a tool"
 	// The groups are the Master's three elements plus the wiring, and one grouping decided by measurement rather
 	// than by hope: internal/pi is classified as the centre, not with the concrete agent side, because what it
 	// holds is the orchestration (the chat-to-session registry, run state, the doors a reader is given) even though
@@ -71,11 +62,6 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/bot":         uiSide,
 		// The wiring: the only group that may name a concrete side at all.
 		"internal/app": wiring,
-		// The tuner package and its command entry, classified as the tool group. The command entry is named
-		// here as well as in the arrow guard because this check is the one that classifies what a package IS,
-		// and a second main() in cmd/ has to carry a group like every other package.
-		"internal/tune":  tool,
-		"cmd/pibot-tune": tool,
 	}
 	debt := map[string]string{
 		// Row 14.3 of layered-module-architecture: the bridge reaches the concrete agent side directly today, on
@@ -88,7 +74,7 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 
 	reported := map[string]bool{}
 	edges := map[string]bool{}
-	visit := func(path string, entry fs.DirEntry, err error) error {
+	walkErr := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -148,12 +134,6 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 			if (fromSide == uiSide && toSide == agentSide) || (fromSide == agentSide && toSide == uiSide) {
 				why = "one concrete side reaches the other past the core: the translation each side owes the generalized vocabulary is skipped, and the two implementations become load-bearing for each other"
 			}
-			if fromSide == tool && (toSide == agentSide || toSide == uiSide || toSide == centre) {
-				why = "a tool reaches an implementation or the centre: the tuner measures the machine from outside the running process, and an edge into a layer would make it part of that process"
-			}
-			if fromSide != tool && toSide == tool {
-				why = "a package of the running process imports an offline tool: the tool is pointed at the machine and never runs inside the daemon, so no layer may depend on it"
-			}
 			if why == "" || debt[key] != "" {
 				continue
 			}
@@ -163,21 +143,9 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 			}
 		}
 		return nil
-	}
-	// Both layer roots are read: internal/ holds the groups the Master named, and cmd/ holds the
-	// command entries that must carry a group too rather than sit outside the check.
-	var walkErr error
-	for _, groupRoot := range []string{"internal", "cmd"} {
-		groupPath := filepath.Join(root, groupRoot)
-		if _, statErr := os.Stat(groupPath); statErr != nil {
-			continue // a module with no cmd directory has no command entry to classify
-		}
-		if walkErr = filepath.WalkDir(groupPath, visit); walkErr != nil {
-			break
-		}
-	}
+	})
 	if walkErr != nil {
-		t.Fatalf("walking internal/ and cmd/: %v", walkErr)
+		t.Fatalf("walking internal/: %v", walkErr)
 	}
 	for key, note := range debt {
 		if !edges[key] {

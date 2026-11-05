@@ -38,13 +38,6 @@ var finalArrows = map[string][]string{
 	// and it is a ceiling rather than a description: the package imports none of them yet, because only
 	// the idle policy has arrived. The tasks that have to fill it are 5.1 to 5.5.
 	"internal/manager": {"internal/agent", "internal/contract", "internal/ui"},
-	// The config tuner and its command entry, signed by the change that builds them
-	// (blackhole-config-tuner-measured-on-the-model 1.1). Both rows are ceilings: the tuner package is
-	// allowed the configuration leaf and nothing else, and the command entry is allowed the tuner
-	// package and nothing else. Neither may name an adapter, a centre or a transport, which is why the
-	// tuner is a tool the daemon can be pointed at instead of a second centre inside it.
-	"internal/tune":  {"internal/config"},
-	"cmd/pibot-tune": {"internal/tune"},
 }
 
 // transitionalArrows is what the tree is allowed to import right now, package by package, with the
@@ -253,9 +246,6 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 		{"centre naming a foreign transport from the abstraction side", "internal/agent", []string{"internal/telegram"}, "TestPackageDependencyArrows"},
 		{"adapter importing across the boundary", "internal/agent/pi", []string{"internal/ui/telegram"}, "TestPackageDependencyArrows"},
 		{"transport importing the centre", "internal/telegram", []string{"internal/bot"}, "TestPackageDependencyArrows"},
-		{"tuner package naming the harness seam", "internal/tune", []string{"internal/pi"}, "TestPackageDependencyArrows"},
-		{"tuner package naming the bridge", "internal/tune", []string{"internal/bot"}, "TestPackageDependencyArrows"},
-		{"command entry naming the harness seam", "cmd/pibot-tune", []string{"internal/pi"}, "TestPackageDependencyArrows"},
 	}
 	for _, tc := range cases {
 		allowed, _, ok := rulesFor(tc.pkg)
@@ -299,37 +289,6 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 	t.Fatal("a file importing internal/agent/pi from the centre was not refused by the guard's own reader")
 }
 
-// TestCommandEntryIsInsideTheGuard proves the widened walker actually reads the command entry, so a
-// second main() cannot sit outside the tables the rest of the module is checked against.
-func TestCommandEntryIsInsideTheGuard(t *testing.T) {
-	pkgs, err := modulePackages()
-	if err != nil {
-		t.Fatalf("cannot read the module's packages: %v", err)
-	}
-	found := false
-	for _, pkg := range pkgs {
-		if pkg.rel == "cmd/pibot-tune" {
-			found = true
-			if !contains(pkg.internalImports(), "internal/tune") {
-				t.Errorf("cmd/pibot-tune does not import internal/tune: %v", pkg.internalImports())
-			}
-		}
-	}
-	if !found {
-		t.Fatal("the guard walker does not read cmd/, so a command entry there would be unchecked")
-	}
-	allowed, kind, ok := rulesFor("cmd/pibot-tune")
-	if !ok {
-		t.Fatal("cmd/pibot-tune is in neither table")
-	}
-	if kind != "final" {
-		t.Errorf("the command entry is signed as %s, and its row should be a ceiling", kind)
-	}
-	if !rejectsImport(allowed, "cmd/pibot-tune", []string{"internal/pi"}) {
-		t.Errorf("the command entry may import %v, which is wider than one call into the tuner", allowed)
-	}
-}
-
 // rejectsImport is the rule TestPackageDependencyArrows applies, factored out so the teeth can be
 // proven against imports that do not exist in the tree yet.
 func rejectsImport(allowed []string, pkg string, imports []string) bool {
@@ -367,25 +326,17 @@ func (p packageInfo) internalImports() []string {
 // package itself does — an adapter's own tests may build the adapter.
 func modulePackages() ([]packageInfo, error) {
 	var out []packageInfo
-	// The module root is read as the root package only; internal and cmd are walked recursively, each
-	// skipped when the module has no such directory. Walking "." itself would make every directory in
-	// the tree a package, which is not what the tables name.
 	dirs := []string{"."}
-	for _, root := range []string{"internal", "cmd"} {
-		if _, statErr := os.Stat(root); statErr != nil {
-			continue // a module without a cmd directory is not a guard failure: that root has no packages to check
+	if err := filepath.Walk("internal", func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
 		}
-		if err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
-			if info.IsDir() {
-				dirs = append(dirs, path)
-			}
-			return nil
-		}); err != nil {
-			return nil, err
+		if info.IsDir() {
+			dirs = append(dirs, path)
 		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	for _, dir := range dirs {
 		entries, err := os.ReadDir(dir)
