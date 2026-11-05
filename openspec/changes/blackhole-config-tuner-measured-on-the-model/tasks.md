@@ -2,16 +2,30 @@
 
 ## 1. The package and its guard row
 
-- [ ] 1.1 Add `internal/tune` and the command entry `cmd/pibot-tune`, and add the package row to the dependency guard in `architecture_test.go` with the reason the row exists.
+- [x] 1.1 Add `internal/tune` and the command entry `cmd/pibot-tune`, and add the package row to the dependency guard in `architecture_test.go` with the reason the row exists.
+  - Red first, quoted: `architecture_test.go:255: tuner package naming the harness seam: internal/tune is in neither table`, then `--- FAIL: TestDependencyGuardRejectsAViolatingImport`.
+  - Green: two rows added to `finalArrows`, each a ceiling with its reason written beside it. `internal/tune` may import `internal/config` and nothing else. `cmd/pibot-tune` may import `internal/tune` and nothing else. Three synthetic forbidden imports are named in the teeth test: `internal/tune` importing `internal/pi`, `internal/tune` importing `internal/bot`, and `cmd/pibot-tune` importing `internal/pi`.
+  - The guard had a hole this row had to close first: `modulePackages` walked only `.` and `internal`, so a command entry under `cmd` would sit outside the tables. The walker now reads `internal` and `cmd` recursively and skips a root the module does not have, while `.` stays the root package alone. Walking `.` itself would turn every directory in the tree into a package.
+  - New test `TestCommandEntryIsInsideTheGuard`: the walker finds `cmd/pibot-tune`, its row is a `final` ceiling, and that ceiling refuses an import of `internal/pi`. Five guard tests pass: `TestPackageDependencyArrows`, `TestTransitionalEdgesAreStillTheOnesSignedFor`, `TestOnlyTheCompositionRootNamesAConcreteAdapter`, `TestDependencyGuardRejectsAViolatingImport`, `TestCommandEntryIsInsideTheGuard`.
   - Verify: red test first - a synthetic forbidden import is caught by the guard and named. Green after: `go test ./...` reports the guard passing and the new row readable in the file.
-- [ ] 1.2 Leave `main.go` untouched.
+- [x] 1.2 Leave `main.go` untouched.
+  - Measured 13:09:56 UTC: `git status --short -- main.go` names 0 paths, and `TestOnlyTheCompositionRootNamesAConcreteAdapter` passes.
+  - `internal/tune` imports no package of this module today. `cmd/pibot-tune` imports `internal/tune` only, and the guard reads that list from the files. The daemon launcher is unchanged, so the module still has one root.
   - Verify: `git diff` names no change in `main.go`, `TestOnlyTheCompositionRootNamesAConcreteAdapter` still passes, and the tuner package imports no adapter package.
 
 ## 2. The pi home the tuner reads and writes
 
-- [ ] 2.1 Write the red test first for the resolution: no pibot-owned home resolves to the agent directory (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`); a pibot-owned home that exists wins, and the engine config path is built inside it as `<agent-dir>/pi-blackhole/pi-blackhole-config.json`.
+- [x] 2.1 Write the red test first for the resolution: no pibot-owned home resolves to the agent directory (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`); a pibot-owned home that exists wins, and the engine config path is built inside it as `<agent-dir>/pi-blackhole/pi-blackhole-config.json`.
+  - Red first, quoted: `internal/tune/home_test.go:23:14: undefined: ResolveAgentHome`, plus the same for `ResolveOptions` and `KindPibotOwned`. The tests were written before the package existed.
+  - Green: five tests pass. `TestPibotOwnedHomeWinsWhenBothHomesExist` puts three homes in place, the pibot-owned one wins, and `EngineConfigPath` is built inside it. `TestEnvironmentHomeWinsWhenNoPibotHomeExists` names `PI_CODING_AGENT_DIR` as its input. `TestDefaultHomeWhenNeitherBranchExists`, `TestResolveNamesTheMissingHomeInsteadOfGuessing` (no `HOME` and no `PI_CODING_AGENT_DIR` is a refusal that names `HOME`), and `TestExplicitPibotHomeOverrideIsNamed`.
+  - Live on this machine, 13:08:07 UTC: `pi home: /home/brom/.pi/agent`, `branch: default, from HOME`, `engine config: /home/brom/.pi/agent/pi-blackhole/pi-blackhole-config.json`. `~/.pibot` does not exist (measured the same minute: `ls: cannot access '/home/brom/.pibot'`), so the first branch is inert until pi-kernel-and-own-extension-set 2.2 creates it.
+  - Live with both homes seeded, 13:09:14 UTC, under `/tmp/tune-home`. With `PI_CODING_AGENT_DIR=/tmp/tune-home/envhome` set and `/tmp/tune-home/.pibot/pi` existing, the output names the winner and reads its numbers: `branch: pibot-owned, from /tmp/tune-home/.pibot/pi`, installed `0.9.9`, install record `0.9.8`, engine config inside that home. With the candidate absent, the same command names `branch: environment, from PI_CODING_AGENT_DIR` and reads `0.5.17` and `0.5.16` from `envhome`.
+  - A refusal names the branch it tried, 13:09:55 UTC: `cannot read the installed engine package at /tmp/tune-empty/.pi/agent/npm/node_modules/pi-blackhole/package.json` followed by `resolved pi home: /tmp/tune-empty/.pi/agent (branch default, from HOME)`, exit 1.
   - Verify: red against the tree at HEAD, then green in `go test ./internal/tune`, and the command output names which branch resolved and from which input.
-- [ ] 2.2 Report a version disagreement between the installed engine package and the settings install record.
+- [x] 2.2 Report a version disagreement between the installed engine package and the settings install record.
+  - The shape came from the live file rather than from a guess: the install record sits in `~/.pi/agent/settings.json` under `extensionChangelogVersions`, keyed by a JSON object written as a string — `{"source":"npm:pi-blackhole","scope":"user"}` — measured 13:01 UTC. `changelogKey` builds that shape and `TestChangelogKeyIsTheShapeSettingsJsonCarries` holds it, so a reader that guessed a plain package name fails loudly instead of reporting nothing.
+  - Five tests pass: a disagreement names both numbers and both source files; equal numbers produce no finding; a missing install record produces no value and the finding says `no install record`; a missing installed package is a refusal naming the file; the key shape test.
+  - Live on this machine, 13:08:07 UTC, quoted: `finding: the installed engine package says 0.5.17 in /home/brom/.pi/agent/npm/node_modules/pi-blackhole/package.json, and the settings install record says 0.5.16 in /home/brom/.pi/agent/settings.json extensionChangelogVersions; the result key uses the installed number and the disagreement is kept as a finding`.
   - Verify: a test feeds two disagreeing numbers and the output names both with their source file; the disagreement is not smoothed into one value.
 
 ## 3. Engine identity
@@ -70,3 +84,10 @@
   - Verify: the pointer row exists, the open-row count of that change is unchanged by it, and `openspec validate --strict` passes for both changes.
 - [ ] 9.3 `openspec archive` this change once every row above is satisfied.
   - Verify: the archive entry named and the synced spec listed.
+
+## 10. Measurement log
+
+- 13:09:56 UTC, rows 1.1, 1.2, 2.1 and 2.2 landed: 12 tests in `internal/tune` pass (5 home, 5 version, 2 identity report), 5 guard tests pass, `go build ./...` and `go vet ./...` silent, `gofmt -l .` silent, `go test ./...` 14 packages `ok`, 0 `FAIL` (the count went from 13 to 14 with the new package). New tree: `internal/tune/home.go` 89 lines, `home_test.go` 107, `version.go` 105, `version_test.go` 125, `report.go` 27, `report_test.go` 52, `cmd/pibot-tune/main.go` 32 — 537 lines.
+- A fact the later rows have to carry, measured 13:01 UTC: `~/.pi/agent/models.json` is not strict JSON. A trailing comma after the last model in `strata.models` (line 37) makes `json.loads` fail at line 38 column 7, and pi reads the file anyway. Row 3.1 reads that file, so it needs a lenient read, and it reports the trailing comma as a finding instead of repairing it.
+- `~/.pi/agent/pi-blackhole/` holds the live `pi-blackhole-config.json` with 41 keys, and `<session-id>-pending.json` cursor files sit beside it. A write act that replaces the config must leave those alone.
+- The goal extension is loaded in the live agent process (`goal-extension-carries-long-runs` row 9.2 precondition, measured 12:47:53 UTC). The `GOAL-OPEN:` marker inside my own prose opened nothing: `readMarkers` reads a marker only when it starts a line (`pi-extensions/goal/src/goal.ts:414-435`), and the goal block itself names the markers in its legend, so a line-anchored reader is what keeps the block from moving state by being read. Recorded here as the reason the marker route needs its own line; the rule belongs to that change.
