@@ -70,6 +70,11 @@
   - Verify: one live window: the close command given during a run, the question reaching the chat, and either the
     answer landing or the refusal control ending it with no state written; the timestamps recorded here.
 
+- [ ] 3.8 Measure what an apply act does while the conversation still holds a goal the Master cancelled.
+  - Verify: in the apply run of this change, the apply act and either the goal it opened or the refusal that
+    named the goal already holding the focus, each history entry timestamped and recorded here. A stale paused
+    goal that keeps a new apply goal from opening is named by this row, together with which goal holds the
+    focus and what the reader has to do about it; the row does not fix it by editing that other goal away.
 ## 4. The interface offers the act
 
 - [ ] 4.1 'offerableAgentCommands' decides by who ships the command, on the signal row 1.2 measured.
