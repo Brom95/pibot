@@ -105,3 +105,14 @@ packages that change is still moving.
 ## Pointers from later changes
 
 - `carry-agent-questions-to-the-interface` re-uses the recognition shape this change writes for a goal interaction (its design D3: classify by the slot the interaction changes). It applies that shape to a question interaction, in its own mapping and under its own names: neither change recognises the other concept. The Master stated the kernel-level meaning of the goal concept on 2026-11-05 — the system knows a goal exists and can operate on it between the layers. Written 2026-11-05. Written as prose rows so the checkbox count of this change is not changed by a pointer.
+
+## Pointer from a later change
+
+- `carry-agent-questions-to-the-interface` row 1.1 read a second implementation that carries a goal between its
+  layers, measured 2026-11-05 from `QwenLM/qwen-code` at `main` (`docs/users/features/goals.md`): "A Goal
+  keeps Qwen Code working across turns until a stated condition is met", set with `/goal <condition>`, and
+  "when the model proposes that the objective is complete or blocked, an independent verifier judges that
+  proposal from the most recent part of the Goal's transcript"; the session stops when the verifier accepts, or
+  when the Goal is paused, cleared, or stopped by a limit; `/goal-draft` writes the objective first and
+  `model.goalTokenBudget` bounds what it may spend. Written 2026-11-05 as a pointer row, not a checkbox, so the
+  count of this change is not changed by it.
