@@ -896,6 +896,24 @@ Two things the Master said, recorded as standing constraints rather than as a re
     (`manager.go:177-178`) and the reader doors in `internal/pi/ports.go`, which is the half that lets the
     recorded edge be deleted and 14.3 and 14.1 start.
 
+  - **Slice 2 measured 2026-11-05, before it was taken: what the 23 lines left in `manager.go` are, and
+    which door each group belongs behind.** Group 1, the prompt path (3): `AgentFacingMessage` :1163,
+    `CarryRestartNotice` :1168, `PromptCommand` :1175. Group 2, the closing ask (2): `ClosingAsk` :1843,
+    `ClosingAskCommand` :1861 (plus the comment line :1860). Group 3, the reading of the event stream into
+    presentation blocks (9): `ShowOnlyReader` :1561, `RunStream` :1570, :1660, :1721, :1753, :1757,
+    `ReportBlock` :1704, `ToolActionFromEvent` :1732, `FormatToolAction` :1748. Group 4, the reading of an
+    agent reply (5): `ExtractAssistantText` :1829, :1947, `EndedWithNoWords` :1830, `ExtractThinking` :1967,
+    `AnswerWords` :1991. Group 5, two agent-facing sentences the centre holds (2): `RebootNotice` :2254,
+    `RestartNotice` :2301. Group 6, one error identity (1): `ErrRPCTimeout` :1123. Two facts say why neither
+    group 1 nor group 2 moves first: the centre owns prompt construction and the closing ask inside its own
+    run machinery, and the centre own `Abort` (:1428) and `Compact` (:1451) are keyed by a chat number while
+    `agent.RunDriver.PromptRun` and `agent.RunDriver.Abort` are keyed by a conversation - the key has to
+    change in the session machinery before the prompt path can be asked through that door. Groups 3 and 4
+    (14 uses) have no door in `internal/agent` today: they are the adapter reading of pi own event and
+    message shapes, and carrying that reading to a centre needs a concept the core does not have yet. Groups
+    5 and 6 (3 uses) are the adapter words and the adapter error that the centre reads; row 5.5 (the centre
+    owns the refusal wording) and row 14.6 (a transport fact stays with the interface) both cross them.
+
 - [x] 14.6 A transport name travels upward inside a value the agent reads, not only inside a sentence. Measured while 10.3 mapped scenario 21 and 14.2 watched transport facts stay in the bridge. Two instances. (1) The prompt prefix `[telegram] ` (`internal/agent/pi/protocol.go:17`, `TelegramPrefix`) is prepended to every text the bridge hands pi, and the agent side strips it again to label sessions (`internal/agent/pi/sessions.go:369`) - so the transport is named in text the agent reads and in text the agent stores. (2) The value of `contract.DeliveryRef` is a raw Telegram message id today (`internal/bot/bot.go:4733` builds it from `telegram.MessageIDOf`, `:4814` stores it, `internal/pi/resume.go:20` quotes it back in a sentence), although `internal/contract/identity.go:115` states a DeliveryRef replaces a transport message id. Row 6.5 closed the *type* boundary and never moved the value. Why the import guard cannot see either: no package crosses a boundary here - a name written in a string and a number carried in an alias both pass every check the tree has. What this row must decide, and must not decide twice: whether a transport marker in a prompt is a fact the agent is allowed to know about how its reader arrived, or a fact only the interface may know; and whether a delivery identity becomes a token the bridge alone can interpret, which is what 12.2 already does for the key that comes back on a press. Where an answer belongs in pi vocabulary: pi names a message identity `string` and never explains it; the transport-naming decision is this project 's, not pi 's.
   - **Decided by the Master on 2026-11-04 at 19:18:33 (dialog token 7, option 1: «Транспорт знает только интерфейс»).** A transport fact stays with the concrete interface side: the agent is never told which interface its reader arrived on, and a delivery identity is a value only the bridge can interpret. Both instances this row measured were live when the answer arrived, and both close on his answer rather than on a rule invented here.
   - **Instance (1), the marker, closed by renaming what the adapter stamps into agent-facing text.** `internal/agent/pi/protocol.go:17` held `const TelegramPrefix = "[telegram]"`, and `AgentFacingMessage` prefixed it to every non-command text, so pi read a transport word and stored it in its own session record, which `internal/agent/pi/sessions.go:369` then stripped again to build a label. The constant is now `ReaderPrefix = "[reader]"`: the marker still separates a reader’s words from pi’s own instructions, still stays off a text that starts with `/` so pi keeps its command detection, and names the reader instead of the transport. `TestTextTheAgentSideHandsPiNamesNoTransport` is the new check, written on the text that leaves the package rather than on a constant name.
