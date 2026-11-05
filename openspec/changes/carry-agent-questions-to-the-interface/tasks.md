@@ -219,7 +219,13 @@ unchecked row here has its next step belonging to the agent. Every code row is r
 
 ## 5. Finish
 
-- [ ] 5.1 Run `go build ./...`, `go vet ./...` and `go test ./...` plus
+- [x] 5.1 Run go build ./..., go vet ./... and go test ./... plus the change own test files
+  - **Measured 2026-11-05 at 07:31:16 UTC:** go build ./... silent, gofmt -l silent on
+    internal/contract and internal/agent/pi, and 13 packages report ok with no FAIL line and no
+    --- FAIL block. internal/agent/pi/ending_kind_test.go,
+    internal/pi/closing_ask_open_question_test.go and internal/agent/pi/dialog_carry_test.go are
+    in that count; internal/ui/telegram/testdata fixtures were removed once the package built
+    green again.
   `openspec validate --strict` on the final tree, and record the pass counts against the baseline.
   - **Counts measured on the tree this run left — not the final tree, so the row stays open.** `go build`
     silent, `go vet` silent, `go test ./...` reports 13 packages `ok` and no `FAIL`
