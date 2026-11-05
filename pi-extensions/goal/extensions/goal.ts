@@ -78,9 +78,13 @@ export default function (pi: ExtensionAPI) {
     } catch {}
   }
 
+  // pi 1.5.0 clears a footer status only for undefined: setExtensionStatus deletes on text === void 0 and
+  // otherwise stores the value as it came. A null stays in the map, and a later footer frame calls
+  // text.replace() on it and throws outside this try/catch - the uncaught crash of 2026-11-05 16:57 UTC that
+  // stopped the TUI from opening. statusLine returns null for "no goal", so null becomes undefined here.
   function showGoal(ctx: ExtensionContext): void {
     try {
-      ctx.ui.setStatus(STATUS_KEY, statusLine(goal(), iso()));
+      ctx.ui.setStatus(STATUS_KEY, statusLine(goal(), iso()) ?? undefined);
     } catch {}
   }
 

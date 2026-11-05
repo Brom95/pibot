@@ -88,7 +88,7 @@ The system SHALL close a goal as achieved only with evidence recorded in the goa
 - **THEN** the goal closes as unmet and the chat names the blocker
 
 ### Requirement: The reader sees that a goal is open
-The system SHALL show, on the existing status line of agent messages, that a goal is open, with the goal name, its status and the remaining budget. When no goal is open, the status line SHALL NOT carry a goal element.
+The system SHALL show, on the existing status line of agent messages, that a goal is open, with the goal name, its status and the remaining budget. When no goal is open, the status line SHALL NOT carry a goal element. A status element the system does not show SHALL be removed from the status surface, and SHALL NOT be written there as an empty or a null value.
 
 #### Scenario: An open goal shows on the status line
 - **WHEN** agent messages are rendered while a goal is active
@@ -97,6 +97,10 @@ The system SHALL show, on the existing status line of agent messages, that a goa
 #### Scenario: No goal, no element
 - **WHEN** agent messages are rendered while the conversation holds no open goal
 - **THEN** the status line carries no goal element
+
+#### Scenario: A removed element does not break the surface that renders it
+- **WHEN** the status element is removed because no goal is open
+- **THEN** the status surface holds no value to render for that element, and the render of the status line takes no exception
 
 ### Requirement: An apply act opens a goal automatically
 The system SHALL open one goal automatically when a reader message invokes the OpenSpec apply command for a change whose task file exists in the working directory, and SHALL name the open task-row count of that file in the open notice. The apply act itself SHALL reach the agent unchanged. A second apply act for the same change SHALL not open a second goal.

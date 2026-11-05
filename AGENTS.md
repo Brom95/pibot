@@ -32,8 +32,15 @@ restart.
 
 ## Bugfix workflow
 
-When a bug is found: write a test that reproduces it first (red), then fix the
-code (green). Never fix without the regression test.
+A red-first test belongs to a bug only. A bug is behaviour that already differs
+from the spec or from what the reader expects: a crash, a wrong value, a path
+that fires when it must not. When a bug is found: write a test that reproduces
+it first (red), then fix the code (green). Never fix a bug without the
+regression test.
+
+New behaviour an OpenSpec task row asks for is not a bug. Write its test once,
+together with the implementation, and close the row on its Verify line. Do not
+manufacture a red test for work that is not a bug (Master 2026-11-05).
 
 ## Code editing
 

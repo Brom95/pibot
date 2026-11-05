@@ -403,3 +403,46 @@ test("a drop in open rows is evidence, and no drop is not", () => {
   assert.ok(block.indexOf("open rows 2") >= 0);
   assert.ok(block.length <= BLOCK_CHAR_CEILING);
 });
+
+// Regression for the crash of 2026-11-05 16:57 UTC (5 records in ~/.pi/agent/crashes.json, all
+// "Cannot read properties of null (reading 'replace')", stack: sanitizeStatusText <-
+// FooterComponent.render). pi 1.5.0 keeps a footer status for every ctx.ui.setStatus call:
+// setExtensionStatus(key, text) { text === void 0 ? statuses.delete(key) : statuses.set(key, text) }.
+// Only undefined clears the entry. A null goes into the map, and the footer render calls
+// text.replace(/[\r\n\t]/g, " ") on it in a later frame - outside the try/catch that wraps the
+// setStatus call site - so the throw is uncaught and the TUI dies before the screen opens.
+test("a conversation with no open goal gives the footer nothing to crash on", async () => {
+  const statuses = new Map<string, unknown>();
+  const ui = {
+    setStatus(key: string, text?: unknown) {
+      if (text === undefined) statuses.delete(key);
+      else statuses.set(key, text);
+    },
+    notify() {},
+  };
+  const handlers = new Map<string, (event: any, ctx: any) => unknown>();
+  const piFake = {
+    on(name: string, handler: (event: any, ctx: any) => unknown) { handlers.set(name, handler); },
+    registerCommand() {},
+    appendEntry() {},
+    sendMessage() {},
+    sendUserMessage() {},
+  };
+  const ctx = {
+    cwd: "/tmp",
+    hasUI: true,
+    ui,
+    sessionManager: { getSessionId: () => "footer-null-regression" },
+  };
+  const extension = (await import("../extensions/goal.ts")).default;
+  extension(piFake as any);
+  const sessionStart = handlers.get("session_start");
+  assert.ok(sessionStart, "the extension registers a session_start handler");
+  await sessionStart({}, ctx);
+  // The footer contract copied from pi 1.5.0: every stored status is a string that gets replace()d.
+  for (const [key, text] of statuses) {
+    assert.equal(typeof text, "string", "footer status " + key + " must be a string, got " + String(text));
+    (text as string).replace(/[\r\n\t]/g, " ").replace(/ +/g, " ").trim();
+  }
+  assert.equal(statuses.has("pibot-goal"), false, "a conversation with no open goal carries no goal status");
+});
