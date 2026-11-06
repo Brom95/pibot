@@ -48,13 +48,13 @@ func TestADeclaredCommandSurvivesWithoutAnyAgent(t *testing.T) {
 }
 
 // TestAnExtensionCommandIsOfferedAsAControl names a command that lives in no Go source of
-// this repository: /sisyphus belongs to the pi-goal-x extension, registered at runtime by
+// this repository: /sisyphus belongs to an extension the reader installed himself, registered by
 // pi.registerCommand and reported to the bridge only through the agent's get_commands answer
 // with the classification "extension". A command no bridge could have written by hand has to
 // reach the reader as a control, and a tap on it has to resolve back to the agent's spelling.
 func TestAnExtensionCommandIsOfferedAsAControl(t *testing.T) {
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, piAgentExtensionCommand("sisyphus", "Work a goal in ordered stages"))
+	b := menuBot(t, ft, piAgentExtensionCommand("sisyphus", "Work a plan in ordered stages"))
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}

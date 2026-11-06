@@ -43,6 +43,10 @@ type AgentCommand struct {
 	Source      string
 	Origin      string
 	Scope       string
+	SourcePath  string // where the definition was read from: a file or directory path for a prompt
+	// template, a path-carried extension command, or a skill; for a command the agent ships itself
+	// pi answers a source id instead ("builtin:", "package:<name>"), and the bridge reads the
+	// project out of a path only. Measured 2026-11-06 against the live get_commands answer.
 }
 
 // ChatState is the centre's per-chat record, bound here: which project the reader works
@@ -348,7 +352,7 @@ func agentCommandsFrom(specs []agent.CommandSpec) []AgentCommand {
 			Description: spec.Description,
 			Source:      spec.Kind,
 			Origin:      spec.Origin,
-			Scope:       spec.Scope,
+			Scope:       spec.Scope, SourcePath: spec.SourcePath,
 		})
 	}
 	return commands

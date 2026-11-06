@@ -42,7 +42,7 @@ func TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer(t
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 
-	answers := agentCommandsForFallbackTest(3)
+	answers := agentCommandsUnderRoot("/tmp/remembered-project", 3)
 	ft := &fakeTransport{}
 	h := warmedMenuHarness(answers, []pi.PersistedChat{
 		{ConvID: convOf(42), Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},

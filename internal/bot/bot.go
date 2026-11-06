@@ -353,18 +353,30 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 	// agent side is the Telegram interface layer's decision, in tui.ComposeMenu.
 	var presented []tui.Presentation
 	if b.commandSet(chatID) == commandSetSession {
-		// Row 13.2, measured against the live get_commands answer for this project rather than assumed: of 50
-		// commands the agent reports, 33 come from packages installed in the reader own agent environment
-		// (blackhole*, goal*, sisyphus, fusion*, bg/tasks/jobs/logs/kill, codemode, claude-cache, search-config),
-		// 14 belong to this project (8 skills, 6 opsx prompt templates), 2 are the agent own top-level extension
-		// commands and 1 is a single user skill. The list the reader sees when he types / was being filled to
-		// total=60 bot=11 agent=49 with shortened=12 descriptions; the package-carried half is held out of it and
-		// said out loud in the journal, while the sessions screen still carries the whole bounded block.
-		offered, heldBack := offerableAgentCommands(b.agentCommands(ctx, chatID))
-		if heldBack > 0 {
-			log.Printf("pibot: menu curated chat=%d: %d agent command(s) carried by packages in the reader own agent environment are held out of the Telegram command list and stay on the sessions screen", chatID, heldBack)
+		// The offer rule command-menu-carries-this-project owns, measured against the live get_commands
+		// answer for this project rather than assumed (2026-11-06, 34 commands, captured in
+		// testdata/live_pi_commands_2026-11-06.json): the word "package" in origin says nothing about ownership
+		// - it answers "package" both for installed packages and for this repo own path-carried extension
+		// command - and 8 of the 34 are model-facing skills, the pile the reader called «команды со
+		// смайлами вместо описания». The list the reader sees when he types / was being filled to that whole
+		// pile; now only this project own simple commands are offered, what is held back is said out loud in
+		// the journal, and the sessions screen still carries the whole bounded block.
+		root := b.sessions.LastDir(chatID)
+		offered, heldBack, withoutRoot := offerableAgentCommands(b.agentCommands(ctx, chatID), root)
+		if withoutRoot {
+			log.Printf("pibot: menu curated chat=%d: no project root resolved for this chat, so %d agent command(s) are not offered; the menu carries this bridge own commands only", chatID, heldBack)
+		} else if heldBack > 0 {
+			log.Printf("pibot: menu curated chat=%d: %d agent command(s) belonging to the agent environment rather than to this project (skills, installed packages, the agent own commands) are held out of the Telegram command list and stay on the sessions screen", chatID, heldBack)
 		}
 		presented = presentAgentCommands(offered)
+	} else if b.agentWired() && b.sessions.LastDir(chatID) == "" {
+		// The other half of the same rule: a chat this bridge has an agent answer for, but no resolved
+		// project root to decide ownership against, offers nothing of the agent's. Said out loud, because
+		// the journal line the operator reads next says agent=0, and that number has to be distinguishable
+		// from a lost command (row 1.2 of command-menu-carries-this-project).
+		if n := len(b.agentCommands(ctx, chatID)); n > 0 {
+			log.Printf("pibot: menu curated chat=%d: no project root resolved for this chat, so %d agent command(s) are not offered; the menu carries this bridge own commands only", chatID, n)
+		}
 	}
 	if b.agentCommandLookup == nil {
 		b.agentCommandLookup = map[string]string{}
@@ -403,23 +415,52 @@ func uniqueCommandName(name string, used map[string]bool) string {
 }
 
 // offerableAgentCommands splits what the agent offers into what the Telegram command list may advertise and
-// what belongs to the reader own agent environment: a command carried by a package the reader installed is
-// not a command this bridge can be driven by, and holding it out of the Telegram offer is what the reader
-// asked for when he said the list is filled with nonsense. It is not taken away from him - the sessions
-// screen still renders the full bounded command block and its keyboard controls (row 13.1, row 13.2).
-func offerableAgentCommands(commands []pi.AgentCommand) ([]pi.AgentCommand, int) {
-	offered := make([]pi.AgentCommand, 0, len(commands))
-	heldBack := 0
+// what belongs to the reader agent environment. Measured 2026-11-06 against the live get_commands answer for
+// this project (34 commands, captured in testdata/live_pi_commands_2026-11-06.json, every field of
+// sourceInfo read off the answer): origin="package" cannot be the
+// criterion, because it answers "package" both for commands installed into the reader agent environment and
+// for this repo own path-carried extension command; the answer marks a model-facing skill with the source
+// word "skill" (8 of the 34 rows, the pile the reader called «команды со смайлами вместо описания», and
+// names the agent own commands by a source id ("builtin:", "package:<name>") where a path would stand. The
+// reader ruled both ways (Master 2026-11-06: «мой список команд сессии забит непонятными командами со
+// смайлами вместо описания», «команда должна быть простой и короткой, максимум, одна команда и аргумент,
+// хороший пример это команды openspec»): the menu advertises the commands this project ships and the reader
+// drives as one command plus one argument - a prompt template, or an extension command whose source path
+// resolves inside the project root the chat works in (today: the six opsx prompt templates) -
+// and holds back every skill, every registry install, and every agent own command. Nothing is taken away:
+// the sessions screen still renders the whole bounded block and the keyboard controls that reach it (rows
+// 13.1, 13.2). An empty root offers nothing - an unmeasured fact is not a licence to advertise.
+func offerableAgentCommands(commands []pi.AgentCommand, root string) (offered []pi.AgentCommand, heldBack int, withoutRoot bool) {
+	offered = make([]pi.AgentCommand, 0, len(commands))
+	if root == "" && len(commands) > 0 {
+		// Every one of them is held back because the root the rule decides on is unknown, and that is a
+		// different fact from "these commands belong to somebody else" - the journal has to tell them apart.
+		return nil, len(commands), true
+	}
 	for _, c := range commands {
-		if c.Origin == "package" {
+		if !insideProjectRoot(c, root) {
 			heldBack++
 			continue
 		}
 		offered = append(offered, c)
 	}
-	return offered, heldBack
+	return offered, heldBack, false
 }
 
+// insideProjectRoot reports whether a command definition belongs to this project: a prompt template or an
+// extension command whose source path resolves inside the project root. A skill (source word "skill",
+// measured) is never offered: it is a prompt for the model, not a command for the reader. A missing path -
+// or the source id the agent answers for its own commands, which matches no root - holds the command back
+// too. Only absolute paths count: every path the live answer carried was absolute, and joining a
+// relative value to the root would turn a source id like "builtin:mcp" into an inside path.
+func insideProjectRoot(c pi.AgentCommand, root string) bool {
+	if c.Source == "skill" || c.SourcePath == "" || root == "" || !filepath.IsAbs(c.SourcePath) {
+		return false
+	}
+	r := filepath.Clean(root)
+	p := filepath.Clean(c.SourcePath)
+	return p == r || strings.HasPrefix(p, r+string(filepath.Separator))
+}
 func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
 	inputs := make([]tui.AgentCommandInput, 0, len(commands))
 	for _, c := range commands {

@@ -230,6 +230,7 @@ func DescriptionTotal(commands []Entry, rules Rules) int {
 func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]string, rules Rules) []Entry {
 	commands := make([]Entry, 0, len(base)+len(presented))
 	seen := map[string]bool{}
+	interfaceName := map[string]bool{}
 	add := func(c Entry) {
 		if seen[c.Command] || len(commands) >= rules.MaxEntries {
 			return
@@ -239,12 +240,22 @@ func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]strin
 	}
 	for _, c := range base {
 		add(c)
+		interfaceName[c.Command] = true
 	}
 	for _, p := range presented {
 		// The interface's own contextual commands keep their names: an agent command
-		// that would collide with /logs or /status must not shadow it.
-		if seen[p.Name] {
-			continue
+		// that would collide with /logs or /status must not shadow it. Two of the agent's
+		// own commands normalizing to one name is a different collision - both belong to
+		// the reader, so both reach the menu, each resolving to its own command.
+		name := p.Name
+		if seen[name] {
+			if interfaceName[name] {
+				continue
+			}
+			name = UniqueCommandName(name, seen, rules)
+			if name == "" {
+				continue
+			}
 		}
 		if len(commands) >= rules.MaxEntries {
 			// The entry is not advertised, so it must not be recorded as one the reader
@@ -252,11 +263,11 @@ func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]strin
 			// entry for something the reader was never shown.
 			continue
 		}
-		seen[p.Name] = true
+		seen[name] = true
 		if lookup != nil {
-			lookup[p.Name] = p.AgentName
+			lookup[name] = p.AgentName
 		}
-		commands = append(commands, Entry{Command: p.Name, Description: p.Description})
+		commands = append(commands, Entry{Command: name, Description: p.Description})
 	}
 	return commands
 }

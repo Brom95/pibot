@@ -1,9 +1,0 @@
-{
-  "name": "pibot-goal",
-  "private": true,
-  "version": "0.1.0",
-  "description": "Goal state for long runs: holds the criterion of a task outside the transcript, restores it after a compaction or a restart, presents it at the start of each turn, and continues an active goal under a budget. OpenSpec change goal-extension-carries-long-runs.",
-  "pi": {
-    "extensions": ["./extensions/goal.ts"]
-  }
-}

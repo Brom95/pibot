@@ -10,7 +10,7 @@ import (
 
 // TestAOneWayShowRequestIsCarriedAsAConceptAndNeverAnswered is row 4.11: the asking side has half its
 // surface in methods that expect no answer - notify, setStatus, setWidget, setTitle, set_editor_text -
-// and an extension that lives on those methods (pi-goal-x says "the tweak draft is stale; it was
+// and an extension that lives on those methods (a reader-installed extension says "the draft is stale; it was
 // discarded" through ctx.ui.notify six times in one file) currently reaches a default branch here and
 // is dropped, so a plugin that did something reads as a plugin that said nothing. Three things have to
 // hold: the record is carried to the centre as a concept with the asking side own value attached, no

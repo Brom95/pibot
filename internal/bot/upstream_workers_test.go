@@ -10,7 +10,7 @@ import (
 
 // This file holds row 4.13: the side that carries something from a chat to the agent and the side that
 // carries an answer to a control the daemon already put in front of that chat may not hold each other.
-// The measured shape is in the journal of 2026-11-02: a /goal draft opened a question, the run could only
+// The measured shape is in the journal of 2026-11-02: an extension draft opened a question, the run could only
 // end once that question was answered, and the answer was a control press sitting in the queue of the one
 // working side that was itself standing inside a prompt handoff. Every press was acknowledged - Telegram
 // stopped spinning, so the reader believed the press had been seen - and nothing was ever worked out, until

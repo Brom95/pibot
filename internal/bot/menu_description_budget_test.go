@@ -3,12 +3,14 @@ package bot
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -34,13 +36,23 @@ func TestTheMenuOfferIsFittedToTelegramsDescriptionBudgetBeforeItIsSent(t *testi
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 
-	captured := capturedAgentCommands(t)
+	// Since the offer rule of command-menu-carries-this-project curates the offer before fitting, the
+	// captured answer of 2026-11-03 no longer reaches this step whole: the foreign commands it was filled
+	// with are held out upstream, and what survives for one project sits far below the budget. The pressure
+	// the fitting runs under is built here instead, in the measured shape of that day's refusal: this
+	// project's own commands (source paths under the bound root, the kind the bridge keeps) carrying
+	// descriptions at the per-command bound, the probe length Telegram was pushed to on 2026-11-03.
+	long := strings.Repeat("Описание ", 32) // 256 characters, at the per-command bound
+	captured := make([]pi.AgentCommand, 0, 24)
 	untouched := 0
-	for _, c := range captured {
+	for i := 0; i < 24; i++ {
+		c := pi.AgentCommand{Name: fmt.Sprintf("proj%02d", i), Description: long, Source: "prompt",
+			SourcePath: fmt.Sprintf("/tmp/some-project/.pi/prompts/proj%02d.md", i)}
+		captured = append(captured, c)
 		untouched += telegram.Characters(c.Description)
 	}
 	if untouched <= telegram.MenuDescriptionTotalMax {
-		t.Fatalf("the captured agent answer is only %d characters of description, which no longer reproduces the refusal measured on 2026-11-03", untouched)
+		t.Fatalf("the stress fixture carries only %d characters of description, below the refusal measured on 2026-11-03", untouched)
 	}
 
 	ft := &fakeTransport{}

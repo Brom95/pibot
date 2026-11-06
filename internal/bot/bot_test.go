@@ -1000,8 +1000,10 @@ func TestDetachRefreshesCommandSet(t *testing.T) {
 func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{agentCommands: []pi.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
-		{Name: "skill:code-review", Source: "skill"},
+		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
+		{Name: "skill:code-review", Source: "skill", Scope: "project",
+			SourcePath: "/tmp/some-project/.pi/skills/code-review/SK.md"},
 	}}
 	agentStub31 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
@@ -1019,15 +1021,19 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	if got := found["deploy"]; got != "Deploy the service" {
 		t.Fatalf("expected agent command deploy with description, got %q", got)
 	}
-	if got := found["skill_code_review"]; got != "skill command" {
-		t.Fatalf("expected sanitized skill command with fallback description, got %q", got)
+	// A skill is a prompt for the model, not a command for the reader: the offer rule of
+	// command-menu-carries-this-project (Master 2026-11-06, «команды со смайлами вместо описания»)
+	// holds every skill out of the Telegram command list, whichever project brought it in.
+	if _, leaked := found["skill_code_review"]; leaked {
+		t.Fatal("a model-facing skill is offered as a reader command")
 	}
 }
 
 func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{agentCommands: []pi.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
+		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	agentStub32 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
@@ -1063,7 +1069,8 @@ func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{agentCommands: []pi.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
+		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	agentStub33 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
@@ -1124,11 +1131,13 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 
 func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
 	agentStub34 := &stubAgent{agentCommands: []pi.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension"},
+		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub34)
-	cmds := []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension"}}
+	cmds := []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension",
+		SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
 	keyboard := b.sessionListKeyboard("/tmp/alpha", []agent.SessionMeta{}, 1, cmds)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {

@@ -28,6 +28,7 @@ func TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands(t *te
 			Name:        fmt.Sprintf("command-number-%02d-with-a-long-name", i),
 			Description: strings.Repeat("describes something the reader has to parse ", 3),
 			Source:      "extension",
+			SourcePath:  "/tmp/some-project/pi-extensions/cmd/extensions/cmd.ts",
 		})
 	}
 

@@ -60,10 +60,11 @@ func TestAgentCommandNameFitsTelegramCommandContract(t *testing.T) {
 	ft := &fakeTransport{}
 	agentCommands := make([]pi.AgentCommand, 0, len(cases)+1)
 	for _, c := range cases {
-		agentCommands = append(agentCommands, pi.AgentCommand{Name: c.agentName, Description: c.agentName + " description", Source: "extension"})
+		agentCommands = append(agentCommands, pi.AgentCommand{Name: c.agentName, Description: c.agentName + " description", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/cmd/extensions/cmd.ts"})
 	}
 	agentCommands = append(agentCommands, pi.AgentCommand{
 		Name: "very_long_agent_command_name_that_exceeds_thirty_two_characters", Description: "long", Source: "extension",
+		SourcePath: "/tmp/some-project/pi-extensions/very_long_agent_command_name_that_exceeds_thirty_two_characters/extensions/very_long_agent_command_name_that_exceeds_thirty_two_characters.ts",
 	})
 	b := menuBot(t, ft, agentCommands...)
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
@@ -105,7 +106,7 @@ func TestAgentCommandNameFitsTelegramCommandContract(t *testing.T) {
 // or digit would be a separator-only command Telegram does not accept.
 func TestAgentCommandNameWithoutUsableCharsIsNotRegistered(t *testing.T) {
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, pi.AgentCommand{Name: "!!!", Description: "no usable characters", Source: "extension"})
+	b := menuBot(t, ft, pi.AgentCommand{Name: "!!!", Description: "no usable characters", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/___/extensions/___.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -121,10 +122,12 @@ func TestAgentCommandNameWithoutUsableCharsIsNotRegistered(t *testing.T) {
 }
 
 // TestCollidingAgentCommandNamesStayDistinct: two agent commands that normalize
-// to the same name must both reach the menu, each resolving to its own command.
+// to the same name must both reach the menu, each resolving to its own command. Both of them are
+// commands this project ships - the offer rule of command-menu-carries-this-project takes a foreign
+// twin or a skill out of the running before the naming step is ever reached.
 func TestCollidingAgentCommandNamesStayDistinct(t *testing.T) {
-	first := pi.AgentCommand{Name: "My Tool: run", Description: "first tool", Source: "extension"}
-	second := pi.AgentCommand{Name: "My Tool/run", Description: "second tool", Source: "skill"}
+	first := pi.AgentCommand{Name: "My Tool: run", Description: "first tool", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/my_tool__run/extensions/my_tool__run.ts"}
+	second := pi.AgentCommand{Name: "My Tool/run", Description: "second tool", Source: "prompt", Scope: "project", SourcePath: "/tmp/some-project/.pi/prompts/my-tool-run.md"}
 	ft := &fakeTransport{}
 	b := menuBot(t, ft, first, second)
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
@@ -164,7 +167,7 @@ func TestCollidingAgentCommandNamesStayDistinct(t *testing.T) {
 func TestLongAgentCommandDescriptionIsShortenedWhole(t *testing.T) {
 	long := strings.Repeat("полезное ", 60) + "𝔐" // Cyrillic plus an astral character
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, pi.AgentCommand{Name: "verbose", Description: long, Source: "extension"})
+	b := menuBot(t, ft, pi.AgentCommand{Name: "verbose", Description: long, Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/verbose/extensions/verbose.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -194,7 +197,7 @@ func TestLongAgentCommandDescriptionIsShortenedWhole(t *testing.T) {
 // skipped by a remembered signature.
 func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	ft := &fakeTransport{setCommandsErr: errors.New("can't parse BotCommand: Can't find field \"command\"")}
-	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
+	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 	ctx := context.Background()
 	if err := b.applyMenuCommands(ctx, 42); err == nil {
 		t.Fatalf("a failed registration must be reported to the caller")
@@ -213,8 +216,9 @@ func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	}
 }
 
-// TestLiveMenuNamesAreNotRenamed pins the menu the bot has registered live, so
-// tightening the name rules cannot move a command the user already uses.
+// TestLiveMenuNamesAreNotRenamed pins the menu this bridge registers for a session chat, so tightening
+// the name rules cannot move a command the reader already uses: each name below is spelled exactly as
+// the transport spells the agent's own command, and no offered entry carries a suffix or a truncation.
 func TestLiveMenuNamesAreNotRenamed(t *testing.T) {
 	agentCommands := piCommandsForMenuTest()
 	ft := &fakeTransport{}
@@ -226,6 +230,19 @@ func TestLiveMenuNamesAreNotRenamed(t *testing.T) {
 	for _, want := range liveMenuCommandNames() {
 		if _, ok := names[want]; !ok {
 			t.Fatalf("the menu changed: %q is no longer registered (got %v)", want, keysOf(names))
+		}
+	}
+	// A command this project ships reaches the menu under the transport spelling of its own name - the
+	// hyphen becomes an underscore and nothing else happens to it.
+	for _, want := range []string{"opsx-apply", "opsx-propose", "opsx-update"} {
+		if _, ok := names[menuName(want)]; !ok {
+			t.Fatalf("the project command %q is not offered under %q", want, menuName(want))
+		}
+	}
+	// A command held back is absent: it does not come back under another spelling, and no skill does.
+	for _, held := range []string{"blackhole", "blackhole_memory", "kill", "skill_relay", "skill_log_diagnosis"} {
+		if _, ok := names[held]; ok {
+			t.Fatalf("%q is offered although the offer rule holds it back", held)
 		}
 	}
 	for name := range names {
@@ -262,7 +279,7 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 
 	// The agent process is up and reports its own command. Nothing about the
 	// contextual state changed, so only the resolved menu can drive the decision.
-	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension"}}
+	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -278,7 +295,7 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 // is driven by the resolved list, so a list that did not change is not sent twice.
 func TestIdenticalMenuIsRegisteredOnce(t *testing.T) {
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
+	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 	for i := 0; i < 3; i++ {
 		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 			t.Fatalf("applyMenuCommands %d: %v", i, err)
@@ -300,6 +317,7 @@ func TestRegisteredMenuStaysInsideTelegramCommandCountLimit(t *testing.T) {
 			Name:        "tool_" + strconv.Itoa(i),
 			Description: "agent tool " + strconv.Itoa(i),
 			Source:      "extension",
+			SourcePath:  "/tmp/some-project/pi-extensions/tool_/extensions/tool_.ts",
 		})
 	}
 	b := menuBot(t, ft, agent...)
@@ -329,7 +347,7 @@ func TestMenuWithinTelegramCommandCountLimitIsRegisteredWhole(t *testing.T) {
 	ft := &fakeTransport{}
 	agent := make([]pi.AgentCommand, 0, 5)
 	for i := 0; i < 5; i++ {
-		agent = append(agent, pi.AgentCommand{Name: "fit_" + strconv.Itoa(i), Description: "fits", Source: "extension"})
+		agent = append(agent, pi.AgentCommand{Name: "fit_" + strconv.Itoa(i), Description: "fits", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/fit_/extensions/fit_.ts"})
 	}
 	b := menuBot(t, ft, agent...)
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
@@ -352,7 +370,7 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
+	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -367,45 +385,64 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 	}
 }
 
-// piCommandsForMenuTest is the agent command set the live bot exposes today, in
-// the names the agent itself reports.
+// piCommandsForMenuTest is what the live agent answers for a chat bound to /tmp/some-project, in the
+// names the agent itself reports and with the provenance the live get_commands answer carries: the
+// commands the reader installed himself are answered under ~/.pi, this project's prompt templates are
+// answered under the project, and a skill is named by the source word "skill". Which of them reach the
+// reader's menu is the offer rule of command-menu-carries-this-project, and liveMenuCommandNames below
+// is the answer this bridge gives for that set today.
 func piCommandsForMenuTest() []pi.AgentCommand {
-	core := []string{
+	foreign := []string{
 		"blackhole", "blackhole-memory", "blackhole-recall", "blackhole-export",
 		"claude-cache", "fusion", "fusion-models", "bg", "tasks", "bg-tasks",
 		"bg-clear", "bg-update", "jobs", "kill", "llama", "mcp", "relay",
-		"relay-worktree", "worktree", "opsx-apply", "opsx-archive", "opsx-explore",
-		"opsx-propose", "opsx-sync", "opsx-update",
+		"relay-worktree", "worktree",
+	}
+	templates := []string{
+		"opsx-apply", "opsx-archive", "opsx-explore", "opsx-propose", "opsx-sync", "opsx-update",
 	}
 	skills := []string{
 		"log-diagnosis", "openspec-apply-change", "openspec-archive-change",
 		"openspec-explore", "openspec-propose", "openspec-sync-specs",
 		"openspec-update-change", "relay", "relay-runner",
 	}
-	commands := make([]pi.AgentCommand, 0, len(core)+len(skills))
-	for _, name := range core {
-		commands = append(commands, pi.AgentCommand{Name: name, Description: name + " command", Source: "core"})
+	commands := make([]pi.AgentCommand, 0, len(foreign)+len(templates)+len(skills))
+	for _, name := range foreign {
+		commands = append(commands, pi.AgentCommand{
+			Name: name, Description: name + " command", Source: "extension",
+			Origin: "package", Scope: "user",
+			SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-menu-fixture/dist/" + name + ".js",
+		})
+	}
+	for _, name := range templates {
+		commands = append(commands, pi.AgentCommand{
+			Name: name, Description: name + " command", Source: "prompt",
+			Origin: "top-level", Scope: "project",
+			SourcePath: agentCommandsTestRoot + "/.pi/prompts/" + name + ".md",
+		})
 	}
 	for _, name := range skills {
-		commands = append(commands, pi.AgentCommand{Name: "skill:" + name, Description: name + " skill", Source: "skill"})
+		commands = append(commands, pi.AgentCommand{
+			Name: "skill:" + name, Description: name + " skill", Source: "skill",
+			Scope:      "project",
+			SourcePath: agentCommandsTestRoot + "/.pi/skills/" + name + "/SKILL.md",
+		})
 	}
 	return commands
 }
 
-// liveMenuCommandNames are the commands the bot currently has registered in
-// Telegram, read from the live menu.
+// liveMenuCommandNames are the menu entries this bridge registers for a session chat with the agent
+// command set above: this bridge own commands, and the agent commands the offer rule lets through - the
+// commands this project ships, spelled the way the transport can spell them. It used to list every name
+// the agent reported, foreign packages and skills included; the offer rule of
+// command-menu-carries-this-project holds those back on purpose (Master 2026-11-06: «команда должна быть
+// простой и короткой, максимум, одна команда и аргумент»), and a command that is no longer offered is
+// absent from the menu, not renamed.
 func liveMenuCommandNames() []string {
 	return []string{
 		"start", "help", "new", "project", "info", "logs",
 		"status", "compact", "stop", "detach",
-		"blackhole", "blackhole_memory", "blackhole_recall", "blackhole_export",
-		"claude_cache", "fusion", "fusion_models", "bg", "tasks", "bg_tasks",
-		"bg_clear", "bg_update", "jobs", "kill", "llama", "mcp",
 		"opsx_apply", "opsx_archive", "opsx_explore", "opsx_propose", "opsx_sync", "opsx_update",
-		"relay", "relay_worktree", "worktree",
-		"skill_log_diagnosis", "skill_openspec_apply_change", "skill_openspec_archive_change",
-		"skill_openspec_explore", "skill_openspec_propose", "skill_openspec_sync_specs",
-		"skill_openspec_update_change", "skill_relay", "skill_relay_runner",
 	}
 }
 
@@ -453,7 +490,7 @@ func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
 	before := len(ft.setCommands)
 
 	// The agent comes up: its commands become known, and the run starts.
-	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the app", Source: "extension"}}
+	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the app", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
 	b.StreamStartHandler(ctx, 42)
 
 	names = registeredNames(ft)

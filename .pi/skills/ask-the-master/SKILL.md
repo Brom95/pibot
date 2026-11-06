@@ -38,11 +38,6 @@ stores. Improvised inline questions are not answered by anything.
 8. **Do not promise a deadline.** A live question stays open until it is answered, refused, or the run of
    the process that asked it ends. Ask when you can wait, and never ask on the last step of work you cannot
    resume.
-9. **Ask the question in English.** The Master's decision of 2026-11-05, carried by the loaded
-   `~/.pi/agent/APPEND_SYSTEM.md` (section `BridgeQuestions`, and `OutputLanguage` before it), fixes the
-   language of every bridge question, its option labels and its descriptions to ASD-STE100 English. The
-   language the Master writes his message in never decides it. See also `AGENTS.md`, "Deciding what is a core
-   concept and what is private", which records the same decision.
 
 ## After the answer
 

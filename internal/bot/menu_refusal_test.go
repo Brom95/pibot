@@ -25,7 +25,7 @@ func TestARefusedMenuRegistrationNamesWhatItOffered(t *testing.T) {
 
 	ft := &fakeTransport{}
 	ft.setCommandsErr = errors.New("telegram api error: method=setMyCommands ok=false error_code=400 description=Bad Request: BOT_COMMANDS_TOO_MUCH")
-	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension"})
+	b := menuBot(t, ft, pi.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 
 	err := b.applyMenuCommands(context.Background(), 42)
 	if err == nil {
