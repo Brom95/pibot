@@ -574,19 +574,35 @@ unchecked row here has its next step belonging to the agent. Every code row is r
 - [x] 8.3 Prove the drive live: a run that brings no answer, the next contact with that agent, and the journal line that
   shows the word was carried exactly once. Quote the journal.
   - Carried verbatim from row 4.6 of that change.
-  - **Driven live, and driven exactly once: `drives=34 double_drive=0`.** The corpus is the user journal of
-    `pibot.service` from 2026-11-02 12:57 to 2026-11-06 17:51 — 12 411 513 lines read, 12 303 401 of them
+  - **Driven, and driven exactly once: `drives=34 doubled=0 anomalies=none`.** The corpus is the user journal of
+    `pibot.service` from 2026-11-02 12:57:02 to 2026-11-06 19:02:41: 12 412 471 lines read, 12 304 241 of them
     daemon-produced under the anchor
-    `^[A-Z][a-z]{2} +[0-9]+ [0-9:]{8} linux pibot\[[0-9]+\]: [0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} pibot: ` (the daemon own
-    stamp is the standard library log default, with SLASHES in the date, `2026/11/06 06:53:11 pibot: `; the 47 lines of this corpus
-    that carry dashes are the agent own streamed words quoting a date — the pollution 4.4c warned of). Walked chat by
-    chat from each drive line to that chat's next `emit run_end`: the drive line
-    `run closed with no answer chat=… : asking the agent for the answer it did not write` appears **34 times**, no window
-    ever carried a second drive, a second `agent resumed the held run` or a second `closing ask brought no continuation`,
-    and `closing ask refused` appears **0** times. Over the whole walk: 27 resumes, 21 give-ups, 27 settle notices.
-    The walk is `tmp/measure_closing_ask_drive.sh` (gitignored; reproducible from the journal it reads).
-  - **The case quoted, chat 123456789, 2026-11-06 06:53** — a run that wrote its next tool call as text and so ended with
-    no answer words, driven once and closed once (the `emit run_end` text is a tool-call payload, cut here):
+    `^[A-Z][a-z]{2} +[0-9]+ [0-9:]{8} linux pibot\[[0-9]+\]: [0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} pibot: ` (the daemon
+    own stamp is the standard library log default, with SLASHES in the date). Anchoring is necessary and not enough: a
+    phrase also sits inside the TEXT of real daemon lines, and the anchor accepts those. `run closed with no answer`
+    occurs 46 times under it — 11 inside an `emit run_block … block=&{Kind:thinking …}` or
+    `block=&{Kind:tool_call …}` the agent streamed while grepping for that very string, and one inside an
+    `emit run_end … text="…"` whose answer quoted it; `closing ask refused` occurs twice, both inside streamed blocks. So
+    a signal is counted only when the message STARTS with the phrase, immediately after `pibot: `. That single rule turns
+    46 hits into 34 drives and both `closing ask refused` hits into a clean zero, and every number below was counted with
+    it. It is 4.4c's lesson again, and it still talked the first pass of this row into the wrong total: the 35 the walk
+    printed first was that `emit run_end` line, whose text quoted the drive sentence.
+  - **The walk** (`tmp/drive_windows.py`, gitignored, reads the journal, prints the table): from each drive line, the
+    records of the same chat up to that chat's next `emit run_end`. Over the 34 drive lines
+    (`run closed with no answer chat=… : asking the agent for the answer it did not write`) it reports
+    `drives=34 doubled=0 … anomalies=none`: no ending was ever driven a second time, and no window carries a second
+    `agent settled with the closing ask still owed`, a second `agent resumed the held run` or a second
+    `closing ask brought no continuation`. The same rule counts the whole corpus: 27 owes, 27 resumes, 21 give-ups,
+    0 `closing ask refused`, 0 `reader prompt closes the run held for its closing ask`, beside 264 `emit run_end` lines
+    and 121 drain signals.
+  - **The two shapes the corpus holds, both driven once.** 27 of the 34 went into the 30-second hold and closed on the
+    grace (drive-to-`run_end` span: median 30s, 21 of them at 30±2s and 10 at 5s or less); the other 7, all from
+    2026-11-03 and the morning of 2026-11-05, are the older shape this change inherited from row 12.9 of
+    `layered-module-architecture` — the run closed at once and the ask travelled as a follow-up for the next reader
+    contact. Neither shape doubled a drive.
+  - **The case quoted, chat 123456789, the morning of 2026-11-06** — a run that wrote its next tool call as text and so
+    ended with no answer words. Driven once, resumed once, closed once (the `emit run_end` text is a tool-call payload,
+    cut here):
 
     ```
     2026/11/06 06:53:11 pibot: run closed with no answer chat=123456789 stop="stop" kind=call_not_executed: asking the agent for the answer it did not write
@@ -596,40 +612,62 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     2026/11/06 06:53:41 pibot: emit run_end chat=123456789 draft="4" text="<tool_call>…" stop="stop" trace=""
     ```
 
-    One drive, one resume, one closing line for one ending. The `kind=call_not_executed` on the drive line is row 8.1's
-    name reaching the live daemon (the running binary is the one built 2026-11-06 17:25): the ask is chosen by the ending
-    the adapter measured, not by the bridge re-reading the text.
-  - **What the corpus does not show, and why that is not a gap in this row.** `run closed with its question still open` —
-    the refusal 2.3 and 3.3 landed — appears **0** times: no run in this corpus ended while the ledger held a question for
-    it. Row 7.3 pinned that shape in tests instead, and 8.3 claims no live case it does not have.
+    The `kind=call_not_executed` on the drive line is row 8.1's name reaching the live daemon. 7 of the 34 drives carry a
+    kind: the drives of 2026-11-06 from 04:54:07 onward, every drive after the first of them carrying the name, while the
+    27 before it predate the change reaching this machine. The only kind seen live so far is `call_not_executed`.
+  - **What the corpus does not show, and this row does not claim.** `run closed with its question still open` — the
+    refusal rows 2.3 and 3.3 landed — appears 0 times outside streamed content: no run in this corpus ended while the
+    ledger held a question for it. Row 7.3 pins that shape in tests instead of claiming it live.
+  - **One more number, taken here because the same walk yields it: 0 of the 34 drives were in flight when a drain
+    began** — no window contains `shutdown signal received, draining`, though the corpus holds 121 of those lines, and a
+    planned stop drains for 240s inside a 300s stop deadline while the hold itself is 30s. The loss 8.4 is about has
+    therefore never been live-sighted, which is part of why 8.4 cannot close on this corpus.
 - [ ] 8.4 Prove the durable half: restart the centre between the empty run and the next contact, and confirm the drive came
   from the record rather than from memory, quoting the journal.
   - Carried verbatim from row 4.7 of that change, and the half of the parent row 4.5 that `RunLedger.MarkStopNote` and
     `ReconcileRuns` serve.
-  - **Cannot be proven today, and the reason is not the restart: the durable half of the drive does not exist in the
-    tree.** Three measurements, 2026-11-06:
-    1. **Nothing about a held ending is written anywhere.** `Session.heldEnd` (`internal/pi/manager.go`, field declared at
-       `:1598`, filled by `holdForClosingAsk` at `:1906`) is a plain in-memory field: no `Save`, no ledger, no disk
-       write touches it anywhere in `internal/`.
-    2. **The durable-drive machinery is never called in production.** `RunLedger.MarkStopNote` writes the note that
-       survives a crash, and `RunLedgerStore` persists it (`internal/manager/runledger_store.go:231`, reached only from
-       `MarkStopNote:177` and its `ClearStopNote` sibling). Walking the call graph: **every one of the 21 callers of
-       `ReconcileRuns` — the only reader of the note (`internal/bot/reconcile.go:20`, called at `:32`) — is a test.** No
-       production code marks a stop note, and no production code reconciles one. `startupRecover` (the boot-time
-       recovery the 4.6 note describes) lives only in `reconcile_test.go`.
-    3. **The restart boundary has been crossed 121 times and the durable path never once ran.** Counting
-       `pibot: pibot: starting` (the daemon's own first line, immune to streamed-word pollution) in the same anchored
-       corpus: **121 process starts** between 2026-11-02 and 2026-11-06 — and `reader prompt closes the run held for its
-       closing ask`, the line the boot-held drive would leave, appears **0** times in the whole corpus.
-  - So a restart between the empty run and the next contact today **drops the drive**: the ending dies with the process,
-    the reader never hears that the run closed without a report, and no note is there to re-arm it. That is the
-    behaviour 4.7 was written to test, and it is a defect, not a proof.
-  - **What closing this row needs — a decision, not a tap.** Either (a) build the durable half: mark the stop note at the
+  - **Cannot be proven today, and the reason is not the journal: the durable half of this drive is not in the tree.**
+    Five measurements, 2026-11-06.
+    1. **What the hold keeps lives only in memory.** `Session.heldEnd` is declared at `internal/pi/manager.go:1598`,
+       filled by `holdForClosingAsk` at `:1885`, read and cleared at `:1632`, `:1853`, `:1925`, `:1969`. No ledger, no
+       file, no store touches it: it lives exactly as long as the process that held it.
+    2. **A note that would outlive the process is written by exactly one production path, and it is not this one.**
+       `markDrainCut` (`internal/bot/bot.go:1108`, the `MarkStopNote` call at `:1115`, the reason
+       `drainCutLedgerReason` at `:1100`) marks a run the drain cut, and `RunLedgerStore.MarkStopNote` persists it
+       (`internal/manager/runledger_store.go:234`). The closing-ask hold never marks one: `MarkStopNote` occurs in
+       `internal/pi` production code 0 times.
+    3. **The reader of those notes is never reached in production.** `ReconcileRuns` (`internal/bot/reconcile.go:28`,
+       reading `NoteRecords()` at `:48` and clearing at `:57`) has no non-test caller; the bridge says so itself in the
+       comment at `internal/bot/bot.go:1138-1146` — "every call site of ReconcileRuns in this tree is a test" — and
+       `layered-module-architecture` records the same finding as the open defect its ticked row 12.9 leaves behind (that
+       change's tasks.md:720).
+    4. **A boot-time delivery does exist, and it owes a different debt.** `announceReboot` (`internal/pi/manager.go:2312`,
+       bookkeeping map `restartNotices` at `:176-178`, fired from `bot.New`) wakes each remembered session with
+       `agentpi.RestartNotice` — the sentence telling the agent the bridge restarted its process mid-session. That serves
+       a run a restart CUT. A run that had already ended with no words and was held for the ask is not a cut run, and
+       after a restart nothing anywhere says it ever existed.
+    5. **The boundary is crossed constantly, and a held drive leaves no trace across it.** 121
+       `shutdown signal received, draining` lines and 121 of the daemon's own start fact line (`pibot: restartable,
+       rebuild happens in …`, `internal/app/app.go:121`) between 2026-11-02 and 2026-11-06 — and
+       `reader prompt closes the run held for its closing ask` (`internal/pi/manager.go:1148`), the line a boot-held
+       drive would leave, appears 0 times outside streamed content.
+  - **What a restart in that window costs, stated exactly.** No `run_end` is ever published for the held ending, so the
+    reader keeps the last action line on screen and is never told the run ended, and the agent is never asked for the
+    report the ask could still have produced. What is not at risk is the thing the question's wording makes it easy to
+    fear: there is no answer to lose, because a driven run is by definition one that wrote no answer words, and the
+    session record is on disk. What goes is the fact of the ending — and the loss is silent by construction, because the
+    only trace of a drive is the `run_end` that never came.
+  - **Why the live corpus cannot show it either.** The hold is 30s (`closingAskGraceDefault`,
+    `internal/pi/manager.go:1815`), and a planned stop drains for 240s inside a 300s stop deadline, so a normal
+    `systemctl restart` spends the hold before the process is killed: 0 of the 34 drives were in flight when a drain
+    began. Showing the loss needs an un-drained death — a crash, a SIGKILL, a drain window already spent — which is not
+    something this corpus contains, nor something to arrange on a live service for the sake of a checkbox.
+  - **What closing this row needs is a decision, not a tap.** Either (a) build the durable half — mark the note at the
     moment `holdForClosingAsk` holds, and re-arm the ask from the note at boot or at the next reader contact — which is
-    new mechanism and wants a spec delta of its own, or (b) hand the row to `layered-module-architecture`, which already
-    records this exact defect at its tasks.md:720 ("`ReconcileRuns` is a mechanism no production path reaches … it
-    cannot deliver what the three rows this one depends on promise"). Until one of the two is decided and done, this
-    row stays open and unticked: 8.3 proves the drive for the process that held it, and nothing more.
+    new mechanism and wants a spec delta of its own; or (b) hand the obligation to `layered-module-architecture`, which
+    already records the missing reader as an open defect, under its row 12.9 — a row already ticked, so this means a new
+    row there rather than a pointer move. Until one of the two is done, this row stays open and unticked: 8.3 proves the
+    drive for the process that held it, and nothing beyond that.
 ## Pointers from later changes
 
 - `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).
