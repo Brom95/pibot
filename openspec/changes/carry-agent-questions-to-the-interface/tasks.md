@@ -757,6 +757,14 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     record it read them from, so a live sighting reads the way a test does:
     `pibot: closing ask re-driven from the record chat=<n> kind=<name> session=<ref>`.
 - [ ] 8.7 Sighting owed: quote the first live boot drive of an ending whose report a restart cut.
+  Measured at the first boot of the code that reads the record, and it is not the sighting: 2026-11-06
+  21:33:36, MainPID 82250 (the restart that deployed this code). The drain gave up on chat 123456789 after
+  1m8.23s — `drain: giving up on chat 123456789 after 1m8.23s: the run outlived the delivery its ended turn
+  was promised` — and the wake of that session read the end of its record and asked for nothing:
+  `reboot announced to chat=123456789 at the wake-up of its session: owed=false`, with no
+  `closing ask re-driven from the record` line and no read error. That is the false-positive guard seen live:
+  a run cut mid-action owes no report, and the reader heard the plain reboot sentence instead of being asked
+  for a report nobody owed. The sighting this row waits for is the other case.
   - Booked here because row 8.4's original verify asked for a journal quote and the corpus of 2026-11-02 to 2026-11-06
     holds none: every planned stop drained the 30s hold inside its 240s window. The line to grep, under the
     start-of-message rule row 8.3 established, is `closing ask re-driven from the record`; the window it waits in is a
