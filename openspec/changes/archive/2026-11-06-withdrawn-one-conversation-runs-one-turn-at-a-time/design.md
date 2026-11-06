@@ -1,5 +1,9 @@
 # Design
 
+> WITHDRAWN 2026-11-06, the same hour. Read with the refutation at the end of proposal.md: the three candidates
+> below all assume the second turn came from inside pibot, and the measurement shows it came from a second `pi`
+> process in a tmux terminal, which no guard inside the daemon could have covered. Do not implement.
+
 Nothing here is decided before task 1 names the mechanism. What follows is the shape of the decision, written down
 so the diagnosis has something to check itself against.
 

@@ -1,5 +1,9 @@
 # Tasks
 
+> WITHDRAWN 2026-11-06, the same hour this was written. The premise is refuted at the end of proposal.md: the
+> second writer was another `pi` process in a tmux terminal, not a second turn inside pibot. No row below is to
+> be implemented; they are left open and unticked on purpose, the same way the five withdrawn goal changes are.
+
 ## 1. Name the mechanism before designing the guard
 
 - [ ] 1.1 Settle which mechanism actually produced the second turn of 2026-11-06, out of the three design D3
