@@ -1980,7 +1980,7 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 
 	m.EmitRunStart(convOf(100), "1", "Привет", "")
 	m.EmitRunBlock(convOf(100), "1", &contract.Block{Kind: contract.BlockHeading, Text: "Ответ"}, "")
-	m.EmitRunEnd(convOf(100), "1", "Final answer.", "stop", "")
+	m.EmitRunEnd(convOf(100), "1", "Final answer.", "stop", "", "")
 
 	// The real chain must deliver: interim heading (silent) + final answer (notify). The
 	// stream loop is stopped the same way the tests stop it everywhere else: routing is

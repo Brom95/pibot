@@ -387,7 +387,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     rule change opened. No other rule of that skill changed.
 
 ## 8. The seam the closing line still crosses
-- [ ] 8.1 Carry `contract.RunEndingCallNotExecuted` and `contract.RunEndingWithoutAnswerWords` through the
+- [x] 8.1 Carry `contract.RunEndingCallNotExecuted` and `contract.RunEndingWithoutAnswerWords` through the
   stream-finalise door (`StreamFinaliseHandler(ctx, chatID, text, stopReason)` at
   `internal/bot/bot.go:3399`), and verify the bridge stops classifying the ending itself:
   `harnessCallIsWhole` keeps its use for stripping markup only, and `classifyRunStop` no longer needs it.
@@ -397,6 +397,45 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   - Why this row exists: rows 2.4 and 3.4 left two places that name the same ending - the adapter classifier
     and the bridge markup rule. AGENTS.md requires one place. The blocked path is the door signature, which is
     why the shared names of row 1.2 had to land first.
+  - **Landed 2026-11-06 the way D8 says: on the cause the event already carries, no new door parameter.**
+    `finalizeRun` measures the ending once with `agentpi.EndingKind(stopReason, errMsg, text)` - on the ending
+    pi reported, not on the text the draft is finalised from, because a run whose answer streamed live carries
+    other words there - and `EmitRunEnd` puts the name on `Cause` where a kind was measured and the raw reason
+    where none was. The journal line gained the second field: `stop=%q kind=%q`, so the operator reads both the
+    reason pi gave and the name the adapter chose, in the one line the run already wrote.
+  - **What the centre refuses to name.** No kind is claimed when pi reported no stop reason at all. That is what
+    a process that died mid-run leaves behind (`manager.go:949`, the exit path that never went through
+    `agent_end`), and the interface rule "an unrecognised reason is an interruption, never a finished answer"
+    stays reachable for it: `TestAnEndingTheAdapterDidNotNameKeepsItsOwnCause` pins `user_stopped`, `aborted`
+    and the empty reason arriving unchanged.
+  - **What the bridge reads now.** `classifyRunStop` answers the two names before it looks at anything else,
+    and the `harnessCallIsWhole` branch is out of it. The markup rule itself stays where the reader is served -
+    `bot.go:3491` in the door, `bot.go:3297` in the prose rule - and its comment now says it strips and does
+    not classify.
+  - **The text rule that stayed, named so the next reader does not mistake it for the second classifier.**
+    `classifyRunStop` still tests the answer text for the harness line «🛑 Generation stopped.». That is not one
+    of the two endings the adapter can measure - the harness writes a sentence into the answer text - and what
+    it decides is whether that text may notify, which is `TestStoppedRunKeepsOneNotifyingLineAndNoSynthesizedMarker`
+    (the Master's 16:11 case). It is out of scope here and stays.
+  - Red first, quoted as it failed, with the outcome numbering (0 outcomeNormal, 1 outcomeStopped,
+    2 outcomeInterrupted, 3 outcomeCallNotExecuted):
+    `classifyRunStop(call_not_executed, markup) = 2, want 3`; `classifyRunStop(without_answer_words, "") = 2,
+    want 0`; `classifyRunStop(without_answer_words, markup) = 2, want 0: the bridge read the markup again and
+    answered for an ending the centre already named`; `run_end carried cause "stop", want
+    "call_not_executed"`; `run_end carried cause "end_turn", want "without_answer_words"`; and at the door,
+    `the door wrote "⚠️ The run was interrupted before its answer finished\...", want the line of an
+    unexecuted call "🛁 ..."`. The door assertion had to be re-measured first: `SendNotifying` escapes the
+    sentence (`tui.ToTelegram`) before Telegram sees it, so comparing against `tui.Sentence` raw would have
+    compared two renderings of one sentence and let `TestAnEndingKindNeverArrivesAsAnInterruption` pass while
+    the defect was live.
+  - Tests written for it: `internal/bot/run_ending_kind_test.go` (three door tests), `closing_cause_test.go`
+    re-pointed to the names, `internal/pi/run_ending_cause_test.go` (three centre tests). The guard the Verify
+    line names by a name that does not exist - `TestPackageDependencyArrows` - measured today: the guard that
+    bites is `TestTheCoreSpeaksOnlyGeneralizedEntities` (`internal/app/replaceability_test.go:33`), whose map
+    lists `"internal/agent/pi": agentSide` at line 58, and it still refuses the bridge reaching the adapter:
+    the kind crosses as `contract`, not as an adapter import.
+  - Gate: `gofmt -l internal` silent, `go build ./...` green, `go test ./internal/...` green. Two Go files
+    touched (`internal/bot/bot.go`, `internal/pi/manager.go`) plus the four test files.
 
 > **Three rows carried into this section on 2026-11-06, from `background-work-visibility`, withdrawn the same day** -
 > `openspec/changes/archive/2026-11-06-withdrawn-background-work-visibility`. The Master named background work no longer
@@ -416,6 +455,46 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   open is not classified at all. Measure which stop reasons pi reports on such endings before coding against them.
   - Carried verbatim from row 4.5c of that change. The row verifies itself by its own sentence: the measurement of the
     stop reasons comes before any code against them, and the list it produces is written into this row.
+  - **Measured 2026-11-06 before any code, three sources. Nothing was written against the stop-reason list:**
+    `EndedWithNoWords` and `EndingKind` keep their accepted set exactly as row 12.6 and row 12.9 left it.
+  - **The list pi itself states** (`docs/message-types.md:134`): `"pending" | "stop" | "length" | "toolUse" |
+    "error" | "aborted" | "deferred"`. `"pending"` belongs to a partial message while it streams and pi does not
+    persist it (`docs/message-types.md:152`), so it is never an ending.
+  - **The loop pi actually ships decides the rest** (`dist/bundle/chunks/chunk-44DLKSKE.js`, the agent loop in
+    the installed bundle). An ending with `stopReason==="error" || stopReason==="aborted"` emits `agent_end` and
+    returns. Otherwise the loop reads the tool actions from the message **content**,
+    `message.content.filter(c=>c.type==="toolCall")`, executes them - `stopReason==="length"` first fails them
+    through `failToolCallsFromTruncatedMessage` - and continues; `agent_end` after `break` carries a message
+    with no tool call left. So *an ending that arrived while a tool action was open is not something pi
+    produces*: it goes on running the action. `toolUse` never reaches the gate, which is why `EndedWithNoWords`
+    refusing `toolUse`/`length`/`aborted`/`error` is right rather than a hole.
+  - Where `toolUse` comes from, from the same bundle: a provider `tool_calls` / `function_call` finish reason
+    (`openai-completions-EJNYB6IX.js:7`, `mistral-conversations-S4OWXIXQ.js:5`), and two adapters relabel a
+    reported `stop` to `toolUse` when the content carries toolCall blocks (`chunk-GN3QYODH.js:8`,
+    `google-vertex-IBTX6MBF.js:2`). A message with no toolCall block keeps `stop` - and that is the whole live
+    case: the ending that reads like an open tool action and still closes the run is the call written as
+    **text**, which pi never parses. It goes through the gate as its own kind today: seven ask lines since the
+    kind wording went live, every one `stop="stop" kind=call_not_executed`, first `2026-11-06 04:54:07`, last
+    `2026-11-06 06:53:11`.
+  - **The live corpus** (user journal, the retention window reaches back to `2026-11-02 12:58`, last run_end
+    `2026-11-06 15:20`): 264 `emit run_end` lines - 263 `stop="stop"`, one `stop=""`, and no `toolUse`,
+    `deferred`, `length`, `aborted` or `error` among them at all. 34 closing-ask lines in the window (7 on
+    11-03, 14 on 11-04, 6 on 11-05, 7 on 11-06), all of them `stop="stop"`. 80 run_end lines open with
+    tool-call markup; the gate named seven of them, because markup with plain words left after the fragments is
+    not this ending - the fragments are stripped and what survives decides (row 12.9).
+  - **The counting trap bit again and is recorded here.** Counted unanchored, the corpus swells with the agent
+    own streamed words quoting the very patterns: 20 hits for "run closed with its question still open", 67 for
+    "question still open", and the kind values came back as `kind=%s` and `kind==\"\"`. Counted with the
+    daemon own line as the anchor (`^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d pibot: ` - `log.Printf` writes the date with
+    slashes, which is why the first anchored pass counted zero and had to be re-measured), the guard line has
+    fired **0** times in the window. This is the lesson the withdrawn change records as 4.4c.
+  - **What the list decides.** Of pi's seven names, the accepted spellings carry everything that reaches the
+    gate (`stop`, and the extra `end_turn`/`end`/`completed`/`finalized`/`eos` of row 12.6, live 263/264 and
+    34/34). `pending`, `toolUse`, `length`, `aborted`, `error` cannot arrive as an ending, and are refused.
+    Two entries are left over, and neither gets code today: `deferred` - a stop reason carrying a
+    `DeferredHandle` to fetch the response later (`docs/message-types.md:148-157`), 0 occurrences in 264
+    endings and no documented break in pi's loop - and the empty reason, which the centre now refuses to name a
+    kind for at all, because what reports it is a process that died mid-run (row 8.1).
 - [ ] 8.3 Prove the drive live: a run that brings no answer, the next contact with that agent, and the journal line that
   shows the word was carried exactly once. Quote the journal.
   - Carried verbatim from row 4.6 of that change.

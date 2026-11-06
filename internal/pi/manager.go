@@ -946,7 +946,7 @@ func (m *Manager) onProcessExit(s *Session) {
 	s.mu.Lock()
 	s.Status = "idle"
 	s.mu.Unlock()
-	m.EmitRunEnd(s.ConvID, draftID, "", "", contract.TraceIDFrom(s.ctx))
+	m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
 }
 
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
@@ -2061,7 +2061,17 @@ func (s *Session) finalizeRun(ev map[string]any) {
 			// so the ui can answer the user with a plain message.
 			s.Manager.EmitRunError(s.ConvID, draftID, errMsg, traceID)
 		} else {
-			s.Manager.EmitRunEnd(s.ConvID, draftID, finaliseText, stopReason, traceID)
+			// Row 8.1: the ending the adapter measured travels on the cause the event carries, so the bridge's
+			// door writes the reader's line from that name instead of measuring the ending again from the text it
+			// happens to hold. The kind is measured on the ending pi reported, not on the text the draft is
+			// finalised from - a run whose answer streamed live carries other words here. An ending with no stop
+			// reason was never measured: that is what a process that died mid-run leaves behind, and the
+			// interface's rule for it stays "an unrecognised reason is an interruption".
+			kind := ""
+			if stopReason != "" {
+				kind = agentpi.EndingKind(stopReason, errMsg, text)
+			}
+			s.Manager.EmitRunEnd(s.ConvID, draftID, finaliseText, stopReason, kind, traceID)
 		}
 	}
 
@@ -2136,12 +2146,21 @@ func (m *Manager) EmitAgentReport(conv contract.ConversationID, block *contract.
 }
 
 // EmitRunEnd reports the run's final outcome to the centre: the final
-// answer text (empty when the answer was streamed live) and the stop reason.
-func (m *Manager) EmitRunEnd(conv contract.ConversationID, draftID string, text, stopReason string, traceID contract.TraceID) {
-	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunEnd, Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(stopReason), Trace: contract.TraceID(traceID)}); err != nil {
+// answer text (empty when the answer was streamed live), the stop reason pi reported, and the ending kind
+// the agent adapter measured. Row 8.1 of openspec/changes/carry-agent-questions-to-the-interface: where the
+// adapter measured an ending, its name travels as the cause the event carries, so the interface reads one
+// place's decision instead of measuring the same ending twice. Where it measured nothing - kind is empty,
+// which is what a stream that died before reporting a stop reason leaves behind - the raw reason travels
+// unchanged and the interface keeps treating an unrecognised reason as an interruption, never a finish.
+func (m *Manager) EmitRunEnd(conv contract.ConversationID, draftID string, text, stopReason, kind string, traceID contract.TraceID) {
+	cause := stopReason
+	if kind != "" {
+		cause = kind
+	}
+	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunEnd, Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(cause), Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_end report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_end chat=%s draft=%q text=%q stop=%q trace=%q", conv, draftID, text, stopReason, traceID)
+	log.Printf("pibot: emit run_end chat=%s draft=%q text=%q stop=%q kind=%q trace=%q", conv, draftID, text, stopReason, kind, traceID)
 }
 
 // EmitRunError reports a run error to the centre: a first-class error

@@ -3,6 +3,7 @@ package bot
 import (
 	"testing"
 
+	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
@@ -21,20 +22,31 @@ import (
 // keeps the line the Master chose, byte-identical (row 12.6 records it).
 
 // closingMarkupFixture is the text shape the agent harness writes when it records a request as
-// text instead of sending it. internal/bot already owns a rule for it (harnessCallIsWhole).
+// text instead of sending it. Row 8.1 of openspec/changes/carry-agent-questions-to-the-interface took that
+// shape out of the ending decision: it stays here as the text a run-end can carry, and the outcome comes
+// from the kind the centre passed. harnessCallIsWhole keeps its use for stripping markup off what is served.
 const closingMarkupFixture = "<tool_call>\n<function=ask_user_question>\n{\"questions\":[]}\n</tool_call>"
 
 func TestRunEndWhoseRequestStayedAsTextIsNotTheNoWordsEnding(t *testing.T) {
 	if !harnessCallIsWhole(closingMarkupFixture) {
 		t.Fatalf("the fixture is not the markup shape this test names: %q", closingMarkupFixture)
 	}
-	if got := classifyRunStop("stop", closingMarkupFixture); got != outcomeCallNotExecuted {
-		t.Errorf("classifyRunStop(\"stop\", markup) = %v, want %v: an ending whose request stayed as text",
+	// The two endings arrive as the shared names row 1.2 put in internal/contract/run_ending.go, on the
+	// cause the run-end event carries. Each keeps its own outcome, and this package infers neither.
+	if got := classifyRunStop(contract.RunEndingCallNotExecuted, closingMarkupFixture); got != outcomeCallNotExecuted {
+		t.Errorf("classifyRunStop(call_not_executed, markup) = %v, want %v: an ending whose request stayed as text",
 			got, outcomeCallNotExecuted)
 	}
 	// The no-words ending keeps the ending the 🏁 line was written for.
-	if got := classifyRunStop("stop", ""); got != outcomeNormal {
-		t.Errorf("classifyRunStop(\"stop\", \"\") = %v, want %v: the no-words ending must keep its own outcome",
+	if got := classifyRunStop(contract.RunEndingWithoutAnswerWords, ""); got != outcomeNormal {
+		t.Errorf("classifyRunStop(without_answer_words, \"\") = %v, want %v: the no-words ending must keep its own outcome",
+			got, outcomeNormal)
+	}
+	// The name outranks the shape. The same markup text, named by the centre as the no-words ending, stays
+	// the no-words ending: one place decides an ending, and a second reading of the text is what put the
+	// agent and the manager at odds over one run on 2026-11-05 (the Master, Telegram message 18822).
+	if got := classifyRunStop(contract.RunEndingWithoutAnswerWords, closingMarkupFixture); got != outcomeNormal {
+		t.Errorf("classifyRunStop(without_answer_words, markup) = %v, want %v: the bridge read the markup again and answered for an ending the centre already named",
 			got, outcomeNormal)
 	}
 }

@@ -3436,6 +3436,11 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 // sendRichMessage (disable_notification=false), after the interim stream blocks
 // were already delivered immediately and silently by StreamUpdateHandler as
 // their own messages. The stored state is cleared so the next run starts fresh.
+//
+// stopReason is the cause the centre reported for this ending, not a word the bridge decodes into its own
+// categories: for an ending the agent adapter measured it is the shared kind name
+// (contract.RunEndingCallNotExecuted, contract.RunEndingWithoutAnswerWords). design.md decision D8 keeps
+// this signature as it is and lets the cause the event carries bring the name across.
 func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, stopReason string) {
 	b.draftMu.Lock()
 	ds := b.drafts[chatID]
@@ -3489,9 +3494,10 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		b.sendAnswerBlocks(ctx, chatID, HeldAnswer, false)
 	}
 	if harnessCallIsWhole(answerText) {
-		// A run whose run-end text is only harness tool-call markup carried no answer: the
-		// tags are not something the reader is served, and the closing line written for a
-		// run with no answer says what happened instead.
+		// Tool-call markup is not something the reader is served, so it is stripped here and the run closes
+		// with the line written for a run that left no answer. Row 8.1: this is a stripping rule only. Which
+		// ending happened is the name the centre sent on the cause, and the closing line is chosen from that,
+		// not from this second reading of the text.
 		log.Printf("bot: run-end text was harness tool-call markup chat %d, treated as no answer", chatID)
 		answerText = ""
 	}
@@ -3707,22 +3713,33 @@ var drainInterruptionNotice = tui.Sentence(tui.DaemonRestarted)
 // reaches the Master as part of an answer.
 var synthesizedStopMarker = tui.Sentence(tui.GenerationStopped)
 
-// classifyRunStop decides what kind of ending this is. "stop" is what the live agent
-// reports for every finished run, so that is the normal case; a stop the agent itself
-// announced is a stop; and any reason the bridge cannot recognise - including no reason
-// at all, which is what a dead stream leaves behind - is an interruption, never a
-// finished answer.
-func classifyRunStop(stopReason, text string) runOutcome {
+// classifyRunStop decides what kind of ending this is from the cause the centre reported. Row 8.1 of
+// openspec/changes/carry-agent-questions-to-the-interface: the two endings the agent adapter measures
+// (contract.RunEndingCallNotExecuted, contract.RunEndingWithoutAnswerWords) arrive here on the cause the
+// run-end event already carries, and this package reads the name instead of measuring the ending again from
+// the text. Two readers of one ending is how the agent and the manager came to disagree about the same run
+// on 2026-11-05 (the Master, Telegram message 18822), and AGENTS.md allows one place to name it.
+//
+// What is left to read here is a cause the adapter does not name. "stop" is what the live agent reports for
+// every finished run, so that is the normal case; a stop the agent itself announced is a stop; and any
+// reason the bridge cannot recognise - including no reason at all, which is what a dead stream leaves
+// behind - is an interruption, never a finished answer. The harness line for a generation the agent cut
+// stays a text rule on purpose: it is a sentence the harness writes into the answer text, not an ending the
+// adapter could measure, and what it decides is whether that text may notify.
+func classifyRunStop(cause, text string) runOutcome {
+	switch strings.TrimSpace(cause) {
+	case contract.RunEndingCallNotExecuted:
+		return outcomeCallNotExecuted
+	case contract.RunEndingWithoutAnswerWords:
+		// A finished-looking ending that left no answer words. The reader still gets the closing line, and
+		// which one is chosen from the emptiness of the answer, not from a second guess at this ending.
+		return outcomeNormal
+	}
 	if strings.Contains(text, synthesizedStopMarker) {
 		return outcomeStopped
 	}
-	switch strings.ToLower(strings.TrimSpace(stopReason)) {
+	switch strings.ToLower(strings.TrimSpace(cause)) {
 	case "stop", "end_turn", "end", "completed", "finalized", "eos":
-		if harnessCallIsWhole(text) {
-			// The finished run carried nothing but the request the agent meant to send. This is not
-			// the no-words ending, and it must not take the no-words line.
-			return outcomeCallNotExecuted
-		}
 		return outcomeNormal
 	case "user_stopped", "stopped":
 		return outcomeStopped
