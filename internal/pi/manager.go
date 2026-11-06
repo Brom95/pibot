@@ -1086,6 +1086,8 @@ func (m *Manager) Close(ctx context.Context, chatID int64) error {
 func (m *Manager) CloseAll(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// Whatever a queue holds is lost with this process, so it is written out before the sessions go.
+	m.nameQueuedPrompts()
 	for _, s := range m.sessions {
 		m.removeLocked(ctx, s)
 	}
@@ -1198,12 +1200,8 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	if resp.Handled() {
 		if s.Status == "running" {
 			s.Status = "idle"
-			head := text
-			if cut := strings.IndexAny(head, "\r\n"); cut >= 0 {
-				head = head[:cut]
-			}
 			log.Printf("pibot: chat %d: the agent handled %q itself (disposition=handled), so no run opened and the running mark the bridge raised comes down",
-				chatID, format.TruncateContent(head, 80, "…"))
+				chatID, firstLineOf(text, 80))
 			// The chat is free again, so its queue gets the next prompt - the same handoff the end of a run does.
 			s.drainQueueLocked()
 		}
