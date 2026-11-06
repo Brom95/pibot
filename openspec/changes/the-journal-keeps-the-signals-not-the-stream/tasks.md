@@ -54,9 +54,11 @@
     of the answer into the log is gone with it. `go test ./internal/telegram/` green (2.5 s).
 - [x] 3.3 Implement the block line and the single update line (D4).
   - Verify: 2.3 green.
-  - Done: the run block record names kind, length and a one-line summary through `blockSummary` (a thinking block's
-    first line plus `(+more)`, inside 120 runes); `handleUpdate` writes one record through `updateRecord`, which is
-    the old payload line and the kind the `incoming` line used to carry. `go test ./internal/bot/` green (7.1 s).
+  - Done: the run block record names kind, length and a one-line summary through the existing `firstLineOf`
+    (shutdown.go — the helper the queue-naming row added), with `more=%t` saying whether the block had more lines; the
+    helper this row first wrote was deleted as the duplication AGENTS.md does not allow. `handleUpdate` writes one
+    record through `updateRecord`, which is the old payload line and the kind the `incoming` line used to carry.
+    `go test ./internal/bot/` green (7.1 s).
 - [x] 3.4 The switch is stated where the operator reads about switches, beside the drain window and the restart
   project directory (the unit file and `install.sh` own that text today).
   - Verify: the name of the switch and what it restores appear in that place.
@@ -69,15 +71,39 @@
 - [ ] 4.1 Vacuum the archived journals and report the disk use before and after in the same command's output.
   - Verify: `journalctl --user --disk-usage` quoted before, the vacuum command with its size, and the same reading
     after. The retention setting across reboots is named for the Master to decide and is not touched.
-- [ ] 4.2 Re-measure the rate on the live daemon after the restart that carries the fix, over at least ten minutes
+  - Blocked on the Master, 2026-11-06 14:00: the user journal is persistent and lives in `/var/log/journal/`-owned
+    by `root:systemd-journal`, not in the user's own directory. `journalctl --user --disk-usage` before: **3.8G**;
+    `journalctl --user --vacuum-size=200M` freed **0B** and reported `Failed to delete archived journal …:
+    Permission denied` for each archived file; the reading after is unchanged at **3.8G** (`du -sh /var/log/journal`
+    says 4,1G across the machine id, 251G used / 166G free on the filesystem). `sudo -n true` answers
+    `sudo: a password is required`, so the deletion belongs to the Master: `sudo journalctl --vacuum-size=200M`,
+    or a `SystemMaxUse=` in `/etc/systemd/journald.conf` if he wants it bounded across reboots. Neither was touched.
+- [x] 4.2 Re-measure the rate on the live daemon after the restart that carries the fix, over at least ten minutes
   of ordinary work, and state the new lines/hour beside 38 448.
   - Verify: the new number with its window quoted. Where the window has to be produced by the Master's own work,
     name that the row waits on him.
+  - Measured 2026-11-06 14:05:00-14:15:00 on the restarted daemon (MainPID 4031312, started 14:04:30, binary built
+    14:03): **173 lines / 24 128 bytes in ten minutes = ~1 038 lines and ~145 KB per hour**, against 38 448 lines
+    and 3.1 MB — the rate by 37, the bytes by 21. `message_update` count in the window: **0**.
+    The window carried real work, not an idle daemon: `63 agent event`, `61 telegram call`, `15 emit run_block`,
+    `4 telegram update` (one `/stop`, one `/new`, one "Привет", one `kind=unknown`), a `run_start` and the reader's
+    own `run_error` after `/stop`.
 
 ## 5. Close
 
-- [ ] 5.1 Repo gate: `gofmt -l internal`, `go vet ./...`, `go build ./...`, `go test ./...`, `openspec validate
+- [x] 5.1 Repo gate: `gofmt -l internal`, `go vet ./...`, `go build ./...`, `go test ./...`, `openspec validate
   --all --strict`.
   - Verify: each silent or green, with the two archived-spec `openspec` failures named as the pre-existing pair.
-- [ ] 5.2 Report what the journal now answers that it could not before, naming the greps that got cheaper.
+  - Measured 2026-11-06 14:02: `gofmt -l internal` silent; `go vet ./...` silent; `go build ./...` green;
+    `go test ./...` 13 packages ok, 0 FAIL; `openspec validate --all --strict` — `Totals: 21 passed, 2 failed
+    (23 items)`, the pair being the archived-spec warnings `statusline-element-placement` and `telegram-bridge`.
+- [x] 5.2 Report what the journal now answers that it could not before, naming the greps that got cheaper.
   - Verify: the report quotes the before/after numbers from 1.1 and 4.2.
+  - 38 448 lines → ~1 038 (37×), 3.1 MB → ~145 KB (21×), `message_update` 18 614 → 0. The greps:
+    `journalctl --user -u pibot.service --since … | grep 'agent event'` now returns the run's shape (turns, messages,
+    tools, settle) instead of 18 912 lines of which 98% were ticks; `grep 'run_error\|agent_settled\|drain'` reads a
+    few dozen lines instead of thousands; `grep 'id=<update>'` yields one record naming the chat and the text, not two;
+    `grep -v 'telegram call ok' ` removes 255 answer dumps while a `grep 'telegram call failed'` still lands on the
+    reason Telegram gave; `journalctl --user -u pibot.service --since 12:00 --until 13:00 | wc -l` style checks cost
+    3.1 MB of reading instead of 145 KB. What an operator can still have on request: the whole stream,
+    `PIBOT_LOG_AGENT_EVENTS=1` in the unit.

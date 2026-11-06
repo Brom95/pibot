@@ -2122,7 +2122,7 @@ func (m *Manager) EmitRunBlock(conv contract.ConversationID, draftID string, blo
 	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunBlock, Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_block report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_block chat=%s draft=%q kind=%s len=%d first=%q trace=%q", conv, draftID, block.Kind, len(block.Text), blockSummary(block.Text, 120), traceID)
+	log.Printf("pibot: emit run_block chat=%s draft=%q kind=%s len=%d first=%q more=%t trace=%q", conv, draftID, block.Kind, len(block.Text), firstLineOf(block.Text, 120), strings.Contains(block.Text, "\n"), traceID)
 }
 
 // EmitAgentReport publishes a one-way word the agent side said about what it did, on its

@@ -3,7 +3,6 @@ package pi
 import (
 	"os"
 	"strings"
-	"unicode/utf8"
 )
 
 // What this file decides is what the journal gets. The measured reason it needs deciding: one ordinary hour on
@@ -53,28 +52,4 @@ var journalEventTypes = map[string]bool{
 // worthJournaling answers whether one event type earns a record right now.
 func worthJournaling(eventType string) bool {
 	return agentEventsLogged || journalEventTypes[eventType]
-}
-
-// blockSummary renders a run block for one journal line: the first line of the block within a rune budget, and the
-// size of what is not printed. The block body belongs to the chat, where the reader reads it; the journal only needs
-// to say what kind of block went out and how big it was — which is exactly the question a thinking-block or a
-// flood-shaped block asks.
-func blockSummary(text string, budget int) string {
-	summary := text
-	suffix := ""
-	if cut := strings.IndexByte(text, '\n'); cut >= 0 {
-		summary = text[:cut]
-		suffix = " (+more)"
-	}
-	trimmed := strings.TrimRight(summary, "\r")
-	if utf8.RuneCountInString(trimmed+suffix) > budget {
-		runes := []rune(trimmed)
-		if budget > len(suffix)+1 {
-			trimmed = string(runes[:budget-len(suffix)-1]) + "…"
-		} else {
-			trimmed = ""
-		}
-		summary = trimmed
-	}
-	return summary + suffix
 }

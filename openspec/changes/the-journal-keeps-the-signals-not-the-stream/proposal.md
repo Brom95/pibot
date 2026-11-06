@@ -53,3 +53,8 @@ journal in full. When a human needs the stream, one switch turns it back on.
   (raw response), `internal/bot/bot.go` (the duplicated update line).
 - Tests: red-first for each of the three behaviours below (AGENTS.md: behaviour that already differs from what the
   reader expects is a bug, and this is the journal answering a question nobody asked).
+- What the operator reads changes shape, so it is stated here rather than left to be discovered: a successful interface
+  call answers `pibot: telegram call ok: method=… status=… answer=… bytes` where its whole body used to sit; a failed
+  one answers `pibot: telegram call failed:` with the method, the answer size, `error_code=` and `description=`; a run
+  block is kind, length and one line instead of the Go struct; and one Telegram update is one record naming the chat
+  and the text, not two.
