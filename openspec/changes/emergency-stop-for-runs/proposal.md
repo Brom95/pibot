@@ -60,10 +60,13 @@ The Master's requirement of 2026-11-06: «команда /stop должна об
 - `/reboot` leaves inside its own bound and stops inheriting the drain at all, and the unit's
   `TimeoutStopSec=300` stays what it is named to be - a reserve nobody should be waiting on. The row that
   re-tunes the drain names what the unit keeps and why `KillMode=mixed` stays.
-- A stop is not undone by the thing that was running. Today a goal extension re-arms a run right after an
-  abort, so a chat that was stopped is running again within seconds. Rows in
-  `goal-rides-the-agent-loop` own that behaviour; this change carries the requirement that an ended run is not
-  followed by a run the reader never asked for, and points at the row that makes it true.
+- A stop is not undone by the thing that was running. At the time this change was proposed, a goal extension
+  re-armed a run right after an abort, so a chat that was stopped was running again within seconds. That extension
+  is off this machine: the goal pair was withdrawn on 2026-11-06 (`2283700`, this repository's own
+  `pi-extensions/goal/` deleted by `67bd09c`) and the reader removed `pi-goal-x` from `~/.pi/agent`. The requirement
+  stays regardless of who the asker was: an ended run must not be followed by a run the reader never asked for, and
+  row 12.3 measures whether anything on this machine still re-arms. The rows that used to own that behaviour live in
+  `archive/2026-11-06-withdrawn-goal-rides-the-agent-loop`; this change adds no goal rule of its own.
 
 ## Impact
 
@@ -78,5 +81,6 @@ Relationships. `layered-module-architecture` 6.4 is ticked - the centre drain, t
 restartability declaration are in the tree (`internal/manager/drain.go`, `internal/app`), so the dependency row
 7 noted is satisfied and the gate is open. `reader-text-steers-the-run` owns how fast a control reaches the
 daemon while a reader message is mid-handover; this change owns what the control does once it is handled -
-neither moves the other's code. `goal-rides-the-agent-loop` owns the loop that re-arms a run an abort ended; row
-12.3 states what this change needs from it.
+neither moves the other's code. What used to re-arm a run an abort ended was the goal loop of
+`goal-rides-the-agent-loop`; that change was withdrawn on 2026-11-06 and the extension behind it is off this
+machine, so nothing declares that owner any more - row 12.3 measures whether any re-arm is still reachable here.

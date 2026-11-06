@@ -34,11 +34,14 @@ search inside `internal/pi`. The centre would then re-read agent protocol record
 decision that reads an agent protocol shape (`internal/ui/telegram/rendering_boundary_test.go:22`).
 
 ### D2. Recognition is by answer slot, not by carrier name
-`dialogFromRequest` gains the second decision the project already uses for goals: classify by what the
-interaction asks the reader to supply (`goal-as-core-concept` design D3). The known carriers stay; an
+`dialogFromRequest` gains the decision this project worked out for goals before the goal pair was withdrawn on
+2026-11-06: classify by what the interaction asks the reader to supply (`goal-as-core-concept` design D3, kept at
+`archive/2026-11-06-withdrawn-goal-as-core-concept/design.md`). The goal change is withdrawn; the recognition shape
+is not, and it stands on its own. The known carriers stay; an
 unknown carrier that names options, a yes or no, or a text field is carried as that shape. Alternative
-rejected: a per-package allow-list. It re-couples the centre to the packages the `pi-kernel` change is
-removing.
+rejected: a per-package allow-list. The centre has no business knowing which packages a reader installs, whatever
+some change decides about them - and the change that was going to remove them,
+`pi-kernel-and-own-extension-set`, was itself withdrawn on 2026-11-06.
 
 ### D3. The outstanding-question gate sits in the same function that decides finality
 `holdForClosingAsk` is the one place that decides whether an ending is final, so the new

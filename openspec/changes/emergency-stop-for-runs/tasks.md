@@ -50,10 +50,12 @@
     not acknowledged" within its own bound, and that bound is not `rpcTimeout`. Then the adapter change, with a
     test asserting the ordinary RPC ceiling still bounds `get_state` and the rest.
 - [ ] 12.3 Measure the re-arm, and state which change ends it.
-  - Verify: one live window: `/stop` against a run this project's goal extension is driving, the journal lines of
-    the ended run, and the lines of the run that starts after it, timed. This row names the goal extension's own
-    continuation as the re-arm if the evidence shows it, and points at `goal-rides-the-agent-loop` as the row
-    that removes it; it adds no goal rule of its own.
+  - Verify: one live window on this machine as it stands: `/stop` against a running agent, the journal lines of
+    the ended run, and the lines of any run that starts after it, timed. Nothing in this tree re-arms a run any
+    more - this repository's own goal plugin was deleted with the goal pair on 2026-11-06 and the reader removed
+    `pi-goal-x` from `~/.pi/agent` - so the row's answer is either the kernel's own continuation, named from the
+    journal, or the measured statement that no re-arm is reachable here. Rows that used to own the behaviour are in
+    `archive/2026-11-06-withdrawn-goal-rides-the-agent-loop`; this row adds no goal rule of its own.
 - [ ] 12.4 The reserve valve: a run the kernel will not end is ended by the daemon.
   - Verify: the failing test first - a fake agent that never answers a cut is closed as cut, its outcome line
     delivered, and the process the daemon owns killed, all inside the named bound. Then the implementation.
@@ -79,6 +81,7 @@
     run left open, and the resumed session tells its agent it was restarted. Quoted here.
 - [ ] 12.9 Repo gate and the two changes read together.
   - Verify: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, `-race` on the packages
-    this change touched, and `openspec validate --strict` on this change, on
-    `reader-text-steers-the-run` and on `goal-rides-the-agent-loop`, with the output quoted.
+    this change touched, and `openspec validate --strict` on this change and on
+    `reader-text-steers-the-run`, with the output quoted (`goal-rides-the-agent-loop` was withdrawn on 2026-11-06,
+    so it is an archive directory, not a validate target).
 

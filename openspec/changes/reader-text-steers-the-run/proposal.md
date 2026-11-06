@@ -20,7 +20,10 @@ tool calls, before the next LLM call» (`docs/rpc-commands.md:20-27`, measured a
 1.5.0 on 2026-11-06). pi answers `steer` immediately with `data.disposition` (`docs/rpc-commands.md:61-66`).
 So the reader's words can reach the model inside the run that is going, at the next turn boundary, instead of
 waiting for a run that was measured at 22 min 14 s, 25 min 09 s and 25 min 17 s long
-(`goal-extension-carries-long-runs` proposal).
+(`goal-extension-carries-long-runs` proposal, withdrawn on 2026-11-06 and kept in
+`archive/2026-11-06-withdrawn-goal-extension-carries-long-runs`). Those three runs were driven by the goal extension
+this project no longer ships, so the numbers are read as what a long run costs a reader who cannot interrupt it, not
+as a promise that a goal extension returns.
 
 Measured on the live journal of 2026-11-06, the cost of the present shape: between 05:0x and 07:08 the reader
 sent `/stop` and free text twelve times (update ids 988562289-988562313). Free text sat in the per-chat park;
@@ -56,8 +59,12 @@ the control lane. No new command, no new keyboard row.
 - `emergency-stop-for-runs` owns what `/stop` and `/reboot` do to a run and to the process. This change owns
   how fast a control and a reader message reach the thing that has to react. Neither duplicates the other:
   that change is blocked on this one for reaching `/stop` at all, and this change names no new stop semantics.
-- `goal-rides-the-agent-loop` keeps a run from chaining itself into a second run. Reader steering that lands in
-  a chained run is that change's problem to make short; the two are worked in either order, and this change
-  states the interaction in its design row.
+- `goal-rides-the-agent-loop` kept a run from chaining itself into a second run. That change was withdrawn on
+  2026-11-06 (its archive directory is `2026-11-06-withdrawn-goal-rides-the-agent-loop`), and no goal package is
+  installed: `pi list` answers only `npm:pi-unsloth-webtools` and `npm:@juicesharp/rpiv-ask-user-question`, and this
+  repository ships no goal code (`git ls-tree -r HEAD` names goal only under `openspec/changes/archive/`). So the
+  interaction is dropped rather than worked: reader steering lands in a run the reader started, and nothing on this
+  machine chains a second run behind it. The goal history files the old plugin left under `~/.pi/agent/pibot/goals/`
+  are dead records for this change.
 - `carry-agent-questions-to-the-interface` carries agent questions the other way. A steered answer to an open
   question keeps travelling on the answers lane it already uses; this change does not move it.

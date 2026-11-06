@@ -3,17 +3,22 @@
 ## D1 - the criterion is who ships the command, read off the source path, and `origin` is not that signal
 
 The live answer of 2026-11-06 (34 commands, `internal/bot/testdata/live_pi_commands_2026-11-06.json`) settles it.
-`goal` and `goal-close`, shipped by this repository at `pi-extensions/goal/extensions/goal.ts`, carry
-`source="extension"`, `origin="package"` - the same pair `kill` from `pi-background-tasks` carries. `origin` answers
+`goal` and `goal-close` - shipped by this repository at `pi-extensions/goal/extensions/goal.ts` until the goal pair
+was withdrawn on 2026-11-06 - carry `source="extension"`, `origin="package"` - the same pair `kill` from
+`pi-background-tasks` carries. `origin` answers
 how the kernel loaded the file, not whose command it is, so `91ff66d`'s filter on `origin == "package"` removes this
 project's own two commands together with the reader's installs. The two fields that do carry ownership are the
 source path and the source word: 16 commands have `sourceInfo.path` under `/media/brom/storage/Projects/personal/pibot`,
-and the 8 skills are marked `source="skill"` in the same answer.
+and the 8 skills are marked `source="skill"` in the same answer. The goal pair left the tree with the withdrawal, so
+the offered half of the rule below is what this project still ships by source path: the six `opsx-*` templates. The
+live counts belong to row 4.2's read-back on the running daemon, not to this paragraph.
 
 The rule follows the Master's words: «команда должна быть простой и короткой, максимум, одна команда и аргумент,
 хороший пример это команды openspec». Offered: a prompt template or an extension command whose absolute source path
 resolves inside the project root the chat works in, and nothing else - so the 2026-11-06 answer yields 8 offered
-(`goal`, `goal-close`, six `opsx-*`) and 26 held back (8 project skills, 16 registry commands, 2 the agent's own).
+(`goal`, `goal-close`, six `opsx-*`) and 26 held back (8 project skills, 16 registry commands, 2 the agent's own);
+the goal pair was withdrawn after this capture, and both of its commands are absent from the live answer the reader
+runs on today.
 Skills are held back even when this project ships them, because a skill is a prompt for the model rather than an act
 the reader performs; the reader named that pile («команды со смайлами вместо описания»).
 

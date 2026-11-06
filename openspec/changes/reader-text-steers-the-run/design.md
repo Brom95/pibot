@@ -49,10 +49,16 @@ what `set_steering_mode` (`docs/rpc-commands.md` set_steering_mode) defaults to 
 answers the kernel owes this design before row 2 is taken. Row 1.1 takes them from one isolated
 `pi --mode rpc` process and records them in the row, and D2's fallback is written to match what the answer was.
 
-## D7 - a steered message is reader contact
+## D7 - a steered message is reader contact, and this change is the only place that says so
 
-A goal that waits for the person stops waiting only on the person's word (`agent-goals` spec, the
-waits-for-the-person pause). A steering message is the person's word arriving during the run, so the goal
-extension sees it through its `input` handler and records contact exactly as it does for a message that starts
-a run. `goal-rides-the-agent-loop` owns that bookkeeping; this change states the dependency so the two do not
-invent two different ideas of "the reader spoke".
+A steering message is the person's word arriving during the run. The rule this design keeps: one idea of "the reader
+spoke", carried by the words reaching the kernel as the reader's own message.
+
+**Re-measured 2026-11-06.** This row used to carry a second owner for that fact - a goal that waits for the person
+stops waiting only on the person's word, and the goal extension's `input` handler recorded the contact the same way a
+prompt that starts a run does. That owner is gone: the goal pair was withdrawn on 2026-11-06 (`2283700`), the
+`agent-goals` capability it specified was never synced into `openspec/specs/`, this repository's own
+`pi-extensions/goal/` was deleted by `67bd09c`, and `pi-goal-x` is out of `~/.pi/agent`. So no goal bookkeeping
+exists in this project, and no dependency is stated here: the steering path stands on its own. What survives is the
+constraint - should a goal concept be proposed again, it reads reader contact from this path rather than defining a
+second one.

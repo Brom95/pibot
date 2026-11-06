@@ -232,7 +232,8 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   the slot it changes, and this change applies the same recognition shape to a question. Neither one
   recognises the other concept, and no name is shared between their mappings.
   - Verify: a row in each change points at the other, and `openspec validate --strict` passes on both.
-  - **Where it landed.** The same prose-pointer section in `openspec/changes/goal-as-core-concept/tasks.md`.
+  - **Where it landed.** The same prose-pointer section in that change's `tasks.md`, which since the withdrawal of
+    2026-11-06 sits at `openspec/changes/archive/2026-11-06-withdrawn-goal-as-core-concept/tasks.md`.
 - [x] 4.3 Record the relation to `pi-kernel-and-own-extension-set`: the question tool that reaches the
   reader today comes from `npm:@juicesharp/rpiv-ask-user-question`, and 2.2 must pass with that package
   absent, because rows 4.x of that change replace it.
@@ -451,7 +452,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
 > is told instead, because a stopped run is not an abandoned one and the two facts must not both be driven - and that
 > sentence now lives here, carried by 8.3 and 8.4.
 
-- [ ] 8.2 `EndedWithNoWords` accepts only finished-looking stop reasons, so an ending that arrived while a tool action was
+- [x] 8.2 `EndedWithNoWords` accepts only finished-looking stop reasons, so an ending that arrived while a tool action was
   open is not classified at all. Measure which stop reasons pi reports on such endings before coding against them.
   - Carried verbatim from row 4.5c of that change. The row verifies itself by its own sentence: the measurement of the
     stop reasons comes before any code against them, and the list it produces is written into this row.
@@ -495,6 +496,13 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     `DeferredHandle` to fetch the response later (`docs/message-types.md:148-157`), 0 occurrences in 264
     endings and no documented break in pi's loop - and the empty reason, which the centre now refuses to name a
     kind for at all, because what reports it is a process that died mid-run (row 8.1).
+  - **Closed 2026-11-06 by its own verify line, not by code.** The row asks for the measurement before any code
+    against the stop-reason list, and for the list to be written into the row; both are above, read off pi's own docs
+    and the loop the installed bundle ships, and cross-checked against 264 live endings. `EndedWithNoWords` and
+    `EndingKind` are therefore unchanged by this row, and the two leftovers pi states but this machine never shows
+    (`deferred`, and the empty reason) are named above rather than answered with code. Nothing here contradicts rows
+    12.6 and 12.9 of `layered-module-architecture` (both ticked there), which set the accepted spellings and the
+    stripping rule this row confirms.
 - [ ] 8.3 Prove the drive live: a run that brings no answer, the next contact with that agent, and the journal line that
   shows the word was carried exactly once. Quote the journal.
   - Carried verbatim from row 4.6 of that change.
@@ -509,3 +517,11 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   concept, and no mapping name is shared. The Master stated the kernel-level meaning of the goal concept on
   2026-11-05: the system knows a goal exists and can operate on it between the layers — the same carrying
   rule this change writes for a question.
+  **The goal direction is cancelled, measured 2026-11-06.** The Master had cancelled the goal plugin task earlier,
+  and `2283700` carried the withdrawal: four goal changes sit in `archive/` as
+  `2026-11-06-withdrawn-goal-as-core-concept`, `2026-11-06-withdrawn-goal-close-act-and-abort-recovery`,
+  `2026-11-06-withdrawn-goal-extension-carries-long-runs`, `2026-11-06-withdrawn-goal-rides-the-agent-loop`, each
+  with its rows left open and unticked; this repository's own goal plugin `pi-extensions/goal/` was deleted by
+  `67bd09c`; and `pi list` on this machine names no goal package. Nothing in this change builds a goal plugin and no
+  open row here waits for one: the recognition shape of design D2 stands on its own, and the goal concept is a
+  pointer to cancelled work, not a dependency.
