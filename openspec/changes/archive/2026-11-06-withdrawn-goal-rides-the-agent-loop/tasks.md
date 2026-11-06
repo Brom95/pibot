@@ -1,5 +1,11 @@
 # Tasks
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: the rework was sound as an analysis of why the old shape failed, and it was still a goal extension, which the reader cancelled that same day. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi; the settle-boundary reading in its design.md is kept as the record of why a follow-up message must not keep a run alive. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 The measurement comes before the code, because the repository already measured that the documented continuation
 form is refused on its own (`goal-extension-carries-long-runs` 6.4: «the request alone is refused»), and this
 change asks the loop to do the continuation without the message half.

@@ -1,5 +1,11 @@
 # Goal close act and abort recovery
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: the close act and the carry after an aborted end both presuppose a goal to close, and the carry after an abort is what the reader stop was meant to end. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 ## Why
 
 A goal today is closed only by a marker the agent writes in its own answer, or by the full line

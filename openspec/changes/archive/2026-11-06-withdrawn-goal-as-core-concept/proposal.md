@@ -1,5 +1,11 @@
 # Proposal
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: goal never became a core concept of this project, and the continuation prompt it planned to issue through the prompt queue is the mechanism that kept a stopped chat running. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 ## Why
 
 Goal today exists only inside a harness plugin, and that plugin's model-facing tools never reach this bot:

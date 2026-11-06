@@ -1,5 +1,11 @@
 # Tasks
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: the long run this extension supervised restarted itself after the reader stopped it: 12 continuations used, drain giving up on chat 123456789 after 4m18.7s, measured 2026-11-06. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 ## 1. Measure the kernel handle before any goal code exists
 
 - [x] 1.1 Write a probe extension in `pi-extensions/probe/` that registers `turn_end` and `agent_before_settle` handlers, logs what each event carries, and returns `continue: true` once on a marker turn.

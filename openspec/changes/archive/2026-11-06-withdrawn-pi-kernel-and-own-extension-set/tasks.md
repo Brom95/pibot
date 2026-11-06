@@ -1,5 +1,11 @@
 # Tasks
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: pi stays the kernel and stays external, which it already was; what is cancelled is the second half - a checkout of pi inside this repository and an extension set carried under our own name. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi; the one extension the reader asked for lives in user-ask-asks-the-reader. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 ## 1. Inventory before anything moves
 
 - [ ] 1.1 Measure what the daemon's agent actually uses from each outside package over a live window (journal tool calls and the command inventory), and record the numbers in this file: which tool comes from which package, and how often it is called.

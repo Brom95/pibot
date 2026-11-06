@@ -1,5 +1,11 @@
 # Proposal
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: pi stays the kernel and stays external, which it already was; what is cancelled is the second half - a checkout of pi inside this repository and an extension set carried under our own name. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi; the one extension the reader asked for lives in user-ask-asks-the-reader. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 ## Why
 
 pibot runs on a pi that belongs to the machine and to the person, not to the project. Measured on this machine: the daemon starts each chat's agent as `pi --mode rpc` (`internal/agent/pi/client.go:73-93`) with `piCliPath = /home/brom/.local/bin/pi` (`internal/config/config.go:212`), and every agent capability the bridge leans on comes from packages installed in the person's own pi home (`~/.pi/agent/settings.json` → `packages`): the question tool from `npm:@juicesharp/rpiv-ask-user-question`, background tasks and the fan-out tools from `npm:pi-background-tasks`, web tools from `npm:pi-unsloth-webtools`, YAGNI discipline from `npm:@piotr-oles/pi-yagni`, codemode switching from `npm:pi-codemode-toggle`. The project therefore cannot say which version of a capability its daemon runs, cannot fix a defect inside a capability it depends on (the terminal-chrome flood of row 13.7 was a cadence inside a package this repository does not own), and cannot deploy onto a machine whose person carries a different package set. The Master decided on 2026-11-04 that pi is the kernel pibot builds on, and that the capabilities must belong to pibot.

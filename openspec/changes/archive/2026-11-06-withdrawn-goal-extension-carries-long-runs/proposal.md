@@ -1,5 +1,11 @@
 # Proposal
 
+> WITHDRAWN 2026-11-06. This direction is cancelled, not implemented: the long run this extension supervised restarted itself after the reader stopped it: 12 continuations used, drain giving up on chat 123456789 after 4m18.7s, measured 2026-11-06. The reader ruled it the
+> same day (Master: "не надо goal и вообще не надо плагинов, удали их все и отмени связанные с ними changes";
+> "тащить pi прям в проект тоже больше не нужды, можем работать с глобальным"). The direction now lives in
+> pibot-wraps-the-global-pi. Its task rows below are left exactly as they were written - open, unticked, not to be
+> implemented. The change is kept in the archive because the measurements inside it cannot be redone.
+
 ## Why
 
 A long task in pibot does not die from the context window. Measured on 2026-11-05: runs of 22 min 14 s, 25 min 09 s, 25 min 17 s and 23 min 45 s existed, and a run crossed a threshold compaction and kept going (compaction report block inside the live run at 08:58:36, 10:24:55 and 11:00:00; the run that compacted at 11:00:00 reached its own `run_end` at 11:00:57). Nothing in pibot bounds the length of a run.
