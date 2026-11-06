@@ -357,11 +357,18 @@ var portShape = map[string][]string{
 	// SessionRecords arrives with change layered-module-architecture, row 14.5. The centre read the
 	// agent's own session records as its own machinery: it built the adapter's store value, named the
 	// store's record type and derived the directory that store walks. Five reads, none of them a question
-	// a different agent could answer. The port is the shape the centre asks in instead, and the five
-	// members stay five because which projects hold records, what the records of one project are, what
-	// one record says, what one record holds inside it and what may be removed are facts a caller can
-	// want apart.
-	"SessionRecords": {"ClearUnheld", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn"},
+	// a different agent could answer. The port is the shape the centre asks in instead, and the members stay
+	// few because which projects hold records, what the records of one project are, what one record says,
+	// what one record holds inside it and what may be removed are facts a caller can want apart.
+	//
+	// The sixth ask is row 8.5 of carry-agent-questions-to-the-interface: what the last turn of one record
+	// reached. It joined this port rather than becoming a new one because it is the same kind of fact - a
+	// question about a record, answered by the side that reads the agent's records - and because the
+	// alternative was the thing row 14.5 exists to refuse: a centre opening an agent's file to work out
+	// what its own conversation owes its reader. The row's own reason for asking is that a bridge starting
+	// after an ending cannot remember it, and a second copy of the ending in the bridge's storage would be
+	// one fact in two places (design.md D9).
+	"SessionRecords": {"ClearUnheld", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
 	"ProjectSource":  {"MergedProjects", "Projects"},
 	"CommandSource":  {"Commands", "RefreshCommands"},
 	"RuntimeFacts":   {"Stats", "Status"},

@@ -116,3 +116,71 @@ deadline when the asking side set one, which is what the ledger wait already ass
 tool this daemon runs reaches the reader through `select`. That matches the 0 daemon lines measured for the
 refusal path (see the correction in proposal.md), and it is why the facade-first rule costs nothing the slot rule
 did not already give.
+
+### D8. The ending kind travels on the cause the end event already carries
+Decided 2026-11-06 and landed by row 8.1 (commit `e3fed9a`); the row note and `internal/bot/bot.go` both cite
+this decision, which is why it is written down here rather than left in a commit message.
+
+The adapter is the only place that measures an ending, so it names the ending: `finalizeRun` calls
+`agentpi.EndingKind(stopReason, errMsg, text)` on the ending pi reported, and `EmitRunEnd` carries the name on
+the `Cause` slot of the end event it already publishes. The centre relays the cause; the interface reads the
+contract kind name (`contract.RunEndingCallNotExecuted`, `contract.RunEndingWithoutAnswerWords`) and owns the
+sentence the chat reads. No new door was opened: `StreamFinaliseHandler(ctx, chatID, text, stopReason)` keeps its
+signature, and the name arrives in the field the cause already travels in.
+
+Alternatives rejected: (a) letting the bridge keep deriving the ending from the text it is finalising from — the
+measured reason that is wrong is that a run whose answer streamed live carries other words at finalise time, so
+the text is not the ending; (b) a second carrier beside the cause, which would let two places state one ending and
+disagree; (c) letting the interface parse agent stop words — that is `classifyRunStop` reading pi's vocabulary,
+the leak `contract.StopCause` exists to close. `harnessCallIsWhole` stays in the interface because the markup has
+to come off the text a reader is served, and it no longer classifies.
+
+### D9. A report an ending owed is re-asked from the agent own record
+Decided 2026-11-06 after the Master's ruling on row 8.4 («надо запоминать id последнего репорта, кот. я отправил,
+а при просыпании проверять историю и смотреть, не осталось ли не отправленного репорта … при этом остановки и
+рестарты не должны стать медленнее. надёжную часть надо сделать в текущей сессии»).
+
+**What is already durable, measured 2026-11-06.** Three facts outlive the process today, and the second is the
+thing the Master asked to remember:
+1. the run record, open while the run has not reported its end — `pibot-runs.json` on this machine held
+   `open.123456789.session_ref` pointing at the session record the run was working in;
+2. the identity of the last message delivered to that chat — `last.123456789: "d68"`, read back by
+   `RunLedgerStore.LastDelivery` and handed to the adapter inside `agent.ResumeRequest.LastDelivery`;
+3. the agent own session record — the `.jsonl` pi writes as it works, which is where the ending itself lives.
+
+**What is not durable.** `Session.heldEnd` (`internal/pi/manager.go:1598`): the held ending is memory only, and
+it is the only copy of "this ending was held for an ask".
+
+**The decision.** No second copy of the ending is made. The evidence the restart needs is already on disk, and
+`openspec/specs/telegram-bridge/spec.md` already states where it is read from — "the outcome of a run is
+reconciled against the session history the agent owns" — so the daemon reads the record's tail at start:
+
+- the concrete agent side answers the question (`agent.SessionRecords` gains one read: what the record's last
+  turn reached), because "what shape of record means a finished turn that wrote no report" is the agent side
+  knowledge, and it reuses the classifier the ending kind already has (`agentpi.EndingKind`);
+- the centre's own boot loop that already raises a remembered session (`announceReboot`, fired from the command
+  warm, 13 times live between 2026-11-02 and 2026-11-06) speaks the sentence the ending calls for instead of the
+  generic reboot sentence; the ask sentence is the adapter's words (`agentpi.ClosingAskFor`), so no layer
+  invents a third sentence;
+- the answer arrives as an ordinary run, is delivered on the ordinary path, and the run record of the owed run is
+  replaced by the record of that run — nothing new is booked.
+
+**Why not the alternatives.** (a) *A durable marker written at the hold* (a stop note with a kind, or a new event
+kind published when the ending is held): it duplicates a fact the record already holds, and it needs a precedence
+rule against `markDrainCut`, which writes the same per-chat slot during a drain — measured: a drain that cuts a
+held ending would overwrite the marker and the distinction would be lost anyway. (b) *Reading the Telegram side
+for an undelivered report*: the ledger keeps no answer text by rule ("The ledger holds no answer content"), so the
+comparison would need new durable state. (c) *Driving the resume director at boot*: its reader is still unwired
+(`ReconcileRuns` has no production caller) and wiring it would put a second prompt into every chat the warm loop
+already woke — row 12.12 of `layered-module-architecture` settled that one loop per chat is the owner. That
+obligation is handed to that change as its own row rather than taken here.
+
+**What this must not cost.** Every read is on the start path: at stop and during a drain nothing reads a record,
+nothing wakes a session, and the drain window is spent exactly as today on the run and the answer in flight. One
+record tail per remembered chat, streamed and stopped at the first non-message entry beyond the tail, bounded by
+the number of chats this daemon remembers — 1 chat live today.
+
+**The false positive, accepted on purpose.** A run that hit the closing-ask chain limit ends the same way in the
+record and the reader was already told the run ended with no answer. The next start asks for the report once more,
+and the reader receives the report the ending owed. That is the ask doing its job late, not a duplicate delivery:
+the ask is one prompt, and the reader never receives a daemon-composed line.

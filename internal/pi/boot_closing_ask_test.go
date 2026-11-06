@@ -1,0 +1,379 @@
+package pi
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
+)
+
+// These tests are row 8.6 of carry-agent-questions-to-the-interface: the drive that asks an agent for a report
+// its ending owed must come from what is on disk, not from what a process remembered. A test cannot make the
+// live daemon die mid-hold on purpose — row 8.4 measured that a planned stop spends 240s of draining while the
+// hold lasts 30s, so no restart in the journal of 2026-11-02 through 2026-11-06 ever crossed a hold — but a
+// second centre over the same records is the same condition: nothing in it remembers the ending, and the only
+// place a sentence about that ending can come from is the record the agent keeps.
+//
+// The drive is spoken by the one loop the Master settled as its owner in row 12.12 of
+// layered-module-architecture: the startup command warm, which already raises every remembered session. Every
+// test here travels that door, and every one of them reads the prompt the woken agent was handed, because a
+// journal line saying "announced" is not evidence about what an agent was told.
+
+func TestAWokenSessionWhoseRecordEndedWithoutAReportIsAskedForIt(t *testing.T) {
+	logs := captureLog(t)
+	m, record := aChatRememberedWithARecord(t, 7,
+		userTurn("clean up the branch"),
+		toolTurn(),
+		assistantTurn("stop", ""),
+	)
+	door := wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 7)
+
+	got := door.only(t, "the wake-up of a session whose record ends wordless")
+	if !strings.Contains(got, agentpi.ClosingAsk) {
+		t.Fatalf("a woken session whose last turn closed with no words was told %q, want the ask for the report that ending owes", got)
+	}
+	if !strings.Contains(got, "a new process of the bridge is reading this session") {
+		t.Fatalf("the ask reached the agent without the fact that a new process is reading its session: %q", got)
+	}
+	if strings.Contains(got, "The turn that was cut is not in your record") {
+		t.Fatalf("a turn the record says closed on its own was told its turn was cut: %q", got)
+	}
+	// The line the live sighting of row 8.7 is read by: it names the chat, the kind, the stopReason the record
+	// spells and the record itself, so a journal entry says the same thing this test asserts.
+	want := "closing ask re-driven from the record chat=7 kind=" + contract.RunEndingWithoutAnswerWords +
+		` stop="stop" session=` + record
+	if countLines(logs, want) != 1 {
+		t.Fatalf("the drive did not say what it read and from where, want %q, journal was:\n%s", want, logs.String())
+	}
+}
+
+func TestAWokenSessionWhoseRecordWroteACallAsTextIsAskedForThatEnding(t *testing.T) {
+	logs := captureLog(t)
+	m, _ := aChatRememberedWithARecord(t, 8,
+		userTurn("read the skill file"),
+		assistantTurn("stop", `<tool_call>\n<function=read>\n<parameter=path>\n/media/x/SKILL.md\n</parameter>\n</function>\n</tool_call>`),
+	)
+	door := wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 8)
+
+	got := door.only(t, "the wake-up of a session whose last turn wrote a call as text")
+	if !strings.Contains(got, agentpi.ClosingAskForUnexecutedCall) {
+		t.Fatalf("a wordless turn that wrote a tool call as text was asked with the wrong sentence: %q", got)
+	}
+	if countLines(logs, "closing ask re-driven from the record chat=8 kind="+contract.RunEndingCallNotExecuted) != 1 {
+		t.Fatalf("the drive did not name the ending the record says, journal was:\n%s", logs.String())
+	}
+}
+
+func TestAWokenSessionWhoseRecordWasCutMidActionStillHearsTheRebootSentence(t *testing.T) {
+	logs := captureLog(t)
+	m, _ := aChatRememberedWithARecord(t, 9,
+		userTurn("clean up the branch"),
+		toolTurn(),
+	)
+	door := wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 9)
+
+	got := door.only(t, "the wake-up of a session whose record ends mid-action")
+	if got != toldToTheAgent(agentpi.RebootNotice) {
+		t.Fatalf("a session whose turn a restart cut was told %q, want the reboot sentence it was told before, unchanged", got)
+	}
+	if countLines(logs, "reboot announced to chat=9") != 1 {
+		t.Fatalf("the reboot sentence was driven without saying so, journal was:\n%s", logs.String())
+	}
+	if countLines(logs, "closing ask re-driven from the record") != 0 {
+		t.Fatalf("a turn that never reached its end was asked for a report it never owed, journal was:\n%s", logs.String())
+	}
+}
+
+func TestAWokenSessionThatAlreadyWroteItsReportIsNotAskedForOne(t *testing.T) {
+	m, _ := aChatRememberedWithARecord(t, 10,
+		userTurn("clean up the branch"),
+		assistantTurn("stop", "Готово, мой властелин."),
+	)
+	door := wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 10)
+
+	if got := door.only(t, "the wake-up of a session that reported itself"); got != toldToTheAgent(agentpi.RebootNotice) {
+		t.Fatalf("a session whose last turn wrote its report was asked for one again: %q", got)
+	}
+}
+
+// TestAReportThatArrivedIsNotAskedForByTheNextStart is what keeps one ending from being asked about twice
+// across restarts, and it is kept by the fact of the answer rather than by a marker: the agent's reply to the
+// ask is a turn the record keeps, and a record whose last turn wrote words owes nothing. Same reading the ask
+// was driven from, second centre over the same records, no memory of having asked.
+func TestAReportThatArrivedIsNotAskedForByTheNextStart(t *testing.T) {
+	m, record := aChatRememberedWithARecord(t, 11,
+		userTurn("clean up the branch"),
+		assistantTurn("stop", ""),
+	)
+	door := wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 11)
+	if got := door.only(t, "the first wake-up, which owes the ask"); !strings.Contains(got, agentpi.ClosingAsk) {
+		t.Fatalf("the first start did not ask for the owed report: %q", got)
+	}
+
+	// The ask opened a turn, and the turn the agent wrote landed in the same record: that is the ordinary
+	// delivery path, with nothing new booked anywhere by this row.
+	appendTurns(t, record,
+		userTurn(agentpi.ClosingAsk),
+		assistantTurn("stop", "Ветку подчистил, всё по месту."),
+	)
+
+	next := aCentreOverTheSameRecords(t, 11, record)
+	asked := wireTheAgentDoor(next)
+	wakeRememberedSession(t, next, 11)
+	if got := asked.only(t, "the second wake-up, over the record the answer changed"); got != toldToTheAgent(agentpi.RebootNotice) {
+		t.Fatalf("the next start asked a second time for a report the record says arrived: %q", got)
+	}
+}
+
+// TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken keeps the read an improvement rather than a
+// requirement: no reading of the agent's records was wired into this centre at all, and the wake-up the Master
+// ordered on 2026-11-03 («Уведомлять сессию нужно независимо от того, закончен ран или нет») still happens,
+// with the refusal said out loud instead of answered with a guess.
+func TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken(t *testing.T) {
+	logs := captureLog(t)
+	dir := t.TempDir()
+	record := writeRecordFile(t, dir, userTurn("clean up the branch"), assistantTurn("stop", ""))
+	m, _ := aWarmedManager(t, map[int64]map[string]string{12: rememberedChat(dir, record)})
+	door := wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 12)
+
+	if got := door.only(t, "the wake-up of a session whose records nobody wired"); got != toldToTheAgent(agentpi.RebootNotice) {
+		t.Fatalf("an unwired record reading changed the sentence the agent is told: %q", got)
+	}
+	if countLines(logs, "no agent session records were handed to this centre") == 0 {
+		t.Fatalf("the missing wiring was not said out loud, journal was:\n%s", logs.String())
+	}
+}
+
+// TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone is the cost the Master ruled out
+// («остановки и рестарты не должны стать медленнее»): the read is one bounded tail of one file, made on the
+// path that was going to raise the session anyway, and the way a session is closed reads no record at all.
+func TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone(t *testing.T) {
+	dir := t.TempDir()
+	record := writeRecordFile(t, dir, userTurn("clean up the branch"), assistantTurn("stop", ""))
+	m, _ := aWarmedManager(t, map[int64]map[string]string{13: rememberedChat(dir, record)})
+	counted := &countRecordReads{inner: agentpi.SessionStore{Dir: dir}}
+	m.SetSessionRecords(counted)
+	wireTheAgentDoor(m)
+	wakeRememberedSession(t, m, 13)
+
+	if got := counted.called("TurnEnding"); got != 1 {
+		t.Fatalf("waking one remembered session read %d record tails, want one", got)
+	}
+	for method, n := range counted.snapshot() {
+		if method != "TurnEnding" && n > 0 {
+			t.Fatalf("waking a remembered session asked the records for %s as well (%d times): the wake-up owes one question about one tail, not a walk through the agent's store", method, n)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	m.CloseAll(ctx)
+	if got := counted.called("TurnEnding"); got != 1 {
+		t.Fatalf("closing the sessions a chat left behind read %d record tails: a stop or a drain must not become slower by what only a start reads", got)
+	}
+}
+
+// countRecordReads counts what a centre asks the agent's records, per ask. It stands in front of the real
+// store rather than replacing it, so the counts are made of a reading that really answers.
+type countRecordReads struct {
+	inner agent.SessionRecords
+	mu    sync.Mutex
+	calls map[string]int
+}
+
+func (c *countRecordReads) call(method string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.calls == nil {
+		c.calls = map[string]int{}
+	}
+	c.calls[method]++
+}
+
+// snapshot copies the counts, so an assertion never reads the map the counting side writes to.
+func (c *countRecordReads) snapshot() map[string]int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]int{}
+	for k, v := range c.calls {
+		out[k] = v
+	}
+	return out
+}
+
+func (c *countRecordReads) called(method string) int { return c.snapshot()[method] }
+
+func (c *countRecordReads) ProjectsWithRecords(ctx context.Context) ([]agent.ProjectMeta, error) {
+	c.call("ProjectsWithRecords")
+	return c.inner.ProjectsWithRecords(ctx)
+}
+
+func (c *countRecordReads) RecordsIn(ctx context.Context, dir string) ([]agent.SessionMeta, error) {
+	c.call("RecordsIn")
+	return c.inner.RecordsIn(ctx, dir)
+}
+
+func (c *countRecordReads) RecordByRef(ctx context.Context, ref agent.SessionRef) (agent.SessionMeta, bool, error) {
+	c.call("RecordByRef")
+	return c.inner.RecordByRef(ctx, ref)
+}
+
+func (c *countRecordReads) RecordExchanges(ctx context.Context, ref agent.SessionRef, limit int) ([]agent.QAExchange, error) {
+	c.call("RecordExchanges")
+	return c.inner.RecordExchanges(ctx, ref, limit)
+}
+
+func (c *countRecordReads) ClearUnheld(ctx context.Context, dir string, held []agent.SessionRef) (int, error) {
+	c.call("ClearUnheld")
+	return c.inner.ClearUnheld(ctx, dir, held)
+}
+
+func (c *countRecordReads) TurnEnding(ctx context.Context, ref agent.SessionRef) (agent.TurnEnding, bool, error) {
+	c.call("TurnEnding")
+	return c.inner.TurnEnding(ctx, ref)
+}
+
+// agentDoor stands in for the door a prompt travels to the agent, and remembers what each woken session was
+// handed. A real send would park the session on a client with no pi behind it; what these rows have to be able
+// to read is the sentence the agent was given, and the door is where that is visible.
+type agentDoor struct {
+	mu      sync.Mutex
+	prompts []string
+}
+
+// wireTheAgentDoor stands in at the agent door and at the process start, since a woken session needs both: a
+// client to hold and a place its prompt goes.
+func wireTheAgentDoor(m *Manager) *agentDoor {
+	d := &agentDoor{}
+	m.sendPromptFn = func(_ context.Context, _ *Session, command map[string]any) (*RpcResponse, error) {
+		message, _ := command["message"].(string)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.prompts = append(d.prompts, message)
+		return &RpcResponse{Success: true}, nil
+	}
+	m.startClientFreshFn = func(_ context.Context, _ string) (*Client, error) {
+		return newSilentClient(), nil
+	}
+	// The remembered session is attached by the switch RPC, and a client with no pi behind it answers nothing:
+	// without this seam the warm never reaches the agent and never speaks the wake-up sentence at all.
+	m.switchSession = func(_ context.Context, _ int64, _ string) error { return nil }
+	return d
+}
+
+// only answers with the one sentence a wake-up spoke, and fails the test over both ways it can be wrong: a
+// wake-up that said nothing, and a wake-up that spoke twice to one agent.
+func (d *agentDoor) only(t *testing.T, when string) string {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		d.mu.Lock()
+		n := len(d.prompts)
+		d.mu.Unlock()
+		if n >= 1 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("%s said nothing to the agent, want one sentence", when)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.prompts) != 1 {
+		t.Fatalf("%s spoke %d sentences to one woken agent, want one: %q", when, len(d.prompts), d.prompts)
+	}
+	return d.prompts[0]
+}
+
+// toldToTheAgent is a sentence put through the door a reader message travels, which is the shape the wake-up
+// prompt arrives in: the bridge marks whose words these are before the agent reads them. The marker belongs to
+// that door, so no test here spells it out.
+func toldToTheAgent(sentence string) string { return agentpi.AgentFacingMessage(sentence, nil) }
+
+// wakeRememberedSession travels the startup door: the command warm that raises a remembered session and tells
+// its agent the process reading it is a new one. What the warm answers about commands is not what these tests
+// read, so its context is cut short rather than sat through.
+func wakeRememberedSession(t *testing.T, m *Manager, chatID int64) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_ = m.WarmAgentCommands(ctx, chatID)
+}
+
+// aChatRememberedWithARecord is the state a daemon leaves behind: one chat with the project it was bound to and
+// the session it was working in, and that session's own record on disk. It answers with the centre that took
+// the state up, and with the record's reference.
+func aChatRememberedWithARecord(t *testing.T, chatID int64, entries ...string) (*Manager, string) {
+	t.Helper()
+	dir := t.TempDir()
+	record := writeRecordFile(t, dir, entries...)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{chatID: rememberedChat(dir, record)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	return m, record
+}
+
+// aCentreOverTheSameRecords is the second process: a centre built over the state and the records the first one
+// left behind, holding no memory of what the first one did.
+func aCentreOverTheSameRecords(t *testing.T, chatID int64, record string) *Manager {
+	t.Helper()
+	dir := filepath.Dir(record)
+	m, _ := aWarmedManager(t, map[int64]map[string]string{chatID: rememberedChat(dir, record)})
+	m.SetSessionRecords(agentpi.SessionStore{Dir: dir})
+	return m
+}
+
+func writeRecordFile(t *testing.T, dir string, entries ...string) string {
+	t.Helper()
+	record := filepath.Join(dir, "2026-11-06T11-11-50-235Z_01a1b08e-c9da-730f-8793-aa2f1e7ed0a3.jsonl")
+	if err := os.WriteFile(record, []byte(strings.Join(entries, "\n")+"\n"), 0o600); err != nil {
+		t.Fatalf("the agent record cannot be written: %v", err)
+	}
+	return record
+}
+
+func appendTurns(t *testing.T, record string, entries ...string) {
+	t.Helper()
+	f, err := os.OpenFile(record, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatalf("the agent record cannot be appended to: %v", err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(strings.Join(entries, "\n") + "\n"); err != nil {
+		t.Fatalf("the agent record cannot be written to: %v", err)
+	}
+}
+
+// assistantTurn is one entry of the shape pi writes: role, its own stopReason, and the content blocks it writes
+// text into. A newline inside the text is spelled the way JSON spells it, "\\n".
+func assistantTurn(stopReason, text string) string {
+	if text == "" {
+		return `{"type":"message","message":{"role":"assistant","stopReason":"` + stopReason + `","content":[]}}`
+	}
+	return `{"type":"message","message":{"role":"assistant","stopReason":"` + stopReason +
+		`","content":[{"type":"text","text":"` + text + `"}]}}`
+}
+
+func userTurn(text string) string {
+	return `{"type":"message","message":{"role":"user","content":[{"type":"text","text":"` + text + `"}]}}`
+}
+
+// toolTurn is a turn that reached stopReason "toolUse": the record says the agent asked for an action and the
+// turn never came back from it. That is a turn a restart cut, not an ending the reader was owed nothing for.
+func toolTurn() string {
+	return `{"type":"message","message":{"role":"assistant","stopReason":"toolUse","content":[{"type":"toolCall","name":"read","arguments":{"path":"/tmp/x"}}]}}`
+}

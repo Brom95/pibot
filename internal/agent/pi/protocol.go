@@ -498,3 +498,19 @@ func ClosingAskFor(kind string) string {
 	}
 	return ClosingAsk
 }
+
+// ClosingAskAfterRestart is the closing ask as a process that started after the ending speaks it.
+// ClosingAskFor is spoken in the moment of an ending, by the bridge that stood in it; a bridge that finds the
+// ending later has to say where the sentence comes from, or an agent whose turn was never interrupted reads
+// an unmarked ask as its own live work being stopped. The reboot sentence stays in front: that a new process
+// is reading the session is a fact the agent must hold either way (docs/message-types.md: a reopened session
+// keeps its history and keeps nothing of a turn a restart cut).
+//
+// An ending the closing ask does not belong to is answered with no sentence at all, so the one place that
+// decides which endings owe a report stays EndingKind, and a centre asking this question never decides it.
+func ClosingAskAfterRestart(kind string) string {
+	if kind == "" {
+		return ""
+	}
+	return RebootNotice + " This bridge read the end of your record while it woke your session, and this is what the record says about the turn that ended there: " + ClosingAskFor(kind)
+}

@@ -27,6 +27,17 @@ func TestTheStartupWarmTellsEveryRememberedSessionItWarmed(t *testing.T) {
 		started <- d
 		return newSilentClient(), nil
 	}
+	// A remembered session is reached through the switch RPC, and the sentence is handed over the agent door.
+	// A client with no pi behind it answers neither, so without these two seams the warm never reaches its
+	// agent — which is how this test came to assert the starting of two processes while its name claimed the
+	// telling of two sessions. Measured 2026-11-06 while row 8.6 of carry-agent-questions-to-the-interface
+	// wired the same door for real: the warm of a remembered chat failed with "the command warm for chat=10
+	// reached no agent … pi rpc timeout", and no wake-up sentence was spoken at all.
+	m.switchSession = func(_ context.Context, _ int64, _ string) error { return nil }
+	m.sendPromptFn = func(_ context.Context, _ *Session, _ map[string]any) (*RpcResponse, error) {
+		return &RpcResponse{Success: true}, nil
+	}
+	logs := captureLog(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -47,6 +58,20 @@ func TestTheStartupWarmTellsEveryRememberedSessionItWarmed(t *testing.T) {
 	}
 	if !seen[dirA] || !seen[dirB] {
 		t.Fatalf("the warm woke sessions in %v: each remembered chat is woken in its own recorded directory and told there", keys(seen))
+	}
+	// The telling itself: one sentence per woken chat, said out loud in the journal, and neither chat left
+	// out because the other was warmed first.
+	for waited := 0; countLines(logs, "reboot announced to chat=") != 2; waited++ {
+		if waited > 600 {
+			t.Fatalf("the warm started both sessions and told %d of them, want both:\n%s",
+				countLines(logs, "reboot announced to chat="), logs.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for _, want := range []string{"reboot announced to chat=7", "reboot announced to chat=9"} {
+		if countLines(logs, want) != 1 {
+			t.Fatalf("the warm did not tell one of the two sessions it woke, want %q, journal was:\n%s", want, logs.String())
+		}
 	}
 }
 

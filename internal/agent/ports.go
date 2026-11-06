@@ -98,6 +98,36 @@ type SessionRecords interface {
 	// and reports how many went. A record named in held is never removed, and another project's
 	// records are never touched.
 	ClearUnheld(ctx context.Context, dir string, held []SessionRef) (int, error)
+
+	// TurnEnding reports what one record's final turn reached. The second answer says whether this
+	// agent holds the record at all, so a record that is not there is never answered as a turn that
+	// reached nothing; an error is only a read that could not happen. This is the one question a
+	// process cannot answer out of its own memory — see TurnEnding.
+	TurnEnding(ctx context.Context, ref SessionRef) (TurnEnding, bool, error)
+}
+
+// TurnEnding is what the final turn of one record reached, as the agent's own record spells it.
+//
+// It exists for the question a bridge cannot answer out of its own memory: "is this session owed the
+// report its last turn never wrote?" A bridge that starts after an ending does not remember an ending it
+// was not alive for, and a second copy of the ending in the bridge's own storage would be one fact held by
+// two places at once — design.md D9 of carry-agent-questions-to-the-interface refused that and pointed at
+// what is durable already instead: the record the agent keeps about its session. So the question about a
+// record is asked of the record, and this is the shape of the answer.
+//
+// It carries no answer words. A report owed is a fact about how a turn ended, not text to be replayed:
+// the ask goes to the agent, and whatever the agent writes in answer travels the ordinary delivery path.
+type TurnEnding struct {
+	// Reached names what the turn reached, in the ending-kind names the contract owns — the two a
+	// reader is left without a report for are contract.RunEndingWithoutAnswerWords and
+	// contract.RunEndingCallNotExecuted. It is empty when the tail of the record is not a turn that
+	// reached its end: a record that stops mid-action, or that ends with a question nobody answered,
+	// says that nothing is owed.
+	Reached string
+
+	// Kind is the agent's own spelling of the ending as its record writes it. It is kept so that the
+	// line a bridge drives from this can say what it read, not only what it concluded.
+	Kind string
 }
 
 // ProjectSource is the ability to report the directories the agent knows as projects:

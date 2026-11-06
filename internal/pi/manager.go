@@ -85,6 +85,10 @@ type Manager struct {
 	// switchSession fakes the pi session switch RPC for tests; nil means the
 	// real client-backed switch runs.
 	switchSession func(ctx context.Context, chatID int64, sessionPath string) error
+	// sendPromptFn overrides how a prompt reaches the session's agent for tests; nil means
+	// the real sendPrompt runs. A test that has to say what a woken agent was told stands in
+	// here, the same way startClientFreshFn stands in for the process start.
+	sendPromptFn func(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error)
 	// restartFunc is the injected runner a service restart request is handed to, and
 	// restartMu guards it. The manager performs no restart of its own and knows nothing
 	// about how a service is started: without a runner it reports that it cannot restart.
@@ -772,6 +776,10 @@ func (noRecords) ClearUnheld(context.Context, string, []agent.SessionRef) (int, 
 	return 0, errNoSessionRecords
 }
 
+func (noRecords) TurnEnding(context.Context, agent.SessionRef) (agent.TurnEnding, bool, error) {
+	return agent.TurnEnding{}, false, errNoSessionRecords
+}
+
 // Create starts a new session for a chat in the given directory, replacing any
 // previously known session for that chat.
 func (m *Manager) Create(ctx context.Context, chatID int64, dir string) (*Session, error) {
@@ -1175,7 +1183,11 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 			m.noteCutRunLocked(chatID, notice)
 		}
 	}
-	resp, err := m.sendPrompt(ctx, s, agentpi.PromptCommand(message, images))
+	send := m.sendPrompt
+	if m.sendPromptFn != nil {
+		send = m.sendPromptFn
+	}
+	resp, err := send(ctx, s, agentpi.PromptCommand(message, images))
 	// On any send failure, queue the prompt for retry instead of returning an
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
@@ -2327,7 +2339,19 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 		}
 		return
 	}
+	// Row 8.5 of carry-agent-questions-to-the-interface, in the shape the Master gave on 2026-11-06
+	// («при просыпании проверять историю и смотреть, не осталось ли не отправленного репорта … остановки и
+	// рестарты не должны стать медленнее»): the record the agent keeps about its own session says how its
+	// last turn ended, and that fact outlives the process that wrote it. A turn the record shows closing
+	// without the report its reader was owed is asked for that report, in the sentence the wording module
+	// says that ending calls for; every other session hears the reboot sentence it heard before. The read
+	// is one bounded tail of one file, for one chat, on the path that was going to start this session
+	// anyway — nothing of it is on the way a stop or a drain travels.
 	text := agentpi.RebootNotice
+	ask, ending := m.closingAskTheRecordOwes(ctx, chatID)
+	if ask != "" {
+		text = ask
+	}
 	if named := strings.TrimSpace(reason); named != "" {
 		text += " The bridge names the reason it gave up on the run: " + named
 	}
@@ -2338,7 +2362,33 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 		log.Printf("pibot: reboot announcement for chat=%d did not reach the agent: %v", chatID, err)
 		return
 	}
+	if ask != "" {
+		log.Printf("pibot: closing ask re-driven from the record chat=%d kind=%s stop=%q session=%s: owed=%v", chatID, ending.Reached, ending.Kind, m.LastSession(chatID), owed)
+		return
+	}
 	log.Printf("pibot: reboot announced to chat=%d at the wake-up of its session: owed=%v", chatID, owed)
+}
+
+// closingAskTheRecordOwes asks the agent's own record what this conversation's final turn reached, and
+// answers with the sentence the ending calls for. It is empty when nothing is owed: when the record's tail
+// is not a turn that closed wordless, when this centre was never handed a reading of the records, when the
+// read could not happen, or when the conversation has no session bound to it. Every one of those answers is
+// the reboot sentence of before, because the ask improves a sentence that is already spoken rather than
+// becoming something the wake-up cannot proceed without.
+func (m *Manager) closingAskTheRecordOwes(ctx context.Context, chatID int64) (string, agent.TurnEnding) {
+	ref := agent.SessionRef(m.LastSession(chatID))
+	if ref == "" {
+		return "", agent.TurnEnding{}
+	}
+	ending, held, err := m.recordReading().TurnEnding(ctx, ref)
+	if err != nil {
+		log.Printf("pibot: the wake-up read of the session record of chat=%d could not be made: %v", chatID, err)
+		return "", agent.TurnEnding{}
+	}
+	if !held {
+		return "", agent.TurnEnding{}
+	}
+	return agentpi.ClosingAskAfterRestart(ending.Reached), ending
 }
 
 // driveNoticeTimeout bounds a notice drive: it is a fact being carried, not a task to finish, and a drive

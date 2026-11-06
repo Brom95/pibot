@@ -49,3 +49,65 @@ from the daemon own judgement about what the reader meant.
 - **WHEN** the run that asked a question ends while that question is still open
 - **THEN** the question keeps its controls, the daemon sends no answer for it, and the next run re-asks it
   the way the existing re-ask rule states
+
+### Requirement: A report an ending owed survives the process that owed it
+The system SHALL tell, once it starts again, that a conversation last reached an ending which owes the reader a
+report, and SHALL ask for that report without waiting for the reader to say anything. The evidence it reads is the
+run record it already keeps together with the session record the agent owns; the system keeps no second copy of an
+ending, and only the agent side answers what its own record says the last turn reached.
+
+#### Scenario: The process that held the ending is gone
+- **WHEN** the daemon starts again and a conversation's last recorded turn is an ending that wrote no report words
+- **THEN** that session's agent is asked for the report on the ordinary prompt door, with no reader message having
+  arrived
+
+#### Scenario: The ending whose call was written as text is named as what it was
+- **WHEN** the record ends with a turn whose whole text was a tool call written as text and nothing executed it
+- **THEN** the agent is told that measured fact and asked either to re-issue the call in the form this harness takes
+  calls or to write the final message the reader waits for
+
+#### Scenario: One ending is not asked for twice
+- **WHEN** the report the ask produced has reached the chat
+- **THEN** the record's last turn is no longer an ending that owes words, and a later start asks nothing
+
+#### Scenario: The ask is carried by the run it starts
+- **WHEN** the woken agent answers the ask
+- **THEN** its words travel to the chat as an ordinary run's answer, and the daemon adds no line of its own
+
+### Requirement: A restart is not made slower by what a start reads
+The system SHALL read what it needs about an unfinished run when it starts, and SHALL read no session record, wake
+no session and ask no agent on the path that stops or restarts it. The drain keeps spending its window on the run
+in flight and the answer being written, exactly as it did before this reading existed.
+
+#### Scenario: A stop is asked for while a run is in flight
+- **WHEN** the daemon is asked to stop or restart with a run in flight
+- **THEN** no session record is opened, no agent is asked anything, and the drain window is spent on the run and
+  its answer as before
+
+#### Scenario: A record that cannot be read stops nothing
+- **WHEN** the starting daemon asks about a session record and cannot read it
+- **THEN** it falls back to the sentence it spoke before this reading existed, and the start continues
+
+## MODIFIED Requirements
+
+### Requirement: A session woken after a restart tells its agent
+The centre SHALL wake every conversation its state file remembers with a working session, in the directory the
+state file recorded, and SHALL put a sentence in front of that session agent through the same door a reader message
+travels on. Whether a session is woken SHALL be conditioned on nothing about how the previous run ended. Which
+sentence is spoken SHALL be read from the record the agent owns for that session: a conversation whose last
+recorded turn reached an ending that owes the reader a report is asked for that report, and every other
+conversation is told the reboot sentence it was told before.
+
+#### Scenario: A remembered session is woken with no run records at all
+- **WHEN** the centre starts and its state file remembers a conversation with a working session while nothing is
+  known about any run of that conversation
+- **THEN** the session is started in its own recorded directory and its agent receives the reboot sentence
+
+#### Scenario: The notice is not duplicated by a later prompt
+- **WHEN** a wake-up notice already carries a restart the bridge owed to that session
+- **THEN** a later reader prompt does not tell the agent about the same restart a second time
+
+#### Scenario: The last recorded turn closed without writing its report
+- **WHEN** the woken session own record ends with a turn that reached its end and wrote no report words
+- **THEN** the agent is asked for the report that ending owes, and is told neither that its turn was cut nor that a
+  turn is missing from its record

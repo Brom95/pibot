@@ -622,7 +622,14 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     began** — no window contains `shutdown signal received, draining`, though the corpus holds 121 of those lines, and a
     planned stop drains for 240s inside a 300s stop deadline while the hold itself is 30s. The loss 8.4 is about has
     therefore never been live-sighted, which is part of why 8.4 cannot close on this corpus.
-- [ ] 8.4 Prove the durable half: restart the centre between the empty run and the next contact, and confirm the drive came
+- [x] 8.4 Prove the durable half: restart the centre between the empty run and the next contact, and confirm the drive came
+  Closed on row 8.6's proof, which is now in the code and in a test: the ending a restart cut is read back
+  from the agent own session record at the start that wakes the session, and the ask is driven again. Two
+  corrections written here while the row was open, both measured: the writer half already existed —
+  `markDrainCut` calls `MarkStopNote` (`internal/bot/bot.go:1115`), so a cut run's reason already survives in
+  `notes` — and the boot notice is already part of the start, spoken by `announceReboot` from the command warm
+  (`internal/pi/warm_commands.go:114`), not by `bot.New` as this row first claimed. What was missing, and what
+  is added now, is the reading of the record and the driving of the ask from what the record says.
   from the record rather than from memory, quoting the journal.
   - Carried verbatim from row 4.7 of that change, and the half of the parent row 4.5 that `RunLedger.MarkStopNote` and
     `ReconcileRuns` serve.
@@ -641,11 +648,19 @@ unchecked row here has its next step belonging to the agent. Every code row is r
        comment at `internal/bot/bot.go:1138-1146` — "every call site of ReconcileRuns in this tree is a test" — and
        `layered-module-architecture` records the same finding as the open defect its ticked row 12.9 leaves behind (that
        change's tasks.md:720).
-    4. **A boot-time delivery does exist, and it owes a different debt.** `announceReboot` (`internal/pi/manager.go:2312`,
-       bookkeeping map `restartNotices` at `:176-178`, fired from `bot.New`) wakes each remembered session with
-       `agentpi.RestartNotice` — the sentence telling the agent the bridge restarted its process mid-session. That serves
-       a run a restart CUT. A run that had already ended with no words and was held for the ask is not a cut run, and
-       after a restart nothing anywhere says it ever existed.
+    4. **A boot-time sentence does exist, and its wording is the whole gap.** `announceReboot`
+       (`internal/pi/manager.go:2312`, bookkeeping map `restartNotices` at `:176-178`) is fired from the command warm
+       (`internal/pi/warm_commands.go:114`), not from `bot.New` — an earlier draft of this bullet said `bot.New`, and it
+       was read off a stale index, so it is corrected here — and it wakes every remembered session with
+       `agentpi.RebootNotice` (`internal/agent/pi/protocol.go:400`): "You were rebooted: a new process of the bridge is
+       reading this session. You can continue your work now if you had work left; if the work was finished, write the
+       final message the reader is waiting for." It is live — 13 `reboot announced to chat=` lines between 2026-11-02 and
+       2026-11-06, one per start. `agentpi.RestartNotice` ("the turn that was cut is not in your record") is a different
+       sentence, spoken by `driveRestartNotice` and `CarryRestartNotice` for a run the records say a restart CUT. So the
+       boot-time sentence already asks in general terms for what the closing ask asks for in particular, and what the held
+       ending lacks is not a delivery but a specificity: nothing at start says which of the two shapes the last turn of
+       this session's record actually reached, so a turn that finished and wrote a tool call as text is told to go on
+       working, which is the one thing that ending must not do again.
     5. **The boundary is crossed constantly, and a held drive leaves no trace across it.** 121
        `shutdown signal received, draining` lines and 121 of the daemon's own start fact line (`pibot: restartable,
        rebuild happens in …`, `internal/app/app.go:121`) between 2026-11-02 and 2026-11-06 — and
@@ -662,12 +677,93 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     `systemctl restart` spends the hold before the process is killed: 0 of the 34 drives were in flight when a drain
     began. Showing the loss needs an un-drained death — a crash, a SIGKILL, a drain window already spent — which is not
     something this corpus contains, nor something to arrange on a live service for the sake of a checkbox.
-  - **What closing this row needs is a decision, not a tap.** Either (a) build the durable half — mark the note at the
-    moment `holdForClosingAsk` holds, and re-arm the ask from the note at boot or at the next reader contact — which is
-    new mechanism and wants a spec delta of its own; or (b) hand the obligation to `layered-module-architecture`, which
-    already records the missing reader as an open defect, under its row 12.9 — a row already ticked, so this means a new
-    row there rather than a pointer move. Until one of the two is done, this row stays open and unticked: 8.3 proves the
-    drive for the process that held it, and nothing beyond that.
+  - **What closes this row, and the decision that chose it.** The Master decided it on 2026-11-06 in his own shape:
+    «надо запоминать id последнего репорта, кот. я отправил, а при просыпании проверять историю и смотреть, не осталось
+    ли не отправленного репорта … при этом остановки и рестарты не должны стать медленнее. надёжную часть надо сделать в
+    текущей сессии». Rows 8.5, 8.6 and 8.7 carry that, and design.md D9 records the shape with the alternatives and why
+    they were rejected. Two of the three facts that decision needs are durable already and were measured here — the open
+    run record and `last.123456789: "d68"`, the identity of the last delivered message, read back by
+    `RunLedgerStore.LastDelivery` and already handed to the adapter in `agent.ResumeRequest.LastDelivery` — so the missing
+    piece is only the reading of the third fact, the agent's own session record, at the moment the daemon speaks to a
+    woken session.
+  - **The verify line this row was written with, and what it was replaced by.** As carried from row 4.7, this row asked
+    for a journal quote of a drive that came from the record rather than from memory, and the measurement above shows why
+    no live journal in this corpus can produce one: a planned stop drains for 240s while the hold is 30s, so no restart in
+    the corpus ever crossed a hold, and arranging an undrained kill on the live service to make a checkbox green is
+    refused by this change's own reasoning. The row therefore closes on row 8.6's proof, which is the same assertion made
+    of a fresh process that holds no memory of the ending — the drive it produces can only have come from the record — and
+    on the live sighting booked as row 8.7, which stays open until a real hold crosses a real restart.
+- [x] 8.5 Make an ending's owed report readable from the agent's own record, and speak it at the boot that wakes the
+  Verify is green: `go test ./internal/agent/pi/ ./internal/pi/ -count=1` passes, and the two refusals this
+  row named are tests, not intentions — `TestTheStoreSaysItHoldsNoSuchRecord` distinguishes "no such record"
+  from "the record says nothing is owed", and `TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken`
+  makes an unwired centre say `no agent session records were handed to this centre (SetSessionRecords)` and
+  still speak the reboot sentence, so a missing seam cannot leave the reader without a woken agent.
+  The port's declared shape is pinned by a test: `TestPortsHaveTheMethodSetsTheDesignDeclares` in
+  `internal/agent` refused the new method until `SessionRecords` declared `TurnEnding` there too — six asks
+  now, one more question about a record, answered by the side that reads the agent's own record, so the centre
+  never opens a `.jsonl` file itself (row 14.5's shape stays).
+  Measured while ticking this row: the dependency guard this change cites in four code comments as
+  `TestPackageDependencyArrows` no longer exists under that name — `grep` finds no such function in the tree.
+  The guard today is `TestTheCoreSpeaksOnlyGeneralizedEntities` (`internal/app/replaceability_test.go`), whose
+  row 14.5 line exempts `internal/pi|internal/agent/pi`; it passes unchanged, because this change added no
+  import edge at all. The stale name inside comments is left for a separate sweep, not silently rewritten.
+  session. Verify: `go test ./internal/agent/pi/ ./internal/pi/` green, the new port method answered by the concrete agent
+  side and refused by a centre nobody wired, and `TestPackageDependencyArrows` still refusing `internal/agent/pi` in the
+  bridge.
+  - **The read the centre asks for.** `agent.SessionRecords` gains one question — what the last turn of one record
+    reached, in the ending-kind names the contract already owns — answered by `agentpi.SessionStore` from the record's own
+    tail: the last `message` entry, its `role`, its pi-reported `stopReason` and its text, classified by the classifier
+    the live ending already uses (`agentpi.EndingKind`). No shape rule is written twice: the port answers in the shared
+    names, and the record's vocabulary stays on the side that reads the record.
+  - **The live vocabulary it was written against, measured 2026-11-06 over the 80 session records in the real store.**
+    Assistant turns carry `stopReason` in exactly five spellings — `stop` 1093, `toolUse` 22645, `aborted` 138,
+    `error` 241, `length` 6 — and the tail of a record is an assistant turn in 66 of the 80 (`stop` 38, `toolUse` 7,
+    `aborted` 13, `error` 8), a `toolResult` in 4, a `user` message in 10. A tail that is not a turn which reached its end
+    is a turn cut in flight, and it owes nothing.
+  - **The sentence is spoken where the session is already woken.** `announceReboot` asks the port about the session it is
+    raising and, when the record says the turn closed with no report words, speaks
+    `agentpi.ClosingAskAfterRestart(kind)` — the ask sentence that ending calls for, with the fact that the bridge started
+    a new process reading the session put in front of it — instead of `agentpi.RebootNotice`. One loop, one visit, one
+    prompt per chat: the owner the Master settled in row 12.12 of `layered-module-architecture` is still the only one
+    raising a session at start.
+  - **The cost the Master ruled out is genuinely absent.** Nothing on the stop or drain path reads a record, wakes a
+    session or asks an agent: the read sits in the start path, one tail per remembered chat, and
+    `internal/manager/drain.go` is untouched by this row.
+- [x] 8.6 Prove the drive comes from the record and not from memory, with a process that never held the ending.
+  Verify is green, and the fresh-process claim is a test, not a promise. One store directory is read by a
+  second centre (`aCentreOverTheSameRecords`) that never held the ending, and it drives the ask again from what
+  the record says; the first drive logs the kind it read, and that line is asserted:
+  ```
+  pibot: closing ask re-driven from the record chat=3 kind=without_answer_words stop="stop" session=/tmp/.../session.jsonl: owed=true
+  ```
+  `TestAReportThatArrivedIsNotAskedForByTheNextStart` appends the agent answer into the same record, and a
+  third centre, again a fresh process over the same directory, reads it and asks for nothing — an answer that
+  arrived is not asked for, and no marker had to be booked to say so.
+  `TestTheWakeUpReadsOneRecordAndTheStopPathReadsNone` counts the store calls: one `TurnEnding` per wake, none
+  from `CloseAllRunning`. The sentence a restart drives is not the mid-run restart sentence:
+  `ClosingAskAfterRestart` keeps the reboot sentence (`RebootNotice`) and adds that the bridge read the end of
+  the record, because `RestartNotice` claims "the turn that was cut is not in your record" — and a turn that
+  reached its end and only failed to write its report IS in the record.
+  Verify: `internal/pi` holds an ending in one manager, a second manager built over the same records and the same state —
+  no memory of the hold — wakes that session, and the prompt its faked client received is the ask for the kind the record
+  says; and for a record whose turn was cut in flight the same fresh manager speaks the reboot sentence it spoke before.
+  - **Why this is the proof and the journal is not.** Row 8.4 measured that no restart in the live corpus crossed a hold
+    (0 of 34 drives against 121 drain signals), because a planned stop spends 240s of draining while the hold is 30s. A
+    second process asked to wake the same session can answer only from what is on disk, which is exactly the assertion the
+    row makes, and unlike the live version it is repeatable: the live one is a sighting that cannot be arranged on the
+    Master's service on purpose.
+  - **What the proof says out loud.** The journal line the boot drive writes names the chat, the ending kind and the
+    record it read them from, so a live sighting reads the way a test does:
+    `pibot: closing ask re-driven from the record chat=<n> kind=<name> session=<ref>`.
+- [ ] 8.7 Sighting owed: quote the first live boot drive of an ending whose report a restart cut.
+  - Booked here because row 8.4's original verify asked for a journal quote and the corpus of 2026-11-02 to 2026-11-06
+    holds none: every planned stop drained the 30s hold inside its 240s window. The line to grep, under the
+    start-of-message rule row 8.3 established, is `closing ask re-driven from the record`; the window it waits in is a
+    hold that meets a crash, a SIGKILL, or a drain window already spent by a closing run.
+  - It stays open on purpose and blocks nothing: 8.6 proves the mechanism, and this row is the sighting that shows the
+    mechanism is reachable on the live service rather than only inside a test.
+
 ## Pointers from later changes
 
 - `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).

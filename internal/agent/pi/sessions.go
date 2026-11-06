@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -362,6 +364,88 @@ func (s SessionStore) ClearUnheld(ctx context.Context, dir string, held []agent.
 		removed++
 	}
 	return removed, nil
+}
+
+// recordTailWindow is how much of a record's tail TurnEnding reads. It is a bound on what a daemon start
+// costs, not on what a record can hold: measured 2026-11-06 over the 80 records of the live store, the
+// longest record is 33,928,520 bytes and the longest single entry inside one is 378,027 bytes, so scanning
+// a whole record at every start is exactly what row 8.5 of carry-agent-questions-to-the-interface forbids
+// («остановки и рестарты не должны стать медленнее»), while a window this size reaches past the largest entry
+// the store was seen to hold by an order of magnitude. A tail this window holds no turn in is answered as
+// owing nothing, which is the direction that cannot ask an agent the same thing twice.
+const recordTailWindow = 4 << 20
+
+// TurnEnding reads what the final turn of one record reached, in the ending-kind names the contract owns.
+// It is the read design.md D9 points a bridge at instead of a second copy of the ending: what the agent's
+// own record says about how its last turn ended is already on disk, and it survives the process that wrote
+// it. The reference is the path this store gives a record, which is the identity the centre holds.
+func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (agent.TurnEnding, bool, error) {
+	path := strings.TrimSpace(string(ref))
+	if path == "" {
+		return agent.TurnEnding{}, false, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return agent.TurnEnding{}, false, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return agent.TurnEnding{}, false, nil
+		}
+		return agent.TurnEnding{}, false, fmt.Errorf("open agent session record %s: %w", path, err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return agent.TurnEnding{}, false, fmt.Errorf("stat agent session record %s: %w", path, err)
+	}
+	var start int64
+	if size := info.Size(); size > recordTailWindow {
+		start = size - recordTailWindow
+	}
+	window := make([]byte, info.Size()-start)
+	if _, err := f.ReadAt(window, start); err != nil && !errors.Is(err, io.EOF) {
+		return agent.TurnEnding{}, false, fmt.Errorf("read the tail of agent session record %s: %w", path, err)
+	}
+	// Walked backwards from the end, and the first line of the window dropped because it is wherever
+	// the cut landed. Walked backwards because the answer wanted is the last turn the record holds, and
+	// a record's later entries — a naming, a model change, a compaction — say nothing about how a turn
+	// ended.
+	lines := strings.Split(string(window), "\n")
+	if start > 0 && len(lines) > 0 {
+		lines = lines[1:]
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		if entry["type"] != "message" {
+			continue
+		}
+		return turnEndingOf(entry), true, nil
+	}
+	return agent.TurnEnding{}, true, nil
+}
+
+// turnEndingOf answers, from one record entry, what the turn it holds reached. The entry's "message" is a
+// pi message — role, stopReason, errorMessage and content blocks, the same shape the running process
+// speaks — so the same extractor and the same classifier that measure a live ending measure this one: one
+// rule for when a reader is owed a report, written once, in EndingKind.
+func turnEndingOf(entry map[string]any) agent.TurnEnding {
+	msg, _ := entry["message"].(map[string]any)
+	if role, _ := msg["role"].(string); role != "assistant" {
+		// A record that ends on a question nobody answered, or on the result of an action the turn
+		// never read, is a turn that did not reach its end. It is not an ending the reader was left
+		// without a report for; it is a turn a restart cut, and that has its own sentence.
+		return agent.TurnEnding{}
+	}
+	text, stopReason, errMsg := ExtractAssistantText([]any{msg})
+	return agent.TurnEnding{Reached: EndingKind(stopReason, errMsg, text), Kind: stopReason}
 }
 
 // sessionMetaOf describes one store record in the words the port reports. Turns and Waiting stay at
