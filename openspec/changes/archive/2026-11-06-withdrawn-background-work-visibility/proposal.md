@@ -1,5 +1,40 @@
 # Background-work visibility
 
+> WITHDRAWN 2026-11-06, on the Master's word: «Background tasks теперь вообще не актуально». The change had two halves,
+> and they lost their subject in different ways.
+>
+> - Background work left the machine before the decision was taken, and nothing replaced it. `npm:pi-background-tasks` is
+>   out of `~/.pi/agent/settings.json` and out of `~/.pi/agent/npm/node_modules/`; the daemon's journal since 11:00 today
+>   names `bg_run`, `bg_status` or `bg_tasks` **0** times, and its curation line holds 11 environment commands out of the
+>   menu. So the footer element of section 3 had nothing to become visible for, and the report command of row 3.3 had
+>   nothing to report about. Rows 1.1-1.6, 2.1-2.6, 3.1-3.4, 4.1-4.4 and 5.x go to the archive open and unticked, and so
+>   do the four reconciliation rows of section 6 - their dependency, `pi-kernel-and-own-extension-set`, was withdrawn the
+>   same morning and the launcher it waited on is gone.
+> - The other half was never about background work. It is the closing ask: the agent is told, once, that its run ended
+>   without a report. That mechanism is in the tree, and the rows that landed it stay closed - `Session.holdForClosingAsk`
+>   (`internal/pi/manager.go:1848`) gated on `agentpi.EndedWithNoWords` (`internal/agent/pi/protocol.go:436`), held on both
+>   sides by `TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutOne` and
+>   `TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne` (rows 4.4a-4.4c, 4.5a-4.5b). What stayed open - 4.5c, 4.6 and
+>   4.7, plus the parent row 4.5 below - moves to `carry-agent-questions-to-the-interface` as its rows 8.2-8.4, on the
+>   Master's choice, because that change owns the same ending kinds (its row 8.1) and names `closingAskChainLimit` in its
+>   own non-goals. Do not implement them twice: the living copies are there, these are the record.
+>
+> The capability `background-work-visibility` its delta declares was never synced: `openspec/specs/` holds no such
+> directory and none will be created. The footer vocabulary stays as `message-footer-statusline` describes it today.
+>
+> Two readings in this file stay worth having, and they are why the archive is not empty of meaning:
+> - 4.4c: a journal grep is polluted by the agent's own streamed words, because the agent under investigation writes into
+>   that same journal. Match the exact format the program logs, and read a missing line as evidence about which decision
+>   path ran, not as evidence that the path does not exist.
+> - 4.5b: what travelled downstream is not evidence about whether a report was written. The ending alone decides.
+>
+> One formatting defect is left exactly where it was, so a later count does not lose a row silently: in `tasks.md` a single
+> physical line carries three glued rows - 4.5c, the stale 4.5a restatement, and the parent row 4.5. `grep -c '^- \[ \]'`
+> misses that parent row, which reads: tell the agent, once, that its previous run ended without a report, through the
+> one-time drive the centre already uses for a cut run (`RunLedger.MarkStopNote`, `ReconcileRuns`), and record what a run
+> the reader stopped is told instead - a stopped run is not an abandoned one, and the two facts must not both be driven.
+> Its substance is carried into rows 8.3 and 8.4 of the other change.
+
 ## Why
 
 The agent starts work that outlives the message that launched it: a rebuild put in the background, a delegate sent to inspect a second tree, a research pass fetching documents. Today the reader sees the launch and then nothing, until some later answer happens to mention the result. From the chat there is no way to tell whether anything is still running, no way to learn that a run ended without producing anything, and no way to ask the daemon what it knows about those units of work without asking the agent to remember.

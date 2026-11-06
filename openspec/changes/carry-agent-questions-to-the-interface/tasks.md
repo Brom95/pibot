@@ -397,6 +397,32 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   - Why this row exists: rows 2.4 and 3.4 left two places that name the same ending - the adapter classifier
     and the bridge markup rule. AGENTS.md requires one place. The blocked path is the door signature, which is
     why the shared names of row 1.2 had to land first.
+
+> **Three rows carried into this section on 2026-11-06, from `background-work-visibility`, withdrawn the same day** -
+> `openspec/changes/archive/2026-11-06-withdrawn-background-work-visibility`. The Master named background work no longer
+> relevant («Background tasks теперь вообще не актуально»), and the package that launched it is off the machine. What 8.2
+> to 8.4 are about is not background work but the closing ask: the agent is told, once, that its run ended without a
+> report. The mechanism is already in the tree and closed there - `Session.holdForClosingAsk`
+> (`internal/pi/manager.go:1848`) gated on `agentpi.EndedWithNoWords` (`internal/agent/pi/protocol.go:436`), guarded on
+> both sides by `TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutOne` and
+> `TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne`. This section is the right seam for them: row 8.1 carries the
+> same two ending kinds to the bridge, and this change's own non-goals name `closingAskChainLimit`. Row 4.5 of the
+> withdrawn change stated the parent obligation those three serve - tell the agent once, through the one-time drive the
+> centre already uses for a cut run (`RunLedger.MarkStopNote`, `ReconcileRuns`), and record what a run the reader stopped
+> is told instead, because a stopped run is not an abandoned one and the two facts must not both be driven - and that
+> sentence now lives here, carried by 8.3 and 8.4.
+
+- [ ] 8.2 `EndedWithNoWords` accepts only finished-looking stop reasons, so an ending that arrived while a tool action was
+  open is not classified at all. Measure which stop reasons pi reports on such endings before coding against them.
+  - Carried verbatim from row 4.5c of that change. The row verifies itself by its own sentence: the measurement of the
+    stop reasons comes before any code against them, and the list it produces is written into this row.
+- [ ] 8.3 Prove the drive live: a run that brings no answer, the next contact with that agent, and the journal line that
+  shows the word was carried exactly once. Quote the journal.
+  - Carried verbatim from row 4.6 of that change.
+- [ ] 8.4 Prove the durable half: restart the centre between the empty run and the next contact, and confirm the drive came
+  from the record rather than from memory, quoting the journal.
+  - Carried verbatim from row 4.7 of that change, and the half of the parent row 4.5 that `RunLedger.MarkStopNote` and
+    `ReconcileRuns` serve.
 ## Pointers from later changes
 
 - `goal-as-core-concept` recognises a **goal** interaction by the slot it changes (its design D3).

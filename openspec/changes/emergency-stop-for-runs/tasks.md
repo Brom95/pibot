@@ -26,7 +26,8 @@
 > - 11.2's and 11.4's readings named a home and a pinned kernel this project will never provision: the daemon runs the pi
 >   the machine carries (`~/.local/bin/pi`). Rows 1, 6 and 10 cite that pi and its version, and name nothing else.
 > - 11.3's question - what reaches the agent about a background unit whose own tool called the stop - has no subject on
->   this machine, because nothing starts background work (measured in `background-work-visibility` section 6). Row 7 keeps
+>   this machine, because nothing starts background work (section 6 of `background-work-visibility`, itself withdrawn
+>   2026-11-06: `openspec/changes/archive/2026-11-06-withdrawn-background-work-visibility`). Row 7 keeps
 >   its own wording about the drain states reached without the grace phase, and carries no notification duty.
 
 ## 12. Measured 2026-11-06: the cut is asked and never lands (rows written the same day)

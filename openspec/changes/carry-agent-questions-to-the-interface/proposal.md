@@ -50,6 +50,10 @@ daemon stops measured at 08:13:42, 08:16:40 and 08:21:05, so no restart loop is 
   run that truly wrote no words and asked nothing.
 - The question concept and the ending kinds get names this project publishes, and the row that places them
   records what opencode, qwen-code, dsh and pi each call the thing.
+- The closing ask joins this change as measurement, not as a new requirement: three rows carried on 2026-11-06 from
+  `background-work-visibility`, withdrawn that day, now rows 8.2-8.4 - classify an ending that arrives while a tool action
+  is open, prove the drive live, and prove it survives a restart. The mechanism they test is already in the tree, so no
+  spec delta is added for them: the rules they would have stated were landed by the closed rows 4.4a-4.5b of that change.
 
 ## Rule change of 2026-11-05: the kernel is pi, and pi owns the deciding role
 
