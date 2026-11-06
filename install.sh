@@ -146,6 +146,10 @@ Environment=PIBOT_DRAIN_WINDOW_SECONDS="${DRAIN_WINDOW_SECONDS}"
 # The rebuild target, recorded by the installer rather than guessed by the bridge: /restart runs
 # install.sh in this directory. The bridge never falls back to its own working directory.
 Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"
+# The journal keeps the decisions a run made, not the stream inside it: a delta of a message or of a tool argument is
+# not written, and neither is a second record of an event the handler already wrote. Uncomment this line when the thing
+# to reproduce is what the wrapper does with a delta; every agent event is logged again, as it was before that rule.
+#Environment=PIBOT_LOG_AGENT_EVENTS=1
 
 [Install]
 WantedBy=default.target

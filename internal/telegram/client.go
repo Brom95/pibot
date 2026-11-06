@@ -248,12 +248,10 @@ func (c *Client) callEnvelope(ctx context.Context, method string, body map[strin
 			Code:        telegramErrorCode(parsed["error_code"]),
 			Description: fmt.Sprintf("%v", parsed["description"]),
 		}
-		log.Printf("telegram api error: method=%s ok=%v error_code=%v description=%v", method, ok, parsed["error_code"], parsed["description"])
+		log.Printf("pibot: telegram call failed: method=%s status=%d answer=%d bytes ok=%v error_code=%v description=%v", method, resp.StatusCode, len(respData), ok, parsed["error_code"], parsed["description"])
 		return nil, apiErr
 	}
-	if raw, err := json.Marshal(parsed); err == nil {
-		log.Printf("telegram raw response.Method=%s body=%s", method, string(raw))
-	}
+	log.Printf("pibot: telegram call ok: method=%s status=%d answer=%d bytes", method, resp.StatusCode, len(respData))
 	return parsed, nil
 }
 

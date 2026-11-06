@@ -1017,11 +1017,7 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 		m.agentBus.Subscribe(s.agentCh)
 		s.unsub = func() { m.agentBus.Unsubscribe(s.agentCh) }
 		go func() {
-			for ev := range s.agentCh {
-				t, _ := ev.Raw["type"].(string)
-				log.Printf("pibot: agent bus event chat=%s kind=%v type=%q", s.ConvID, ev.Kind, t)
-				s.handleEvent(ev.Raw)
-			}
+			s.drainAgentBus(s.agentCh)
 		}()
 		s.clientUnsub = s.Client.Subscribe(func(ev map[string]any) {
 			m.agentBus.Publish(AgentEvent{Kind: agentBusEventKind(ev), Session: s, Raw: ev})
@@ -1614,9 +1610,21 @@ type Session struct {
 	askCloser func(ctx context.Context, message string) error
 }
 
+// drainAgentBus reads agent events off the stream until the harness stops handing them out, and writes no journal
+// record of its own: the record for a signal belongs to handleEvent below, the one place that knows what the signal
+// did. Writing one here as well is how every signal came to fill two lines, one of them with an empty kind= that read
+// as a field the adapter never fills.
+func (s *Session) drainAgentBus(events <-chan AgentEvent) {
+	for ev := range events {
+		s.handleEvent(ev.Raw)
+	}
+}
+
 func (s *Session) handleEvent(ev map[string]any) {
 	t, _ := ev["type"].(string)
-	log.Printf("pibot: agent event chat=%s type=%q", s.ConvID, t)
+	if worthJournaling(t) {
+		log.Printf("pibot: agent event chat=%s type=%q", s.ConvID, t)
+	}
 	switch t {
 	case "agent_start":
 		s.mu.Lock()
@@ -2114,7 +2122,7 @@ func (m *Manager) EmitRunBlock(conv contract.ConversationID, draftID string, blo
 	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunBlock, Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_block report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_block chat=%s draft=%q block=%+v trace=%q", conv, draftID, block, traceID)
+	log.Printf("pibot: emit run_block chat=%s draft=%q kind=%s len=%d first=%q trace=%q", conv, draftID, block.Kind, len(block.Text), blockSummary(block.Text, 120), traceID)
 }
 
 // EmitAgentReport publishes a one-way word the agent side said about what it did, on its

@@ -1002,8 +1002,8 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	}
 }
 
-// handleUpdate processes a single Telegram update, logging incoming events and
-// handler failures instead of letting them terminate the bot's update loop.
+// handleUpdate processes a single Telegram update: one journal record naming the update, then the handler chain, whose
+// failures are logged here instead of letting them terminate the bot's update loop.
 func (b *Bot) handleUpdate(ctx context.Context, u *telegram.TelegramUpdate) {
 	if u == nil {
 		return
@@ -1013,29 +1013,28 @@ func (b *Bot) handleUpdate(ctx context.Context, u *telegram.TelegramUpdate) {
 	// so every downstream stage (dispatch / park / handoff / finalise / deliver)
 	// can be traced back to the update that produced it.
 	ctx = contract.WithTraceID(ctx, contract.TraceID(strconv.FormatInt(u.UpdateID, 10)))
-	kind := "unknown"
-	if u.Callback != nil {
-		kind = "callback"
-	} else if u.Message != nil {
-		kind = "message"
-	} else if u.EditedMessage != nil {
-		kind = "edited_message"
-	} else if u.ChannelPost != nil {
-		kind = "channel_post"
-	}
-	log.Printf("pibot: incoming telegram update id=%d kind=%s", u.UpdateID, kind)
-	switch {
-	case u.Callback != nil:
-		log.Printf("pibot: raw update id=%d kind=callback data=%q", u.UpdateID, u.Callback.Data)
-	case u.Message != nil:
-		log.Printf("pibot: raw update id=%d kind=message chatID=%d text=%q", u.UpdateID, u.Message.Chat.ID, u.Message.Text)
-	case u.EditedMessage != nil:
-		log.Printf("pibot: raw update id=%d kind=edited_message chatID=%d text=%q", u.UpdateID, u.EditedMessage.Chat.ID, u.EditedMessage.Text)
-	case u.ChannelPost != nil:
-		log.Printf("pibot: raw update id=%d kind=channel_post chatID=%d text=%q", u.UpdateID, u.ChannelPost.Chat.ID, u.ChannelPost.Text)
-	}
+	log.Printf("pibot: %s", updateRecord(u))
 	if err := b.HandleUpdate(ctx, u); err != nil {
 		log.Printf("pibot: failed to handle telegram update %d: %v", u.UpdateID, err)
+	}
+}
+
+// updateRecord renders the one journal line an incoming update gets: the update id the whole handler chain is traced
+// by, the kind, and the payload that says what the reader actually did — the chat and the text of a message, the data
+// behind a tap. An update used to be written twice, an "incoming" line and then a "raw" line naming the same update
+// again with its payload, which is how the update traffic in the journal came to say half of what it could.
+func updateRecord(u *telegram.TelegramUpdate) string {
+	switch {
+	case u.Callback != nil:
+		return fmt.Sprintf("telegram update id=%d kind=callback chat=%d data=%q", u.UpdateID, u.Callback.Chat.ID, u.Callback.Data)
+	case u.Message != nil:
+		return fmt.Sprintf("telegram update id=%d kind=message chat=%d text=%q", u.UpdateID, u.Message.Chat.ID, u.Message.Text)
+	case u.EditedMessage != nil:
+		return fmt.Sprintf("telegram update id=%d kind=edited_message chat=%d text=%q", u.UpdateID, u.EditedMessage.Chat.ID, u.EditedMessage.Text)
+	case u.ChannelPost != nil:
+		return fmt.Sprintf("telegram update id=%d kind=channel_post chat=%d text=%q", u.UpdateID, u.ChannelPost.Chat.ID, u.ChannelPost.Text)
+	default:
+		return fmt.Sprintf("telegram update id=%d kind=unknown", u.UpdateID)
 	}
 }
 
