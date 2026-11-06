@@ -48,3 +48,48 @@ The system SHALL answer a stop request with one line stating what was stopped an
 
 - **WHEN** a stop request arrives for a chat with no run in progress
 - **THEN** the chat is told that plainly, and no run is claimed to have been stopped
+
+### Requirement: A run the agent program will not end is ended by the daemon
+
+The system SHALL end a run a reader asked to stop within the bound the daemon names: either the agent program ended it, or
+the daemon ended it - closing the run's record as cut, delivering that run's own outcome line, and leaving no
+process of that session behind for the init system to kill.
+
+#### Scenario: The agent program never acknowledges the cut
+
+- **WHEN** a cut was asked of a run and no end of that run arrived before the bound
+- **THEN** the daemon closes that run as cut, says so in the run's outcome line, and ends the agent process it
+  owns for that chat
+
+#### Scenario: Another chat keeps its run
+
+- **WHEN** the valve fires for one chat whose agent program ignored the cut
+- **THEN** no other chat's session, run or process is touched, and no other chat is told anything
+
+#### Scenario: The reserve stays a reserve
+
+- **WHEN** the daemon leaves by the valve rather than by its own clean exit
+- **THEN** the init system's stop deadline is not what ended the run, and nothing in the journal shows the
+  daemon's own children being killed by the init system in that stop
+
+### Requirement: Standing still is not how a stop or a reboot spends its time
+
+The system SHALL give up on a run that ignored a cut at the bound of the cut rather than at the end of the
+shutdown window, SHALL keep the grace a run still answering is owed, and SHALL leave the process within the
+bound a reader named for that control.
+
+#### Scenario: A run that ignored the cut does not hold the window
+
+- **WHEN** a drain asked a run to end and the bound of that cut passed with the run still in flight
+- **THEN** the drain gives up on that run, the process leaves, and the reader's line names the cut at once
+
+#### Scenario: A run still answering keeps its grace
+
+- **WHEN** a drain begins while a run is delivering an answer that is arriving
+- **THEN** the answer is delivered whole, and the run's record is closed before the process leaves
+
+#### Scenario: A reboot is not a wait
+
+- **WHEN** a reader asks for a reboot while a run is in flight
+- **THEN** the process is gone within the bound that control names, with no grace phase spent, and the chat is
+  told what was cut

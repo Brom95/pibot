@@ -32,7 +32,11 @@ The system SHALL keep exactly one focused goal for a conversation when several g
 - **THEN** exactly one of them is focused and the goal block names it
 
 ### Requirement: An open goal is continued
-The system SHALL request one continuation when the agent reaches a settle boundary, the focused goal is active, and no limit a person set is spent, and SHALL tell the reader in the chat that the system is continuing on its own. A continuation the system requested SHALL be recorded in the conversation as its own report block, not as answer text.
+The system SHALL ask for one continuation at the kernel own settle boundary, with the continuation the kernel
+carries itself, and SHALL NOT keep a goal alive with a message the extension writes for the reader: such a
+message outlives the run it was written for, so a reader who stops a run finds the next one started by a thing
+left in the queue. The system SHALL tell the reader it continues on its own, and SHALL record each continuation
+as its own report block.
 
 #### Scenario: Idle with an active goal
 - **WHEN** the agent goes idle while the focused goal is active and no limit a person set is spent
@@ -42,20 +46,31 @@ The system SHALL request one continuation when the agent reaches a settle bounda
 - **WHEN** the agent goes idle while the focused goal is paused
 - **THEN** no continuation is requested and the pause reason stays named
 
-#### Scenario: A continuation lost to an abort leaves the goal open
-- **WHEN** the run is aborted before the requested continuation can start
-- **THEN** the goal stays active with its budget unchanged and no closure is claimed
+#### Scenario: An aborted run is not followed by a goal run
+- **WHEN** the reader stops the run, or a restart drain ends it while the focused goal is active
+- **THEN** no continuation is asked for and none is delivered afterwards, the goal is left paused with the reason
+  `aborted`, and the only thing that makes it run again is a reader act
+
+#### Scenario: Nothing keeps a goal waiting in the queue
+- **WHEN** a run ends, is aborted, or is closed by the drain while a goal is active
+- **THEN** the conversation queue holds no message the goal wrote, because the goal never writes one
 
 #### Scenario: The system own continuation message is not a reader act
 - **WHEN** the goal block the system delivered for a continuation reaches the extension own input path again
 - **THEN** it is not read as a reader act, it does not move the focus, it does not resume a paused goal, and it is not counted as progress toward the goal
 
 ### Requirement: A continuation carries the goal block
-The system SHALL deliver the goal state of the focused goal together with the act that requests a continuation, so that the continued turn opens with that state rather than with text the agent wrote earlier in the transcript.
+The system SHALL hand the goal state of the focused goal to the continuing run as an entry of that run, so the
+turn opens with the state rather than with text the agent wrote earlier. The block is an act addressed to a
+model: the reader does not receive it as a message of its own.
 
 #### Scenario: The continuation opens with the goal block
 - **WHEN** a continuation the system requested starts a turn
 - **THEN** that turn carries the goal block naming the objective, the status, the focus and the remaining budget
+
+#### Scenario: The reader is not handed the supervision script
+- **WHEN** a continuation starts a turn while the reader watches the chat
+- **THEN** no goal block message arrives in the chat, and the live goal is still named on the status line
 
 ### Requirement: No automatic limit stops the goal
 The system SHALL continue an active focused goal at a settle boundary without an automatic turn limit, wall-clock limit or no-progress limit. The system stops a goal only when a reader pauses or closes it, when a closure act closes it, or when the run is aborted. A limit a person set through the environment is honoured: it names its reason (budget-spent or no-progress) and a spent limit produces a wrap-up that names what remains, then pauses the goal.

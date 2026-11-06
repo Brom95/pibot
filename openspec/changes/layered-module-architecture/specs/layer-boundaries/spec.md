@@ -23,6 +23,11 @@ A method the adapter cannot name is refused and named as refused, never carried 
 - **WHEN** the asking side sets the same status repeatedly while a run goes on
 - **AND** the reader of that interface is not sent one message per restatement
 
+> **Pointer, written 2026-11-06.** This requirement stands and stays the place the rule lives. What it does not
+> cover - the daemon's own record of the stream, where the same one-second package sets the pace of the journal - is
+> owned by `foreign-chrome-flood-is-quiet`, which adds the counted-record requirements to this same capability rather
+> than changing this one. A later pass must not re-add a per-event log line here.
+
 ### Requirement: The commands an interface advertises are declared
 
 The commands offered to a reader SHALL come from a declared list, and the bridge SHALL NOT guess which

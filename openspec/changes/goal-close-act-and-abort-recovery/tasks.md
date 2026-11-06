@@ -13,6 +13,12 @@
     'sourceInfo.source', 'sourceInfo.origin', 'sourceInfo.scope', 'sourceInfo.baseDir' for every command, and
     the count the current rule holds back. Recorded in this row. If no field resolves a shipped command inside
     the project root, this row names the signal the rule 4.1 uses instead, and D4 is amended in the same row.
+  - Answered 2026-11-06, captured in `internal/bot/testdata/live_pi_commands_2026-11-06.json`: 34 commands, 16 of
+    them carrying a `sourceInfo.path` inside this project root and 18 outside it, and `origin="package"` marking
+    `goal` and `goal-close` exactly as it marks `kill` - so origin cannot decide ownership and the source path can.
+    The offer rule built on that capture, and the tests for which commands the Telegram list advertises, are owned by
+    `command-menu-carries-this-project`; what stays here is the measurement and the fact that the close command has
+    to come out of that offer.
 - [ ] 1.3 Prove that a prompt carrying the close command runs the handler and starts no model request.
   - Verify: one isolated 'pi --mode rpc' process with this extension loaded, one prompt carrying the close
     command, and in the record stream: the handler own entry, the response 'data.disposition', and the provider
@@ -41,31 +47,42 @@
   - Verify: the test quotes the committed entry ('customType', the fields it carries); a live window in this chat
     shows the notice and its timestamp recorded here.
 
-## 3. The carry after an aborted end
+## 3. The carry after an aborted end - annulled 2026-11-06
 
-- [ ] 3.1 An aborted end with a focused active goal leaves it active, records the abort, and arms the carry.
-  - Verify: test on the real 'agent_end' handler: the goal status after the event is active, the state file names
-    the abort and the streak, and the budget is unchanged. The old pause-on-abort assertion is replaced in the
-    same test, and this row says which assertion was replaced.
-- [ ] 3.2 The armed carry delivers the goal block with 'triggerTurn: true' only while the goal is still the
-    focused one, still active, and no turn is in flight.
-  - Verify: test on a fake clock and a fake 'pi.sendMessage': the call, its content, its options; and the same
-    fake showing no call when a turn is in flight or another goal took the focus.
-- [ ] 3.3 The carry is bounded, and at the bound the goal names the reader as the wait.
-  - Verify: tests for the bound plus one: at the bound no further carry is asked for, the pause reason is
-    'waits-for-the-person', one notice reaches the chat naming the goal as waiting for the reader, and the goal
-    stays open with no closure recorded. The default bound and the environment value that restates it are named
-    here, together with the row 1.1 measurement that chose the default.
-- [ ] 3.4 A reader message or reader act that has the goal running again resets the carry streak.
-  - Verify: tests on both paths - an input event with 'source "rpc"' and a reader command act - each showing the
-    streak back at zero and the next abort arming the carry again.
-- [ ] 3.5 A restored goal that an abort left active is re-armed on session start.
-  - Verify: a test that writes a state file carrying the abort note and its streak, starts the extension fresh,
-    and shows the carry armed for that goal without a reader message; and shows an old state file without the
-    new fields loading unchanged at 'STATE_SCHEMA_VERSION' 1.
-- [ ] 3.6 Live window: reproduce the hang shape and show the goal carried again with no reader word in between.
-  - Verify: the goal history entries and the journal lines, with timestamps, for the abort and for the carry it
-    produced, recorded in this row - and the same window shows what the reader saw in the chat.
+The Master's requirement of 2026-11-06: the reader's `/stop` ends the run, and a reboot leaves within its own bound.
+A goal that carries itself across an abort is a run the reader did not ask for arriving after the stop he gave - the
+behaviour `emergency-stop-for-runs` exists to remove. Rows 3.1-3.6 are annulled, not skipped: the reader act is what
+resumes a goal an abort left paused, and the machine gets no carry. The owner of that rule is
+`goal-rides-the-agent-loop` (its D3 and its row 1.3), which is also where the mechanism that made a machine carry
+possible - a message the goal wrote and left in the queue - is taken out. Rows 3.7 and 3.8 stay in force: a question
+reaching the reader and a stale goal blocking an apply are untouched by the annulment.
+
+- [x] 3.1 ANNULLED by `goal-rides-the-agent-loop` (2026-11-06). An aborted end with a focused active goal leaves it
+      active, records the abort, and arms the carry.
+  - Closed as annulled, not implemented. The aborted end leaves the goal paused with the reason `aborted` and arms
+    nothing; the pause-on-abort assertion this row would have replaced stays in the extension test as it is.
+- [x] 3.2 ANNULLED by `goal-rides-the-agent-loop` (2026-11-06). The armed carry delivers the goal block with
+      'triggerTurn: true' only while the goal is still the focused one, still active, and no turn is in flight.
+  - Closed as annulled: no carry is armed, so nothing is sent with 'triggerTurn'. The goal block reaches the
+    continuing run as an entry of that run instead.
+- [x] 3.3 ANNULLED by `goal-rides-the-agent-loop` (2026-11-06). The carry is bounded, and at the bound the goal names
+      the reader as the wait.
+  - Closed as annulled: with no machine carry there is nothing to bound, and the goal names the reader as the wait at
+    the abort itself rather than after a streak of retries. The restart-end measurement this row leaned on is still
+    taken, as `goal-rides-the-agent-loop` row 2.3.
+- [x] 3.4 ANNULLED by `goal-rides-the-agent-loop` (2026-11-06). A reader message or reader act that has the goal
+      running again resets the carry streak.
+  - Closed as annulled: the reader act is the only thing that makes an aborted goal run again, so no streak exists to
+    reset. The contact rule itself belongs to `reader-text-steers-the-run`, where his words reach the live run.
+- [x] 3.5 ANNULLED by `goal-rides-the-agent-loop` (2026-11-06). A restored goal that an abort left active is re-armed
+      on session start.
+  - Closed as annulled, and the opposite is the rule now: a restored goal keeps the status it was written with, a
+    restart revives nothing, and `goal-rides-the-agent-loop` row 3.4 carries that with its test - including that an
+    old state file without the new fields still loads at 'STATE_SCHEMA_VERSION' 1.
+- [x] 3.6 ANNULLED by `goal-rides-the-agent-loop` (2026-11-06). Live window: reproduce the hang shape and show the
+      goal carried again with no reader word in between.
+  - Closed as annulled. The window is still taken - it is the re-arm measurement both changes need - and it now
+    records that nothing is carried after the stop; `goal-rides-the-agent-loop` row 2.3 owns that record.
 - [ ] 3.7 A close act asked while the session is mid-run is answered or refused, never left waiting on nobody.
   - Verify: one live window: the close command given during a run, the question reaching the chat, and either the
     answer landing or the refusal control ending it with no state written; the timestamps recorded here.
@@ -77,10 +94,13 @@
     focus and what the reader has to do about it; the row does not fix it by editing that other goal away.
 ## 4. The interface offers the act
 
-- [ ] 4.1 'offerableAgentCommands' decides by who ships the command, on the signal row 1.2 measured.
-  - Verify: a Go table test naming a registry-sourced command, a project-root-sourced one, and a path sourced
-    outside the project root, each with the answer the rule gives; the held-back count still reaching the log
-    line, asserted in the same test.
+- [ ] 4.1 The close command reaches the offer, on the rule `command-menu-carries-this-project` owns. This row keeps
+    only the close-act half: `/goal-close` is among the commands the Telegram menu carries, and it is there because
+    this project ships it. Which commands the list advertises, and the tests of that rule, live in the other change
+    and are not restated here.
+  - Verify: the command list this chat is offered names `/goal_close`, the journal line for the curation shows the
+    held-back count, and a tap or a typed word reaches the close handler - the handler entry and the bridge line,
+    timestamped, recorded here.
 - [ ] 4.2 The offered name satisfies the transport name contract and resolves back to the extension command.
   - Verify: the derived name asserted in a Go test, and a live look at this chat's command list carrying it,
     with the tap or the typed word reaching the handler - the handler entry and the bridge line, timestamped,

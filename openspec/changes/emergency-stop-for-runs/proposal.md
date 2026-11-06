@@ -17,8 +17,66 @@ This is a stop-button design question, not a single bug: what has to be proven i
 - `/restart` stays the soft path already built: a restart the centre holds behind the run's record, for the case where the answer should still reach the chat.
 - `AGENTS.md`'s standing rule that the daemon is reinstalled after every code edit is removed by this change, with these controls as what replaces it: the daemon is rebuilt when a build is meant to run, and an emergency control reaches the running process without a rebuild at all.
 
+## Measured 2026-11-06: the cut is asked and never lands
+
+The Master's requirement of 2026-11-06: «команда /stop должна обрывать ран! /reboot должен перезапускать сервис
+сразу, а не ждать конца рана 3 минуты». The journal of that day says why the present shape cannot.
+
+- `/stop` is reached and answered, and the run keeps going. At 07:08:29 five `/stop` updates
+  (ids 988562289-988562313) each got "🛑 Stopping agent..." within a second; the run was still in flight at the
+  next restart, which the drain counted: `drain: waiting up to 4m0s for 1 run(s) in flight`.
+- The cut request is a promise the kernel does not owe us in the shape we send it. pi's `abort` «Abort the
+  current operation and wait for the session to become idle before responding»
+  (`docs/rpc-commands.md:94-105`, release 1.5.0). So the call returns only once the run is already over: it is
+  an acknowledgement, not a lever, and a run that never idles never answers it.
+- That call is then silenced by our own ceiling. `rpcTimeout = 120 * time.Second`
+  (`internal/agent/pi/client.go:28`) bounds every RPC, so an abort that is waiting for idle is abandoned at
+  120 s with `ErrRPCTimeout`, and nothing in the drain reads that as "the cut was not acknowledged".
+- Measured outcome, twice in four minutes: `07:09:14 drain: 1 run(s) still unsettled after the grace, asking the
+  agent adapter to end their turns`, then `07:12:59 drain timeout after 4m0s with 1 run(s) still unsettled`,
+  `07:12:59 drain: giving up on chat 123456789 after 4m18.7s`, and only then
+  `⚠️ The run was interrupted by a daemon restart before its answer finished`. A stop that takes 4 min 18 s is
+  not a stop valve; and the stop valve is what the Master says the process must be.
+- The kernel does have the lever this bridge never sends. `abort_bash` («Abort a running bash command»,
+  `docs/rpc-commands.md:511-520`) is a separate command, and the runs that will not idle are runs sitting inside
+  a tool call - including the run that called `systemctl --user restart` and is waiting for the daemon that is
+  waiting for it (`internal/manager/drain.go:24-27` names that deadlock in a comment).
+- The children do not go quietly. With `KillMode=mixed`, systemd SIGKILLs what the daemon left alive at the
+  deadline: `pibot.service: Killing process 3762568 (ripwire)`, `(npm exec duckdu)`, `(sh)`,
+  `(node-MainThread)` at 07:08:24. A daemon that reaches for systemd to kill its own children is a daemon whose
+  valve is not in its own hands.
+
+## What changes, on top of the rows already written here
+
+- The cut is sent in the kernel's own order: `abort_bash` first when a tool call is executing, then `abort`, and
+  the abort is given its own short deadline instead of the ordinary RPC ceiling, because pi's `abort` is known
+  to wait for idle.
+- A cut that is not acknowledged within the named bound ends the run anyway: the centre closes that run's record
+  as cut, the interface says so in the run's own outcome line, and the daemon kills the agent process it owns.
+  That is the reserve valve, and it is the daemon's own act, not systemd's deadline.
+- The drain stops standing still for a run that ignored the cut. The window today is grace, then the request,
+  then the whole rest of four minutes; the bound at which a run is given up on becomes the cut bound, so the
+  worst stop is the bound plus the delivery wait, and the numbers are named in the row that re-tunes them.
+- `/reboot` leaves inside its own bound and stops inheriting the drain at all, and the unit's
+  `TimeoutStopSec=300` stays what it is named to be - a reserve nobody should be waiting on. The row that
+  re-tunes the drain names what the unit keeps and why `KillMode=mixed` stays.
+- A stop is not undone by the thing that was running. Today a goal extension re-arms a run right after an
+  abort, so a chat that was stopped is running again within seconds. Rows in
+  `goal-rides-the-agent-loop` own that behaviour; this change carries the requirement that an ended run is not
+  followed by a run the reader never asked for, and points at the row that makes it true.
+
 ## Impact
 
-The command path in the bridge, the stop path in the centre, and the abort path in the pi adapter. One new user-facing command (`/reboot`) and one emergency row on the keyboard. `AGENTS.md` changes: the standing reinstall rule is dropped and replaced by the emergency controls plus a deliberate rebuild step. A test-first change: the delay is reproduced as a failing test before the design is applied.
+The command path in the bridge, the stop path in the centre, the abort path in the pi adapter, and the drain
+window this deployment configures (`PIBOT_DRAIN_WINDOW_SECONDS`, `TimeoutStopSec` in `install.sh` and in
+`~/.config/systemd/user/pibot.service`). One new user-facing command (`/reboot`) and one emergency row on the
+keyboard. `AGENTS.md` changes: the standing reinstall rule is dropped and replaced by the emergency controls
+plus a deliberate rebuild step. A test-first change: the delay is reproduced as a failing test before the design
+is applied.
 
-Depends on: `layered-module-architecture`, whose centre drain, restart door and restartability declaration this change builds on rather than reinventing. It is worked after that refactoring lands.
+Relationships. `layered-module-architecture` 6.4 is ticked - the centre drain, the restart door and the
+restartability declaration are in the tree (`internal/manager/drain.go`, `internal/app`), so the dependency row
+7 noted is satisfied and the gate is open. `reader-text-steers-the-run` owns how fast a control reaches the
+daemon while a reader message is mid-handover; this change owns what the control does once it is handled -
+neither moves the other's code. `goal-rides-the-agent-loop` owns the loop that re-arms a run an abort ended; row
+12.3 states what this change needs from it.

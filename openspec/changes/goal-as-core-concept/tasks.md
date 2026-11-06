@@ -25,10 +25,16 @@ packages that change is still moving.
 
 ## 3. Continuation
 
-- [ ] 3.1 Issue one continuation prompt through the existing prompt queue when the agent goes idle and the
+- [x] 3.1 ANNULLED 2026-11-06 (row closed as annulled, not implemented). Issue one continuation prompt through the
+  existing prompt queue when the agent goes idle and the
   focused goal is active, and say in the chat that the system is continuing on its own.
   - Verify: red test first against the idle signal the bus already carries; the conversation records the
     continuation as its own report block.
+  - ANNULLED 2026-11-06 by `goal-rides-the-agent-loop`, at the Master's instruction («goal надо переделать с внешнего
+    надзора, на замещение/расширение встроенного agent loop»). A prompt the centre issues for a goal is external
+    supervision under another name, and the message it leaves in the queue survives the reader's stop, so a stopped
+    goal comes back. The continuation is asked at the kernel's own settle boundary by the extension that extends the
+    loop, and the report block the reader is told with stays. What this row still owns is that report block.
 - [ ] 3.2 Add the no-progress guard and the budget wrap-up.
   - Verify: repeated continuation without substantive work pauses the goal; a spent budget produces a wrap-up
     naming what remains, then closes or pauses.
@@ -41,6 +47,10 @@ packages that change is still moving.
 - [ ] 4.2 Present the goal block to the agent at the start of each turn.
   - Verify: a compacted conversation still receives the goal state; the block is not remembered only inside
     the transcript.
+  - Shape changed 2026-11-06 by `goal-rides-the-agent-loop`: the block reaches the turn as an entry of the run, not
+    displayed to the chat (the Master the same morning: «слать goal не явным, чтобы для пользователя задачи просто
+    работали столько, сколько надо»). What this row owns is unchanged and still owed: a compacted conversation and a
+    restarted one both still get the goal state, and the state is not remembered only inside the transcript.
 
 ## 5. Adapter recognition
 
@@ -92,8 +102,18 @@ packages that change is still moving.
 
 ## 8. Reconciliation with `pi-kernel-and-own-extension-set` (written 2026-11-04)
 
-- [ ] 8.1 The Master's decision of 2026-11-04, recorded where it was asked: goal lives in the centre, in the shape these rows already plan, and not as a pi extension. The external goal package stays removed and must not return as a package.
-  - Verify: 1.1's names land in the Go shared vocabulary, and the extension set `pi-kernel-and-own-extension-set` 3.1 writes into pibot's settings carries no goal package.
+- [x] 8.1 ANNULLED 2026-11-06 (row closed as annulled, not implemented). The Master's decision of 2026-11-04,
+  recorded where it was asked: goal lives in the centre, in the shape these rows already plan, and not as a pi
+  extension. The external goal package stays removed and must not return as a package.
+  - Verify, as it stood before the annulment: 1.1's names land in the Go shared vocabulary, and the extension set
+    `pi-kernel-and-own-extension-set` 3.1 writes into pibot's settings carries no goal package. The second half is
+    still true and still checked by that row.
+  - ANNULLED 2026-11-06 by `goal-rides-the-agent-loop`, at the Master's instruction: «Меняем правило, мы теперь
+    ориентируемся на pi» (AGENTS.md, 2026-11-05) and «goal надо переделать с внешнего надзора, на замещение/расширение
+    встроенного agent loop» (2026-11-06). pi is the kernel, the agent loop it runs is the owner of the continuation,
+    and the goal lives in the extension that extends that loop. What 8.1 forbade stays forbidden: goal does not come
+    back as somebody else's package - it is this repository's own extension at
+    `pi-extensions/goal/extensions/goal.ts`, listed in `~/.pi/agent/settings.json` under the project path.
 - [ ] 8.2 Row 1.1 places goal names in the shared vocabulary. `pi-kernel-and-own-extension-set` 1.3 is the row that compares the four implementations for the concepts this round of work places.
   - Verify: 1.1 cites that comparison instead of repeating it, and the comparison names opencode, qwen-code, dsh and pi with what each called the thing.
 - [ ] 8.3 Row 4.1 writes goal state and an append-only event history under "this project's state directory", owner-only. `pi-kernel-and-own-extension-set` 2.2 moves that directory under `~/.pibot/bot`.
