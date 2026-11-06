@@ -1186,6 +1186,29 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		s.Status = "idle"
 		return nil
 	}
+	// The agent's own word for what it did with the prompt. When it says it handled the prompt itself — a command
+	// the reader installed, or a prompt an extension consumed — no run opened, so no terminal event is coming to
+	// clear the mark this function raised a few lines above. Left standing, that mark is a chat that answers
+	// nobody: every later message parks behind a run that never existed, and /status keeps saying "running" while
+	// pi has been idle. agentpi.Handled and docs/rpc.md:67 carry the rule and the measurement.
+	//
+	// The mark this bridge raised is the only one it takes back. If the status moved on while the send was in
+	// flight — a question waiting on the reader, an ending held for its closing ask — that state is not this
+	// prompt's to end, and a queue held by it stays held.
+	if resp.Handled() {
+		if s.Status == "running" {
+			s.Status = "idle"
+			head := text
+			if cut := strings.IndexAny(head, "\r\n"); cut >= 0 {
+				head = head[:cut]
+			}
+			log.Printf("pibot: chat %d: the agent handled %q itself (disposition=handled), so no run opened and the running mark the bridge raised comes down",
+				chatID, format.TruncateContent(head, 80, "…"))
+			// The chat is free again, so its queue gets the next prompt - the same handoff the end of a run does.
+			s.drainQueueLocked()
+		}
+		return nil
+	}
 	return nil
 }
 
@@ -2038,15 +2061,23 @@ func (s *Session) finalizeRun(ev map[string]any) {
 
 	// Drain queued prompts in order, each as its own run.
 	s.mu.Lock()
-	next, hasNext := s.queue.Next()
+	s.drainQueueLocked()
 	s.mu.Unlock()
-	if hasNext {
-		go func() {
-			deliverCtx := contract.WithTraceID(s.ctx, next.Trace)
-			_ = s.Manager.SendPrompt(deliverCtx, chatIDNumber(s.ConvID), s.Dir, next.Text, nil, nil)
-			Trace(deliverCtx, chatIDNumber(s.ConvID), "handoff", next.Text)
-		}()
+}
+
+// drainQueueLocked hands the next parked prompt over to the agent, if this chat's queue holds one. The caller
+// holds the session lock; the handoff itself runs as its own job, because a send holds that lock and the caller
+// may be holding it.
+func (s *Session) drainQueueLocked() {
+	next, hasNext := s.queue.Next()
+	if !hasNext {
+		return
 	}
+	go func() {
+		deliverCtx := contract.WithTraceID(s.ctx, next.Trace)
+		_ = s.Manager.SendPrompt(deliverCtx, chatIDNumber(s.ConvID), s.Dir, next.Text, nil, nil)
+		Trace(deliverCtx, chatIDNumber(s.ConvID), "handoff", next.Text)
+	}()
 }
 
 // agentBusEventKind maps a raw pi agent event type onto the agent-bus event
