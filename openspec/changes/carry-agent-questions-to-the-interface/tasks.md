@@ -345,6 +345,12 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   - **What was kept on purpose:** the demand to write down what each consulted source said, in the row that
     places the concept. That half of the old rule is what `pi-kernel`'s scenario "A concept is placed in the
     core vocabulary" needs, and row 1.1 satisfies it.
+  - **Read on 2026-11-06, so the measurement above is not mistaken for the shape of `HEAD`.** `git diff AGENTS.md` in the
+    working tree is not +27 -21 any more: a later, uncommitted edit (-42 lines, no additions) deletes the section this row
+    wrote, and the "Asking the Master questions" section with it. No row of any open change claims that deletion, and no
+    note records a decision for it. The asking rules are not lost by it - `.pi/skills/ask-the-master/SKILL.md` carries
+    them, which is where a reader looks. The core-vocabulary rule survives only in the text of this row. The row stays
+    closed: it was satisfied when it was measured, and what came after it is the Master's to accept or to drop.
 - [x] 7.2 State the facade entity in the spec delta and in design.md, from pi own docs, with its measured method
   list and its documented limits.
   - Verify: `specs/agent-questions/spec.md` carries "The kernel facade entity is what the adapter meets

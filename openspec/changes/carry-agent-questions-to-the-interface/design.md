@@ -18,8 +18,8 @@ classification. See proposal.md for the measured failures.
 **Non-Goals:**
 - No terminal chrome becomes a chat message: `custom()`, `setWidget`, `setTitle` and `set_editor_text` stay
   refused (docs/rpc-extension-ui.md; `ShowOnlyReader`, `internal/agent/pi/showonly.go`).
-- No replacement of `npm:@juicesharp/rpiv-ask-user-question`: `pi-kernel-and-own-extension-set` rows 4.x own
-  that, and the parity rule there governs it.
+- No replacement of `npm:@juicesharp/rpiv-ask-user-question`: after `pi-kernel-and-own-extension-set` was withdrawn on
+  2026-11-06, its replacement belongs to `user-ask-asks-the-reader`, and the parity rule that governed it moves there.
 - No change to the drain, to `closingAskChainLimit`, or to the re-ask rule.
 
 ## Decisions

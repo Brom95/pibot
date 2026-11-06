@@ -1,5 +1,33 @@
 # Foreign chrome and the event trace stop filling the daemon's voice
 
+> WITHDRAWN 2026-11-06, on the Master's answer to the question put through the bridge the same afternoon: «Снять
+> изменение целиком». Two of its three premises died on the machine rather than on paper.
+>
+> - The asker is gone. `~/.pi/agent/settings.json` no longer carries `npm:pi-background-tasks` in `packages` (it holds
+>   `npm:pi-unsloth-webtools` and `npm:@juicesharp/rpiv-ask-user-question`), and `~/.pi/agent/npm/node_modules/` has no
+>   such directory. Measured 14:33 on the running daemon: **0** `extension_ui_request` lines in the last 30 minutes,
+>   against 455 journal lines in the same window; re-measured 15:01 — 0 again, 788 lines of ordinary work in the window. The rows of section 1 measured 45 644 lines and 6 070 652 bytes between
+>   04:00 and 07:10 of the same morning; that measurement is kept below at the size it was taken at.
+> - The double write this change came to collapse is already collapsed - by `the-journal-keeps-the-signals-not-the-stream`,
+>   which closed eleven of its twelve rows the same afternoon. `internal/pi` writes one line per event
+>   (`internal/pi/manager.go:1626`), the per-event record sits behind `PIBOT_LOG_AGENT_EVENTS=1`
+>   (`internal/pi/journal.go:24`), and `install.sh:152` names the switch for the operator.
+> - The `setStatus` half is in the tree and under test: `ShowOnlyReader.Block`
+>   (`internal/agent/pi/showonly.go`) keeps one line per restated status and drops a clearing, proven by
+>   `TestARestatedStatusIsCarriedOnceToAQuietChat` and `TestAOneWayShowRequestIsCarriedAsAConceptAndNeverAnswered`.
+>
+> Two obligations stay alive, and they are not this change's to carry. The place that owns the chrome refusal is row 13.7
+> of `layered-module-architecture`, and both are written there now:
+>
+> - The refusal names the method and nothing else - `Session::noteChromeRefusal` (`internal/pi/manager.go:1722`) takes
+>   `method` alone. When the record carries provenance, the line should say who reached for terminal chrome.
+> - A `notify` repeated verbatim is carried every time: `ShowOnlyReader.Block` dedupes `setStatus` by content and passes
+>   every `notify` straight through. The wording that states this as a rule lives in this withdrawn change's own
+>   `specs/layer-boundaries/spec.md`, under "A one-way notice repeated verbatim is told once".
+>
+> The rows in `tasks.md` are left exactly as written, open and unticked: they are the record of what was measured, and
+> nothing here was implemented.
+
 ## Why
 
 The reader's complaint of 2026-11-06 was the flood itself: the chat had gone silent, and the journal that had to

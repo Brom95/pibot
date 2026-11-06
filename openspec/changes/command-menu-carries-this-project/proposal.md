@@ -84,9 +84,10 @@ Master rejected: «Surface pi slash commands in Telegram `/` menu ... (skills an
   rows added there name this change as the owner of the rule itself.
 - Carries forward `layered-module-architecture` rows 13.1-13.2: the sessions screen keeps the full bounded block,
   and nothing the reader can reach today becomes unreachable because it left the menu.
-- `foreign-chrome-flood-is-quiet` removes the second thing the same capture showed: the same
-  `pi-background-tasks` package that fills the menu with `bg`, `tasks`, `jobs`, `logs` and `kill` also floods the
-  bridge with a `setWidget` request every second. A quiet menu and a quiet status channel are two halves of the
-  same measurement.
+- The second thing the same capture showed went away by itself, and the change that was written for it is withdrawn:
+  `foreign-chrome-flood-is-quiet` (2026-11-06) set out to quiet the same `pi-background-tasks` package that filled the
+  menu with `bg`, `tasks`, `jobs`, `logs` and `kill` and pushed a `setWidget` request at the bridge every second, and the
+  reader has since removed that package. A quiet menu and a quiet status channel were two halves of one measurement; only
+  the menu half is left to this change, and it is still his `/` list to answer for.
 - `reader-text-steers-the-run` needs the menu to be trustworthy: the controls the reader types have to be this
   project's commands, and a foreign command that reached the bridge would reach a run as reader text.

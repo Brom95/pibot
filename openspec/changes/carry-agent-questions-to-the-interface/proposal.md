@@ -79,13 +79,17 @@ measured 0 live occurrences (see the correction in the Why section) because pi e
 methods, and the question tool this daemon runs reaches the reader through `select`.
 
 **Collision with an open requirement, recorded as the kernel rule demands.**
-`pi-kernel-and-own-extension-set` (unarchived) holds "Another agent stays an adapter, not a constraint on
-the core" with the scenario "A concept is placed in the core vocabulary" (`specs/pi-kernel/spec.md:27-28`),
+`pi-kernel-and-own-extension-set` (open when this was written, withdrawn on 2026-11-06) held "Another agent stays an adapter, not a constraint on the core" with the scenario "A concept is placed in the core vocabulary" (`specs/pi-kernel/spec.md:27-28`),
 and AGENTS.md carried the sentence "pi 's docs alone are never the whole answer - the point of the rule is the
 comparison, not one implementation 's opinion". This change removes that sentence from AGENTS.md (AGENTS.md row
 7.1) and keeps the other half of the requirement intact: the row that places a concept still names what each
 consulted source said, so the decision can be retraced (row 1.1 does exactly that). What changed is who decides,
 not whether the reading is recorded.
+
+> **Read on 2026-11-06.** That change is withdrawn
+> (`openspec/changes/archive/2026-11-06-withdrawn-pi-kernel-and-own-extension-set`), so the requirement this paragraph
+> reconciled with no longer exists, and the scenario it cites never reached an archived spec. The paragraph stays as the
+> record of a decision taken while it was open. Nothing in this change waits on it.
 
 ## Capabilities
 
@@ -119,4 +123,5 @@ not whether the reading is recorded.
   `internal/ui/telegram/wording_test.go`.
 - **Out of scope**: the terminal-chrome refusals measured at 08:22 (`setWidget`, refusals=500 and 600),
   which row 13.7 of `layered-module-architecture` owns; the drain and its give-up; the borrowed
-  `npm:@juicesharp/rpiv-ask-user-question`, which `pi-kernel-and-own-extension-set` replaces.
+  `npm:@juicesharp/rpiv-ask-user-question`, which `user-ask-asks-the-reader` replaces now that
+  `pi-kernel-and-own-extension-set` is withdrawn (2026-11-06).

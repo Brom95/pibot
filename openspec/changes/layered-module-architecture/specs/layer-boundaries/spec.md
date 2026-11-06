@@ -23,10 +23,14 @@ A method the adapter cannot name is refused and named as refused, never carried 
 - **WHEN** the asking side sets the same status repeatedly while a run goes on
 - **AND** the reader of that interface is not sent one message per restatement
 
-> **Pointer, written 2026-11-06.** This requirement stands and stays the place the rule lives. What it does not
-> cover - the daemon's own record of the stream, where the same one-second package sets the pace of the journal - is
-> owned by `foreign-chrome-flood-is-quiet`, which adds the counted-record requirements to this same capability rather
-> than changing this one. A later pass must not re-add a per-event log line here.
+> **Pointer, written 2026-11-06 and re-read the same day.** This requirement stands and stays the place the rule lives.
+> What it does not cover - the daemon's own record of the stream, where a one-second package used to set the pace of the
+> journal - was written up in `foreign-chrome-flood-is-quiet`. That change is withdrawn
+> (`openspec/changes/archive/2026-11-06-withdrawn-foreign-chrome-flood-is-quiet`): the package left the machine, and the
+> log half of its plan was closed by `the-journal-keeps-the-signals-not-the-stream`. Its counted-record requirements were
+> never archived into a spec, so they are not part of this capability - the two obligations it left alive are recorded in
+> `layered-module-architecture` row 13.7, and the wording for the repeated `notify` lives in that withdrawn change's own
+> `specs/layer-boundaries/spec.md`. A later pass must not re-add a per-event log line here.
 
 ### Requirement: The commands an interface advertises are declared
 

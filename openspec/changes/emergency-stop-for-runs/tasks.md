@@ -16,16 +16,18 @@
   - **Re-read 2026-11-04, and the line above is what changed.** The heading this bullet located as "After editing code — reinstall the daemon" is now "After editing code — rebuild the binary and restart the service", and the file's own commands are `go build -o ~/.local/bin/pibot .` and `systemctl --user restart pibot.service`. The measurement this bullet recorded stays as the map of where the claim lives; only the rule it described moved. `pi-kernel-and-own-extension-set` 9.2 edits the same file for the kernel routine, so whichever row lands second re-reads the file instead of overwriting it.
 - [ ] 10. Verify live and read the timestamps back: `/reboot` issued mid-run ends that run inside one handling pass (measured against the 4m0s case recorded in `layered-module-architecture` 6.8), the daemon returns active on the same state file, and the chat's one line says what was cut. `/stop` measured the same way.
 
-## 11. Reconciliation with `pi-kernel-and-own-extension-set` (written 2026-11-04)
+## 11. Reconciliation with `pi-kernel-and-own-extension-set` - rows removed 2026-11-06
 
-- [ ] 11.1 Row 9 edits `AGENTS.md`. `pi-kernel-and-own-extension-set` 9.2 edits the same file for the new kernel routine and its rebuild path.
-  - Verify: whichever of the two lands second re-reads the file, and the result carries one rebuild routine and one restart routine rather than two competing ones.
-- [ ] 11.2 Rows 6 and 10 run `./install.sh` and one live cycle. From `pi-kernel-and-own-extension-set` 2.4 that install provisions `~/.pibot/pi`, `~/.pibot/bot` and the pinned kernel.
-  - Verify: 6 and 10 quote the home and the kernel version they measured, not only that `getUpdates` answered.
-- [ ] 11.3 Row 7 gives the centre's drain an immediate give-up. `pi-kernel-and-own-extension-set` 6.2 promises that a restart drains the project's own background work instead of killing it silently.
-  - Verify: 7's give-up states what happens to a background unit whose own tool called the stop - its terminal state still reaches the agent as a durable notification - and one live window proves it.
-- [ ] 11.4 Row 1 is the research pass that reads pi's abort semantics off this machine. After `pi-kernel-and-own-extension-set` 2.5 the daemon speaks to a kernel the project provisioned, whose version may differ from the one installed for the person.
-  - Verify: 1 names, for every pi document or source it cites, which kernel version that citation belongs to.
+> That change was withdrawn on 2026-11-06. The four rows this section held waited on a collision or a provisioning that
+> either resolved on its own or will not arrive, so they are removed rather than ticked. What is true of this tree now:
+> - 11.1's collision in `AGENTS.md` is settled. The file carries one rebuild routine - "After editing code - rebuild the
+>   binary and restart the service", `go build -o ~/.local/bin/pibot .` and `systemctl --user restart pibot.service` - and
+>   no second writer of that section exists, so row 9 edits one routine rather than reconciling two.
+> - 11.2's and 11.4's readings named a home and a pinned kernel this project will never provision: the daemon runs the pi
+>   the machine carries (`~/.local/bin/pi`). Rows 1, 6 and 10 cite that pi and its version, and name nothing else.
+> - 11.3's question - what reaches the agent about a background unit whose own tool called the stop - has no subject on
+>   this machine, because nothing starts background work (measured in `background-work-visibility` section 6). Row 7 keeps
+>   its own wording about the drain states reached without the grace phase, and carries no notification duty.
 
 ## 12. Measured 2026-11-06: the cut is asked and never lands (rows written the same day)
 

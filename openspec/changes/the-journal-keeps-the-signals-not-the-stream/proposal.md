@@ -43,8 +43,9 @@ journal in full. When a human needs the stream, one switch turns it back on.
 
 - The journald retention setting belongs to the reader's machine, not to this repository. The archived journals get
   vacuumed once (`journalctl --user --vacuum-size=...`), and the number to keep is named for him to set.
-- The held-back extension chrome stays under `foreign-chrome-flood-is-quiet`; this change is about lines pibot
-  writes itself.
+- The held-back extension chrome was left under `foreign-chrome-flood-is-quiet` when this change was written; that change
+  is withdrawn (2026-11-06) with its cause removed from the machine, and the two obligations it left alive are recorded in
+  `layered-module-architecture` row 13.7. This change stays about the lines pibot writes itself.
 
 ## Impact
 
