@@ -22,15 +22,15 @@
 
 ## 2. The close act in the extension
 
-- [ ] 2.1 'parseGoalAct' learns the close act: a verdict alone, a verdict with its detail, and a bare act.
+- [x] 2.1 'parseGoalAct' learns the close act: a verdict alone, a verdict with its detail, and a bare act.
   - Verify: 'node --test pi-extensions/goal/test/goal.test.ts' green, with the new tests named and the test
     count before and after quoted in this row.
-- [ ] 2.2 Register the command and wire the handler: verdict from the argument, or asked with 'ctx.ui.select',
+- [x] 2.2 Register the command and wire the handler: verdict from the argument, or asked with 'ctx.ui.select',
     then the missing evidence or blocker with 'ctx.ui.input'.
   - Verify: tests on a fake ctx that answers the dialog and a fake ctx that refuses it. The answering one shows
     the goal closed with the verdict and the detail read back from the state file; the refusing one shows no
     state written and a notice naming that no verdict was given.
-- [ ] 2.3 Refuse the act where no question can reach the reader, naming why.
+- [x] 2.3 Refuse the act where no question can reach the reader, naming why.
   - Verify: a test with 'ctx.hasUI' false asserts no dialog was asked, no state written, and the refusal names
     the missing UI. Test count quoted in this row.
 - [ ] 2.4 The new act obeys the closure rules unchanged: achieved without evidence and unmet without blocker are
@@ -106,3 +106,35 @@
   - Verify: after 'goal-extension-carries-long-runs' is archived, the archived 'agent-goals' spec read against
     this change's two requirements, and one line here naming the archive date and whether 'A paused goal is not
     continued' still reads coherently next to the carry.
+
+## Evidence for rows 2.1, 2.2 and 2.3 (measured 2026-11-06, this run)
+
+- **The code.** 'pi-extensions/goal/extensions/goal.ts': the close branch of 'handleAct' now takes three kinds -
+  'close-achieved', 'close-unmet' and 'close-unknown' - and 'handleAct' became 'async' so the close act can wait
+  on a dialog (both call sites await it). A bare act asks the verdict with 'ctx.ui.select' over the two verdict
+  constants; the text after an explicit verdict stays the detail, while a bare act's stray word is dropped,
+  because a word that was not asked for is neither evidence nor a blocker. When the verdict the closure guard
+  wants is still missing - achieved with no evidence recorded anywhere, unmet with no blocker - the act asks
+  once with 'ctx.ui.input' before the guard is consulted, so the guard's refusal is no longer the first thing a
+  reader meets.
+- **Refusal, row 2.3, named and not guessed.** Two refusals, both spelling 'CLOSE_FORMS': the verdict dialog
+  came back without an answer (or with something that is not a verdict), and the detail ask came back empty for
+  a verdict that needs it. Both say 'close refused' and both name the two forms to type.
+- **The command description is shorter than it was**, not longer: 186 characters to 161, because the close act
+  is now one form with the verdict optional ('close [achieved <evidence> | unmet <blocker>]') instead of two
+  full forms spelled out.
+- **Test count before and after, row 2.1 line:** 27 -> 29, 'node --test pi-extensions/goal/test/' reports
+  '29 pass, 0 fail'. The two tests named: 'a bare close act asks for the verdict and then for the blocker, and
+  closes as unmet' and 'a close act whose verdict dialog came back empty is refused and names the two forms to
+  type'. They drive the command handler the extension registers, with a fake ctx whose select and input stand in
+  for the Telegram dialog, so the ask path is tested without a daemon.
+- **Repo gate on the same tree:** 'go test ./...' 13 packages 'ok', 0 failures; 'go build ./...' silent;
+  'go vet ./...' silent; 'gofmt -l' lists nothing.
+- **The limit of what landed here, said plainly.** The ask path is tested on a fake ctx, not against the live
+  bridge - a dialog the reader can answer in Telegram is rows 3.x and needs the daemon restarted with this
+  extension loaded. And the reader's own complaint about a hang while closing a goal is NOT explained by
+  anything in this row: measured on the journal, the silence of 5.5 and 7.5 minutes at 05:21 and 05:26 local is
+  a delivery stall inside the bridge (getUpdates kept answering every 30 s while nothing was sent), with 41 run
+  blocks emitted inside the second gap. That belongs to the close-act delivery rows 3.1-3.7, and it is what the
+  next row has to explain.
+

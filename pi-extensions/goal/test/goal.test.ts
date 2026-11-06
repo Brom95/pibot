@@ -446,3 +446,66 @@ test("a conversation with no open goal gives the footer nothing to crash on", as
   }
   assert.equal(statuses.has("pibot-goal"), false, "a conversation with no open goal carries no goal status");
 });
+
+// Rows 2.1-2.2 of goal-close-act-and-abort-recovery. The close act the reader types with nothing after it
+// must ask, on the dialog path pibot answers, instead of refusing on syntax. These two tests drive the command
+// handler the extension registers, with a fake ctx whose select and input stand in for the Telegram dialog.
+function goalCommandHarness(conversationId) {
+  const handlers = new Map();
+  const commands = new Map();
+  const notices = [];
+  const piFake = {
+    on(name, handler) { handlers.set(name, handler); },
+    registerCommand(name, opts) { commands.set(name, opts); },
+    appendEntry() {},
+    sendMessage() {},
+    sendUserMessage() {},
+  };
+  const dialogs = { verdict: undefined, detail: undefined };
+  const ctx = {
+    cwd: "/tmp",
+    hasUI: true,
+    ui: {
+      notify(text) { notices.push(String(text)); },
+      setStatus() {},
+      setWidget() {},
+      setTitle() {},
+      select(title, options) { dialogs.asked = { title, options }; return Promise.resolve(dialogs.verdict); },
+      input(title, placeholder) { dialogs.inputTitle = title; dialogs.placeholder = placeholder; return Promise.resolve(dialogs.detail); },
+    },
+    sessionManager: { getSessionId: () => conversationId },
+  };
+  return { piFake, handlers, commands, notices, dialogs, ctx };
+}
+
+test("a bare close act asks for the verdict and then for the blocker, and closes as unmet", async () => {
+  const h = goalCommandHarness("bare-close-asks");
+  const extension = (await import("../extensions/goal.ts")).default;
+  extension(h.piFake);
+  const command = h.commands.get("goal");
+  assert.ok(command, "the extension registers the goal command");
+  await command.handler("the tuner change was cancelled by the Master", h.ctx);
+  h.dialogs.verdict = "unmet";
+  h.dialogs.detail = "the change is archived, no reader will run it";
+  await command.handler("close", h.ctx);
+  assert.ok(h.dialogs.asked, "the bare close asked on the dialog path instead of refusing on syntax");
+  assert.deepEqual(h.dialogs.asked.options, [GOAL_STATUS_ACHIEVED, GOAL_STATUS_UNMET]);
+  const closed = h.notices.filter((t) => t.indexOf("closed as unmet") >= 0);
+  assert.equal(closed.length, 1, "exactly one closing notice: " + h.notices.join(" | "));
+  assert.ok(closed[0].indexOf("blocker: the change is archived") >= 0, closed[0]);
+  assert.ok(String(h.dialogs.inputTitle || "").indexOf("unmet") >= 0, "the detail ask names the verdict it wants evidence for");
+});
+
+test("a close act whose verdict dialog came back empty is refused and names the two forms to type", async () => {
+  const h = goalCommandHarness("bare-close-refused");
+  const extension = (await import("../extensions/goal.ts")).default;
+  extension(h.piFake);
+  const command = h.commands.get("goal");
+  await command.handler("an objective that stays open", h.ctx);
+  h.dialogs.verdict = undefined;
+  await command.handler("close", h.ctx);
+  const refused = h.notices.filter((t) => t.indexOf("close refused") >= 0);
+  assert.equal(refused.length, 1, "exactly one refusal: " + h.notices.join(" | "));
+  assert.ok(refused[0].indexOf("close achieved <evidence> or close unmet <blocker>") >= 0, refused[0]);
+  assert.ok(h.notices.every((t) => t.indexOf("closed as") < 0), "a refused close leaves the goal open: " + h.notices.join(" | "));
+});

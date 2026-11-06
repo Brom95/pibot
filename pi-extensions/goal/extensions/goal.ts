@@ -143,10 +143,10 @@ export default function (pi: ExtensionAPI) {
 
   // Row 5.1: the reader acts. The command path is checked before the input event, so a /goal line never starts a run.
   pi.registerCommand("goal", {
-    description: "Goal of this conversation: /goal <objective> | show | pause | resume | focus <id> | evidence <fact> | wait <what> | close achieved <evidence> | close unmet <blocker>",
+    description: "Goal: /goal <objective> | show | pause | resume | focus <id> | evidence <fact> | wait <what> | close [achieved <evidence> | unmet <blocker>]. A bare close asks.",
     handler: async (args, ctx) => {
       ensureLoaded(ctx, "command");
-      handleAct(parseGoalAct("/goal " + (args || "")), ctx, "reader-command");
+      await handleAct(parseGoalAct("/goal " + (args || "")), ctx, "reader-command");
     },
   });
 
@@ -166,7 +166,11 @@ function budgetWords(budget: { continuationLimit: number | null; wallSecondsLimi
   return parts.join(", ");
 }
 
-function handleAct(act: { kind: string; argument: string } | null, ctx: ExtensionContext, source: string): void {
+// The two forms a close act takes, spelled once and reused by every refusal, so a reader who gives up on
+// the dialog still gets the same sentence naming what to type instead (row 2.3).
+const CLOSE_FORMS = 'write close achieved <evidence> or close unmet <blocker>';
+
+async function handleAct(act: { kind: string; argument: string } | null, ctx: ExtensionContext, source: string): Promise<void> {
     if (!act) return;
     const nowIso = iso();
     const g = goal();
@@ -244,9 +248,49 @@ function handleAct(act: { kind: string; argument: string } | null, ctx: Extensio
       say(ctx, "pibot goal " + g.id + " paused (waits-for-the-person): " + g.blocker, "info");
       return;
     }
-    if (act.kind === "close-achieved" || act.kind === "close-unmet") {
-      const status = act.kind === "close-achieved" ? GOAL_STATUS_ACHIEVED : GOAL_STATUS_UNMET;
-      const res = closeGoal(g, status, act.argument);
+    // Rows 2.1-2.3 of goal-close-act-and-abort-recovery. A close act may carry its verdict
+    // ("close unmet <blocker>") or carry none ("close"). A bare close asks for the verdict, then asks for
+    // the piece the closure guard requires, on the dialog path this host answers: pibot renders select and
+    // input as a Telegram dialog the reader can answer. Where no answer comes back - a dismissed dialog, or
+    // a host that carries none - the act is refused, and the refusal names the two forms to type.
+    if (act.kind === "close-achieved" || act.kind === "close-unmet" || act.kind === "close-unknown") {
+      let status = act.kind === "close-achieved" ? GOAL_STATUS_ACHIEVED : act.kind === "close-unmet" ? GOAL_STATUS_UNMET : "";
+      // A close act that carried its verdict keeps the text after the verdict as its detail. A bare close
+      // carries at most a stray word, which is no evidence and no blocker, so it starts empty and the
+      // ask below collects the real thing.
+      let detail = act.kind === 'close-unknown' ? '' : act.argument.trim();
+      if (status === "") {
+        const picked = await ctx.ui.select(
+          "Close goal " + g.id + " (" + g.status + "): which verdict?",
+          [GOAL_STATUS_ACHIEVED, GOAL_STATUS_UNMET],
+        );
+        const chosen = (picked || "").trim().toLowerCase();
+        if (chosen !== GOAL_STATUS_ACHIEVED && chosen !== GOAL_STATUS_UNMET) {
+          const why = picked === undefined || picked === null ? "the verdict dialog came back without an answer" : picked + " is not a verdict";
+          say(ctx, "pibot goal: close refused - " + why + "; " + CLOSE_FORMS, "warning");
+          return;
+        }
+        status = chosen;
+      }
+      // The guard own requirement asked in the reader words before the guard refuses it: achieved wants
+      // evidence recorded somewhere in the goal, unmet wants a named blocker. Evidence the goal already
+      // holds closes without a second ask.
+      const needsDetail =
+        status === GOAL_STATUS_ACHIEVED ? g.evidence.length === 0 && detail === "" : detail === "" && (g.blocker || "").trim() === "";
+      if (needsDetail) {
+        const asked = await ctx.ui.input(
+          status === GOAL_STATUS_ACHIEVED ? "Close goal " + g.id + " as achieved: what did you check?" : "Close goal " + g.id + " as unmet: what blocks it?",
+          status === GOAL_STATUS_ACHIEVED ? "a commit, a test output, a measured number" : "the thing only a person can do",
+        );
+        const given = (asked || "").trim();
+        if (given === "") {
+          const missing = status === GOAL_STATUS_ACHIEVED ? "evidence" : "a named blocker";
+          say(ctx, "pibot goal: close refused - " + status + " needs " + missing + " and the ask came back empty; " + CLOSE_FORMS, "warning");
+          return;
+        }
+        detail = detail === "" ? given : detail + " " + given;
+      }
+      const res = closeGoal(g, status, detail);
       if (!res.ok) {
         say(ctx, "pibot " + (res.refusal || "closure refused"), "warning");
         showGoal(ctx);
@@ -256,7 +300,7 @@ function handleAct(act: { kind: string; argument: string } | null, ctx: Extensio
       say(ctx, "pibot goal " + g.id + " closed as " + status + (g.blocker ? " - blocker: " + g.blocker : ""), "info");
       return;
     }
-    say(ctx, "pibot goal: close refused - write close achieved <evidence> or close unmet <blocker>", "warning");
+    say(ctx, "pibot goal: " + act.kind + " is not a goal act; the acts are show | pause | resume | focus | evidence | wait | close", "warning");
   }
 
 // Row 5.4. An apply act that names a change this project can see opens one goal and takes its budget from
@@ -314,7 +358,7 @@ function applyAct(text: string, ctx: ExtensionContext): boolean {
     ensureLoaded(ctx, "input");
     const act = parseGoalAct(text);
     if (act) {
-      handleAct(act, ctx, "reader-input");
+      await handleAct(act, ctx, "reader-input");
       return { action: "handled" };
     }
     // Row 5.4: an OpenSpec apply act opens its own goal. The act is not swallowed here - the handler returns
