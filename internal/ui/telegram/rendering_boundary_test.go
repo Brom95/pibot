@@ -19,7 +19,20 @@ import (
 // So the scan is over this package's own non-test sources and looks for the protocol words themselves, on
 // top of the import edge it re-pins from here.
 func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
-	bannedFields := []string{"tool_call", "toolcall", "message_update", "agent_end", "agent_start", "agent_settled", "item_updated", "tool_execution", "compaction"}
+	// Row 7.3 of openspec/changes/carry-agent-questions-to-the-interface widened this list. The guard used
+	// to stop at protocol record types and missed the dialogs half of the kernel: the four dialogs of the
+	// extension-UI sub-protocol (`select`, `confirm`, `input`, `editor` on the request type
+	// `extension_ui_request`), which `internal/agent/pi/dialog.go` maps into `agent.Dialog`, and the name of
+	// the question package a reader installs today. Measured on 2026-11-06: none of them appeared in this
+	// package before, so adding them costs nothing and stops a decision that reads a facade name from
+	// landing here silently. `internal/bot` keeps the same guard over its own sources
+	// (TestTheBridgeReadsNoAgentDialogFacadeName), because the rendering package cannot see that half.
+	bannedFields := []string{
+		"tool_call", "toolcall", "message_update", "agent_end", "agent_start", "agent_settled",
+		"item_updated", "tool_execution", "compaction",
+		"extension_ui_request", "select", "confirm", "input", "editor",
+		"ask_user_question", "AskUserQuestion", "rpiv-ask-user-question",
+	}
 	bannedImports := []string{
 		"github.com/brom/pibot/internal/agent",
 		"github.com/brom/pibot/internal/pi",

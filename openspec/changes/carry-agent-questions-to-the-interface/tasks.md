@@ -358,7 +358,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     first" with three scenarios (dialog method, fire-and-forget, a method the kernel does not name) and "An
     interface understands that a question can arrive from the agent" with three scenarios; design.md carries D7
     with the doc line numbers it was read from; `openspec validate --strict` passes.
-- [ ] 7.3 Make the interface side prove it understands an agent question, in the interface own tests: a question
+- [x] 7.3 Make the interface side prove it understands an agent question, in the interface own tests: a question
   arriving from the agent is rendered on the existing controls, is never rendered as answer text or as an outcome
   line, keeps its controls while its run closes, and reports a refusal with the reader own reason.
   - Verify: red first in `internal/ui/telegram` and `internal/bot` against the new requirement, then
@@ -369,6 +369,74 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     the words `tool_call`, `message_update`, `agent_end` and others from the rendering package,
     and `TestPackageDependencyArrows` already refuses the import. The four facade names are not on that
     banned list today, so this row has to add them there rather than assume the guard covers them.
+  - **The re-measure instruction was right, and it cost me a wrong patch.** An earlier read of
+    `rendering_boundary_test.go` in this session handed back text the file does not contain (a 143-line file
+    with a longer banned list and a second test). The file is 68 lines and carries one test, and the banned
+    list is the nine record names. The edit was written against that phantom text and failed to apply; the
+    real file was re-read before anything landed. A file this row re-measures is now read from disk once more
+    before it is touched.
+  - **Red measured first, in `internal/bot`** (`internal/bot/agent_question_interface_test.go`, written before
+    any code change). Three failures, all of them the interface doing the thing the requirement forbids:
+    `TestAQuestionFromTheAgentReachesTheReaderOnControlsAndNeverAsAnAnswer` failed because the run rewrote the
+    question message instead of delivering its answer - the closing line `Этот вопрос больше не открыт…` was
+    glued under a question the centre still held;
+    `TestAQuestionTheCentreStillHoldsOpenKeepsItsControlsWhileItsRunCloses` failed with the same edit, and the
+    🏁 line went out next to a question the reader still owed an answer to;
+    `TestARefusalTapOnAnAgentQuestionIsCarriedAsTheReadersOwnRefusal` failed on my own fixture (I asserted the
+    prompt of a different test), which is recorded because it was a mistake in the test, not a defect found.
+  - **Green, and what was changed.** `internal/bot/dialogs.go` gained `questionsTheCentreStillHolds` and
+    `centreHoldsAQuestion`: the bridge asks the centre which of the handles it remembered the centre has not
+    finished with, and reaches no further than `DialogDoor.OpenAnswerableQuestions` - a handle, a prompt, a
+    kind. `clearQuestionsLeftOpen` now skips a handle the centre still holds (`internal/bot/dialogs.go:229`),
+    and `StreamFinaliseHandler` publishes no closing line saying the run wrote no answer while the centre holds
+    a question of that chat (`internal/bot/bot.go:3514`). Nothing else moved: the 🏁 and 🔚 lines, the re-ask
+    rule and the dead-controls cleanup all keep their behaviour, and the full package run is green
+    (`go test ./internal/...`: 12 packages `ok`, no FAIL line; `gofmt -l internal` and `go vet ./...` silent).
+  - **The seam decided at the granularity the centre already uses.** The interface cannot tell "the question
+    this run asked" from "a question this chat holds": `askedEvent` publishes no run identity
+    (`internal/manager/dialogs.go:126` carries Conversation, Text, Options, Recommended, AnswerToken and no
+    `Run`), so the rule is per chat, per handle the ledger still holds. That is the same granularity
+    `holdForClosingAsk` already refuses this ending at (`internal/pi/manager.go`, which reads the chat's open
+    count), so the centre and the interface defer to one fact and cannot disagree about which question outranks
+    the closing line. Naming the question per run is left open; nothing in this row needs it.
+  - **The two halves of the old cleanup rule now live apart, and both are pinned.** A question the centre has
+    finished with keeps taking the controls off and the reason on the same message - that is the measured
+    failure of 2026-11-02 (eight taps on a question already refused as `conversation_closed`), pinned by
+    `TestTheControlsOfAQuestionTheCentreClosedComeOffWhenTheRunCloses` here and by the older
+    `TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds`, whose stand-in centre reports no open
+    question and so stayed green through this change untouched. What decides the two shapes is the centre's own
+    account, never the bare fact that a run closed - which is exactly the distinction the old test had left
+    implicit.
+  - **The rendering half arrived green, as pins.** `internal/ui/telegram/agent_question_shape_test.go` adds
+    `TestTheControlsOfAQuestionAndTheLinesBesideThemOfferTheSameChoiceInOrder`,
+    `TestARefusalReadsBackAsARefusalAndNeverAsAWordOfAnOption` and
+    `TestAChoiceLineIsFoundAfterTheQuestionOwnWordsEvenWhenTheQuestionNumbersItsOwnLines`. The card, the
+    numbered lines and the reading back were built this way already, so these three hold the shape rather than
+    fix it; the red this row measured is in the bridge, and the row says so instead of dressing a pin as a
+    finding. Two of my first assertions were wrong and were corrected against the real contract, both recorded
+    in the file: a refusal payload comes back with position `0` and the `refused` flag is the discriminator
+    (what keeps a refusal out of the choices is that `refuseIndex` sits below every position a control can
+    carry), and a position above the rendered choices is answered from the question's own numbered lines,
+    which no control of that card can carry - the limit is named in the test, not probed as a bug.
+  - **Both guards measured biting, then reverted.** The banned list in
+    `internal/ui/telegram/rendering_boundary_test.go` gained `extension_ui_request`, `select`, `confirm`,
+    `input`, `editor`, `ask_user_question`, `AskUserQuestion`, `rpiv-ask-user-question`, and
+    `TestTheBridgeReadsNoAgentDialogFacadeName` in `internal/bot` scans that package's own sources for the same
+    names. Neither list was inert: with a throwaway file naming `extension_ui_request` in the rendering package
+    the guard failed at that line, and with one naming `ask_user_question` in the bridge it failed there too.
+    Both probe files were deleted in the same command that measured them, and both guards are green again.
+    The names stay where they belong - `internal/agent/pi/client.go:208`, `internal/agent/pi/dialog.go:42-53`,
+    `internal/pi/manager.go:1669` - and the widened scan covers the whole packages, not one function.
+  - **What this row does not prove.** No live tap was measured. The suppression and the kept controls are held
+    by tests on a stand-in centre; what the live daemon does with a question its run ends with is the shape row
+    8.3 has to watch on the running service, and the durable half (a question that outlives a restart coming
+    from the ledger rather than from memory) is row 8.4. The reader-facing refusal reason this row's requirement
+    names is carried by the centre as `RefusalReaderRefused` and pinned there
+    (`internal/manager/dialogs_test.go:383`), and the re-ask of an unanswered question at the start of the next
+    run is pinned by `TestAnUnansweredQuestionIsAskedAgainAtTheStartOfTheNextRun` untouched by this row.
+  - **Duplication looked for, none left behind.** `questionsTheCentreStillHolds` is the one place the bridge
+    asks the centre about open questions; `takeTextQuestionAnswer` already asked the same door and was left
+    reading it directly, because it needs the prompts and the count to name what is open, not a handle set.
 - [x] 7.4 Carry the kernel decision into `pi-kernel-and-own-extension-set` rows, so no open requirement
   survives the decision unmarked.
   - Verify: a pointer row in that change names the decision of 2026-11-05 and what it re-scopes (its

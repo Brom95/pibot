@@ -3511,12 +3511,19 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 			b.sendAnswerBlocks(ctx, chatID, stripSynthesizedStopMarker(answerText), false)
 		}
 	}
-	if (outcome == outcomeNormal || outcome == outcomeCallNotExecuted) && strings.TrimSpace(answerText) == "" {
+	if (outcome == outcomeNormal || outcome == outcomeCallNotExecuted) && strings.TrimSpace(answerText) == "" && !b.centreHoldsAQuestion(chatID) {
 		// A run that ended the way a finished run ends and carried no answer at all
 		// still has to close with words of its own. Without this line the last thing the
 		// reader saw was the leftover window dump of working blocks - a tool action read
 		// as the run's finale, the bug the Master reported on 2026-11-03: "Чтение этого
 		// скила почему-то уходит у тебя как финал рана, это баг".
+		//
+		// centreHoldsAQuestion holds this line back while the reader is being asked something they
+		// still owe an answer to, because that line says a run left nothing to read and the reader is
+		// standing in front of a question of that very run (row 7.3 of
+		// openspec/changes/carry-agent-questions-to-the-interface, scenario "A question arrives while its
+		// run is closing"). The centre already refuses to ask the agent for the words it never wrote in
+		// this shape, and the interface refuses to say it out loud.
 		if err := b.SendNotifying(ctx, chatID, closingNoticeFor(outcome)); err != nil {
 			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
 		}

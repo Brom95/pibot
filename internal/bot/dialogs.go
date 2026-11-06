@@ -172,10 +172,52 @@ func (b *Bot) forgetQuestionMessage(chatID int64, token string) {
 	delete(b.questionMessages[chatID], token)
 }
 
+// questionsTheCentreStillHolds names the questions of this chat the centre has not finished with: the reader
+// can answer them right now, and the asking side still waits behind them. The bridge asks the centre, because
+// whether a question is open is the centre's own fact and never a rendering decision of this interface - the
+// door answers with a handle, a prompt and a kind, and no record of how the question was produced (row 7.3 of
+// openspec/changes/carry-agent-questions-to-the-interface, requirement agent-questions: "An interface
+// understands that a question can arrive from the agent"). The handles are the ones the ledger issued, which
+// are the ones this bridge remembered, so the two accounts meet on a handle and on nothing else.
+func (b *Bot) questionsTheCentreStillHolds(chatID int64) map[string]bool {
+	door := b.dialogs
+	if door == nil {
+		return nil
+	}
+	open := door.OpenAnswerableQuestions(chatID)
+	if len(open) == 0 {
+		return nil
+	}
+	held := make(map[string]bool, len(open))
+	for _, one := range open {
+		held[one.Token] = true
+	}
+	return held
+}
+
+// centreHoldsAQuestion answers the same centre fact for the callers that only need a yes or a no: this chat
+// holds a question the reader can still answer. Row 7.3 of
+// openspec/changes/carry-agent-questions-to-the-interface; the function above says why the interface defers to
+// the centre's account of its own questions instead of to the fact that a run closed.
+func (b *Bot) centreHoldsAQuestion(chatID int64) bool {
+	return len(b.questionsTheCentreStillHolds(chatID)) > 0
+}
+
 // clearQuestionsLeftOpen takes the controls off every question this bridge rendered into the chat and never
 // resolved - the shape of a run that ended while it waited for the reader. The words of the question stay, the
 // reason is written under them, and nothing is sent as a second message: one message carries both facts.
+//
+// A question the centre still holds open is left standing (row 7.3 of
+// openspec/changes/carry-agent-questions-to-the-interface, scenario "A question arrives while its run is
+// closing"). The measured failure this function was written for is a question nobody waits behind any more -
+// eight taps on controls of a question the centre had already refused as conversation_closed, 2026-11-02 - and
+// the fact that decides it is the centre's own account, not that a run closed. While the asking side still
+// waits and the reader can still answer, taking the controls away answers the question on the reader's behalf,
+// which no layer may do. The centre refuses this ending the same way for the same reason: holdForClosingAsk
+// holds a run's ending back while the chat's open count is above zero, so the interface and the centre refuse
+// this shape at one granularity - per chat, per question the ledger still holds.
 func (b *Bot) clearQuestionsLeftOpen(ctx context.Context, chatID int64) {
+	held := b.questionsTheCentreStillHolds(chatID)
 	b.questionMsgMu.Lock()
 	left := map[string]questionRecord{}
 	for token, rec := range b.questionMessages[chatID] {
@@ -184,6 +226,10 @@ func (b *Bot) clearQuestionsLeftOpen(ctx context.Context, chatID int64) {
 	b.questionMsgMu.Unlock()
 	reason := tui.Sentence(tui.QuestionClosed)
 	for token, rec := range left {
+		if held[token] {
+			log.Printf("pibot: question token=%q of chat=%d keeps its controls although its run closed: the centre still holds it open, so the reader is still being asked", token, chatID)
+			continue
+		}
 		text := rec.text
 		if reason != "" {
 			text += "\n\n" + reason
