@@ -56,19 +56,25 @@ row of its own, and no assertion is loosened without the old and the new promise
       menuName alone, no suffix and no truncation, a held-back command is absent rather than renamed - over a fixture
       carrying the same provenance fields as the capture, because after the withdrawal a fixture and the capture would
       disagree about the goal pair.
-- [ ] 2.1 `offerableAgentCommands` decides by source path and source word, on the signal row 1.2 of
-      `goal-close-act-and-abort-recovery` measured: offered only for a prompt template or an extension command whose
-      absolute path resolves inside the chat project root; held back for a skill, for a path outside the root, and
-      for a source id that carries no path. `origin` is not consulted.
+- [x] 2.1 `offerableAgentCommands` decides by source path and source word: offered only for a prompt template or
+      an extension command whose absolute path resolves inside the chat project root; held back for a skill, for a
+      path outside the root, and for a source id that carries no path. `origin` is not consulted. The row used to
+      name `goal-close` as the shipped-extension example and `kill` as the registry example; the goal pair is
+      withdrawn (pibot-wraps-the-global-pi deleted pi-extensions/), so the row now names the same *shape* with the
+      field values the live answer carried, and takes the registry row from `logs`, which is what this bridge's own
+      name collision was measured on.
   - Verify: a Go table test naming, with the live answer's own field values, one shipped extension command
-      (`goal-close`), one prompt template (`opsx-apply`), one project skill, one registry command (`kill`), one
+      (`goal-close`), one prompt template (`opsx-apply`), one project skill, one registry command (`logs`), one
       agent own command (`mcp`), and the answer each gets; the held-back count reaching the log line is asserted in
       the same test.
-- Partially closed 2026-11-06: the rule is implemented and checked by the capture loop over all 34 rows (shipped
-      extension command, prompt template, project skill, registry command, agent own command, each answered by name) and
-      the journal lines are asserted for the missing root. What is not written is a table test spelling the field values
-      out per row instead of reading them from the capture. The shipped extension command in that list is goal-close as
-      the old capture answers it; the fresh capture has no such row, because the withdrawal deleted it.
+  - Closed 2026-11-06 by TestTheOfferDecidesBySourcePathAndSourceWord in `internal/bot/menu_command_curation_test.go`:
+      seven rows carrying the field values `get_commands` answered on 2026-11-06 — prompt template, project-shipped
+      extension command, project skill, reader-installed package command, the agent's own `mcp` answered as
+      `builtin:mcp`, an answer with no path, and a relative path — each checked against the offer it gets, with the
+      held-back count asserted beside them. The last two rows are the rule's own defence: a relative value is not
+      joined onto the root, and a missing path holds the command out. The test also fails if `origin` is ever read:
+      the project-shipped command and the reader-installed one answer the same `origin` and `scope` words
+      (`package`, `user`) and must still get opposite answers.
 - [x] 2.2 The bridge names win, with no twin: the agent offer is filtered against the names the bridge already
       registered, after normalization, and a colliding agent command is held out rather than renamed.
   - Verify: a test that offers an agent command named `logs` and asserts the registered list carries exactly one
@@ -76,14 +82,31 @@ row of its own, and no assertion is loosened without the old and the new promise
 - Closed 2026-11-06 by TestABridgeOwnNameIsNotTakenByAnAgentCommand: an agent command calling itself logs is
       registered under no name, whether the reader installed it or a project ships it, and the menu carries exactly one
       logs with no agent entry behind it.
-- [ ] 2.3 The startup warm path resolves the chat project root the same way a live run does, and passes it to the
+- [x] 2.3 The startup warm path resolves the chat project root the same way a live run does, and passes it to the
       offer.
   - Verify: the test of 1.2, plus the live read-back in row 4.2 showing an agent-carrying menu after a restart on a
       remembered chat.
-- [ ] 2.4 The sessions screen still carries everything: the full bounded command block and the keyboard controls for
-      the held-back commands, which is what makes holding a command out of the menu not a loss.
-  - Verify: the existing sessions-screen tests green, and row 4.2 reads the live screen for this chat and records the
-      command count it renders against the 34 the agent reports.
+  - Closed 2026-11-06 on both halves. TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer holds
+      the warm path in Go: before it, the warmed answer reached the composition with an empty root and the offer came
+      back with no agent commands at all. The live read-back came twice on 2026-11-06 on the remembered chat 123456789,
+      at the 10:07:49 startup and again at the 11:44:08 restart:
+      `command warm for chat=123456789 cached 17 agent command(s) from /media/brom/storage/Projects/personal/pibot`,
+      then `menu curated chat=123456789: 11 agent command(s) belonging to the agent environment rather than to this
+      project … are held out of the Telegram command list and stay on the sessions screen`, then
+      `menu registered chat=123456789 total=18 bot=12 agent=6`. The root the warm resolves is the root a live run
+      works in, and 17 - 11 = 6 is the offer the rule promises.
+- [x] 2.4 The sessions screen still carries the controls for what the menu holds out, which is what makes holding a
+      command out of the list not a loss. The row used to ask for «the full bounded command block»; the reader chose
+      removal, not bounding (row 13.1 of the change that started this), so the screen carries a button per command and
+      no command text block — that is the shape `TestTheSessionsScreenCarriesNoAgentCommandBlock` pins.
+  - Verify: `TestTheSessionsScreenCarriesNoAgentCommandBlock`, `TestSessionListKeyboardCarriesAgentCommands` and
+      `TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows` green. The live read-back of the screen
+      belongs to row 4.2, which asks for the count the screen renders on this chat.
+  - Closed 2026-11-06 with those three green in `go test ./internal/bot`, and again inside `go test ./...` (13 packages
+      `ok`, no FAIL). The screen text drops the descriptions and the keyboard keeps one button per agent command,
+      spreading over rows when the names need more than one row, so the 11 commands this project holds out of the
+      Telegram list stay pressable. The live count of the rendered screen is recorded in row 4.2, where it waits on
+      the Master tapping /sessions.
 
 ## 3. Bring the open changes to one rule
 
@@ -104,16 +127,44 @@ row of its own, and no assertion is loosened without the old and the new promise
 
 - Closed 2026-11-06: the pointer sits next to rows 13.1-13.2 of that change naming this change as the owner of the
       offer.
-- [ ] 4.1 Repo gate.
+- [x] 4.1 Repo gate.
   - Verify: `go build ./...`, `go vet ./...`, `gofmt -l` silent, `go test ./internal/... .` with every package `ok`
       and no `FAIL`, and `openspec validate --all --strict` clean. The counts are quoted in this row, and the
       `go test ./...` line naming the four tests of section 1 is quoted as passing.
+  - Closed 2026-11-06, measured in one run on the tree that carries every row of this change: `gofmt -l internal`
+      answers 0 lines, `go vet ./...` is silent, `go build ./...` succeeds, and `go test ./...` exits 0 with 13
+      packages `ok` and 0 `FAIL` lines. `openspec validate --all --strict` answers `Totals: 20 passed, 2 failed
+      (22 items)`, and the two failures are the pre-existing pair this change does not touch:
+      `spec/statusline-element-placement` and `spec/telegram-bridge`, both the long-requirement warning on text
+      archived before this change existed — they were the same two before the change was proposed.
+      The section-1 tests and the rule tests named in 2.1, 2.2 and 2.4 were run together by name and all eleven are
+      `--- PASS`, ending `ok github.com/brom/pibot/internal/bot 0.070s`:
+      TestTheTelegramCommandMenuOffersOnlyCommandsThisProjectCarries, TestTheOfferAfterThisProjectShipsNoExtension,
+      TestTheOfferDecidesBySourcePathAndSourceWord, TestAWarmedAnswerWithNoProjectRootOffersOnlyBridgeNamesAndSaysWhy,
+      TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer, TestCollidingAgentCommandNamesStayDistinct,
+      TestLiveMenuNamesAreNotRenamed, TestABridgeOwnNameIsNotTakenByAnAgentCommand,
+      TestTheSessionsScreenCarriesNoAgentCommandBlock, TestSessionListKeyboardCarriesAgentCommands,
+      TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows.
 - [ ] 4.2 Land it where the reader sees it: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart
       pibot.service`, `systemctl --user is-active pibot.service` answering `active`, and the live read-back of this
       chat: the menu registration line (`total=`, `bot=`, `agent=`), the curation line naming the held-back count,
-      the sessions screen command count, and `/goal_close` reaching its handler.
-  - Verify: those four readings are recorded here with their timestamps, `agent=` matching the eight the rule
+      the sessions screen command count, and a project command reaching its handler through a press. The row asked
+      for `/goal_close` and for «the eight agent=` the rule promises»; both belong to the tree this project no
+      longer carries — the goal pair is withdrawn and the reader has removed the extensions he had installed, so
+      the offer this project makes is the six opsx prompt templates.
+  - Verify: those four readings are recorded here with their timestamps, `agent=` matching the six the rule
       promises, and no `can't parse BotCommand` line in the journal window.
+  - Three of the four readings are in, from the restart of 2026-11-06 at 11:44:02 (`is-active` answers `active`,
+      MainPID 3948366):
+      `11:44:08 pibot: command warm for chat=123456789 cached 17 agent command(s) from /media/brom/storage/Projects/personal/pibot`,
+      `11:44:08 pibot: menu curated chat=123456789: 11 agent command(s) belonging to the agent environment rather than
+      to this project (skills, installed packages, the agent own commands) are held out of the Telegram command list
+      and stay on the sessions screen`, `11:44:08 pibot: menu registered chat=123456789 total=18 bot=12 agent=6` —
+      17 reported, 11 held out, 6 offered, which is the six the rule promises. The journal window from 09:00 carries
+      no `can't parse BotCommand` line at all (the two `can't parse` matches in it are this agent's own thinking text
+      streamed to the journal, both quoted at 11:59:42 and 12:00:19).
+      The row stays open on the two readings that need the Master's hand: the sessions screen command count, which he
+      sees when he taps /sessions, and a project command arriving through a menu press, which he makes happen.
 - [ ] 4.3 Ask the reader. He opened this with «мой список команд сессии забит непонятными командами со смайлами
       вместо описания»; the change closes when he says the list is his project's commands, through the question
       bridge, not when the tests turn green.

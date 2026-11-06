@@ -267,3 +267,97 @@ func TestABridgeOwnNameIsNotTakenByAnAgentCommand(t *testing.T) {
 		})
 	}
 }
+
+// TestTheOfferDecidesBySourcePathAndSourceWord names the decision row by row, with the field values the live
+// get_commands answer carried on 2026-11-06, and checks them against the offer rule of
+// command-menu-carries-this-project: a command is offered when its definition path resolves inside the project
+// the chat is bound to, and held back for a skill, for a path outside that root, and for an answer that carries
+// no path at all.
+//
+// The row for goal-close carries the shape of the pi extension this repo used to ship from
+// pi-extensions/goal, which pibot-wraps-the-global-pi deleted on the reader's decision. It is kept here as the
+// measured field values, not as a command this project offers: an extension command this project ships is
+// offered by its path, and goal-close was measured answering exactly that way (the file it names no longer
+// exists, and no path check is involved in this decision, so the value stays readable as evidence).
+func TestTheOfferDecidesBySourcePathAndSourceWord(t *testing.T) {
+	rootAbs, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve project root: %v", err)
+	}
+	rows := []struct {
+		what      string
+		command   pi.AgentCommand
+		wantOffer bool
+	}{
+		{
+			what:      "a prompt template this project ships",
+			command:   pi.AgentCommand{Name: "opsx-apply", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/prompts/opsx-apply.md"},
+			wantOffer: true,
+		},
+		{
+			what:      "an extension command this project ships, carried by a path inside the root",
+			command:   pi.AgentCommand{Name: "goal-close", Source: "extension", Origin: "package", Scope: "user", SourcePath: rootAbs + "/pi-extensions/goal/extensions/goal.ts"},
+			wantOffer: true,
+		},
+		{
+			what:      "a skill this project ships, which is a prompt for the model rather than a command for the reader",
+			command:   pi.AgentCommand{Name: "skill:ask-the-master", Source: "skill", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/skills/ask-the-master/SKILL.md"},
+			wantOffer: false,
+		},
+		{
+			what:      "an extension command the reader installed as a package in his own agent environment",
+			command:   pi.AgentCommand{Name: "logs", Source: "extension", Origin: "package", Scope: "user", SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-background-tasks/dist/extensions/background-tasks.js"},
+			wantOffer: false,
+		},
+		{
+			what:      "a command the agent ships itself, whose source names a source id where a path belongs",
+			command:   pi.AgentCommand{Name: "mcp", Source: "extension", Origin: "top-level", Scope: "temporary", SourcePath: "builtin:mcp"},
+			wantOffer: false,
+		},
+		{
+			what:      "a command whose answer carries no source path at all",
+			command:   pi.AgentCommand{Name: "somewhere", Source: "extension", Origin: "top-level", Scope: "user", SourcePath: ""},
+			wantOffer: false,
+		},
+		{
+			what:      "a relative value where an absolute path belongs, which must not be joined onto the root",
+			command:   pi.AgentCommand{Name: "relative", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: ".pi/prompts/relative.md"},
+			wantOffer: false,
+		},
+	}
+
+	cmds := make([]pi.AgentCommand, 0, len(rows))
+	for _, r := range rows {
+		cmds = append(cmds, r.command)
+	}
+	offered, heldBack, withoutRoot := offerableAgentCommands(cmds, rootAbs)
+	if withoutRoot {
+		t.Fatal("a known project root was read as unknown, and the whole offer would be held back")
+	}
+
+	got := map[string]bool{}
+	for _, c := range offered {
+		got[c.Name] = true
+	}
+	for _, r := range rows {
+		if got[r.command.Name] != r.wantOffer {
+			t.Errorf("%s: offer answered %v, want %v (source %q, origin %q, scope %q, path %q)",
+				r.what, got[r.command.Name], r.wantOffer, r.command.Source, r.command.Origin, r.command.Scope, r.command.SourcePath)
+		}
+	}
+	if want := len(rows) - 2; heldBack != want {
+		t.Fatalf("the log line would name %d held-back command(s), want %d", heldBack, want)
+	}
+
+	// origin answers the same words for the project-shipped extension command and for the one the reader
+	// installed as a package, and the two get opposite answers: what decides is the path, never origin. This is
+	// why the rule does not consult origin, and a future reader who is tempted to add an origin check should
+	// find this assertion in the way.
+	if rows[1].command.Origin != rows[3].command.Origin || rows[1].command.Scope != rows[3].command.Scope {
+		t.Fatalf("the two rows meant to prove origin does not decide no longer carry the same origin and scope words")
+	}
+	if got[rows[1].command.Name] == got[rows[3].command.Name] {
+		t.Fatal("two commands answering the same origin and scope words were decided the same way: the offer reads " +
+			"origin, and it must read the path the definition resolves to")
+	}
+}

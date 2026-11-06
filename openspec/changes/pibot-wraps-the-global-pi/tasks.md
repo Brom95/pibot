@@ -50,9 +50,17 @@
     write into the reader's pi configuration at all. install.sh only reads ~/.pi/agent/telegram.json as one place a bot
     token may already sit (line 91, jq read); pibot own config goes to its own CONFIG_FILE, and the daemon has no code
     path that touches settings.json or any extensions directory.
-- [ ] 4.3 Rebuild and restart the service, then read the journal for anything that still mentions goal.
+- [x] 4.3 Rebuild and restart the service, then read the journal for anything that still mentions goal.
   - Verify: go build -o ~/.local/bin/pibot . && systemctl --user restart pibot.service, is-active answers
     active, and journalctl --user -u pibot.service --since -10min answers no goal line.
+  - Closed 2026-11-06. `go build -o ~/.local/bin/pibot .` succeeded, `systemctl --user restart pibot.service` went
+      through the drain the unit exports (the old process stopped at 11:44:02 after telling the reader about the cut
+      run), and `is-active` answers `active` with MainPID 3948366. `journalctl --user -u pibot.service --since
+      "11:44:00" | grep -icE '\bgoal\b'` answers 2, and reading those two lines out is what closes the row: both are
+      this agent's own thinking text being streamed to the journal (`11:48:17 … journal grep for goal references`,
+      `11:49:25 … the 2 lines matching \bgoal\b`) — a sentence about the word, not a line the bridge wrote. No
+      `command warm`, `menu curated`, `menu registered` or dispatch line names goal, and the warm answer the same
+      window carries is 17 commands with the six opsx templates offered.
 
 ## 5. Gate and report
 
@@ -62,7 +70,31 @@
 - Closed 2026-11-06 as measured above: gofmt silent (only the absent cmd/ directory reported), go vet ./... silent,
     go test ./... green (13 packages ok, 0 FAIL), openspec validate --all --strict 19 passed / 2 failed with the same two
     archived-spec warnings that failed before this change (no goal requirement named).
-- [ ] 5.2 Report the removal with its measurements: the goal evidence from the journal, the 17-command
+- [x] 5.2 Report the removal with its measurements: the goal evidence from the journal, the 17-command
     capture, the offer of six, the five withdrawn names, and what the reader lost in the chat.
   - Verify: the report quotes each number from the run that produced it, and names the change that now owns
     the question path.
+  - Closed 2026-11-06; the report went to the reader as the run's closing message. Its measurements, each from the
+      run that produced it:
+      the five withdrawn changes, archived with a WITHDRAWN 2026-11-06 banner in their proposal.md and tasks.md and
+      their task rows left unticked so nobody reads them as work — `goal-as-core-concept`,
+      `goal-close-act-and-abort-recovery`, `goal-extension-carries-long-runs`, `goal-rides-the-agent-loop`,
+      `pi-kernel-and-own-extension-set`; the agent-side code deleted (`git rm -r -f pi-extensions`, which took
+      `pi-extensions/goal/extensions/goal.ts` and `pi-extensions/test/goal.test.ts`, and no Go code ever held goal
+      state — its footprint in Go was sample values in comments and tests);
+      the live `get_commands` answer after the reader removed his extra extensions, captured at
+      `internal/bot/testdata/live_pi_commands_2026-11-06_after_extensions_removed.json`: 17 commands, origins
+      `{"package": 1, "top-level": 16}`, against the polluted capture of 34 taken the same morning;
+      the offer this project makes now: 6 prompt templates (`opsx_apply`, `opsx_archive`, `opsx_explore`,
+      `opsx_propose`, `opsx_sync`, `opsx_update`), 11 held out of the Telegram list, and the live menu
+      `total=18 bot=12 agent=6` at 10:07:50 and again at 11:44:08;
+      the goal evidence in the journal: before the removal the warm answer offered `goal` and `goal-close` carried by
+      `/media/brom/storage/Projects/personal/pibot/pi-extensions/goal/extensions/goal.ts` (the 34-command capture is
+      the record of that answer), and since the 11:44 restart no bridge line mentions goal at all.
+      What the reader lost in the chat: the `/goal` and `/goal-close` buttons and the loop that carried a long run
+      across turns with a goal the bridge tracked. What he kept: the wrapper's own behaviour — transport, rendering,
+      controls, the per-chat queue, interrupt and restart recovery, the curated menu, the restart notice — plus his
+      own agent environment untouched and still answering (`search-config` arrives from
+      `~/.pi/agent/npm/node_modules/pi-unsloth-webtools/index.ts`, which is his install and stays his). The question
+      path is now owned by `user-ask-asks-the-reader`, which carries one thin extension using pi own harness dialog
+      and the wrapper-side waiting state, and which opens with its measurement of where that extension loads from.
