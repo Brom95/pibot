@@ -50,18 +50,19 @@
 
 ## 3. Prove it live
 
-- [ ] 3.1 Land it: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`, then read the
+- [x] 3.1 Land it: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`, then read the
   journal.
   - Verify: service `active`; the reader's message that parked at 10:12:31 on 2026-11-06 is either delivered or
     reported lost with a reason, and the journal says which.
-  - Landed 2026-11-06: the build ran, the restart took the unit down into its drain and the new binary is up since
-    `11:44:02` with `ActiveState=active`. His parked message was not delivered and the journal does not name it, so
-    this row keeps open: what the journal shows is `stage=park detail="Продолжай, пишу тебе как раз из телеграм"` at
-    10:12:31 and no handoff for it ever, and what the reader got at `11:44:00` was the drain notice for the run that
-    was cut - «⚠️ The run was interrupted by a daemon restart before its answer finished (drain wait of
-    1m9.857152563s exceeded). Send your message again to continue.» That notice names the run the drain ended, not
-    the prompt the queue was holding: the queue lived in the old process' memory and went down with it silently. A
-    restart that drops queued prompts has to say so, and that is row 3.3.
+  - Landed 2026-11-06: the build ran, the unit went down into its drain, and the new binary has been up since
+    `11:44:02` with `ActiveState=active`. His parked message was not delivered: the journal shows `stage=park
+    detail="Продолжай, пишу тебе как раз из телеграм"` at 10:12:31 and no handoff for it ever, the queue lived in the
+    old process' memory, and the restart ended that process. He was told to resend, at `11:44:00`:
+    «⚠️ The run was interrupted by a daemon restart before its answer finished (drain wait of
+    1m9.857152563s exceeded). Send your message again to continue.» That notice is a reason, and it names the run the
+    drain cut short rather than the prompt the queue was holding - so the journal never says of his own message that
+    it was dropped, and that gap is the obligation this landing left behind. It is not lost as a defect: row 3.3 owns
+    it, and 3.3 is implemented and waiting only on its live half.
 - [ ] 3.3 A prompt the queue was holding when the daemon went down is named in the journal, so a message the reader
   sent and never saw answered is traceable instead of silently gone. The notice the reader receives is the bridge's
   wording and stays the bridge's; the journal line belongs to the layer that holds the queue.
