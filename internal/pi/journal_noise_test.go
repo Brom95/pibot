@@ -60,6 +60,30 @@ func TestAStreamedDeltaIsNotAJournalRecord(t *testing.T) {
 	}
 }
 
+// TestACompactionBoundaryIsAJournalRecord is the other side of the same rule, and the side this change
+// added: both ends of one compaction change what a run is — the reader is told the context is being
+// narrowed, and told how it ended — so both are records, not stream. The closing field observation of
+// `the-bridge-waits-out-a-compaction` reads exactly these two lines out of the journal, so a future
+// quieting pass that dropped them would silently take away the evidence that a compaction was waited out
+// rather than recycled over.
+func TestACompactionBoundaryIsAJournalRecord(t *testing.T) {
+	logged := captureJournal(t)
+	s := quietSession(convOf(70))
+
+	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "result": map[string]any{"summary": "s"}})
+
+	if n := countJournalLines(logged, "agent event chat=70"); n != 2 {
+		t.Fatalf("the two ends of one compaction wrote %d journal record(s), want two: an operator tracing a wait needs both boundaries.\nlogged: %s", n, logged.String())
+	}
+	out := logged.String()
+	for _, want := range []string{`type="compaction_start"`, `type="compaction_end"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the journal does not name %s, so the record cannot say where the wait began and ended.\nlogged: %s", want, out)
+		}
+	}
+}
+
 // TestABusEventEntersTheJournalOnce is the duplicate: the same event reached the journal from the bus fan-out and from
 // the handler, which is half of the 38 448 lines. One record per signal, whichever door it came through.
 func TestABusEventEntersTheJournalOnce(t *testing.T) {

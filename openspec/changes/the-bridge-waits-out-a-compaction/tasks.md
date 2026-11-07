@@ -41,46 +41,51 @@ Work the groups in order. Tick a row only when its Verify line is satisfied. Row
 
 ## 4. Report a compaction at both ends, in the tense of its stage (new behaviour; Decisions 6 and 9)
 
-- [ ] `internal/contract/content.go`: add `ReportContextCompacting`, `ReportContextCompactionCancelled`, `ReportContextCompactionFailed` beside `ReportContextCompacted` (`:218`), and add `Elapsed time.Duration, json:"elapsed,omitempty"` to `ReportInfo`.
+- [x] `internal/contract/content.go`: add `ReportContextCompacting`, `ReportContextCompactionCancelled`, `ReportContextCompactionFailed` beside `ReportContextCompacted` (`:218`), and add `Elapsed time.Duration, json:"elapsed,omitempty"` to `ReportInfo`.
   - Decision: design.md, Decision 6.
-  - Verify: `go build ./...` green and no existing report struct's encoding changes (`omitempty` keeps the wire identical for the existing kinds).
-- [ ] `internal/agent/pi/protocol.go`: give `reportConcept` the stage — `compaction_start` → `context_compacting`; a new `compaction_end` case → `context_compacted`, or `context_compaction_cancelled` when `cancelled`, or `context_compaction_failed` when `errorMessage` is non-empty, with the message carried through and `willRetry` deciding nothing. `internal/pi/protocol_bindings.go`: map the three new kinds to their `contract.Report*` structs, and keep an unmapped kind returning an error that names it.
+  - Verify: `go build ./...` green and no existing report struct's encoding changes (`omitempty` keeps the wire identical for the existing kinds). Pinned in `internal/contract/report_concept_test.go`: `TestReportConceptCarriesNoSentence` walks every kind including the three new ones, and `TestReportInfoCarriesValuesNotWording` asserts `Elapsed` is a `time.Duration` and not a pre-rendered string.
+- [x] `internal/agent/pi/protocol.go`: give `reportConcept` the stage — `compaction_start` → `context_compacting`; a new `compaction_end` case → `context_compacted`, or `context_compaction_cancelled` when `aborted` is true, or `context_compaction_failed` when `errorMessage` is non-empty, with the message carried through and `willRetry` deciding nothing. No mapping table was added to `internal/pi/protocol_bindings.go`: the adapter names the `contract.Report*` kinds itself, and a second table of the same vocabulary is what `AGENTS.md` («Remove duplication») deletes.
   - Decision: design.md, Decision 6.
-  - Verify: a protocol-level test asserts both ends, and that `willRetry: true` alone produces no UI concept.
-- [ ] `internal/ui/telegram/wording.go`: four sentences (design.md Decision 9), with the elapsed rendering in one helper beside `humanCount` (`:258-269`), and pi's `errorMessage` escaped with `html.EscapeString` exactly as `renderContextOverflow` does (`:241-252`).
+  - Verify: `TestThePiAdapterNamesTheReportConceptAndCarriesNoSentence` asserts both ends and all three endings; `TestAnEndTheAgentNeverReportedNamesNoConcept` asserts that `willRetry: true` alone — and an end event carrying neither `aborted`, nor `errorMessage`, nor `result` — produces no UI concept at all. Both in `internal/agent/pi/report_concept_test.go`.
+- [x] `internal/ui/telegram/wording.go`: the sentences of design.md Decision 9, with the elapsed rendering in one helper — `humanInterval`, answering «2 мин 39 с», «1 ч 1 мин», «меньше секунды» — and the two elapsed-bearing sentences as their own codes. No escaping was added here: agent text reaching a reader goes through `ToTelegram` at the render sites of `render_blocks.go`, as every block kind already does.
   - Decision: design.md, Decision 9.
-  - Verify: `wording_test.go` covers all four and asserts the existing compacted assertion still holds (`wording_test.go:130-131`); `go test ./internal/ui/telegram/` green.
-- [ ] Commit the contract, the mapping and the wording together, so the tree is never in a state where an end report exists with no sentence to render it.
+  - Verify: `internal/ui/telegram/wording_report_test.go` — `TestACompactionIsWordedInTheTenseOfItsStage` (all four sentences), `TestTheAgentsOwnReasonWordStopsAtThisInterface` (the reader never reads `threshold`, which is the message the Master got three times), `TestHumanIntervalSaysALengthInTheWordsThisInterfaceUses`, and `TestEveryEndOfACompactionRendersInTheBatchThatTellsTheReaderHowItWent` (each kind renders as a collapsed footer, markup characters in the agent's reason included). `go test ./internal/ui/telegram/` green.
+- [x] Commit the contract, the mapping and the wording together, so the tree is never in a state where an end report exists with no sentence to render it.
+  - Verify: one commit covering `internal/contract`, `internal/agent/pi/protocol.go`, `internal/ui/telegram/wording.go` and the bridge clock, with their tests; the wording of the sentences and the sentences themselves landed in the same commit as the kinds they word.
 
 ## 5. One clock per session, and the reports it drives (new behaviour; Decisions 2 and 7)
 
-- [ ] `internal/pi/manager.go`: keep the compaction clock per session (start instant plus the 3-minute timer), armed when the session reports a compaction started, cleared by its end report, by a run end, and when the manager retires the client.
+- [x] `internal/pi/manager.go`: keep the compaction clock per session (the start instant plus the 3-minute timer plus one round identity per scheduled look), armed when the session reports a compaction started, cleared by its end report, by a run end, and when the manager sees the process go.
   - Decision: design.md, Decision 2.
-  - Verify: the clock has exactly one type, one arming site and one clearing site in the file; no request-level timer was added anywhere.
-- [ ] Emit the follow-up on the timer as `context_compacting` with the elapsed time through `emitBlock` (`:1640-1642`) and `applyStreamReport` (`:558-562`), and prove nothing new was plumbed.
+  - Verify: the clock is three fields on `Session` (`compactionStarted`, `compactionTimer`, `compactionRound`) written from two functions and read from nowhere else: `armCompactionClock` is the only arming site, `clearCompactionClock` the only clearing site, reached by exactly the three events above. No request-level timer was added anywhere: `grep -n "time.AfterFunc" internal/pi/manager.go` names only the compaction clock.
+- [x] Emit the follow-up on the timer as `context_compacting` with the elapsed time through the report path the bridge already has — `handleReportEvent` → `reportBlock` → `emitBlock`, or `carryAsItsOwnReport` when no draft carries it — and prove nothing new was plumbed.
   - Decision: design.md, Decision 7.
-  - Verify: a test in `internal/pi` (in-package, with the interval set small) asserts the follow-up arrives once at the interval with a non-zero elapsed, and stops at the end report.
-- [ ] Put the measured interval on the end report (`ReportInfo.Elapsed`) so the completion sentence carries what the bridge measured, and make sure the start report carries none.
+  - Verify: `TestACompactionThatOutlastsItsIntervalSaysAgainThatItIsStillWaiting` sets the interval with `setCompactionFollowUp` (milliseconds, per `AGENTS.md` «No real time in tests»), asserts the repeat arrives with an elapsed at least the interval, and asserts nothing arrives after the end report. `TestTheFollowUpOfOneCompactionDoesNotStumbleOntoTheNext` pins the two hazards: a repeated `compaction_start` must not reset the elapsed the reader was told, and a stale round must not clear a newer compaction's clock.
+- [x] Put the measured interval on the end report (`ReportInfo.Elapsed`) so the completion sentence carries what the bridge measured, and make sure the start report carries none.
   - Decision: design.md, Decision 6.
-  - Verify: the test asserts the start report's elapsed is zero and the end report's is the armed interval.
-- [ ] `sendPrompt` consults the session's clock: while a compaction is in flight, the recycle does not fire, whatever the send's error says — this is the sentence that keeps the incident from coming back through the three released identities.
-  - Decision: design.md, Decision 8.
-  - Verify: a test in `internal/pi` sets the clock by feeding the session a compaction-started report, wedges the client, and shows the client was not replaced while the clock ran and was replaced after it cleared.
-- [ ] Commit with a message saying the clock is pi's event, not the bridge's request timer.
+  - Verify: `TestACompactionIsReportedAtBothEndsAndTheEndCarriesWhatTheBridgeMeasured` asserts the announcement's elapsed is zero and the completion's is positive; `keepCompactionClock` is the one place either is written.
+- [x] `sendPrompt` consults the session's clock: while a compaction is in flight, the recycle does not fire, whatever the send's error says — this is the sentence that keeps the incident from coming back through the three released identities. `SendPrompt` answers the other half: such a prompt is not placed in the queue the bridge drains after the run, because that pi process holds it already.
+  - Decision: design.md, Decisions 4 and 8.
+  - Verify: `TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient` arms the clock with a real `compaction_start` event, gives the wait a bound of 40 ms so it is released by `ErrAwaitingCeiling`, and asserts the client was not replaced, the clock is still armed, the prompt was not re-queued and the run mark stayed up; then the agent's own `compaction_end` clears the clock and the same cause replaces the client exactly once, with the journal line naming which of the three it acted on.
+- [x] `internal/pi/journal.go`: put both ends of a compaction into the set of events worth a journal record, so the wait leaves a trace an operator can read after the fact.
+  - Decision: design.md, Decision 2; the closing field observation of this change reads these two lines.
+  - Verify: `TestACompactionBoundaryIsAJournalRecord` in `internal/pi/journal_noise_test.go` — two events, two records, each naming its type — sits beside `TestAStreamedDeltaIsNotAJournalRecord`, which keeps the opposite half of the rule.
+- [x] Commit with a message saying the clock is pi's event, not the bridge's request timer.
+  - Verify: the commit carries `internal/pi/manager.go`, `internal/pi/journal.go` and their tests together, and says in its own text that the clock is armed by pi's `compaction_start` and cleared by pi's `compaction_end` (plus a run end and a process death), never by a bridge timer over a request.
 
 ## 6. `sendPrompt` reacts to causes, not to the clock (Decisions 4 and 8)
 
 - [x] `internal/pi/manager.go` `sendPrompt`: keep the recycle and its single re-send, narrow its condition to the three released identities — `ErrProcessGone`, `ErrStopped`, `ErrAwaitingCeiling` — and log which one it saw. No second delivery path is added. Do not add a re-send: an in-flight prompt is not re-queued (`telegram-bridge`, "Do not re-queue prompts in flight at death"), and a give-up returns through the existing failed-send path (design.md Decision 4). `ErrAwaitingCeiling` reports the give-up and does not recycle.
   - Decision: design.md, Decisions 4 and 8.
   - Verify: `grep -n "ErrRPCTimeout" internal/pi/manager.go` shows the identity nowhere in the recycle condition. Done in the same commit as group 3, because the class split is what made the old condition meaningless.
-- [ ] Tests in `internal/pi`: a session whose compaction clock is running is never recycled; a released wait with a running clock still is not; a released wait with no clock recycles once and logs its cause.
+- [x] Tests in `internal/pi`: a session whose compaction clock is running is never recycled; a released wait with a running clock still is not; a released wait with no clock recycles once and logs its cause.
   - Decision: design.md, Decision 8.
-  - Verify: all green under `go test ./internal/pi/ -race`; each test names its cause in its own name.
+  - Verify: all green under `go test ./internal/pi/ -race`; each test names its cause in its own name — `TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient` (the running clock, and the recycle with its cause in the journal), `TestSendPromptReplacesAClientThatAnswersNoMore` (the recycle on a dead client), `TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp` (a caller's give-up is not a client failure), `TestARunEndAndAGoneProcessBothClearTheClock` (the clock never outlives what it described).
 
 ## 7. Close the change
 
-- [ ] Run the full gate: `gofmt -l` on every touched file, `go vet ./...`, `go test ./...`.
-  - Verify: all three clean.
+- [x] Run the full gate: `gofmt -l` on every touched file, `go vet ./...`, `go test ./...`.
+  - Verify: all three clean, measured on the tree of this change's last code commit: `gofmt -l internal/` printed nothing, `go vet ./...` printed nothing, and `go test -race ./...` came back `ok` for all twelve packages with no data race — `internal/pi` at 20.1 s, the slowest package in the tree, which is the number AGENTS.md («No real time in tests») keeps the suite at.
 - [ ] Rebuild and restart directly — `go build -o ~/.local/bin/pibot . && systemctl --user restart pibot.service`, then `systemctl --user is-active pibot.service` — and read the journal afterwards rather than adding tricks (AGENTS.md, "After editing code"). Expect the restart to take minutes and to cut the call that asked for it, because the drain window is 240 s.
   - Verify: `is-active` prints `active`, and the journal shows a clean start.
 - [ ] Field observation, the only proof that matters. Drive one chat past the compaction threshold and read the journal and the chat together: `⏳ Готовлю сжатие контекста` appears at the start; either the end report with a measured interval arrives, or a follow-up with elapsed minutes and `/stop` appears after three minutes; and no `sendPrompt` recycle is logged with a ceiling as its reason while the clock ran.

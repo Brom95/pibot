@@ -83,6 +83,11 @@ type Manager struct {
 	// this machine took 2min 18s and 2min 39s. A field, because a bound a test cannot state is a
 	// bound a test has to sit through: tests write milliseconds and finish in milliseconds.
 	agentWait AwaitingBound
+	// compactionFollowUp is how often a session that said it is compacting says it again, with the
+	// time the wait has already cost. It is a field for the same reason agentWait is one: a bound a
+	// test cannot state is a bound a test has to sit through, and the follow-up is worth testing at
+	// the interval it fires at rather than at three minutes.
+	compactionFollowUp time.Duration
 	// startClient spawns a pi rpc client for a session directory; it is a field
 	// so tests can fake process starts.
 	startClient func(ctx context.Context, dir string) (*Client, error)
@@ -936,6 +941,10 @@ func (m *Manager) onProcessExit(s *Session) {
 	// a tap arriving later answers nothing, and no run stays paused on a dead process.
 	m.CloseChatDialogs(s.ConvID)
 	log.Printf("pibot: onProcessExit chat=%s detached=%v status=%q draft=%q", s.ConvID, s.detached, s.Status, s.draftID)
+	// The process that said it was compacting is gone, so nothing is compacting: the clock that would
+	// keep promising a compaction this process can no longer finish is stopped here, and the send the
+	// death released finds no clock standing between it and the recovery path.
+	s.clearCompactionClock()
 	s.mu.Lock()
 	detached := s.detached
 	draftID := s.draftID
@@ -1174,6 +1183,16 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, command map[string
 	if !errors.Is(err, agentpi.ErrProcessGone) && !errors.Is(err, agentpi.ErrStopped) && !errors.Is(err, agentpi.ErrAwaitingCeiling) {
 		return resp, err
 	}
+	// A compaction the agent announced outranks all three causes above. The process is alive and said so
+	// out loud, so the story above applies to it rather than being re-told: even a send released by a
+	// death or by the backstop is not evidence about a client that is inside a summarization, and
+	// replacing it would cost the same summarization all over again. The death itself is not lost here —
+	// releasePending wakes this sender before onProcessExit runs, so the manager's own death handling is
+	// already under way while this line declines to add a second recovery on top of it.
+	if s.compactingLocked() {
+		log.Printf("pibot: the prompt send in %s was released (%v) while the agent reports a compaction in flight; the client is left alone", s.Dir, err)
+		return resp, err
+	}
 	log.Printf("pibot: the prompt send in %s was released by a client that answers no more (%v); replacing it", s.Dir, err)
 	_ = s.Client.Stop(ctx)
 	s.Client = nil
@@ -1229,6 +1248,17 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		send = m.sendPromptFn
 	}
 	resp, err := send(ctx, s, agentpi.PromptCommand(message, images))
+	// A prompt the agent announced it is compacting around is already inside that pi process: the command
+	// was written to a live one which took it and went on to summarize before its preflight. Parking such
+	// a prompt to be drained after the next run would deliver the same reader message twice - once from
+	// that run, once from the queue - and the requirement this bridge runs under («Do not re-queue prompts
+	// in flight at death») forbids exactly that duplicate. The run mark stays raised, because a run really
+	// is open, and its answer arrives over the event stream the way it would have if the preflight response
+	// had reached this sender in time.
+	if err != nil && s.compactingLocked() {
+		log.Printf("pibot: chat %d: the wait for the prompt ended inside a compaction the agent reported; the prompt stays with pi and is not re-queued", chatID)
+		return nil
+	}
 	// On any send failure, queue the prompt for retry instead of returning an
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
@@ -1661,6 +1691,17 @@ type Session struct {
 	// follow-up queue, and a test may stand in for it because the ask is the point of the run, not a
 	// detail of which pipe it travels down.
 	askCloser func(ctx context.Context, message string) error
+
+	// compactionStarted is when the agent said it began narrowing its context and has not yet said how
+	// it ended; zero means no compaction is known to be in flight. compactionTimer is the armed repeat
+	// that tells the reader the wait is still a wait. Both are guarded by mu, and handleReportEvent is
+	// the only place either is written from an event: the clock is the agent's, kept here because only
+	// the bridge is still around to be asked what it is waiting for.
+	compactionStarted time.Time
+	compactionTimer   *time.Timer
+	// compactionRound is the identity of the currently armed look; see compactionRound.
+	compactionRound  *compactionRound
+	compactionRounds int
 }
 
 // drainAgentBus reads agent events off the stream until the harness stops handing them out, and writes no journal
@@ -1722,6 +1763,8 @@ func (s *Session) handleEvent(ev map[string]any) {
 	case "extension_ui_request":
 		s.handleShowOnlyEvent(ev)
 	case "compaction_start":
+		s.handleReportEvent(ev)
+	case "compaction_end":
 		s.handleReportEvent(ev)
 	case "auto_retry_start":
 		s.handleReportEvent(ev)
@@ -1787,15 +1830,166 @@ func (s *Session) noteChromeRefusal(method string) {
 
 // handleReportEvent converts a pi CLI mid-run status event into a manager-domain
 // contract.BlockReport and emits it through the output bus.
+//
+// The two ends of a compaction pass through here, and this is the one place the session's compaction
+// clock is written from an event: the start report arms the clock, the end report stops it and carries
+// the interval the clock measured. The clock is armed before the start report is delivered so that a
+// send released a moment later cannot mistake an agent at work for a client that answers no more.
 func (s *Session) handleReportEvent(ev map[string]any) {
 	block := agentpi.ReportBlock(ev)
 	if block == nil {
 		return
 	}
+	s.keepCompactionClock(&block.Report)
+	s.reportBlock(block)
+}
+
+// reportBlock carries one report to the reader: on the run's draft while a run is in flight, and as a
+// report of its own when there is no draft to carry it on.
+func (s *Session) reportBlock(block *contract.Block) {
 	if !s.emitBlock(block) {
 		s.carryAsItsOwnReport(block)
 	}
 }
+
+// keepCompactionClock is the clock's one writing site: an announced compaction arms it, an ending
+// clears it and answers the interval the clock measured onto the report. The interval is carried rather
+// than spoken — the bridge is the party that measured the wait, and the interface that shows the reader
+// a report owns the words for a duration.
+func (s *Session) keepCompactionClock(info *contract.ReportInfo) {
+	switch info.Kind {
+	case contract.ReportContextCompacting:
+		s.armCompactionClock()
+	case contract.ReportContextCompacted, contract.ReportContextCompactionCancelled, contract.ReportContextCompactionFailed:
+		info.Elapsed = s.clearCompactionClock()
+	}
+}
+
+// armCompactionClock starts the one clock this session keeps about a compaction, and a clock already
+// running is left running: pi can announce the same operation twice on a retry, and a reader told
+// «уже 4 мин» must not be reset to a fresh three minutes by the retry that follows it.
+func (s *Session) armCompactionClock() {
+	s.mu.Lock()
+	if s.compactionTimer != nil {
+		s.mu.Unlock()
+		return
+	}
+	s.compactionStarted = time.Now()
+	s.armCompactionRoundLocked()
+	s.mu.Unlock()
+}
+
+// compactionRound is the identity of one scheduled look at a compaction the reader was told about. The
+// timer carries it and checks it under s.mu when it fires: a timer whose round is no longer the session's
+// current one belongs to a compaction that has ended or to an earlier clock, and it leaves the clock
+// alone. The identity is a value the closure captures, never a field it reads back — the shape this
+// replaced stored the timer in a field the closure then read without synchronization, which the race
+// detector caught on the second look.
+//
+// The number is not decoration. A struct with no fields of its own gets the same address for every
+// allocation — the runtime hands out one shared zero-size address — so comparing two rounds of an empty
+// type would answer "the same round" for two different ones, and the guard would be a guard about
+// nothing. Measured here the first time it was written without the number: both rounds came back as
+// 0x7e87c0.
+type compactionRound struct{ n int }
+
+// armCompactionRoundLocked schedules the next look and stamps the round it belongs to before the timer
+// exists, so no timer can carry an identity newer than the clock that scheduled it.
+func (s *Session) armCompactionRoundLocked() {
+	s.compactionRounds++
+	round := &compactionRound{n: s.compactionRounds}
+	s.compactionRound = round
+	s.compactionTimer = time.AfterFunc(s.compactionInterval(), func() { s.compactionWaitReport(round) })
+}
+
+// clearCompactionClock stops the clock and answers how long it ran, zero when no clock was running. It
+// is idempotent by construction: the timer and the instant are cleared under the same lock, so an end
+// report, a run ending and a process dying can all call it in any order and the first one owns the
+// interval.
+func (s *Session) clearCompactionClock() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.compactionTimer != nil {
+		s.compactionTimer.Stop()
+		s.compactionTimer = nil
+	}
+	s.compactionRound = nil
+	if s.compactionStarted.IsZero() {
+		return 0
+	}
+	started := s.compactionStarted
+	s.compactionStarted = time.Time{}
+	return time.Since(started)
+}
+
+// compacting answers whether the agent said it is narrowing its context and has not said how it ended,
+// for a caller that holds no lock.
+func (s *Session) compacting() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.compactingLocked()
+}
+
+// compactingLocked is the same answer for a caller already holding s.mu, which is the state sendPrompt
+// runs in — it reads s.Client the same way. Asking the locked question from a locked caller would be a
+// deadlock, and it is one this daemon would not have survived: the send worker parks behind a mutex its
+// own stack already holds.
+func (s *Session) compactingLocked() bool {
+	return !s.compactionStarted.IsZero()
+}
+
+// compactionWaitReport repeats the announcement with the time it has already cost, and re-arms itself
+// while the clock runs, so a long wait says that it is a wait until it stops being one. It goes out
+// through the same two doors as any other report — nothing new is plumbed for it — and it writes nothing
+// to the session file, which is why a reader attaching later cannot be told twice.
+//
+// round is the identity of the look that fired this call. A round whose clock was cleared — the end
+// report arrived, or the process died — between the moment it was scheduled and the moment it reached
+// s.mu is stale, and so is a round of a compaction that has since been replaced by a newer one; both
+// leave without touching the clock, because the timers of a newer compaction are that compaction's
+// business and are not this one's to stop.
+func (s *Session) compactionWaitReport(round *compactionRound) {
+	s.mu.Lock()
+	if s.compactionStarted.IsZero() || s.compactionRound != round {
+		s.mu.Unlock()
+		return
+	}
+	elapsed := time.Since(s.compactionStarted)
+	s.armCompactionRoundLocked()
+	s.mu.Unlock()
+
+	s.reportBlock(&contract.Block{Kind: contract.BlockReport, Report: contract.ReportInfo{
+		Kind:    contract.ReportContextCompacting,
+		Elapsed: elapsed,
+	}})
+}
+
+// compactionInterval answers how often this session repeats the announcement. A manager assembled by
+// hand gets the written default rather than a zero that would make the follow-up fire instantly.
+func (s *Session) compactionInterval() time.Duration {
+	if s.Manager == nil {
+		return defaultCompactionFollowUp
+	}
+	return s.Manager.compactionFollowUpInterval()
+}
+
+// defaultCompactionFollowUp is the interval between the announcement of a compaction and the first
+// repeat of it, and between repeats after that. Three minutes was chosen against the two compactions
+// this machine measured — 2min 18s and 2min 39s — so a normal wait says nothing extra and a wait that
+// has outlasted the normal ones is the one that starts talking.
+const defaultCompactionFollowUp = 3 * time.Minute
+
+// compactionFollowUpInterval answers the manager's number for the repeat interval.
+func (m *Manager) compactionFollowUpInterval() time.Duration {
+	if m == nil || m.compactionFollowUp == 0 {
+		return defaultCompactionFollowUp
+	}
+	return m.compactionFollowUp
+}
+
+// setCompactionFollowUp states the repeat interval for this manager, so a test that wants to see a
+// follow-up waits the interval rather than three minutes.
+func (m *Manager) setCompactionFollowUp(d time.Duration) { m.compactionFollowUp = d }
 
 // startStream begins a run's rich-message draft. It allocates a per-run draft id
 // and notifies the bridge so it can create the Telegram draft.
@@ -2039,6 +2233,10 @@ func (s *Session) stopAskGraceLocked() {
 
 // finalizeRun closes a run and delivers what it produced.
 func (s *Session) finalizeRun(ev map[string]any) {
+	// A run that ended is not still inside its agent's compaction, whatever the clock was told: the end
+	// report of an operation whose process moved on may never come, and a clock left running would both
+	// repeat an announcement that stopped being true and hold the recycle the next wedged client needs.
+	s.clearCompactionClock()
 	// agent_end is the terminal event of a run, so finalise the run even when the
 	// running marker was already cleared by Abort (the user asked to stop): the
 	// run is ending either way and its answer must still reach the user, with

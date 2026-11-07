@@ -43,10 +43,14 @@ var journalEventTypes = map[string]bool{
 	"message_end":          true,
 	"tool_execution_start": true,
 	"tool_execution_end":   true,
-	"queue_update":         true,
-	"server_error":         true,
-	"auto_retry_end":       true,
-	"done":                 true,
+	// The two ends of one compaction change what a run is — the reader is told the context is being
+	// narrowed, and told how it ended — so both belong to the record of decisions, not to the stream.
+	"compaction_start": true,
+	"compaction_end":   true,
+	"queue_update":     true,
+	"server_error":     true,
+	"auto_retry_end":   true,
+	"done":             true,
 }
 
 // worthJournaling answers whether one event type earns a record right now.

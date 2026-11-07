@@ -8,7 +8,7 @@ A wait the agent is still working on is not a failure, and the reader of a long 
 
 ### Requirement: A long operation the agent started is waited out
 
-The system SHALL treat an operation the agent has begun and not finished as work in progress rather than as a stalled connection: it keeps the agent process and the pending request, reports what is running, and gives up only when the process has gone quiet with no operation of the agent in flight, when the request's own deadline expires, or when the reader stops it.
+The system SHALL treat an operation the agent has begun and not finished as work in progress rather than as a stalled connection: it keeps the agent process and the pending request, reports what is running, and gives up only when the process has gone, when the caller's own deadline expires, when a wait reaches the bound the system wrote down for that class of request, or when the reader stops it.
 
 #### Scenario: A compaction outlives any wait the bridge finds convenient
 
@@ -16,15 +16,27 @@ The system SHALL treat an operation the agent has begun and not finished as work
 - **THEN** the system keeps the same agent process and the same run, and delivers the answer that follows the compaction
 - **AND** no agent process is replaced and no request is re-sent while that compaction is in flight
 
-#### Scenario: Silence with nothing in flight is still a broken client
+#### Scenario: A read the agent's event loop leaves unanswered is still a broken client
 
-- **WHEN** the agent has sent no message for the silence the system wrote down and no operation of the agent is known to be running
+- **WHEN** a command the agent answers from its event loop goes unanswered past the bound the system wrote down for that class, and no operation of the agent is known to be running
 - **THEN** the system abandons the request, records which reason it saw, and replaces the agent process by the existing recovery path
+
+#### Scenario: A wait on the agent's work gives up only at the bound stated for it
+
+- **WHEN** a wait whose response means the agent's work ended reaches the bound its sender stated
+- **THEN** the system reports the wait as given up and never the work as finished
+- **AND** it replaces the agent process by the existing recovery path, having waited out the bound it wrote for that class
 
 #### Scenario: The wait ends with the process
 
 - **WHEN** the agent process exits while a request is waiting
 - **THEN** every request waiting on that process returns at once with a process-gone error rather than waiting for a deadline
+
+#### Scenario: A prompt the agent already took is not queued a second time
+
+- **WHEN** the wait for a prompt ends while the agent reports a long operation of its own in flight
+- **THEN** the prompt is not placed in the queue the system drains after the current run, because that agent process already holds it
+- **AND** the run stays open until the agent's own terminal event closes it
 
 #### Scenario: The reader can stop the wait
 

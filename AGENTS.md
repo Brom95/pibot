@@ -137,17 +137,23 @@ single, well-tested utilities without breaking existing paths.
 
 ## Memories
 
-- **Компакция pi не влезает в rpcTimeout моста — чат встаёт насмерть.** pi пишет
-  ответ на RPC `prompt` только после `_prepareRun`, а `_prepareRun` первым делом
-  вызывает `_checkCompaction` (бандл 1.5.0: `async _startRun(trigger,onStarted)` →
-  `messages=await this._prepareRun(trigger)` → `onStarted?.()`). Если пороговая
-  компакция идёт дольше `rpcTimeout = 120s` (`internal/agent/pi/client.go:28`),
-  мост получает `ErrRPCTimeout` и в `sendPrompt` (`internal/pi/manager.go:1124-1143`)
-  убивает клиента (`Client.Stop`) и поднимает свежего pi в новой сессии. Сессия чата
-  при этом не меняется ни на одной записи, читатель получает только репорт
-  «⏳ Контекст сжат», и каждый следующий заход повторяет то же. Медленная компакция —
-  не зависший pi: гонка `onProcessExit` убитого клиента дополнительно рвёт уже
-  заменённую сессию (сообщения читателя остаются без ответа).
+- **Мост ждёт компакцию, а не перезапускается через неё (исправлено 2026-11-07,
+  change `the-bridge-waits-out-a-compaction`).** pi пишет ответ на RPC `prompt`
+  только после `_prepareRun`, а `_prepareRun` первым делом вызывает
+  `_checkCompaction` (бандл 1.5.0: `async _startRun(trigger,onStarted)` →
+  `messages=await this._prepareRun(trigger)` → `onStarted?.()`), поэтому
+  медленная компакция — это штатный pi, а не зависший клиент. Ожидания разделены
+  на два класса в `internal/agent/pi/client.go`: `loopReplyCeiling = 120s` для
+  команд, на которые pi отвечает из event loop (`ErrRPCTimeout`), и
+  `SendAwaiting(ctx, command, why, AwaitingBound)` для тех, чей ответ означает
+  конец работы агента (`ErrAwaitingCeiling`). Границу объявляет тот, кто шлёт:
+  `Manager.agentWait` (`defaultAgentWait` = 30 мин, шов `setAgentWait`), в тестах —
+  `Milliseconds(...)`. `sendPrompt` (`internal/pi/manager.go`) меняет клиента
+  только на `ErrProcessGone`/`ErrStopped`/`ErrAwaitingCeiling`, и то не меняет,
+  пока у сессии заявлена компакция; промпт, ожидание которого оборвалось внутри
+  компакции, в очередь на повтор не кладётся — его уже держит живой pi.
+  Мёртвый процесс отпускает ожидающих сразу (`releasePending`, `ErrProcessGone`;
+  `Stop` — `ErrStopped`).
 - **Сколько стоит компакция на этой машине.** Локальный strata/llama.cpp
   (qwen3.8-flash-next-unsloth-ud-iq3_xxs, 1 слот) пишет саммари 8–10 минут:
   вход 36–68k токенов, выход 9–22k токенов (замеры по `compaction`-записям сессии
@@ -158,10 +164,17 @@ single, well-tested utilities without breaking existing paths.
   в `~/.pi/agent/models.json` + `settings.json` порог = 135000 токенов; сессия чата
   перешагивает его за ~40 минут работы. `reserveTokens` = 90000 поднимает порог
   до 172144 и отпускает застрявшую сессию без правки кода.
-- **Мост не читает `compaction_end`** (в `internal/pi/manager.go:1683` только
-  `compaction_start`), поэтому aborted-компакция выглядит для читателя как
-  «контекст сжат», а репорт публикуется не в момент события, а на закрытии рана
-  (`handleReportEvent` → `emitBlock` → `carryAsItsOwnReport`).
+- **Часы компакции — на сессии, и это событие pi, а не таймер запроса моста.**
+  `compactionStarted`/`compactionTimer`/`compactionRound` в `Session`
+  (`internal/pi/manager.go`): заводит `armCompactionClock` по `compaction_start`,
+  гасит `clearCompactionClock` — из end-репорта, из конца рана и из смерти процесса.
+  Каждые `defaultCompactionFollowUp` = 3 мин повтор репорта с `Elapsed` и `/stop`.
+  Концепты: `compaction_start` → `ReportContextCompacting`; `compaction_end` →
+  `aborted` → Cancelled, иначе `errorMessage` → Failed (текст pi читателю), иначе
+  `result` → Compacted; ни одного из трёх — репорта нет (выдуманное «сжат»
+  запрещено). Формулировки — в `internal/ui/telegram/wording.go`
+  (`humanInterval`: «2 мин 39 с»), `threshold` читателю не показывается. Обе границы
+  компакции пишутся в журнал (`journalEventTypes`).
 - **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`
