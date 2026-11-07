@@ -209,8 +209,10 @@ single, well-tested utilities without breaking existing paths.
 - **Порог автокомпакции:** `contextTokens > contextWindow − reserveTokens`
   (docs/compaction.md). При `contextWindow: 262144` порог = 135000 токенов при
   `reserveTokens: 127144` и = 172144 при `reserveTokens: 90000` — это сейчас стоит в
-  `~/.pi/agent/settings.json` (там же `keepRecentTokens: 20000`; бэкап прежних
-  настроек `settings.json.pibot-bak-20261107-061827`). Порог подтверждён в бою:
+  `~/.pi/agent/settings.json` (там же `keepRecentTokens: 10000` — 7 ноября вечером вернул с 20000,
+  потому что на 20000 живой контекст после сжатия вышел 52k токена и именно на такой длине модель
+  начала портить формат вызовов; бэкапы прежних настроек `settings.json.pibot-bak-20261107-061827`
+  и `settings.json.pibot-bak-20261107-175505`). Порог подтверждён в бою:
   сжатие случилось при `tokensBefore = 172976`. Правку настроек pi читает перед
   каждой проверкой, перезапуск демона для этого не нужен.
 - **Часы компакции — на сессии, и это событие pi, а не таймер запроса моста.**
