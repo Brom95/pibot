@@ -1,5 +1,7 @@
 package contract
 
+import "time"
+
 // BlockKind is a kind of content a run produces.
 //
 // These are the universal kinds the centre and every interface agree on. The agent's
@@ -37,9 +39,26 @@ const (
 type ReportKind string
 
 const (
-	// ReportContextCompacted is the agent narrowing the context it is answering from.
-	// ReportInfo.Detail carries the agent's own reason for doing it.
+	// ReportContextCompacted is the agent narrowing the context it is answering from, and the
+	// narrowing is over: this kind is the completion, and only the agent's own end-of-operation
+	// signal may speak it. ReportInfo.Detail carries the agent's own reason for doing it, and
+	// ReportInfo.Elapsed carries the interval the bridge measured between the two events - the
+	// bridge measured it, so it travels as a value and the interface decides whether to say it.
 	ReportContextCompacted ReportKind = "context_compacted"
+	// ReportContextCompacting is the same operation in the stage of an operation in progress: the
+	// agent said it was narrowing its context and has not said how it ended. A report of an
+	// unfinished operation never arrives in wording that reads as completed. The same kind is
+	// repeated while the operation runs, carrying the elapsed time, so a reader of a long wait is
+	// never left wondering whether the wait is known.
+	ReportContextCompacting ReportKind = "context_compacting"
+	// ReportContextCompactionCancelled is the operation the agent stopped of its own accord - the
+	// reader asked it to, or pi decided to. It is named apart from the completion because a reader
+	// who was promised a narrowed context must not be told it happened.
+	ReportContextCompactionCancelled ReportKind = "context_compaction_cancelled"
+	// ReportContextCompactionFailed is the operation that ended with the agent's own error. The
+	// error text the agent wrote travels in ReportInfo.Detail, unchanged: it is content the agent
+	// produced, and an interface that shows it shows what the agent said.
+	ReportContextCompactionFailed ReportKind = "context_compaction_failed"
 	// ReportStepRetryStarted and ReportStepRetryFinished are the agent trying the step it
 	// failed again. ReportInfo.Attempt says which try this is (zero when the agent said no
 	// number), and Detail carries the error the agent gave, passed through rather than reworded.
@@ -68,6 +87,11 @@ type ReportInfo struct {
 	Kind    ReportKind
 	Attempt int
 	Detail  string
+	// Elapsed is an interval the bridge measured, not a value the agent gave: the report of an
+	// operation that ran long carries how long it ran. It is a duration and never a sentence - the
+	// interface renders it in its own words - and omitempty keeps every report that measured
+	// nothing encoding exactly as it did before this field existed.
+	Elapsed time.Duration `json:"elapsed,omitempty"`
 }
 
 // Block is one unit of run content on its way from the centre to an interface.

@@ -3,6 +3,7 @@ package telegram
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -35,18 +36,32 @@ const (
 	// it cut a run. It is harness bookkeeping, not answer text, and it never reaches a reader as
 	// part of an answer - the centre strips it, and it is named here because it is still wording.
 	GenerationStopped Code = "generation-stopped"
-	// The six report codes word the universal report concept: the agent narrowed the context it is
-	// answering from, it is retrying the step it failed, it is retrying the step that shortens its
-	// context. The agent adapter names which one happened; these are this interface's words for it,
+	// The report codes word the universal report concept: the agent is narrowing the context it is
+	// answering from, it has narrowed it, that narrowing was interrupted or did not happen, it is
+	// retrying the step it failed, it is retrying the step that shortens its context. The agent
+	// adapter names which one happened; these are this interface's words for it. A long operation is
+	// worded in the tense of the stage it is at: a reader told «Контекст сжат» while the summarization
+	// is still running is told something that has not happened yet, which is the incident the
+	// change this row comes from is named for.
 	// so a second interface is free to word the same concept differently instead of inheriting these
 	// sentences. Values - the attempt number, the agent's own reason or error text - are not stored in
 	// the table: ReportLine adds them, because a table keyed by code carries words and never a value.
-	ReportContextCompacted  Code = "report-context-compacted"
-	ReportStepRetryStarted  Code = "report-step-retry-started"
-	ReportStepRetryFinished Code = "report-step-retry-finished"
-	ReportSummaryScheduled  Code = "report-summary-retry-scheduled"
-	ReportSummaryStarted    Code = "report-summary-retry-started"
-	ReportSummaryFinished   Code = "report-summary-retry-finished"
+	ReportContextCompacted Code = "report-context-compacted"
+	// The five codes of one compaction: the wait that is still going, the same wait past the point
+	// where silence stops being normal, the completion, and the two ways a completion does not
+	// happen. The elapsed forms are separate codes rather than a tail glued onto one sentence because
+	// a sentence that says how long something took is a different sentence, not the same one with a
+	// number inserted, and what this table owns is sentences.
+	ReportContextCompacting        Code = "report-context-compacting"
+	ReportContextCompactingOngoing Code = "report-context-compacting-ongoing"
+	ReportContextCompactedTimed    Code = "report-context-compacted-timed"
+	ReportContextCompactionCut     Code = "report-context-compaction-cut"
+	ReportContextCompactionFailed  Code = "report-context-compaction-failed"
+	ReportStepRetryStarted         Code = "report-step-retry-started"
+	ReportStepRetryFinished        Code = "report-step-retry-finished"
+	ReportSummaryScheduled         Code = "report-summary-retry-scheduled"
+	ReportSummaryStarted           Code = "report-summary-retry-started"
+	ReportSummaryFinished          Code = "report-summary-retry-finished"
 	// The two codes for what the agent side asked a host to show without waiting for an answer. A notice is
 	// content the agent produced, so its own text travels through ReportLine unchanged: rewording it here
 	// would be this daemon editing what its agent said to its reader.
@@ -220,39 +235,50 @@ var sentences = map[Code]string{
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
 	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
-	MenuNewSession:               "🚀 New session",
-	MenuProjects:                 "🗂 Projects",
-	MenuLastSession:              "🕐 Last working session",
-	MenuSettings:                 "⚙️ Settings",
-	ProjectAdd:                   "🆕 Add project",
-	DirChoose:                    "Choose current directory",
-	DirCreate:                    "🆕 Create new dir",
-	DirUp:                        "⬀ ../",
-	SessionNew:                   "➕ New session",
-	PagerPrev:                    "⬅ Prev",
-	PagerManage:                  "⚙ Manage",
-	PagerNext:                    "➡ Next",
-	SessionsDeleteAll:            "🗑 Delete all sessions",
-	ConfirmDelete:                "▸ Удалить",
-	Cancel:                       "Отмена",
-	QuestionAnswered:             "✅ Твой ответ передан на вопрос:",
-	QuestionAnsweredByTypedWords: "✅ Твои слова переданы на вопрос с вариантами. Нажатие варианта больше не действует:",
-	QuestionUncarried:            "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
-	QuestionAmbiguous:            "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
-	QuestionTaken:                "✅ Принятый вариант:",
-	QuestionTakenUnnamed:         "✅ Ответ принят.",
-	QuestionRefusalTaken:         "✅ Отказ принят.",
-	ReportContextCompacted:       "⏳ Контекст сжат",
-	ReportStepRetryStarted:       "↻ Повтор шага",
-	ReportStepRetryFinished:      "↻ Повтор шага завершён",
-	ReportSummaryScheduled:       "↻ Повтор сжатия отложен",
-	ReportSummaryStarted:         "↻ Повтор сжатия начат",
-	ReportSummaryFinished:        "↻ Повтор сжатия завершён",
-	ReportAgentNotice:            "ℹ️ Сообщил агент",
-	QuestionHeader:               "❓ Вопрос:",
-	QuestionClosed:               "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
-	FolderMarker:                 "📁",
+	MenuNewSession:                 "🚀 New session",
+	MenuProjects:                   "🗂 Projects",
+	MenuLastSession:                "🕐 Last working session",
+	MenuSettings:                   "⚙️ Settings",
+	ProjectAdd:                     "🆕 Add project",
+	DirChoose:                      "Choose current directory",
+	DirCreate:                      "🆕 Create new dir",
+	DirUp:                          "⬀ ../",
+	SessionNew:                     "➕ New session",
+	PagerPrev:                      "⬅ Prev",
+	PagerManage:                    "⚙ Manage",
+	PagerNext:                      "➡ Next",
+	SessionsDeleteAll:              "🗑 Delete all sessions",
+	ConfirmDelete:                  "▸ Удалить",
+	Cancel:                         "Отмена",
+	QuestionAnswered:               "✅ Твой ответ передан на вопрос:",
+	QuestionAnsweredByTypedWords:   "✅ Твои слова переданы на вопрос с вариантами. Нажатие варианта больше не действует:",
+	QuestionUncarried:              "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
+	QuestionAmbiguous:              "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
+	QuestionTaken:                  "✅ Принятый вариант:",
+	QuestionTakenUnnamed:           "✅ Ответ принят.",
+	QuestionRefusalTaken:           "✅ Отказ принят.",
+	ReportContextCompacted:         "⏳ Контекст сжат",
+	ReportContextCompacting:        "⏳ Готовлю сжатие контекста — это займёт минуты",
+	ReportContextCompactingOngoing: "⏳ Контекст сжимается уже " + IntervalSlot + ", агент продолжает работу. /stop — прервать",
+	ReportContextCompactedTimed:    "⏳ Контекст сжат за " + IntervalSlot,
+	ReportContextCompactionCut:     "⏳ Сжатие контекста прервано",
+	ReportContextCompactionFailed:  "⏳ Сжатие контекста не удалось",
+	ReportStepRetryStarted:         "↻ Повтор шага",
+	ReportStepRetryFinished:        "↻ Повтор шага завершён",
+	ReportSummaryScheduled:         "↻ Повтор сжатия отложен",
+	ReportSummaryStarted:           "↻ Повтор сжатия начат",
+	ReportSummaryFinished:          "↻ Повтор сжатия завершён",
+	ReportAgentNotice:              "ℹ️ Сообщил агент",
+	QuestionHeader:                 "❓ Вопрос:",
+	QuestionClosed:                 "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
+	FolderMarker:                   "📁",
 }
+
+// IntervalSlot marks the place a sentence gives to an interval the centre measured. It is spelled
+// once so the table above can still be read as sentences, and the substitution that fills it happens
+// in ReportLine rather than in the code that measured the interval, which has no business knowing
+// that «мин» is how this interface says it.
+const IntervalSlot = "{interval}"
 
 // ReportLine words a report concept for a reader of Telegram and adds the values the agent gave:
 // the attempt number it named, its own compaction reason, the error text it produced. The values are
@@ -261,10 +287,27 @@ var sentences = map[Code]string{
 // string rather than an invented line, so an unmapped concept is visible as a missing report instead
 // of a wrong one.
 func ReportLine(info contract.ReportInfo) string {
+	interval := humanInterval(info.Elapsed)
 	var code Code
 	switch info.Kind {
 	case contract.ReportContextCompacted:
 		code = ReportContextCompacted
+		if interval != "" {
+			code = ReportContextCompactedTimed
+		}
+	case contract.ReportContextCompacting:
+		// One concept, two sentences: the first says the agent began, the second says the wait has
+		// gone on long enough that the reader is owed more than the announcement - how long it has
+		// gone, and the control that stops it. Only the measured interval tells the two apart, so the
+		// interval is what picks the code.
+		code = ReportContextCompacting
+		if interval != "" {
+			code = ReportContextCompactingOngoing
+		}
+	case contract.ReportContextCompactionCancelled:
+		code = ReportContextCompactionCut
+	case contract.ReportContextCompactionFailed:
+		code = ReportContextCompactionFailed
 	case contract.ReportStepRetryStarted:
 		code = ReportStepRetryStarted
 	case contract.ReportStepRetryFinished:
@@ -287,13 +330,59 @@ func ReportLine(info contract.ReportInfo) string {
 		return ""
 	}
 	line := sentences[code]
+	if slot := strings.Index(line, IntervalSlot); slot >= 0 {
+		line = line[:slot] + interval + line[slot+len(IntervalSlot):]
+	}
 	if info.Attempt > 0 {
 		line = fmt.Sprintf("%s (попытка %d)", line, info.Attempt)
+	}
+	// Which values reach a reader is this interface's decision, and the compaction reason is the
+	// case that makes the rule explicit. The agent names why it narrowed the context with a word of
+	// its own vocabulary — "manual", "auto", "threshold" — and a reader can do nothing with
+	// "threshold": the line they get for it is «⏳ Контекст сжат: threshold», which is the message
+	// that started the investigation of 2026-11-07 and asked a meaning that was never in it. So the
+	// reason stops here for the three kinds that carry it as a stage label, while the value keeps
+	// travelling to any interface that can do something with it. A failure is different: the text it
+	// carries is a sentence the agent wrote for whoever is reading, so it is passed through.
+	switch info.Kind {
+	case contract.ReportContextCompacting, contract.ReportContextCompacted, contract.ReportContextCompactionCancelled:
+		return line
 	}
 	if detail := strings.TrimSpace(info.Detail); detail != "" {
 		line = fmt.Sprintf("%s: %s", line, detail)
 	}
 	return line
+}
+
+// humanInterval says how long something took in the words a reader of Telegram counts in: «2 мин
+// 39 с», «1 ч 5 мин», «40 с». A zero or negative interval is no interval at all and says nothing, so
+// the caller's sentence keeps its unbuilt form; an interval that rounds below a second is named
+// honestly rather than shown as «0 с». The two compaction sentences that carry a measured interval
+// share this one helper, because the shape of a duration is one wording decision and not two.
+func humanInterval(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	rounded := d.Round(time.Second)
+	if rounded < time.Second {
+		return "меньше секунды"
+	}
+	hours := int64(rounded.Hours())
+	minutes := int64(rounded.Minutes()) % 60
+	seconds := int64(rounded.Seconds()) % 60
+	parts := make([]string, 0, 3)
+	if hours > 0 {
+		parts = append(parts, fmt.Sprintf("%d ч", hours))
+	}
+	if minutes > 0 {
+		parts = append(parts, fmt.Sprintf("%d мин", minutes))
+	}
+	// Seconds under an hour are worth their word; inside a span of hours they only make a long wait
+	// read as precision this bridge never measured.
+	if seconds > 0 && hours == 0 {
+		parts = append(parts, fmt.Sprintf("%d с", seconds))
+	}
+	return strings.Join(parts, " ")
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an

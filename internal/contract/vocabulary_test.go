@@ -35,9 +35,11 @@ var transportVocabulary = []string{
 // agentProtocolVocabulary are identifiers that belong to the agent side: the pi JSON
 // wire's event types and field names, which the agent adapter reads and nobody else may.
 var agentProtocolVocabulary = []string{
-	// The six status events of the agent this daemon drives join the list with row 4.8: they are what a
+	// The status events of the agent this daemon drives join the list with row 4.8: they are what a
 	// mid-run report is about, and the adapter that reads them is the only place allowed to know them.
-	"compaction_start", "auto_retry_start", "auto_retry_end", "summarization_retry_scheduled",
+	// The two ends of one compaction are two of these names, so both are listed: the shared vocabulary
+	// may name the stage of an operation, never the word the agent used for it.
+	"compaction_start", "compaction_end", "auto_retry_start", "auto_retry_end", "summarization_retry_scheduled",
 	"summarization_retry_attempt_start", "summarization_retry_finished",
 	// The kernel extension-UI facade names join the list by task 1.2 of
 	// carry-agent-questions-to-the-interface (the Master rule of 2026-11-05). The shape of the facade
@@ -330,6 +332,14 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"ReportContextCompacted": true, "ReportStepRetryStarted": true, "ReportStepRetryFinished": true,
 		"ReportSummaryRetryScheduled": true, "ReportSummaryRetryStarted": true, "ReportSummaryRetryFinished": true,
 		"ReportAgentNotice": true, "ReportAgentStatus": true,
+		// The three kinds of a long operation's own stages, and the interval the centre measured while
+		// waiting for it, arrive with the-bridge-waits-out-a-compaction row 4.1: a reader of a wait that
+		// ran into minutes was told the wait had finished, because the shared vocabulary had one word for
+		// the operation and it was the past tense. The interval joins them as a duration for the same
+		// reason the report carries an attempt number - a value any interface can render and none of them
+		// has to inherit words for.
+		"ReportContextCompacting": true, "ReportContextCompactionCancelled": true,
+		"ReportContextCompactionFailed": true, "ReportInfo.Elapsed": true,
 		"Block.Report": true, "ReportInfo.Kind": true, "ReportInfo.Attempt": true, "ReportInfo.Detail": true,
 		// The two run-ending kinds arrive with row 1.2 of carry-agent-questions-to-the-interface: the
 		// agent side measures which ending happened, the centre reads only the kind, and the interface

@@ -90,7 +90,9 @@ func reportConcept(t string, ev map[string]any) (contract.ReportInfo, bool) {
 	switch t {
 	case "compaction_start":
 		reason, _ := ev["reason"].(string)
-		return contract.ReportInfo{Kind: contract.ReportContextCompacted, Detail: reason}, true
+		return contract.ReportInfo{Kind: contract.ReportContextCompacting, Detail: reason}, true
+	case "compaction_end":
+		return compactionEnding(ev)
 	case "auto_retry_start":
 		attempt := 0
 		if n, isN := ev["attempt"].(float64); isN {
@@ -106,6 +108,37 @@ func reportConcept(t string, ev map[string]any) (contract.ReportInfo, bool) {
 		return contract.ReportInfo{Kind: contract.ReportSummaryRetryStarted}, true
 	case "summarization_retry_finished":
 		return contract.ReportInfo{Kind: contract.ReportSummaryRetryFinished}, true
+	}
+	return contract.ReportInfo{}, false
+}
+
+// compactionEnding names how a compaction ended, from what pi wrote in its end event, and it is
+// the only place the tense of a compaction is decided. pi says the stage on two events and never
+// in words a reader sees: compaction_start carries a reason, compaction_end carries the outcome.
+// The outcome fields are pi's own (dist/core/agent-session.js:2341, :2355, :2468, :2627, :2644
+// read in the installed build): `aborted` true means the compaction was cancelled, and pi sets it
+// for a reader's stop and for an extension that refused the narrowing; `errorMessage` non-empty
+// means it failed and holds the text pi itself composed ("Compaction failed: ...", "Auto-compaction
+// failed: ..."); `result` present means the summary is in the context. The three are what pi's own
+// interface branches on in the same order, so this branch order is pi's, not a guess.
+//
+// An end event carrying none of them is named nothing, and false says so: a report of a completion
+// the agent never announced would be this daemon claiming a narrowing it did not measure.
+//
+// `will_retry` decides nothing here. pi sets it when it is going to run the turn again on the
+// narrower context, and that continuation opens its own start event and ends with its own end
+// event, which will speak for itself. Reading the flag as a stage would tell the reader about a
+// second compaction that had not begun.
+func compactionEnding(ev map[string]any) (contract.ReportInfo, bool) {
+	reason, _ := ev["reason"].(string)
+	if aborted, _ := ev["aborted"].(bool); aborted {
+		return contract.ReportInfo{Kind: contract.ReportContextCompactionCancelled, Detail: reason}, true
+	}
+	if msg, _ := ev["errorMessage"].(string); strings.TrimSpace(msg) != "" {
+		return contract.ReportInfo{Kind: contract.ReportContextCompactionFailed, Detail: msg}, true
+	}
+	if result, _ := ev["result"].(map[string]any); result != nil {
+		return contract.ReportInfo{Kind: contract.ReportContextCompacted, Detail: reason}, true
 	}
 	return contract.ReportInfo{}, false
 }

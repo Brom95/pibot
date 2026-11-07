@@ -24,7 +24,9 @@ func TestTheInterfaceDoesNotRelayTheAgentsOwnStatusLineAsAReport(t *testing.T) {
 
 func TestDecliningTheAgentStatusLineDoesNotSilenceWhatElseTheAgentTold(t *testing.T) {
 	kinds := []contract.ReportKind{
-		contract.ReportContextCompacted, contract.ReportStepRetryStarted, contract.ReportStepRetryFinished,
+		contract.ReportContextCompacted, contract.ReportContextCompacting,
+		contract.ReportContextCompactionCancelled, contract.ReportContextCompactionFailed,
+		contract.ReportStepRetryStarted, contract.ReportStepRetryFinished,
 		contract.ReportSummaryRetryScheduled, contract.ReportSummaryRetryStarted, contract.ReportSummaryRetryFinished,
 		contract.ReportAgentNotice,
 	}

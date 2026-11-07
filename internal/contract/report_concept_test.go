@@ -1,8 +1,10 @@
 package contract
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestReportConceptCarriesNoSentence is row 4.8's guard. A mid-run status report crosses a
@@ -17,11 +19,12 @@ import (
 // named after a piece of prose is how a sentence sneaks back in.
 func TestReportConceptCarriesNoSentence(t *testing.T) {
 	kinds := []ReportKind{
-		ReportContextCompacted, ReportStepRetryStarted, ReportStepRetryFinished,
+		ReportContextCompacted, ReportContextCompacting, ReportContextCompactionCancelled, ReportContextCompactionFailed,
+		ReportStepRetryStarted, ReportStepRetryFinished,
 		ReportSummaryRetryScheduled, ReportSummaryRetryStarted, ReportSummaryRetryFinished,
 	}
-	if len(kinds) != 6 {
-		t.Fatalf("the report concept names %d kinds, not the six a run can report", len(kinds))
+	if len(kinds) != 9 {
+		t.Fatalf("the report concept names %d kinds, not the nine a run can report", len(kinds))
 	}
 	for _, kind := range kinds {
 		if problem := reportKindProblem(kind); problem != "" {
@@ -95,13 +98,20 @@ func TestReportInfoCarriesValuesNotWording(t *testing.T) {
 			t.Fatalf("%s declares %s, a field named after prose; the report concept carries values and the interface words them", d.kind, d.name)
 		}
 	}
-	for _, name := range []string{"ReportInfo.Kind", "ReportInfo.Attempt", "ReportInfo.Detail"} {
+	for _, name := range []string{"ReportInfo.Kind", "ReportInfo.Attempt", "ReportInfo.Detail", "ReportInfo.Elapsed"} {
 		if fields[name] != 1 {
 			t.Fatalf("ReportInfo does not declare %s exactly once (found %d)", name, fields[name])
 		}
 	}
-	if len(fields) != 3 {
-		t.Fatalf("ReportInfo declares %d fields (%v); the concept is a kind, an attempt number and a detail value", len(fields), fields)
+	if len(fields) != 4 {
+		t.Fatalf("ReportInfo declares %d fields (%v); the concept is a kind, an attempt number, a detail value and a measured interval", len(fields), fields)
+	}
+	// The fourth field arrived with the-bridge-waits-out-a-compaction and is worth naming: an
+	// operation that ran long carries how long it ran, and the bridge is the one party that measured
+	// it. It earns its place by being a duration, so no interface inherits another's words for it;
+	// a field holding "3 minutes" as text would be a sentence wearing a value's clothes.
+	if got := reflect.TypeOf(ReportInfo{}.Elapsed); got != reflect.TypeOf(time.Duration(0)) {
+		t.Fatalf("ReportInfo.Elapsed is %v, not a time.Duration: a value is fine, a pre-rendered string would be one interface's sentence worn as a value", got)
 	}
 	declared := map[string]bool{}
 	for _, d := range collectDeclaredNames(t) {

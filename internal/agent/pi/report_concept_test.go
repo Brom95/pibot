@@ -23,7 +23,16 @@ func TestThePiAdapterNamesTheReportConceptAndCarriesNoSentence(t *testing.T) {
 		attempt int
 		detail  string
 	}{
-		{map[string]any{"type": "compaction_start", "reason": "manual"}, contract.ReportContextCompacted, 0, "manual"},
+		{map[string]any{"type": "compaction_start", "reason": "manual"}, contract.ReportContextCompacting, 0, "manual"},
+		// The two ends of one operation are two concepts, and the tense is the whole point: the start
+		// says the agent is working, the end says how it ended. Which of the three endings pi meant is
+		// read from the fields pi itself branches on — `aborted`, `errorMessage`, `result`.
+		{map[string]any{"type": "compaction_end", "reason": "manual", "result": map[string]any{"summary": "s", "tokensBefore": float64(140000)}, "aborted": false, "willRetry": false}, contract.ReportContextCompacted, 0, "manual"},
+		{map[string]any{"type": "compaction_end", "reason": "manual", "aborted": true, "willRetry": false}, contract.ReportContextCompactionCancelled, 0, "manual"},
+		{map[string]any{"type": "compaction_end", "reason": "auto", "aborted": false, "willRetry": false, "errorMessage": "Auto-compaction failed: upstream said no"}, contract.ReportContextCompactionFailed, 0, "Auto-compaction failed: upstream said no"},
+		// A retry pi scheduled decides nothing about the stage: the continuation opens its own start
+		// event and its own end event will speak for itself.
+		{map[string]any{"type": "compaction_end", "reason": "auto", "result": map[string]any{"summary": "s"}, "aborted": false, "willRetry": true}, contract.ReportContextCompacted, 0, "auto"},
 		{map[string]any{"type": "auto_retry_start", "attempt": float64(2), "errorMessage": "upstream said no"}, contract.ReportStepRetryStarted, 2, "upstream said no"},
 		{map[string]any{"type": "auto_retry_end"}, contract.ReportStepRetryFinished, 0, ""},
 		{map[string]any{"type": "summarization_retry_scheduled"}, contract.ReportSummaryRetryScheduled, 0, ""},
@@ -49,6 +58,23 @@ func TestThePiAdapterNamesTheReportConceptAndCarriesNoSentence(t *testing.T) {
 		}
 		if block.Text != "" {
 			t.Fatalf("event %v arrived as a spelled sentence %q, which is the adapter doing an interface's job: a concept kind and values, not prose", c.event["type"], block.Text)
+		}
+	}
+}
+
+// TestAnEndTheAgentNeverReportedNamesNoConcept is the clause «An operation that never ended never
+// claims to have», applied to the wire: an end event carrying none of the three fields pi writes —
+// no result, no abort, no error — says nothing, and a concept invented for it would be this daemon
+// announcing a narrowing it never measured. No block is the correct answer, so the reader is not
+// told a completion, and the session's own clock keeps saying the wait is a wait.
+func TestAnEndTheAgentNeverReportedNamesNoConcept(t *testing.T) {
+	for _, ev := range []map[string]any{
+		{"type": "compaction_end"},
+		{"type": "compaction_end", "reason": "auto", "willRetry": true},
+		{"type": "compaction_end", "reason": "auto", "errorMessage": "   "},
+	} {
+		if block := ReportBlock(ev); block != nil {
+			t.Fatalf("an end event carrying nothing named a concept %q; an ending the agent did not describe must not be announced", block.Report.Kind)
 		}
 	}
 }
