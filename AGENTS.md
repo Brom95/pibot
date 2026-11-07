@@ -138,7 +138,10 @@ single, well-tested utilities without breaking existing paths.
 ## Memories
 
 - **Мост ждёт компакцию, а не перезапускается через неё (исправлено 2026-11-07,
-  change `the-bridge-waits-out-a-compaction`).** pi пишет ответ на RPC `prompt`
+  change `the-bridge-waits-out-a-compaction`, заархивирован; требование теперь
+  в `openspec/specs/telegram-bridge/spec.md` — «A compaction outlives any wait
+  the bridge finds convenient», сценарии описания и итога с измеренным
+  интервалом — в `openspec/specs/agent-stream-reports/spec.md`).** pi пишет ответ на RPC `prompt`
   только после `_prepareRun`, а `_prepareRun` первым делом вызывает
   `_checkCompaction` (бандл 1.5.0: `async _startRun(trigger,onStarted)` →
   `messages=await this._prepareRun(trigger)` → `onStarted?.()`), поэтому
