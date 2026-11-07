@@ -223,11 +223,17 @@ func (s *RunLedgerStore) StopReason(conv contract.ConversationID) string {
 // Abandon closes the record of a run that will not be attempted again and keeps the reason it
 // stopped for. The burst is marked spent too, so a conversation left abandoned is not
 // reopened by a later restart that forgot why it stopped.
-func (s *RunLedgerStore) Abandon(conv contract.ConversationID, reason string) {
+//
+// The moment arrives from the caller because the drain releases a conversation at the instant it gives up
+// on it: a note stamped by whoever got round to persisting it is a note about a later moment than the
+// sentence the chat read. The release itself does not wait on the file - a store with nowhere to persist
+// still fronts the registry the drain reads, and a record left open there is a wait the next drain
+// inherits just the same.
+func (s *RunLedgerStore) Abandon(conv contract.ConversationID, reason string, at time.Time) {
+	s.ledger.Abandon(conv, reason, at)
 	if !s.enabled() {
 		return
 	}
-	s.ledger.Abandon(conv, reason, s.now())
 	s.Save()
 }
 

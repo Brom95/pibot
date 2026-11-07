@@ -270,7 +270,7 @@
     that era opened: `open.123456789.started_at = 2026-11-07T18:44:28` - the last reader message handled as a
     prompt (`text="Продолжай"`, `18:44:28`). The fix has been running since `19:58:29` (`vcs.revision=12afec9`);
     its own window is owed together with rows 12.7 and 12.8.
-- [ ] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
+- [x] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
   - Measured on the restart that deployed row 12.11's fix: signal `19:56:52`, `drain: waiting up to 2m0s for
     1 run(s) in flight` at `19:57:13`, the cut at `19:57:28` (`run_error "This operation was aborted"`,
     `agent_settled`, the chat told - all in the same second), and `giving up on chat 123456789 after
@@ -293,6 +293,32 @@
     that the give-up's release is not a settle - no held restart is handed over by a record nobody settled.
     Then one restart quoted end to end on the build that carries it: `nothing was in flight`, or the give-up
     line followed by the record being gone from the file.
+  The red test assembled first and named exactly the predicted shape:
+
+  ```text
+  drain_giveup_release_test.go:40: the drain told the chat it had given up and left the record open, so the wait
+  is inherited by the next restart rather than ending here: [{Chat:4242 SessionRef:the-session-that-never-ended}]
+  ```
+
+  Three tests in `internal/manager/drain_giveup_release_test.go`: the released record and the reason kept with
+  it; **the file the next process reads** - a second store over the same path, after `Load()`, finding nothing
+  to wait for; and a guard that a give-up does not hand over the restart held behind a run that never reported
+  its end, because releasing a wait is not a settle. The implementation: `Drain.runs` is now `RunRecords`, the
+  reading the drain keeps plus the one act it performs there; the bridge hands the drain the store rather than
+  the registry behind it, since a release kept in the memory of the process that decided it dies with it; and
+  the moment of release arrives from the drain, not from whoever gets round to writing the file - a note dated
+  after the notice the reader already read is a note about a different moment. The release follows the notice
+  and never precedes it: a chat that could not be told keeps its record, because the sentence is what makes a
+  give-up honest, and a run left both unannounced and unreconciled is worse than the wait being removed.
+
+  ```text
+  ok  github.com/brom/pibot/internal/manager  11.621s   (with -race, internal/bot 8.044s)
+  go test ./... -count=1                              → exit 0
+  gofmt -l internal/  ·  go build ./...  ·  go vet ./...   → clean
+  ```
+
+  The live window this row asks for - a restart quoted with the record gone from the file - is owed by the same
+  deployment as 12.11 and 12.12 and is driven by row 10's reboot on the next build.
 - [ ] 12.14 A loop blocked handing an update to a busy lane is not released by releasing the poll.
   - Same restart window as 12.13: `received signal terminated` at `19:56:52` and the drain's first line only
     at `19:57:13` - **21 s**, with no `a drain began while a poll was in flight; the poll is let go` line at

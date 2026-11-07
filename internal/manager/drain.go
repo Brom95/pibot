@@ -197,6 +197,20 @@ func (o RestartOutcome) String() string {
 // named so an interface layer can report that nothing was issued instead of implying something was.
 var ErrNoRestartDoor = errors.New("no restart door is wired")
 
+// RunRecords is the reading a drain keeps of the run ledger, and the one act it performs there.
+//
+// It reads which conversations are still owed a future, and it releases a conversation it gave up on,
+// because an open record is not a memory of what happened: `Load()` restores it, so a record left open is
+// a wait the next process inherits. Measured on 2026-11-07, a restart stood still 75s on a record stamped
+// `18:44:28` while the run it was cutting belonged to `19:56:52` - over an hour older than the run, and
+// released by nothing. Both the in-memory registry and the durable store answer this, and the drain is
+// handed the store: a release kept only in the memory of the process that decided it dies with it (row
+// 12.13).
+type RunRecords interface {
+	OpenRuns() []OpenRun
+	Abandon(conv contract.ConversationID, reason string, at time.Time)
+}
+
 // Drain holds the shutdown state machine and the restart request that waits inside it.
 //
 // A Drain is usable exactly as declared: with no resume director it drains, with no agent driver it
@@ -205,7 +219,7 @@ var ErrNoRestartDoor = errors.New("no restart door is wired")
 // each is the capability-absence case the design says an adapter may be narrower in, and each is
 // tested as itself.
 type Drain struct {
-	runs    *RunLedger
+	runs    RunRecords
 	windows *DeliveryWindows
 	chat    DrainChat
 	window  DrainWindow
@@ -242,10 +256,10 @@ type Drain struct {
 	waitScope      map[contract.ConversationID]bool
 }
 
-// NewDrain builds the centre's drain over the records it reads, the windows the delivering layer
-// states, the interface half it speaks to, and the window the composition root supplies. driver and
+// NewDrain builds the centre's drain over the records it reads and releases, the windows the delivering
+// layer states, the interface half it speaks to, and the window the composition root supplies. driver and
 // door may be nil: they are capabilities, and their absence is reported rather than papered over.
-func NewDrain(runs *RunLedger, windows *DeliveryWindows, chat DrainChat, window DrainWindow, driver TurnCutter, door agent.RestartDoor) *Drain {
+func NewDrain(runs RunRecords, windows *DeliveryWindows, chat DrainChat, window DrainWindow, driver TurnCutter, door agent.RestartDoor) *Drain {
 	return &Drain{
 		runs:      runs,
 		windows:   windows,
@@ -562,6 +576,17 @@ func (d *Drain) giveUpOn(ctx context.Context, convs []contract.ConversationID, w
 		log.Printf("pibot: drain: giving up on chat %s after %v: %s", conv, waited, why)
 		if err := d.chat.AbandonDelivery(ctx, conv, waited); err != nil {
 			log.Printf("pibot: drain: giving up on chat %s's delivery failed: %v", conv, err)
+			// A chat that could not be told keeps its record. The notice is what makes a give-up honest,
+			// and a release the reader never saw would leave the run unannounced *and* unreconciled -
+			// worse than the wait it removes, which is now the next process's to decide about.
+			continue
+		}
+		// Row 12.13. The record is released with the same sentence the chat was given, so the note the
+		// next process finds describes the promise that chat has already been read. The moment is this
+		// one, not the one whoever persists it happens to hold: a note stamped after the notice is a
+		// note about a different moment.
+		if d.runs != nil {
+			d.runs.Abandon(conv, why, d.now())
 		}
 	}
 }

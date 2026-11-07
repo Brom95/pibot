@@ -15,7 +15,10 @@ of the last message it delivered to that chat. The system SHALL NOT keep answer 
 run history in this ledger: the outcome of a run is reconciled against the session history the agent
 owns. A run that reported its end SHALL leave no open entry, whichever of the two endings it reported —
 the run's answer, or the run's failure — and a cut the agent did not acknowledge SHALL leave the entry
-standing, because the bridge has not heard that the run ended.
+standing, because the bridge has not heard that the run ended. A drain that gives up on such a conversation
+SHALL release its entry only after the chat has been told, and SHALL release it where a starting process
+reads that release, because an entry left open is not a memory of what happened but a wait the next process
+inherits.
 
 #### Scenario: An open session is recorded before the agent gets the prompt
 
@@ -48,3 +51,15 @@ standing, because the bridge has not heard that the run ended.
 
 - **WHEN** the ledger is written
 - **THEN** it holds neither answer text nor prompt text nor the history of the run
+
+#### Scenario: A give-up's release outlives the process that decided it
+
+- **WHEN** a drain gives up on a conversation and the notice reaches its chat
+- **THEN** the durable run record holds no open entry for that session, and the process that starts next
+  does not stand still for a run it was told about
+
+#### Scenario: A conversation the notice never reached keeps its entry
+
+- **WHEN** a drain gave up on a conversation and the notice could not be delivered to its chat
+- **THEN** the open entry stands, so the process that starts next has the run left both announced and
+  reconciled by somebody, rather than neither

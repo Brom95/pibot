@@ -65,7 +65,10 @@ func (b *Bot) drainState() *manager.Drain {
 	}
 	b.drainRequested = window
 	b.drainLedger = b.runs.Ledger()
-	b.drain = manager.NewDrain(b.runs.Ledger(), &b.deliveryWindows, b, window, b.turnCutter(), b.restartDoor)
+	b.drain = manager.NewDrain(b.runs, &b.deliveryWindows, b, window, b.turnCutter(), b.restartDoor)
+	// The store, not the registry behind it, because the drain releases records now: a give-up that closed
+	// only the memory of this process would leave the file to be restored by the next `Load()`, and the
+	// wait would return for whoever restarts next (row 12.13).
 	// A booked resume wait is a timer that drives a new run into a conversation, and a process on its
 	// way out must not leave one standing. Tying the two together is the reason the centre holds both.
 	b.drain.SetResumeDirector(resume)

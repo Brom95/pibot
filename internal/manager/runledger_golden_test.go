@@ -90,7 +90,7 @@ func writeRunRecordDocument(t *testing.T) string {
 	s.RecordDelivery(chatConv(123456789), "14184")
 	s.OpenRun(chatConv(999999), "")
 	s.ChargeResume(chatConv(424242))
-	s.Abandon(chatConv(777777), "the daemon restarted during the run")
+	s.Abandon(chatConv(777777), "the daemon restarted during the run", s.now())
 	return path
 }
 

@@ -273,7 +273,7 @@ func TestRecordLimitsBoundStopNotes(t *testing.T) {
 		t.Fatalf("the limit came back as %d, want 2", got)
 	}
 	for _, id := range []int64{700, 701, 702} {
-		s.Abandon(chatConv(id), "the run was given up on")
+		s.Abandon(chatConv(id), "the run was given up on", s.now())
 	}
 	if notes := s.Ledger().StopNotes(); len(notes) != 2 {
 		t.Fatalf("reasons kept = %d, want the limit 2: %+v", len(notes), notes)
