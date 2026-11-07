@@ -340,7 +340,7 @@ func (c *Client) Stop(ctx context.Context) error {
 		// end. A SIGKILL straight away skips that handler and leaves them for the supervisor, which is
 		// the shape row 13.5 measured as "Killing process ... (ripwire) with signal SIGKILL" on every stop
 		// job. The direct kill stays as the fallback for a child with no group of its own.
-		endChildGroup(c.cmd.Process.Pid)
+		endChildGroup(c.cmd.Process.Pid, retireChildGrace)
 	}
 	// A client being retired answers nothing more, so a sender must not be left waiting for an
 	// answer from it either: the send that is in flight learns the client is stopped now, rather
@@ -375,18 +375,25 @@ func (c *Client) releasePending(err error) {
 	}
 }
 
-// endChildGroup ends a started child and asks its group to end with it, giving the child the window
-// its own shutdown handler needs to close the processes it spawned. A child that ignores the ask gets
-// the hard signal; a child with no group of its own gets the direct kill.
-func endChildGroup(pid int) {
+// endChildGroup ends a started child and asks its group to end with it, giving the child the grace it
+// needs to close the processes it spawned. A child that ignores the ask gets the hard signal, and a
+// child with no group of its own gets the direct kill. The grace is a parameter rather than a constant
+// because the two callers mean different things by it: a retiring client gives the child its measured
+// window (retireChildGrace), while a cut that is out of options has only the room it took back from its
+// own ceiling (cutValveEscalation).
+func endChildGroup(pid int, grace time.Duration) {
 	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}
-	for attempt := 0; attempt < 30; attempt++ {
+	const poll = 100 * time.Millisecond
+	for waited := time.Duration(0); waited < grace; waited += poll {
 		if syscall.Kill(pid, 0) != nil {
 			return
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(poll)
+	}
+	if syscall.Kill(pid, 0) != nil {
+		return
 	}
 	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
@@ -549,7 +556,30 @@ func (c *Client) Abort(ctx context.Context) (*RpcResponse, error) {
 // answer is awaited within `ceiling` — the bound of whoever asked for the cut, not the read ceiling
 // of this package. Reaching that bound returns ErrCutUnacknowledged, which is a fact about the run
 // rather than a read that came back late, and `why` says who asked.
-func (c *Client) Cut(ctx context.Context, why string, ceiling AwaitingBound) error {
+// retireChildGrace is how long a retiring client lets its child close the processes the child itself
+// started. pi answers SIGTERM by killing the detached processes it tracks (rpc-mode.js:275-287,
+// :585-595) - its MCP servers each live in a group of their own (measured 2026-11-04: ripwire pgid
+// 2775389, duckdu pgid 2775390) - and skipping that handler is what row 13.5 measured as
+// "Killing process ... (ripwire) with signal SIGKILL" on every stop job.
+const retireChildGrace = 3 * time.Second
+
+// cutValveEscalation is the room a cut keeps back from its own ceiling for the last resort: when the
+// agent never acknowledges the end-of-turn request, the process this client owns is ended, and the ask
+// to close it has to be made and finished inside the ceiling the caller named rather than added onto it.
+// Two seconds is that room: enough for a pi that answers SIGTERM to go, and short enough that a reader
+// waiting on a stop notice cannot feel it.
+const cutValveEscalation = 2 * time.Second
+
+// Cut ends a run the only way pi can end one: the abort frame first, then the cancellation of every
+// question the run is parked in, then the wait for the agent's own end of work. The ceiling the caller
+// names covers all of it - including the valve, whose room is taken out of the ceiling rather than
+// added to it, so a cut given thirty seconds answers inside thirty seconds whatever it ends up doing.
+//
+// `valve` is not this client's decision to make. Whether a process may be ended for not answering is a
+// fact about the conversation above it - a session mid-compaction holds eleven minutes of local work that
+// nothing can resume (AGENTS.md), and killing that is not what a reader's stop asks for - so the caller
+// says whether the valve is open and this client only carries it out.
+func (c *Client) Cut(ctx context.Context, why string, ceiling AwaitingBound, valve bool) error {
 	// Marked before the abort is written, so a reader tapping between the two frames cannot have
 	// their answer written to a question this cut is already releasing. A request that never left
 	// this client leaves the questions as they were: nothing was cut, so nothing was answered.
@@ -562,7 +592,26 @@ func (c *Client) Cut(ctx context.Context, why string, ceiling AwaitingBound) err
 	for _, dialogID := range ids {
 		c.cancelDialog(dialogID)
 	}
-	resp, err := c.awaitFrame(ctx, ch, ceiling.duration(), ErrCutUnacknowledged, why)
+	// The ceiling covers both halves, so the room is taken back from it rather than added to it: the
+	// acknowledgement gets the ceiling less what the valve may need, and a ceiling too small to hold the
+	// full room shrinks the room rather than the promise - a caller who hands over milliseconds is
+	// testing the shape of the wait, and both halves of a millisecond ceiling still get to be waited on.
+	room := cutValveEscalation
+	if half := ceiling.duration() / 2; room > half {
+		room = half
+	}
+	resp, err := c.awaitFrame(ctx, ch, ceiling.duration()-room, ErrCutUnacknowledged, why)
+	if errors.Is(err, ErrCutUnacknowledged) && valve {
+		// The agent had its whole bound and did not say the run ended. Leaving the process standing is
+		// what the reader's stop was meant to stop: the run is parked in a state where pi cannot end it,
+		// and the next thing this bridge can do about it is end what it owns.
+		if c.killUnresponsive(room) {
+			// The fact the reader's chat is shown does not change: the agent never said the run ended, and a
+			// kill this bridge performed does not put words in its mouth. What the journal gains is that the
+			// process this bridge owns really was ended.
+			return fmt.Errorf("%w; the process this bridge owns for this conversation was ended: %s", ErrCutUnacknowledged, why)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -570,6 +619,31 @@ func (c *Client) Cut(ctx context.Context, why string, ceiling AwaitingBound) err
 		return fmt.Errorf("pibot: the agent refused the cut: %s", resp.Error)
 	}
 	return nil
+}
+
+// killUnresponsive is the valve's arm. It ends the process this client owns, in the direction a stop
+// goes: the group is asked first, because the child's own shutdown handler is what closes the processes
+// it spawned (see Stop), and the hard signal is only for a child that ignored the ask. Nothing else is
+// touched - another conversation's session holds a client of its own, with a group of its own, and it
+// does not learn that this one was cut.
+func (c *Client) killUnresponsive(escalation time.Duration) (ended bool) {
+	c.mu.Lock()
+	pid := 0
+	if c.cmd != nil && c.cmd.Process != nil {
+		pid = c.cmd.Process.Pid
+	}
+	// A client whose process had to be ended answers nothing more, and the difference between that and
+	// a retirement is a reason in a log line, not a rule about what may still be written to it. A client
+	// with no process is not being retired by this door, so it is not marked as one either.
+	c.stopped = pid != 0
+	c.mu.Unlock()
+	if pid == 0 {
+		// Nothing owned, so nothing ended - and the cut says exactly that rather than claiming a kill
+		// this bridge did not perform.
+		return false
+	}
+	endChildGroup(pid, escalation)
+	return true
 }
 
 func (c *Client) GetState(ctx context.Context) (*RpcResponse, error) {

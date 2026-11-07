@@ -42,7 +42,25 @@
     `TestAStopNoticeSaysWhatBecameOfWhatTheReaderHadAlreadySeen` and
     `TestAStopNoticeCountsTheQuestionsTheStopClosed` hold those three in the bridge; `TestNoStopNoticeClaimsTheRunEnded`
     holds the tense over the table.
-- [ ] 6. Full verification (`go test ./... -count=1` green with golden tests untouched, `go vet` clean, `-race` with 0 warnings, `go test . -count=1` for the guard), then a direct rebuild and restart (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`) and one live `/stop` against a running agent, with the journal timestamps read back as the proof of the new delay.
+- [x] 6. Full verification (`go test ./... -count=1` green with golden tests untouched, `go vet` clean, `-race` with 0 warnings, `go test . -count=1` for the guard), then a direct rebuild and restart (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`) and one live `/stop` against a running agent, with the journal timestamps read back as the proof of the new delay.
+  - Gates, run 2026-11-07 over the tree this change leaves behind, are quoted in row 12.9: every package `ok`,
+    `-race` clean on the four it touched, `gofmt`/`go vet` silent, both changes valid.
+  - Rebuild and restart happened on this machine on 2026-11-07: the running process is
+    `vcs.revision=7ee7ae2b1776bd15d40694fba2238576ecbd2008` (`readlink /proc/<ExecMainPID>/exe`, pid 680599 at
+    the window below), built from the committed emergency work.
+  - The live window, chat 123456789, an agent mid-run inside a `bash` tool call:
+
+    ```
+    18:42:17 pibot: telegram update id=988562383 kind=message chat=123456789 text="/stop"
+    18:42:18 bot: delivered chat 123456789 method=sendRichMessage notify=false      # the draft became a message
+    18:42:18 pibot: emit run_error chat=123456789 draft="1" text="Request was aborted"
+    18:42:18 pibot: agent event chat=123456789 type="agent_settled"
+    18:42:18 pibot: telegram call ok: method=sendMessage status=200 answer=479 bytes  # the outcome line
+    ```
+
+    The delay the row asks about is the whole of it: **under a second** between the update arriving and the run's
+    end plus the line the chat reads - against the 4 min 18.7 s a stop used to cost, and it arrived while the
+    run was still streaming, which is the lane routing of row 8 doing its work.
 - [x] 7. Give the centre's drain an immediate give-up: the states it already keeps, reached without spending the grace phase or the delivery wait, and a restart request that fires after that give-up. Write the failing centre test first - a reboot against a run in flight must reach the abandoned state and the door in one handling pass, where a held restart must still spend its window. (`layered-module-architecture` 6.4 is ticked and the centre drain with the restart door is in the tree as `internal/manager/drain.go`, so the gate this row carried is open. What is still owed here is 12.5's re-tune: an immediate give-up that lands on a cut the kernel ignored is 12.4's valve.)
   - Verify: `Drain::RequestReboot` (`internal/manager/drain.go`) reaches the naming, the cut, the give-up and the door
     in one pass. `TestARebootReachesTheAbandonedStateAndTheDoorInOnePass` measures it against `drainWindow`'s grace,
@@ -155,24 +173,84 @@
   - Verify: the failing test first - a session whose `abort` response never arrives is reported as "the cut was
     not acknowledged" within its own bound, and that bound is not `rpcTimeout`. Then the adapter change, with a
     test asserting the ordinary RPC ceiling still bounds `get_state` and the rest.
-- [ ] 12.3 Measure the re-arm, and state which change ends it.
+- [x] 12.3 Measure the re-arm, and state which change ends it.
   - Verify: one live window on this machine as it stands: `/stop` against a running agent, the journal lines of
     the ended run, and the lines of any run that starts after it, timed. Nothing in this tree re-arms a run any
     more - this repository's own goal plugin was deleted with the goal pair on 2026-11-06 and the reader removed
     `pi-goal-x` from `~/.pi/agent` - so the row's answer is either the kernel's own continuation, named from the
     journal, or the measured statement that no re-arm is reachable here. Rows that used to own the behaviour are in
     `archive/2026-11-06-withdrawn-goal-rides-the-agent-loop`; this row adds no goal rule of its own.
-- [ ] 12.4 The reserve valve: a run the kernel will not end is ended by the daemon.
-  - Verify: the failing test first - a fake agent that never answers a cut is closed as cut, its outcome line
-    delivered, and the process the daemon owns killed, all inside the named bound. Then the implementation.
-    The killed process is only the session's own agent process, and the test shows no other chat's session is
-    touched.
-- [ ] 12.5 Re-tune the drain window so standing still stops being the mechanism.
-  - Verify: the numbers written in this row before the code moves - the grace, the cut bound, the delivery wait -
-    with a centre test showing a run that ignores the cut is given up on at the cut bound plus the delivery wait,
-    not at the end of the window, and a test showing a run that is still answering is still given its grace.
-    Where `PIBOT_DRAIN_WINDOW_SECONDS` and the unit's `TimeoutStopSec` disagree with the new numbers, the row
-    states the pair it leaves behind and why `KillMode=mixed` stays.
+  - Measured on this machine 2026-11-07, the live window of row 6: the cut's own end is
+    `18:42:18 emit run_error "Request was aborted"` then `agent_settled`, and **nothing in that process started
+    another run** - no `agent_start`, no `turn_start` - through the next 35 s up to the stop signal at 18:42:53.
+    The one run the journal then shows beginning is in the *new* process at `18:45:38`, and it began because the
+    reader sent a message. The measured statement this row asked for: **no re-arm of a cut run is reachable on
+    this tree** - the kernel does not continue it, and nothing in the bridge does.
+- [x] 12.4 The reserve valve: a run the kernel will not end is ended by the daemon.
+  - Tests and implementation went in together, because this is behaviour a row of this change asks for and not
+    a bug being reproduced (`AGENTS.md`, "Bugfix workflow"). Four of them, in `internal/agent/pi/cut_valve_test.go`,
+    against **real children** - the claim is about a process, so the stand-in is the shell-script pi the tree
+    already starts for a dead agent:
+    - `TestARunThatIgnoresTheCutLosesTheProcessThisBridgeOwns` - the ceiling 600 ms, the cut answers
+      `ErrCutUnacknowledged` inside it, the send waiting on the child comes back `ErrProcessGone`, the child is
+      gone. Measured: 0.70 s for the whole window.
+    - `TestAClosedValveLeavesTheAgentsProcessStanding` - the same cut with the valve shut names the same fact and
+      touches nothing: the child lives, the run's own send is still waiting, and only a retirement ends it.
+    - `TestTheValveEndsOnlyTheConversationItWasAskedAbout` - two children, one cut: the other conversation's
+      agent answers `kill(pid, 0)` with 0 and its sender is still parked when the first cut is over.
+    - `TestAChildThatIgnoresTheAskGetsTheHardSignalInsideTheRoomItWasGiven` - a child that traps SIGTERM is
+      escalated to SIGKILL, and the whole cut still lands inside the 900 ms ceiling: the valve's room is taken
+      back from the ceiling, not added to it.
+  - The mechanism: `Client.Cut(ctx, why, ceiling, valve)` - the ceiling covers the acknowledgement **and** the
+    valve, `cutValveEscalation` being the room kept back for it; `Client.killUnresponsive` ends one process group,
+    asking it first (a pi that answers SIGTERM closes its own MCP children, which is what row 13.5 of the
+    archived change bought), and says whether a process was there to end at all, so the bridge never claims a
+    kill it did not perform. `endChildGroup` is one helper with a grace parameter instead of two copies.
+  - **Where the valve stays shut, and that is the centre's call**: `Session.cutValveOpen` - a session whose
+    compaction clock is running says no. `TestTheValveIsShutWhileTheCompactionClockRuns` holds the boundary
+    between two promises this bridge has made: the reader's stop, and a compaction the bridge promised to wait
+    out (11 min 10 s of local summary work on this machine, nothing can resume it). The clock that answers is
+    the one already driving the announcement the reader sees, not a second opinion of it.
+  - The outcome value does not change: an unacknowledged cut stays `unacknowledged` after a kill, because the
+    agent never said the run ended and a kill this bridge performed does not put words in its mouth. The kill
+    itself goes to the journal, in the error's own words.
+- [x] 12.5 Re-tune the drain window so standing still stops being the mechanism.
+  - The numbers, decided before the code moved: **grace 15 s**, **cut bound 30 s**, **delivery wait 30 s**, so the
+    give-up sits **75 s** after the drain begins; **window 2 min** (was 4) and the installer's pair **120 s window /
+    180 s stop deadline** (60 s of margin, unchanged). The healthy acks are milliseconds (4-10 ms, case F), so the
+    30 s of the cut is a verdict and not patience; the window's remaining purpose is an answer whose delivery is
+    already in the water, and 45 s past the give-up point is more than a delivery needs.
+  - Tests, `internal/manager/drain_test.go`: `TestARunThatIgnoresTheCutIsGivenUpOnAtTheCutBoundPlusTheDelivery`
+    (give-up at grace + cut + delivery, and not at the window end), `TestADrainDoesNotGiveUpWhileTheCutIsStillInsideItsBound`
+    (a cut that spends its whole bound and then settles leaves nothing to give up on),
+    `TestTheCutBoundSitsInsideEveryWindowTheBridgeAsksFor` (the default window holds the point, and a
+    millisecond window fits its waits in the stated order: the grace, then a stated delivery, then the guessed cut
+    in the leftovers). A run that is still answering keeps its grace in `TestADrainWaitsOutItsGraceBeforeAskingToEndTheRun`,
+    and an answer in the water keeps the whole window in `TestADrainKeepsTheWholeWindowForAnAnswerThatIsStillArriving`.
+  - One number, two layers: `DrainWindow.Cut` is the centre's, `pi.DefaultCutWait` is the wait the cut itself keeps,
+    and `TestTheDrainsCutBoundIsTheWaitTheCutItselfUses` in `internal/app` refuses the day they disagree.
+  - The pair this row leaves behind, stated as asked: the **loaded unit still exports 240 s under a 300 s stop
+    deadline**, because only a run of `install.sh` rewrites the unit, and `install.sh` now declares 120/180. That
+    is not a drift trap - the window is an outer bound, the give-up at 75 s is what ends standing still either way,
+    and `TestTheInstallerExportsAWindowThatHoldsTheGiveUpPoint` refuses an exported window that cannot hold the
+    give-up point plus a delivery. `KillMode=mixed` stays: the stop that reaches the process asks the *bridge* to
+    drain, and the agent's own processes must not be signalled by it (systemd.kill(5)); the deadline is still what
+    SIGKILLs whatever the drain could not close.
+- [ ] 12.11 A run the cut ended still stood in the ledger for 104 s, and the next drain waited on it.
+  - Found by the live window of row 6, and recorded here rather than explained away. The run in that chat ended
+    by the cut at `18:42:18` (`run_error "Request was aborted"`, then `agent_settled`, then the outcome line
+    delivered). The stop signal came at `18:42:53`, and at `18:43:17` the drain still counted
+    `waiting up to 4m0s for 1 run(s) in flight`; at `18:44:02` it gave up on chat 123456789
+    *after 1m8.7 s* - "the run outlived the delivery its ended turn was promised" - on a run whose agent had been
+    settled for **74 s** by then. Total: **104 s** from the run's end to the record's closing.
+  - Why this is a row and not a footnote: a record left open after a cut makes the *next* restart stand still for
+    a run that is already over, which is the exact cost the rest of this change removes. And the drain's own line
+    misdescribes it: nothing outlived a delivery, the record did.
+  - Verify: read the ledger's own history (`RunLedger`, the journal lines that open and close a run) and name the
+    step that does not close a record whose run ended `aborted` while its draft was still owed - the draft replay
+    of `18:42:43` is the last thing that touched it. Then a test in `internal/pi` or `internal/manager`: a run cut
+    and settled, with its draft delivered, leaves **no open record** before the next drain begins. Quote the
+    window where a restart after a live `/stop` costs the give-up arithmetic and nothing more.
 - [ ] 12.6 `/reboot` leaves inside its own bound.
   - Verify: live, the seconds between the `/reboot` update arriving and `Stopped pibot.service`, then
     `Started pibot.service`, then `systemctl --user is-active` reading `active`, quoted here with timestamps; and

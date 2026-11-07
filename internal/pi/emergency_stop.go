@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"errors"
+	"log"
 	"time"
 
 	agentpi "github.com/brom/pibot/internal/agent/pi"
@@ -105,6 +106,17 @@ func (m *Manager) CutRun(ctx context.Context, chatID int64, why string) CutResul
 	return s.cutRun(ctx, why, m.cutWaitBound())
 }
 
+// cutValveOpen answers the one question about a cut that the centre owns and the adapter cannot: may this
+// session's process be ended if the agent never acknowledges the end of its turn? A session whose
+// compaction clock is running answers no. Pi's summary is measured at 11 min 10 s of local work on this
+// machine (AGENTS.md), nothing can resume it, and the reader's stop is a request about his run - not a
+// licence to throw minutes of finished work away. There the cut stays unacknowledged and says so, and the
+// process keeps running the work the bridge already promised to wait out.
+//
+// The caller holds s.mu, which is the lock the client copy is taken under: the answer and the client it
+// applies to come from one look at the session, not from two that may disagree.
+func (s *Session) cutValveOpen() bool { return !s.compactingLocked() }
+
 // cutRun asks the adapter for the cut and turns what comes back into an outcome the interface can
 // put into a sentence. `why` names who asked — the reader with /stop, or the drain ending the turn —
 // and it travels to the adapter, because when a cut answers nothing, that silence has to say which
@@ -115,16 +127,22 @@ func (s *Session) cutRun(ctx context.Context, why string, bound AwaitingBound) C
 	// than going on to a wait nobody can end.
 	s.mu.Lock()
 	client := s.Client
+	// Whether the valve is open is decided in the same look that hands out the client it applies to.
+	valve := s.cutValveOpen()
 	s.mu.Unlock()
 	if client == nil {
 		return CutResult{Outcome: CutNothingInFlight}
 	}
 	parked := client.OutstandingDialogs()
-	err := client.Cut(ctx, why, bound)
+	err := client.Cut(ctx, why, bound, valve)
 	switch {
 	case err == nil:
 		return CutResult{Outcome: CutAcknowledged, ParkedDialogs: parked}
 	case errors.Is(err, agentpi.ErrCutUnacknowledged):
+		// The journal carries what the reader's chat is not told. The stop notice already says the agent
+		// did not confirm; whether this bridge then ended the process it owns is in the error's own words,
+		// which is the only account of it that knows whether a process was there to end.
+		log.Printf("pi: chat %s: the cut was not acknowledged within %v: %v", s.ConvID, time.Duration(bound), err)
 		return CutResult{Outcome: CutUnacknowledged, ParkedDialogs: parked, Err: err}
 	case errors.Is(err, errStopped), errors.Is(err, errProcessGone):
 		// Nothing of ours is running any more — but the reader's stop did not end it, the death did.

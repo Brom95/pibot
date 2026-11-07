@@ -96,7 +96,7 @@ func TestACutAnswersTheQuestionTheRunIsParkedIn(t *testing.T) {
 	defer close(host.hold)
 
 	done := make(chan error, 1)
-	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000)) }()
+	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000), false) }()
 
 	frames := waitForFrames(t, buf, 2)
 	if frames[0]["type"] != "abort" {
@@ -129,7 +129,7 @@ func TestAnUnacknowledgedCutIsAFactWithinItsOwnBound(t *testing.T) {
 	defer close(host.hold)
 
 	start := time.Now()
-	err := c.Cut(context.Background(), "the reader stopped the run", Milliseconds(30))
+	err := c.Cut(context.Background(), "the reader stopped the run", Milliseconds(30), false)
 	elapsed := time.Since(start)
 	if !errors.Is(err, ErrCutUnacknowledged) {
 		t.Fatalf("Cut against a silent agent = %v, want ErrCutUnacknowledged", err)
@@ -196,7 +196,7 @@ func TestTheReadersLateAnswerIsNotWrittenAfterACut(t *testing.T) {
 	c, buf, host := parkedClient(t)
 
 	done := make(chan error, 1)
-	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000)) }()
+	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000), false) }()
 	frames := waitForFrames(t, buf, 2)
 	abortID, _ := frames[0]["id"].(string)
 	c.DeliverLine(`{"id":"` + abortID + `","type":"response","command":"abort","success":true}`)
@@ -223,7 +223,7 @@ func TestACutOfARunThatIsNotParkedSendsNoCancelAtAll(t *testing.T) {
 	c.stdin = buf
 
 	done := make(chan error, 1)
-	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000)) }()
+	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000), false) }()
 
 	frames := waitForFrames(t, buf, 1)
 	if frames[0]["type"] != "abort" {
@@ -257,7 +257,7 @@ func TestADialogCarriedAndAnsweredByTheReaderNeverEntersTheCut(t *testing.T) {
 	waitForFrames(t, buf, 1) // the reader's own answer went back
 
 	done := make(chan error, 1)
-	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000)) }()
+	go func() { done <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000), false) }()
 	frames := waitForFrames(t, buf, 2)
 	if frames[1]["type"] != "abort" {
 		t.Fatalf("the second frame is not the cut's abort: %v", frames[1])
@@ -278,7 +278,7 @@ func TestADialogCarriedAndAnsweredByTheReaderNeverEntersTheCut(t *testing.T) {
 func TestCutOfAStoppedClientIsTheNamedEnd(t *testing.T) {
 	c := NewSilentClient()
 	c.Stop(context.Background())
-	if err := c.Cut(context.Background(), "the reader stopped the run", Milliseconds(30)); !errors.Is(err, ErrStopped) {
+	if err := c.Cut(context.Background(), "the reader stopped the run", Milliseconds(30), false); !errors.Is(err, ErrStopped) {
 		t.Fatalf("Cut on a retired client = %v, want ErrStopped", err)
 	}
 }
@@ -292,7 +292,7 @@ func TestAQuestionIsReleasedOnceHoweverManyHandsAskForTheCut(t *testing.T) {
 	defer close(host.hold)
 
 	first := make(chan error, 1)
-	go func() { first <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000)) }()
+	go func() { first <- c.Cut(context.Background(), "the reader stopped the run", Milliseconds(2000), false) }()
 	frames := waitForFrames(t, buf, 2)
 	var cancels int
 	var abortID string
@@ -311,7 +311,7 @@ func TestAQuestionIsReleasedOnceHoweverManyHandsAskForTheCut(t *testing.T) {
 	// The second hand asks while the first cut is still outstanding.
 	second := make(chan error, 1)
 	go func() {
-		second <- c.Cut(context.Background(), "the drain ended the turn", Milliseconds(2000))
+		second <- c.Cut(context.Background(), "the drain ended the turn", Milliseconds(2000), false)
 	}()
 	late := waitForFrames(t, buf, 3)
 	for _, f := range late[2:] {

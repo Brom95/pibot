@@ -24,8 +24,9 @@ restart.
 
 - Verify it is live: `systemctl --user is-active pibot.service` (must be `active`).
 - Expect the restart to take minutes and to cut the call that asked for it: the
-  daemon drains a restart (the unit exports `PIBOT_DRAIN_WINDOW_SECONDS="240"`,
-  `TimeoutStopSec=300`), and an agent working inside the daemon lives in the same
+  daemon drains a restart (the loaded unit exports `PIBOT_DRAIN_WINDOW_SECONDS="240"`,
+  `TimeoutStopSec=300`; `install.sh` now declares 120/180, and the unit keeps the older pair until
+  it is run again), and an agent working inside the daemon lives in the same
   control group. Read the journal afterwards instead of adding tricks.
 - A manually started `~/.local/bin/pibot` (PPID 1, not under systemd) is not
   supported — kill it and run through the daemon instead.
@@ -47,7 +48,8 @@ handler as its command.
 
 Use these before rebuilding: `/reboot` costs a restart with no build, and a
 rebuild costs the drain window on top of it. The daemon's own drain stays what
-the unit declares (`PIBOT_DRAIN_WINDOW_SECONDS="240"`, `TimeoutStopSec=300`);
+the unit declares (`PIBOT_DRAIN_WINDOW_SECONDS="240"`, `TimeoutStopSec=300` in the loaded unit;
+`install.sh` now writes 120/180, which lands on its next run);
 `/reboot` does not shorten that window for the chats the reader did not name —
 nearly finished answers elsewhere still get their grace. The requirement
 `openspec/specs/telegram-bridge/spec.md` "A reinstall does not cut the reply in
@@ -256,6 +258,17 @@ single, well-tested utilities without breaking existing paths.
   (я поднял его сегодня до 20000, после сжатия живой контекст 52k), убрать или ослабить спекуляцию
   (`--draft`/`--spec`), сменить пак/квант (`iq3_xxs-256k` рядом с `ud-iq3_xxs-256k`), и проверить,
   какой парсер tool call у Strata включён для этого пака. К аварийному стопу это отношения не имеет.
+- **Клапан стопа: какой процесс он вправе убить и когда обязан молчать (внедрено 2026-11-07,
+  строка 12.4 change `emergency-stop-for-runs`).** Если агент не подтвердил рез в пределах `cutWaitBound`
+  (30 с), мост заканчивает процесс, который он сам и запустил: `Client.killUnresponsive` шлёт SIGTERM
+  группе этого клиента (pi сам закрывает своих MCP-детей по SIGTERM — см. change про process group), а
+  уперяется в SIGKILL только если его не послушались. Комната на это вычитается из потолка реза
+  (`cutValveEscalation`), а не добавляется к нему: рез на 30 с отвечает за 30 с. Один чат — один
+  клиент — одна группа: соседняя сессия не получает ничего, и это есть в тесте. Клапан **закрыт**, пока
+  у сессии идут часы компакции (`Session.cutValveOpen`): 11 мин 10 с локального саммари нельзя
+  возобновить, а стоп читателя — просьба про его ран, не разрешение выбросить чужую готовую работу.
+  Исход при этом не меняется: `unacknowledged` остаётся `unacknowledged`, а то, что процесс был
+  закончен, видно только в журнале.
 - **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`

@@ -174,3 +174,35 @@ func TestACutLeavesTheRunningLabelToTheRunsOwnEnd(t *testing.T) {
 		t.Fatalf("status after the agent's own end = %q, want \"idle\"", ended)
 	}
 }
+
+// TestTheValveIsShutWhileTheCompactionClockRuns is the boundary row 12.4 draws between two promises this
+// bridge has already made: a reader's stop that ends a run, and a compaction the bridge promised to wait
+// out however long it takes. The clock that says a compaction is running is the same one that drives the
+// announcement and the follow-ups, so the valve reads the fact the reader is already being told about
+// rather than a second opinion of it.
+func TestTheValveIsShutWhileTheCompactionClockRuns(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	s := &Session{
+		ConvID:  convOf(11),
+		Dir:     "/tmp",
+		Status:  "running",
+		Manager: m,
+		ctx:     context.Background(),
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.cutValveOpen() {
+		t.Fatal("a session with no compaction clock held the valve shut: a run the agent will not end would keep its process")
+	}
+	s.compactionStarted = time.Now()
+	if s.cutValveOpen() {
+		t.Fatal("a session whose compaction clock is running opened the valve: the reader's stop would end minutes of local summary work that nothing can resume")
+	}
+	// The clock is the whole answer: when the end report clears it, the same session's next stop may use
+	// the valve again. Nothing here waits on a timer to learn that.
+	s.compactionStarted = time.Time{}
+	if !s.cutValveOpen() {
+		t.Fatal("the valve stayed shut after the compaction clock was cleared: the session is ordinary again")
+	}
+}
