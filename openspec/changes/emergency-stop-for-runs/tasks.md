@@ -251,6 +251,15 @@
     of `18:42:43` is the last thing that touched it. Then a test in `internal/pi` or `internal/manager`: a run cut
     and settled, with its draft delivered, leaves **no open record** before the next drain begins. Quote the
     window where a restart after a live `/stop` costs the give-up arithmetic and nothing more.
+- [ ] 12.12 The drain began 24 s after the stop signal, and the stop job spent them doing nothing.
+  - Same window as 12.11, and it is half the cost: `Stopping pibot.service` and `received signal terminated` at
+    `18:42:53`, `drain requested, the poll loop will stop fetching new updates` in the same second, and only at
+    `18:43:17` does the drain say it is waiting. The gap matches the in-flight long poll (25 s), which the loop
+    waits out before `Finish` begins - so every restart pays it before the grace, the cut and the delivery of
+    row 12.5 even start counting.
+  - Verify: measure the gap on a restart with no run in flight, and name what the loop can be made to notice
+    instead of the long poll's own timeout. Then one restart quoted end to end: signal → `Stopped` → `Started`,
+    with the drain's own first line timed.
 - [ ] 12.6 `/reboot` leaves inside its own bound.
   - Verify: live, the seconds between the `/reboot` update arriving and `Stopped pibot.service`, then
     `Started pibot.service`, then `systemctl --user is-active` reading `active`, quoted here with timestamps; and
