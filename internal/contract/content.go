@@ -79,6 +79,51 @@ const (
 	ReportAgentStatus ReportKind = "agent_status"
 )
 
+// RunStopOutcome is what a reader's stop request turned out to be. The bridge asks its agent for a
+// cut and gets one of these back; the interface words it. It lives here and not in the bridge because
+// the two halves may not share a type — the rendering guard of internal/ui/telegram forbids that edge
+// — and because a stop that «did not land» and a stop that «had nothing to stop» are different facts,
+// and a reader shown one word for both is shown a sentence the bridge cannot prove.
+//
+// As with every other concept here, the value is a name and never a sentence.
+type RunStopOutcome string
+
+const (
+	// RunStopAcknowledged is the agent answering the cut. It says the agent took the request, which
+	// is all the bridge knows at that moment: the run's own end is a thing it sees later, as the
+	// agent's settle, so a wording that reads as «the run has ended» is not this outcome's to say.
+	RunStopAcknowledged RunStopOutcome = "acknowledged"
+	// RunStopUnacknowledged is the cut that went out and brought no answer inside the bound the
+	// sender stated. Whether the run ended anyway is unknown to the bridge, and saying so is the
+	// whole content of this outcome — it is never reported as a stop that worked.
+	RunStopUnacknowledged RunStopOutcome = "unacknowledged"
+	// RunStopNothingInFlight is a stop this bridge could not aim: no session of ours for this chat,
+	// or a process that was already gone before the cut. Nothing was stopped by this request.
+	RunStopNothingInFlight RunStopOutcome = "nothing_in_flight"
+	// RunStopRefused is the agent answering the cut by saying no. Its own reason travels with the
+	// outcome, unchanged: an interface that shows it shows what the agent said.
+	RunStopRefused RunStopOutcome = "refused"
+)
+
+// RunStopFact is the whole of what a stop request is allowed to report: which outcome it was, whether
+// the chat had a draft mid-delivery that this stop turned into a message, how many questions of the
+// agent's the stop released unanswered, and the agent's own reason on a refusal. Every field is a
+// value; none of them is a sentence, and the interface that words them decides how many of them a
+// reader is told.
+
+// does.
+type RunStopFact struct {
+	Outcome RunStopOutcome
+	// AnswerKept says the chat had a streamed draft when the stop arrived, and this stop turned what
+	// the reader had already seen in it into a real message before asking the agent to end.
+	AnswerKept bool
+	// ParkedQuestions counts the agent's own questions this stop released with no answer given — the
+	// reader's stop is also the answer he is not going to give.
+	ParkedQuestions int
+	// Reason is the agent's own words on a refusal, passed through and never reworded here.
+	Reason string
+}
+
 // ReportInfo is what a status report carries besides which kind it is: the attempt number and
 // the agent's own detail value (a compaction reason, an error text it gave). Both are values,
 // not wording - an interface decides whether either reaches its reader, and how to say it if it

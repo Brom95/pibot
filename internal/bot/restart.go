@@ -20,6 +20,58 @@ const restartCommandName = "restart"
 // issued for the reason it was asked for and not for whatever the settle happened to be.
 const operatorRestartCause = contract.StopCause("the operator asked for the service to be brought back up on the code it now has")
 
+// rebootCommandName is the emergency twin of restartCommandName. Two commands rather than one command
+// with a flag, because the difference between them is not a setting: `/restart` is held behind the run in
+// flight and issued at that run's settle, which is the right order for an answer that is nearly finished
+// and never arrives at all when the run will not end; `/reboot` cuts that run, gives up on the record the
+// cut did not close, and asks the door in the same pass. A reader who has to remember which of two
+// controls forces a stubborn run to end is a reader who will type the wrong one while a run stands still.
+const rebootCommandName = "reboot"
+
+// emergencyRebootCause names why a restart is issued when the reader asked for the emergency path. Like
+// operatorRestartCause it travels to the door, so the record of the restart says who asked and for what,
+// and the line the drain sends about the run it gave up on is not left guessing who decided.
+const emergencyRebootCause = contract.StopCause("the reader asked for the daemon to come back up now, run in flight and all")
+
+// handleRebootCommand answers the reader's emergency restart. It hands the request to the centre the same
+// way /restart does, and the centre — not this layer — decides the order the states are reached in: the
+// run named, its turn asked to end, its record given up on, the door asked. What this layer owns is the
+// sentence.
+//
+// The refusals are the same refusals /restart reports, because they are the same fact about the process:
+// nothing was wired to bring it back up, or the root that started it never declared it restartable. The
+// door's own reason travels in the refusal, which is the part a reader can act on.
+func (b *Bot) handleRebootCommand(ctx context.Context, chatID int64) error {
+	drain := b.drainState()
+	if drain == nil {
+		log.Printf("pibot: chat %d asked for an immediate restart, but this bridge holds no records a restart can be decided from", chatID)
+		return b.Send(ctx, chatID, tui.Sentence(tui.RestartNoDoor))
+	}
+	outcome, err := drain.RequestReboot(ctx, contract.ConversationIDFromInt64(chatID), emergencyRebootCause)
+	switch outcome {
+	case manager.RestartIssued:
+		return b.Send(ctx, chatID, tui.Sentence(tui.RebootIssued))
+	case manager.RestartAlreadyPending:
+		log.Printf("pibot: reboot request collapsed, one restart is already underway")
+		return b.Send(ctx, chatID, tui.Sentence(tui.RebootAlreadyUnderway))
+	case manager.RestartDuringShutdown:
+		log.Printf("pibot: reboot request dropped, the service is already shutting down")
+		return b.Send(ctx, chatID, tui.Sentence(tui.RestartDuringShutdown))
+	case manager.RestartRefused:
+		if errors.Is(err, manager.ErrNoRestartDoor) {
+			log.Printf("pibot: reboot requested but no restart door is wired to this bridge")
+			return b.Send(ctx, chatID, tui.Sentence(tui.RestartNoDoor))
+		}
+		log.Printf("pibot: reboot could not be issued: %v", err)
+		return b.Send(ctx, chatID, tui.Failure(tui.RestartFailed, err.Error()))
+	}
+	// An outcome the centre named that this table has no sentence for — a held or empty result from a
+	// request that cannot be held — is reported as the refusal it is rather than guessed at, because the
+	// chat is the one that would otherwise believe its daemon was on its way back up.
+	log.Printf("pibot: reboot request returned an outcome this layer cannot report: %v", outcome)
+	return b.Send(ctx, chatID, tui.Sentence(tui.RestartUnreportable))
+}
+
 // handleRestartCommand handles the operator's restart command. It is a request, not an action taken
 // where it stands: the bridge hands it to the centre's drain, which holds it behind the run in flight
 // and answers with the outcome the chat should be told. Nothing is ever issued into a live run, which

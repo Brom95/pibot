@@ -350,6 +350,16 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"Event.Block": true, "Event.Group": true, "Event.Text": true, "Event.Cause": true,
 		"Event.Trace": true, "Event.Provenance": true,
 		"Event.Options": true, "Event.AnswerToken": true, "Event.Recommended": true,
+		// The stop outcome arrives with emergency-stop-for-runs row 5: a reader's stop has to say which of
+		// four things happened, and the bridge that asked for the cut may not hand that fact to an
+		// interface as a type of its own — the rendering guard forbids the import edge. It joins the shared
+		// vocabulary as a name and a value, and RunStopFact as the four values one notice is worded from
+		// (added 2026-11-07).
+		"RunStopOutcome": true, "RunStopFact": true,
+		"RunStopAcknowledged": true, "RunStopUnacknowledged": true,
+		"RunStopNothingInFlight": true, "RunStopRefused": true,
+		"RunStopFact.Outcome": true, "RunStopFact.AnswerKept": true,
+		"RunStopFact.ParkedQuestions": true, "RunStopFact.Reason": true,
 	}
 	for _, d := range collectDeclaredNames(t) {
 		if !want[d.name] {

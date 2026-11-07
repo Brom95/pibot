@@ -21,6 +21,11 @@ import (
 type PromptRunner interface {
 	SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error
 	Abort(ctx context.Context, chatID int64) error
+	// CutRun is the stop as the centre understands it: it ends the run this conversation is in and
+	// answers which of the four things that turned out to be, because a reader's stop is owed a sentence
+	// the bridge can prove. `Abort` is the same mechanism wearing the drain's face — it answers only with
+	// an error, which is all a drain can act on.
+	CutRun(ctx context.Context, chatID int64, why string) CutResult
 	Compact(ctx context.Context, chatID int64, instruction string) error
 	State(ctx context.Context, chatID int64) (string, error)
 	CloseAll(ctx context.Context)

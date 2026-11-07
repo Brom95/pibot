@@ -32,26 +32,27 @@ func (m *Manager) cutWaitBound() AwaitingBound {
 	return m.cutWait
 }
 
-// CutOutcome is what the bridge can honestly say about a cut it asked for. Row 5's notice has to name
-// one of these and nothing else; a stop that comes back without an outcome would leave the interface
-// with the line this change was written to remove, the one that says work has stopped when nobody
-// knows.
-type CutOutcome int
+// CutOutcome is the shape of RunStopOutcome this bridge reports, spelled in the centre's own words
+// because it is the centre that fills it in. The concept itself lives in internal/contract, and its
+// values are what reach an interface — the bridge may not hand one interface a type another one is
+// forbidden to import. The four values are named here as they are named there, each with the
+// measurement this bridge made of it, so the words a reader is shown can be checked against a number.
+type CutOutcome = contract.RunStopOutcome
 
 const (
-	// CutAcknowledged is the agent having said the session is idle — measured in 4-10 ms on a run
-	// that can end, in 6 ms once the cut released the question it was parked on.
-	CutAcknowledged CutOutcome = iota
-	// CutUnacknowledged is the cut having gone out and answered nothing inside the bridge's own
-	// bound: the run the kernel will not end. This is the named fact row 12.2 owes, and it is a fact
-	// about the run, never about a read that came back late.
-	CutUnacknowledged
-	// CutNothingInFlight is a chat with no live client: the bridge had nothing of ours to cut, and
-	// the honest answer to the reader is that the stop did not cut anything.
-	CutNothingInFlight
-	// CutRefused is the agent answering the cut and saying no — its own words are carried along,
-	// because "the agent refused" tells the reader nothing he can act on.
-	CutRefused
+	// CutAcknowledged is the agent having said the session is idle: measured in 4-10 ms on a run that
+	// can end, and in 6 ms once the cut released the agent's own question it was parked on.
+	CutAcknowledged = contract.RunStopAcknowledged
+	// CutUnacknowledged is the cut that went out and answered nothing inside the bound the sender
+	// stated: the run the kernel will not end. This is the named fact row 12.2's notice owes, and it is
+	// a fact about the run, never about a read that came back late.
+	CutUnacknowledged = contract.RunStopUnacknowledged
+	// CutNothingInFlight is a chat with no live client of ours: the bridge had nothing to cut, and the
+	// honest answer to the reader is that his stop cut nothing.
+	CutNothingInFlight = contract.RunStopNothingInFlight
+	// CutRefused is the agent answering the cut by saying no. Its own words travel with the outcome,
+	// because "the agent refused" alone tells the reader nothing he can act on.
+	CutRefused = contract.RunStopRefused
 )
 
 // CutResult is one cut's outcome together with the two facts that make it readable: how many of the
@@ -63,9 +64,12 @@ type CutResult struct {
 	// being asked something, and the answer he never gave is not an answer he owes.
 	ParkedDialogs int
 	// Err is the adapter's own reason, carried for whoever has to write this down: the drain's log, or
-	// the daemon's. It is never shown to the reader as it stands — the interface owns its wording — but
-	// it is the reason the notice exists at all.
+	// the daemon's. It is never shown to a reader as it stands — the interface owns its wording — but it
+	// is the reason the notice exists at all.
 	Err error
+	// Reason is the same fact as a value the interface is allowed to word: the agent's own words on a
+	// refusal, which are content the agent produced and not wording this daemon chose.
+	Reason string
 }
 
 // CutRun ends the run this conversation is in. It asks the adapter to cut and keeps no state of its
@@ -120,6 +124,8 @@ func (s *Session) cutRun(ctx context.Context, why string, bound AwaitingBound) C
 		// Nothing of ours is running any more — but the reader's stop did not end it, the death did.
 		return CutResult{Outcome: CutNothingInFlight, ParkedDialogs: parked, Err: err}
 	default:
-		return CutResult{Outcome: CutRefused, ParkedDialogs: parked, Err: err}
+		// The agent's own words travel: "the agent refused" alone is a fact the reader cannot act on,
+		// and this bridge does not improve on what the agent said about itself.
+		return CutResult{Outcome: CutRefused, ParkedDialogs: parked, Err: err, Reason: err.Error()}
 	}
 }

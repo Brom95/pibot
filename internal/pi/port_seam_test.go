@@ -121,6 +121,10 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		// second one exists because a name and a display fallback are not the same answer.
 		"NameChatSession": "row 13.4: the reader door for putting a name on the session this chat works in",
 		"ChatSessionName": "row 13.4: asking whether the session has a name, kept apart from the first-message fallback",
+		// emergency-stop-for-runs row 3: the reader's stop has to reach a centre that can end a turn the
+		// reader is not waiting on. The old seam's Abort waited for the conversation to go idle and gave up
+		// on the fact of whether the cut landed, so the interface had nothing honest to word (row 5).
+		"CutRun": "emergency-stop-for-runs rows 3 and 5: a stop that comes back as one of four named things, not as silence",
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {

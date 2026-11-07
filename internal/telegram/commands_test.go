@@ -41,6 +41,10 @@ func TestDeclaredCommandSetsAreThingsTheInterfaceOwns(t *testing.T) {
 		// layered-module-architecture (the session naming door the Master asked for), and it is in the set
 		// because Bot::HandleUpdate answers it, not because a declaration felt like a good place to write it.
 		"name": 0,
+		// /reboot joins the guard the way /name did, and for the same reason: it is in the set because this
+		// daemon answers it - in two shapes, the command text and the tap on the start screen's emergency row -
+		// and not because a declaration felt like a good place to write a name (emergency-stop-for-runs row 8).
+		"reboot": 0,
 	}
 	offered := map[string]bool{}
 	for _, set := range [][]Command{home, session} {

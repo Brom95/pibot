@@ -82,6 +82,26 @@ func LastActionCallback() string {
 	return "nav:action:last"
 }
 
+// StopActionCallback builds the reader's control that ends the run in flight, and RebootActionCallback
+// the one that ends it and brings the daemon straight back up. Both are `nav:action:` presses because
+// that is the shape every control this interface owns carries.
+//
+// Each of them is also the tap twin of a command the reader can type — `/stop` and `/reboot` — and the
+// pair is deliberate: a control a run is stopped with has to be reachable when the keyboard in front of
+// the reader is the one the run left on screen. Which shape he used is not a fact the centre is told
+// about; both reach the same handler.
+func StopActionCallback() string {
+	return "nav:action:stop"
+}
+
+// RebootActionCallback builds the emergency restart press. It is a different control from the held
+// restart the `/restart` command asks for, and the difference is not cosmetic: a held restart waits for
+// the run in flight to settle, which is precisely the wait a reader looking at a run that will not
+// settle cannot afford.
+func RebootActionCallback() string {
+	return "nav:action:reboot"
+}
+
 // AddActionCallback builds the add project callback for the directory a browser was opened over, carried
 // as its DirKeys key rather than as a path (row 12.5).
 func AddActionCallback(key string) string {

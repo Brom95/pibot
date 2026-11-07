@@ -66,6 +66,20 @@ const (
 	// content the agent produced, so its own text travels through ReportLine unchanged: rewording it here
 	// would be this daemon editing what its agent said to its reader.
 	ReportAgentNotice Code = "report-agent-notice"
+	// The four codes of one stop request, added by emergency-stop-for-runs row 5. A stop is a request the
+	// reader makes and an answer the bridge gets back, and the four answers are different facts: the
+	// agent took the cut, the agent never answered it, there was nothing of ours to cut, the agent said
+	// no. This change exists because one line covered all four by saying the work had stopped, so the
+	// codes are kept apart even where they would be convenient to merge.
+	StopRunAcknowledged    Code = "stop-run-acknowledged"
+	StopRunUnacknowledged  Code = "stop-run-unacknowledged"
+	StopRunNothingInFlight Code = "stop-run-nothing-in-flight"
+	StopRunRefused         Code = "stop-run-refused"
+	// The two clauses a stop notice can carry alongside its outcome: what happened to a draft that was
+	// mid-delivery, and the question of the agent's the stop closed with no answer given. They are
+	// separate codes because a stop that found no draft has no business saying anything about one.
+	StopRunAnswerKept        Code = "stop-run-draft-kept"
+	StopRunQuestionsReleased Code = "stop-run-questions-released"
 	// DetailLevelsHeader opens the menu that shows how much of each stream a chat sees.
 	DetailLevelsHeader Code = "detail-levels-header"
 	// DetailStreamThinking and DetailStreamToolActions name the two streams whose detail level a
@@ -127,6 +141,13 @@ const (
 	RestartNoDoor          Code = "restart-no-door"
 	RestartUnreportable    Code = "restart-unreportable"
 	RestartFailed          Code = "restart-failed"
+	// RebootIssued and RebootAlreadyUnderway word the two outcomes a reboot request can answer with that
+	// a held restart cannot: the request went out now, and it did not because one was already going. The
+	// refusals a reboot shares with a restart — no door, a shutdown underway, a door that said no — are
+	// not repeated here: the reason a process cannot be brought back up is the same reason whoever started
+	// it did not declare it restartable, and one sentence serves both requests.
+	RebootIssued          Code = "reboot-issued"
+	RebootAlreadyUnderway Code = "reboot-already-underway"
 	// PositionLabel names the setting; PositionHeader and PositionFooter are the two positions an
 	// element sits in, and the words are the same ones a callback carries because this daemon has
 	// never translated between the two.
@@ -141,10 +162,17 @@ const (
 	PositionButtonFooter Code = "position-button-footer"
 	// The navigation labels of the start, project and session menus. Each is a button a reader
 	// presses, so each is a sentence this table owns even though the action behind it is the centre's.
-	MenuNewSession    Code = "menu-new-session"
-	MenuProjects      Code = "menu-projects"
-	MenuLastSession   Code = "menu-last-session"
-	MenuSettings      Code = "menu-settings"
+	MenuNewSession  Code = "menu-new-session"
+	MenuProjects    Code = "menu-projects"
+	MenuLastSession Code = "menu-last-session"
+	MenuSettings    Code = "menu-settings"
+	// The two emergency controls of the start screen, added by emergency-stop-for-runs row 8. They are
+	// words for the same two requests the reader can type as /stop and /reboot, and they are kept as
+	// codes of their own because the button has less room than a sentence does: «Остановить ран» on a
+	// control the reader hunts for in a hurry is a longer button than «🛑 Стоп», and the shorter one is
+	// the one that gets pressed in time.
+	MenuStopRun       Code = "menu-stop-run"
+	MenuRebootNow     Code = "menu-reboot-now"
 	ProjectAdd        Code = "project-add"
 	DirChoose         Code = "dir-choose"
 	DirCreate         Code = "dir-create"
@@ -231,6 +259,8 @@ var sentences = map[Code]string{
 	RestartNoDoor:              "Restart not issued: this bridge cannot reach a service restart.",
 	RestartUnreportable:        "Restart not issued: this bridge cannot report how the restart request ended.",
 	RestartFailed:              "Restart not issued: ",
+	RebootIssued:               "♻️ Перезапускаю сразу. Ран, который шёл, обрезан; всё, что он успел написать, придёт.",
+	RebootAlreadyUnderway:      "♻️ Перезапуск уже идёт — второй раз я его не начинаю.",
 	PositionLabel:              "Position",
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
@@ -239,6 +269,8 @@ var sentences = map[Code]string{
 	MenuProjects:                   "🗂 Projects",
 	MenuLastSession:                "🕐 Last working session",
 	MenuSettings:                   "⚙️ Settings",
+	MenuStopRun:                    "🛑 Стоп",
+	MenuRebootNow:                  "♻️ Перезапустить сейчас",
 	ProjectAdd:                     "🆕 Add project",
 	DirChoose:                      "Choose current directory",
 	DirCreate:                      "🆕 Create new dir",
@@ -269,6 +301,12 @@ var sentences = map[Code]string{
 	ReportSummaryStarted:           "↻ Повтор сжатия начат",
 	ReportSummaryFinished:          "↻ Повтор сжатия завершён",
 	ReportAgentNotice:              "ℹ️ Сообщил агент",
+	StopRunAcknowledged:            "🛑 Останавливаю. Агент принял остановку.",
+	StopRunUnacknowledged:          "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
+	StopRunNothingInFlight:         "🛑 Останавливать нечего: в этом чате нет моего рана.",
+	StopRunRefused:                 "🛑 Агент отказался останавливаться: " + ReasonSlot,
+	StopRunAnswerKept:              "То, что ты уже видел в черновике, стало сообщением.",
+	StopRunQuestionsReleased:       "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
 	QuestionHeader:                 "❓ Вопрос:",
 	QuestionClosed:                 "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
 	FolderMarker:                   "📁",
@@ -383,6 +421,93 @@ func humanInterval(d time.Duration) string {
 		parts = append(parts, fmt.Sprintf("%d с", seconds))
 	}
 	return strings.Join(parts, " ")
+}
+
+// ReasonSlot and CountSlot mark the places a sentence gives to a value the centre carried: the
+// agent's own words on a refusal, and a count this interface renders in its own plural forms. Like
+// IntervalSlot, they let the table above stay readable as sentences while the values are filled in by
+// the function that owns the wording.
+const (
+	ReasonSlot = "{reason}"
+	CountSlot  = "{count}"
+)
+
+// StopNotice words one stop request for its reader: which of the four things the stop turned out to be,
+// whether a draft that was mid-delivery became a real message, and how many of the agent's own
+// questions the stop closed unanswered.
+//
+// No sentence here claims the run has ended. The centre cannot prove it at this moment — the run's own
+// end is a thing the bridge sees later, as the agent's settle — and a stop line that read as a
+// completed stop is the exact line this change was written to remove. What the notice states is what
+// the bridge holds: what it asked, and what came back.
+//
+// The agent's own reason on a refusal is passed through unchanged, as with every other value the agent
+// produced: showing what the agent said is not this interface improving on it.
+func StopNotice(fact contract.RunStopFact) string {
+	var parts []string
+	switch fact.Outcome {
+	case contract.RunStopAcknowledged, contract.RunStopUnacknowledged,
+		contract.RunStopNothingInFlight, contract.RunStopRefused:
+		line := sentences[stopCode(fact.Outcome)]
+		if slot := strings.Index(line, ReasonSlot); slot >= 0 {
+			line = line[:slot] + fact.Reason + line[slot+len(ReasonSlot):]
+		}
+		parts = append(parts, line)
+	default:
+		// An outcome this table has no word for yields no line at all: a reader shown a stop notice that
+		// invented its own fact is worse off than one told nothing.
+		return ""
+	}
+	if fact.AnswerKept {
+		parts = append(parts, sentences[StopRunAnswerKept])
+	}
+	if fact.ParkedQuestions > 0 {
+		line := sentences[StopRunQuestionsReleased]
+		count := fmt.Sprintf("%d %s", fact.ParkedQuestions, humanPlural(fact.ParkedQuestions, "вопрос", "вопроса", "вопросов"))
+		if slot := strings.Index(line, CountSlot); slot >= 0 {
+			line = line[:slot] + count + line[slot+len(CountSlot):]
+		}
+		parts = append(parts, line)
+	}
+	return strings.Join(parts, " ")
+}
+
+// stopCode names the code of one outcome. The mapping lives here rather than in a table keyed by the
+// outcome because the shared concept is a value and this package's table is keyed by its own codes:
+// the outcome reaches this interface as a value, and the value is never the sentence.
+func stopCode(outcome contract.RunStopOutcome) Code {
+	switch outcome {
+	case contract.RunStopAcknowledged:
+		return StopRunAcknowledged
+	case contract.RunStopUnacknowledged:
+		return StopRunUnacknowledged
+	case contract.RunStopNothingInFlight:
+		return StopRunNothingInFlight
+	default:
+		return StopRunRefused
+	}
+}
+
+// humanPlural picks the Russian form a number asks for, and returns the number's word rather than the
+// number itself: the digits are already spelled by the caller. Three forms is the whole of Russian
+// cardinal agreement — «1 вопрос», «2 вопроса», «5 вопросов» — and «20 вопросов» takes the long form the
+// same way 5 does, which is what the tens digit decides.
+func humanPlural(n int, one, few, many string) string {
+	abs := n
+	if abs < 0 {
+		abs = -abs
+	}
+	if mod := abs % 100; mod >= 11 && mod <= 14 {
+		return many
+	}
+	switch abs % 10 {
+	case 1:
+		return one
+	case 2, 3, 4:
+		return few
+	default:
+		return many
+	}
 }
 
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an

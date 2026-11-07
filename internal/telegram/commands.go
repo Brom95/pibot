@@ -26,7 +26,11 @@ var declaredHomeCommands = []Command{
 	{Command: "project", Description: "Manage projects"},
 	{Command: "info", Description: "Show working directory info"},
 	{Command: "logs", Description: "Show logs tail"},
-	{Command: "restart", Description: "Rebuild and restart the service"},
+	// The two restart doors are described by what each one does with a run in flight, because that is the
+	// only thing a reader can still get wrong from a menu: `/restart` waits for the answer, `/reboot` cuts
+	// it. Two entries with the same words would be one door the reader has to guess at.
+	{Command: "restart", Description: "Restart the service once the answer in flight is delivered"},
+	{Command: "reboot", Description: "Stop the run and restart the service now"},
 }
 
 // declaredSessionCommands is the contextual set offered while a session is bound. The two
@@ -40,7 +44,10 @@ var declaredSessionCommands = []Command{
 	{Command: "detach", Description: "Detach session"},
 	{Command: "name", Description: "Name this session so its button reads as a session"},
 	{Command: "logs", Description: "Show logs tail"},
-	{Command: "restart", Description: "Rebuild and restart the service"},
+	// Described by what each door does with a run in flight, because that is the one thing a reader can
+	// still get wrong from a menu: /restart waits for the answer, /reboot cuts it.
+	{Command: "restart", Description: "Restart the service once the answer in flight is delivered"},
+	{Command: "reboot", Description: "Stop the run and restart the service now"},
 }
 
 // HomeCommands returns the declared home set. The copy is the point: a caller that appends to

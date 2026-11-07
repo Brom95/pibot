@@ -1228,7 +1228,7 @@ func (b *Bot) Run(ctx context.Context) error {
 				b.acknowledgePress(ctx, u.Callback)
 			}
 			queue := prompts
-			if b.controlAnswerUpdate(&u) {
+			if b.controlLaneUpdate(&u) {
 				queue = answers
 			}
 			ledger.fetched(u.UpdateID)
@@ -1312,6 +1312,60 @@ func (b *Bot) controlAnswerUpdate(u *telegram.TelegramUpdate) bool {
 		return b.chatHasOpenTextQuestion(u.EditedMessage.Chat.ID)
 	}
 	return false
+}
+
+// emergencyControls names the two requests that end a run in flight, spelled as each of them is spelled
+// in both of the shapes it arrives in: the command a reader types (`/stop`, `/reboot`) and the
+// `nav:action:` word of the button he taps. One set rather than two, because they are one control in two
+// grammars — and a lane rule that has to be kept in step by hand between the two is a rule one of them
+// silently falls out of.
+var emergencyControls = map[string]bool{"stop": true, "reboot": true}
+
+// controlLaneUpdate answers the one question that decides which working side an update is handed to: may
+// this update wait behind a run? Two kinds of update may not.
+//
+// The first is an answer to an open question, which is what controlAnswerUpdate already recognises: a run
+// that asked can only end once its answer is worked out.
+//
+// The second is the reader's own stop or reboot, and it is the same trap one layer down. The prompt side
+// of this daemon sits parked inside the send that waits for a run to answer — a prompt is answered when
+// the run that took it ends — so a `/stop` handed to that side is a stop queued behind the very run it
+// was typed to end. That is the shape the reader of 2026-11-06 was in when he pressed for a stop five
+// times and the run kept going for 4 min 18.7 s more (research.md of emergency-stop-for-runs, "The live
+// wedge"). A control that ends a run is not allowed to wait for it.
+func (b *Bot) controlLaneUpdate(u *telegram.TelegramUpdate) bool {
+	return b.controlAnswerUpdate(u) || emergencyControlOf(u) != ""
+}
+
+// emergencyControlOf answers which emergency control an update carries, or "" when it carries none. It
+// reads both grammars: the leading command of a message, and the action word of a `nav:action:` press.
+//
+// The reading happens here, before the handler chain, and it is deliberately coarse: the allowlist and
+// the private-chat checks stay where every other update keeps them, in the handlers. This chooses a
+// working side, not an action, and a control from a stranger costs nothing beyond an update that arrives
+// on the fast side and is dropped there.
+func emergencyControlOf(u *telegram.TelegramUpdate) string {
+	if u == nil {
+		return ""
+	}
+	switch {
+	case u.Message != nil:
+		if cmd, _ := parseCommand(u.Message.Text); emergencyControls[cmd] {
+			return cmd
+		}
+	case u.EditedMessage != nil:
+		if cmd, _ := parseCommand(u.EditedMessage.Text); emergencyControls[cmd] {
+			return cmd
+		}
+	case u.Callback != nil:
+		if data, ok := strings.CutPrefix(u.Callback.Data, "nav:action:"); ok {
+			action, _ := splitCallbackData(data)
+			if emergencyControls[action] {
+				return action
+			}
+		}
+	}
+	return ""
 }
 
 // chatHasOpenTextQuestion asks the centre whether this chat has a text question open, which is what makes a
@@ -1489,6 +1543,15 @@ func (b *Bot) StartScreenRows(chatID int64) []tui.Row {
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuProjects), CallbackData: tui.ProjectsListCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuLastSession), CallbackData: tui.LastActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuSettings), CallbackData: tui.ForwardCallback(tui.ScreenDetail, ""), StylePrimary: true}},
+		// The emergency row, last, both controls on one line. A reader watching a run that will not end
+		// reaches for these, so they are packed side by side — the difference between stopping a run and
+		// restarting the daemon is then read with one glance instead of hunted for down a column. The
+		// screen stays inside this project's own packing rule (tui.MaxRows is five rows), and the row is
+		// the one thing on this screen that is not about setting anything up.
+		tui.Row{
+			tui.Button{Text: tui.Sentence(tui.MenuStopRun), CallbackData: tui.StopActionCallback(), StylePrimary: false},
+			tui.Button{Text: tui.Sentence(tui.MenuRebootNow), CallbackData: tui.RebootActionCallback(), StylePrimary: false},
+		},
 	}
 	return rows
 }
@@ -1917,6 +1980,16 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.handleStatuslinePosition(ctx, cb, n.Element, n.Value)
 	case "statusline-visibility":
 		return b.handleStatuslineVisibility(ctx, cb, n.Element, n.Value)
+	// The two emergency controls of the start screen (emergency-stop-for-runs row 8). They are handled
+	// here because a start-screen button is a `nav:action:` press, and each tap twin has to reach the same
+	// handler its command does: which shape the reader's request arrived in is not a fact the stop or the
+	// restart cares about, and a second implementation of either is two chances to drift apart. The bare
+	// `stop` press above stays where it is — it is the control on a streamed answer's own message, not the
+	// start screen's, and it has reached this handler since before this change.
+	case "stop":
+		return b.stopRun(ctx, cb.Message.Chat.ID)
+	case "reboot":
+		return b.handleRebootCommand(ctx, cb.Message.Chat.ID)
 	}
 	return nil
 }
@@ -2735,12 +2808,15 @@ func (b *Bot) markRunStopped(chatID int64) {
 	b.draftMu.Unlock()
 }
 
-// preserveStoppedRun delivers, silently, the run content the user had already seen
-// in the draft but that no real message carries yet: the interim blocks still
-// waiting in the 30-second buffer and the answer the draft is holding. The draft is
-// dropped because sending any message makes it disappear anyway, which also keeps
-// the aborted run's closing delivery from repeating what was just preserved.
-func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) {
+// preserveStoppedRun delivers, silently, the run content the user had already seen in the draft but
+// that no real message carries yet: the interim blocks still waiting in the 30-second buffer and the
+// answer the draft is holding. The draft is dropped because sending any message makes it disappear
+// anyway, which also keeps the aborted run's closing delivery from repeating what was just preserved.
+//
+// It answers whether anything of the draft actually reached the chat. The stop notice needs that fact:
+// a reader who was watching a half-written answer has to be told it became a message, and a reader who
+// was watching nothing must not be told about a draft that never existed.
+func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) (kept bool) {
 	b.sendBufferIfActive(ctx, chatID)
 	b.draftMu.Lock()
 	held := ""
@@ -2751,35 +2827,61 @@ func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) {
 	b.draftMu.Unlock()
 	if strings.TrimSpace(held) != "" {
 		b.sendAnswerBlocks(ctx, chatID, held, false)
+		return true
 	}
+	return false
 }
 
 // stopRun is the single path every stop request takes, whoever asked for it: the
 // /stop command, the inline stop button, or the stop button Telegram shows on a
-// streamed rich message draft. It preserves what the user already saw, aborts the
-// run, re-registers the contextual command set for the chat, and acknowledges in
-// the chat that owns the run.
+// streamed rich message draft. It preserves what the user already saw, asks the agent to end the run,
+// re-registers the contextual command set for the chat, and tells the chat that owns the run which of
+// the four things its stop turned out to be.
+//
+// That line is the reason this change exists. A stop used to answer every request with one sentence
+// claiming the work was stopping, and the reader of 2026-11-06 07:08 watched that line arrive five
+// times while a run stood still for 4 min 18.7 s. What a stop may state is what this bridge holds: what
+// it asked for, and what came back.
 func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 	// The run's own closing delivery arrives silently: the acknowledgement below is
 	// this run's one notifying message.
 	b.markRunStopped(chatID)
 	// A draft disappears once the bot sends any message, so anything the user had
 	// already seen in it becomes a real message before the abort.
-	b.preserveStoppedRun(ctx, chatID)
+	kept := b.preserveStoppedRun(ctx, chatID)
+
+	fact := contract.RunStopFact{Outcome: contract.RunStopNothingInFlight, AnswerKept: kept}
 	if b.agentWired() {
-		if err := b.prompts.Abort(ctx, chatID); err != nil {
-			return err
+		cut := b.prompts.CutRun(ctx, chatID, "the reader stopped the run")
+		fact.Outcome = cut.Outcome
+		fact.ParkedQuestions = cut.ParkedDialogs
+		fact.Reason = cut.Reason
+		if cut.Err != nil {
+			// The journal keeps the agent's own reason, the chat gets the interface's sentence about it.
+			// Two channels, one fact: the log is for whoever reads this daemon, the line is for its reader.
+			log.Printf("bot: chat %d asked to stop its run, and the cut came back %s: %v", chatID, cut.Outcome, cut.Err)
 		}
+	} else {
+		log.Printf("bot: chat %d asked to stop its run, and this bridge drives no agent to stop", chatID)
 	}
 	// The run may have registered agent commands through setMyCommands; restore the
-	// contextual menu even when re-registration fails, because the user still has to
-	// be told the stop landed.
+	// contextual menu even when re-registration fails, because the reader still has to
+	// be told what his stop did.
 	if err := b.applyMenuCommands(ctx, chatID); err != nil {
 		log.Printf("bot: stopRun re-register menu chat %d: %v", chatID, err)
 	}
-	// SendNotifying: the run's one notifying message, so the user always gets told
-	// that the stop landed.
-	return b.SendNotifying(ctx, chatID, "🛑 Stopping agent...")
+
+	notice := tui.StopNotice(fact)
+	if notice == "" {
+		// An outcome this table has no word for is reported as the gap it is rather than papered over
+		// with a sentence this interface never chose: the reader is owed the truth, and the log names the
+		// outcome the table cannot spell.
+		log.Printf("bot: chat %d: the stop outcome %q has no wording in the interface table", chatID, fact.Outcome)
+		return fmt.Errorf("the interface has no wording for the stop outcome %q", fact.Outcome)
+	}
+	// SendNotifying: the run's one notifying message, so the reader always gets told
+	// what his stop did — including the case where it stopped nothing.
+	return b.SendNotifying(ctx, chatID, notice)
 }
 
 // statusLineFor builds the chat's statusline as its two regions. Both are empty
@@ -2977,6 +3079,11 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		// The operator's door. It is handled here, by the bridge, and is never handed to
 		// a run: what a run can reach does not include bringing down its own host.
 		return b.handleRestartCommand(ctx, msg.Chat.ID)
+	case rebootCommandName:
+		// The emergency twin of /restart, and it is handled here for the same reason: a run must not be
+		// able to bring its own host down. /restart is held behind the run in flight; /reboot is not, and
+		// that difference is the whole reason it is a separate command rather than a flag on one.
+		return b.handleRebootCommand(ctx, msg.Chat.ID)
 	case "start", "help":
 		err := b.SendRichMenu(ctx, msg.Chat.ID, startMenuText, b.StartScreenRows(msg.Chat.ID))
 		if err != nil {

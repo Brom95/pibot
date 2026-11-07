@@ -65,8 +65,8 @@ func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 4 {
-		t.Fatalf("expected 4 keyboard rows, got %v", keyboard["inline_keyboard"])
+	if !ok || len(rows) != 5 {
+		t.Fatalf("expected 5 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
 	row := rows[0]
 	if len(row) != 1 {
@@ -820,7 +820,7 @@ func TestHandleCallbackQueryStopAbortsAgent(t *testing.T) {
 	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
 		t.Fatalf("expected abort for chat 42, got %v", h.abortedChats)
 	}
-	if len(ft.sentTexts) != 1 || ft.sentTexts[0] != "🛑 Stopping agent\\.\\.\\." { // markdown escaping turns ... into \.\.\.
+	if len(ft.sentTexts) != 1 || unescapeTelegram(ft.sentTexts[0]) != stopNoticeAcknowledged { // the interface's sentence, read back unescaped
 		t.Fatalf("expected stop acknowledgement, got %v", ft.sentTexts)
 	}
 }
@@ -1188,8 +1188,10 @@ func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 4 {
-		t.Fatalf("expected 4 keyboard rows, got %v", keyboard["inline_keyboard"])
+	if !ok || len(rows) != 5 {
+		// Five, and that is this project's own packing rule (tui.MaxRows): the fifth row is the emergency
+		// row emergency-stop-for-runs row 8 adds, so a screen that runs out of rows runs out of them here.
+		t.Fatalf("expected 5 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
 	settings := rows[3]
 	if len(settings) != 1 {
@@ -1201,9 +1203,28 @@ func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 	}
 }
 
+// unescapeTelegram undoes the MarkdownV2 escaping the transport applies to text it is told to send, so
+// a test can compare the sentence the interface wrote with the sentence the chat will read. Only the
+// escaping is undone: a test that pinned the wire text would be pinning an escaping rule it has no
+// business owning.
+func unescapeTelegram(s string) string { return strings.ReplaceAll(s, "\\", "") }
+
+// stopNoticeAcknowledged is the sentence this daemon words a landed stop with. It is spelled once here
+// because several tests read it back, and a test that retypes a sentence it is asserting on is a test
+// that fails for the wrong reason when the wording moves.
+const stopNoticeAcknowledged = "🛑 Останавливаю. Агент принял остановку."
+
 type stubAgent struct {
 	// cutRuns records what the bridge reported about runs a restart left open (row 12.7).
-	cutRuns          map[int64]string
+	cutRuns map[int64]string
+	// cutOutcome, cutReason and cutParkedDialogs are what a test installs as the centre's answer to a
+	// stop request, and lastCutWhy is what the bridge said when it asked. They belong to the stop path
+	// added by emergency-stop-for-runs row 5: a notice can only be tested by deciding, per test, which of
+	// the four things the stop was.
+	cutOutcome       contract.RunStopOutcome
+	cutReason        string
+	cutParked        int
+	lastCutWhy       string
 	createdDirs      []string
 	lastDir          string
 	dirs             []string
@@ -1283,6 +1304,21 @@ type promptCall struct {
 func (f *stubAgent) Abort(ctx context.Context, chatID int64) error {
 	f.abortedChats = append(f.abortedChats, chatID)
 	return nil
+}
+
+// CutRun is how a reader's stop reaches the centre, and what the stand-in answers with matters more
+// than most: the bridge now words one of four outcomes, so a test says which outcome this stop got.
+// The request lands in abortedChats, the record every existing stop test already reads — a stop asked
+// and a stop answered are the same event to those tests — and the outcome the test installed is what
+// comes back.
+func (f *stubAgent) CutRun(ctx context.Context, chatID int64, why string) pi.CutResult {
+	f.abortedChats = append(f.abortedChats, chatID)
+	f.lastCutWhy = why
+	outcome := f.cutOutcome
+	if outcome == "" {
+		outcome = contract.RunStopAcknowledged
+	}
+	return pi.CutResult{Outcome: outcome, ParkedDialogs: f.cutParked, Reason: f.cutReason}
 }
 
 func (f *stubAgent) Compact(ctx context.Context, chatID int64, instruction string) error {
@@ -3199,7 +3235,7 @@ func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
 	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
 		t.Fatalf("expected the draft owner chat 42 to be aborted, got %v", h.abortedChats)
 	}
-	if len(ft.plainSends) != 1 || !strings.Contains(ft.plainSends[0].text, "Stopping agent") {
+	if len(ft.plainSends) != 1 || !strings.Contains(unescapeTelegram(ft.plainSends[0].text), "🛑 Останавливаю") {
 		t.Fatalf("expected the acknowledgement in the resolved chat, got %v", ft.plainSends)
 	}
 }
@@ -3229,7 +3265,7 @@ func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
 	if len(h.abortedChats) != 1 || h.abortedChats[0] != 42 {
 		t.Fatalf("expected the run of chat 42 to be aborted, got %v", h.abortedChats)
 	}
-	if len(ft.plainSends) != 1 || !strings.Contains(ft.plainSends[0].text, "Stopping agent") {
+	if len(ft.plainSends) != 1 || !strings.Contains(unescapeTelegram(ft.plainSends[0].text), "🛑 Останавливаю") {
 		t.Fatalf("expected a stop acknowledgement, got %v", ft.plainSends)
 	}
 	if ft.plainSends[0].disableNotif {
@@ -3269,7 +3305,7 @@ func TestStoppedRunNotifiesOnce(t *testing.T) {
 			notifying = append(notifying, ps.text)
 		}
 	}
-	if len(notifying) != 1 || !strings.Contains(notifying[0], "Stopping agent") {
+	if len(notifying) != 1 || !strings.Contains(unescapeTelegram(notifying[0]), "🛑 Останавливаю") {
 		t.Fatalf("expected exactly one notifying message - the stop acknowledgement - got %v", notifying)
 	}
 	for i, fin := range ft.finalizes {

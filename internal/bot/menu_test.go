@@ -378,9 +378,10 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 	if !strings.Contains(recorded, "menu registered") {
 		t.Fatalf("expected one menu registration record, got %q", recorded)
 	}
-	// 12 contextual commands plus the agent's one command. The contextual set grew with the restart command
-	// and again with /name (row 13.4, the session naming door), and the record has to name what it offers.
-	if !strings.Contains(recorded, "total=13") || !strings.Contains(recorded, "agent=1") {
+	// 13 contextual commands plus the agent's one command. The contextual set grew with the restart command,
+	// again with /name (row 13.4, the session naming door) and again with /reboot (emergency-stop-for-runs
+	// row 8, the emergency door), and the record has to name what it offers.
+	if !strings.Contains(recorded, "total=14") || !strings.Contains(recorded, "agent=1") {
 		t.Fatalf("expected the record to name the composition (total and agent counts), got %q", recorded)
 	}
 }
