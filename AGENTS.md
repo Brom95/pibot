@@ -89,6 +89,9 @@ is an input: it is passed down, or the layer under test is faked. (Master
 - The gate: `go test ./... -timeout 90s` finishes in about twenty seconds. A
   package approaching a minute is a test waiting on a clock, and fixing that test
   is the work — before any new behaviour is written on top of it.
+- A live run on the daemon is never a row's completion criterion: a row closes on a mocked test
+  (`~/.pi/agent/APPEND_SYSTEM.md`, section «Живые проверки»). Reading a live journal to understand a bug that
+  already happened is still the first step of a bugfix (`.pi/skills/log-diagnosis`), and it closes nothing.
 
 ## Code editing
 
@@ -297,6 +300,11 @@ single, well-tested utilities without breaking existing paths.
   потому что ран, оставленный и без строки, и без примирения, хуже снятого ожидания. Момент
   отпускания приносит дренаж: примечание, датированное позже строки, которую читатель уже прочитал,
   рассказывает о другом моменте.
+- **Требования стопа и перезапуска живут в своей capability.** `openspec/specs/run-interruption/spec.md`
+  (добавлена 2026-11-07 при архиве `emergency-stop-for-runs`): шесть требований — контроль-полоса, `/reboot`,
+  строка стопа, клапан, «стоять — не способ пройти стоп», и где именно выдаётся задержанный перезапуск.
+  В `telegram-bridge` от этого изменения осталось одно требование — «Keep the two facts a restart needs»,
+  дополненное исходами реза и отпускания записи.
 - **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`
