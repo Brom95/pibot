@@ -262,8 +262,50 @@
     `the run ended in error and the restart held behind it was issued 0 times, want once`. Green after:
     `ok github.com/brom/pibot/internal/bot 8.174s` under `-race`, full `go test ./... -count=1` exit 0, and
     `openspec validate emergency-stop-for-runs --strict` → `Change 'emergency-stop-for-runs' is valid`.
-  - The live window this row asked for (a restart after a live `/stop` costing the give-up arithmetic and
-    nothing more) is owed on the build that carries this fix; it is the same window as rows 12.7 and 12.8.
+  - **The live window on the fixed build is owed, and the same window reopened the row.** The restart that
+    deployed this fix cut a run on the *previous* build (`662e0a6`, no settle on the error ending), so the
+    measurement above still describes the old process. Reading the journal from `18:44` to `19:57` on that
+    build counts the bug directly: **3 `run_start`, 0 `run_end`, 2 `run_error`** - every run of that era ended
+    in error, which is the branch that closed nothing, and `~/.pi/agent/pibot-runs.json` still carries the entry
+    that era opened: `open.123456789.started_at = 2026-11-07T18:44:28` - the last reader message handled as a
+    prompt (`text="Продолжай"`, `18:44:28`). The fix has been running since `19:58:29` (`vcs.revision=12afec9`);
+    its own window is owed together with rows 12.7 and 12.8.
+- [ ] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
+  - Measured on the restart that deployed row 12.11's fix: signal `19:56:52`, `drain: waiting up to 2m0s for
+    1 run(s) in flight` at `19:57:13`, the cut at `19:57:28` (`run_error "This operation was aborted"`,
+    `agent_settled`, the chat told - all in the same second), and `giving up on chat 123456789 after
+    1m36.1s: the run outlived the delivery its ended turn was promised` at `19:58:28`.
+    `Stopped → Started` at `19:58:29`: **the stop job cost 97 s**, and the give-up arithmetic itself behaved
+    (grace 15 s, the cut on the 15th second, the give-up at `Finish + 75 s` under the new 2-minute window).
+  - What the drain was waiting for is the part worth fixing. The chat it named had **no open record of its
+    own**: the run in flight was started by the wake-up path, and in production `OpenRun` is called only from
+    `HandlePrompt` (a reader's Telegram message) and from the resume director. The record it waited on carried
+    `started_at = 18:44:28`, over an hour older than that run - a record the previous build's era left behind
+    (see 12.11) and `Load()` restores at every start. So the drain stood still for a run from another era and
+    was blind to the run it was cutting.
+  - And the give-up did not release it: `Drain::giveUpOn` marks `givenUp[conv]` (in this process only) and asks
+    the interface to `AbandonDelivery`; nothing in that path touches the ledger, while the centre has
+    `RunLedger.Abandon` and `RunLedgerStore.Abandon` for exactly this. The file still holds the entry now,
+    beside `last.123456789 = d3` written by the run that is answering - so the writer works and this record is
+    not being released. Consequence: the next restart pays the same 75 s, and the one after that.
+  - Verify: a test in `internal/manager` where a drain gives up on a conversation and the ledger holds no open
+    record for it afterwards (and the reason it was given up on is the note the chat already reads); a test
+    that the give-up's release is not a settle - no held restart is handed over by a record nobody settled.
+    Then one restart quoted end to end on the build that carries it: `nothing was in flight`, or the give-up
+    line followed by the record being gone from the file.
+- [ ] 12.14 A loop blocked handing an update to a busy lane is not released by releasing the poll.
+  - Same restart window as 12.13: `received signal terminated` at `19:56:52` and the drain's first line only
+    at `19:57:13` - **21 s**, with no `a drain began while a poll was in flight; the poll is let go` line at
+    all. So row 12.12's release did not reach this park. The transport does tie its request to the context it
+    is given (`http.NewRequestWithContext`), which is why the test in `internal/bot/drain_poll_test.go` passes:
+    the loop was not parked in a fetch. It was parked where no context reaches it - the send of a fetched
+    update into the prompt lane (`prompts <- &u`), whose worker was inside the long run the drain was trying
+    to end and the queue was filled behind it.
+  - Verify: a red test in `internal/bot` - a bridge whose prompt-lane worker is held inside a run, the update
+    queue full, the loop parked on the hand-off - and the drain begun inside that park ends the loop inside
+    the same second. The hand-off then goes through a select on the drain's context, and an update not handed
+    over stays unacknowledged and reaches the next process, which is the promise `finishDrain` already makes
+    and `12.12`'s scenario in `specs/run-interruption/spec.md` already states.
   - The spec now says what the code does: `specs/telegram-bridge/spec.md` names both endings under
     "Keep the two facts a restart needs" and adds the case of the cut nobody acknowledged; the handover of a
     held restart at either ending is a requirement of its own in `specs/run-interruption/spec.md`.
