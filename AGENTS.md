@@ -305,6 +305,18 @@ single, well-tested utilities without breaking existing paths.
   строка стопа, клапан, «стоять — не способ пройти стоп», и где именно выдаётся задержанный перезапуск.
   В `telegram-bridge` от этого изменения осталось одно требование — «Keep the two facts a restart needs»,
   дополненное исходами реза и отпускания записи.
+- **Сколько стоит `steer` и чем он не является (замерено 2026-11-07, `pi 1.5.0`, change
+  `reader-text-steers-the-run`, строка 1.1; драйвер зонда `/tmp/pibot_steer_probe.py`, транскрипт
+  `/tmp/pibot-steer-probe/transcript.txt`).** `steer` посреди рана принимается с `disposition: "queued"`, а
+  модель видит его на границе **хода (turn)**, не рана: 16.5 с, пока модель перечисляла 40 чисел. `steer` в
+  пустую сессию не отказывает: текст ложится в очередь steering и ждёт, пока следующий ран его заберёт, —
+  RPC `steer` сам ран не запускает. Исход несёт `disposition`, а не `success`: `handled` значит, что текст съел
+  `input`-хендлер расширения (установлены `rpiv-ask-user-question`, `pi-unsloth-webtools`, `pi-vcc`), и до
+  модели он не дойдёт. Событие `queue_update` приносит содержимое очереди в обе стороны — при входе и при
+  опустошении, — поэтому «присоединилось к рану» показывается по событию ядра, а не по своему таймеру.
+  `set_steering_mode` не валидирует строку и пишет режим в `~/.pi/agent/settings.json` — глобально, читается
+  следующим процессом: зонд оставил там `"bogus"`, ключ удалён 22:29, бэкап
+  `settings.json.pibot-bak-steerprobe-20261107-222915`. Мост режим не трогает.
 - **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`

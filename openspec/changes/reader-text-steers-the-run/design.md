@@ -19,6 +19,16 @@ when the session is not running. Nothing about `prompt-steering`'s "never drop a
 that pi answered `success: false` to is parked, not lost, and the row that measures pi's refusals decides
 whether a refusal is expected at all.
 
+**Measured 2026-11-07 (row 1.1), and the measurement moved the branch.** pi does not refuse a `steer` sent to an
+idle session: it queues it and answers `disposition: "queued"`, and nothing starts a turn for it - the text sits
+in the steering queue until some later run picks it up. So "the session is running" is not a courtesy check in
+front of the steer, it is the whole condition: steering an idle session is a queue nobody started, and the
+bridge starts a run there instead. And `success: true` is not the fact the interface is owed: an `input`
+handler - one of the three packages this machine has installed, not only code of ours - can answer
+`{action: "handled"}`, and then the reader's text is consumed by an extension, the send succeeds, and nothing
+reaches the model. The park therefore takes the prompt back on a third fact the design did not know before the
+row was taken: a steer the kernel reported as `handled`.
+
 ## D3 - the centre decides that text joins the run; the adapter says it in pi's words
 
 The decision «a reader message during a run belongs to that run» is a lifecycle decision and lives with the
@@ -48,6 +58,19 @@ Whether `steer` answered `success: false` when the agent is idle, whether it con
 what `set_steering_mode` (`docs/rpc-commands.md` set_steering_mode) defaults to in this deployment, are all
 answers the kernel owes this design before row 2 is taken. Row 1.1 takes them from one isolated
 `pi --mode rpc` process and records them in the row, and D2's fallback is written to match what the answer was.
+
+**D6 is taken; four readings moved the design** (quoted in row 1.1, `pi 1.5.0`, this machine's model):
+
+- An idle `steer` is accepted and queued, never refused - so the running check in D2 is what picks the command,
+  and a `queued` answer about an idle session is not a delivery.
+- The disposition carries the outcome, not `success`: `queued` means the kernel took it into the steering queue,
+  `handled` means an `input` handler consumed it and the model will never see it.
+- Delivery is at the **turn** boundary, measured at 16.5 s after the steer while the model enumerated 40
+  numbers. The reader's words no longer wait for a 22-minute run; they still wait for the turn that is streaming
+  or parked in a tool call, so the interface word for it is "joined the run" (D5), never "the agent has it".
+- `set_steering_mode` validates nothing and writes the mode into `~/.pi/agent/settings.json` - global, read by
+  the next process, and the probe proved it poisons with `"bogus"` before it was cleaned. The bridge does not
+  touch it, and no row of this change may ask it to.
 
 ## D7 - a steered message is reader contact, and this change is the only place that says so
 

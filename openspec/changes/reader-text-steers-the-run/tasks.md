@@ -2,13 +2,92 @@
 
 ## 1. Measure the three answers this design rests on
 
-- [ ] 1.1 Take pi's own steering answers from one isolated `pi --mode rpc` process in this repository.
+- [x] 1.1 Take pi's own steering answers from one isolated `pi --mode rpc` process in this repository.
   - Verify: the transcript of one session with this project's settings, showing (a) `steer` sent while a run
     streams, with its `data.disposition`, (b) `steer` sent while the agent is idle, with `success` and any
     `error` text, (c) whether an `input` handler saw the steered text and what disposition it returned,
     (d) the steering mode in force at startup and what `set_steering_mode` accepts. Quoted in this row, with
     the pi version named. Where D2 or D6 contradicts what was measured, the contradiction is corrected in this
     row before row 2.1 is taken.
+  - **Measured 2026-11-07, 22:28 local, `pi 1.5.0`, model `strata/qwen3.8-flash-next-unsloth-ud-iq3_xxs`
+    (the model this daemon runs), cwd `/tmp/pibot-steer-probe`, one process, `--mode rpc --no-session`, with
+    a throwaway `-e input-probe.js` registering an `input` handler. Full transcript:
+    `/tmp/pibot-steer-probe/transcript.txt`; what the handler saw: `/tmp/pibot-steer-probe/input.log`.**
+  - (a) `steer` while a run streams - accepted, `queued`, and it became model-visible at the turn boundary:
+
+    ```text
+    +  447ms  RESPONSE prompt  id=p-1 success=True data={"disposition": "started"}
+    + 4463ms  SEND    {"id": "s-1", "type": "steer", "message": "СТЕР-МАРКЕР-A: pass-through"}
+    + 4464ms  EVENT queue_update steering=["СТЕР-МАРКЕР-A: pass-through"]
+    + 4464ms  RESPONSE steer   id=s-1 success=True data={"disposition": "queued"} error=None
+    + 4504ms  RESPONSE get_state success=True … isStreaming: true … messageCount: 2, pendingMessageCount: 1
+    +20970ms  MESSAGE_END assistant stopReason=stop len=110 head='1\n2\n…' tail='…38\n39\n40'
+    +20970ms  EVENT turn_end
+    +20971ms  EVENT turn_start
+    +20972ms  EVENT queue_update steering=[]
+    +25470ms  MESSAGE_END assistant stopReason=stop len=27 head='СТЕР-МАРКЕР-A: pass-through'
+    +25471ms  EVENT agent_end
+    ```
+
+    The turn that was already streaming ran to its end (16.5 s of enumerating), and only then did the queue
+    empty: `queue_update steering=[]` in the same millisecond the new turn opened, and the model's next
+    message is the steered text itself. So the delivery point is the **turn** boundary, not the run's - which
+    is what the kernel documents and what this bridge must present honestly: steering removes the wait for a
+    run that was measured at 22-25 min (proposal), it does not remove the wait for a turn that is streaming
+    or sitting in a tool call. `queue_update` carries the queue's contents at both ends, so the interface can
+    say "joined the run" from an event the kernel already emits (D5).
+  - (b) `steer` against an idle session - **not refused**. No `error`, `success: true`, and the text sits in
+    the steering queue until some later run takes it:
+
+    ```text
+    +26472ms  SEND    {"id": "s-3", "type": "steer", "message": "IDLE-СТЕР-C"}
+    +26473ms  EVENT queue_update steering=["IDLE-СТЕР-C"]
+    +26473ms  RESPONSE steer   id=s-3 success=True data={"disposition": "queued"} error=None
+    +26494ms  (the next prompt starts a run) EVENT queue_update steering=[]  ← the idle steer joins that run
+    ```
+
+    `agent-session.js:1796 steer()` → `_queueUserInput` never consults `isStreaming`, and nothing triggers a
+    turn for an RPC `steer` (`triggerTurn` is an extension-API option, `docs/extensions.md:1646`, not this
+    command). **This is the contradiction with D6 that row 1.1 exists to catch: a refusal was expected where
+    none happens.** The consequence for the bridge is stated in D2 below: `steer` is chosen only while the
+    session runs, and an idle steer is not a delivery - it is a queue nobody started, so the bridge must never
+    treat `disposition: "queued"` on an idle session as the reader's words having reached the agent.
+  - (c) an `input` handler does see the steered text, before it is queued, with the source and the behaviour
+    the kernel passed down:
+
+    ```text
+    {"seen":"input","text":"СТЕР-МАРКЕР-A: pass-through","source":"rpc","streamingBehavior":"steer"}
+    {"seen":"input","text":"HANDLE-СТЕР-B: consumed by the handler","source":"rpc","streamingBehavior":"steer"}
+    {"seen":"input","text":"IDLE-СТЕР-C","source":"rpc","streamingBehavior":null}
+    + 4484ms  RESPONSE steer id=s-2 success=True data={"disposition": "handled"} error=None   ← the consumed one
+    ```
+
+    `handled` is a real outcome for `steer`: the handler swallowed `HANDLE-СТЕР-B`, no `queue_update` named it,
+    and it never reached the model. For this bridge that is a hazard with a name - the installed packages
+    (`rpiv-ask-user-question`, `pi-unsloth-webtools`, `pi-vcc`) register `input` handlers of their own, so a
+    reader's text can be consumed by an extension and the bridge still sees `success: true`. The answer the
+    interface is owed is `disposition`, not `success` - row 2.2.
+  - (d) the mode in force and what `set_steering_mode` accepts. The kernel default is `one-at-a-time`
+    (`settings-defaults.js:6`), and this machine carries no `steeringMode` key, so that was the mode before
+    the probe. **`set_steering_mode` validates nothing and persists globally:**
+
+    ```text
+    RESPONSE set_steering_mode id=m-1 success=True data=null     ← mode: "all"
+    RESPONSE get_state … "steeringMode": "all" …
+    RESPONSE set_steering_mode id=m-2 success=True data=null     ← mode: "bogus"
+    RESPONSE get_state … "steeringMode": "bogus" …
+    ```
+
+    `"bogus"` was accepted, stored, reported back, and read by the next process: the mode lands in
+    `~/.pi/agent/settings.json`, not in the session. The probe left it there and the second run started with
+    `steeringMode: "bogus"` until it was removed (`settings.json` cleaned 22:29, backup
+    `settings.json.pibot-bak-steerprobe-20261107-222915`). Two rules come out of that: the bridge never
+    changes the mode, and nothing in this project treats `set_steering_mode` as a per-session or validated
+    control - an unknown string is a kernel state this project has no business writing.
+  - pi version `1.5.0`, and the reading was cross-checked against the kernel source this daemon runs
+    (`dist/core/agent-session.js:1608-1620, 1670-1695, 1796-1835`, `dist/modes/rpc/rpc-mode.js:320`), against
+    `docs/rpc-commands.md:20-27, 40, 48-66, 331-346`, and against a second implementation of the same command
+    union (`pi-in-go.dev/docs/latest/rpc-commands`), which states the same three dispositions.
 - [ ] 1.2 Measure the present delay from the reader's words to the agent holding them.
   - Verify, in mocks - the rule the Master set on 2026-11-07 (`~/.pi/agent/APPEND_SYSTEM.md`, section
     «Живые проверки»): a fake agent holds a run open, a reader message arrives while that run is held, and the

@@ -6,8 +6,8 @@
 
 The system SHALL deliver an incoming prompt to the agent for that chat's run when a run is already going,
 so the agent reads it before it decides its next step. The system queues the prompt only where joining the
-run is refused, where no run is going, or where the delivery itself failed; a queued prompt is delivered
-when the current run completes.
+run is refused, where the message is consumed by something other than the agent, where no run is going, or
+where the delivery itself failed; a queued prompt is delivered when the current run completes.
 
 #### Scenario: Prompt joins the run in flight
 
@@ -24,6 +24,13 @@ when the current run completes.
 
 - **WHEN** a prompt arrives and the chat's agent is idle
 - **THEN** the system starts a run with the prompt and queues nothing
+
+#### Scenario: Something other than the agent takes the message
+
+- **WHEN** a prompt handed to the running agent as steering comes back reported as consumed by a handler of
+  the agent's own kernel
+- **THEN** the system queues the prompt and delivers it when the run completes, rather than treating an
+  accepted send as the agent having read the reader's words
 
 ### Requirement: Deliver queued prompts when the agent is ready
 
