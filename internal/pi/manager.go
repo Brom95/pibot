@@ -93,6 +93,16 @@ type Manager struct {
 	// is a named fact about the run, not a slowness. A field for the standing reason — a bound a test
 	// cannot state is a bound a test has to sit through.
 	cutWait AwaitingBound
+	// steerWait is how long a `steer` send waits for the agent to say whether it took the reader's text
+	// into the run that is going. See defaultSteerWait: the answer is measured in a millisecond, and the
+	// wait happens under the session lock, so this is deliberately not agentWait. A field for the
+	// standing reason - a bound a test cannot state is a bound a test has to sit through.
+	steerWait AwaitingBound
+	// sendSteerFn overrides how a steer frame reaches the session's agent for tests; nil means
+	// steerOverClient. It is the twin of sendPromptFn for the same reason: the answer the agent gives
+	// about a steer is the fact the centre acts on, and a test states that answer instead of building a
+	// process to elicit it.
+	sendSteerFn func(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error)
 	// startClient spawns a pi rpc client for a session directory; it is a field
 	// so tests can fake process starts.
 	startClient func(ctx context.Context, dir string) (*Client, error)
@@ -208,6 +218,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		detached:       map[contract.ConversationID]*Session{},
 		maxSessions:    maxSessions,
 		agentWait:      defaultAgentWait,
+		steerWait:      defaultSteerWait,
 		cutWait:        defaultCutWait,
 		cliPath:        cliPath,
 		args:           args,
@@ -1225,14 +1236,27 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Status == "running" {
+		// A run of this chat is going, so the reader's words go to that run (rows 2.2-2.3 of
+		// reader-text-steers-the-run): the agent queues them and reads them at the boundary of its own turn,
+		// which is the whole promise of the change - a measured 22-minute run no longer holds a reader's
+		// sentence behind itself. The park below stays what it always was: the fallback for a text the agent
+		// did not take into the run, and for a command, which pi does not allow under steering at all
+		// (docs/rpc-commands.md:48, and steerableText keeps that rule in the centre).
+		if s.steerReaderMessageLocked(ctx, chatID, text, attachments, images) {
+			return nil
+		}
 		// Park the prompt for retry after the run completes, keeping the delivery
 		// correlation id it was parked with so the eventual handoff stays
 		// traceable to the Telegram update that produced it.
 		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
+		s.promptArrival = ArrivalWaiting
 		Trace(ctx, chatID, "park", text)
 		return nil
 	}
 	s.Status = "running"
+	// The reader's message starts this run, so it neither joined a run in flight nor waits for one: there
+	// is nothing for an interface to say about it beyond the run itself (row 3.2 shows nothing in this case).
+	s.promptArrival = ArrivalNone
 	s.textBuf.Reset()
 	// A prompt the reader sent is a new run, and a new run gets its own one closing ask (row 12.6).
 	s.closingAskUsed = 0
@@ -1270,6 +1294,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// (see finish), so a transient failure recovers on the next turn.
 	if err != nil || resp == nil || !resp.Success {
 		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
+		s.promptArrival = ArrivalWaiting
 		s.Status = "idle"
 		return nil
 	}
@@ -1654,11 +1679,15 @@ type Session struct {
 	// queue is the centre's record of prompts waiting for their turn. The session
 	// still decides when a prompt is parked; the order it comes back in is the
 	// centre's, and it is not a detail of how this slice happens to be appended.
-	queue      manager.PromptQueue
-	unsub      func()
-	detached   bool
-	draftID    string
-	promptText string
+	queue manager.PromptQueue
+	// promptArrival is what became of the last reader text this centre was handed while a run of this
+	// chat was going: it joined that run, or it waits in the queue above. It is a fact, not a sentence -
+	// the interface words it (rows 3.1-3.2) - and it is cleared when the run in flight closes.
+	promptArrival PromptArrival
+	unsub         func()
+	detached      bool
+	draftID       string
+	promptText    string
 	// agentCh is the session's subscription channel on the manager agent bus;
 	// the dispatcher goroutine below drains it into the session handlers.
 	agentCh chan AgentEvent
@@ -2282,6 +2311,10 @@ func (s *Session) finalizeRun(ev map[string]any) {
 	// queued prompts still draining afterwards.
 	s.mu.Lock()
 	s.Status = "idle"
+	// The run in flight closed, so nothing the reader sent is joining it or waiting behind it any more:
+	// a text that was waiting has been handed over by drainQueueLocked below, and a text that joined was
+	// read inside the run. An interface showing the footer for a chat with nothing in flight shows nothing.
+	s.promptArrival = ArrivalNone
 	messages, _ := ev["messages"].([]any)
 	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
 	draftID := s.draftID

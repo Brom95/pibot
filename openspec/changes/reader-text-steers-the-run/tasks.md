@@ -88,12 +88,19 @@
     (`dist/core/agent-session.js:1608-1620, 1670-1695, 1796-1835`, `dist/modes/rpc/rpc-mode.js:320`), against
     `docs/rpc-commands.md:20-27, 40, 48-66, 331-346`, and against a second implementation of the same command
     union (`pi-in-go.dev/docs/latest/rpc-commands`), which states the same three dispositions.
-- [ ] 1.2 Measure the present delay from the reader's words to the agent holding them.
+- [x] 1.2 Measure the present delay from the reader's words to the agent holding them.
   - Verify, in mocks - the rule the Master set on 2026-11-07 (`~/.pi/agent/APPEND_SYSTEM.md`, section
     «Живые проверки»): a fake agent holds a run open, a reader message arrives while that run is held, and the
     test names where the message stands until the run settles, and how many hops the run's own ending adds before
     the agent sees the words. That is the "before" this row asks for: the delay is a code path, not a clock, so no
     wall seconds are quoted here and none are owed.
+  - **Answered 2026-11-07, held by `TestAHandledPromptNeverOpensARun` (`internal/pi/handled_prompt_test.go`)**:
+    the fake agent holds the run open with its disposition answer, the reader's message arrives while the run is
+    held, and the test names where it stands - `s.queue`, the per-chat park - and then watches the run's own
+    ending move it. One hop from the park to the agent (`drainQueueLocked` → `Manager.SendPrompt` on the idle
+    path → a `prompt` frame), and the hop is armed by nothing but the run's ending: the delay is the whole run.
+    After rows 2.1-2.3 this path survives as the fallback, and `TestASteerTheKernelDidNotQueueStandsInThePark`
+    holds the same shape for a text the kernel did not take into the run.
 - [ ] 1.3 Measure how long a bridge control waits behind a reader message today.
   - Verify, in mocks: which lane works an update is decided before anything is sent, so this is a predicate test
     and not a stopwatch. `TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun` already holds the shape for
@@ -103,17 +110,41 @@
 
 ## 2. The adapter learns to steer
 
-- [ ] 2.1 `internal/agent/pi` gains the steer command builder beside `PromptCommand`.
+- [x] 2.1 `internal/agent/pi` gains the steer command builder beside `PromptCommand`.
   - Verify: an adapter test drives one `steer` frame and asserts the field names pi documents
     (`type`, `message`, optional `images`), and a second test asserts no extension command and no prompt
     template is ever handed to it.
-- [ ] 2.2 The session answers "joined" or "waiting", and only those two.
+  - Done: `SteerCommand` in `internal/agent/pi/protocol.go`, the only place the steer wire shape is written.
+    `TestTheSteerCommandCarriesTheFieldsPiDocuments` holds the three documented fields and refuses an
+    undocumented fourth; `TestTheSteerCommandCarriesNoExtensionCommandAndNoPromptTemplate` holds the builder to
+    writing a frame and nothing else (no name/args/template key, no expansion of the text it is handed, even
+    text that looks like a command). `TestTheDispositionReadersAnswerOnlyTheAnswerTheyWereGiven` holds the
+    answer side: `SteerQueued` reads `data.disposition` (docs/rpc-commands.md:63-66), refuses to call an
+    unread answer a fact, and is not confused by a prompt's `started`. Which texts may come here at all is the
+    centre's rule, `steerableText`, held by `TestACommandOfTheReaderIsNeverHandedToSteering`.
+- [x] 2.2 The session answers "joined" or "waiting", and only those two.
   - Verify: adapter-level tests for the three outcomes - steering accepted, steering refused, session not
     running - each returning the one answer it belongs to, with the refusal path leaving the prompt in the
     park.
-- [ ] 2.3 `Manager.SendPrompt` asks the session to steer before it asks the park.
+  - Done: `Session.promptArrival` (a `PromptArrival`, not a sentence - row 3.1 is the test that no sentence is
+    spelled here) answered through `Manager.LastPromptArrival`. The three outcomes and the one answer each:
+    `TestAReadersTextReachesTheRunThatIsAlreadyGoing` (kernel queued → `ArrivalJoined`, park empty),
+    `TestASteerTheKernelDidNotQueueStandsInThePark` (kernel said `handled` → `ArrivalWaiting`, one parked
+    prompt) and `TestAChatWithNoRunGoingStillStartsItsRun` (not running → no steer frame at all, its own run,
+    `ArrivalNone` because neither answer belongs to it). A fourth holds the bound: `sendSteer` waits on
+    `Manager.steerWait` (30 s in production, `Milliseconds(20)` in
+    `TestASteerThatNeverAnswersParksTheTextAndLeavesTheClientAlone`), parks when it fires, and replaces no
+    client - an unanswered frame is not evidence about a process that is working.
+    `TestARunEndingLetsGoOfTheClaimThatTheTextJoined` closes the fact when the run it joined ends.
+- [x] 2.3 `Manager.SendPrompt` asks the session to steer before it asks the park.
   - Verify: the existing park tests stay green, and new tests show a running session receives a steer and a
     non-running session still starts a run exactly as before.
+  - Done: the running branch of `SendPrompt` calls `steerReaderMessageLocked` first and returns when the agent
+    queued the text; the park below it is unchanged and now records `ArrivalWaiting`, as does the send-failure
+    park. Existing park tests are green - and `TestAHandledPromptNeverOpensARun` keeps parking because its
+    reader message is `/search-config`, a command, which `steerableText` never offers to steering
+    (docs/rpc-commands.md:48). `internal/agent/pi` `disposition.go` now reads `data.disposition` through one
+    `disposition()` reader shared by `Handled` and `SteerQueued`, so the two cannot drift apart.
 
 ## 3. The centre states what it did, in words the interface owns
 

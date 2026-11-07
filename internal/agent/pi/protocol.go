@@ -63,6 +63,28 @@ func PromptCommand(message string, images []ImageContent) map[string]any {
 	}
 }
 
+// SteerCommand builds pi's steer command for one composed message and its images: the command that
+// hands text to a run that is already going. It is the only place the steer wire shape is written.
+//
+// docs/rpc-commands.md:46-66 documents the frame (type, message, optional images) and the answer
+// ({"disposition": "queued"|"handled"}), and it names the boundary the text waits for: "delivered after
+// the current assistant turn finishes executing its tool calls, before the next LLM call". Row 1.1 of
+// reader-text-steers-the-run measured exactly that on this machine on 2026-11-07: a steer written 4.4 s
+// into a run became model-visible 16.5 s later, at the turn boundary, while the run itself went on.
+//
+// The same page states the limit that makes this a separate builder rather than a flag on PromptCommand:
+// "Skill commands and prompt templates are expanded. Extension commands are not allowed (use prompt
+// instead)." A reader's slash command therefore never travels this way - the caller decides that, and
+// TestTheSteerCommandCarriesNoExtensionCommandAndNoPromptTemplate holds this builder to carrying nothing
+// but the reader's own text.
+func SteerCommand(message string, images []ImageContent) map[string]any {
+	return map[string]any{
+		"type":    "steer",
+		"message": message,
+		"images":  ImagesJSON(images),
+	}
+}
+
 // ReportBlock decodes a pi CLI mid-run status event into a report block, or returns nil when the
 // event carries nothing a reader needs. Compaction, retries and summarization attempts are pi's own
 // machinery surfacing as events: the adapter names which of them happened and carries the values pi
