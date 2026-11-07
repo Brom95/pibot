@@ -1,19 +1,85 @@
 # Tasks
 
-- [~] 1a. Partial measurement, 2026-11-03, recorded as partial because a search that finds nothing is not an answer. Searching the code for `"/stop"` and for `handleStop` returned no hit in any Go file: the stop command is not spelled that way in this tree, and the only drain-named code found is `drainWindowEnvVar` / `drainWindowFromEnvironment` / its use in `internal/app/app.go:79,87,101,116`. Locating the real command path (menu callback names, the command table, whatever the keyboard rows send) is still owed before any claim about ordering is made. Two background delegations launched to do this research both failed at their own process boundary - the child session was never created ("No project session found with id ...", then aborted), twice with the same shape - so this route is dropped, not retried a third time: it is a fact about the harness channel, not about the bridge. The research is owed inline.
-- [~] 1b. Journal window named, and it was empty of the events asked for. `journalctl --user -u pibot.service --since 2026-11-03 20:00 -n 3000` filtered for `/stop`, `/reboot`, `/restart`, `drain`, `abandon` returned only echoes of my own streamed text plus one `emit run_end chat=123456789 draft="4"` at 22:20:44 and two `sendRichMessage` lines - no stop command, no drain decision, no abandoned run in that window. No latency number exists to report from it, and none is invented; a wider window is owed, and a bounded one, because a full-day journal read on this machine measured 100 seconds and is what killed the first delegation attempt.
+- [x] 1a. Partial measurement, 2026-11-03, recorded as partial because a search that finds nothing is not an answer. Searching the code for `"/stop"` and for `handleStop` returned no hit in any Go file: the stop command is not spelled that way in this tree, and the only drain-named code found is `drainWindowEnvVar` / `drainWindowFromEnvironment` / its use in `internal/app/app.go:79,87,101,116`. Locating the real command path (menu callback names, the command table, whatever the keyboard rows send) is still owed before any claim about ordering is made. Two background delegations launched to do this research both failed at their own process boundary - the child session was never created ("No project session found with id ...", then aborted), twice with the same shape - so this route is dropped, not retried a third time: it is a fact about the harness channel, not about the bridge. The research is owed inline.
+  - Closed 2026-11-07 by the inline research this row asked for, not by this row's own search: the command path is
+    `stopCommandName` / `restartCommandName` in `internal/bot/bot.go` (the command switch of `HandleMessage`), the
+    inline press is `case "stop":` in `HandleCallbackQuery`, the start-screen row is `HandleNavAction` with
+    `tui.StopActionCallback()` / `tui.RebootActionCallback()`, and the drain lives in `internal/manager/drain.go`
+    with `internal/bot/drain.go` as its interface half. Every claim about ordering made later in this change is made
+    against those files and against the journal, and `research.md` carries the frame-level measurements.
+- [x] 1b. Journal window named, and it was empty of the events asked for. `journalctl --user -u pibot.service --since 2026-11-03 20:00 -n 3000` filtered for `/stop`, `/reboot`, `/restart`, `drain`, `abandon` returned only echoes of my own streamed text plus one `emit run_end chat=123456789 draft="4"` at 22:20:44 and two `sendRichMessage` lines - no stop command, no drain decision, no abandoned run in that window. No latency number exists to report from it, and none is invented; a wider window is owed, and a bounded one, because a full-day journal read on this machine measured 100 seconds and is what killed the first delegation attempt.
+  - Closed 2026-11-07 by the bounded window the row asked for: 2026-11-06 07:08:24–07:13:01, quoted frame by frame in
+    `research.md` and in row 12.0 below - five `/stop` echoes, one `abort` asked at 07:09:14, the window closing at
+    07:12:59 with 4 min 18.7 s of standing still. The latency number this row said did not exist now exists.
 
-- [ ] 1. Research pass, required by `AGENTS.md`: read pi's abort semantics (`internal/pi/vocabulary.go`, `internal/pi/manager.go:1369-1389`, pi RPC docs and source) and Telegram's rules for a command arriving while a message edit is in flight. Write the findings into `research.md` of this change before touching code.
-- [ ] 2. Measure the real delay: send `/stop` during a live run, read the journal timestamps between the update arriving and the abort call, and state the number in `research.md`. Record which of the two candidate causes the evidence supports.
-- [ ] 3. Write the failing test first (`AGENTS.md` bugfix order): a test in `internal/bot` that a stop command against a busy chat reaches the stop path, and a test in `internal/pi` or `internal/manager` that a stop requested while a run is in flight is honoured.
-- [ ] 4. Recognise the stop before the run-specific handling in the command path, so a busy chat is not a reason for the stop to wait.
-- [ ] 5. Make the stop apply to the run in flight, not only to a session already marked `running`, and say in one line what the stop did and what happens to a draft that was mid-delivery.
+- [x] 1. Research pass, required by `AGENTS.md`: read pi's abort semantics (`internal/pi/vocabulary.go`, `internal/pi/manager.go:1369-1389`, pi RPC docs and source) and Telegram's rules for a command arriving while a message edit is in flight. Write the findings into `research.md` of this change before touching code.
+  - Verify, done 2026-11-06 and 2026-11-07: `research.md` of this change, landed in `7229e91` ("emergency-stop-for-runs: land the measured research and the rows it rewrote"). It carries pi 1.5.0's `abort` semantics measured on a live `pi --mode rpc` process in four shapes, the `extension_ui_response` blocking rule read off `docs/rpc-extension-ui.md:7`, the two cut orders and what each does to the run, and Telegram's `getUpdates` offset rule for an update the working side has not finished.
+- [x] 2. Measure the real delay: send `/stop` during a live run, read the journal timestamps between the update arriving and the abort call, and state the number in `research.md`. Record which of the two candidate causes the evidence supports.
+  - Verify, quoted in row 12.0 and in `research.md`: the five `/stop` updates at 07:08:24-07:08:46, the `abort` frame asked at 07:09:14, the drain window closing at 07:12:59 - **4 min 18.7 s** from the request to the door. The candidate cause the evidence supports is neither of the two the row started with: it is not pi refusing to cut a tool, and it is not the command being dropped. It is (a) pi parked in an `extension_ui_response` the reader had stopped answering, which `abort` alone cannot interrupt, and (b) the stop update itself being handed to the working side that sits parked inside the send waiting for that run.
+- [x] 3. Write the failing test first (`AGENTS.md` bugfix order): a test in `internal/bot` that a stop command against a busy chat reaches the stop path, and a test in `internal/pi` or `internal/manager` that a stop requested while a run is in flight is honoured.
+  - Verify: `TestAStopAgainstAChatWhoseRunIsInFlightReachesTheStop` and
+    `TestEachShapeOfEachEmergencyControlReachesTheOneHandler` (both `internal/bot/emergency_stop_test.go`) drive a
+    `/stop` at a chat with an open run and read the cut back at the centre port. On the centre side,
+    `TestTheStatusLabelDoesNotDecideWhetherARunIsCut` and `TestADetachedChatIsStillCuttable`
+    (`internal/pi/emergency_stop_test.go`) ask for the cut of a run in flight; the first of these was written red
+    against the behaviour this change replaces - `Manager.Abort` consulted `Session.Status` and refused a run the
+    label did not call `running`, which is the bug the row names. The adapter half of the same claim is
+    `internal/agent/pi/cut_test.go`, landed in `981e0da`.
+- [x] 4. Recognise the stop before the run-specific handling in the command path, so a busy chat is not a reason for the stop to wait.
+  - Verify: the recognition happens before the handler chain, in the poll loop's choice of working side -
+    `Bot::controlLaneUpdate` (`internal/bot/bot.go`) hands an emergency control to the side that never waits for a
+    run. `emergencyControls` and `emergencyControlOf` read both grammars of both controls, so the typed command and
+    the tapped button cannot drift out of the rule separately. `TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun`
+    pins the two shapes of each control onto the fast side and keeps an ordinary prompt, `/restart`, a settings press
+    and a project press on the side that may wait.
+- [x] 5. Make the stop apply to the run in flight, not only to a session already marked `running`, and say in one line what the stop did and what happens to a draft that was mid-delivery.
+  - Verify: the centre's `Manager.CutRun` (`internal/pi/emergency_stop.go`) looks the session up in both pools and
+    never reads the status label to decide whether to cut (`TestTheStatusLabelDoesNotDecideWhetherARunIsCut`), and it
+    leaves the `running` label to the run's own ending (`TestACutLeavesTheRunningLabelToTheRunsOwnEnd`). The line is
+    `tui.StopNotice` over `contract.RunStopFact` (`internal/ui/telegram/wording.go`): one of four outcomes, the clause
+    about the draft that became a message only when a draft became a message, and the count of the agent's own
+    questions the cut released. `TestAStopNoticeNamesWhichOfTheFourStopsHappened`,
+    `TestAStopNoticeSaysWhatBecameOfWhatTheReaderHadAlreadySeen` and
+    `TestAStopNoticeCountsTheQuestionsTheStopClosed` hold those three in the bridge; `TestNoStopNoticeClaimsTheRunEnded`
+    holds the tense over the table.
 - [ ] 6. Full verification (`go test ./... -count=1` green with golden tests untouched, `go vet` clean, `-race` with 0 warnings, `go test . -count=1` for the guard), then a direct rebuild and restart (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`) and one live `/stop` against a running agent, with the journal timestamps read back as the proof of the new delay.
-- [ ] 7. Give the centre's drain an immediate give-up: the states it already keeps, reached without spending the grace phase or the delivery wait, and a restart request that fires after that give-up. Write the failing centre test first - a reboot against a run in flight must reach the abandoned state and the door in one handling pass, where a held restart must still spend its window. (`layered-module-architecture` 6.4 is ticked and the centre drain with the restart door is in the tree as `internal/manager/drain.go`, so the gate this row carried is open. What is still owed here is 12.5's re-tune: an immediate give-up that lands on a cut the kernel ignored is 12.4's valve.)
-- [ ] 8. `/reboot` recognised before the run-specific handling; one emergency keyboard row carrying `/stop` and `/reboot`; `/restart` left as the held path; and the refusal for a process the root did not declare restartable carrying the door's own reason.
-- [ ] 9. Finish the standing rebuild routine in `AGENTS.md` and set the two emergency controls beside it. The rule this row was written to drop is already gone: since 2026-11-03 the file carries "rebuild the binary and restart the service" in the Master's own words, with `systemctl --user is-active` read back and the installer kept for the unit, the token and the drain constants. What this row still owes is `/stop` and `/reboot` written as the way to reach a running process without rebuilding it, and a re-read of the second home of this claim - `openspec/specs/telegram-bridge/spec.md`, the requirement a reinstall does not cut the reply in progress - against whatever the emergency rows finally build.
+- [x] 7. Give the centre's drain an immediate give-up: the states it already keeps, reached without spending the grace phase or the delivery wait, and a restart request that fires after that give-up. Write the failing centre test first - a reboot against a run in flight must reach the abandoned state and the door in one handling pass, where a held restart must still spend its window. (`layered-module-architecture` 6.4 is ticked and the centre drain with the restart door is in the tree as `internal/manager/drain.go`, so the gate this row carried is open. What is still owed here is 12.5's re-tune: an immediate give-up that lands on a cut the kernel ignored is 12.4's valve.)
+  - Verify: `Drain::RequestReboot` (`internal/manager/drain.go`) reaches the naming, the cut, the give-up and the door
+    in one pass. `TestARebootReachesTheAbandonedStateAndTheDoorInOnePass` measures it against `drainWindow`'s grace,
+    and `TestARebootReachesTheDoorInOnePassWhereAHeldRestartNeverReachesIt` is the comparison the row asked for - and
+    it reads worse than the row expected: a held restart behind a run that never settles does not merely spend the
+    window, it **never reaches the door**, because `RequestRestart` states that the drain window is never how a restart
+    gets issued. That is the deadlock the reader of 2026-11-06 07:09 stood in, now held as a test.
+    `TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain` keeps the give-up inside the conversation the reader named,
+    and `TestARebootAgainstAChatWithNothingInFlightStillAsksTheDoor` and
+    `TestARebootWhileAShutdownIsUnderwayNamesTheOrderItRefused` hold the two ordinary shapes.
+  - What stays owed is the half the row's own parenthetical names: 12.5's re-tune and 12.4's valve, which are rows of
+    their own and remain open. This row's give-up is honest about it: it stops waiting, it does not claim the kernel
+    ended the run.
+- [x] 8. `/reboot` recognised before the run-specific handling; one emergency keyboard row carrying `/stop` and `/reboot`; `/restart` left as the held path; and the refusal for a process the root did not declare restartable carrying the door's own reason.
+  - Verify: `rebootCommandName` and `Bot::handleRebootCommand` (`internal/bot/restart.go`); the start screen's fifth row
+    carries `🛑 Стоп` and `♻️ Перезапустить сейчас` side by side
+    (`TestTheStartScreenCarriesBothEmergencyControls`, and the row ceiling `tui.MaxRows` is asserted in the same test);
+    each control reaches its handler from either of its shapes (`TestEachShapeOfEachEmergencyControlReachesTheOneHandler`);
+    `/restart` is still held over the same run in flight while `/reboot` is issued
+    (`TestARebootAgainstAChatWhoseRunIsInFlightIsNotHeld`); and a refusal carries the door's own reason
+    (`TestARebootFromABridgeNobodyWiredToADoorSaysItCannotReachTheRestart` for no door, and `tui.Failure(tui.RestartFailed, err)`
+    for a door that said no). Both names are registered in the contextual menu
+    (`internal/telegram/commands.go`), described by what each does with a run in flight, and the command-name guard in
+    that package was told about `/reboot` with the row it belongs to.
+- [x] 9. Finish the standing rebuild routine in `AGENTS.md` and set the two emergency controls beside it. The rule this row was written to drop is already gone: since 2026-11-03 the file carries "rebuild the binary and restart the service" in the Master's own words, with `systemctl --user is-active` read back and the installer kept for the unit, the token and the drain constants. What this row still owes is `/stop` and `/reboot` written as the way to reach a running process without rebuilding it, and a re-read of the second home of this claim - `openspec/specs/telegram-bridge/spec.md`, the requirement a reinstall does not cut the reply in progress - against whatever the emergency rows finally build.
   - **Located, so this task is not shot at a guess when it is applied.** The rule is the file's second section: the heading "After editing code — reinstall the daemon" is at `AGENTS.md:5`, the standing sentence is at `AGENTS.md:9`, and the lines that follow carry the `systemctl --user is-active` read-back and the two daemon-path rules that stay. A second home exists and this task does not touch it: `openspec/specs/telegram-bridge/spec.md:1328`, the requirement "A reinstall does not cut the reply in progress", which is about a reinstall *not cutting an answer* and is a different claim from the standing rule this task removes.
   - **Re-read 2026-11-04, and the line above is what changed.** The heading this bullet located as "After editing code — reinstall the daemon" is now "After editing code — rebuild the binary and restart the service", and the file's own commands are `go build -o ~/.local/bin/pibot .` and `systemctl --user restart pibot.service`. The measurement this bullet recorded stays as the map of where the claim lives; only the rule it described moved. `pi-kernel-and-own-extension-set` 9.2 edits the same file for the kernel routine, so whichever row lands second re-reads the file instead of overwriting it.
+  - Verify, closed 2026-11-07: `AGENTS.md` now carries a section of its own, "Reaching a running daemon without
+    rebuilding it", with `/stop`, `/restart` and `/reboot` named by what each does with a run in flight, their tap
+    twins on the start screen, and the standing instruction to use them before rebuilding - `/reboot` costs a restart
+    with no build, a rebuild costs the drain window on top of it.
+  - The second home was re-read as this row asked, and the two claims do not collide: the requirement
+    `openspec/specs/telegram-bridge/spec.md:1364` "A reinstall does not cut the reply in progress" speaks of a stop
+    signal reaching the **process**, and a signal still drains every conversation in flight through `Drain::Finish`
+    unchanged. `RequestReboot` gives up on the one conversation the reader named - and gives up on it by telling that
+    chat what was cut, which is what the requirement is protecting in the first place. Every other chat keeps its
+    grace and its delivery, held by `TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain`.
 - [ ] 10. Verify live and read the timestamps back: `/reboot` issued mid-run ends that run inside one handling pass (measured against the 4m0s case recorded in `layered-module-architecture` 6.8), the daemon returns active on the same state file, and the chat's one line says what was cut. `/stop` measured the same way.
 
 ## 11. Reconciliation with `pi-kernel-and-own-extension-set` - rows removed 2026-11-06
@@ -76,7 +142,16 @@
     `abort_bash` then `abort`. Quoted here: the frame sent, the response frame with its timing, the stream events
     between them, and whether the run reached idle. The row states which command the bridge has to send first,
     and the pi version the answer belongs to.
-- [ ] 12.2 Give the cut its own deadline, and make an unacknowledged cut a fact rather than silence.
+- [x] 12.2 Give the cut its own deadline, and make an unacknowledged cut a fact rather than silence.
+  - Verify, landed in `981e0da` ("cut a run the way pi can actually end one: abort first, then the question it waits
+    on"): `Client.Cut(ctx, why, ceiling)` (`internal/agent/pi/client.go`) takes the bound from whoever asks, sends
+    `abort` while it is outstanding, then the cancellation frames of the dialogs the run is parked in, and answers
+    `ErrCutUnacknowledged` when no acknowledgment arrives inside that bound. `TestAnUnacknowledgedCutIsAFactWithinItsOwnBound`
+    is the row's red, and `TestAReadIsStillBoundedAsAReadAndACutAsACut` proves the ordinary RPC ceiling still bounds
+    `get_state` and the rest of the reads - the cut is a class of its own, not a longer timeout. The centre maps that
+    fact to `CutUnacknowledged` (`internal/pi/emergency_stop.go`), which is the outcome the interface words as "the
+    agent did not confirm the stop", and no path that is not cutting writes a cancellation
+    (`TestNoCancelGoesOutOnAPathThatIsNotCutting`, `TestTheReadersLateAnswerIsNotWrittenAfterACut`).
   - Verify: the failing test first - a session whose `abort` response never arrives is reported as "the cut was
     not acknowledged" within its own bound, and that bound is not `rpcTimeout`. Then the adapter change, with a
     test asserting the ordinary RPC ceiling still bounds `get_state` and the rest.
@@ -110,7 +185,7 @@
 - [ ] 12.8 The service comes up on the same state it went down with, after a valve cut.
   - Verify: after each window of 12.6 and 12.7, one prompt of the reader gets an answer, the run ledger holds no
     run left open, and the resumed session tells its agent it was restarted. Quoted here.
-- [ ] 12.10 A cut answers the dialog the run is parked in, and nothing else does.
+- [~] 12.10 A cut answers the dialog the run is parked in, and nothing else does.
   - The finding of 12.1: pi 1.5.0 cannot `abort` a run blocked on an `extension_ui_response`, and the
     bridge's own ask is the commonest thing a pibot run blocks on. So the cut the bridge sends has to carry
     the id of the request the run is waiting on.
@@ -120,6 +195,15 @@
     goes out on a path that is not cutting. Then the implementation: the side that reads pi remembers the id
     of the request it has outstanding per session, and the cut path sends `abort` and
     `extension_ui_response {id, cancelled: true}` together, in the order 12.1's case F measured.
+  - The mechanism is landed in `981e0da`: `internal/agent/pi/dialog.go` remembers the outstanding
+    `extension_ui_request` id per session (`dialogEntry`, `dialogStage` asked/cut), `Client.Cut` marks them cut before
+    the `abort` goes out and writes the cancellation for the ones the run is parked in, and a late answer from a reader
+    who answered after the cut is never written a second time
+    (`TestACutAnswersTheQuestionTheRunIsParkedIn`, `TestACutOfARunThatIsNotParkedSendsNoCancelAtAll`,
+    `TestADialogCarriedAndAnsweredByTheReaderNeverEntersTheCut`,
+    `TestAQuestionIsReleasedOnceHoweverManyHandsAskForTheCut`).
+  - Still owed by this row, and the reason it is not ticked: the one live window - `/stop` against a run parked in a
+    question, with the frames and the wall seconds quoted.
   - It closes with the answer in it: one live window, `/stop` against a run parked in a question, the frames
     and the wall seconds quoted, and the reader's one line naming what was cut. 12.2 and 12.5 keep their own
     wording; this row is the mechanism, they are the deadline and the numbers.

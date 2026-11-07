@@ -30,6 +30,31 @@ restart.
 - A manually started `~/.local/bin/pibot` (PPID 1, not under systemd) is not
   supported — kill it and run through the daemon instead.
 
+## Reaching a running daemon without rebuilding it
+
+Two controls reach a running process, and they are not the same promise
+(`emergency-stop-for-runs`, 2026-11-07):
+
+| Control | What it does with a run in flight |
+|---|---|
+| `/stop` | cuts that run: `abort` first, then the question the run is parked in, and the chat is told which of four things the stop turned out to be |
+| `/restart` | holds the restart behind that run and issues it at the run's settle — right for an answer that is nearly finished, and it waits as long as the run does |
+| `/reboot` | cuts the run, gives up on the record the cut did not close, and asks the restart door in the same handling pass; the grace phase is not entered for that chat |
+
+Every one of them also has a tap twin on the start screen — `🛑 Стоп` and
+`♻️ Перезапустить сейчас` on the emergency row — and each twin reaches the same
+handler as its command.
+
+Use these before rebuilding: `/reboot` costs a restart with no build, and a
+rebuild costs the drain window on top of it. The daemon's own drain stays what
+the unit declares (`PIBOT_DRAIN_WINDOW_SECONDS="240"`, `TimeoutStopSec=300`);
+`/reboot` does not shorten that window for the chats the reader did not name —
+nearly finished answers elsewhere still get their grace. The requirement
+`openspec/specs/telegram-bridge/spec.md` "A reinstall does not cut the reply in
+progress" belongs to a stop signal reaching the *process*, and a signal still
+drains every conversation in flight: only the conversation the reader named is
+given up on, and it is given up on with a line in its own chat.
+
 ## Bugfix workflow
 
 A red-first test belongs to a bug only. A bug is behaviour that already differs
