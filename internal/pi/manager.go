@@ -76,6 +76,13 @@ type Manager struct {
 	cliPath     string
 	args        []string
 	cwd         string
+	// agentWait is how long a send may wait for work the agent said it is still doing: a prompt
+	// whose response waits for preflight to end, which can itself be an automatic context
+	// compaction, or a manual compaction waiting for its summary. It is a backstop for a model
+	// request that never answers at all, never a bound on honest work — a measured compaction on
+	// this machine took 2min 18s and 2min 39s. A field, because a bound a test cannot state is a
+	// bound a test has to sit through: tests write milliseconds and finish in milliseconds.
+	agentWait AwaitingBound
 	// startClient spawns a pi rpc client for a session directory; it is a field
 	// so tests can fake process starts.
 	startClient func(ctx context.Context, dir string) (*Client, error)
@@ -190,6 +197,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		sessions:       map[contract.ConversationID]*Session{},
 		detached:       map[contract.ConversationID]*Session{},
 		maxSessions:    maxSessions,
+		agentWait:      defaultAgentWait,
 		cliPath:        cliPath,
 		args:           args,
 		cwd:            cwd,
@@ -205,6 +213,29 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		agentCommands: map[agentCommandsKey][]AgentCommand{},
 	}
 }
+
+// defaultAgentWait is the backstop behind a wait for work the agent is still doing. Measured
+// compactions on this machine took 2min 18s and 2min 39s, and the reader is told at three
+// minutes and every three minutes after that that the wait is still honest, with /stop in the
+// sentence — so this number is not a limit on the agent's work. It exists for the one failure
+// that has no other end: a model request that never answers, which would otherwise hold a chat
+// open forever.
+const defaultAgentWait = AwaitingBound(30 * time.Minute)
+
+// agentWaitBound answers how long a send waiting on the agent's own work may sit: the manager's
+// number when it has one. A manager assembled by hand, as a test assembles one, gets the written
+// default rather than a zero that would give the wait up at once. The nil receiver is answered
+// here on purpose, so a session built without a manager still gets a real bound.
+func (m *Manager) agentWaitBound() AwaitingBound {
+	if m == nil || m.agentWait == 0 {
+		return defaultAgentWait
+	}
+	return m.agentWait
+}
+
+// setAgentWait states the backstop for this manager. A test calls it with Milliseconds(60) and
+// finishes in 60ms; production runs on the number NewManager wrote.
+func (m *Manager) setAgentWait(b AwaitingBound) { m.agentWait = b }
 
 // AgentBus returns the agent bus: the hub the agent layer publishes raw agent
 // lifecycle events to, and the manager consumes in its event loop.
@@ -1119,21 +1150,31 @@ func (m *Manager) SetDir(ctx context.Context, chatID int64, dir string) error {
 	return nil
 }
 
-// sendPrompt sends a prompt command through the session's live client and,
-// when the call times out (a wedged pi instance), replaces the client with a
-// fresh pi instance started for the session dir and retries once. The caller
-// must hold the session lock.
+// sendPrompt sends a prompt command through the session's live client and, when that send
+// is released by a client which can answer nothing more, replaces the client with a fresh pi
+// instance started for the session dir and re-sends the prompt once. A wait that ends for any
+// other reason — the caller's own deadline, or a compaction the agent is still working
+// through — leaves the client alone. The caller must hold the session lock.
 func (m *Manager) sendPrompt(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error) {
 	if s.Client == nil {
 		return nil, errors.New("pi client is not running")
 	}
-	resp, err := s.Client.Send(ctx, command)
+	resp, err := s.Client.SendAwaiting(ctx, command, "prompt preflight", m.agentWaitBound())
 	if err == nil {
 		return resp, nil
 	}
-	if !errors.Is(err, agentpi.ErrRPCTimeout) {
+	// A client is replaced only for a cause that says it will answer nothing more: its process
+	// ended, it was stopped, or the long wait reached the backstop the adapter wrote down. Any
+	// other ending is not the client failing — and this is the reading that cost a chat its
+	// evening: the prompt response is written when preflight ends, the preflight was an
+	// automatic context compaction, the flat 120s ceiling fired, the bridge called the client
+	// wedged and replaced it, and a compaction that was cut appends nothing, so the fresh
+	// process began the same summarization again. Measured in chat 123456789: five «Контекст
+	// сжат» reports, no answer behind any of them, four full summarizations thrown away.
+	if !errors.Is(err, agentpi.ErrProcessGone) && !errors.Is(err, agentpi.ErrStopped) && !errors.Is(err, agentpi.ErrAwaitingCeiling) {
 		return resp, err
 	}
+	log.Printf("pibot: the prompt send in %s was released by a client that answers no more (%v); replacing it", s.Dir, err)
 	_ = s.Client.Stop(ctx)
 	s.Client = nil
 	cli, startErr := m.startClientFresh(ctx, s.Dir)
@@ -1141,7 +1182,7 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, command map[string
 		return nil, startErr
 	}
 	s.Client = cli
-	return cli.Send(ctx, command)
+	return cli.SendAwaiting(ctx, command, "prompt preflight", m.agentWaitBound())
 }
 
 func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error {
@@ -1496,7 +1537,7 @@ func (m *Manager) Compact(ctx context.Context, chatID int64, instruction string)
 		return nil
 	}
 	s.Status = "running"
-	resp, err := s.Client.Compact(ctx, instruction)
+	resp, err := s.Client.Compact(ctx, instruction, m.agentWaitBound())
 	if err != nil {
 		s.Status = "idle"
 		return err
@@ -1901,7 +1942,7 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	s.mu.Unlock()
 	log.Printf("pibot: run closed with no answer chat=%s stop=%q kind=%s: asking the agent for the answer it did not write", conv, stopReason, kind)
 	go func() {
-		err := askCloserCall(ctx, askCloser, client, ask)
+		err := askCloserCall(ctx, askCloser, client, ask, s.Manager.agentWaitBound())
 		if err != nil {
 			log.Printf("pibot: closing ask refused chat=%s: %v", conv, err)
 			// The ask never reached the agent: there is no continuation to wait for, so the held ending
@@ -1912,14 +1953,14 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	return true
 }
 
-func askCloserCall(ctx context.Context, ask func(context.Context, string) error, client *Client, message string) error {
+func askCloserCall(ctx context.Context, ask func(context.Context, string) error, client *Client, message string, ceiling AwaitingBound) error {
 	if ask != nil {
 		return ask(ctx, message)
 	}
 	// The closing ask travels as a prompt, not as a follow_up: docs/rpc-commands.md delivers a follow_up
 	// only after the agent finishes, and this ask is sent to a session whose turn just finished. See
 	// agentpi.ClosingAskCommand for the measured lateness this replaces.
-	resp, err := client.Send(ctx, agentpi.ClosingAskCommand(message))
+	resp, err := client.SendAwaiting(ctx, agentpi.ClosingAskCommand(message), "closing ask preflight", ceiling)
 	if err != nil {
 		return err
 	}

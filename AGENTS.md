@@ -113,3 +113,37 @@ a row closes when its Verify line is satisfied, and work that did not satisfy it
 When implementing, look for and remove duplication: shared helpers, repeated
 escaping logic, or redundant string-stripping functions. Consolidate into
 single, well-tested utilities without breaking existing paths.
+
+## Memories
+
+- **Компакция pi не влезает в rpcTimeout моста — чат встаёт насмерть.** pi пишет
+  ответ на RPC `prompt` только после `_prepareRun`, а `_prepareRun` первым делом
+  вызывает `_checkCompaction` (бандл 1.5.0: `async _startRun(trigger,onStarted)` →
+  `messages=await this._prepareRun(trigger)` → `onStarted?.()`). Если пороговая
+  компакция идёт дольше `rpcTimeout = 120s` (`internal/agent/pi/client.go:28`),
+  мост получает `ErrRPCTimeout` и в `sendPrompt` (`internal/pi/manager.go:1124-1143`)
+  убивает клиента (`Client.Stop`) и поднимает свежего pi в новой сессии. Сессия чата
+  при этом не меняется ни на одной записи, читатель получает только репорт
+  «⏳ Контекст сжат», и каждый следующий заход повторяет то же. Медленная компакция —
+  не зависший pi: гонка `onProcessExit` убитого клиента дополнительно рвёт уже
+  заменённую сессию (сообщения читателя остаются без ответа).
+- **Сколько стоит компакция на этой машине.** Локальный strata/llama.cpp
+  (qwen3.8-flash-next-unsloth-ud-iq3_xxs, 1 слот) пишет саммари 8–10 минут:
+  вход 36–68k токенов, выход 9–22k токенов (замеры по `compaction`-записям сессии
+  `2026-11-06T11-11-50-235Z_01a1b08e...jsonl`). Причина длинных саммари —
+  `keepRecentTokens: 4000` в `~/.pi/agent/settings.json`.
+- **Порог автокомпакции:** `contextTokens > contextWindow − reserveTokens`
+  (docs/compaction.md). При `contextWindow: 262144` и `reserveTokens: 127144`
+  в `~/.pi/agent/models.json` + `settings.json` порог = 135000 токенов; сессия чата
+  перешагивает его за ~40 минут работы. `reserveTokens` = 90000 поднимает порог
+  до 172144 и отпускает застрявшую сессию без правки кода.
+- **Мост не читает `compaction_end`** (в `internal/pi/manager.go:1683` только
+  `compaction_start`), поэтому aborted-компакция выглядит для читателя как
+  «контекст сжат», а репорт публикуется не в момент события, а на закрытии рана
+  (`handleReportEvent` → `emitBlock` → `carryAsItsOwnReport`).
+- **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
+  `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
+  файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`
+  — в них видно, что убитый ран не записал в большую сессию ни одной записи.
+
+- Test time is an input, never a wait. A bound that lives inside the code under test cannot be mocked, so a test that exercises a give-up sits through the production timeout. Pass bounds down (`agentpi.AwaitingBound`, spelled `Minutes(30)` in production and `Milliseconds(60)` in a test; `Manager.agentWait` is where the bridge keeps its number) and keep `go test ./...` near twenty seconds, never near a minute. (Master 2026-11-07: «ты можешь мокать время в тестах, а слоеная архитектура позволяет мокать любой уровень приложения»)

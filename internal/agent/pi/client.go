@@ -27,11 +27,36 @@ var ErrRPCTimeout = errors.New("pi rpc timeout")
 // until the request timeout» ("Detect agent process death").
 var ErrProcessGone = errors.New("pi process exited while the request was waiting")
 
-// rpcTimeout bounds a single pi rpc call (prompt, abort, get_state, ...).
-// Long agent generations — reasoning, tool loops, context compaction — routinely
-// exceed the previous 30s ceiling, which made Send fail with ErrRPCTimeout and
-// the manager queue the prompt instead of running it.
-const rpcTimeout = 120 * time.Second
+// ErrAwaitingCeiling ends a wait that was classified as ending only when the work ends
+// (SendAwaiting) after awaitingCeiling passed without the work ending. It is the backstop
+// against a model request that never answers, not a statement that the agent took too long:
+// the error carries what was being awaited, so the reason survives to whoever logs it.
+var ErrAwaitingCeiling = errors.New("pi long wait gave up")
+
+// loopReplyCeiling bounds a command pi answers from its event loop — a read of state, a
+// model or thinking selection, a command list — where the answer is due between two events
+// and a silence really does mean the client is not working. It is not a policy about how long
+// the agent may work: a prompt is not in this window at all, because its response arrives when
+// preflight ends, and preflight is where a context compaction happens. Long generations
+// (reasoning, tool loops, compaction) routinely exceed 120s — measured on this machine, one
+// model call went 193s without a line, and a tool's block was followed 1480s later by its end.
+// The ceiling was raised from 30s for that reason. A wait of the agent's kind belongs to
+// SendAwaiting, where the sender states a bound that fits the work it is asking for.
+const loopReplyCeiling = 120 * time.Second
+
+// AwaitingBound is what a sender states when it asks for a wait that ends only when the work
+// ends. It is a type to make a call site readable — SendAwaiting(ctx, cmd, why, pi.Minutes(30))
+// — and nothing more: a bound nobody can state at the call is a bound nobody can test.
+type AwaitingBound time.Duration
+
+func (b AwaitingBound) duration() time.Duration { return time.Duration(b) }
+
+// Minutes is the shorthand a production call site writes its bound in; a test writes its own
+// in milliseconds and finishes in milliseconds.
+func Minutes(n int) AwaitingBound { return AwaitingBound(time.Duration(n) * time.Minute) }
+
+// Milliseconds is the same shorthand for the layer that mocks time instead of waiting for it.
+func Milliseconds(n int) AwaitingBound { return AwaitingBound(time.Duration(n) * time.Millisecond) }
 
 type ImageContent struct {
 	Type     string `json:"type"`
@@ -325,7 +350,36 @@ func endChildGroup(pid int) {
 	}
 }
 
+// Send sends a command pi answers from its event loop and waits for that answer within
+// rpcTimeout. A command whose response is the end of a piece of work — a prompt, a manual
+// compaction — is not this kind and goes through SendAwaiting.
 func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse, error) {
+	quick := loopReplyCeiling
+	return c.awaitReply(ctx, command, quick, ErrRPCTimeout, "")
+}
+
+// SendAwaiting sends a command whose response is the end of a wait rather than a read, and
+// waits for the work to end: a prompt (the response arrives when preflight ends, and
+// preflight is where an automatic context compaction happens) or a manual compaction (the
+// response is the summary itself). Such a wait is not measured by loopReplyCeiling, because
+// the agent working is not a client failing — the journal of one day here shows a model call
+// silent for 193s and a tool block followed 1480s later by its end.
+//
+// `ceiling` is the sender's own: the sender is the layer that knows what it asked the agent to
+// do, so the state of pi is not something the adapter guesses at a fixed number, and a test
+// states its bound in milliseconds rather than sitting through a production one. It is a
+// backstop, never a measurement of honest work: reaching it returns ErrAwaitingCeiling carrying
+// `why`, and reports a wait given up, not a piece of work finished. The response, the caller's
+// context, or the process ending close the wait (releasePending) whatever the number says.
+func (c *Client) SendAwaiting(ctx context.Context, command map[string]any, why string, ceiling AwaitingBound) (*RpcResponse, error) {
+	return c.awaitReply(ctx, command, ceiling.duration(), ErrAwaitingCeiling, why)
+}
+
+// awaitReply is the one wait both classes share: write the request, then let the response
+// resolve it, the ceiling fire, the caller's context end, or the process go away. The
+// ceiling and the error it returns are the caller's, so each class carries its own reason
+// and the code below cannot invent a third.
+func (c *Client) awaitReply(ctx context.Context, command map[string]any, ceiling time.Duration, ceilingErr error, why string) (*RpcResponse, error) {
 	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
@@ -358,13 +412,30 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 			_, _ = w.Write(append(data, '\n'))
 		}
 	}
-	ctxTimeout, cancel := context.WithTimeout(ctx, rpcTimeout)
+	ctxTimeout, cancel := context.WithTimeout(ctx, ceiling)
 	defer cancel()
 	select {
 	case reply := <-ch:
 		return reply.resp, reply.err
 	case <-ctxTimeout.Done():
-		return nil, ErrRPCTimeout
+		if ctx.Err() != nil {
+			// The caller gave up before the bound its class was given, and the two classes read that
+			// differently on purpose. A read the adapter bounds got no answer inside the window the
+			// caller allowed, which is the client failing to answer: the timeout identity is kept and
+			// the caller's reason is joined to it, so the bridge still replaces a client that answers
+			// nothing in the time it was given. A wait on the agent's own work is not the client's
+			// failure at all — a prompt's answer arrives when preflight ends, and a preflight can be a
+			// context compaction — so the caller's reason comes back alone, and a client that is merely
+			// working is never replaced by it.
+			if why == "" {
+				return nil, fmt.Errorf("%w: %w", ceilingErr, ctx.Err())
+			}
+			return nil, ctx.Err()
+		}
+		if why == "" {
+			return nil, ceilingErr
+		}
+		return nil, fmt.Errorf("%w: %s", ceilingErr, why)
 	}
 }
 
@@ -379,7 +450,10 @@ func (c *Client) Data(ctx context.Context, command map[string]any) (map[string]a
 	return resp.Data, nil
 }
 
-func (c *Client) Prompt(ctx context.Context, message string, images []ImageContent) (*RpcResponse, error) {
+// Prompt asks the agent to work, and the answer arrives when preflight ends — which is why the
+// caller states how long it will wait for that answer: a preflight can be an automatic context
+// compaction. Nothing in this package picks the number.
+func (c *Client) Prompt(ctx context.Context, message string, images []ImageContent, ceiling AwaitingBound) (*RpcResponse, error) {
 	command := map[string]any{"type": "prompt", "message": message}
 	if len(images) > 0 {
 		converted := make([]map[string]any, 0, len(images))
@@ -388,7 +462,7 @@ func (c *Client) Prompt(ctx context.Context, message string, images []ImageConte
 		}
 		command["images"] = converted
 	}
-	return c.Send(ctx, command)
+	return c.SendAwaiting(ctx, command, "prompt preflight", ceiling)
 }
 
 func (c *Client) Abort(ctx context.Context) (*RpcResponse, error) {
@@ -426,12 +500,14 @@ func ParseSessionInfo(resp *RpcResponse) (string, string, error) {
 	return sessionPath, sessionID, nil
 }
 
-func (c *Client) Compact(ctx context.Context, customInstructions string) (*RpcResponse, error) {
+// Compact asks pi for a summary of the context and waits for the summary itself, so the sender
+// states the bound it will give it.
+func (c *Client) Compact(ctx context.Context, customInstructions string, ceiling AwaitingBound) (*RpcResponse, error) {
 	command := map[string]any{"type": "compact"}
 	if customInstructions != "" {
 		command["customInstructions"] = customInstructions
 	}
-	return c.Send(ctx, command)
+	return c.SendAwaiting(ctx, command, "compaction", ceiling)
 }
 
 func (c *Client) NewSession(ctx context.Context, parentSession string) (*RpcResponse, error) {

@@ -27,21 +27,17 @@ Work the groups in order. Tick a row only when its Verify line is satisfied. Row
   - Verify: `go build ./...` green; the identity has one declaration in `client.go` and one binding in `protocol_bindings.go`.
 - [x] Commit the red test and its fix together, with a message naming the bug (a dead process left the senders waiting for a ceiling) and the spec clause it honours (`telegram-bridge`, "Detect agent process death").
 
-## 3. Two classes of wait in the adapter (new behaviour; Decision 1)
+## 3. Two classes of wait in the adapter, and the bound travels with whoever sends (new behaviour; Decision 1)
 
-- [ ] `internal/agent/pi/client.go`: keep the constant's name `rpcTimeout` (`client_test.go:14` asserts against it) and rewrite the comment at `:24-27` — it bounds the commands pi answers from its event loop, and it is not a statement about how long the agent may work. Say plainly what the comment does not say today: compaction and long generations are no longer this ceiling's business.
-  - Decision: design.md, Decision 1.
-  - Verify: the constant's value is still 120 s and its name is unchanged; `go test ./internal/agent/pi/` green, including `TestRPCTimeoutExceedsLegacyDefault`.
-- [ ] `internal/agent/pi/client.go`: add `SendAwaiting(ctx, command, why string)` with no per-request ceiling — the response, the caller's context, or the process ending close it — plus `var awaitingCeiling = 30 * time.Minute` beside `rpcTimeout`, which an in-package test shrinks. It returns the new identity `ErrAwaitingCeiling` when the backstop fires, logs `why`, and never reports the work as finished.
-  - Decision: design.md, Decision 1.
-  - Verify: `gofmt -l internal/agent/pi/` empty; `awaitingCeiling` appears once as a declaration, and its comment says what would hang without it.
-- [ ] `internal/agent/pi/client.go`: `Prompt()` and `Compact()` send through `SendAwaiting` (reasons `"prompt preflight"` and `"compaction"`); every other client method keeps `Send`. `Abort` stays on `Send` — `emergency-stop-for-runs` owns it and measures it against the current ceiling (design.md Decision 1's exclusion).
-  - Decision: design.md, Decision 1.
-  - Verify: `grep -n "SendAwaiting\|c.Send(" internal/agent/pi/client.go` shows exactly the two awaiting call sites; no other method moved.
-- [ ] Tests for both classes, in `internal/agent/pi/client_test.go`: an awaiting send whose response arrives after 30 s succeeds (raise on the old ceiling: it must not return `ErrRPCTimeout`); an awaiting send with `awaitingCeiling` shrunk to a few hundred ms returns `ErrAwaitingCeiling`; a process death releases an awaiting send with `ErrProcessGone`; a quick send still returns `ErrRPCTimeout` when pi never answers it.
-  - Decision: design.md, Decisions 1 and 3.
-  - Verify: all four green under `go test ./internal/agent/pi/ -race -v`.
-- [ ] Commit with a message that names the two classes and says plainly that the ceiling was not a measurement of the agent working.
+- [x] `internal/agent/pi/client.go`: rename the ceiling to what it bounds — `loopReplyCeiling = 120 * time.Second`, unchanged in value — and rewrite its comment: it bounds the commands pi answers from its event loop, and it says nothing about how long the agent may work. The legacy guard test (`client_test.go`, `TestRPCTimeoutExceedsLegacyDefault`) now asserts against the new name.
+  - Verify: the value is still 120 s, and `go test ./internal/agent/pi/` green.
+- [x] `SendAwaiting(ctx, command, why string, ceiling AwaitingBound)` — no bound for this class lives in the adapter at all, because the layer that knows what it asked the agent to do is the layer that says how long it will wait. `AwaitingBound` with the `Minutes(n)` and `Milliseconds(n)` spellings; the give-up returns `ErrAwaitingCeiling` carrying `why`, and never says the work finished.
+  - Verify: `grep -n "awaitingCeiling\|awaitingCap" internal/agent/pi/client.go` is an honest zero — no bound of this class is stored in the adapter; `gofmt -l internal/` empty.
+- [x] `Prompt` and `Compact` take the bound from their caller, and the bridge states it at every awaiting send: `sendPrompt` and its one re-send, `askCloserCall`, and `Compact`. The number lives in one place, `Manager.agentWait` (`defaultAgentWait` 30 minutes, `agentWaitBound()` answering for a session assembled without a manager), and `setAgentWait` is the seam a test uses.
+  - Verify: `grep -n "SendAwaiting(" internal/pi/manager.go` shows four sites, each passing `m.agentWaitBound()` or the ceiling handed down to it; no site passes a literal duration.
+- [x] Tests, every one of them finishing in milliseconds: an awaiting wait is ended by the answer, not by a clock the adapter owns; an awaiting wait gives up at the bound the sender stated and keeps `why` in the error; a quick read gives up at its own bound; a caller's deadline keeps the two classes apart (a read still counts as not answered, a wait on the agent's work does not); a process death releases one send of each class.
+  - Verify: `go test ./internal/agent/pi/ -race` green; the whole repository suite, `go test ./... -timeout 90s`, finishes in about 20 s with no package near the timeout.
+- [x] Commit with a message that names the two classes, the bound travelling with the sender, and the reason a bound nobody can state is a bound nobody can test.
 
 ## 4. Report a compaction at both ends, in the tense of its stage (new behaviour; Decisions 6 and 9)
 
@@ -67,13 +63,16 @@ Work the groups in order. Tick a row only when its Verify line is satisfied. Row
 - [ ] Put the measured interval on the end report (`ReportInfo.Elapsed`) so the completion sentence carries what the bridge measured, and make sure the start report carries none.
   - Decision: design.md, Decision 6.
   - Verify: the test asserts the start report's elapsed is zero and the end report's is the armed interval.
+- [ ] `sendPrompt` consults the session's clock: while a compaction is in flight, the recycle does not fire, whatever the send's error says — this is the sentence that keeps the incident from coming back through the three released identities.
+  - Decision: design.md, Decision 8.
+  - Verify: a test in `internal/pi` sets the clock by feeding the session a compaction-started report, wedges the client, and shows the client was not replaced while the clock ran and was replaced after it cleared.
 - [ ] Commit with a message saying the clock is pi's event, not the bridge's request timer.
 
 ## 6. `sendPrompt` reacts to causes, not to the clock (Decisions 4 and 8)
 
-- [ ] `internal/pi/manager.go` `sendPrompt` (`:1126-1145`): keep the recycle, narrow its condition to `ErrProcessGone`, `ErrStopped`, `ErrAwaitingCeiling`, and suppress it while the session's compaction clock runs. Log which identity it saw. Do not add a re-send: an in-flight prompt is not re-queued (`telegram-bridge`, "Do not re-queue prompts in flight at death"), and a give-up returns through the existing failed-send path (design.md Decision 4). `ErrAwaitingCeiling` reports the give-up and does not recycle.
+- [x] `internal/pi/manager.go` `sendPrompt`: keep the recycle and its single re-send, narrow its condition to the three released identities — `ErrProcessGone`, `ErrStopped`, `ErrAwaitingCeiling` — and log which one it saw. No second delivery path is added. Do not add a re-send: an in-flight prompt is not re-queued (`telegram-bridge`, "Do not re-queue prompts in flight at death"), and a give-up returns through the existing failed-send path (design.md Decision 4). `ErrAwaitingCeiling` reports the give-up and does not recycle.
   - Decision: design.md, Decisions 4 and 8.
-  - Verify: `grep -n "ErrRPCTimeout" internal/pi/manager.go` shows the identity nowhere in the recycle condition.
+  - Verify: `grep -n "ErrRPCTimeout" internal/pi/manager.go` shows the identity nowhere in the recycle condition. Done in the same commit as group 3, because the class split is what made the old condition meaningless.
 - [ ] Tests in `internal/pi`: a session whose compaction clock is running is never recycled; a released wait with a running clock still is not; a released wait with no clock recycles once and logs its cause.
   - Decision: design.md, Decision 8.
   - Verify: all green under `go test ./internal/pi/ -race`; each test names its cause in its own name.

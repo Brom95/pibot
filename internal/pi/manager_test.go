@@ -1054,21 +1054,28 @@ func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
 	}
 }
 
-// TestSendPromptRetriesWedgedClientInsteadOfParking guards the daemon bug where
-// a prompt sent to a wedged pi instance was parked in the queue instead of
-// replacing the stuck client and retrying: the user message never reached the
-// engine and the chat stayed silent until a manual new session.
-func TestSendPromptRetriesWedgedClientInsteadOfParking(t *testing.T) {
+// TestSendPromptReplacesAClientThatAnswersNoMore guards the promise that a prompt is not left
+// waiting on a client which cannot answer it any more: the send comes back released with the
+// reason, the session gets a client that can run the prompt, and the replacement happens
+// exactly once. The release itself — a process that ended, a client that was retired — is
+// pinned in internal/agent/pi; what is pinned here is what the bridge does when it sees one.
+func TestSendPromptReplacesAClientThatAnswersNoMore(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
+	m.setAgentWait(Milliseconds(60))
+	ctx := context.Background()
 
 	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	wedged := newSilentClient()
+	retired := newSilentClient()
 	m.sessions[convOf(77)] = s
-	s.Client = wedged
-	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
+	s.Client = retired
+	replacements := 0
+	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
+		replacements++
 		return newSilentClient(), nil
+	}
+	// A client being retired answers nothing more, and that is one of the causes sendPrompt acts on.
+	if err := retired.Stop(ctx); err != nil {
+		t.Fatalf("retire the client: %v", err)
 	}
 
 	if err := m.SendPrompt(ctx, 77, "/tmp", "hello", nil, nil); err != nil {
@@ -1076,8 +1083,49 @@ func TestSendPromptRetriesWedgedClientInsteadOfParking(t *testing.T) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.Client == wedged {
-		t.Fatalf("SendPrompt parked the prompt on a wedged client instead of replacing it")
+	if replacements != 1 {
+		t.Fatalf("a client that answers no more was replaced %d times, want exactly once", replacements)
+	}
+	if s.Client == retired {
+		t.Fatal("SendPrompt kept the session on a client that answers nothing")
+	}
+}
+
+// TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp is the other half of the same rule,
+// and the half that broke: the prompt response is written when preflight ends, a preflight can
+// be an automatic context compaction, and a deadline that passes during one belongs to the
+// caller, not to the client. Reading it as a wedged client replaced a healthy process, a
+// compaction that was cut appends nothing to the session, and the fresh process started the
+// same summarization from the beginning — measured in chat 123456789 as five «Контекст сжат»
+// reports with no answer among them, and four summarizations thrown away.
+func TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	// The bound the agent is given sits far beyond the caller's deadline, so the only thing that
+	// can end this wait is the caller — which is the case that used to burn a compaction.
+	m.setAgentWait(Minutes(30))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
+	working := newSilentClient()
+	m.sessions[convOf(77)] = s
+	s.Client = working
+	replacements := 0
+	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
+		replacements++
+		return newSilentClient(), nil
+	}
+
+	// Whatever the caller makes of the failed send, the client is not its business: it is
+	// simply still working, and moving the session off it is what destroyed the work.
+	_ = m.SendPrompt(ctx, 77, "/tmp", "hello", nil, nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if replacements != 0 {
+		t.Fatalf("a caller's deadline replaced a client that had done nothing wrong (%d times)", replacements)
+	}
+	if s.Client != working {
+		t.Fatal("the session was moved off a client that is merely still working")
 	}
 }
 

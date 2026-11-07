@@ -14,10 +14,11 @@ import (
 // value is the adapter's own, so a call through one cannot diverge from a call
 // through the other.
 type (
-	Client       = agentpi.Client
-	RpcResponse  = agentpi.RpcResponse
-	ImageContent = agentpi.ImageContent
-	ToolAction   = agentpi.ToolAction
+	Client        = agentpi.Client
+	RpcResponse   = agentpi.RpcResponse
+	ImageContent  = agentpi.ImageContent
+	ToolAction    = agentpi.ToolAction
+	AwaitingBound = agentpi.AwaitingBound
 )
 
 var (
@@ -26,6 +27,10 @@ var (
 	errStopped      = agentpi.ErrStopped
 	errRPCTimeout   = agentpi.ErrRPCTimeout
 	errProcessGone  = agentpi.ErrProcessGone
+	// The two spellings of a bound a sender states. A production call site writes minutes; a
+	// test writes milliseconds and finishes in milliseconds.
+	Minutes      = agentpi.Minutes
+	Milliseconds = agentpi.Milliseconds
 )
 
 // The detail policy is the centre's now (task 5.1): the levels a chat shows, the
