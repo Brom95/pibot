@@ -24,9 +24,9 @@ restart.
 
 - Verify it is live: `systemctl --user is-active pibot.service` (must be `active`).
 - Expect the restart to take minutes and to cut the call that asked for it: the
-  daemon drains a restart (the loaded unit exports `PIBOT_DRAIN_WINDOW_SECONDS="240"`,
-  `TimeoutStopSec=300`; `install.sh` now declares 120/180, and the unit keeps the older pair until
-  it is run again), and an agent working inside the daemon lives in the same
+  daemon drains a restart (the installed unit exports `PIBOT_DRAIN_WINDOW_SECONDS="120"` and
+  `TimeoutStopSec=180`, the pair `install.sh` declares; run `install.sh` again if the unit drifted
+  back), and an agent working inside the daemon lives in the same
   control group. Read the journal afterwards instead of adding tricks.
 - A manually started `~/.local/bin/pibot` (PPID 1, not under systemd) is not
   supported — kill it and run through the daemon instead.
@@ -48,8 +48,8 @@ handler as its command.
 
 Use these before rebuilding: `/reboot` costs a restart with no build, and a
 rebuild costs the drain window on top of it. The daemon's own drain stays what
-the unit declares (`PIBOT_DRAIN_WINDOW_SECONDS="240"`, `TimeoutStopSec=300` in the loaded unit;
-`install.sh` now writes 120/180, which lands on its next run);
+the unit declares (`PIBOT_DRAIN_WINDOW_SECONDS="120"`, `TimeoutStopSec=180` in the installed unit,
+which is the pair `install.sh` writes);
 `/reboot` does not shorten that window for the chats the reader did not name —
 nearly finished answers elsewhere still get their grace. The requirement
 `openspec/specs/telegram-bridge/spec.md` "A reinstall does not cut the reply in
@@ -269,6 +269,20 @@ single, well-tested utilities without breaking existing paths.
   возобновить, а стоп читателя — просьба про его ран, не разрешение выбросить чужую готовую работу.
   Исход при этом не меняется: `unacknowledged` остаётся `unacknowledged`, а то, что процесс был
   закончен, видно только в журнале.
+- **У рана два конца, и оба закрывают запись лежера (внедрено 2026-11-07, строки 12.11 и 12.12
+  change `emergency-stop-for-runs`).** Центр говорит об окончании рана в двух грамматиках:
+  `contract.RunEnd` (ответ) или `contract.RunError` (отказ) — и это «first-class kind, not a RunEnd»,
+  одна ветка на ран, а смерть процесса выбирает одну из двух тоже. Веттка `RunError` в
+  `handleStreamEvent` обязана устроить тот же порядок, что и ветка ответа:
+  `beginRunSettlement` → доставка → `RecordDelivery` → `CloseRun` → `endRunSettlement` →
+  `firePendingRestart`; иначе запись висит, и следующий дренаж стоит над раном, у которого нет
+  будущего (замер: 1m8.7s поверх рана, который закончился 74 с назад). Разница только в том, что
+  читатель читает строку отказа, а не ответ. Реализованный стоп, на который агент не ответил,
+  держит запись открытой намеренно — мост знает только то, что попросил; отказывается от неё
+  дренаж, и строка его называет названным ожиданием. Второй замер той же строки: окно дренажа
+  начиналось через 24 с и 30 с после сигнала, потому что петля сидела в длинном полле на 30 с;
+  полл шлётся на контексте, который дренаж заканчивает сам (`armPollCancel` / `releasePollPark`),
+  а неполученные апдейты остаются не подтверждёнными и приходят следующему процессу.
 - **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`
