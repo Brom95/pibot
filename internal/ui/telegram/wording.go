@@ -216,7 +216,13 @@ const (
 	// QuestionRefusalTaken tells the chat that its refusal was taken as its answer, which is a decision the
 	// reader made and not a failure of the dialog.
 	QuestionRefusalTaken Code = "question-refusal-taken"
-	FolderMarker         Code = "folder-marker"
+	// The two footer words of reader-text-steers-the-run say what became of the reader's last message while
+	// his chat had a run going: it joined that run, or it waits for one. They are two codes because they are
+	// two different facts, and the second must never be softened into the first: the kernel's own answer about
+	// a steer says the text was taken into a queue, not that a model read it (docs/rpc-commands.md:66).
+	StatuslineArrivalJoined  Code = "statusline-arrival-joined"
+	StatuslineArrivalWaiting Code = "statusline-arrival-waiting"
+	FolderMarker             Code = "folder-marker"
 )
 
 var sentences = map[Code]string{
@@ -265,30 +271,36 @@ var sentences = map[Code]string{
 	PositionHeader:             "header",
 	PositionFooter:             "footer",
 	PositionButtonHeader:       "Header", PositionButtonFooter: "Footer",
-	MenuNewSession:                 "🚀 New session",
-	MenuProjects:                   "🗂 Projects",
-	MenuLastSession:                "🕐 Last working session",
-	MenuSettings:                   "⚙️ Settings",
-	MenuStopRun:                    "🛑 Стоп",
-	MenuRebootNow:                  "♻️ Перезапустить сейчас",
-	ProjectAdd:                     "🆕 Add project",
-	DirChoose:                      "Choose current directory",
-	DirCreate:                      "🆕 Create new dir",
-	DirUp:                          "⬀ ../",
-	SessionNew:                     "➕ New session",
-	PagerPrev:                      "⬅ Prev",
-	PagerManage:                    "⚙ Manage",
-	PagerNext:                      "➡ Next",
-	SessionsDeleteAll:              "🗑 Delete all sessions",
-	ConfirmDelete:                  "▸ Удалить",
-	Cancel:                         "Отмена",
-	QuestionAnswered:               "✅ Твой ответ передан на вопрос:",
-	QuestionAnsweredByTypedWords:   "✅ Твои слова переданы на вопрос с вариантами. Нажатие варианта больше не действует:",
-	QuestionUncarried:              "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
-	QuestionAmbiguous:              "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
-	QuestionTaken:                  "✅ Принятый вариант:",
-	QuestionTakenUnnamed:           "✅ Ответ принят.",
-	QuestionRefusalTaken:           "✅ Отказ принят.",
+	MenuNewSession:               "🚀 New session",
+	MenuProjects:                 "🗂 Projects",
+	MenuLastSession:              "🕐 Last working session",
+	MenuSettings:                 "⚙️ Settings",
+	MenuStopRun:                  "🛑 Стоп",
+	MenuRebootNow:                "♻️ Перезапустить сейчас",
+	ProjectAdd:                   "🆕 Add project",
+	DirChoose:                    "Choose current directory",
+	DirCreate:                    "🆕 Create new dir",
+	DirUp:                        "⬀ ../",
+	SessionNew:                   "➕ New session",
+	PagerPrev:                    "⬅ Prev",
+	PagerManage:                  "⚙ Manage",
+	PagerNext:                    "➡ Next",
+	SessionsDeleteAll:            "🗑 Delete all sessions",
+	ConfirmDelete:                "▸ Удалить",
+	Cancel:                       "Отмена",
+	QuestionAnswered:             "✅ Твой ответ передан на вопрос:",
+	QuestionAnsweredByTypedWords: "✅ Твои слова переданы на вопрос с вариантами. Нажатие варианта больше не действует:",
+	QuestionUncarried:            "🚫 Этот вопрос задан в интерфейсе самого агента, и ответить из чата на него нельзя. Я не буду отвечать вместо тебя.",
+	QuestionAmbiguous:            "В этом чате открыто несколько вопросов, и я не угадываю, к какому из них относится твоё сообщение. Оно ушло как обычное сообщение. Ответь по контролам того вопроса, который ты имел в виду:",
+	QuestionTaken:                "✅ Принятый вариант:",
+	QuestionTakenUnnamed:         "✅ Ответ принят.",
+	QuestionRefusalTaken:         "✅ Отказ принят.",
+	// Short words, because a statusline footer is a strip of small text between two of the reader's own
+	// messages, and "the run has not read it yet" is what the second word promises and the first one must not
+	// claim. «ран» is named where it cannot be misread: «в ран» is the run, and «ждёт своей очереди» says
+	// whose turn the message waits for without promising that the wait is over.
+	StatuslineArrivalJoined:        "передано в ран",
+	StatuslineArrivalWaiting:       "ждёт своей очереди",
 	ReportContextCompacted:         "⏳ Контекст сжат",
 	ReportContextCompacting:        "⏳ Готовлю сжатие контекста — это займёт минуты",
 	ReportContextCompactingOngoing: "⏳ Контекст сжимается уже " + IntervalSlot + ", агент продолжает работу. /stop — прервать",
@@ -513,6 +525,21 @@ func humanPlural(n int, one, few, many string) string {
 // Sentence returns the wording for a code. An unknown code yields an empty string rather than an
 // invented one: a caller that meant to tell a reader something has to notice it did not.
 func Sentence(code Code) string { return sentences[code] }
+
+// StatuslineArrival is the footer's word for what became of the reader's last message: the text joined the
+// run that was already going, or it waits for a run to end before the agent reads it (row 3.2 of
+// reader-text-steers-the-run, D5 there: the reader is told once, in the run's own line, and no separate
+// message is sent about it).
+//
+// The caller answers the third case by not calling: a chat whose reader message started its own run, or whose
+// run has closed, has nothing to say here, and a footer that kept claiming a wait after the wait ended would
+// be the same lie in the other direction.
+func StatuslineArrival(joined bool) string {
+	if joined {
+		return sentences[StatuslineArrivalJoined]
+	}
+	return sentences[StatuslineArrivalWaiting]
+}
 
 // StreamLevelLabel composes the label a stream carries on a button: its own word and the word for
 // the level it is on. The centre decides which stream and which level; the words and the shape of

@@ -1225,6 +1225,10 @@ type stubAgent struct {
 	cutReason  string
 	cutParked  int
 	lastCutWhy string
+	// arrival is this stand-in's answer about what became of the reader's last message (row 3.2 of
+	// reader-text-steers-the-run): a test decides which of the two footer words it will see, and the zero
+	// value is the third case - nothing of the reader's is in flight.
+	arrival pi.PromptArrival
 	// sendPark, when non-nil, holds the prompt side busy: the first SendPrompt closes sendParked and then
 	// waits for sendPark itself to be closed. Row 12.14 of emergency-stop-for-runs needs a working side
 	// that is standing inside the very run a drain is asked to stand behind, because that is the only way
@@ -1338,6 +1342,10 @@ func (f *stubAgent) State(ctx context.Context, chatID int64) (string, error) {
 	}
 	return "idle", nil
 }
+
+// LastPromptArrival answers with what the test installed, because the answer is a fact about the centre's
+// run, and a bridge test states that fact rather than building a run to produce it.
+func (f *stubAgent) LastPromptArrival(chatID int64) pi.PromptArrival { return f.arrival }
 
 func (f *stubAgent) SetDir(ctx context.Context, chatID int64, dir string) error {
 	f.lastDir = dir

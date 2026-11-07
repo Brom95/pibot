@@ -3021,6 +3021,16 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) tui.StatusLinePart
 			tui.RichBlockDivider(),
 		}
 	}
+	// The run's own word about the reader's last message (rows 3.1-3.2 of reader-text-steers-the-run, and D5
+	// there: the reader is told once, in the run's own line). The centre answered which of the two happened;
+	// this package owns the word for it, and nothing is said when the chat has nothing in flight. The footer
+	// is never created for the sake of this word either - a chat that put every element in its header keeps
+	// having no footer, which is what its own settings say (statusline-element-placement).
+	if len(footerParts) > 0 {
+		if arrival := b.prompts.LastPromptArrival(chatID); arrival != pi.ArrivalNone {
+			footerParts = append(footerParts, tui.StatuslineArrival(arrival == pi.ArrivalJoined))
+		}
+	}
 	if len(footerParts) > 0 {
 		parts.Footer = []map[string]any{tui.RichBlockFooter(tui.RichText(strings.Join(footerParts, " · ")))}
 	}

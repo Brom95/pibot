@@ -28,6 +28,11 @@ type PromptRunner interface {
 	CutRun(ctx context.Context, chatID int64, why string) CutResult
 	Compact(ctx context.Context, chatID int64, instruction string) error
 	State(ctx context.Context, chatID int64) (string, error)
+	// LastPromptArrival answers what became of the last reader message of this chat: it joined the run that
+	// was already going, it waits for a run to end, or nothing of the sort is in flight. The bridge shows
+	// that answer in the run's own footer (reader-text-steers-the-run row 3.2), which is why the port carries
+	// a fact and not a sentence: the centre states which of the two happened, the interface words it (row 3.1).
+	LastPromptArrival(chatID int64) PromptArrival
 	CloseAll(ctx context.Context)
 }
 

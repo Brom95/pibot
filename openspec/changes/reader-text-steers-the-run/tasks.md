@@ -158,9 +158,24 @@
     integer kind with `ArrivalNone` as the zero value - the day it is spelled as a string, the centre has
     chosen the interface's words for it. `TestNoReadersSentenceIsSpelledAboutTheArrivalInTheCentre` scans the
     centre's own sources for the reader's Russian wording and finds none, which is where 3.2 puts the footer.
-- [ ] 3.2 The statusline footer says which of the two the reader's last message was.
+- [x] 3.2 The statusline footer says which of the two the reader's last message was.
   - Verify: interface tests on the footer showing both words and showing the footer unchanged for a chat with
     no message in flight.
+  - Done. `statusLineFor` appends the word to the footer it already builds (`internal/bot/bot.go`), the words
+    live in the interface's own table (`StatuslineArrivalJoined` / `StatuslineArrivalWaiting` in
+    `internal/ui/telegram/wording.go`: «передано в ран», «ждёт своей очереди»), and the fact reaches the bridge
+    as `pi.PromptArrival` through the `PromptRunner` port - the port member is named and reasoned in
+    `internal/pi/port_seam_test.go`'s `addedCount`, since the seam this port replaced never carried the question.
+    The interface tests drive the real draft path:
+    `TestStatusLineFooterSaysTheReadersTextJoinedTheRun`, `TestStatusLineFooterSaysTheReadersTextWaitsForItsRun`,
+    `TestStatusLineFooterUnchangedWhenTheChatHasNothingInFlight`, plus two the row did not ask for but the
+    placement rule owns - `TestArrivalWordNeverCreatesAFooter` (a chat that positioned every element in its
+    header keeps having no footer) and `TestArrivalWordTravelsOnEveryMessageOfTheRunWithoutANewOne` (the word
+    rides the run's own interim update, and the bridge sends nothing extra - D5's "told once").
+    The requirement the footer had until now ("footer text containing only the elements configured") is
+    modified by this change in `specs/statusline-element-placement/spec.md`, because the two specs would
+    otherwise contradict each other: prompt-steering says the run's status names what became of the reader's
+    message, and the old sentence made room for configured elements only.
 
 ## 4. Controls stop sharing a lane with the text they must cut
 

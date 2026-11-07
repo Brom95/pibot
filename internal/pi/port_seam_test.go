@@ -125,6 +125,11 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		// reader is not waiting on. The old seam's Abort waited for the conversation to go idle and gave up
 		// on the fact of whether the cut landed, so the interface had nothing honest to word (row 5).
 		"CutRun": "emergency-stop-for-runs rows 3 and 5: a stop that comes back as one of four named things, not as silence",
+		// reader-text-steers-the-run row 3.2: the footer of the run says which of the two became of the reader's
+		// last message. The old seam reported only whether a chat was running, which is not the question a
+		// reader asks when his message arrived during a run - and the answer is a fact, so the interface that
+		// words it can ask for it (row 3.1 spells no sentence in the centre).
+		"LastPromptArrival": "reader-text-steers-the-run row 3.2: joined the run in flight, or waits for one",
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {
