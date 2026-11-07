@@ -245,11 +245,25 @@
     change chose: `telegram-bridge` was last written by e2cd522 today when emergency-stop-for-runs' stop
     requirements were synced in, and `statusline-element-placement` was last written on 2026-10-31 (796af6d);
     neither carries a line this change wrote, and this change's own delta files validate clean.
-- [ ] 5.2 Land it where the reader can use it: `go build -o ~/.local/bin/pibot .`,
+- [x] 5.2 Land it where the reader can use it: `go build -o ~/.local/bin/pibot .`,
   `systemctl --user restart pibot.service`, journal read afterwards.
   - Verify: the build and the restart are the routine `AGENTS.md` declares, and the journal read afterwards names
     the new process's `vcs.revision`. The handover itself belongs to the tests of rows 2.x: no live window with a
     run in flight is quoted, and no before/after wall seconds either.
+  - Done, on the routine and nothing else: `go build -o ~/.local/bin/pibot .`, then `systemctl --user restart
+    pibot.service`. The binary's own stamp is `build vcs.revision=84645255293051b2b548638a7eedcffea0fc7ef1`
+    (commit 8464525), and the process answering now is pid 928429 with the same stamp read off it the way
+    `AGENTS.md` prescribes - `strings -a /proc/928429/exe` → `build vcs.revision=84645255293051b2b548638a7eedcffea0fc7ef1`,
+    so the code this change wrote is what serves Telegram; `is-active` is `active`. The old process was pid
+    831437, stamped `vcs.revision=9727720e3ab7…` - the two stamps differ by exactly this change.
+    The journal read afterwards names the drain the restart went through: `23:41:27 shutdown signal received,
+    draining the run in progress` → `drain: waiting up to 2m0s for 1 run(s) in flight` → `23:41:42 drain:
+    1 run(s) still unsettled after the grace, asking the agent adapter to end their turns` → `drain: finished,
+    the answer being written was delivered` → `Stopped` / `Started pibot.service` at 23:41:42 → `pibot[928429]
+    reboot announced to chat=123456789 at the wake-up of its session: owed=false`. The run in flight was this
+    agent's own, in the chat the reader names, and the cut is the one the unit's declared drain window owns;
+    nothing here is claimed about the handover of a steered message - that is rows 2.x's tests, and this row
+    takes no live window with a run in flight and quotes no before/after wall seconds.
 - [x] 5.3 The control lane re-held, in mocks.
   - Verify: row 4.1's predicate tested - each bridge control recognised before the lanes are chosen, so none of
     them can be handed to the side that waits for a run. What a control used to wait is already recorded in
