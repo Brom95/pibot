@@ -25,7 +25,7 @@ Work the groups in order. Tick a row only when its Verify line is satisfied. Row
 [x] Declare `ErrProcessGone` in `internal/agent/pi/client.go` beside `ErrStopped` and `ErrRPCTimeout` (`:21-22`) with a sentence naming which wait it ends, and add one binding line in `internal/pi/protocol_bindings.go` beside `errStopped`/`errRPCTimeout` (`:26-27`).
   - Decision: design.md, Decision 3.
   - Verify: `go build ./...` green; the identity has one declaration in `client.go` and one binding in `protocol_bindings.go`.
-- [ ] Commit the red test and its fix together, with a message naming the bug (a dead process left the senders waiting for a ceiling) and the spec clause it honours (`telegram-bridge`, "Detect agent process death").
+- [x] Commit the red test and its fix together, with a message naming the bug (a dead process left the senders waiting for a ceiling) and the spec clause it honours (`telegram-bridge`, "Detect agent process death").
 
 ## 3. Two classes of wait in the adapter (new behaviour; Decision 1)
 

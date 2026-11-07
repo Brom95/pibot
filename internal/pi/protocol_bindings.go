@@ -25,6 +25,7 @@ var (
 	newSilentClient = agentpi.NewSilentClient
 	errStopped      = agentpi.ErrStopped
 	errRPCTimeout   = agentpi.ErrRPCTimeout
+	errProcessGone  = agentpi.ErrProcessGone
 )
 
 // The detail policy is the centre's now (task 5.1): the levels a chat shows, the

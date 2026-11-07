@@ -21,6 +21,12 @@ import (
 var ErrStopped = errors.New("pi client stopped")
 var ErrRPCTimeout = errors.New("pi rpc timeout")
 
+// ErrProcessGone ends a request that was waiting on a pi process which has exited. The
+// response it awaited can never arrive, so nothing may keep the caller waiting for it:
+// telegram-bridge promises «a process-exited error to the caller instead of blocking
+// until the request timeout» ("Detect agent process death").
+var ErrProcessGone = errors.New("pi process exited while the request was waiting")
+
 // rpcTimeout bounds a single pi rpc call (prompt, abort, get_state, ...).
 // Long agent generations — reasoning, tool loops, context compaction — routinely
 // exceed the previous 30s ceiling, which made Send fail with ErrRPCTimeout and
@@ -42,6 +48,13 @@ type RpcResponse struct {
 	Error   string         `json:"error"`
 }
 
+// rpcReply is one answer handed to a waiting Send: either pi's response, or the reason
+// the wait ended without one. A nil resp with a nil err is a bug, not a third state.
+type rpcReply struct {
+	resp *RpcResponse
+	err  error
+}
+
 type Client struct {
 	cmd       *exec.Cmd
 	stdin     io.WriteCloser
@@ -49,7 +62,7 @@ type Client struct {
 	stderr    io.Writer
 	nextID    int
 	mu        sync.Mutex
-	pending   map[string]chan *RpcResponse
+	pending   map[string]chan rpcReply
 	listeners []func(map[string]any)
 	stopped   bool
 	// onExit, when set, runs once the underlying pi process has exited.
@@ -67,7 +80,7 @@ type Client struct {
 // adapter offers the shape openly instead of letting a test reach into the
 // struct's internals to rebuild it.
 func NewSilentClient() *Client {
-	return &Client{pending: map[string]chan *RpcResponse{}, listeners: []func(map[string]any){}}
+	return &Client{pending: map[string]chan rpcReply{}, listeners: []func(map[string]any){}}
 }
 
 // piCommand composes the process pi is started as. "--mode rpc" is the adapter's
@@ -117,7 +130,7 @@ func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *
 
 func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error) {
 	c := &Client{
-		pending:   map[string]chan *RpcResponse{},
+		pending:   map[string]chan rpcReply{},
 		listeners: []func(map[string]any){},
 	}
 	cmd := piCommand(ctx, cliPath, args, cwd)
@@ -141,6 +154,11 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 	go c.readLoop(stdout)
 	go func() {
 		_ = cmd.Wait()
+		// The process is gone, so no response line can ever arrive for a request still waiting
+		// on it. Release those senders first, with the identity that says so, and only then tell
+		// the owner that the process ended — that order is what lets Manager::onProcessExit find a
+		// session whose senders have already been answered.
+		c.releasePending(ErrProcessGone)
 		c.mu.Lock()
 		fn := c.onExit
 		c.mu.Unlock()
@@ -201,7 +219,7 @@ func (c *Client) handleLine(line string) {
 			if v, ok := raw["error"].(string); ok {
 				resp.Error = v
 			}
-			ch <- resp
+			ch <- rpcReply{resp: resp}
 		}
 		return
 	}
@@ -218,7 +236,7 @@ func (c *Client) handleLine(line string) {
 	}
 }
 
-func (c *Client) takePending(id string) (chan *RpcResponse, bool) {
+func (c *Client) takePending(id string) (chan rpcReply, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch, ok := c.pending[id]
@@ -265,7 +283,28 @@ func (c *Client) Stop(ctx context.Context) error {
 		// job. The direct kill stays as the fallback for a child with no group of its own.
 		endChildGroup(c.cmd.Process.Pid)
 	}
+	// A client being retired answers nothing more, so a sender must not be left waiting for an
+	// answer from it either: the send that is in flight learns the client is stopped now, rather
+	// than waiting out rpcTimeout to learn it.
+	c.releasePending(ErrStopped)
 	return nil
+}
+
+// releasePending hands every request still waiting on pi the reason it will never be answered.
+// It drains the map under the lock, so it is safe to call more than once and from more than one
+// place — a response line racing the release resolves exactly one of the two, because
+// takePending removes the entry. Each channel is buffered at 1, so the sweep never blocks.
+func (c *Client) releasePending(err error) {
+	c.mu.Lock()
+	waiters := make([]chan rpcReply, 0, len(c.pending))
+	for id, ch := range c.pending {
+		delete(c.pending, id)
+		waiters = append(waiters, ch)
+	}
+	c.mu.Unlock()
+	for _, ch := range waiters {
+		ch <- rpcReply{err: err}
+	}
 }
 
 // endChildGroup ends a started child and asks its group to end with it, giving the child the window
@@ -311,7 +350,7 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 		c.mu.Unlock()
 		return nil, ErrStopped
 	}
-	ch := make(chan *RpcResponse, 1)
+	ch := make(chan rpcReply, 1)
 	c.pending[id] = ch
 	c.mu.Unlock()
 	if c.stdin != nil {
@@ -322,8 +361,8 @@ func (c *Client) Send(ctx context.Context, command map[string]any) (*RpcResponse
 	ctxTimeout, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
 	select {
-	case resp := <-ch:
-		return resp, nil
+	case reply := <-ch:
+		return reply.resp, reply.err
 	case <-ctxTimeout.Done():
 		return nil, ErrRPCTimeout
 	}
