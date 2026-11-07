@@ -208,9 +208,40 @@
     and the wall seconds quoted, and the reader's one line naming what was cut. 12.2 and 12.5 keep their own
     wording; this row is the mechanism, they are the deadline and the numbers.
 
-- [ ] 12.9 Repo gate and the two changes read together.
-  - Verify: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, `-race` on the packages
-    this change touched, and `openspec validate --strict` on this change and on
-    `reader-text-steers-the-run`, with the output quoted (`goal-rides-the-agent-loop` was withdrawn on 2026-11-06,
-    so it is an archive directory, not a validate target).
+- [x] 12.9 Repo gate and the two changes read together.
+  - Verify, run 2026-11-07 over the tree this change leaves behind (`gofmt -l internal/` printed nothing; `go build ./...`
+    and `go vet ./...` clean):
+
+    ```
+    ok  github.com/brom/pibot/internal/agent       0.092s
+    ok  github.com/brom/pibot/internal/agent/pi    4.185s
+    ok  github.com/brom/pibot/internal/app         0.046s
+    ok  github.com/brom/pibot/internal/bot         7.038s
+    ok  github.com/brom/pibot/internal/config      0.004s
+    ok  github.com/brom/pibot/internal/contract    0.009s
+    ok  github.com/brom/pibot/internal/format      0.002s
+    ok  github.com/brom/pibot/internal/manager    10.688s
+    ok  github.com/brom/pibot/internal/pi         19.407s
+    ok  github.com/brom/pibot/internal/telegram    2.514s
+    ok  github.com/brom/pibot/internal/ui          0.006s
+    ok  github.com/brom/pibot/internal/ui/telegram 0.032s
+    ```
+
+    `-race` on the four packages this change touched, one run, no warnings:
+
+    ```
+    ok  github.com/brom/pibot/internal/pi        20.836s
+    ok  github.com/brom/pibot/internal/agent/pi   5.272s
+    ok  github.com/brom/pibot/internal/manager   10.164s
+    ok  github.com/brom/pibot/internal/bot        8.144s
+    ```
+
+    Both changes validate:
+
+    ```
+    Change 'emergency-stop-for-runs' is valid
+    Change 'reader-text-steers-the-run' is valid
+    ```
+
+    `goal-rides-the-agent-loop` is an archive directory, not a validate target, as this row says.
 
