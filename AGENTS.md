@@ -174,7 +174,10 @@ single, well-tested utilities without breaking existing paths.
   `result` → Compacted; ни одного из трёх — репорта нет (выдуманное «сжат»
   запрещено). Формулировки — в `internal/ui/telegram/wording.go`
   (`humanInterval`: «2 мин 39 с»), `threshold` читателю не показывается. Обе границы
-  компакции пишутся в журнал (`journalEventTypes`).
+  компакции пишутся в журнал (`journalEventTypes`). pi объявляет одно сжатие дважды (замер
+  2026-11-07: два `compaction_start` в 1.4 с), читатель получает одно объявление:
+  `armCompactionClock` отвечает, завёл ли он часы, а `handleReportEvent` не показывает
+  объявление, на которое часы уже отвечены.
 - **Где смотреть правду о зависшем чате:** `PI_SESSION_FILE`/`PI_SESSION_ID` процесса,
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`

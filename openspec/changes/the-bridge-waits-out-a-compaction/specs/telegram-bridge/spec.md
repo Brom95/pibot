@@ -43,6 +43,11 @@ The system SHALL treat an operation the agent has begun and not finished as work
 - **WHEN** the reader stops a run whose agent is inside a long operation
 - **THEN** the stop reaches the agent, the operation ends as cancelled, and the reader is told it was cancelled rather than completed
 
+#### Scenario: The agent announces one operation twice
+
+- **WHEN** the agent announces the same long operation more than once before it ends
+- **THEN** the reader is told about the operation once, and any further word about it carries either the time already waited or how the operation ended
+
 ## MODIFIED Requirements
 
 ### Requirement: Detect agent process death

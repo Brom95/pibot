@@ -70,6 +70,14 @@ Work the groups in order. Tick a row only when its Verify line is satisfied. Row
 - [x] `internal/pi/journal.go`: put both ends of a compaction into the set of events worth a journal record, so the wait leaves a trace an operator can read after the fact.
   - Decision: design.md, Decision 2; the closing field observation of this change reads these two lines.
   - Verify: `TestACompactionBoundaryIsAJournalRecord` in `internal/pi/journal_noise_test.go` — two events, two records, each naming its type — sits beside `TestAStreamedDeltaIsNotAJournalRecord`, which keeps the opposite half of the rule.
+- [x] A compaction pi announces twice reaches the reader as one announcement. `armCompactionClock` answers
+  whether it armed the clock, `keepCompactionClock` answers whether this report is to be shown, and
+  `handleReportEvent` drops the report the clock has already answered with.
+  - Decision: design.md, Decision 3 — pi really does announce twice (measured 1.4 s apart in the run that
+    opened at 08:33:14 on 2026-11-07), and the reader who counts these messages was complaining about counting
+    them twice.
+  - Verify: `TestOneCompactionIsAnnouncedOnceEvenWhenTheAgentAnnouncesItTwice` — two `compaction_start` events
+    arrive, one announcement reaches the bus, and the end report still arrives afterwards.
 - [x] Commit with a message saying the clock is pi's event, not the bridge's request timer.
   - Verify: the commit carries `internal/pi/manager.go`, `internal/pi/journal.go` and their tests together, and says in its own text that the clock is armed by pi's `compaction_start` and cleared by pi's `compaction_end` (plus a run end and a process death), never by a bridge timer over a request.
 

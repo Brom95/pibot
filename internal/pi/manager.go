@@ -1835,12 +1835,26 @@ func (s *Session) noteChromeRefusal(method string) {
 // clock is written from an event: the start report arms the clock, the end report stops it and carries
 // the interval the clock measured. The clock is armed before the start report is delivered so that a
 // send released a moment later cannot mistake an agent at work for a client that answers no more.
+// handleReportEvent converts a pi CLI mid-run status event into a manager-domain
+// contract.BlockReport and emits it through the output bus.
+//
+// The two ends of a compaction pass through here, and this is the one place the session's compaction
+// clock is written from an event: the start report arms the clock, the end report stops it and carries
+// the interval the clock measured. The clock is armed before the start report is delivered so that a
+// send released a moment later cannot mistake an agent at work for a client that answers no more.
+//
+// The clock keeps the one copy of what the reader has been told about this compaction, and it is the
+// reason one announcement reaches the reader when the agent made two of them: a report the clock has
+// already answered with is dropped here, before it can become a second identical line in the reader's
+// message.
 func (s *Session) handleReportEvent(ev map[string]any) {
 	block := agentpi.ReportBlock(ev)
 	if block == nil {
 		return
 	}
-	s.keepCompactionClock(&block.Report)
+	if !s.keepCompactionClock(&block.Report) {
+		return
+	}
 	s.reportBlock(block)
 }
 
@@ -1856,27 +1870,46 @@ func (s *Session) reportBlock(block *contract.Block) {
 // clears it and answers the interval the clock measured onto the report. The interval is carried rather
 // than spoken — the bridge is the party that measured the wait, and the interface that shows the reader
 // a report owns the words for a duration.
-func (s *Session) keepCompactionClock(info *contract.ReportInfo) {
+// keepCompactionClock is the clock's one writing site: an announced compaction arms it, an ending
+// clears it and answers the interval the clock measured onto the report. The interval is carried rather
+// than spoken — the bridge is the party that measured the wait, and the interface that shows the reader
+// a report owns the words for a duration.
+//
+// It answers whether the reader is to be told about this report at all, and it says no exactly once: pi
+// announces one compaction twice — measured in the run that opened at 08:33:14 on 2026-11-07, where the
+// two announcements arrived 1.4 s apart — and a reader who has been told «Готовлю сжатие контекста» once
+// is not helped by being told it again a second and a third time. The repeat that follows this one comes
+// from the clock and carries a measured interval, which is a different sentence and a different reason to
+// open one's mouth.
+func (s *Session) keepCompactionClock(info *contract.ReportInfo) bool {
 	switch info.Kind {
 	case contract.ReportContextCompacting:
-		s.armCompactionClock()
+		return s.armCompactionClock()
 	case contract.ReportContextCompacted, contract.ReportContextCompactionCancelled, contract.ReportContextCompactionFailed:
 		info.Elapsed = s.clearCompactionClock()
+		return true
 	}
+	return true
 }
 
 // armCompactionClock starts the one clock this session keeps about a compaction, and a clock already
 // running is left running: pi can announce the same operation twice on a retry, and a reader told
 // «уже 4 мин» must not be reset to a fresh three minutes by the retry that follows it.
-func (s *Session) armCompactionClock() {
+// armCompactionClock starts the one clock this session keeps about a compaction and answers whether it
+// armed it — yes only for the clock's first start. A clock already running is left running: pi can
+// announce the same operation twice on a retry (measured 1.4 s apart on 2026-11-07), and a reader told
+// «уже 4 мин» must not be reset to a fresh three minutes by the retry that follows it, nor told the same
+// announcement a second time.
+func (s *Session) armCompactionClock() bool {
 	s.mu.Lock()
 	if s.compactionTimer != nil {
 		s.mu.Unlock()
-		return
+		return false
 	}
 	s.compactionStarted = time.Now()
 	s.armCompactionRoundLocked()
 	s.mu.Unlock()
+	return true
 }
 
 // compactionRound is the identity of one scheduled look at a compaction the reader was told about. The

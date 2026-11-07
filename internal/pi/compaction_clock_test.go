@@ -90,6 +90,35 @@ func TestACompactionIsReportedAtBothEndsAndTheEndCarriesWhatTheBridgeMeasured(t 
 	}
 }
 
+// TestOneCompactionIsAnnouncedOnceEvenWhenTheAgentAnnouncesItTwice is the reader's protection against the
+// duplicate they were already complaining about. pi announces one compaction twice — measured in the run
+// that opened at 08:33:14 on 2026-11-07, where the two `compaction_start` events arrived 1.4 s apart — and
+// the reader who counts these messages must not be handed the same announcement twice for one operation.
+// Only the clock's own repeat is allowed to speak again after the first announcement, and it says something
+// the first one could not: how long the wait has already cost.
+func TestOneCompactionIsAnnouncedOnceEvenWhenTheAgentAnnouncesItTwice(t *testing.T) {
+	m, out, s := compactionRunningSession(t, 89)
+	m.setCompactionFollowUp(time.Hour)
+
+	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	if first, ok := nextReport(t, out, 2*time.Second); !ok || first.Kind != contract.ReportContextCompacting {
+		t.Fatalf("the announcement did not reach the reader: %+v ok=%v", first, ok)
+	}
+
+	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	if again, ok := nextReport(t, out, 50*time.Millisecond); ok {
+		t.Fatalf("the reader was told about one compaction twice, and the second announcement of the same operation is the duplicate this change exists to stop: %+v", again)
+	}
+
+	// The operation still has to end in the reader's eyes, and the end is a different sentence.
+	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false,
+		"result": map[string]any{"summary": "s"}})
+	end, ok := nextReport(t, out, 2*time.Second)
+	if !ok || end.Kind != contract.ReportContextCompacted {
+		t.Fatalf("suppressing the duplicate announcement also suppressed the end of the compaction: %+v ok=%v", end, ok)
+	}
+}
+
 // TestACompactionThatOutlastsItsIntervalSaysAgainThatItIsStillWaiting is the reader of a long wait: one
 // announcement is not enough when the wait is minutes, and the repeat is what tells them the wait is
 // known. It arrives with the elapsed time, and it stops the moment the agent says how it ended — a
