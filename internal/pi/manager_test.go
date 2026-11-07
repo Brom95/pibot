@@ -984,32 +984,30 @@ func TestSwitchSessionRestartsWedgedClient(t *testing.T) {
 	}
 }
 
-// TestAbortClearsStuckRunningStatus guards the state transition after a stop
-// request: aborting a running session must clear the running marker, otherwise
-// every later prompt is parked in the queue instead of reaching the engine.
-func TestAbortClearsStuckRunningStatus(t *testing.T) {
+// TestACutOfAStuckRunLeavesNoPromiseBehind is row 5's other half of a promise the old Abort made and
+// this change takes away. The old one set the session idle by hand after asking pi to abort, so a chat
+// could be called idle with its run still streaming, and the next prompt queued behind a run the bridge
+// had already declared over. Now the label waits for the agent's own ending, and what replaces the old
+// guarantee is this: a cut that never landed comes back with the agent's reason, so the drain says it
+// could not end the turn instead of saying it did.
+func TestACutOfAStuckRunLeavesNoPromiseBehind(t *testing.T) {
 	m := NewManager("", nil, "", 2)
+	m.setCutWait(Milliseconds(30))
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	s := &Session{ConvID: convOf(12), Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
 	m.sessions[convOf(12)] = s
 	s.Client = newSilentClient()
 
-	if err := m.Abort(ctx, 12); err == nil {
-		t.Fatalf("Abort: expected error when the client never answers")
-	}
-	s.mu.Lock()
-	status := s.Status
-	s.mu.Unlock()
-	if status != "idle" {
-		t.Fatalf("status after abort = %q, want idle", status)
+	err := m.Abort(ctx, 12)
+	if err == nil {
+		t.Fatal("Abort: expected the cut's own reason when the agent never answers")
 	}
 }
 
 // TestAgentEndAfterAbortStillFinalisesRun is the regression test for the
-// "bot stops replying" bug: Abort clears the stuck running marker (so later
-// prompts reach the engine instead of being parked), but the run that was
-// stopped is still in flight and must be finalised when the agent ends. If
+// "bot stops replying" bug: a session can stand idle while its run is still
+// in flight, and the run must still be finalised when the agent ends. If
 // finalise drops the terminal agent_end event because the status is already
 // idle, the final answer never reaches the user and queued prompts never
 // drain.
@@ -1019,8 +1017,9 @@ func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	// Status is already idle here: Abort cleared the running marker before the
-	// agent process ended, so finalise must still treat agent_end as terminal.
+	// Status is already idle here: this is a run that ended on its own terms and the session was
+	// settled before the terminal event was delivered, so finalise must still treat agent_end as
+	// terminal and hand the answer to the reader.
 	s := &Session{ConvID: convOf(42), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "7"}
 	s.handleEvent(map[string]any{
 		"type": "agent_end",

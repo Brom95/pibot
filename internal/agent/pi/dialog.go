@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log"
 	"time"
 
@@ -150,6 +151,9 @@ func (c *Client) dispatchDialog(raw map[string]any) {
 		return
 	}
 	if carried {
+		// Remembered before the question is handed over, so a cut that arrives while the reader is
+		// still reading knows which identity the agent is parked on.
+		c.noteDialog(dialog.ID)
 		go c.answerDialog(dialog)
 		return
 	}
@@ -169,15 +173,132 @@ func (c *Client) dispatchDialog(raw map[string]any) {
 }
 
 // refuseDialog releases the asking side with a refusal, on the identity the question arrived on.
+// It is the one place outside a cut that releases a dialog, and it is a different decision: the
+// question this transport cannot carry is released because the reader can never be asked it, while
+// a cut releases a question the reader was asked and no longer will be.
 func (c *Client) refuseDialog(id string) {
+	c.cancelDialog(id)
+}
+
+// cancelDialog releases the asking side from a dialog it is blocked on. This is the frame, not a
+// decision about why: a question this transport cannot carry is released by `refuseDialog` above,
+// and a run the reader stopped is released by the cut. Both write the same one record, because the
+// response frame the asking side reads has one shape for a release and no slot for a reason.
+//
+// A release sent with no `abort` outstanding is not a cut, it is a fake answer — see the third
+// measurement in `research.md` of `emergency-stop-for-runs` — so nothing outside a cut calls this.
+func (c *Client) cancelDialog(id string) {
+	c.sendRecord(map[string]any{"type": "extension_ui_response", "id": id, "cancelled": true})
+}
+
+// sendRecord hands one record to the agent and reports whether it went. Two callers write records
+// in this file — the reader's answer and the release of a dialog — and both owe the same two rules:
+// a client being retired has no process left to read anything, so a retired client answers nothing;
+// and one record is one line, which is the shape the protocol speaks in.
+func (c *Client) sendRecord(record map[string]any) bool {
 	if c.stdin == nil {
-		return
+		return false
 	}
-	data, err := json.Marshal(map[string]any{"type": "extension_ui_response", "id": id, "cancelled": true})
+	w, ok := c.stdin.(io.Writer)
+	if !ok {
+		return false
+	}
+	if c.isStopped() {
+		return false
+	}
+	data, err := json.Marshal(record)
 	if err != nil {
-		return
+		return false
 	}
-	_, _ = c.stdin.Write(append(data, '\n'))
+	_, _ = w.Write(append(data, '\n'))
+	return true
+}
+
+// noteDialog remembers a question this bridge has handed the reader, and reports nothing back: the
+// cut is the only thing that reads the list, and a question nobody parked on costs nothing.
+func (c *Client) noteDialog(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, d := range c.dialogs {
+		if d.id == id {
+			return
+		}
+	}
+	c.dialogs = append(c.dialogs, dialogEntry{id: id, stage: dialogAsked})
+}
+
+// forgetDialog drops a question this bridge has answered. Once the answer is out, the asking side
+// is no longer parked on the identity, and a later cut that named it would be a second answer.
+func (c *Client) forgetDialog(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, d := range c.dialogs {
+		if d.id == id {
+			c.dialogs = append(c.dialogs[:i], c.dialogs[i+1:]...)
+			return
+		}
+	}
+}
+
+// OutstandingDialogs counts the questions of the agent's this bridge has put in front of its reader
+// and not answered yet. A cut carries the number with its outcome because "the agent was asking you
+// something when you stopped it" is a fact the notice owes the reader — and a question his stop
+// closed is an answer he no longer owes.
+func (c *Client) OutstandingDialogs() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, d := range c.dialogs {
+		if d.stage == dialogAsked {
+			n++
+		}
+	}
+	return n
+}
+
+// markDialogsCut marks every question still parked as released by a cut and returns the identities,
+// oldest first. Marking them here rather than at the write keeps a reader who taps between the two
+// frames from writing an answer to a question the cut is releasing under their hand.
+func (c *Client) markDialogsCut() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var ids []string
+	for i, d := range c.dialogs {
+		if d.stage != dialogAsked {
+			continue
+		}
+		c.dialogs[i].stage = dialogCut
+		ids = append(ids, d.id)
+	}
+	return ids
+}
+
+// unmarkDialogsCut puts the questions back as the asking side left them, because the cut that would
+// have released them never left this client.
+func (c *Client) unmarkDialogsCut(ids []string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, id := range ids {
+		for i, d := range c.dialogs {
+			if d.id == id && d.stage == dialogCut {
+				c.dialogs[i].stage = dialogAsked
+				break
+			}
+		}
+	}
+}
+
+// dialogIsCut reports whether a cut has already released this question, which is how a reader's late
+// tap is told where it landed instead of answering a question the agent has stopped waiting on.
+func (c *Client) dialogIsCut(id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, d := range c.dialogs {
+		if d.id == id {
+			return d.stage == dialogCut
+		}
+	}
+	return false
 }
 
 // answerDialog waits for the reader and writes the answer back on the identity the question arrived on.
@@ -195,6 +316,15 @@ func (c *Client) answerDialog(dialog agent.Dialog) {
 	if ctx.Err() != nil {
 		return
 	}
+	if c.dialogIsCut(dialog.ID) {
+		// A cut already released this question, and the agent stopped waiting on it. Writing the
+		// reader's late tap now would be a second answer to one question, so the tap is dropped and
+		// the daemon says so to itself — and the released question leaves the adapter's memory here,
+		// which is where it ends: nobody will ask about it again.
+		log.Printf("pibot: question id=%q was released by a cut before the reader answered it; the answer is not written", dialog.ID)
+		c.forgetDialog(dialog.ID)
+		return
+	}
 	if answer.Refused {
 		// The centre named what ended the question. The reason stays in the daemon log - the response frame the
 		// asking side reads has one shape for a refusal and no slot for a reason - but a daemon that knows
@@ -207,9 +337,10 @@ func (c *Client) answerDialog(dialog agent.Dialog) {
 	} else {
 		record["value"] = answer.Value
 	}
-	data, err := json.Marshal(record)
-	if err != nil || c.stdin == nil {
+	if !c.sendRecord(record) {
+		// The client was retired while the reader was reading. The question died with the process,
+		// and an answer written to nothing would only make it look as if the agent had been told.
 		return
 	}
-	_, _ = c.stdin.Write(append(data, '\n'))
+	c.forgetDialog(dialog.ID)
 }

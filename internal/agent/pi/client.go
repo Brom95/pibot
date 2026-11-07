@@ -33,6 +33,15 @@ var ErrProcessGone = errors.New("pi process exited while the request was waiting
 // the error carries what was being awaited, so the reason survives to whoever logs it.
 var ErrAwaitingCeiling = errors.New("pi long wait gave up")
 
+// ErrCutUnacknowledged ends a cut that went out and never came back: the bridge asked the agent to
+// end the run it was running, and the agent never said the session had gone idle. It is not a read
+// that arrived late and it is not a borrow of the RPC ceiling — measured on pi 1.5.0, an `abort`
+// answers only once the session is idle, so a cut that answers nothing is a run the agent will not
+// end (research.md of `emergency-stop-for-runs`, case E: 93 s of silence after the cut frame, the
+// session still `isStreaming: true`). The caller who named the bound decides what to do with the
+// fact; this error only refuses to let the silence pass for a stop.
+var ErrCutUnacknowledged = errors.New("the agent never acknowledged the cut")
+
 // loopReplyCeiling bounds a command pi answers from its event loop — a read of state, a
 // model or thinking selection, a command list — where the answer is due between two events
 // and a silence really does mean the client is not working. It is not a policy about how long
@@ -96,7 +105,32 @@ type Client struct {
 	// answer the reader gave. Without it this daemon answers nothing, and the asking side keeps its own
 	// fallback: a question is not silently invented.
 	dialogHost agent.DialogHost
+	// dialogs are the questions this bridge has put in front of the reader and not answered yet,
+	// in the order they were asked. The cut needs them: an `abort` cannot interrupt a run that is
+	// blocked waiting for `extension_ui_response` (research.md of `emergency-stop-for-runs`, case E),
+	// so a cut that does not name the request the run waits on is not a cut. Guarded by mu.
+	dialogs []dialogEntry
 }
+
+// dialogEntry is one question of the agent's this bridge is carrying: the identity pi asked it on,
+// and what has happened to it since.
+type dialogEntry struct {
+	id    string
+	stage dialogStage
+}
+
+// dialogStage is where one of the agent's questions stands between this bridge and its reader.
+type dialogStage int
+
+const (
+	// dialogAsked is the question handed to the reader and not answered: the agent's run is parked
+	// on it, and that is the state `abort` cannot interrupt.
+	dialogAsked dialogStage = iota
+	// dialogCut is the question this bridge released as part of a cut. It is no longer outstanding:
+	// the agent has been told the wait is over, and a second frame for the same identity would be a
+	// second answer to one question.
+	dialogCut
+)
 
 // NewSilentClient builds a Client with no pi behind it: it holds the state a
 // client has before any process is attached to it, so a request goes out to
@@ -319,6 +353,15 @@ func (c *Client) Stop(ctx context.Context) error {
 // It drains the map under the lock, so it is safe to call more than once and from more than one
 // place — a response line racing the release resolves exactly one of the two, because
 // takePending removes the entry. Each channel is buffered at 1, so the sweep never blocks.
+// isStopped reports whether this client is being retired. A retired client has no process left to
+// read an answer, so nothing writes to it any more — and that is true of the reader's tap arriving
+// a minute after a stop as much as of a request asked after the fact.
+func (c *Client) isStopped() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopped
+}
+
 func (c *Client) releasePending(err error) {
 	c.mu.Lock()
 	waiters := make([]chan rpcReply, 0, len(c.pending))
@@ -379,17 +422,29 @@ func (c *Client) SendAwaiting(ctx context.Context, command map[string]any, why s
 // resolve it, the ceiling fire, the caller's context end, or the process go away. The
 // ceiling and the error it returns are the caller's, so each class carries its own reason
 // and the code below cannot invent a third.
+//
+// The two halves are separate because the cut has to put a frame between them: `abort` has to be
+// outstanding before the frame that releases a dialog goes out, and a cut that cannot do that is
+// not a cut (see Cut).
 func (c *Client) awaitReply(ctx context.Context, command map[string]any, ceiling time.Duration, ceilingErr error, why string) (*RpcResponse, error) {
+	_, ch, err := c.sendFrame(command)
+	if err != nil {
+		return nil, err
+	}
+	return c.awaitFrame(ctx, ch, ceiling, ceilingErr, why)
+}
+
+// sendFrame writes one request to the agent and opens the channel its answer will arrive on. It
+// returns the id the request went out on and that channel; a caller that only waits hands both
+// straight to awaitFrame, and a caller with more frames to write in between keeps them.
+func (c *Client) sendFrame(command map[string]any) (string, chan rpcReply, error) {
 	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
-		return nil, ErrStopped
+		return "", nil, ErrStopped
 	}
-	c.mu.Unlock()
-	c.mu.Lock()
 	id := fmt.Sprintf("req_%d", c.nextID)
 	c.nextID++
-	c.mu.Unlock()
 	full := map[string]any{"id": id}
 	for k, v := range command {
 		full[k] = v
@@ -397,12 +452,12 @@ func (c *Client) awaitReply(ctx context.Context, command map[string]any, ceiling
 	full["id"] = id
 	data, err := json.Marshal(full)
 	if err != nil {
-		return nil, err
+		c.mu.Unlock()
+		return "", nil, err
 	}
-	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
-		return nil, ErrStopped
+		return "", nil, ErrStopped
 	}
 	ch := make(chan rpcReply, 1)
 	c.pending[id] = ch
@@ -412,6 +467,12 @@ func (c *Client) awaitReply(ctx context.Context, command map[string]any, ceiling
 			_, _ = w.Write(append(data, '\n'))
 		}
 	}
+	return id, ch, nil
+}
+
+// awaitFrame waits for the answer to a request already written: the response, the ceiling firing,
+// the caller's context ending, or the process going away (releasePending).
+func (c *Client) awaitFrame(ctx context.Context, ch chan rpcReply, ceiling time.Duration, ceilingErr error, why string) (*RpcResponse, error) {
 	ctxTimeout, cancel := context.WithTimeout(ctx, ceiling)
 	defer cancel()
 	select {
@@ -467,6 +528,48 @@ func (c *Client) Prompt(ctx context.Context, message string, images []ImageConte
 
 func (c *Client) Abort(ctx context.Context) (*RpcResponse, error) {
 	return c.Send(ctx, map[string]any{"type": "abort"})
+}
+
+// Cut ends the run the agent is running and, in the same breath, answers the question its run is
+// parked on. The order of the two frames is the mechanism, not a detail — measured on the pi this
+// machine carries (1.5.0), and quoted frame by frame in `research.md` of `emergency-stop-for-runs`:
+//
+//   - a run blocked in a dialog answers no `abort` at all: the cut frame went in, pi emitted nothing
+//     for 93 s and stayed `isStreaming: true`. That is the live wedge of 2026-11-06 07:09–07:13,
+//     4 min 18.7 s of standing still, and this bridge reaches that state through its own question
+//     surface more than through any other;
+//   - the same cancellation written while an `abort` is already outstanding ends the tool, the run
+//     and the session in 6 ms;
+//   - the same cancellation written with no `abort` outstanding is not a cut. The tool returns, the
+//     run continues, and the model reads the cancellation as the reader having answered — it wrote a
+//     turn with a thinking block and no text, and settled `aborted: false`, an ending that owes the
+//     reader a report. A reader who stops a run must not be made to look like a reader who answered.
+//
+// So `abort` goes out first, the cancellations of the questions still outstanding follow it, and the
+// answer is awaited within `ceiling` — the bound of whoever asked for the cut, not the read ceiling
+// of this package. Reaching that bound returns ErrCutUnacknowledged, which is a fact about the run
+// rather than a read that came back late, and `why` says who asked.
+func (c *Client) Cut(ctx context.Context, why string, ceiling AwaitingBound) error {
+	// Marked before the abort is written, so a reader tapping between the two frames cannot have
+	// their answer written to a question this cut is already releasing. A request that never left
+	// this client leaves the questions as they were: nothing was cut, so nothing was answered.
+	ids := c.markDialogsCut()
+	_, ch, err := c.sendFrame(map[string]any{"type": "abort"})
+	if err != nil {
+		c.unmarkDialogsCut(ids)
+		return err
+	}
+	for _, dialogID := range ids {
+		c.cancelDialog(dialogID)
+	}
+	resp, err := c.awaitFrame(ctx, ch, ceiling.duration(), ErrCutUnacknowledged, why)
+	if err != nil {
+		return err
+	}
+	if !resp.Success {
+		return fmt.Errorf("pibot: the agent refused the cut: %s", resp.Error)
+	}
+	return nil
 }
 
 func (c *Client) GetState(ctx context.Context) (*RpcResponse, error) {

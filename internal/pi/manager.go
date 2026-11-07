@@ -88,6 +88,11 @@ type Manager struct {
 	// test cannot state is a bound a test has to sit through, and the follow-up is worth testing at
 	// the interval it fires at rather than at three minutes.
 	compactionFollowUp time.Duration
+	// cutWait is how long this bridge waits for the agent to say a run has ended after the cut went
+	// out. See defaultCutWait: the healthy answer is measured in milliseconds, so reaching this bound
+	// is a named fact about the run, not a slowness. A field for the standing reason — a bound a test
+	// cannot state is a bound a test has to sit through.
+	cutWait AwaitingBound
 	// startClient spawns a pi rpc client for a session directory; it is a field
 	// so tests can fake process starts.
 	startClient func(ctx context.Context, dir string) (*Client, error)
@@ -203,6 +208,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		detached:       map[contract.ConversationID]*Session{},
 		maxSessions:    maxSessions,
 		agentWait:      defaultAgentWait,
+		cutWait:        defaultCutWait,
 		cliPath:        cliPath,
 		args:           args,
 		cwd:            cwd,
@@ -1530,27 +1536,27 @@ func modelIdentifiersOf(ref agent.ModelRef) (string, string) {
 	return ref.Provider, ref.ID
 }
 
+// Abort ends the turn this conversation is in. It is the emergency cut of CutRun wearing the face
+// the centre's drain asks for: the same frames in the same order, and the same honesty about what
+// came back. The name is the old port's, and the meaning is the new one — row 5 of
+// `emergency-stop-for-runs` forbids asking the session's status first, because the session whose run
+// stood still for 4 min 18.7 s on 2026-11-06 was labelled "idle" throughout.
+//
+// The session's running label is deliberately left alone. It is the run's own ending that clears it,
+// through the settle the agent emits when the cut lands; forcing the label here would let a prompt
+// queue into a session whose run never actually stopped — and a stopped-looking session that is still
+// streaming is the last thing this bridge has been caught doing.
 func (m *Manager) Abort(ctx context.Context, chatID int64) error {
-	s, err := m.Get(chatID)
-	if err != nil {
-		return err
-	}
-	if s == nil {
+	res := m.CutRun(ctx, chatID, "the daemon is ending this conversation's turn")
+	switch res.Outcome {
+	case CutAcknowledged, CutNothingInFlight:
 		return nil
+	default:
+		// The drain is handed the adapter's own reason for a cut that did not land, and names it in
+		// its own words. The interface hears the same outcome from CutRun when the reader asked for
+		// the stop himself, so the two paths report one fact and not two dialects of it.
+		return res.Err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.Status != "running" {
-		return nil
-	}
-	s.Status = "running"
-	_, abortErr := s.Client.Abort(ctx)
-	// The user asked to stop, so the run is being terminated: clear the running
-	// marker even when the abort call itself failed, otherwise the session
-	// stays marked as running and every later prompt is parked in the queue
-	// instead of reaching the engine.
-	s.Status = "idle"
-	return abortErr
 }
 
 func (m *Manager) Compact(ctx context.Context, chatID int64, instruction string) error {

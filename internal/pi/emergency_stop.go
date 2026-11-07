@@ -1,0 +1,125 @@
+package pi
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
+)
+
+// defaultCutWait is how long the bridge waits for the agent to say the run has ended before it calls
+// the cut unacknowledged. It is not a pause someone can fall into: the healthy case is measured in
+// milliseconds. Measured on the pi this machine carries (research.md of `emergency-stop-for-runs`,
+// case F): a run parked in the agent's own question and released by the cut ends in **6 ms**, a run
+// inside a tool call in 10 ms, a run inside the codemode sandbox in 4 ms. Thirty seconds is therefore
+// not a patience setting but a verdict: after it the agent was not slow, it is standing in a state
+// where pi cannot end the run — and the reader is owed that fact in the notice (row 5), not another
+// wait on top of it. It travels in a field for the standing reason (`AGENTS.md`, "No real time in
+// tests"): a test writes `Milliseconds(n)` and never sits through this.
+const defaultCutWait = AwaitingBound(30 * time.Second)
+
+// setCutWait is the test seam of that bound, and it belongs to the manager because it is the
+// manager, not the adapter, that decides how long this bridge waits for an agent's end of work.
+func (m *Manager) setCutWait(b AwaitingBound) { m.cutWait = b }
+
+// cutWaitBound answers for a session assembled without a manager, the same shape as agentWaitBound.
+func (m *Manager) cutWaitBound() AwaitingBound {
+	if m == nil || m.cutWait == 0 {
+		return defaultCutWait
+	}
+	return m.cutWait
+}
+
+// CutOutcome is what the bridge can honestly say about a cut it asked for. Row 5's notice has to name
+// one of these and nothing else; a stop that comes back without an outcome would leave the interface
+// with the line this change was written to remove, the one that says work has stopped when nobody
+// knows.
+type CutOutcome int
+
+const (
+	// CutAcknowledged is the agent having said the session is idle — measured in 4-10 ms on a run
+	// that can end, in 6 ms once the cut released the question it was parked on.
+	CutAcknowledged CutOutcome = iota
+	// CutUnacknowledged is the cut having gone out and answered nothing inside the bridge's own
+	// bound: the run the kernel will not end. This is the named fact row 12.2 owes, and it is a fact
+	// about the run, never about a read that came back late.
+	CutUnacknowledged
+	// CutNothingInFlight is a chat with no live client: the bridge had nothing of ours to cut, and
+	// the honest answer to the reader is that the stop did not cut anything.
+	CutNothingInFlight
+	// CutRefused is the agent answering the cut and saying no — its own words are carried along,
+	// because "the agent refused" tells the reader nothing he can act on.
+	CutRefused
+)
+
+// CutResult is one cut's outcome together with the two facts that make it readable: how many of the
+// agent's own questions the cut had to release, and the agent's reason where it gave one.
+type CutResult struct {
+	Outcome CutOutcome
+	// ParkedDialogs is how many questions of the agent's stood open in front of the reader when the
+	// cut went out. A stopped question is a fact the reader has a right to hear in the notice: he was
+	// being asked something, and the answer he never gave is not an answer he owes.
+	ParkedDialogs int
+	// Err is the adapter's own reason, carried for whoever has to write this down: the drain's log, or
+	// the daemon's. It is never shown to the reader as it stands — the interface owns its wording — but
+	// it is the reason the notice exists at all.
+	Err error
+}
+
+// CutRun ends the run this conversation is in. It asks the adapter to cut and keeps no state of its
+// own: the run's own ending clears the session, and a session whose run does not end stays as it is,
+// which is the fact row 12.2's notice exists to tell.
+//
+// The session's own status is never consulted here. That is row 5, and it is not an oversight the
+// measurement of 2026-11-06 07:08-07:13 corrected: the session whose run stood still for 4 min 18.7 s
+// was labelled "idle" the whole time (research.md, section "The live wedge"), and the bridge that
+// would not cut a session unless it first believed a run was under way was the thing standing between
+// the reader and a stopped run.
+func (m *Manager) CutRun(ctx context.Context, chatID int64, why string) CutResult {
+	conv := contract.ConversationIDFromInt64(chatID)
+	m.mu.Lock()
+	// Both pools, and that is not tidiness: a detached session is one this bridge stopped routing to,
+	// not one that stopped running — `Detach` keeps it alive "until the agent settles", so a run can be
+	// in flight in there. A reader's stop asked of such a chat would otherwise answer "nothing was in
+	// flight" to a chat that is still being worked on.
+	s := m.sessions[conv]
+	if s == nil {
+		s = m.detached[conv]
+	}
+	m.mu.Unlock()
+	if s == nil {
+		return CutResult{Outcome: CutNothingInFlight}
+	}
+	return s.cutRun(ctx, why, m.cutWaitBound())
+}
+
+// cutRun asks the adapter for the cut and turns what comes back into an outcome the interface can
+// put into a sentence. `why` names who asked — the reader with /stop, or the drain ending the turn —
+// and it travels to the adapter, because when a cut answers nothing, that silence has to say which
+// request went unanswered.
+func (s *Session) cutRun(ctx context.Context, why string, bound AwaitingBound) CutResult {
+	// A copy of the client, held outside any lock: the event loop may replace it while this wait
+	// runs, and a cut asked of a client being retired answers with ErrStopped a moment later rather
+	// than going on to a wait nobody can end.
+	s.mu.Lock()
+	client := s.Client
+	s.mu.Unlock()
+	if client == nil {
+		return CutResult{Outcome: CutNothingInFlight}
+	}
+	parked := client.OutstandingDialogs()
+	err := client.Cut(ctx, why, bound)
+	switch {
+	case err == nil:
+		return CutResult{Outcome: CutAcknowledged, ParkedDialogs: parked}
+	case errors.Is(err, agentpi.ErrCutUnacknowledged):
+		return CutResult{Outcome: CutUnacknowledged, ParkedDialogs: parked, Err: err}
+	case errors.Is(err, errStopped), errors.Is(err, errProcessGone):
+		// Nothing of ours is running any more — but the reader's stop did not end it, the death did.
+		return CutResult{Outcome: CutNothingInFlight, ParkedDialogs: parked, Err: err}
+	default:
+		return CutResult{Outcome: CutRefused, ParkedDialogs: parked, Err: err}
+	}
+}
