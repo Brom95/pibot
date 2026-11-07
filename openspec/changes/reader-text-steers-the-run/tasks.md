@@ -148,8 +148,16 @@
 
 ## 3. The centre states what it did, in words the interface owns
 
-- [ ] 3.1 The centre carries one fact per reader message: joined the run, or waits for it.
+- [x] 3.1 The centre carries one fact per reader message: joined the run, or waits for it.
   - Verify: centre tests asserting the fact is produced by the centre and that no sentence is spelled there.
+  - Done. `Session.promptArrival` is written at every place a reader text is handed over (`SendPrompt`: joined
+    on the kernel's `queued`, waiting on a park from either path, none when the message starts its own run) and
+    cleared when the run in flight closes. It is read through `Manager.LastPromptArrival`, the only door an
+    interface has to the fact.
+    `TestTheCentreCarriesTheArrivalAsAFactAndSpellsNoSentence` holds the fact to three distinct names of an
+    integer kind with `ArrivalNone` as the zero value - the day it is spelled as a string, the centre has
+    chosen the interface's words for it. `TestNoReadersSentenceIsSpelledAboutTheArrivalInTheCentre` scans the
+    centre's own sources for the reader's Russian wording and finds none, which is where 3.2 puts the footer.
 - [ ] 3.2 The statusline footer says which of the two the reader's last message was.
   - Verify: interface tests on the footer showing both words and showing the footer unchanged for a chat with
     no message in flight.
