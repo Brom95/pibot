@@ -39,7 +39,38 @@
     `node-MainThread`), plus pi's own `abort` and `abort_bash` semantics read off
     `~/.pi/agent/install/releases/1.5.0/node_modules/@earendil-works/pi-coding-agent/docs/rpc-commands.md:94-105`
     and `:511-520`.
-- [ ] 12.1 Prove what pi's `abort` does to a run sitting inside a tool call, and what `abort_bash` does to it.
+- [x] 12.1 Prove what pi's `abort` does to a run sitting inside a tool call, and what `abort_bash` does to it.
+  Measured on pi 1.5.0 (the pi this machine carries, `~/.local/bin/pi --version`), one isolated
+  `pi --mode rpc` process in this repository, cwd = the project, child in its own process group, session
+  kept, model `qwen3.8-flash-next-unsloth-ud-iq3_xxs`. Four shapes, quoted frame by frame in `research.md`:
+  - a run inside the built-in bash tool, `sleep 90`, five seconds in: `abort` lands in **10 ms**, and it ends
+    the bash call itself (`tool_execution_end ... isError:true durationMs:5001`, text `Command aborted`)
+    three ms after the frame went in — `abort_bash` was not sent and was not needed.
+  - the same run cut with `abort_bash` then `abort`: the `abort_bash` response comes in 1 ms, the tool ends
+    2 ms later, the `abort` response 7 ms after it was sent. Same two frames either way.
+  - a run inside the **codemode** sandbox running a 90 s busy loop: `abort` lands in **4 ms**,
+    `isStreaming: false` three seconds later.
+  - a run parked in **`ask_user_question`**, the reader not answering: `abort` **never lands**. After the cut
+    frame pi emitted nothing at all for 93 s; `get_state` then read `isStreaming: true`, `pendingMessageCount: 0`.
+    185 frames in the session, two after the cut, and one of those two is the probe's own `get_state`.
+  Which command the bridge has to send first, then: **none of them** — `abort` alone is enough for a bash
+  call, and `abort_bash` before it is dead weight. The command the bridge has to send is `abort` **together
+  with the `extension_ui_response` that unblocks a dialog**, because `docs/rpc-extension-ui.md:7` says the
+  dialog methods "block until the client sends back an `extension_ui_response` on stdin with the matching
+  `id`", and a blocked dialog gives `abort` nothing to interrupt. This is the live wedge of 2026-11-06
+  07:09-07:13 (4 min 18.7 s of standing still) named: it is not pi refusing to cut a tool, it is pi parked
+  in a question the reader stopped answering.
+  Two orders measured for that, and they are not equivalent. `abort` outstanding, then
+  `extension_ui_response {id, cancelled: true}`: the tool ends, the run ends, `agent_settled aborted:true`
+  and the `abort` response **6 ms** later, `isStreaming: false`. Cancel alone, `abort` three seconds later:
+  the tool returns, the run **continues**, and the model reads the cancellation as an answer — its thinking
+  was *"'User answered your questions' means the questions where answered"* — it writes a turn with a
+  thinking block and **no text**, and settles `aborted:false`. That is an ending that owes a report: a
+  closing ask driven for a run the reader stopped, and after `carry-agent-questions-to-the-interface` 8.5, a
+  boot that re-drives the same ask from the record. The cancel belongs to a cut and must never be sent alone.
+  Frame evidence and the doc citations are in `research.md` of this change; the drivers and full frame
+  streams are under `tmp/` (gitignored): `pi_abort_probe.py` (bash, two orders), `pi_abort_probe2.py`
+  (codemode, parked ask), `pi_abort_probe3.py` (the two fix orders).
   - Verify: one isolated `pi --mode rpc` process in this repository, started with this project's settings; a
     prompt whose tool call sleeps past the observer's patience; then `abort` alone, and separately
     `abort_bash` then `abort`. Quoted here: the frame sent, the response frame with its timing, the stream events
@@ -79,6 +110,20 @@
 - [ ] 12.8 The service comes up on the same state it went down with, after a valve cut.
   - Verify: after each window of 12.6 and 12.7, one prompt of the reader gets an answer, the run ledger holds no
     run left open, and the resumed session tells its agent it was restarted. Quoted here.
+- [ ] 12.10 A cut answers the dialog the run is parked in, and nothing else does.
+  - The finding of 12.1: pi 1.5.0 cannot `abort` a run blocked on an `extension_ui_response`, and the
+    bridge's own ask is the commonest thing a pibot run blocks on. So the cut the bridge sends has to carry
+    the id of the request the run is waiting on.
+  - Verify: the failing test first, in `internal/agent/pi` — a fake agent that parks on an
+    `extension_ui_request` and answers nothing else — and one that proves the two shapes of the finding are
+    both held: a cut ends the parked call within its own bound (not `rpcTimeout`), and a cancel **never**
+    goes out on a path that is not cutting. Then the implementation: the side that reads pi remembers the id
+    of the request it has outstanding per session, and the cut path sends `abort` and
+    `extension_ui_response {id, cancelled: true}` together, in the order 12.1's case F measured.
+  - It closes with the answer in it: one live window, `/stop` against a run parked in a question, the frames
+    and the wall seconds quoted, and the reader's one line naming what was cut. 12.2 and 12.5 keep their own
+    wording; this row is the mechanism, they are the deadline and the numbers.
+
 - [ ] 12.9 Repo gate and the two changes read together.
   - Verify: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./... -count=1`, `-race` on the packages
     this change touched, and `openspec validate --strict` on this change and on
