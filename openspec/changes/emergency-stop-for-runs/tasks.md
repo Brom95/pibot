@@ -98,7 +98,13 @@
     unchanged. `RequestReboot` gives up on the one conversation the reader named - and gives up on it by telling that
     chat what was cut, which is what the requirement is protecting in the first place. Every other chat keeps its
     grace and its delivery, held by `TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain`.
-- [ ] 10. Verify live and read the timestamps back: `/reboot` issued mid-run ends that run inside one handling pass (measured against the 4m0s case recorded in `layered-module-architecture` 6.8), the daemon returns active on the same state file, and the chat's one line says what was cut. `/stop` measured the same way.
+- [~] 10. Verify live and read the timestamps back: `/reboot` issued mid-run ends that run inside one handling pass (measured against the 4m0s case recorded in `layered-module-architecture` 6.8), the daemon returns active on the same state file, and the chat's one line says what was cut. `/stop` measured the same way.
+  - **The `/reboot` half is quoted, pressed by the Master on the emergency row at `20:58:46`,** with the full
+    window in 12.6: one handling pass, a new `active` process three seconds later, and the chat told what was
+    cut. The 4m0s figure of `layered-module-architecture` 6.8 is answered by those three seconds rather than
+    argued with.
+  - Still owed by this row, and the reason it is held at partial: its `/stop` half, which is the pair of
+    windows 12.7 names - a run idle-able in one turn, and a run sitting in a long tool call.
 
 ## 11. Reconciliation with `pi-kernel-and-own-extension-set` - rows removed 2026-11-06
 
@@ -270,7 +276,7 @@
     that era opened: `open.123456789.started_at = 2026-11-07T18:44:28` - the last reader message handled as a
     prompt (`text="Продолжай"`, `18:44:28`). The fix has been running since `19:58:29` (`vcs.revision=12afec9`);
     its own window is owed together with rows 12.7 and 12.8.
-- [x] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
+- [~] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
   - Measured on the restart that deployed row 12.11's fix: signal `19:56:52`, `drain: waiting up to 2m0s for
     1 run(s) in flight` at `19:57:13`, the cut at `19:57:28` (`run_error "This operation was aborted"`,
     `agent_settled`, the chat told - all in the same second), and `giving up on chat 123456789 after
@@ -317,8 +323,14 @@
   gofmt -l internal/  ·  go build ./...  ·  go vet ./...   → clean
   ```
 
-  The live window this row asks for - a restart quoted with the record gone from the file - is owed by the same
-  deployment as 12.11 and 12.12 and is driven by row 10's reboot on the next build.
+  The live window this row asks for is **not** yet quoted on the build that carries it, and that is why this row
+  sits at partial rather than closed. The `20:58:46` reboot (12.6, 12.12) did produce the alternative its Verify
+  names - `drain: nothing was in flight` - but those lines were printed by `12afec9`, the process being replaced;
+  `444bdcb`, the build that carries this fix, has not yet been asked to drain. The stale record the row measured is
+  indeed gone from `/home/brom/.pi/agent/pibot-runs.json`, but the truth of its going must be stated plainly: the
+  run that had been answering reported its end at `20:57:47` and closed the record through the symmetry 12.11
+  built, not through a give-up release. The next drain on `444bdcb` - with a run it must give up on, or with none -
+  is what closes this row.
 - [x] 12.14 A loop blocked handing an update to a busy lane is not released by releasing the poll.
   - Same restart window as 12.13: `received signal terminated` at `19:56:52` and the drain's first line only
     at `19:57:13` - **21 s**, with no `a drain began while a poll was in flight; the poll is let go` line at
@@ -383,7 +395,12 @@
     of `18:42:43` is the last thing that touched it. Then a test in `internal/pi` or `internal/manager`: a run cut
     and settled, with its draft delivered, leaves **no open record** before the next drain begins. Quote the
     window where a restart after a live `/stop` costs the give-up arithmetic and nothing more.
-- [~] 12.12 The drain began 24 s after the stop signal, and the stop job spent them doing nothing.
+  - **Half of the quote is in, from the `20:58:46` window of 12.6:** a run that had answered closed its record at
+    `20:57:47`, and the drain begun 59 s later said `drain: nothing was in flight` - no standing still for a run
+    whose end had already been reported, which is the cost this row was written about. The shape it still wants -
+    a `/stop` whose `run_error` ending is what closes the record, quoted against the following restart - arrives
+    with 12.7's first window, and the row is held partial until then.
+- [x] 12.12 The drain began 24 s after the stop signal, and the stop job spent them doing nothing.
   - Same window as 12.11, and it is half the cost: `Stopping pibot.service` and `received signal terminated` at
     `18:42:53`, `drain requested, the poll loop will stop fetching new updates` in the same second, and only at
     `18:43:17` does the drain say it is waiting. The gap matches the in-flight long poll (25 s), which the loop
@@ -411,12 +428,50 @@
     `the drain asked the poll loop to stop fetching and then waited out the long poll's own bound`. Green
     after: the same test finishes in `0.006s` of package time, and its neighbour
     `TestAParkEndedByShutdownStillEndsTheBridgeQuietly` keeps a shutdown that ends the park from being
-    reported as a problem. Owed: the end-to-end restart quote above, on the build that carries this.
-- [ ] 12.6 `/reboot` leaves inside its own bound.
+    reported as a problem.
+  - **Quoted live 2026-11-07, on the build that carries it, in the window of 12.6** - a restart the Master
+    opened by pressing the control, which is the measurement shape this row said it could not produce itself:
+
+    ```text
+    20:58:48  pibot: received signal terminated
+    20:58:48  pibot: shutdown signal received, draining the run in progress
+    20:58:48  pibot: drain requested, the poll loop will stop fetching new updates
+    20:58:48  pibot: a drain began while a poll was in flight; the poll is let go and the drain starts now
+    20:58:48  pibot: drain: nothing was in flight
+    20:58:49  systemd[1387]: Stopped pibot.service - pi Telegram bot bridge.
+    ```
+
+    The drain's first line lands in the same second as the signal. The gap this row measured at 24 s and then
+    at exactly the long poll's 30 s is gone, and the line names which park was let go - so when 12.14's second
+    park is the one in play, the journal says so instead of pointing here. Note which of the two endings the
+    ledger gave this window: `nothing was in flight`, not a waiting line, because the run that had been
+    answering closed its own record at `20:57:47` (see 12.11).
+- [x] 12.6 `/reboot` leaves inside its own bound.
   - Verify: live, the seconds between the `/reboot` update arriving and `Stopped pibot.service`, then
     `Started pibot.service`, then `systemctl --user is-active` reading `active`, quoted here with timestamps; and
     the chat's one line naming what was cut. The 4 min 18 s figure of 2026-11-06 has to be gone from the
     comparison, not explained away.
+  - **Quoted live 2026-11-07, pressed by the Master on the emergency row of the start screen.**
+
+    ```text
+    20:58:46  telegram update id=988562385 kind=message chat=123456789 text="/reboot"
+    20:58:46  pibot: reboot requested: the run in flight was cut and given up on in one pass
+    20:58:46  pibot: restart unit pibot-restart-… started because the reader asked for the daemon to come
+              back up now, run in flight and all, the service will come back up on the rebuilt binary
+    20:58:46  bot: delivered chat 123456789 method=sendMessage notify=false      ← the chat's own line
+    20:58:48  systemd[1387]: Stopping pibot.service - pi Telegram bot bridge...
+    20:58:48  pibot: received signal terminated
+    20:58:49  systemd[1387]: Stopped pibot.service - pi Telegram bot bridge.
+    20:58:49  systemd[1387]: Started pibot.service - pi Telegram bot bridge.
+    20:58:51  pibot[805429]: reboot announced to chat=123456789 at the wake-up of its session: owed=false
+    ```
+
+    **Three seconds from the press to a new process**, with `systemctl --user is-active pibot.service` reading
+    `active` and the new process carrying `vcs.revision=444bdcb…`. The control's own bound is the drain window
+    the unit declares (`PIBOT_DRAIN_WINDOW_SECONDS="120"`) inside the stop deadline it declares
+    (`TimeoutStopUSec=3min`), and no grace phase was spent: the cut, the give-up on the named conversation and
+    the ask at the door all landed in the second the update arrived. Against the 4 min 18 s of 2026-11-06 that
+    is not a difference of degree - the shape it measured no longer happens.
 - [ ] 12.7 `/stop` measured the same way, twice: on a run idle-able in one turn, and on a run sitting in a long
     tool call.
   - Verify: both windows quoted - update arrival, the cut frame sent, the run's end or the valve firing, the
@@ -424,6 +479,12 @@
 - [ ] 12.8 The service comes up on the same state it went down with, after a valve cut.
   - Verify: after each window of 12.6 and 12.7, one prompt of the reader gets an answer, the run ledger holds no
     run left open, and the resumed session tells its agent it was restarted. Quoted here.
+  - The window of 12.6 already carries two of its three, and the third is in flight. `/reboot` was pressed while a
+    run was working, and after the new process came up the ledger reads `open: {}` (its `last.123456789` and
+    `notes.123456789` intact), while the wake-up line reads
+    `reboot announced to chat=123456789 at the wake-up of its session: owed=false` - the session that came back
+    knows it came back. The prompt the wake-up brought is answered by that same new process, and its delivery is
+    what closes this row.
 - [~] 12.10 A cut answers the dialog the run is parked in, and nothing else does.
   - The finding of 12.1: pi 1.5.0 cannot `abort` a run blocked on an `extension_ui_response`, and the
     bridge's own ask is the commonest thing a pibot run blocks on. So the cut the bridge sends has to carry
