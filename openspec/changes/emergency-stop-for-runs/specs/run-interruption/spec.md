@@ -93,3 +93,28 @@ bound a reader named for that control.
 - **WHEN** a reader asks for a reboot while a run is in flight
 - **THEN** the process is gone within the bound that control names, with no grace phase spent, and the chat is
   told what was cut
+
+#### Scenario: A drain does not inherit the bound of a fetch it never asked for
+
+- **WHEN** a drain is asked for while the bridge is parked in a long poll
+- **THEN** that poll is let go, the window starts counting in the same moment, and the updates the fetch was
+  holding stay unacknowledged for the process that starts next
+
+### Requirement: The end a run reported is where a held restart is handed over
+
+The system SHALL issue a restart that is held behind a run at the moment that run reports its end,
+whichever of the two endings it reported — its answer, or its failure — and SHALL keep holding the request
+while no ending was reported for the run it was asked during.
+
+#### Scenario: A run the stop ended in failure hands the restart over
+
+- **WHEN** a reader's stop cut a run, that run reported its end as a failure, and a restart was held
+  behind that run
+- **THEN** the restart door is asked once, at that ending, and the chat is not left waiting on a request
+  whose run is already over
+
+#### Scenario: A cut nobody acknowledged hands nothing over
+
+- **WHEN** the bridge cut a run and the agent never acknowledged the cut
+- **THEN** the held request stays held, no door is asked, and the drain of the shutdown window is what
+  decides what becomes of the run

@@ -122,6 +122,30 @@ func (b *Bot) BeginDrain() {
 	}
 	log.Printf("pibot: drain requested, the poll loop will stop fetching new updates")
 	d.Begin()
+	// "Will stop fetching" has to reach the fetch already in flight, or the loop parks there for the
+	// bound of a long poll before the drain's window starts counting (measured live: 24 s and 30 s,
+	// row 12.12). The updates such a fetch was holding are not acknowledged by being let go, so the
+	// process that starts next receives them - the same promise finishDrain already makes.
+	b.releasePollPark()
+}
+
+// armPollCancel hands the drain the way to release the poll the loop is parked in, and takes it away when
+// the loop is gone. Only the poll loop owns the park, so only it calls this.
+func (b *Bot) armPollCancel(cancel context.CancelFunc) {
+	b.pollMu.Lock()
+	b.pollCancel = cancel
+	b.pollMu.Unlock()
+}
+
+// releasePollPark ends the long poll the loop is parked in, when there is one. It is BeginDrain's promise
+// in another grammar: a loop that stops fetching has no use for the fetch it is sitting inside.
+func (b *Bot) releasePollPark() {
+	b.pollMu.Lock()
+	cancel := b.pollCancel
+	b.pollMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // isDraining reports whether this bridge is on its way out.

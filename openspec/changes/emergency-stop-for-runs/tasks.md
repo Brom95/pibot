@@ -236,7 +236,37 @@
     give-up point plus a delivery. `KillMode=mixed` stays: the stop that reaches the process asks the *bridge* to
     drain, and the agent's own processes must not be signalled by it (systemd.kill(5)); the deadline is still what
     SIGKILLs whatever the drain could not close.
-- [ ] 12.11 A run the cut ended still stood in the ledger for 104 s, and the next drain waited on it.
+- [~] 12.11 A run the cut ended still stood in the ledger for 104 s, and the next drain waited on it.
+  - **Found and fixed.** The row guessed at the draft replay; the measurement points elsewhere. The bridge
+    opens a run record when it sends the prompt and closes it where the run reports its end — and it closed
+    it in one branch only. `internal/bot/bot.go` settles the record in `case contract.RunEnd:` and never in
+    `case contract.RunError:`, while the centre says the two are one choice out of two
+    (`internal/contract/events.go`: RunError is "a first-class kind, not a RunEnd"; `internal/pi/manager.go`
+    reports `EmitRunError` *or* `EmitRunEnd`, never both, and the process-death path picks one too). The live
+    `/stop` at `18:42:17` produced `emit run_error chat=123456789 text="Request was aborted"` with no
+    `run_end`, so the record stayed open, and that is the whole 104 s.
+  - Fixed by making the error ending settle what it ended: same `beginRunSettlement` → deliver →
+    `RecordDelivery` → `CloseRun` → `endRunSettlement` → `firePendingRestart` order the words ending uses.
+    Two things come with it that the row did not ask for and cannot be left out: the answer the run had
+    already streamed is delivered by that branch (it already was — `StreamErrorHandler` keeps the held
+    answer), and the **restart held behind the run is now issued at a failure ending too**, which is the part
+    that cost the reader a wait rather than a log line.
+  - The boundary holds the other way on purpose: `TestAStopTheAgentDidNotAcknowledgeKeepsTheRunRecordOpen`
+    refuses the day a cut nobody acknowledged closes the record — the bridge has not heard that the run
+    ended, so the drain of row 12.5 stays the only thing that lets go of it, with a line to the chat.
+  - **Measured:** red first —
+    `--- FAIL: TestARunThatEndedInErrorLeavesNoOpenRecordBehind` with
+    `a run that reported its end as an error left its record open, and every later drain will stand still for
+    a run that has no future: [{Chat:42 SessionRef:session-ref-1 StartedAt:...}]`, and
+    `--- FAIL: TestTheRestartHeldBehindARunIsIssuedWhenThatRunEndsInError` with
+    `the run ended in error and the restart held behind it was issued 0 times, want once`. Green after:
+    `ok github.com/brom/pibot/internal/bot 8.174s` under `-race`, full `go test ./... -count=1` exit 0, and
+    `openspec validate emergency-stop-for-runs --strict` → `Change 'emergency-stop-for-runs' is valid`.
+  - The live window this row asked for (a restart after a live `/stop` costing the give-up arithmetic and
+    nothing more) is owed on the build that carries this fix; it is the same window as rows 12.7 and 12.8.
+  - The spec now says what the code does: `specs/telegram-bridge/spec.md` names both endings under
+    "Keep the two facts a restart needs" and adds the case of the cut nobody acknowledged; the handover of a
+    held restart at either ending is a requirement of its own in `specs/run-interruption/spec.md`.
   - Found by the live window of row 6, and recorded here rather than explained away. The run in that chat ended
     by the cut at `18:42:18` (`run_error "Request was aborted"`, then `agent_settled`, then the outcome line
     delivered). The stop signal came at `18:42:53`, and at `18:43:17` the drain still counted
@@ -251,15 +281,35 @@
     of `18:42:43` is the last thing that touched it. Then a test in `internal/pi` or `internal/manager`: a run cut
     and settled, with its draft delivered, leaves **no open record** before the next drain begins. Quote the
     window where a restart after a live `/stop` costs the give-up arithmetic and nothing more.
-- [ ] 12.12 The drain began 24 s after the stop signal, and the stop job spent them doing nothing.
+- [~] 12.12 The drain began 24 s after the stop signal, and the stop job spent them doing nothing.
   - Same window as 12.11, and it is half the cost: `Stopping pibot.service` and `received signal terminated` at
     `18:42:53`, `drain requested, the poll loop will stop fetching new updates` in the same second, and only at
     `18:43:17` does the drain say it is waiting. The gap matches the in-flight long poll (25 s), which the loop
     waits out before `Finish` begins - so every restart pays it before the grace, the cut and the delivery of
     row 12.5 even start counting.
-  - Verify: measure the gap on a restart with no run in flight, and name what the loop can be made to notice
-    instead of the long poll's own timeout. Then one restart quoted end to end: signal → `Stopped` → `Started`,
-    with the drain's own first line timed.
+  - Measured twice more since the row was written, and the number is the long poll's own bound: the poll asks
+    Telegram with `GetUpdates(ctx, offset, 10, 30, nil)` — 30 s — and the second gap measured exactly
+    `19:12:09` signal → `19:12:39` "waiting up to 4m0s" = **30 s**. `BeginDrain` already logs in the second
+    the signal arrives, so the loop knows it should stop fetching; what it cannot do is notice while the poll
+    is parked. The fix shape is named and small: the drain cancels the context the in-flight poll was sent
+    with, the unacknowledged updates stay queued for the next process (which `finishDrain` already counts on),
+    and `Finish` starts when the signal arrives rather than when the poll times out.
+  - Verify: a test in `internal/bot` where the poll is parked in a fetch that answers only its context, and a
+    drain begun inside that park ends the loop inside the same second; then one restart quoted end to end:
+    signal → `Stopped` → `Started`, with the drain's own first line timed. *Held by measurement shape:* every
+    restart this agent issues happens inside its own run, so the gap on a restart with no run in flight can
+    only be read from a window the Master opens or from a restart nobody was working in.
+  - **The mechanism landed.** The poll is now sent on a context the drain can end: `BeginDrain` calls
+    `releasePollPark` right after it marks the shutdown, and the loop answers that release by starting the
+    window in the same moment (`pibot: a drain began while a poll was in flight; the poll is let go and the
+    drain starts now`). What the park was holding is not acknowledged by being let go, so the next process
+    receives those updates - the promise `finishDrain` already made.
+  - **Measured:** red first —
+    `--- FAIL: TestADrainThatBeginsWhileAPollIsInFlightDoesNotWaitForThatPoll (0.50s)` with
+    `the drain asked the poll loop to stop fetching and then waited out the long poll's own bound`. Green
+    after: the same test finishes in `0.006s` of package time, and its neighbour
+    `TestAParkEndedByShutdownStillEndsTheBridgeQuietly` keeps a shutdown that ends the park from being
+    reported as a problem. Owed: the end-to-end restart quote above, on the build that carries this.
 - [ ] 12.6 `/reboot` leaves inside its own bound.
   - Verify: live, the seconds between the `/reboot` update arriving and `Stopped pibot.service`, then
     `Started pibot.service`, then `systemctl --user is-active` reading `active`, quoted here with timestamps; and

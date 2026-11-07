@@ -137,6 +137,12 @@ type Bot struct {
 	// drainCutChats remembers the chats whose run this drain ended, so that run's outcome line can
 	// name the restart that cut it. The run that ends consumes the mark. Guarded by drainMu.
 	drainCutChats map[int64]bool
+	// pollCancel releases the long poll the poll loop is parked in. A drain says the loop stops
+	// fetching, and that promise cannot reach the fetch already in flight by itself: the loop waited out
+	// the poll's own bound before the drain's window began (30 s, measured live twice on 2026-11-07,
+	// row 12.12). Guarded by pollMu; nil while no poll loop is running.
+	pollMu     sync.Mutex
+	pollCancel context.CancelFunc
 	// restartProjectDir is the directory this deployment recorded for a rebuild, empty when it
 	// recorded none. It is what /restart rebuilds in, never the bridge's working directory.
 	restartProjectDir string
@@ -654,7 +660,18 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		// A run that failed leaves its questions open just as a finished one does: the controls come off here
 		// too, because nothing is waiting behind them either way.
 		b.clearQuestionsLeftOpen(ctx, chatID)
+		// The error ending is a run's end in the centre's own grammar - contract.RunError is "a first-class
+		// kind, not a RunEnd", and the session reports one ending or the other, never both. So the error
+		// branch settles what it ended, exactly as the words branch does: the run's record is closed, and the
+		// restart held behind that record is issued here instead of waiting for an ending that was already
+		// reported. Left open, the record is a run with no future, and every later drain stands still for it
+		// (measured live on 2026-11-07: 1m8.7s spent over a run that had been over for 74 s).
+		b.beginRunSettlement(chatID)
 		b.StreamErrorHandler(ctx, chatID, ev.Text)
+		b.runs.RecordDelivery(chatRef(chatID), b.ledgerDraftRef(chatID))
+		b.runs.CloseRun(chatRef(chatID))
+		b.endRunSettlement(chatID)
+		b.firePendingRestart(ctx, chatID)
 	case contract.QuestionAsked:
 		// The stream is closed and everything it already carried is delivered before the reader is asked
 		// anything: the run content travels first, the question after it.
@@ -1191,15 +1208,28 @@ func (b *Bot) Run(ctx context.Context) error {
 	}()
 
 	failures := 0
+	// The poll is sent on a context of its own, which is the one the drain can end. Everything the loop
+	// decides about shutdown still reads the context it was handed, so a release asked for by a drain is
+	// not mistaken for the process being told to stop.
+	pollCtx, cancelPoll := context.WithCancel(ctx)
+	defer cancelPoll()
+	b.armPollCancel(cancelPoll)
+	defer b.armPollCancel(nil)
 	for {
 		if b.isDraining() {
 			return b.finishDrain(ctx)
 		}
-		updates, err := b.tg.GetUpdates(ctx, offset, 10, 30, nil)
+		updates, err := b.tg.GetUpdates(pollCtx, offset, 10, 30, nil)
 		if err != nil {
 			if ctx.Err() != nil {
 				log.Printf("pibot: shutdown context cancelled, exiting poll loop")
 				return nil
+			}
+			if pollCtx.Err() != nil && b.isDraining() {
+				// The drain released this park on purpose. Nothing went wrong, no update was acknowledged,
+				// and the window starts counting now rather than when the bound of a fetch runs out.
+				log.Printf("pibot: a drain began while a poll was in flight; the poll is let go and the drain starts now")
+				return b.finishDrain(ctx)
 			}
 			// One poll that did not work is one request that did not work. Telegram answers 409
 			// when another consumer of the same bot token starts polling - which is exactly the
