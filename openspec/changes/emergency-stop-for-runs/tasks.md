@@ -319,7 +319,7 @@
 
   The live window this row asks for - a restart quoted with the record gone from the file - is owed by the same
   deployment as 12.11 and 12.12 and is driven by row 10's reboot on the next build.
-- [ ] 12.14 A loop blocked handing an update to a busy lane is not released by releasing the poll.
+- [x] 12.14 A loop blocked handing an update to a busy lane is not released by releasing the poll.
   - Same restart window as 12.13: `received signal terminated` at `19:56:52` and the drain's first line only
     at `19:57:13` - **21 s**, with no `a drain began while a poll was in flight; the poll is let go` line at
     all. So row 12.12's release did not reach this park. The transport does tie its request to the context it
@@ -332,6 +332,40 @@
     the same second. The hand-off then goes through a select on the drain's context, and an update not handed
     over stays unacknowledged and reaches the next process, which is the promise `finishDrain` already makes
     and `12.12`'s scenario in `specs/run-interruption/spec.md` already states.
+  The red test assembled first and named the park it was about:
+
+  ```text
+  drain_handoff_test.go:148: the drain was requested and the loop never started its window: the loop was parked
+  handing an update to a busy side, and releasing the poll did not reach that park.
+  ```
+
+  Green, the journal the bridge writes under test carries both facts in the order they happen:
+
+  ```text
+  pibot: drain requested, the poll loop will stop fetching new updates
+  pibot: a drain began while an update was waiting for room in the queue, update id=130 stays unread for the next start
+  pibot: drain: waiting up to 400ms for 1 run(s) in flight
+  ```
+
+  `id=130` is the shape of the park: one update with the worker standing in it, `updateQueueDepth` of 128 filling
+  the queue behind it, and the loop stopped on the one that no longer fits. The fix: `enqueueQueuedUpdate` watches
+  a second context, the release the drain owns, alongside the shutdown one it already watched; the loop tells the
+  two endings apart by the context still alive - the poll context is a child of the shutdown context, so a stop
+  signal ends both, and the sentence the reader gets has to describe the thing he asked for. A hand-off the drain
+  ended starts the window (`finishDrain`); a hand-off the shutdown ended still ends the loop quietly, and a guard
+  test holds that a shutdown is never written up as a drain nobody requested.
+
+  The two parks are named separately on purpose: the fetch line of `12.12` and this hand-off line are different
+  sentences, so a reader of the journal can tell which park the drain walked out of. The test's worker stays
+  parked across the 500 ms it measures - the release comes after the measurement, so the test cannot pass by
+  unblocking the lane it is meant to leave busy - and the drain's window in the fixture is 20 ms grace, 40 ms
+  cut, 40 ms delivery, which puts its give-up at 100 ms rather than at a production number.
+
+  ```text
+  ok  github.com/brom/pibot/internal/bot   7.665s   (with -race 8.563s, internal/manager 11.695s)
+  go test ./... -count=1                              → exit 0
+  gofmt -l internal/  ·  go build ./...  ·  go vet ./...   → clean
+  ```
   - The spec now says what the code does: `specs/telegram-bridge/spec.md` names both endings under
     "Keep the two facts a restart needs" and adds the case of the cut nobody acknowledged; the handover of a
     held restart at either ending is a requirement of its own in `specs/run-interruption/spec.md`.

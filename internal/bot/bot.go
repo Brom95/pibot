@@ -1262,7 +1262,15 @@ func (b *Bot) Run(ctx context.Context) error {
 				queue = answers
 			}
 			ledger.fetched(u.UpdateID)
-			if !enqueueQueuedUpdate(ctx, queue, &u) {
+			if !enqueueQueuedUpdate(ctx, pollCtx, queue, &u) {
+				// The hand-off ended without the update being handed over. A drain that released it is the
+				// reader asking for his daemon back, and the window starts here; a shutdown that ended it is
+				// the process being told to stop, and has always ended the loop quietly. They are told apart by
+				// the context still alive: the poll context is a child of the shutdown one, so a stop signal
+				// ends both.
+				if ctx.Err() == nil && b.isDraining() {
+					return b.finishDrain(ctx)
+				}
 				return nil
 			}
 			if u.UpdateID > 0 {
@@ -1282,23 +1290,45 @@ const updateQueueDepth = 128
 // the answer took as long as it did.
 const queueRoomNoticeAfter = 2 * time.Second
 
-// enqueueQueuedUpdate hands one fetched update to the working side. It reports false when the shutdown arrived
-// before the update could be handed over, in which case that update was never acknowledged to Telegram and the
-// next start reads it again.
-func enqueueQueuedUpdate(ctx context.Context, queue chan<- *telegram.TelegramUpdate, u *telegram.TelegramUpdate) bool {
+// enqueueQueuedUpdate hands one fetched update to the working side. It reports false when the wait ended
+// before the update could be handed over, in which case that update was never acknowledged to Telegram and
+// the next start reads it again - and it names which ending it was, because the two look the same from the
+// channel and mean different things to the reader.
+//
+// shutdown is the process being told to stop. release is a drain ending the wait early, and it exists
+// because a send on a channel is a park that no fetch context ends: the drain had said the loop stops
+// fetching, and the loop was not fetching - it was handing an update to a side whose worker was standing
+// inside the very run the drain was trying to stand behind. Measured on 2026-11-07, that stand-off cost
+// 21 s before the drain's window had even begun (row 12.14).
+func enqueueQueuedUpdate(shutdown, release context.Context, queue chan<- *telegram.TelegramUpdate, u *telegram.TelegramUpdate) bool {
+	// letGo names the park that ended. The check is not paranoia: a stop signal cancels the shutdown
+	// context and, with it, the poll context derived from it, so both are ready at once and the select is
+	// free to pick either - while the sentence the reader reads must describe the thing he asked for.
+	letGo := func() bool {
+		if shutdown.Err() != nil {
+			log.Printf("pibot: shutdown context cancelled, skipping batch")
+			return false
+		}
+		log.Printf("pibot: a drain began while an update was waiting for room in the queue, update id=%d stays unread for the next start", u.UpdateID)
+		return false
+	}
 	select {
 	case queue <- u:
 		return true
+	case <-release.Done():
+		return letGo()
 	case <-time.After(queueRoomNoticeAfter):
 		log.Printf("pibot: the side that works on updates is still busy, update id=%d is waiting for room in the queue", u.UpdateID)
 		select {
 		case queue <- u:
 			return true
-		case <-ctx.Done():
+		case <-release.Done():
+			return letGo()
+		case <-shutdown.Done():
 			log.Printf("pibot: shutdown while waiting for room in the update queue, update id=%d stays unread for the next start", u.UpdateID)
 			return false
 		}
-	case <-ctx.Done():
+	case <-shutdown.Done():
 		log.Printf("pibot: shutdown context cancelled, skipping batch")
 		return false
 	}

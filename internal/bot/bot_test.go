@@ -1221,10 +1221,17 @@ type stubAgent struct {
 	// stop request, and lastCutWhy is what the bridge said when it asked. They belong to the stop path
 	// added by emergency-stop-for-runs row 5: a notice can only be tested by deciding, per test, which of
 	// the four things the stop was.
-	cutOutcome       contract.RunStopOutcome
-	cutReason        string
-	cutParked        int
-	lastCutWhy       string
+	cutOutcome contract.RunStopOutcome
+	cutReason  string
+	cutParked  int
+	lastCutWhy string
+	// sendPark, when non-nil, holds the prompt side busy: the first SendPrompt closes sendParked and then
+	// waits for sendPark itself to be closed. Row 12.14 of emergency-stop-for-runs needs a working side
+	// that is standing inside the very run a drain is asked to stand behind, because that is the only way
+	// to find the poll loop parked where no fetch context reaches it - handing an update to a busy side.
+	sendPark         chan struct{}
+	sendParked       chan struct{}
+	sendOnce         sync.Once
 	createdDirs      []string
 	lastDir          string
 	dirs             []string
@@ -1434,6 +1441,14 @@ func (f *stubAgent) WarmAgentCommands(ctx context.Context, chatID int64) error {
 
 func (f *stubAgent) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
 	f.promptCalls = append(f.promptCalls, promptCall{chatID: chatID, dir: dir, text: text})
+	if f.sendPark != nil {
+		f.sendOnce.Do(func() {
+			if f.sendParked != nil {
+				close(f.sendParked)
+			}
+		})
+		<-f.sendPark
+	}
 	return nil
 }
 

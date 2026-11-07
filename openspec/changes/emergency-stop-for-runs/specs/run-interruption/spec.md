@@ -76,7 +76,8 @@ process of that session behind for the init system to kill.
 
 The system SHALL give up on a run that ignored a cut at the bound of the cut rather than at the end of the
 shutdown window, SHALL keep the grace a run still answering is owed, and SHALL leave the process within the
-bound a reader named for that control.
+bound a reader named for that control. A drain's window SHALL begin in the moment the drain is asked for,
+whichever park the loop that feeds the working sides happens to stand in.
 
 #### Scenario: A run that ignored the cut does not hold the window
 
@@ -99,6 +100,19 @@ bound a reader named for that control.
 - **WHEN** a drain is asked for while the bridge is parked in a long poll
 - **THEN** that poll is let go, the window starts counting in the same moment, and the updates the fetch was
   holding stay unacknowledged for the process that starts next
+
+#### Scenario: A drain does not wait on a working side that stands inside the run it is draining
+
+- **WHEN** a drain is asked for while the bridge is handing a fetched update to a working side whose worker
+  is standing inside the very run that drain was asked to stand behind
+- **THEN** that hand-off is let go, the window starts counting in the same moment, and the update that could
+  not be handed over stays unacknowledged for the process that starts next
+
+#### Scenario: A shutdown that ends the same hand-off is not called a drain
+
+- **WHEN** the process is told to stop while an update is waiting for room in the working queue
+- **THEN** the loop ends without reporting a problem, and the journal does not describe that shutdown as a
+  drain nobody asked for
 
 ### Requirement: The end a run reported is where a held restart is handed over
 
