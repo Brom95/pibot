@@ -101,12 +101,21 @@
     path → a `prompt` frame), and the hop is armed by nothing but the run's ending: the delay is the whole run.
     After rows 2.1-2.3 this path survives as the fallback, and `TestASteerTheKernelDidNotQueueStandsInThePark`
     holds the same shape for a text the kernel did not take into the run.
-- [ ] 1.3 Measure how long a bridge control waits behind a reader message today.
+- [x] 1.3 Measure how long a bridge control waits behind a reader message today.
   - Verify, in mocks: which lane works an update is decided before anything is sent, so this is a predicate test
     and not a stopwatch. `TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun` already holds the shape for
     `/stop` and `/reboot` (emergency-stop-for-runs row 4); this row is answered when the same predicate holds for
     **every** bridge control, which is row 4.1's own test. Where it does not hold, the control waits behind
     whatever the slow lane is working - the mechanism is named, and 4.x keeps its implementation rows.
+  - Answered by the predicate, as this row asked, and no stopwatch was pressed. Before 4.x the mechanism named
+    here was real for every bridge control except the two emergency ones: `/restart`, `/status`, `/compact`,
+    `/name`, `/dir`, `/project`, `/info`, `/logs`, `/start`, `/help`, `/new` and `/detach` were all handed the
+    side that parks inside the send waiting for a run to answer, so each of them waited behind whatever that
+    side was standing in - and `TestTheCommandsTheBridgeAnswersAreTheCommandsTheLanesKnowAbout`, written against
+    the dispatcher's own switch, is what says the hole is closed rather than what the list says. The one live
+    number this question ever had is already recorded, in emergency-stop-for-runs research.md ("The live
+    wedge"): five presses for a stop worked behind the run they named, 4 min 18.7 s of it. No second live
+    measurement was taken, per the working rule in `AGENTS.md`.
 
 ## 2. The adapter learns to steer
 
@@ -179,29 +188,81 @@
 
 ## 4. Controls stop sharing a lane with the text they must cut
 
-- [ ] 4.1 Bridge commands are recognised before the lanes are chosen and worked on a lane of their own.
+- [x] 4.1 Bridge commands are recognised before the lanes are chosen and worked on a lane of their own.
   - Verify: a bridge test with a prompt held mid-handover on the prompt lane and `/stop` arriving after it,
     asserting `/stop` is handled without waiting for that handover, and asserting the answer to a dialog
     question still reaches the answers lane it uses today.
-- [ ] 4.2 The overtake is written down where the ordering rule lives.
+  - Done. `laneOf` (`internal/bot/bot.go`) names the side of an update in the poll loop, and `bridgeCommands`
+    + `bridgeControlOf` recognise every command the bridge answers out of `HandleUpdate`'s own switch before
+    any queue is chosen; `dispatchBatch` is the batch loop extracted out of `Run`, so the decision is one
+    function and one test surface. `TestAControlIsWorkedWhileAPromptIsStillInTheHandover` holds the prompt
+    side inside `SendPrompt` with the `sendPark` seam row 12.14 of emergency-stop-for-runs left behind, works
+    the `/stop` that arrived after it, and asserts on the still-open `sendPark` that the prompt side was not
+    let go - the control lane answered while the text was still in its handover. The other half of the row,
+    `TestTheDialogAnswerStillReachesTheAnswersLaneItAlwaysUsed`, keeps a dialog press and a message that
+    answers an open text question on the answers side, a screen press on the prompt side, and the same words
+    back on the prompt side once the question is closed. One expectation of emergency-stop-for-runs' own test
+    moved: `TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun` had `/restart` on the waiting side as
+    "another command", and `/restart` is a bridge command, so it is recognised now too. What still holds
+    `/restart` behind the run's settle is the restart door (`handleRestartCommand`, `firePendingRestart`),
+    which `restart_test.go` holds - a control worked at once that asks for a restart at the settle is what the
+    reader wanted, and only a control that had to queue for it was the stand-off.
+- [x] 4.2 The overtake is written down where the ordering rule lives.
   - Verify: the comment above `controlAnswerUpdate` and `workQueuedUpdates` names the third lane and states
     that a control may overtake a reader message of the same chat, with the Master's requirement of 2026-11-06
     quoted as the reason.
-- [ ] 4.3 Two reader messages of one chat are still worked in arrival order.
+  - Done. `workQueuedUpdates` names the three sides and says in plain words that between sides there is no
+    order, that the reader's control overtakes his own text by design because a control that ends a run or
+    asks what the run is doing may not wait for it (the Master named this on 2026-11-06, after five presses
+    for a stop had been worked behind the run they were naming - 4 min 18.7 s of it), and that two reader
+    texts of one chat cannot be reordered because they share one side. `controlAnswerUpdate` names the
+    controls side and says what moved there and what stayed put. `Run` carries the same rule where the queues
+    are made, and `controlLaneUpdate` says why the old predicate still stands next to the new one.
+- [x] 4.3 Two reader messages of one chat are still worked in arrival order.
   - Verify: one regression test that fetches two texts and asserts the handling order equals the fetch order.
+  - Done. `TestTwoReaderTextsOfOneChatAreHandedOverInTheOrderTheyArrived` fetches one batch of three updates
+    of a single chat - a text, a tap of the stop button, another text - and works every side in the test's own
+    goroutine, so the order asserted is the order the side was handed rather than the order a scheduler chose.
+    The prompt side is handed the two texts and only the two texts (which is also the proof that the tap of the
+    same chat went elsewhere), worked in fetch order, and the ledger's acknowledged offset after all three
+    sides finish their queues is the prefix of finished work, 12, not the last id one side happened to end on.
 
 ## 5. The gate, and the landing the reader can use
 
-- [ ] 5.1 Repo gate: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...`, and
+- [x] 5.1 Repo gate: `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...`, and
   `openspec validate --strict` on this change and on `emergency-stop-for-runs`.
   - Verify: the four commands' output quoted in this row, green.
+  - Done, with the last command adapted to what the tree is today. `gofmt -l .` prints nothing. `go build
+    ./...` and `go vet ./...` print nothing. `go test ./... -timeout 120s`: 13 packages `ok`, the slowest
+    `internal/pi` at 19.123 s, `internal/bot` 7.554 s, `internal/telegram` 2.510 s - well inside the ninety
+    seconds the rules name, so no test here is waiting on a clock. `openspec validate
+    reader-text-steers-the-run --strict`: "Change 'reader-text-steers-the-run' is valid".
+    `emergency-stop-for-runs` can no longer be named: it was archived in e2cd522, and openspec answers
+    "Unknown item" - its requirements live in `openspec/specs/` now. What stands in its place is
+    `openspec validate --all --strict`: 21 items, all 8 changes pass, 11 of 13 specs pass, and the two that
+    are flagged - `spec/statusline-element-placement` (1 issue) and `spec/telegram-bridge` (5) - carry only
+    WARNINGs for requirement text over 500 characters, no ERROR. They are the length of sentences an earlier
+    change chose: `telegram-bridge` was last written by e2cd522 today when emergency-stop-for-runs' stop
+    requirements were synced in, and `statusline-element-placement` was last written on 2026-10-31 (796af6d);
+    neither carries a line this change wrote, and this change's own delta files validate clean.
 - [ ] 5.2 Land it where the reader can use it: `go build -o ~/.local/bin/pibot .`,
   `systemctl --user restart pibot.service`, journal read afterwards.
   - Verify: the build and the restart are the routine `AGENTS.md` declares, and the journal read afterwards names
     the new process's `vcs.revision`. The handover itself belongs to the tests of rows 2.x: no live window with a
     run in flight is quoted, and no before/after wall seconds either.
-- [ ] 5.3 The control lane re-held, in mocks.
+- [x] 5.3 The control lane re-held, in mocks.
   - Verify: row 4.1's predicate tested - each bridge control recognised before the lanes are chosen, so none of
     them can be handed to the side that waits for a run. What a control used to wait is already recorded in
     `emergency-stop-for-runs` (the reader's five `/stop` presses of 2026-11-06, the run 4 min 18.7 s more); this
     row adds no live timing of its own.
+  - Done. `TestTheCommandsTheBridgeAnswersAreTheCommandsTheLanesKnowAbout` is written as a drift pin, not as a
+    list: it reads the command switch out of `HandleUpdate`'s own source (resolving `restartCommandName` and
+    `rebootCommandName` to the words the reader types), and holds that list against `bridgeCommands` in both
+    directions - a command the bridge answers and the lanes do not know is a control waiting behind whatever the
+    prompt side stands in, a word the lanes know and the switch has no case for is a reader message dropped on
+    the agent. Then it asserts `laneOf` names the controls side for every one of those words, in the typed and
+    in the edited-message grammar, and for the two start-screen taps `nav:action:stop` and `nav:action:reboot`.
+    The blind spot is asserted too: `/search-config pibot`, a command the reader installed in his own settings
+    folder, stays on the agent's side, because the bridge having no opinion about a word it has never heard is
+    the design (D7), not an oversight. No seconds are measured here and none are claimed: the wall this replaced
+    is the one emergency-stop-for-runs already recorded.

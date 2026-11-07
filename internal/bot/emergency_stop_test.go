@@ -108,6 +108,13 @@ func TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun(t *testing.T) {
 		"an edited /reboot":        editedUpdate("/reboot"),
 		"a tap on the stop button": callbackUpdate("nav:action:stop"),
 		"a tap on the reboot":      callbackUpdate("nav:action:reboot"),
+		// From reader-text-steers-the-run row 4.1, /restart joins them: it is a command the bridge answers
+		// itself, and every one of those is recognised before a lane is chosen. This does not loosen what row
+		// 2 of this change promised about /restart waiting for the run's settle - that waiting is the restart
+		// door's doing (internal/bot/restart.go, firePendingRestart), not a lane's, and restart_test.go holds
+		// it. A control worked at once that asks for a restart at the settle is what the reader wanted in the
+		// first place; a control that had to queue for it is the stand-off this row was written about.
+		"a typed /restart": messageUpdate("/restart"),
 		// The rule that was already here, kept in place by the same predicate: an answer to a question the
 		// agent asked belongs to the fast side, because the run that asked it can only end once the answer
 		// is worked out.
@@ -121,7 +128,6 @@ func TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun(t *testing.T) {
 
 	mayNot := map[string]*telegram.TelegramUpdate{
 		"a prompt":            messageUpdate("run the tests"),
-		"another command":     messageUpdate("/restart"),
 		"a settings press":    callbackUpdate("nav:action:detail"),
 		"a project press":     callbackUpdate("nav:action:add"),
 		"nothing at all":      {},

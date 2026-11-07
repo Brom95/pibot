@@ -1179,31 +1179,44 @@ func (b *Bot) Run(ctx context.Context) error {
 	// The poll offset belongs to the working side, not to the reader: an update becomes acknowledged to Telegram
 	// only once this daemon has done the work behind it, so an update sitting in the queue when a shutdown
 	// arrives is read again by the next start instead of being lost.
-	// Two working sides, because upstream may not hold itself: the prompt side carries what a chat asks for, and
-	// the control side carries the answers to questions this daemon already put in front of that chat. A run that
-	// opened a question can only end once one of those answers is worked out, so an answer that shares a worker
-	// with the run it is waiting for is a stand-off - and the journal of 2026-11-02 shows the reader breaking it
-	// by restarting the service.
+	// Three working sides, because upstream may not hold itself:
+	//   - the prompt side carries what a chat asks the agent to do - a reader's text, an attachment, a command
+	//     the reader installed in his settings folder himself - and it is the side a run can hold;
+	//   - the answers side carries what the chat is answering: a press on a control this daemon put in front of
+	//     it, or a message that is the answer to an open text question. A run that opened a question can only
+	//     end once one of those answers is worked out, so an answer that shares a worker with the run it is
+	//     waiting for is a stand-off - and the journal of 2026-11-02 shows the reader breaking it by restarting
+	//     the service;
+	//   - the controls side carries every command the bridge answers out of the same switch a reader's text
+	//     falls through to (`internal/bot/bot.go`, HandleUpdate): /stop, /reboot, /restart, /status, /compact,
+	//     /start and the rest of them. It is a lane of its own because the prompt side sits inside the send
+	//     that waits for a run to answer, so a control on that side waits behind the work it is naming - which
+	//     is the shape the reader was in on 2026-11-06 when he pressed for a stop five times and the run kept
+	//     going for 4 min 18.7 s more (research.md of emergency-stop-for-runs, "The live wedge"). A control
+	//     that ends a run, or asks the run's state, is not allowed to wait for it. The same chat may therefore
+	// see its control overtake its own text - the Master named that requirement on 2026-11-06, and the reader
+	// texts of one chat keep their arrival order among themselves on the prompt side (row 4.3 of
+	// reader-text-steers-the-run).
 	//
 	// The poll offset belongs to the working sides and not to the reader: an update becomes acknowledged to
-	// Telegram only once this daemon has done the work behind it, which with two sides means one prefix of
+	// Telegram only once this daemon has done the work behind it, which with several sides means one prefix of
 	// finished work rather than the last update either side happened to finish (pollLedger).
 	prompts := make(chan *telegram.TelegramUpdate, updateQueueDepth)
 	answers := make(chan *telegram.TelegramUpdate, updateQueueDepth)
+	controls := make(chan *telegram.TelegramUpdate, updateQueueDepth)
 	ledger := newPollLedger(b.loadPollOffset(), b.savePollOffset)
 	var workers sync.WaitGroup
-	workers.Add(2)
-	go func() {
-		defer workers.Done()
-		b.workQueuedUpdates(ctx, prompts, ledger)
-	}()
-	go func() {
-		defer workers.Done()
-		b.workQueuedUpdates(ctx, answers, ledger)
-	}()
+	workers.Add(3)
+	for _, lane := range []chan *telegram.TelegramUpdate{prompts, answers, controls} {
+		go func(q chan *telegram.TelegramUpdate) {
+			defer workers.Done()
+			b.workQueuedUpdates(ctx, q, ledger)
+		}(lane)
+	}
 	defer func() {
 		close(prompts)
 		close(answers)
+		close(controls)
 		workers.Wait()
 	}()
 
@@ -1252,30 +1265,15 @@ func (b *Bot) Run(ctx context.Context) error {
 			log.Printf("pibot: shutdown context cancelled, skipping batch")
 			return nil
 		}
-		for i := range updates {
-			u := updates[i]
-			if u.Callback != nil && strings.HasPrefix(u.Callback.Data, tui.DialogCallbackPrefix) {
-				b.acknowledgePress(ctx, u.Callback)
-			}
-			queue := prompts
-			if b.controlLaneUpdate(&u) {
-				queue = answers
-			}
-			ledger.fetched(u.UpdateID)
-			if !enqueueQueuedUpdate(ctx, pollCtx, queue, &u) {
-				// The hand-off ended without the update being handed over. A drain that released it is the
-				// reader asking for his daemon back, and the window starts here; a shutdown that ended it is
-				// the process being told to stop, and has always ended the loop quietly. They are told apart by
-				// the context still alive: the poll context is a child of the shutdown one, so a stop signal
-				// ends both.
-				if ctx.Err() == nil && b.isDraining() {
-					return b.finishDrain(ctx)
-				}
-				return nil
-			}
-			if u.UpdateID > 0 {
-				offset = u.UpdateID + 1
-			}
+		switch b.dispatchBatch(ctx, pollCtx, updates, ledger, prompts, answers, controls, &offset) {
+		case dispatchDrained:
+			// A hand-off ended because a drain released it: the reader asked for his daemon back, and the
+			// window starts here.
+			return b.finishDrain(ctx)
+		case dispatchStopped:
+			// A shutdown ended it. Nothing was acknowledged for that update, and the loop has always ended
+			// quietly on a stop signal.
+			return nil
 		}
 	}
 }
@@ -1338,6 +1336,13 @@ func enqueueQueuedUpdate(shutdown, release context.Context, queue chan<- *telegr
 // hands each one to the handler chain, and reports finished work to the ledger, which moves the poll offset
 // only along the prefix of finished ids. Within one side, two presses of the same chat are worked in arrival
 // order no matter when each press was acknowledged.
+//
+// Run starts three of these over three queues - prompts, answers, controls (their meanings are in Run). One
+// side is one goroutine, so the order inside it is the order it was handed; between sides there is no order,
+// and that is on purpose: the reader's control overtakes his own text by design, since a control that ends a
+// run, or asks what the run is doing, may not wait for it (the Master named this on 2026-11-06, after five
+// presses for a stop had been worked behind the run they were naming - 4 min 18.7 s of it). What the split
+// may not do is reorder two reader texts of one chat among themselves, and they cannot: they share one side.
 func (b *Bot) workQueuedUpdates(ctx context.Context, updates <-chan *telegram.TelegramUpdate, ledger *pollLedger) {
 	for u := range updates {
 		if u == nil {
@@ -1352,12 +1357,151 @@ func (b *Bot) workQueuedUpdates(ctx context.Context, updates <-chan *telegram.Te
 	}
 }
 
+// dispatchResult says what handing a batch to the working sides ended with, so the poll loop can tell a drain
+// releasing the hand-off from a stop signal ending the process without reading what the queues are doing.
+type dispatchResult int
+
+const (
+	dispatchDone dispatchResult = iota
+	dispatchDrained
+	dispatchStopped
+)
+
+// dispatchBatch hands one fetched batch to the working sides in the order Telegram sent it. It is every
+// decision the poll loop makes about an update before it waits for a worker: answer a press the moment it is
+// read, name the side the update belongs to (laneOf), hand it over, and only then let the offset pass it. The
+// offset is taken by pointer and written after the hand-off, because an update this daemon did not hand over
+// is an update the next start has to read again.
+func (b *Bot) dispatchBatch(shutdown, release context.Context, updates []telegram.TelegramUpdate, ledger *pollLedger, prompts, answers, controls chan<- *telegram.TelegramUpdate, offset *int64) dispatchResult {
+	for i := range updates {
+		u := updates[i]
+		if u.Callback != nil && strings.HasPrefix(u.Callback.Data, tui.DialogCallbackPrefix) {
+			b.acknowledgePress(shutdown, u.Callback)
+		}
+		queue := prompts
+		switch b.laneOf(&u) {
+		case laneAnswers:
+			queue = answers
+		case laneControls:
+			queue = controls
+		}
+		ledger.fetched(u.UpdateID)
+		if !enqueueQueuedUpdate(shutdown, release, queue, &u) {
+			// A drain that released the park is the reader asking for his daemon back, and the window starts
+			// now; a shutdown that ended it is the process being told to stop, and has always ended the loop
+			// quietly. They are told apart by the context still alive: the release context is a child of the
+			// shutdown one, so a stop signal ends both.
+			if shutdown.Err() == nil && b.isDraining() {
+				return dispatchDrained
+			}
+			return dispatchStopped
+		}
+		if u.UpdateID > 0 {
+			*offset = u.UpdateID + 1
+		}
+	}
+	return dispatchDone
+}
+
+// updateLane names which working side an update belongs to. The three of them are the three things an update
+// can be to this daemon: something the chat asks the agent to work on, something the chat is answering, and
+// something the chat tells the bridge to do about a run in flight.
+type updateLane int
+
+const (
+	lanePrompts updateLane = iota
+	laneAnswers
+	laneControls
+)
+
+func (l updateLane) String() string {
+	switch l {
+	case laneAnswers:
+		return "answers"
+	case laneControls:
+		return "controls"
+	default:
+		return "prompts"
+	}
+}
+
+// bridgeCommands names every command the bridge answers out of the same switch a reader's text falls through
+// to (HandleUpdate, and its default branch is what sends a message to the agent). The list is not decoration:
+// a command named here is recognised in the poll loop and worked on the controls side, and a command missing
+// here waits behind whatever the prompt side is standing in. What a reader installs in his own settings folder
+// is deliberately absent - the bridge has no business deciding the lane of a command it has never heard of,
+// and pi answers it on the run's side either way (reader-text-steers-the-run, D7). The list is held against
+// the dispatcher's own switch by TestTheCommandsTheBridgeAnswersAreTheCommandsTheLanesKnowAbout.
+var bridgeCommands = map[string]bool{
+	restartCommandName: true,
+	rebootCommandName:  true,
+	"start":            true,
+	"help":             true,
+	"new":              true,
+	"detach":           true,
+	"stop":             true,
+	"status":           true,
+	"compact":          true,
+	"name":             true,
+	"dir":              true,
+	"project":          true,
+	"info":             true,
+	"logs":             true,
+}
+
+// bridgeControlOf names the command the bridge answers itself that this update carries, or "" when it carries
+// none. It reads the same two grammars the dispatcher reads - the leading word of a message, whether it arrived
+// as a message or as an edit of one, and the action word of a nav:action: press - and it asks nothing else:
+// the allowlist, the private-chat check and the rest of the gates stay in the handlers, because this chooses a
+// working side, not an action.
+//
+// Presses keep the narrow rule they have always had: only the emergency buttons leave the prompt side, because
+// a press that opens a menu or switches a screen is worth doing no sooner than a run is worth waiting for, and
+// two presses of one screen are read best in the order they were pressed.
+func bridgeControlOf(u *telegram.TelegramUpdate) string {
+	if u == nil {
+		return ""
+	}
+	if u.Callback != nil {
+		return emergencyControlOf(u)
+	}
+	text := ""
+	if u.Message != nil {
+		text = u.Message.Text
+	} else if u.EditedMessage != nil {
+		text = u.EditedMessage.Text
+	}
+	if cmd, _ := parseCommand(text); bridgeCommands[cmd] {
+		return cmd
+	}
+	return ""
+}
+
+// laneOf names the working side an update is handed to, and it names it before the update is handed to any of
+// them - which is the whole point of asking here rather than inside HandleUpdate: a control that has to queue
+// up behind the handler chain to be recognised is a control that waited behind the work it is naming.
+func (b *Bot) laneOf(u *telegram.TelegramUpdate) updateLane {
+	if u == nil {
+		return lanePrompts
+	}
+	switch {
+	case bridgeControlOf(u) != "":
+		return laneControls
+	case b.controlAnswerUpdate(u):
+		return laneAnswers
+	default:
+		return lanePrompts
+	}
+}
+
 // controlAnswerUpdate reports that an update carries something a chat is answering rather than something it is
 // asking for: a press on a control this daemon put in front of it, or a message that is the answer to an open
-// text question. Those go to a working side of their own, because a run that opened a question can only end once
-// its answer is worked out, and an answer may not queue behind the very run it is waiting for. A press on another
-// kind of control - one that switches project or rebuilds a screen - can do work as long as a run can, so it
-// stays on the prompt side, where it cannot delay an answer.
+// text question. Those go to the answers side, because a run that opened a question can only end once one of
+// those answers is worked out, and an answer may not queue behind the very run it is waiting for. A press on
+// another kind of control - one that switches project or rebuilds a screen - can do work as long as a run can,
+// so it stays on the prompt side, where it cannot delay an answer. What the prompt side does not get to hold
+// any more is the bridge's own command: those are named in bridgeCommands, recognised in laneOf, and worked on
+// the controls side (row 4.1 of reader-text-steers-the-run).
 func (b *Bot) controlAnswerUpdate(u *telegram.TelegramUpdate) bool {
 	if u == nil {
 		return false
@@ -1381,20 +1525,20 @@ func (b *Bot) controlAnswerUpdate(u *telegram.TelegramUpdate) bool {
 // silently falls out of.
 var emergencyControls = map[string]bool{"stop": true, "reboot": true}
 
-// controlLaneUpdate answers the one question that decides which working side an update is handed to: may
-// this update wait behind a run? Two kinds of update may not.
+// controlLaneUpdate reports that an update may not wait behind a run: it is either the answer a run is
+// standing on, or a command the bridge answers itself. Which of the two working sides it goes to is laneOf's
+// answer; this predicate stays because emergency-stop-for-runs row 3 states its rule as "never handed to the
+// side that waits for the run", and that change's test reads the rule the way it was written.
 //
-// The first is an answer to an open question, which is what controlAnswerUpdate already recognises: a run
-// that asked can only end once its answer is worked out.
-//
-// The second is the reader's own stop or reboot, and it is the same trap one layer down. The prompt side
-// of this daemon sits parked inside the send that waits for a run to answer — a prompt is answered when
-// the run that took it ends — so a `/stop` handed to that side is a stop queued behind the very run it
-// was typed to end. That is the shape the reader of 2026-11-06 was in when he pressed for a stop five
-// times and the run kept going for 4 min 18.7 s more (research.md of emergency-stop-for-runs, "The live
-// wedge"). A control that ends a run is not allowed to wait for it.
+// The rule was learned twice. The first time is an answer that shares a worker with the run it waits for: a
+// stand-off, and the journal of 2026-11-02 shows the reader breaking it by restarting the service. The second
+// is the reader's own stop, one layer down: the prompt side of this daemon sits parked inside the send that
+// waits for a run to answer - a prompt is answered when the run that took it ends - so a /stop handed to that
+// side is a stop queued behind the very run it was typed to end. That is the shape the reader of 2026-11-06
+// was in when he pressed for a stop five times and the run kept going for 4 min 18.7 s more (research.md of
+// emergency-stop-for-runs, "The live wedge"). A control that ends a run is not allowed to wait for it.
 func (b *Bot) controlLaneUpdate(u *telegram.TelegramUpdate) bool {
-	return b.controlAnswerUpdate(u) || emergencyControlOf(u) != ""
+	return b.laneOf(u) != lanePrompts
 }
 
 // emergencyControlOf answers which emergency control an update carries, or "" when it carries none. It
