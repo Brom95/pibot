@@ -1,0 +1,262 @@
+package manager
+
+// emergency_stop_for_runs_row_7_tests — Drain::RequestReboot.
+//
+// Row 7 of emergency-stop-for-runs: "a reboot against a run in flight must reach the abandoned state
+// and the door in one handling pass, where a held restart must still spend its window", and the live
+// measurement behind it is the reader of 2026-11-06 07:09:44 whose restart waited behind a run that
+// could not be ended, then waited the whole window: 4 min 18.7 s from the request to the door, against
+// the 4 min 18.7 s window the unit declares.
+//
+// The tests are written against `drainWindow` — 2 s total, 150 ms grace — so the difference between a
+// path that enters the states and a path that skips them is visible as elapsed time, and no test here
+// waits on anything the production window would imply. The one test that measures the whole held window
+// narrows its fixture instead of waiting longer (see its own comment).
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/brom/pibot/internal/contract"
+)
+
+// TestARebootReachesTheAbandonedStateAndTheDoorInOnePass is the row's own claim, measured against a run
+// that will not settle: by the time the request returns, the chat has been told its run is being cut,
+// the agent has been asked to end its turn, the record has been given up on, and the door has been
+// asked — and none of that arrived after a grace phase.
+func TestARebootReachesTheAbandonedStateAndTheDoorInOnePass(t *testing.T) {
+	f := newDrainFixture(t, drainWindow)
+	f.openARun(drainTestChat)
+
+	started := time.Now()
+	outcome, err := f.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon back now"))
+	spent := time.Since(started)
+	if err != nil {
+		t.Fatalf("the request reached a door it should have had: %v", err)
+	}
+	if outcome != RestartIssued {
+		t.Fatalf("outcome = %v, want RestartIssued: the door is asked in the same pass that cut the run", outcome)
+	}
+	// The grace phase is the state row 7 removes. A reboot that entered it would take at least the grace
+	// before it could give the record up on, so the elapsed time is the measurement, not a courtesy bound.
+	if spent >= drainWindow.Grace {
+		t.Fatalf("the reboot spent %v against a grace of %v — it entered the states it is supposed to replace", spent, drainWindow.Grace)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("door calls = %d, want 1 in the same pass", got)
+	}
+	abandoned := f.chat.abandonments()
+	if len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
+		t.Fatalf("the abandoned states = %+v, want this conversation abandoned once", abandoned)
+	}
+	// The cut is asked in a goroutine per conversation, so it lands a moment after the request returns.
+	// The wait is milliseconds for a goroutine to reach a state, never outlast a bound.
+	if !holdsWithin(t, 500*time.Millisecond, func() bool { return f.driver.cutCount() == 1 }) {
+		t.Fatalf("the agent was never asked to end the turn this request exists to end")
+	}
+	if marked := f.chat.markedChats(); len(marked) != 1 || marked[0] != drainTestChat {
+		t.Fatalf("the interface half was told about %v, want this conversation named before its turn was cut", marked)
+	}
+
+	// And the drain that the restart brings does not sit down again in front of the record this request
+	// already gave up on: that is the whole promise the reader was owed.
+	f.drain.Begin()
+	drained := time.Now()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v, want a drain that ends cleanly", err)
+	}
+	if spent := time.Since(drained); spent >= drainWindow.Grace {
+		t.Fatalf("the drain after the reboot spent %v on a record the reboot already abandoned", spent)
+	}
+	if again := len(f.chat.abandonments()); again != 1 {
+		t.Fatalf("the chat was given up on %d times, want once", again)
+	}
+}
+
+// TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain holds the half of row 7 the reader's own chat
+// cannot show on its own. The emergency is the conversation he named; a run in somebody else's chat that
+// is nearly finished is still worth its grace. So the give-up covers the named conversation alone, and
+// the drain that follows still waits for the other one and gives it up on its own order.
+func TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain(t *testing.T) {
+	f := newDrainFixture(t, drainWindow)
+	f.openARun(drainTestChat)
+	f.openARun(drainTestOther)
+
+	if _, err := f.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon back now")); err != nil {
+		t.Fatalf("the request reached a door it should have had: %v", err)
+	}
+	if abandoned := f.chat.abandonments(); len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
+		t.Fatalf("the give-up covered %+v, want the named conversation and nothing else", abandoned)
+	}
+
+	f.drain.Begin()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v, want a drain that ends cleanly", err)
+	}
+	// The other conversation was waited for and then given up on by the drain itself.
+	if got := f.driver.cutCount(); got < 2 {
+		t.Fatalf("the drain asked %d agent turns to end, want this chat's from the reboot and the other chat's from its own grace", got)
+	}
+	seen := map[contract.ConversationID]int{}
+	for _, a := range f.chat.abandonments() {
+		seen[a.conv]++
+	}
+	if seen[drainTestOther] != 1 {
+		t.Fatalf("the other conversation was given up on %d times, want once, by the drain that kept its patience", seen[drainTestOther])
+	}
+	if seen[drainTestChat] != 1 {
+		t.Fatalf("the named conversation was given up on %d times, want once", seen[drainTestChat])
+	}
+}
+
+// TestARebootReachesTheDoorInOnePassWhereAHeldRestartNeverReachesIt is the comparison half of row 7, in
+// one test so both paths are measured against the same fixture and the same window.
+//
+// Held first, and it is worth reading slowly, because this is the deadlock the reader of 2026-11-06
+// 07:09 stood in. A request held behind a run that never settles is issued at that run's settle — see
+// RequestRestart: "the drain window is never how a restart gets issued". So the drain spends its grace
+// asking the agent to end the turn, spends the delivery wait the ended turn was promised, gives up on the
+// record and tells the chat its answer was cut short — and the restart the reader asked for is *still
+// held* at the end of it. Everything the drain can do for the answer it did; the door it never touched.
+//
+// The reboot is the same fixture and the same kind of run, and it reaches the door before the held path
+// has finished its grace.
+func TestARebootReachesTheDoorInOnePassWhereAHeldRestartNeverReachesIt(t *testing.T) {
+	// A narrower window than the package default, and deliberately so: the claim here is the order the two
+	// paths reach their states in, not the size of a production window, and a test that spends seconds
+	// measuring a fixture's own numbers is a test that waits on a clock (AGENTS.md, "No real time in
+	// tests"). Grace 60 ms, total 400 ms still separates "reached the door at once" from "spent the whole
+	// window and never reached it".
+	window := DrainWindow{Total: 400 * time.Millisecond, Grace: 60 * time.Millisecond}
+	f := newDrainFixture(t, window)
+	f.openARun(drainTestChat)
+
+	heldStarted := time.Now()
+	outcome, err := f.drain.RequestRestart(context.Background(), drainTestChat, contract.StopCause("the operator asked for the service to be brought back up"))
+	if err != nil {
+		t.Fatalf("the request reached a door it should have had: %v", err)
+	}
+	heldSpent := time.Since(heldStarted)
+	if outcome != RestartHeld {
+		t.Fatalf("outcome = %v, want RestartHeld: a run is in flight", outcome)
+	}
+	if heldSpent >= window.Grace {
+		t.Fatalf("the held request spent %v where it should have returned the hold at once", heldSpent)
+	}
+	if got := f.door.calls(); got != 0 {
+		t.Fatalf("the held request asked the door %d time(s); a held restart goes out at its run's settle", got)
+	}
+
+	f.drain.Begin()
+	drained := time.Now()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v, want a drain that ends cleanly", err)
+	}
+	spent := time.Since(drained)
+	if spent < window.Grace {
+		t.Fatalf("the held restart's drain spent %v, less than its grace of %v — a run that never settled was cut short of its own patience", spent, window.Grace)
+	}
+	// The answer is not lost: the drain told the chat what it had to tell it.
+	if abandoned := f.chat.abandonments(); len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
+		t.Fatalf("the abandoned states = %+v, want this conversation given up on once by the drain's own order", abandoned)
+	}
+	// And the door is the part the held path never reaches, which is the whole reason the emergency path
+	// exists. Asserting it stays held is not admiring a flaw: it is the fact row 7 measures against.
+	if got := f.door.calls(); got != 0 {
+		t.Fatalf("the held request asked the door %d time(s) after the drain: issuing a restart from the drain window is what RequestRestart refuses to be", got)
+	}
+	if _, _, held := f.drain.HeldRestart(); !held {
+		t.Fatalf("the request stopped being held without being issued — the reader would have been told nothing and got nothing")
+	}
+
+	// The same fixture, the same kind of run, measured the emergency way.
+	reboot := newDrainFixture(t, window)
+	reboot.openARun(drainTestChat)
+	rebootStarted := time.Now()
+	rebootOutcome, err := reboot.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon back now"))
+	rebootSpent := time.Since(rebootStarted)
+	if err != nil {
+		t.Fatalf("the reboot reached a door it should have had: %v", err)
+	}
+	if rebootOutcome != RestartIssued {
+		t.Fatalf("reboot outcome = %v, want RestartIssued", rebootOutcome)
+	}
+	if rebootSpent >= window.Grace {
+		t.Fatalf("the reboot spent %v against a grace of %v, while the held path spent %v and never reached the door", rebootSpent, window.Grace, spent)
+	}
+	if got := reboot.door.calls(); got != 1 {
+		t.Fatalf("reboot door calls = %d, want 1", got)
+	}
+	if abandoned := reboot.chat.abandonments(); len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
+		t.Fatalf("the reboot left %+v abandoned, want this conversation's record given up on in the same pass", abandoned)
+	}
+}
+
+// TestARebootAgainstAChatWithNothingInFlightStillAsksTheDoor keeps the emergency path honest about the
+// ordinary case: a reader who reboots an idle daemon gets a restart, not a complaint. No run means no
+// cut and no give-up — the two things that need a run to exist.
+func TestARebootAgainstAChatWithNothingInFlightStillAsksTheDoor(t *testing.T) {
+	f := newDrainFixture(t, drainWindow)
+
+	outcome, err := f.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon back now"))
+	if err != nil {
+		t.Fatalf("the request reached a door it should have had: %v", err)
+	}
+	if outcome != RestartIssued {
+		t.Fatalf("outcome = %v, want RestartIssued", outcome)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("door calls = %d, want 1", got)
+	}
+	if got := f.driver.cutCount(); got != 0 {
+		t.Fatalf("the agent was asked to end %d turn(s) when nothing was in flight", got)
+	}
+	if abandoned := f.chat.abandonments(); len(abandoned) != 0 {
+		t.Fatalf("a chat with nothing in flight was given up on: %+v", abandoned)
+	}
+}
+
+// TestARebootWhileAShutdownIsUnderwayNamesTheOrderItRefused protects the two refusals the emergency
+// path can answer with, neither of which is a bug: a SIGTERM-driven drain already has the door's
+// attention, and a restart request that fires after that give-up must not become a second one.
+func TestARebootWhileAShutdownIsUnderwayNamesTheOrderItRefused(t *testing.T) {
+	f := newDrainFixture(t, drainWindow)
+	f.openARun(drainTestChat)
+	f.drain.Begin()
+
+	outcome, err := f.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon back now"))
+	if err != nil {
+		t.Fatalf("RequestReboot returned %v, want the refusal as a value", err)
+	}
+	if outcome != RestartDuringShutdown {
+		t.Fatalf("outcome = %v, want RestartDuringShutdown", outcome)
+	}
+	if got := f.door.calls(); got != 0 {
+		t.Fatalf("the emergency path asked the door %d time(s) while the shutdown path had it", got)
+	}
+	if got := f.driver.cutCount(); got != 0 {
+		t.Fatalf("the emergency path cut %d turn(s) on top of the shutdown's order", got)
+	}
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v", err)
+	}
+}
+
+// holdsWithin watches a condition until it holds or the ceiling passes, and answers whether it held. It
+// exists for a goroutine to reach a state — a cut asked in a goroutine, a timer that fired — and never to
+// outlast a bound the code under test owns. It answers a fact rather than an elapsed count on purpose: a
+// count is read as a failure at zero, and zero is exactly what "it held at once" costs on a fast machine.
+func holdsWithin(t *testing.T, ceiling time.Duration, cond func() bool) bool {
+	t.Helper()
+	deadline := time.Now().Add(ceiling)
+	for {
+		if cond() {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

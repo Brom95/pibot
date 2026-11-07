@@ -644,6 +644,99 @@ func (d *Drain) RequestRestart(ctx context.Context, conv contract.ConversationID
 	return RestartIssued, nil
 }
 
+// RequestReboot is the emergency twin of RequestRestart, and the difference between them is what a
+// reader in front of a run that will not end is owed. RequestRestart holds the request behind the record
+// of the run in flight and issues it at that run's settle: the right order when an answer is nearly
+// finished, and a deadlock when the answer is never going to come — which is the 4 min 18.7 s of
+// standing still the reader of 2026-11-06 07:09 measured, with the restart he asked for waiting behind
+// the run that could not be ended.
+//
+// RequestReboot spends none of the drain's patience. In one handling pass it names the conversation
+// about to be cut, asks the agent to end its turn, gives up on the record that cut did not close, and
+// issues the door. The grace phase and the delivery wait are the states this row replaces — not skipped
+// by shortening them, but not entered at all for the conversation the reader named.
+//
+// Every other conversation keeps the ordinary drain. The reader named his own chat, and an answer that
+// is nearly finished in somebody else's is still worth its grace; `waitable` is snapshotted before
+// anything is cut, so the drain that follows this restart waits for those runs and not for the one this
+// request already announced as cut short.
+//
+// The order is the mechanism, and it is why this is a centre method rather than the interface layer
+// calling three centre methods in a row: a restart issued before the give-up would take the process down
+// under a chat whose outcome line had never been delivered, and an interface that owned that order would
+// be an interface that had to know the drain's states.
+func (d *Drain) RequestReboot(ctx context.Context, conv contract.ConversationID, cause contract.StopCause) (RestartOutcome, error) {
+	d.mu.Lock()
+	if d.draining {
+		d.mu.Unlock()
+		return RestartDuringShutdown, nil
+	}
+	if d.held {
+		// A held restart is one restart request already on its way. Issuing a second door call in the
+		// same window would be two rebuilds for one reader's complaint, which is one rebuild too many —
+		// the same reason RequestRestart collapses a second request.
+		d.mu.Unlock()
+		return RestartAlreadyPending, nil
+	}
+	door := d.door
+	d.mu.Unlock()
+
+	if door == nil {
+		return RestartRefused, ErrNoRestartDoor
+	}
+
+	// The cut and the give-up are separate questions with separate answers, and a sequence the reader
+	// gets to try — /stop whose cut was not acknowledged, then /reboot — is exactly where they part: the
+	// run is no longer open (it was marked cut), but it is still unsettled, and a reboot that looked only
+	// for an open run would leave the drain to spend its patience on the record this request exists to
+	// stop waiting for.
+	if holds(d.openRunChats(), conv) {
+		// The cut is asked in the order a drain asks it — the interface half is told which run is about to
+		// be cut before the adapter is asked, so that run's own outcome line carries the restart and not an
+		// unexplained interruption.
+		d.cutTurns(ctx, []contract.ConversationID{conv}, d.now().Add(d.window.Total))
+	}
+	if len(d.unsettledOf(conv)) > 0 {
+		// And the record is given up on at once. Whether the cut landed is not this wait's business: the
+		// reader's request is what closed the wait, and the give-up line says so in the chat. Only this
+		// conversation: the emergency is the one he named, and another chat's nearly finished answer is
+		// still worth its grace.
+		d.giveUpOn(ctx, d.inScope([]contract.ConversationID{conv}), "the reader asked for the daemon back now")
+	}
+	waitable := d.unsettledChats()
+	log.Printf("pibot: reboot requested: the run in flight was cut and given up on in one pass")
+	if err := door.RequestRestart(ctx, cause); err != nil {
+		return RestartRefused, err
+	}
+	d.noteRestartIssued(waitable)
+	return RestartIssued, nil
+}
+
+// holds answers whether a conversation is in a list the centre just read. Small enough not to comment,
+// and here rather than in a shared file because it is the only place the drain reads a list back like
+// this: every other decision it makes is about the whole list.
+func holds(list []contract.ConversationID, conv contract.ConversationID) bool {
+	for _, c := range list {
+		if c == conv {
+			return true
+		}
+	}
+	return false
+}
+
+// unsettledOf is one conversation's half of unsettledChats: the records still owed for the chat the
+// reader named, open or already marked cut, and already given up on or not — the state a reboot is
+// asking about is whether anything is still owed at all.
+func (d *Drain) unsettledOf(conv contract.ConversationID) []contract.ConversationID {
+	var out []contract.ConversationID
+	for _, c := range d.unsettledChats() {
+		if c == conv {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // RunSettled is the settle point: an interface layer that has just finished delivering a run's answer
 // and closing its record tells the centre, and the centre issues what it was holding behind that
 // record. The request is consumed whether the door answered or refused - a restart that could not be
