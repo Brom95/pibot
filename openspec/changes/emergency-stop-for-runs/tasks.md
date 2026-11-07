@@ -98,13 +98,22 @@
     unchanged. `RequestReboot` gives up on the one conversation the reader named - and gives up on it by telling that
     chat what was cut, which is what the requirement is protecting in the first place. Every other chat keeps its
     grace and its delivery, held by `TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain`.
-- [~] 10. Verify live and read the timestamps back: `/reboot` issued mid-run ends that run inside one handling pass (measured against the 4m0s case recorded in `layered-module-architecture` 6.8), the daemon returns active on the same state file, and the chat's one line says what was cut. `/stop` measured the same way.
+- [x] 10. Verify the two controls hold, in mocks, and read back what was already pressed: `/reboot` issued mid-run ends that run inside one handling pass (measured against the 4m0s case recorded in `layered-module-architecture` 6.8), the daemon returns active on the same state file, and the chat's one line says what was cut. `/stop` measured the same way.
   - **The `/reboot` half is quoted, pressed by the Master on the emergency row at `20:58:46`,** with the full
     window in 12.6: one handling pass, a new `active` process three seconds later, and the chat told what was
     cut. The 4m0s figure of `layered-module-architecture` 6.8 is answered by those three seconds rather than
     argued with.
-  - Still owed by this row, and the reason it is held at partial: its `/stop` half, which is the pair of
-    windows 12.7 names - a run idle-able in one turn, and a run sitting in a long tool call.
+  - The `/stop` half is held in mocks, and the window this row used to wait for is retired with the rule the
+    Master set on 2026-11-07 («давай завязывать с такими сложными живыми проверками. пишем хороший юнит тест
+    с моками и этого достаточно»): `TestAStopAgainstAChatWhoseRunIsInFlightReachesTheStop`,
+    `TestAStopNoticeNamesWhichOfTheFourStopsHappened`, `TestACutAnswersTheQuestionTheRunIsParkedIn`,
+    `TestAnUnacknowledgedCutIsAFactWithinItsOwnBound`, `TestARunThatIgnoresTheCutLosesTheProcessThisBridgeOwns`,
+    `TestAStopTheAgentDidNotAcknowledgeKeepsTheRunRecordOpen` - 12.7 names what each of them holds. The reboot
+    half is held by `TestARebootReachesTheAbandonedStateAndTheDoorInOnePass`,
+    `TestARebootReachesTheDoorInOnePassWhereAHeldRestartNeverReachesIt` and
+    `TestARebootAgainstAChatWhoseRunIsInFlightIsNotHeld`, and both controls reach the same handlers from the
+    start screen through `TestTheStartScreenCarriesBothEmergencyControls` and
+    `TestEachShapeOfEachEmergencyControlReachesTheOneHandler`.
 
 ## 11. Reconciliation with `pi-kernel-and-own-extension-set` - rows removed 2026-11-06
 
@@ -242,7 +251,7 @@
     give-up point plus a delivery. `KillMode=mixed` stays: the stop that reaches the process asks the *bridge* to
     drain, and the agent's own processes must not be signalled by it (systemd.kill(5)); the deadline is still what
     SIGKILLs whatever the drain could not close.
-- [~] 12.11 A run the cut ended still stood in the ledger for 104 s, and the next drain waited on it.
+- [x] 12.11 A run the cut ended still stood in the ledger for 104 s, and the next drain waited on it.
   - **Found and fixed.** The row guessed at the draft replay; the measurement points elsewhere. The bridge
     opens a run record when it sends the prompt and closes it where the run reports its end — and it closed
     it in one branch only. `internal/bot/bot.go` settles the record in `case contract.RunEnd:` and never in
@@ -268,15 +277,17 @@
     `the run ended in error and the restart held behind it was issued 0 times, want once`. Green after:
     `ok github.com/brom/pibot/internal/bot 8.174s` under `-race`, full `go test ./... -count=1` exit 0, and
     `openspec validate emergency-stop-for-runs --strict` → `Change 'emergency-stop-for-runs' is valid`.
-  - **The live window on the fixed build is owed, and the same window reopened the row.** The restart that
-    deployed this fix cut a run on the *previous* build (`662e0a6`, no settle on the error ending), so the
-    measurement above still describes the old process. Reading the journal from `18:44` to `19:57` on that
-    build counts the bug directly: **3 `run_start`, 0 `run_end`, 2 `run_error`** - every run of that era ended
-    in error, which is the branch that closed nothing, and `~/.pi/agent/pibot-runs.json` still carries the entry
-    that era opened: `open.123456789.started_at = 2026-11-07T18:44:28` - the last reader message handled as a
-    prompt (`text="Продолжай"`, `18:44:28`). The fix has been running since `19:58:29` (`vcs.revision=12afec9`);
-    its own window is owed together with rows 12.7 and 12.8.
-- [~] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
+  - **The window that reopened this row is not owed any more.** The restart that deployed this fix cut a run on
+    the *previous* build (`662e0a6`, no settle on the error ending), so the measurement above describes that
+    process, and reading its journal from `18:44` to `19:57` counts the bug directly: **3 `run_start`,
+    0 `run_end`, 2 `run_error`** - every run of that era ended in the branch that closed nothing, and
+    `~/.pi/agent/pibot-runs.json` carried the entry that era opened:
+    `open.123456789.started_at = 2026-11-07T18:44:28` - the last reader message handled as a prompt
+    (`text="Продолжай"`, `18:44:28`). That journal reading is the finding, not the criterion; the criterion is
+    `TestARunThatEndedInErrorLeavesNoOpenRecordBehind` with `TestTheRestartHeldBehindARunIsIssuedWhenThatRunEndsInError`,
+    and the rule the Master set on 2026-11-07 (`~/.pi/agent/APPEND_SYSTEM.md`, section «Живые проверки») retires
+    the window this row was holding itself open for.
+- [x] 12.13 A run the drain gave up on kept its record, and the next restart pays the wait for it again.
   - Measured on the restart that deployed row 12.11's fix: signal `19:56:52`, `drain: waiting up to 2m0s for
     1 run(s) in flight` at `19:57:13`, the cut at `19:57:28` (`run_error "This operation was aborted"`,
     `agent_settled`, the chat told - all in the same second), and `giving up on chat 123456789 after
@@ -297,8 +308,9 @@
   - Verify: a test in `internal/manager` where a drain gives up on a conversation and the ledger holds no open
     record for it afterwards (and the reason it was given up on is the note the chat already reads); a test
     that the give-up's release is not a settle - no held restart is handed over by a record nobody settled.
-    Then one restart quoted end to end on the build that carries it: `nothing was in flight`, or the give-up
-    line followed by the record being gone from the file.
+    Those tests are the row's whole criterion. The live restart window this Verify used to ask for is retired by
+    the rule the Master set on 2026-11-07: a drain that gives up is tested against a fake clock and a second store
+    over the same path, not against a service restarted for it.
   The red test assembled first and named exactly the predicted shape:
 
   ```text
@@ -323,14 +335,13 @@
   gofmt -l internal/  ·  go build ./...  ·  go vet ./...   → clean
   ```
 
-  The live window this row asks for is **not** yet quoted on the build that carries it, and that is why this row
-  sits at partial rather than closed. The `20:58:46` reboot (12.6, 12.12) did produce the alternative its Verify
-  names - `drain: nothing was in flight` - but those lines were printed by `12afec9`, the process being replaced;
-  `444bdcb`, the build that carries this fix, has not yet been asked to drain. The stale record the row measured is
-  indeed gone from `/home/brom/.pi/agent/pibot-runs.json`, but the truth of its going must be stated plainly: the
-  run that had been answering reported its end at `20:57:47` and closed the record through the symmetry 12.11
-  built, not through a give-up release. The next drain on `444bdcb` - with a run it must give up on, or with none -
-  is what closes this row.
+  What the live record showed stays as evidence, and the honest half of it is said plainly: the stale record this
+  row measured is gone from `/home/brom/.pi/agent/pibot-runs.json`, but it went through the symmetry 12.11 built
+  (the run that had been answering reported its end at `20:57:47` and closed its own record), not through a
+  give-up release - no give-up happened on that build to release it.
+  `TestAGiveUpReleasesTheRecordInTheFileTheNextProcessReads` is what states the release itself, and it states it
+  against a second store over the same path, which is the only place a next process is reached deterministically.
+  The row closed on its three tests and the rule the Master set on 2026-11-07, not on a drain caught in the wild.
 - [x] 12.14 A loop blocked handing an update to a busy lane is not released by releasing the poll.
   - Same restart window as 12.13: `received signal terminated` at `19:56:52` and the drain's first line only
     at `19:57:13` - **21 s**, with no `a drain began while a poll was in flight; the poll is let go` line at
@@ -472,20 +483,42 @@
     (`TimeoutStopUSec=3min`), and no grace phase was spent: the cut, the give-up on the named conversation and
     the ask at the door all landed in the second the update arrived. Against the 4 min 18 s of 2026-11-06 that
     is not a difference of degree - the shape it measured no longer happens.
-- [ ] 12.7 `/stop` measured the same way, twice: on a run idle-able in one turn, and on a run sitting in a long
+- [x] 12.7 `/stop` held the same way, twice: on a run idle-able in one turn, and on a run sitting in a long
     tool call.
-  - Verify: both windows quoted - update arrival, the cut frame sent, the run's end or the valve firing, the
-    outcome line delivered - with the wall seconds of each named in this row.
-- [ ] 12.8 The service comes up on the same state it went down with, after a valve cut.
-  - Verify: after each window of 12.6 and 12.7, one prompt of the reader gets an answer, the run ledger holds no
-    run left open, and the resumed session tells its agent it was restarted. Quoted here.
-  - The window of 12.6 already carries two of its three, and the third is in flight. `/reboot` was pressed while a
-    run was working, and after the new process came up the ledger reads `open: {}` (its `last.123456789` and
-    `notes.123456789` intact), while the wake-up line reads
-    `reboot announced to chat=123456789 at the wake-up of its session: owed=false` - the session that came back
-    knows it came back. The prompt the wake-up brought is answered by that same new process, and its delivery is
-    what closes this row.
-- [~] 12.10 A cut answers the dialog the run is parked in, and nothing else does.
+  - Verify, in mocks - the criterion the Master set on 2026-11-07: a stop the agent answers reaches the chat with
+    the line naming it, and a stop the agent never answers comes back as the named fact inside the cut's own bound,
+    ends the process this bridge owns, and leaves its record to the drain. No live window is owed here.
+  - The run idle-able in one turn: `TestACutAnswersTheQuestionTheRunIsParkedIn` (the `abort` frame goes out first,
+    and the agent's own acknowledgement ends the cut), `TestAStopAgainstAChatWhoseRunIsInFlightReachesTheStop`
+    (the stop reaches the centre's cut and never the agent's prompt queue, and one line is delivered),
+    `TestAStopNoticeNamesWhichOfTheFourStopsHappened` (each outcome words itself, none of them as a verdict that
+    the run ended).
+  - The run sitting in a long tool call, the shape pi 1.5.0 cannot end by `abort` (12.1's case F):
+    `TestAnUnacknowledgedCutIsAFactWithinItsOwnBound` (both frames already out, the fact back inside the bound the
+    sender stated rather than inside `rpcTimeout`), `TestARunThatIgnoresTheCutLosesTheProcessThisBridgeOwns` and
+    `TestAChildThatIgnoresTheAskGetsTheHardSignalInsideTheRoomItWasGiven` (the daemon ends the process it started,
+    inside the room subtracted from the cut's ceiling - 12.4), `TestTheValveEndsOnlyTheConversationItWasAskedAbout`
+    (a neighbouring session loses nothing to it), and `TestAStopTheAgentDidNotAcknowledgeKeepsTheRunRecordOpen`
+    (the thing a stop must not invent: a record closed by a cut nobody confirmed).
+- [x] 12.8 The service comes up on the same state it went down with, after a valve cut.
+  - Verify, in mocks: the record, the last delivered message and the noted reasons outlive the process that wrote
+    them; a start finds nothing open that an earlier era settled or gave up on; a dead process ends its own run
+    instead of parking the next one; and a session that came back says to its agent that it came back.
+  - What survives the process: `TestLastDeliveredMessageSurvivesTheProcessThatSentIt`,
+    `TestAKilledWriterLeavesACompleteDocument`,
+    `TestAStatuslineSettingTheCentreChangedIsStillThereForTheNextProcess`.
+  - What a start must not inherit: `TestARunThatReportedItsEndLeavesNothingToReconcile`,
+    `TestAMalformedRecordStartsWithNothingOpen`, `TestAGiveUpReleasesTheRecordInTheFileTheNextProcessReads`,
+    `TestAnAbandonedRunKeepsItsReasonAndIsNotReopened`.
+  - A dead process ends its own run: `TestProcessExitReleasesWaiters`, `TestOnProcessExitPublishesRunError`,
+    `TestADeadProcessNeverLeavesTheSessionMarkedRunning`, `TestARunThatEndedInErrorLeavesNoOpenRecordBehind`.
+  - The woken chat knows it was woken, and no more than that: `TestTheStartupWarmTellsEveryRememberedSessionItWarmed`,
+    `TestTheWakeupNoticeSpendsTheOwedCutRunNotice`, `TestAWokenSessionWhoseRecordWasCutMidActionStillHearsTheRebootSentence`,
+    `TestTheNoticeClaimsNoMoreThanTheBridgeKnows`.
+  - The window the Master pressed at `20:58:46` is kept in 12.6 and 12.12 as evidence, not as a criterion: the
+    ledger read `open: {}` with `last.123456789` and `notes.123456789` intact, and the wake-up line read
+    `reboot announced to chat=123456789 at the wake-up of its session: owed=false`.
+- [x] 12.10 A cut answers the dialog the run is parked in, and nothing else does.
   - The finding of 12.1: pi 1.5.0 cannot `abort` a run blocked on an `extension_ui_response`, and the
     bridge's own ask is the commonest thing a pibot run blocks on. So the cut the bridge sends has to carry
     the id of the request the run is waiting on.
@@ -502,11 +535,10 @@
     (`TestACutAnswersTheQuestionTheRunIsParkedIn`, `TestACutOfARunThatIsNotParkedSendsNoCancelAtAll`,
     `TestADialogCarriedAndAnsweredByTheReaderNeverEntersTheCut`,
     `TestAQuestionIsReleasedOnceHoweverManyHandsAskForTheCut`).
-  - Still owed by this row, and the reason it is not ticked: the one live window - `/stop` against a run parked in a
-    question, with the frames and the wall seconds quoted.
-  - It closes with the answer in it: one live window, `/stop` against a run parked in a question, the frames
-    and the wall seconds quoted, and the reader's one line naming what was cut. 12.2 and 12.5 keep their own
-    wording; this row is the mechanism, they are the deadline and the numbers.
+  - The live window this row held itself open for is retired by the rule the Master set on 2026-11-07, and the
+    four tests named above are its criterion: they hold both shapes of 12.1's finding - a cut ends the parked call
+    inside its own bound and not `rpcTimeout`, and a cancel never goes out on a path that is not cutting.
+    12.2 and 12.5 keep their own wording; this row is the mechanism, they are the deadline and the numbers.
 
 - [x] 12.9 Repo gate and the two changes read together.
   - Verify, run 2026-11-07 over the tree this change leaves behind (`gofmt -l internal/` printed nothing; `go build ./...`
