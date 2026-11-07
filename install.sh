@@ -57,7 +57,14 @@ BIN="${BIN_DIR}/${SERVICE_NAME}"
 # now: the window is exported into the unit this installer writes, the deadline is that window plus the
 # margin, and a test in internal/app reads this file and refuses a unit whose deadline does not outlast
 # the window it exports.
-DRAIN_WINDOW_SECONDS=240
+#
+# Re-tuned on 2026-11-07 by `emergency-stop-for-runs` row 12.5, once a run that will not end stopped
+# being a reason to stand still: the centre gives up on it grace + cut + delivery after the ask - 15 s +
+# 30 s + 30 s = 75 s on the centre's own defaults - and everything after that point is an answer whose
+# delivery is already in the water. Two minutes carries that with 45 s to spare; the extra two minutes
+# the window used to have bought nothing but a slower return for the reader who asked for the restart.
+# A guard in internal/app refuses an exported window that cannot hold the give-up point plus a delivery.
+DRAIN_WINDOW_SECONDS=120
 DRAIN_STOP_MARGIN_SECONDS=60
 DRAIN_STOP_TIMEOUT_SEC=$((DRAIN_WINDOW_SECONDS + DRAIN_STOP_MARGIN_SECONDS))
 

@@ -43,6 +43,9 @@ import (
 // finished before anything is asked of the agent. A grace longer than a third of the window is a
 // contradiction - it would leave the delivery that follows the request no window at all - so it is
 // cut rather than honoured.
+// Cut is how long the centre may still be waiting on the request to end a turn when it decides whether
+// to keep standing. It is in the window because it is a bound with a verdict at the end of it: give up
+// before it is spent and the drain races its own mechanism, closing a chat whose cut was still live.
 // Delivery is how long an answer is promised to reach its own chat after the centre asked the agent to
 // end its turn. It is what separates a run that is finishing from a run that will not end: a run whose
 // record is still open once its delivery wait is spent is the one the drain gives up on, while an answer
@@ -50,21 +53,29 @@ import (
 type DrainWindow struct {
 	Total    time.Duration
 	Grace    time.Duration
+	Cut      time.Duration
 	Delivery time.Duration
 }
 
 const (
 	// DefaultDrainTotal is how long a drain may take altogether. A run that is doing real work
 	// deserves more than a second, and a daemon that refuses to come back up for that long is not
-	// operable; four minutes is the window this deployment has been seen to need.
-	DefaultDrainTotal = 4 * time.Minute
+	// operable. It is the ceiling for an answer already in the water - the point where a run that will
+	// not end stops being worth standing still for is the give-up below, two minutes after the ask at
+	// most, and `emergency-stop-for-runs` measured what a window that spent all of it cost.
+	DefaultDrainTotal = 2 * time.Minute
 	// DefaultDrainGrace is how long a run in flight is left alone before its turn is asked to end.
 	// It is a grace for an answer nearly finished, not a share of the budget.
 	DefaultDrainGrace = 15 * time.Second
+	// DefaultDrainCut is how long the centre lets the request to end a turn run before it counts the
+	// run as uncuttable. It is the same number the layer that performs the cut waits by
+	// (`pi.DefaultCutWait`), and a guard in internal/app refuses the day the two drift apart: a drain
+	// that gives up on a run while that run's cut is still inside its own bound is racing itself.
+	DefaultDrainCut = 30 * time.Second
 	// DefaultDrainDelivery is how long an answer gets to reach its own chat after its turn was ended.
 	// It is the wait that decides when a run that will not end stops being worth standing still for:
-	// measured live, a drain that waits its whole window on such a run wastes four minutes on the very
-	// run whose own command asked for the restart.
+	// measured live, a drain that waits its whole window on such a run wastes minutes on the very run
+	// whose own command asked for the restart.
 	DefaultDrainDelivery = 30 * time.Second
 )
 
@@ -79,14 +90,31 @@ func (w DrainWindow) withDefaults() DrainWindow {
 	if capped := w.Total / 3; w.Grace > capped {
 		w.Grace = capped
 	}
+	if w.Cut <= 0 {
+		w.Cut = DefaultDrainCut
+	}
 	if w.Delivery <= 0 {
 		w.Delivery = DefaultDrainDelivery
 	}
-	// A grace and a delivery wait that together outrun the window are the same contradiction as a grace
-	// longer than the window: the window is the promise made to the reader, so the waits inside it are
-	// cut to fit it rather than added onto it.
-	if room := w.Total - w.Grace; w.Delivery > room {
-		w.Delivery = room
+	// A grace, a cut and a delivery wait that together outrun the window are the same contradiction as a
+	// grace longer than the window: the window is the promise made to the reader, so the waits inside it
+	// are fitted into it rather than added onto it. The order the fitting goes in is not arbitrary. The
+	// grace belongs to an answer that is nearly finished and is capped above, not here. The delivery is a
+	// wait a caller states about a particular answer, so it keeps its length while it fits inside what the
+	// grace leaves. The cut is the number this package guesses on a stranger's behalf, so it takes the
+	// room that is left over. Only when even the stated pair cannot fit does the delivery give way - and
+	// then it still keeps whatever the cut leaves it.
+	if room := w.Total - w.Grace; w.Cut+w.Delivery > room {
+		if fits := room - w.Delivery; fits >= 0 && w.Cut > fits {
+			w.Cut = fits
+		} else if w.Cut > room {
+			w.Cut = room
+		}
+		if w.Cut+w.Delivery > room {
+			if w.Delivery = room - w.Cut; w.Delivery < 0 {
+				w.Delivery = 0
+			}
+		}
 	}
 	return w
 }
@@ -468,8 +496,12 @@ func (d *Drain) Finish(ctx context.Context) error {
 	deadline := now.Add(window.Total)
 	// The delivery wait is measured from the start of the drain, not from the moment the adapter was
 	// asked: an answer whose turn was ended still has the wait it was promised, and the window is what
-	// bounds the whole thing.
-	giveUpAt := now.Add(window.Grace + window.Delivery)
+	// bounds the whole thing. The give-up point names every wait it sits behind - the grace, the bound
+	// the request to end the turn runs inside, and the delivery that ended turn was promised - because
+	// giving up before the cut's own bound is spent is the drain racing its own mechanism: it would close
+	// a chat whose cut was still live. Standing still therefore costs a run that will not end grace + cut
+	// + delivery, and nothing else keeps the rest of the window but an answer in the water.
+	giveUpAt := now.Add(window.Grace + window.Cut + window.Delivery)
 
 	// Grace first: an answer that is nearly finished should reach its own delivery.
 	d.waitFor(ctx, now.Add(window.Grace))

@@ -642,7 +642,7 @@ func TestADrainEndsABookedResumeWaitBeforeItLeaves(t *testing.T) {
 // requested the process be replaced. Giving up is the drain's decision, and the words a chat reads are
 // the interface half's.
 func TestADrainGivesUpOnARunThatOutlivedTheDeliveryItsEndedTurnWasPromised(t *testing.T) {
-	window := DrainWindow{Total: 2 * time.Second, Grace: 100 * time.Millisecond, Delivery: 200 * time.Millisecond}
+	window := DrainWindow{Total: 2 * time.Second, Grace: 100 * time.Millisecond, Cut: 300 * time.Millisecond, Delivery: 200 * time.Millisecond}
 	f := newDrainFixture(t, window)
 	f.openARun(drainTestChat)
 	f.drain.Begin()
@@ -652,6 +652,11 @@ func TestADrainGivesUpOnARunThatOutlivedTheDeliveryItsEndedTurnWasPromised(t *te
 		t.Fatalf("Finish returned %v", err)
 	}
 	elapsed := time.Since(start)
+	// The give-up sits behind the bound the request to end the turn runs inside and the delivery that
+	// ended turn was promised. Standing still past that point is what this run was measured doing.
+	if want := window.Grace + window.Cut + window.Delivery; elapsed+50*time.Millisecond < want {
+		t.Fatalf("Finish gave up after %v, before the %v of grace, cut bound and delivery it sits behind: it raced the cut it had just asked for", elapsed, want)
+	}
 	if elapsed > time.Second {
 		t.Fatalf("Finish spent %v of a %v window on a run the adapter had already been asked to end: a process should not stand still for a restart its own run asked for", elapsed, window.Total)
 	}
@@ -664,6 +669,110 @@ func TestADrainGivesUpOnARunThatOutlivedTheDeliveryItsEndedTurnWasPromised(t *te
 	}
 	if got[0].waited > time.Second {
 		t.Fatalf("the interface half was told the centre waited %v when it really waited %v", got[0].waited, elapsed)
+	}
+}
+
+// TestARunThatIgnoresTheCutIsGivenUpOnAtTheCutBoundPlusTheDelivery is row 12.5 of
+// `emergency-stop-for-runs` stated as a place on the clock. Before the re-tune the give-up sat behind the
+// grace and the delivery only, so its position depended on how long the request to end a turn happened to
+// take: a cut that came back in a millisecond meant a give-up that raced a cut still inside its own
+// bound, and a cut that used its whole bound meant a give-up that fired before the cut was even over.
+// The point now says all three waits by name, and a run whose cut brought nothing back is given up on
+// there - not at the end of the window, which is four times that and is what a reader experienced as the
+// daemon refusing to come back.
+func TestARunThatIgnoresTheCutIsGivenUpOnAtTheCutBoundPlusTheDelivery(t *testing.T) {
+	window := DrainWindow{Total: 2 * time.Second, Grace: 50 * time.Millisecond, Cut: 150 * time.Millisecond, Delivery: 100 * time.Millisecond}
+	f := newDrainFixture(t, window)
+	f.openARun(drainTestChat)
+	// The machinery behind the conversation spends the whole cut bound and brings nothing back: a run
+	// that ignores the cut is indistinguishable from a run that is still answering until that bound is
+	// spent, which is why the bound is part of the give-up point rather than a wait the drain skips.
+	f.driver.after = window.Cut
+	f.drain.Begin()
+
+	start := time.Now()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v", err)
+	}
+	elapsed := time.Since(start)
+
+	want := window.Grace + window.Cut + window.Delivery
+	if elapsed+30*time.Millisecond < want {
+		t.Fatalf("the run was given up on after %v, want no earlier than the %v of grace, cut bound and delivery", elapsed, want)
+	}
+	if elapsed >= window.Total {
+		t.Fatalf("Finish stood still for %v of a %v window: the give-up is the end of standing still, and it sits %v after the ask", elapsed, window.Total, want)
+	}
+	got := f.chat.abandonments()
+	if len(got) != 1 {
+		t.Fatalf("abandonments = %v, want the conversation named exactly once", got)
+	}
+	if got[0].waited < want-30*time.Millisecond || got[0].waited > elapsed+30*time.Millisecond {
+		t.Fatalf("the interface half was told the centre waited %v, outside the %v..%v the drain really stood", got[0].waited, want, elapsed)
+	}
+}
+
+// TestADrainDoesNotGiveUpWhileTheCutIsStillInsideItsBound is the other half of the same number: a cut
+// that takes its whole bound is not a run that ignored the cut. The machinery spends every millisecond of
+// the bound and then ends the run, and the drain - whose give-up point sits behind that bound - is left
+// with nothing to give up on.
+func TestADrainDoesNotGiveUpWhileTheCutIsStillInsideItsBound(t *testing.T) {
+	window := DrainWindow{Total: 2 * time.Second, Grace: 50 * time.Millisecond, Cut: 150 * time.Millisecond, Delivery: 100 * time.Millisecond}
+	f := newDrainFixture(t, window)
+	f.openARun(drainTestChat)
+	f.driver.after = window.Cut
+	f.driver.onCut = func(conv contract.ConversationID) { f.settleARun(conv) }
+	f.drain.Begin()
+
+	start := time.Now()
+	if err := f.drain.Finish(context.Background()); err != nil {
+		t.Fatalf("Finish returned %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < window.Grace+window.Cut {
+		t.Fatalf("Finish returned after %v, before the cut's own %v bound had a chance to end the run it was asked to end", elapsed, window.Cut)
+	}
+	if got := f.chat.abandonments(); len(got) != 0 {
+		t.Fatalf("abandonments = %v, want none: a run whose cut spent its bound and then settled was given up on", got)
+	}
+}
+
+// TestTheCutBoundSitsInsideEveryWindowTheBridgeAsksFor is the re-tune's own shape asserted where the
+// numbers live: with the centre's own defaults, the give-up point must land inside the window with room
+// for the answer the window exists to keep, and the window a half-filled request resolves to must not
+// shrink the cut the layer behind it waits by.
+func TestTheCutBoundSitsInsideEveryWindowTheBridgeAsksFor(t *testing.T) {
+	w := DrainWindow{}.withDefaults()
+	giveUp := w.Grace + w.Cut + w.Delivery
+	if giveUp >= w.Total {
+		t.Fatalf("the give-up point %v is at or past the window %v: the window exists for an answer in the water, and none is left for it", giveUp, w.Total)
+	}
+	if w.Cut != DefaultDrainCut {
+		t.Fatalf("the default window shrank the cut bound to %v, want the %v the centre's cutter waits by", w.Cut, DefaultDrainCut)
+	}
+	if w.Total/3 < w.Grace {
+		t.Fatalf("the default grace %v outruns a third of the window %v", w.Grace, w.Total)
+	}
+	// A window stated in milliseconds cannot hold a thirty-second cut, and the numbers a caller stated
+	// are honoured where they fit: the grace, then the delivery inside what the grace leaves, then the
+	// defaulted cut in the room that is left over. Only a stated pair that cannot both fit forces the
+	// delivery down - and a stated delivery that has to give way still gets more of the window than the
+	// cut it leaves behind.
+	small := DrainWindow{Total: 100 * time.Millisecond, Grace: 10 * time.Millisecond, Delivery: 20 * time.Millisecond}.withDefaults()
+	if small.Grace != 10*time.Millisecond || small.Delivery != 20*time.Millisecond {
+		t.Fatalf("a stated grace and delivery became %v and %v: only a defaulted number may shrink",
+			small.Grace, small.Delivery)
+	}
+	if small.Cut != 70*time.Millisecond {
+		t.Fatalf("the defaulted cut did not take the room the stated numbers left: %v of a %v window, want 70ms", small.Cut, small.Total)
+	}
+	over := DrainWindow{Total: 100 * time.Millisecond, Grace: 10 * time.Millisecond, Delivery: 500 * time.Millisecond}.withDefaults()
+	if over.Grace+over.Cut+over.Delivery > over.Total {
+		t.Fatalf("the fitted window spends %v of grace, cut and delivery on a %v window",
+			over.Grace+over.Cut+over.Delivery, over.Total)
+	}
+	if over.Cut+over.Delivery > over.Total-over.Grace {
+		t.Fatalf("the stated delivery that could not fit left %v of cut and %v of delivery in a %v window with %v of grace",
+			over.Cut, over.Delivery, over.Total, over.Grace)
 	}
 }
 

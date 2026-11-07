@@ -26,9 +26,14 @@ import (
 // service unit's own stop deadline, because that deadline is where the init system kills what is left.
 // A drain is only useful if it finishes, and says what it could not finish, before that happens.
 // Group 7 hands these two numbers to the composition root instead of the bridge.
+//
+// defaultDrainCut is not a deployment knob: it is how long the layer behind a cut waits for the agent's
+// end of work, so this bridge takes the centre's number and a guard in internal/app refuses the day it
+// stops being the number the cut itself waits by (`pi.DefaultCutWait`).
 const (
 	defaultDrainTimeout = manager.DefaultDrainTotal
 	defaultDrainGrace   = manager.DefaultDrainGrace
+	defaultDrainCut     = manager.DefaultDrainCut
 )
 
 // drainState returns the centre's drain over this bridge's records, building it when there is none
@@ -73,7 +78,7 @@ func (b *Bot) drainState() *manager.Drain {
 // centre's rule (manager.DrainWindow), applied here as well so the window this bridge reports is the
 // window it will get.
 func (b *Bot) drainWindow() manager.DrainWindow {
-	window := manager.DrainWindow{Total: b.drainTimeout, Grace: b.drainGrace}
+	window := manager.DrainWindow{Total: b.drainTimeout, Grace: b.drainGrace, Cut: defaultDrainCut}
 	if window.Total <= 0 {
 		window.Total = defaultDrainTimeout
 	}

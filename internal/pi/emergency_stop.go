@@ -20,6 +20,12 @@ import (
 // tests"): a test writes `Milliseconds(n)` and never sits through this.
 const defaultCutWait = AwaitingBound(30 * time.Second)
 
+// DefaultCutWait is that bound spelled for another package. The drain keeps the same number inside its
+// give-up arithmetic (`manager.DefaultDrainCut`), because a drain that gives up on a run while the cut
+// it asked for is still inside its own bound is racing its own mechanism - and a guard in internal/app
+// refuses the day the two numbers drift apart.
+const DefaultCutWait = defaultCutWait
+
 // setCutWait is the test seam of that bound, and it belongs to the manager because it is the
 // manager, not the adapter, that decides how long this bridge waits for an agent's end of work.
 func (m *Manager) setCutWait(b AwaitingBound) { m.cutWait = b }
