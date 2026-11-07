@@ -42,6 +42,27 @@ New behaviour an OpenSpec task row asks for is not a bug. Write its test once,
 together with the implementation, and close the row on its Verify line. Do not
 manufacture a red test for work that is not a bug (Master 2026-11-05).
 
+## No real time in tests
+
+A test never waits on a wall clock to see a timeout, a retry, or a give-up. Time
+is an input: it is passed down, or the layer under test is faked. (Master
+2026-11-07: «ты можешь мокать время в тестах, а слоеная архитектура позволяет
+мокать любой уровень приложения».)
+
+- A bound the test has to outrun arrives as an argument, never as a package
+  variable sitting behind the call under test: such a bound cannot be mocked, so
+  the test sits through the production wait. The shape is `agentpi.AwaitingBound`
+  with `Minutes(n)` in production and `Milliseconds(n)` in a test;
+  `Manager.agentWait` with `setAgentWait` is where the bridge keeps its number.
+- Fake the layer instead of racing it. The seams exist to be used: `startClient`,
+  `startClientFreshFn`, `switchSession`, `sendPromptFn`, `NewSilentClient`,
+  `DeliverLine`, and `awaitReply` when a test needs a bound the adapter owns.
+- `time.Sleep` in a test is allowed only in milliseconds, to let a real goroutine
+  reach a state — never to outlast a bound.
+- The gate: `go test ./... -timeout 90s` finishes in about twenty seconds. A
+  package approaching a minute is a test waiting on a clock, and fixing that test
+  is the work — before any new behaviour is written on top of it.
+
 ## Code editing
 
 Prefer ripwire (`mcp__ripwire__replace_symbol_body`, `insert_before_symbol`,
@@ -145,5 +166,3 @@ single, well-tested utilities without breaking existing paths.
   `~/.pi/agent/pibot-state.json` (сессия, к которой мост цепляется при старте),
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`
   — в них видно, что убитый ран не записал в большую сессию ни одной записи.
-
-- Test time is an input, never a wait. A bound that lives inside the code under test cannot be mocked, so a test that exercises a give-up sits through the production timeout. Pass bounds down (`agentpi.AwaitingBound`, spelled `Minutes(30)` in production and `Milliseconds(60)` in a test; `Manager.agentWait` is where the bridge keeps its number) and keep `go test ./...` near twenty seconds, never near a minute. (Master 2026-11-07: «ты можешь мокать время в тестах, а слоеная архитектура позволяет мокать любой уровень приложения»)
