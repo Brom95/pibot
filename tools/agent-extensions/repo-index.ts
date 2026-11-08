@@ -198,7 +198,12 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 	// legend, so only the comment span goes away (row 2.6 family, measured in the tests), and the
 	// legend is removed only where it is a large share of the answer - see core's LEGEND_STRIPPED.
 	const raw = joined(ran);
-	const cut = core.truncateAnswer({ text: core.stripsLegend(request.verb) ? core.stripLegend(raw).text : raw, ceilingBytes });
+	const stripped = core.stripsLegend(request.verb) ? core.stripLegend(raw).text : raw;
+	// The legend was also the place that explained what counts_floor="1" means. Where it was removed,
+	// that one fact comes back, so a caller list is never read as the whole list of callers.
+	const note = stripped === raw ? "" : core.floorNotice(stripped);
+	const annotated = note ? note + "\n" + stripped : stripped;
+	const cut = core.truncateAnswer({ text: annotated, ceilingBytes });
 	if (ran.code !== 0) return { ok: false, text: "REFUSED (exit " + ran.code + "): " + cut.text };
 	return { ok: true, text: cut.text };
 }

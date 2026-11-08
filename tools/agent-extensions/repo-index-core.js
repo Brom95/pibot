@@ -44,6 +44,10 @@ const READ_VERBS = {
 	affected_tests: { flag: "--affected", args: { symbol: "value" }, want: ["symbol"] },
 	deletable: { flag: "--safe-delete", args: { symbol: "value" }, want: ["symbol"] },
 	check_claim: { flag: "--verify", args: { claim: "value" }, want: ["claim"] },
+	// The cycle the edit verbs need: a floor to measure against, then only what got worse.
+	// `--quality-delta` carries its optional revision pair on its own flag, the way `--owners` does.
+	quality_baseline: { flag: "--quality-baseline", args: {}, want: [] },
+	quality_delta: { flag: "--quality-delta", args: { rev: "value", kinds: { flag: "--quality-kinds", kind: "value" }, scope: { flag: "--scope", kind: "value" } }, want: [] },
 	// reading text and bodies
 	trace: { flag: "--from-trace", args: { file: "value" }, want: ["file"] },
 	variable_flow: { flag: "--slice", args: { symbol: "value", flow: { flag: "--slice-flow", kind: "value" }, depth: { flag: "--slice-depth", kind: "number" } }, want: ["symbol"] },
@@ -501,6 +505,20 @@ function stripsLegend(verb) {
 	return LEGEND_STRIPPED.has(verb);
 }
 
+/**
+ * What a stripped legend used to say about a list the answer calls a floor. The attributes
+ * (`counts_floor=`, `graph_unresolved=`, `hop_untested=`) survive the strip; their meaning went with
+ * the paragraph, so the meaning rides back as one line. Deterministic: it appears if and only if the
+ * answer itself declares `counts_floor="1"`, so an answer that claims a total is not annotated.
+ */
+const FLOOR_NOTE =
+	"ripwire: count= and the lists below are a FLOOR, not a total (counts_floor=\"1\"); " +
+	"graph_ambiguous=/graph_unresolved=/hop_untested= name what did not resolve.";
+
+function floorNotice(text) {
+	return String(text).includes('counts_floor="1"') ? FLOOR_NOTE : "";
+}
+
 module.exports = {
 	updatePlan,
 	formatPlan,
@@ -511,6 +529,8 @@ module.exports = {
 	truncateAnswer,
 	stripLegend,
 	stripsLegend,
+	floorNotice,
+	FLOOR_NOTE,
 	utf8Cut,
 	READ_VERBS,
 	EDIT_VERBS,

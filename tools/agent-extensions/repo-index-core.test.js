@@ -40,6 +40,8 @@ const ARGS_BY_VERB = {
 	affected_tests: { symbol: "Drain::giveUpOn" },
 	deletable: { symbol: "legacyWording" },
 	check_claim: { claim: "Manager.agentWait is only read in sendPrompt" },
+	quality_baseline: {},
+	quality_delta: { rev: "HEAD~1..HEAD", kinds: "complexity,clones", scope: "internal/bot/**" },
 	trace: { file: "/tmp/trace.txt" },
 	variable_flow: { symbol: "elapsed", flow: "both", depth: 3 },
 	outline: { symbol: "handleStreamEvent" },
@@ -119,6 +121,27 @@ test("the legend is removed where it costs bytes and kept where the document is 
 	}
 });
 
+test("the floor that a stripped legend used to explain rides back as one line", () => {
+	// Measured on this repository 2026-11-08: the legend is 37% of --callers, 22% of --impact, and it
+	// is where "count= is a FLOOR" is written. Stripping it must not quietly make a partial list read
+	// as a complete one, so the fact comes back when - and only when - the answer declares it.
+	const floorAnswer = '<callers schema="ripwire.callers/v1" of="stopRun" count="7" counts_floor="1" graph_unresolved="161"><s n="Bot.HandleUpdate"/></callers>';
+	assert.match(core.floorNotice(core.stripLegend(floorAnswer).text), /FLOOR, not a total/);
+	assert.ok(core.floorNotice(floorAnswer).includes('counts_floor="1"'), "the line names the attribute it explains");
+	assert.equal(core.floorNotice('<uses schema="ripwire.uses/v1" of="x" total="4"><s n="a"/></uses>'), "", "an answer that claims a total gets no note");
+	assert.ok(Buffer.byteLength(core.FLOOR_NOTE, "utf8") < 220, "the note stays one line: " + Buffer.byteLength(core.FLOOR_NOTE, "utf8") + " B");
+});
+
+test("quality verbs are read verbs, and the cycle they serve is the edit cycle", () => {
+	for (const verb of ["quality_baseline", "quality_delta"]) {
+		assert.equal(core.lookup(verb).kind, "read", verb + " reads, it never edits");
+		// The legend of --quality-delta is the sentence "only what your change made WORSE". Its answer is
+		// a few hundred bytes, so the bytes saved are not worth the meaning lost: an empty report must not
+		// read as "nothing searched".
+		assert.equal(core.stripsLegend(verb), false, verb + " says what its answer means in the legend");
+	}
+});
+
 test("flag mapping is spelled one by one, not left to the generic sweep", () => {
 	const cases = [
 		[{ path: "r", verb: "symbol", args: { symbol: "X", depth: 2 } }, ["r", "--around=X", "--around-depth=2"]],
@@ -134,6 +157,10 @@ test("flag mapping is spelled one by one, not left to the generic sweep", () => 
 		[{ path: "r", verb: "people", args: {} }, ["r", "--owners"]],
 		[{ path: "r", verb: "people", args: { symbol: "Drain" } }, ["r", "--owners=Drain"]],
 		[{ path: "r", verb: "cochange", args: {} }, ["r", "--cochange"]],
+		[{ path: "r", verb: "quality_baseline", args: {} }, ["r", "--quality-baseline"]],
+		[{ path: "r", verb: "quality_delta", args: {} }, ["r", "--quality-delta"]],
+		[{ path: "r", verb: "quality_delta", args: { rev: "HEAD~3..HEAD" } }, ["r", "--quality-delta=HEAD~3..HEAD"]],
+		[{ path: "r", verb: "quality_delta", args: { rev: "A..B", kinds: "complexity,clones", scope: "internal/bot/**" } }, ["r", "--quality-delta=A..B", "--quality-kinds=complexity,clones", "--scope=internal/bot/**"]],
 		[{ path: "r", verb: "search", args: { pattern: "p" }, shape: { limit: 20, offset: 40 } }, ["r", "--grep=p", "--limit=20", "--offset=40"]],
 	];
 	for (const [request, expected] of cases) {
