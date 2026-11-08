@@ -3,6 +3,11 @@
 #
 # 1. Dynamically asks for the Telegram bot token (or keeps / updates the saved one).
 # 2. Installs / updates the pibot bot as a systemd user daemon.
+# 3. Installs the agent extensions this repository ships for pi processes (repo_read / repo_edit).
+#    Activation needs a new pi process: a pi that is already running keeps the tools it started with,
+#    so the files land now and take effect when the next pi process begins - a new console pi, or this
+#    daemon after the restart below. --no-agent-extensions skips the step; --extension=NAME installs
+#    one named extension alone.
 
 set -euo pipefail
 
@@ -16,13 +21,21 @@ usage() {
   -n, --non-interactive  Не запрашивать токен интерактивно. Токен берётся
                          из переменной окружения TELEGRAM_BOT_TOKEN или из
                          сохранённого конфига; иначе — ошибка.
+      --no-agent-extensions  Не устанавливать расширения агента (repo_read / repo_edit).
+      --extension=NAME       Установить только названные расширения через запятую
+                             (известные: repo-index).
   -h, --help             Показать эту справку и выйти.
 EOF
 }
 
+SKIP_AGENT_EXTENSIONS=0
+AGENT_EXTENSIONS_ONLY=""
+
 for arg in "$@"; do
   case "${arg}" in
     -n|--non-interactive) NON_INTERACTIVE=1 ;;
+    --no-agent-extensions) SKIP_AGENT_EXTENSIONS=1 ;;
+    --extension=*) AGENT_EXTENSIONS_ONLY="${arg#--extension=}" ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Неизвестный аргумент: ${arg}" ;;
   esac
@@ -162,6 +175,21 @@ Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"
 WantedBy=default.target
 EOF
 chmod 644 "${UNIT_FILE}"
+
+# Agent extensions: pi's tools, not the daemon's. The skip decision lives in the extension
+# installer (PIBOT_AGENT_EXTENSIONS=0), so the two doors cannot drift apart. This runs before the
+# restart below: the bridge that comes back is a new pi process, and it is what loads the tools.
+if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
+  log "Skipping agent extensions (--no-agent-extensions)"
+  PIBOT_AGENT_EXTENSIONS=0 "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
+else
+  log "Installing agent extensions (repo_read / repo_edit) for pi processes"
+  if [[ -n "${AGENT_EXTENSIONS_ONLY}" ]]; then
+    "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --extension="${AGENT_EXTENSIONS_ONLY}"
+  else
+    "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
+  fi
+fi
 
 log "Installing / updating daemon"
 systemctl --user daemon-reload

@@ -114,7 +114,7 @@
 
 ## 3. Install path the repository owns
 
-- [ ] 3.1 Put the source under version control at `tools/agent-extensions/` and write
+- [x] 3.1 Put the source under version control at `tools/agent-extensions/` and write
     `install.sh` that copies the extension into `~/.pi/agent/extensions/`, prints the diff it applied, and refuses to
     overwrite a file it did not install unless told to. Wire that script into pibot's `install.sh` as one step, with
     `--no-agent-extensions` to skip it and `--extension <name>` (repeatable) to install one extension alone.
@@ -122,9 +122,24 @@
     reports "unchanged"; a foreign file with the same name makes it stop with a diff. `install.sh --help` lists both new
     switches; `install.sh --extension repo-index` into a scratch directory installs exactly that one file; with
     `--no-agent-extensions` the extensions directory is untouched (its mtime quoted before and after).
-- [ ] 3.2 Name in the proposal and in `install.sh`'s header comment that activation needs a new `pi` process, and that
+  - **Done 2026-11-08:** `tools/agent-extensions/install.sh` (+ `installer.test.mjs`, 6 tests; whole directory run:
+    **tests 41, pass 41, fail 0, 750 ms**). Against a scratch destination: the first run reports `installed <path>` for
+    each file of the extension and `2 installed, 0 unchanged` - `repo-index.ts` and `repo-index-core.js` land together,
+    because the tool imports its module by a relative name; the second run reports `0 installed, 2 unchanged` and leaves
+    the bytes identical; a foreign file with the same name stops it (`ERROR: ... exists and differs from ... - this
+    installer did not write it`, then the diff, then `refusing to overwrite a file it did not install`), the foreign bytes
+    survive, and `--force` replaces them. `--extension=such-extension` refuses with `unknown extension: such-extension
+    (known: repo-index)`. `install.sh --help` lists `--no-agent-extensions` and `--extension=NAME`. The skip runs the same
+    script with `PIBOT_AGENT_EXTENSIONS=0`: it prints `skipped ... <dir> untouched`, and the test quotes the destination
+    mtime equal before and after (`mtimeMs`, and a fresh destination is not created at all).
+- [x] 3.2 Name in the proposal and in `install.sh`'s header comment that activation needs a new `pi` process, and that
     for the bridge this means a service restart through `systemctl --user restart pibot.service`.
   - Verify: the text is in both places; the row is not closed by the agent restarting the daemon on its own.
+  - **Done 2026-11-08, without restarting anything:** the header comment of `install.sh` (point 3) and the step itself
+    both say the activation fact, and the proposal carries it now too. A test asserts `install.sh` matches `/new pi
+    process/i`, names both switches, calls `tools/agent-extensions/install.sh`, and passes the skip as
+    `PIBOT_AGENT_EXTENSIONS=0` - so the two doors cannot drift. The step is placed **before** `systemctl --user restart
+    pibot.service`, which is the restart the bridge needs; the reader has not been asked to restart anything.
 - [ ] 3.3 The reader (or the agent on his named word) runs the installer against the real `~/.pi/agent/extensions/`.
   - Verify: `pi` in a fresh process lists `repo_read`, `repo_edit` and `repo_tool_state` among its tools.
   - Blocked until the reader names it: writing outside the repository is his call (project rule, «правка в чужом

@@ -47,3 +47,12 @@ nothing on this machine tracks either direction of that gap.
 - **The write-truncation guard** on `write` — «пока отложим, вернемся если будет актуально».
 - Removing MCP ripwire from `~/.pi/agent/mcp.json`. That file is the reader's tree; this change only measures what the
   declarations cost and states what becomes redundant.
+
+## Activation: a new pi process is what loads the tools
+
+pi discovers extensions when a process starts. Copying repo-index.ts into ~/.pi/agent/extensions/ does not reach a pi
+that is already running - the bridge process answers with the tools it loaded at its own start. So the install step is
+half the effect: for the bridge, activation is a restart through systemctl --user restart pibot.service; for console
+work it is simply the next pi. install.sh runs the extension step before its own restart line, so a normal install
+activates in the same pass. Nothing in this change restarts the daemon by itself, and row 3.3 - writing into
+~/.pi/agent/extensions/ - still waits for the reader, who has not given that word.
