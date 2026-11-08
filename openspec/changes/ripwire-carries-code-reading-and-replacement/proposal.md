@@ -1,58 +1,69 @@
-# ripwire carries code reading and replacement
+# ripwire ведёт чтение кода и замену
 
-## Why, measured
+## Почему, с замерами
 
-The index is already wired to the agent through MCP, and it is still the expensive way to hold it:
+Индекс уже подведён к агенту через MCP, и держать его так по-прежнему дорого:
 
-| fact | measurement (2026-11-08) |
+| факт | замер (2026-11-08) |
 |---|---|
-| tool declarations the seven declared MCP verbs cost in every prompt | **10 909 bytes**, out of the **24 876 bytes** all 17 declared tools cost (read from the session's own system-prompt record, per tool: batch 2464, replace_symbol_body 1714, find_symbol 1558, fetch_body 1425, insert_before_symbol 1268, insert_after_symbol 1268, grep 1212). Reproduce: `python3 tools/measure/agent-prompt-cost.py` |
-| the other 26 verbs | not in the prompt; each costs a `tool_search` round trip before its first use |
-| prose the bridge carries to compensate | `~/.pi/agent/APPEND_SYSTEM.md` **16 344 bytes** today; «Инструменты» is 2 010 bytes and the ripwire bullet **1 142** of them - the bullet exists only to say "use the index, not sed". The same script reads how the prompt is actually sectioned: `project_context` 33 329 bytes, `addendum` 10 970 (the file as it stood when that session opened), `skills` 4 185 |
-| what happens when the agent reaches for bash instead | 2026-11-08: a spec file went from **1 804 lines to 940** through "read a part, write the whole" |
+| сколько в каждом промпте стоят объявления семи declared-глаголов MCP | **10 909 байт** из **24 876 байт**, которые стоят все 17 объявленных инструментов (прочитано из записи системного промпта самой сессии; по инструментам: batch 2464, replace_symbol_body 1714, find_symbol 1558, fetch_body 1425, insert_before_symbol 1268, insert_after_symbol 1268, grep 1212). Повторить: `python3 tools/measure/agent-prompt-cost.py` |
+| остальные 26 глаголов | в промпте их нет; каждый стоит круга с `tool_search` перед первым употреблением |
+| проза, которую мост несёт в компенсацию | `~/.pi/agent/APPEND_SYSTEM.md` сегодня **16 344 байта**; раздел «Инструменты» — 2 010 байт, и из них пункт про ripwire **1 142**: он существует только затем, чтобы сказать «пользуйся индексом, а не sed». Тот же скрипт показывает, на какие секции промпт делится на самом деле: `project_context` 33 329 байта, `addendum` 10 970 (файл таким, каким он был на открытии той сессии), `skills` 4 185 |
+| что выходит, когда агент вместо этого идёт в bash | 2026-11-08: файл спецификации съехал с **1 804 строк до 940** из-за «прочитать часть, записать целиком» |
 
-The installed binary is 0.6.9 built from `b059ac593` (a local clone at `/home/brom/ripwire`, HEAD `b059ac593` dated
-2026-11-05), while the latest upstream release of `redhat-et/ripwire` is **v0.6.9 published 2026-10-29**. After today's fetch the clone reads `v0.6.9-925-gb059ac593`: 925 commits past the release tag and **153 commits behind
-`origin/main`**. The installed build is therefore ahead of the release and behind the branch at the same time, and
-nothing on this machine tracks either direction of that gap.
+Установленный бинарник — 0.6.9, собранный из `b059ac593` (локальный клон в `/home/brom/ripwire`, HEAD `b059ac593` от
+2026-11-05), а последний релиз upstream `redhat-et/ripwire` — **v0.6.9, опубликован 2026-10-29**. После сегодняшнего
+fetch клон читается как `v0.6.9-925-gb059ac593`: 925 коммитов сверх релизного тега и **153 коммита позади
+`origin/main`**. Установленная сборка поэтому одновременно впереди релиза и позади ветки, и ни один счётчик на этой машине
+не следит ни за одним направлением этого разрыва.
 
-## What changes
+## Что меняется
 
-- A global extension, `repo-index.ts`, registered from `~/.pi/agent/extensions/` and **owned by this repository** at
-  `tools/agent-extensions/`: two tools the agent reaches for instead of `bash` —
-  - `repo_read`: orientation (`for`, `explore`, `analyze`, `situational_awareness`, `lego`, `exemplar`), symbols and
-    relations (`find_symbol`, `find_referencing_symbols`, `whereis`, `mentions`, `owners`, `cochange`, `connect`,
-    `path_between`), price of a change (`impact`, `uses`, `affected`), reading bodies (`fetch_body`, `slice`), sweeps
-    (`batch`, `grep`, `rank_by`, `slice`), trace (`from_trace`);
-  - `repo_edit`: the three address verbs and the `@FILE:LINE` seed, with the same staleness and ambiguity refusals the
-    CLI gives.
-- Each tool carries its own `promptSnippet` and `promptGuidelines`, so the rule "for 'who calls this' use the index,
-  not grep" is part of the tool registration and disappears with the tool instead of living in prose.
-- `repo_tool_state` and `repo_tool_update`: the version story (installed build revision, clone revision, latest release
-  tag, ahead/behind between them) and an update that is planned in words and applied only on the reader's named word.
-- The ripwire bullet and verb list leave `APPEND_SYSTEM.md` once the tools and the `ripwire-verbs` skill cover them.
+- Глобальное расширение `repo-index.ts`, зарегистрированное из `~/.pi/agent/extensions/` и **принадлежащее этому
+  репозиторию** в `tools/agent-extensions/`: два инструмента, к которым агент идёт вместо `bash`, —
+  - `repo_read`: ориентация (`for`, `explore`, `analyze`, `situational_awareness`, `lego`, `exemplar`), символы и
+    связи (`find_symbol`, `find_referencing_symbols`, `whereis`, `mentions`, `owners`, `cochange`, `connect`,
+    `path_between`), цена правки (`impact`, `uses`, `affected`), чтение тел (`fetch_body`, `slice`), прогоны (`batch`,
+    `grep`, `rank_by`, `slice`), след (`from_trace`);
+  - `repo_edit`: три адресных глагола и затравка `@FILE:LINE`, с теми же отказами про устаревший индекс и
+    неоднозначность, какие даёт CLI.
+- Каждый инструмент несёт собственные `promptSnippet` и `promptGuidelines`, поэтому правило «для «кто это вызывает» —
+  индекс, а не grep» входит в регистрацию инструмента и исчезает вместе с ним, а не живёт в прозе.
+- `repo_tool_state` и `repo_tool_update`: версионная история (ревизия установленной сборки, ревизия клона, последний
+  релизный тег, «впереди/позади» между ними) и обновление, которое словами планируется и применяется только по
+  названному слову читателя.
+- Пункт про ripwire и список глаголов уходят из `APPEND_SYSTEM.md`, когда их покроют инструменты и скил
+  `ripwire-verbs`.
 
-## Capabilities
+## Возможности
 
-- **New**: `repo-index-tooling` — what the agent can ask the index, how replacement is addressed, how guidance reaches
-  the agent, and how the tool's own version is seen and updated.
-- **Modified**: none. `agent-working-rules` and `telegram-bridge` keep their current text; the prose in
-  `~/.pi/agent/APPEND_SYSTEM.md` is not a spec.
+- **Новая**: `repo-index-tooling` — что агент вправе спросить у индекса, как адресуется замена, как подсказка доходит
+  до агента и как видно и обновляется версию самого инструмента.
+- **Изменённых нет**: `agent-working-rules` и `telegram-bridge` остаются с нынешним текстом; проза в
+  `~/.pi/agent/APPEND_SYSTEM.md` спецификацией не является.
 
-## Out of scope, by the reader's word (2026-11-08)
+## Вне объёма, по слову читателя (2026-11-08)
 
-- **Quality gating** — automatic `quality_baseline` on first edit, `edit_check` after each edit, `quality_delta` at
-  settle. The reader scoped this change: «не столько контроль качества, сколько исследование кодовой базы, ее чтение и
-  замена». The verbs stay reachable through `repo_read`; nothing is scheduled for them.
-- **The write-truncation guard** on `write` — «пока отложим, вернемся если будет актуально».
-- Removing MCP ripwire from `~/.pi/agent/mcp.json`. That file is the reader's tree; this change only measures what the
-  declarations cost and states what becomes redundant.
+- **Контроль качества** — автоматический `quality_baseline` на первой правке, `edit_check` после каждой,
+  `quality_delta` на завершении. Читатель ограничил это change: «не столько контроль качества, сколько исследование
+  кодовой базы, ее чтение и замена». Глаголы остаются доступны через `repo_read`; ничего для них не запланировано.
+- **Клапан против усечения записи** у `write` — «пока отложим, вернемся если будет актуально».
+- Удаление MCP ripwire из `~/.pi/agent/mcp.json`. Этот файл — дерево читателя; данное change только измеряет цену
+  объявлений и говорит, что станет лишним.
 
-## Activation: a new pi process is what loads the tools
+## Установка: скрипт и копию хранит репозиторий
 
-pi discovers extensions when a process starts. Copying repo-index.ts into ~/.pi/agent/extensions/ does not reach a pi
-that is already running - the bridge process answers with the tools it loaded at its own start. So the install step is
-half the effect: for the bridge, activation is a restart through systemctl --user restart pibot.service; for console
-work it is simply the next pi. install.sh runs the extension step before its own restart line, so a normal install
-activates in the same pass. Nothing in this change restarts the daemon by itself, and row 3.3 - writing into
-~/.pi/agent/extensions/ - still waits for the reader, who has not given that word.
+Расширение лежит под контролем версий в `tools/agent-extensions/`; `tools/agent-extensions/install.sh` копирует его в
+`~/.pi/agent/extensions/`, печатает применённый diff и отказывается перезаписывать файл, который сам не устанавливал.
+Ступень вызывается из `install.sh` pibot и работает по переменной `PIBOT_AGENT_EXTENSIONS`; её пропускают
+`--no-agent-extensions`, а одно расширение ставят отдельно `--extension <name>` — так полная установка демона и
+установка одного расширения не расходятся.
+
+## Активация: инструменты грузит новый процесс pi
+
+Расширения pi находит при старте процесса. Копия файлов в `~/.pi/agent/extensions/` не доходит до уже работающего pi:
+процесс моста отвечает тем набором инструментов, который сам загрузил при старте. Поэтому установка — половина дела:
+для моста активация — рестарт сервиса через `systemctl --user restart pibot.service`, а для работы в консоли — просто
+следующий pi. Ступень расширения в `install.sh` стоит **до** строки рестарта, чтобы обычная установка включила её в
+том же прогоне. Это change ничего не перезапускает само, и строка 3.3 — запись в `~/.pi/agent/extensions/` — ждёт
+читателя, который слово ещё не сказал.

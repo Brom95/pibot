@@ -1,82 +1,108 @@
-# Design
+# Дизайн
 
-## D1. The CLI, not MCP, behind the tools
+## D1. За инструментами CLI, а не MCP
 
-The CLI answers a verb in one process spawn. Measured on this repository 2026-11-08
-(`tools/measure/ripgwire-verb-latency.sh`): warm `for` 0.74 s, `callers` 0.29 s, `grep` 0.26 s, a `--batch` of eight
-1.42 s, an address edit 0.02 s - and a cold first call **19.24 s**, because the CLI's index cache had to be built or
-revalidated. The cache lives outside the repository: after the whole measurement run, `git status` showed nothing but
-the new `tools/`, and no `.ripwire/` directory appeared. Going through the CLI costs one declaration per tool instead of seven, drops the `tool_search` round trip for
-the 26 undeclared verbs, and keeps the refusal semantics (`@FILE:LINE`, ambiguous address, stale index) which the CLI
-and MCP share. MCP stays installed: `~/.pi/agent/mcp.json` is the reader's file, and this change states only what
-becomes redundant. Where the MCP path is still used, the 10 802 bytes of declarations remain paid; the measurement in
-row 1.1 is the number the reader needs to decide.
+CLI отвечает на глагол одним запуском процесса. Замер в этом репозитории 2026-11-08
+(`tools/measure/ripgwire-verb-latency.sh`): тёплый `for` 0.74 с, `callers` 0.29 с, `grep` 0.26 с, `--batch` из восьми
+1.42 с, адресная правка 0.02 с — и холодный первый вызов **19.24 с**, потому что кэш индекса CLI пришлось строить или
+перепроверять. Кэш живёт вне репозитория: после всего прогона `git status` показал только новые `tools/`, каталога
+`.ripwire/` не появилось.
 
-## D2. Two tools with a `verb` parameter, not one tool and not 33 tools
+Путь через CLI стоит одно объявление на инструмент вместо семи, снимает круг с `tool_search` для 26 необъявленных
+глаголов и сохраняет семантику отказов (`@FILE:LINE`, неоднозначный адрес, устаревший индекс), которую CLI и MCP
+разделяют. MCP остаётся установленным: `~/.pi/agent/mcp.json` — файл читателя, и это change говорит только о том, что
+станет лишним. Там, где путь через MCP ещё используется, 10 909 байт деклараций по-прежнему уплачены; число из строки
+1.1 — то, по чему читатель решает.
 
-A single tool with a 33-value verb enum puts every verb's rules in one description and makes a wrong verb cheap to
-make; 33 tools is the MCP situation we are leaving. Two tools split along the line the reader drew - reading and
-replacement - because the guidance differs: reading answers "which verb answers this question", replacement answers
-"address it or lose your edit". A third small tool (`repo_tool_state`, `repo_tool_update`) carries the version story,
-which belongs to neither.
+## D2. Два инструмента с параметром `verb`, а не один инструмент и не 33 инструмента
 
-## D3. The extension source belongs to the repository
+Один инструмент с перечислением `verb` на 33 значения складывает правила всех глаголов в одно описание и делает
+ошибку в глаголе дешёвой; 33 инструмента — это та ситуация MCP, от которой мы уходим. Два инструмента разделены по
+границе, которую провёл читатель, — чтение и замена, — потому что подсказки у них разные: чтение отвечает на вопрос
+«какой глагол отвечает на этот вопрос», замена — «адресуй или потеряй правку». Третий маленький инструмент
+(`repo_tool_state`, `repo_tool_update`) несёт версионную историю, которая не относится ни к чтению, ни к замене.
 
-`~/.pi/agent/extensions/` is outside the repository and the project rule says an edit in someone else's tree is named
-and left to the reader. So the source lives at `tools/agent-extensions/repo-index.ts` with
-`tools/agent-extensions/install.sh` copying it to `~/.pi/agent/extensions/` and reporting the diff it applied. The
-reader runs the installer, or names the agent to run it; either way the reviewed artifact is in the repository diff.
+## D3. Исходники расширения принадлежат репозиторию
 
-The reader fixed the shape of that door on 2026-11-08: extension installation is **part of pibot's own `install.sh`**,
-**optionally disabled**, and **each extension installable on its own**. So `install.sh` grows one step that calls
-`tools/agent-extensions/install.sh`, with two switches in the installer's existing long-flag style -
-`--no-agent-extensions` to skip the step, `--extension <name>` (repeatable) to install one named extension and nothing
-else - and one script answering both doors, so a full daemon install and a single-extension install cannot drift apart.
-`install.sh` today is 186 lines and knows only `-n/--non-interactive` and `-h/--help`; the new flags follow that shape.
+`~/.pi/agent/extensions/` лежит вне репозитория, а правило проекта велит называть правку в чужом дереве и оставлять
+её читателю. Поэтому исходники живут в `tools/agent-extensions/repo-index.ts`, а `tools/agent-extensions/install.sh`
+кладёт их в `~/.pi/agent/extensions/` и сообщает применённый diff. Установщик прогоняет читатель или называет для
+этого агента; в любом случае рассмотренный артефакт лежит в diff репозитория.
 
-## D4. "Newer" is a revision comparison, not a version comparison
+Форму этой двери читатель определил 2026-11-08: установка расширения — **часть собственного `install.sh` pibot**,
+**опционально отключаемая**, и **каждое расширение ставится отдельно**. Поэтому в `install.sh` появляется ступень,
+зовущая `tools/agent-extensions/install.sh`, с двумя флагами в уже принятом у скрипта длинном стиле —
+`--no-agent-extensions` пропустить ступень и `--extension <name>` (повторяемо) поставить одно названное расширение и
+больше ничего, — и с одним скриптом, отвечающим за обе двери, чтобы полная установка демона и установка одного
+расширения не разъехались. Сегодня `install.sh` — 186 строк, он знает только `-n/--non-interactive` и `-h/--help`;
+новые флаги следуют этой же форме.
 
-Installed binary: `ripwire 0.6.9 ... built_from=b059ac593`. Latest upstream release: `v0.6.9`, published
-2026-10-29. Local clone HEAD: `b059ac593`, 2026-11-05. A version compare would report equality; the honest answer is
-`ahead/behind` between the installed build revision and (a) the clone HEAD after a fetch, (b) the release tag.
-Build path is the clone's documented one, `CONTRIBUTING.md:26`: `cmake -S . -B build && cmake --build build -j`.
-The update never happens inside a request that only asked "is there an update": the tool that answers a question about
-state must not be the thing that changes it.
+**Раскладка каталога — часть дизайна, а не деталь скрипта (замерено 2026-11-08 на живом каталоге).**
+`discoverExtensionsInDir` в бандле pi (`dist/core/extensions/loader.js`) считает расширением каждый `.ts` или `.js` в
+корне каталога расширений, а внутри подкаталога ищет только `index.ts|js|mts|mjs` либо `package.json` с полем `pi`.
+Многофайловое расширение обязано поэтому лежать подкаталогом:
 
-## D5. Output budget
+```
+~/.pi/agent/extensions/repo-index/index.ts            расширение, которое грузит pi
+~/.pi/agent/extensions/repo-index/repo-index-core.js  таблица глаголов, импортируемая по относительному имени
+```
 
-Index answers are large, measured 2026-11-08: a warm `for` lens on this repository is **38 172 bytes**, a
-`--batch` of eight sub-queries **47 806 bytes**, one `grep` 18 621 bytes, one `callers` answer 1 166 bytes. The tool truncates with the CLI's own paging
-fields and says what it dropped, so the agent asks a narrower question instead of trusting a half answer. Row 2.6 fixes
-the byte ceiling by measurement, not by taste.
+Модуль в корне каталога pi пробует загрузить как расширение и отказывает: «Extension ... does not export a valid
+factory function» — на этом сломался пуск pi 2026-11-08 в 11:29, после первой (плоской) установки. Держат раскладку
+тесты состава дерева в `installer.test.mjs`, и установщик сам убирает плоские огрыстки прежней раскладки, если они
+побайтово совпадают с копиями репозитория; отличающийся файл останавливает прогон с diff.
 
-## D6. What is testable here, and what is not
+## D4. «Новее» — сравнение ревизий, а не версий
 
-This release (1.5.0) ships no extension test harness - `docs/testing.md` is absent and `dist/test/` is absent
-(measured 2026-11-08). So the testable part is a pure module: verb-to-argv mapping, argument validation, truncation
-decision, revision-gap arithmetic - each under `node --test` with fixtures. The hook registration in the extension is
-glue and stays untested; the change says so rather than pretending coverage.
+Установленный бинарник: `ripwire 0.6.9 ... built_from=b059ac593`. Последний релиз upstream: `v0.6.9`, опубликован
+2026-10-29. HEAD локального клона: `b059ac593`, 2026-11-05. Сравнение версий сообщило бы о равенстве; честный ответ —
+`впереди/позади` между ревизией установленной сборки и (a) HEAD клона после fetch, (b) релизным тегом. Путь сборки —
+документированный в клоне, `CONTRIBUTING.md:26`: `cmake -S . -B build && cmake --build build -j`. Обновление никогда
+не происходит внутри запроса, который спрашивал лишь «есть ли обновление»: инструмент, отвечающий на вопрос о
+состоянии, не может быть тем, что это состояние меняет.
 
-## D7. Failure posture
+## D5. Бюджет вывода
 
-Every handler fails open: an exception inside the extension returns an error result for its own tool and never blocks
-another tool's call. The extension holds no long-lived process; each call spawns the CLI and lets it exit.
+Ответы индекса большие, замерено 2026-11-08: тёплая линза `for` на этом репозитории — **38 172 байта**, `--batch` из
+восьми подзапросов — **47 806 байт**, один `grep` — 18 621 байт, один ответ `callers` — 1 166 байт. Инструмент урезает
+ответ собственными полями дозировки CLI и говорит, что выброшено, чтобы агент задал более узкий вопрос, а не доверял
+половине ответа. Строка 2.6 выбирает потолок в байтах по замеру, а не на вкус; выбор записан в D8.
 
-## D8. The answer bound, fixed by measurement (row 2.6)
+## D6. Что здесь тестируется, а что нет
 
-The ceiling is 24 000 bytes, chosen against the answer sizes row 1.3 measured in this repository on 2026-11-08 with
-tools/measure/ripgwire-verb-latency.sh: edit 1 042 B, callers 1 166 B, grep 18 621 B, for 38 172 B, a batch of 8
-lookups 47 806 B. So the ceiling sits at roughly half of the biggest answer seen: a single ordinary lookup arrives
-whole and uncut, and only the largest lenses - the task lens with its folded bodies, and a big batch - ever reach the
-notice line. It is a knob, not a constant: PIBOT_REPO_INDEX_MAX_BYTES overrides it, and the number is handed to the
-pure module by the extension, so no test waits on a production-sized answer to exercise a cut.
+Этот релиз (1.5.0) не привозит тестовой сборки для расширений — `docs/testing.md` отсутствует и `dist/test/`
+отсутствует (замерено 2026-11-08). Тестируемая часть — чистый модуль: отображение глагола в argv, проверка
+аргументов, решение об усечении, арифметика разрыва ревизий — каждый под `node --test` на заготовках. Регистрация
+крючков перестала быть клеем без проверки: `repo-index.wiring.test.mjs` ведёт `execute` обоих инструментов через
+подставной `pi` (перехватывает `registerTool`, подставляет runner) и против настоящего бинарника ripwire на git-
+заготовке, а `installer.test.mjs` грузит установленную точку входа тем самым `jiti`, каким грузит расширения pi, и
+требует, чтобы регистрация вернула `repo_read` и `repo_edit`. Без проверки остаётся одно: выводит ли `pi` подсказки
+`promptGuidelines` в `<rules>` своего промпта — это механизм pi, он читается в живом прогоне строки 6.1, и change
+говорит об этом прямо, а не делает вид, что покрыто всё.
 
-A sweep splits the same bound: each part gets floor((ceiling - 320 * parts) / parts), where 320 B per part is the
-worst case for the framing line and the summary line. One lookup therefore keeps 23 680 B of answer, and the notice
-that follows a cut is under 210 B - the kept answer stays below the ceiling by more than the paging line needs, which
-is what this row's Verify asks for. A sweep whose per-part share would fall under 400 B is refused with the number of
-lookups that does fit, rather than answering five questions with five unreadable fragments.
+## D7. Поведение при отказе
 
-The notice is inside the budget, not added after it: truncateAnswer shrinks the head until the returned byte count
-fits, names kept and dropped counts and the way out (--limit, --offset, --top-k, --token-budget), and refuses a
-ceiling too small to hold both an answer and its own line. A cut is never made inside a character.
+Каждый обработчик отказывает открыто: исключение внутри расширения возвращает ошибку своего инструмента и никогда не
+блокирует вызов другого. Расширение не держит долгоживущего процесса: каждый вызов запускает CLI и даёт ему
+завершиться.
+
+## D8. Граница ответа, выбранная по замеру (строка 2.6)
+
+Потолок — 24 000 байт; выбран против размеров ответов, которые строка 1.3 замерила в этом репозитории 2026-11-08
+скриптом `tools/measure/ripgwire-verb-latency.sh`: правка 1 042 B, callers 1 166 B, grep 18 621 B, `for` 38 172 B,
+прогон из 8 запросов 47 806 B. То есть потолок — примерно половина наибольшего увиденного ответа: один обычный запрос
+приходит целиком и не тронутым, а до строки уведомления добираются только самые большие линзы — линза задачи со
+собранными телами и большой прогон. Это ручка, а не константа: её переопределяет `PIBOT_REPO_INDEX_MAX_BYTES`, и
+число передаётся чистому модулю расширением, поэтому ни один тест не ждёт ответа размером с продукт, чтобы проверить
+резку.
+
+Прогон делит ту же границу: на часть приходится `floor((ceiling - 320 * parts) / parts)`, где 320 B на часть —
+наихудший случай для обрамляющей строки и строки-сводки. Один запрос поэтому хранит 23 680 B ответа, а уведомление
+после резки — меньше 210 B: сохранённый ответ лежит ниже потолка с запасом большим, чем нужно строке о дозировке, —
+это и требует Verify этой строки. Прогон, чья доля досталась бы меньше 400 B, отвергается с числом запросов, которые
+ещё влезают, а не отвечает на пять вопросов пятью нечитаемыми ошмётками.
+
+Уведомление лежит внутри бюджета, а не дописывается после него: `truncateAnswer` ужимает начало, пока возвращаемое
+число байт не начнёт влезать, называет сохранённое и выброшенное и выход наружу (`--limit`, `--offset`, `--top-k`,
+`--token-budget`) и отказывает при потолке, в который не помещаются и ответ, и его собственная строка. Рез никогда не
+делается внутри символа.
