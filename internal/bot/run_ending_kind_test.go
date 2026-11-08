@@ -68,7 +68,7 @@ func TestTheCallNotExecutedLineComesFromTheKindTheCentrePassed(t *testing.T) {
 
 	b.StreamFinaliseHandler(context.Background(), 42, closingMarkupFixture, contract.RunEndingCallNotExecuted)
 
-	if got, want := oneClosingLine(t, ft), sentenceAsDelivered(tui.RunClosedCallNotExecuted); got != want {
+	if got, want := oneClosingLine(t, ft), tui.ToTelegram(tui.CallNotExecutedNotice("ask_user_question")); got != want {
 		t.Errorf("the door wrote %q, want the line of an unexecuted call %q: the kind the centre passed did not decide the outcome", got, want)
 	}
 }

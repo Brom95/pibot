@@ -128,6 +128,12 @@ type TurnEnding struct {
 	// Kind is the agent's own spelling of the ending as its record writes it. It is kept so that the
 	// line a bridge drives from this can say what it read, not only what it concluded.
 	Kind string
+
+	// Tool names the tool the turn asked for inside the text it wrote as text, when it asked for one and
+	// the name was readable. It is empty for every turn that did not write a request as text, and for one
+	// whose name the bridge could not read: an empty Tool is a measurement that was not made, never a tool
+	// with no name.
+	Tool string
 }
 
 // ProjectSource is the ability to report the directories the agent knows as projects:

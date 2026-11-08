@@ -65,7 +65,7 @@ func TestAWokenSessionWhoseRecordWroteACallAsTextIsAskedForThatEnding(t *testing
 	wakeRememberedSession(t, m, 8)
 
 	got := door.only(t, "the wake-up of a session whose last turn wrote a call as text")
-	if !strings.Contains(got, agentpi.ClosingAskForUnexecutedCall) {
+	if !strings.Contains(got, agentpi.ClosingAskForUnexecutedCallNamed("read")) {
 		t.Fatalf("a wordless turn that wrote a tool call as text was asked with the wrong sentence: %q", got)
 	}
 	if countLines(logs, "closing ask re-driven from the record chat=8 kind="+contract.RunEndingCallNotExecuted) != 1 {

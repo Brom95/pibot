@@ -543,13 +543,36 @@ func EndingKind(stopReason, errMsg, text string) string {
 // ClosingAskForUnexecutedCall is what the bridge hands the agent for the ending whose call never ran. It
 // says what the bridge measured and what the agent can still do about it, and it does not claim the run
 // finished.
-const ClosingAskForUnexecutedCall = "Your last message carried a tool call written as text, and the bridge did not execute that call. The run is not finished, and the reader has no answer. Re-issue the call in the form this harness takes calls, or write the final message the reader is waiting for."
+const closingAskUnexecutedHead = "Your last message carried a tool call written as text, and the bridge did not execute that call. The run is not finished, and the reader has no answer."
+
+// ClosingAskForUnexecutedCall is the ask for that ending when the text carried no readable tool name. The
+// form is then the only thing the bridge can point at, and this is the sentence that points at it.
+const ClosingAskForUnexecutedCall = closingAskUnexecutedHead + " Re-issue the call in the form this harness takes calls, or write the final message the reader is waiting for."
+
+// ClosingAskForUnexecutedCallNamed is the same ask once the bridge has read the name out of the text. The
+// form is not what failed then: every case measured on 2026-11-08 wrote readable markup and asked for a tool
+// this harness does not declare - read, tools.write, code, codecode_mode - and an agent told to re-issue the
+// call re-issued that same name, seventeen messages of it in one session. So this sentence names the name
+// and says what is wrong with it.
+func ClosingAskForUnexecutedCallNamed(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return ClosingAskForUnexecutedCall
+	}
+	return closingAskUnexecutedHead + " It asked for a tool named '" + name + "' and this session declares no tool of that name, so writing the request again ends the same way: call a tool this session does declare, or write the final message the reader is waiting for."
+}
 
 // ClosingAskFor chooses the sentence the bridge sends from the ending kind it measured. The no-words
 // sentence is the one row 12.6 records as the Master own and is not reworded here.
 func ClosingAskFor(kind string) string {
+	return ClosingAskWithToolName(kind, "")
+}
+
+// ClosingAskWithToolName is ClosingAskFor once the bridge knows which tool the run wrote inside its text. It
+// is the door the name travels through: a caller that read the text passes the name, a caller that did not
+// passes the empty string and gets the sentence as it was worded before.
+func ClosingAskWithToolName(kind, name string) string {
 	if kind == EndingCallAsText {
-		return ClosingAskForUnexecutedCall
+		return ClosingAskForUnexecutedCallNamed(name)
 	}
 	return ClosingAsk
 }
@@ -563,9 +586,9 @@ func ClosingAskFor(kind string) string {
 //
 // An ending the closing ask does not belong to is answered with no sentence at all, so the one place that
 // decides which endings owe a report stays EndingKind, and a centre asking this question never decides it.
-func ClosingAskAfterRestart(kind string) string {
+func ClosingAskAfterRestart(kind, name string) string {
 	if kind == "" {
 		return ""
 	}
-	return RebootNotice + " This bridge read the end of your record while it woke your session, and this is what the record says about the turn that ended there: " + ClosingAskFor(kind)
+	return RebootNotice + " This bridge read the end of your record while it woke your session, and this is what the record says about the turn that ended there: " + ClosingAskWithToolName(kind, name)
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // SessionRecord is one session the agent holds, as its own store describes it: where the
@@ -445,7 +446,7 @@ func turnEndingOf(entry map[string]any) agent.TurnEnding {
 		return agent.TurnEnding{}
 	}
 	text, stopReason, errMsg := ExtractAssistantText([]any{msg})
-	return agent.TurnEnding{Reached: EndingKind(stopReason, errMsg, text), Kind: stopReason}
+	return agent.TurnEnding{Reached: EndingKind(stopReason, errMsg, text), Kind: stopReason, Tool: contract.CallAsTextToolName(text)}
 }
 
 // sessionMetaOf describes one store record in the words the port reports. Turns and Waiting stay at

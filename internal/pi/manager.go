@@ -2138,6 +2138,15 @@ const closingAskGraceDefault = 30 * time.Second
 // instead of over the reader last prompt.
 const closingAskChainLimit = 2
 
+// closingAskToolClause carries the tool name a run reached for into the journal line that records the
+// ending. No name in the text, no clause: the log says what was measured and nothing beside it.
+func closingAskToolClause(name string) string {
+	if name == "" {
+		return ""
+	}
+	return " tool=" + name
+}
+
 // finish decides whether this ending is final. An ending that left the reader no answer text is given
 // back to the agent once, through the follow-up queue, and the run stays open until the continuation has
 // its own ending or pi says it will continue no further; every other ending finalises as it always did.
@@ -2177,6 +2186,10 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	messages, _ := ev["messages"].([]any)
 	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
 	kind := agentpi.EndingKind(stopReason, errMsg, text)
+	// The name the run wrote inside its request text is the fact both the ask and the journal line are about:
+	// a request the harness could not take named a tool this session does not declare (measured 2026-11-08,
+	// openspec/changes/the-run-reached-for-a-tool-it-was-not-given).
+	callTool := contract.CallAsTextToolName(text)
 	centre := s.Manager
 	conv := s.ConvID
 	s.mu.Unlock()
@@ -2194,7 +2207,7 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 		log.Printf("pibot: run closed with its question still open chat=%s stop=%q kind=%s: no closing ask is sent, the question waits for the reader", conv, stopReason, kind)
 		return false
 	}
-	ask := agentpi.ClosingAskFor(kind)
+	ask := agentpi.ClosingAskWithToolName(kind, callTool)
 	s.mu.Lock()
 	s.closingAskUsed++
 	s.heldEnd = &heldRunEnd{ev: ev}
@@ -2202,7 +2215,7 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	client := s.Client
 	ctx := s.ctx
 	s.mu.Unlock()
-	log.Printf("pibot: run closed with no answer chat=%s stop=%q kind=%s: asking the agent for the answer it did not write", conv, stopReason, kind)
+	log.Printf("pibot: run closed with no answer chat=%s stop=%q kind=%s%s: asking the agent for the answer it did not write", conv, stopReason, kind, closingAskToolClause(callTool))
 	go func() {
 		err := askCloserCall(ctx, askCloser, client, ask, s.Manager.agentWaitBound())
 		if err != nil {
@@ -2699,7 +2712,7 @@ func (m *Manager) closingAskTheRecordOwes(ctx context.Context, chatID int64) (st
 	if !held {
 		return "", agent.TurnEnding{}
 	}
-	return agentpi.ClosingAskAfterRestart(ending.Reached), ending
+	return agentpi.ClosingAskAfterRestart(ending.Reached, ending.Tool), ending
 }
 
 // driveNoticeTimeout bounds a notice drive: it is a fact being carried, not a task to finish, and a drive

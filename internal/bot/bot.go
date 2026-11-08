@@ -3837,12 +3837,18 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	if HeldAnswer != "" && strings.TrimSpace(HeldAnswer) != strings.TrimSpace(answerText) {
 		b.sendAnswerBlocks(ctx, chatID, HeldAnswer, false)
 	}
+	callAsTextTool := ""
 	if harnessCallIsWhole(answerText) {
 		// Tool-call markup is not something the reader is served, so it is stripped here and the run closes
 		// with the line written for a run that left no answer. Row 8.1: this is a stripping rule only. Which
 		// ending happened is the name the centre sent on the cause, and the closing line is chosen from that,
 		// not from this second reading of the text.
-		log.Printf("bot: run-end text was harness tool-call markup chat %d, treated as no answer", chatID)
+		if name := contract.CallAsTextToolName(answerText); name != "" {
+			callAsTextTool = name
+			log.Printf("bot: run-end text was harness tool-call markup chat %d tool=%s, treated as no answer", chatID, name)
+		} else {
+			log.Printf("bot: run-end text was harness tool-call markup chat %d, treated as no answer", chatID)
+		}
 		answerText = ""
 	}
 	if answerText != "" && !answerAlreadyDelivered(answerText, LiveAnswer) {
@@ -3868,7 +3874,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		// openspec/changes/carry-agent-questions-to-the-interface, scenario "A question arrives while its
 		// run is closing"). The centre already refuses to ask the agent for the words it never wrote in
 		// this shape, and the interface refuses to say it out loud.
-		if err := b.SendNotifying(ctx, chatID, closingNoticeFor(outcome)); err != nil {
+		if err := b.SendNotifying(ctx, chatID, closingNoticeFor(outcome, callAsTextTool)); err != nil {
 			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
 		}
 	}
@@ -4043,9 +4049,9 @@ func (b *Bot) refuseUnofferedDirKey(ctx context.Context, cb *telegram.TelegramCa
 // The words belong to the wording table (internal/ui/telegram/wording.go): the bridge names the Code
 // and spells no sentence here (rows 2.4 and 3.4 of
 // openspec/changes/carry-agent-questions-to-the-interface).
-func closingNoticeFor(outcome runOutcome) string {
+func closingNoticeFor(outcome runOutcome, callAsTextTool string) string {
 	if outcome == outcomeCallNotExecuted {
-		return tui.Sentence(tui.RunClosedCallNotExecuted)
+		return tui.CallNotExecutedNotice(callAsTextTool)
 	}
 	return tui.Sentence(tui.RunClosedWithoutAnswer)
 }

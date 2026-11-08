@@ -29,6 +29,7 @@ func TestUserFacingSentencesAreNotWrittenInTheCentre(t *testing.T) {
 		"RestartNotice":               "row 12.7: the notice the bridge carries into a session whose run a restart cut",
 		"RebootNotice":                "row 12.9: the notice the bridge speaks to the agent at the wake-up of the last working session of a chat",
 		"ClosingAskForUnexecutedCall": "row 3.1 of carry-agent-questions-to-the-interface: the ask the bridge sends the agent when its tool call was written as text and never executed",
+		"closingAskUnexecutedHead":    "openspec change the-run-reached-for-a-tool-it-was-not-given: the head of the agent-facing ask, spoken to the agent and never to the reader",
 	}
 	dirs := []string{"../../bot", "../../agent", "../../agent/pi", "../../format"}
 	var found []string

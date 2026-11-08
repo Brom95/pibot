@@ -1,5 +1,10 @@
 package contract
 
+import (
+	"regexp"
+	"strings"
+)
+
 // A run can reach its end without any answer words for two different reasons, and only the
 // agent side that watched the run can tell them apart. The kinds live here because three
 // layers act on the difference: the agent adapter reports which one it measured, the centre
@@ -22,3 +27,28 @@ const (
 	// stays inside the adapter package that meets the kernel.
 	RunEndingCallNotExecuted = "call_not_executed"
 )
+
+// harnessCallFuncName finds the name a run wrote for the tool it wanted. The tag spelling is the one every
+// measured case used; the attribute spelling is the one the harness writes in its other dialect.
+//
+// The tag shapes are measured, not imagined: they are the assistant texts recorded in this machine's session
+// files on 2026-11-08 - a run reaching for a tool the session does not declare (read, tools.write) and a name
+// the model invented outright (code, codecode_mode). A declared name never looks like this: the harness takes
+// it as a call, and no such text is written at all.
+var harnessCallFuncName = regexp.MustCompile("(?i)<function\\s*(?:[=:]\\s*([A-Za-z0-9_.\\-]+)|name\\s*=\\s*\"([^\"]+)\")")
+
+// CallAsTextToolName answers which tool a run's text asked for, and returns the empty string when the text
+// carries no readable name. It reports nothing else: whether that name is declared in a given session is a
+// fact about the session and not about the text, and no caller should read a guess out of this answer.
+func CallAsTextToolName(text string) string {
+	found := harnessCallFuncName.FindStringSubmatch(text)
+	if found == nil {
+		return ""
+	}
+	for _, group := range found[1:] {
+		if name := strings.TrimSpace(group); name != "" {
+			return name
+		}
+	}
+	return ""
+}

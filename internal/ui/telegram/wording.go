@@ -526,6 +526,22 @@ func humanPlural(n int, one, few, many string) string {
 // invented one: a caller that meant to tell a reader something has to notice it did not.
 func Sentence(code Code) string { return sentences[code] }
 
+// CallNotExecutedNotice is the closing line of a run whose tool request never ran, naming the tool the run
+// reached for. The table sentence on its own tells the reader to send the message again, and that is exactly
+// what reproduces the ending: the run reaches for the same tool again and the bridge executes nothing again.
+// Naming the tool is the difference between "send again" and "send again, or stop reaching for read", and the
+// bridge holds that fact because the name sits inside the text it has already stripped.
+//
+// Where the text carried no name, the table sentence comes back unchanged: the bridge never names a tool it
+// did not read.
+func CallNotExecutedNotice(name string) string {
+	tool := strings.TrimSpace(name)
+	if tool == "" {
+		return Sentence(RunClosedCallNotExecuted)
+	}
+	return fmt.Sprintf("🛁 The run asked for a tool named '%s', and this session declares no tool of that name, so the bridge executed nothing and no answer came. What it thought and did is in the messages above; send your message again, or work where that tool is declared.", tool)
+}
+
 // StatuslineArrival is the footer's word for what became of the reader's last message: the text joined the
 // run that was already going, or it waits for a run to end before the agent reads it (row 3.2 of
 // reader-text-steers-the-run, D5 there: the reader is told once, in the run's own line, and no separate

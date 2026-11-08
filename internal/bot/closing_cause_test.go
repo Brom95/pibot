@@ -52,8 +52,8 @@ func TestRunEndWhoseRequestStayedAsTextIsNotTheNoWordsEnding(t *testing.T) {
 }
 
 func TestClosingLineForAnUnexecutedRequestNamesThatCause(t *testing.T) {
-	callLine := closingNoticeFor(outcomeCallNotExecuted)
-	noWordsLine := closingNoticeFor(outcomeNormal)
+	callLine := closingNoticeFor(outcomeCallNotExecuted, "")
+	noWordsLine := closingNoticeFor(outcomeNormal, "")
 	if callLine == "" {
 		t.Fatalf("no sentence is written for the ending whose request stayed as text")
 	}
@@ -65,6 +65,6 @@ func TestClosingLineForAnUnexecutedRequestNamesThatCause(t *testing.T) {
 			noWordsLine, want)
 	}
 	if got := tui.Sentence(tui.RunClosedCallNotExecuted); callLine != got {
-		t.Errorf("closingNoticeFor(outcomeCallNotExecuted) = %q, want the wording table sentence %q", callLine, got)
+		t.Errorf("closingNoticeFor of the unexecuted ending did not pick the line the wording table writes for it: got %q, want %q", callLine, got)
 	}
 }

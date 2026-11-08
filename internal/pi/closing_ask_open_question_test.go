@@ -75,7 +75,7 @@ func TestARunThatClosedOnItsUnexecutedCallIsAskedAboutThatCall(t *testing.T) {
 		t.Fatalf("an ending whose tool call was never executed was not held for an ask: %v", asks.all())
 	}
 	waitForAsks(t, asks, 1)
-	if ask := asks.all()[0]; ask != agentpi.ClosingAskForUnexecutedCall {
+	if ask := asks.all()[0]; ask != agentpi.ClosingAskForUnexecutedCallNamed("read") {
 		t.Fatalf("the agent was asked %q instead of the sentence that names the call the bridge did not execute", ask)
 	}
 }
