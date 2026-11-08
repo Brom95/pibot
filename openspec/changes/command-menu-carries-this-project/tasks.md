@@ -273,8 +273,24 @@ reader's chat does not look is a menu he never got.
       multiplies; they count offers through `menuOffers` (one pass starts where the declared scopes start), and
       `TestTheRestartCommandIsRegisteredInTheMenu` checks `/restart` once **inside each menu written** instead of once
       across all writes, so a menu carrying the control in one scope only fails by name.
-- [ ] 5.3 Land it and read the live registration back in both scopes, then put that list in front of the reader
+- [x] 5.3 Land it and read the live registration back in both scopes, then put that list in front of the reader
       (row 4.3). The production files change here, so this is the row the rebuild and restart belong to.
   - Verify: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`, `is-active` answering
       `active`, the journal's `menu registered … scopes=2` line with its timestamp, and `getMyCommands` per scope
       showing the curated offer in `all_private_chats` and in `default`, with no `c00`-style entry left in either.
+  - Closed 2026-11-08, landed by the rebuild and the direct restart this rule needs (production files changed):
+      `go build -o ~/.local/bin/pibot .` then `systemctl --user restart pibot.service`. `is-active` answers `active`,
+      pid 1130159, `NRestarts=0`, started `2026-11-08 06:56:50`, `/proc/1130159/exe` stamped
+      `vcs.revision=b18bdd839f7f1b766b0dba893e11b47a2f5c1e5f`, `vcs.time=2026-11-08T03:56:24Z`, `vcs.modified=false`.
+    `06:56:53 pibot: command warm for chat=123456789 cached 19 agent command(s) from /media/brom/storage/Projects/personal/pibot`,
+      `06:56:53 pibot: menu curated chat=123456789: 13 agent command(s) belonging to the agent environment rather than
+      to this project … are held out of the Telegram command list and stay on the sessions screen`, and the line this
+      row exists to read: **`06:56:53 pibot: menu registered chat=123456789 total=19 bot=13 agent=6 scopes=2`**. The
+      journal window since the start carries **0** `can't parse BotCommand` lines.
+    `getMyCommands` read per scope against the live API after that start:
+      `all_private_chats` answers **19, emoji-described entries 0** — the 20-entry `c00`..`c19` list that had stood
+      there is gone, replaced by the offer the rule composes; `default` answers the same 19; `all_group_chats` answers
+      0; `chat` scope for 123456789 answers 0, so nothing shadows what he reads. The 19 are the bridge's own thirteen
+      (`start help new project info logs restart reboot status compact stop detach name`) plus the six opsx prompt
+      templates this project carries - the offer `total=19 bot=13 agent=6` names, now standing in the scope his chat
+      reads first.
