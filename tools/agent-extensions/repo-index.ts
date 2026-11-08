@@ -26,6 +26,8 @@ export type Deps = {
 	maxAnswerBytes: number;
 	git: string;
 	runGit: (argv: string[], stdin: string | undefined, timeoutMs: number, signal?: AbortSignal) => Promise<RunResult>;
+	/** The repository the working directory belongs to: "" when it belongs to none. */
+	repoRoot: () => Promise<string>;
 	clone: string;
 	binPath: string;
 };
@@ -86,6 +88,7 @@ export function makeRunCli(binary: string) {
 export function defaultDeps(): Deps {
 	const binary = process.env.PIBOT_RIPWIRE_BIN || "ripwire";
 	const git = process.env.PIBOT_GIT_BIN || "git";
+	const runGit = makeRunCli(git);
 	return {
 		binary,
 		runCli: makeRunCli(binary),
@@ -93,10 +96,33 @@ export function defaultDeps(): Deps {
 		editTimeoutMs: envInt("PIBOT_REPO_INDEX_EDIT_MS", DEFAULT_EDIT_TIMEOUT_MS),
 		maxAnswerBytes: envInt("PIBOT_REPO_INDEX_MAX_BYTES", DEFAULT_MAX_ANSWER_BYTES),
 		git,
-		runGit: makeRunCli(git),
+		runGit,
+		repoRoot: makeRepoRoot(runGit),
 		clone: process.env.PIBOT_RIPWIRE_CLONE || "/home/brom/ripwire",
 		binPath: process.env.PIBOT_RIPWIRE_BIN_PATH || (process.env.HOME ? process.env.HOME + "/.local/bin/ripwire" : ".local/bin/ripwire"),
 	};
+}
+
+/**
+ * Which repository a call means, decided by the tool rather than by the agent: the working
+ * directory's own repository when the caller named none. Measured 2026-11-08 over 830 ripwire calls
+ * in the session files: 110 of them named no path at all and worked on the surrounding directory.
+ */
+function makeRepoRoot(runGit: Deps["runGit"]) {
+	let cached: string | null = null;
+	return async function repoRoot(): Promise<string> {
+		if (cached !== null) return cached;
+		const ran = await runGit(["rev-parse", "--show-toplevel"], undefined, 10000);
+		cached = ran.failedToStart || ran.code !== 0 ? "" : ran.stdout.trim().split("\n")[0];
+		return cached;
+	};
+}
+
+async function resolvePath(deps: Deps, given: unknown): Promise<{ path: string; reason: string }> {
+	if (typeof given === "string" && given.trim() !== "") return { path: given, reason: "" };
+	const root = await deps.repoRoot();
+	if (root === "") return { path: "", reason: "the working directory sits in no git repository, so name the repository yourself" };
+	return { path: root, reason: "" };
 }
 
 /**
@@ -130,17 +156,17 @@ function readParameters(verbs: string[]) {
 	return {
 		type: "object",
 		properties: {
-			path: { type: "string", description: "The repository this question is about: absolute, or relative to the working directory." },
+			path: { type: "string", description: "Which repository to ask: leave it out for the one the working directory sits in, name another when the question is about it (absolute, or relative to the working directory)." },
 			verb: { type: "string", enum: verbs, description: "One lookup. Verbs: " + verbList + "." },
 			args: objectSchema({ description: "The verb's own arguments (symbol, task, pattern, endpoints, location, file, names, claim, expr...)." }),
-			shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. machine answers as JSON without ripwire's legend; token_budget is a soft row target. A knob this verb ignores comes back as ripwire's own notice inside a complete answer - read that notice and adjust the request instead of repeating it unchanged." }),
+			shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. token_budget is a soft row target. machine asks ripwire for JSON, which only some verbs answer (the CLI names the supported list when one refuses); the format legend is already removed for you, so the same answer costs less without any knob. A knob this verb ignores comes back as ripwire's own notice inside a complete answer - read that notice and adjust the request instead of repeating it unchanged." }),
 			calls: {
 				type: "array",
 				items: { type: "object", properties: { verb: { type: "string", enum: verbs }, args: objectSchema({}), shape: objectSchema({}) }, required: ["verb"] },
 				description: "Several lookups in one call, answered in the order they are given.",
 			},
 		},
-		required: ["path"],
+		required: ["verb"],
 	};
 }
 
@@ -148,14 +174,14 @@ function editParameters(verbs: string[]) {
 	return {
 		type: "object",
 		properties: {
-			path: { type: "string", description: "The repository to change." },
+			path: { type: "string", description: "Which repository to change: leave it out for the one the working directory sits in." },
 			verb: { type: "string", enum: verbs, description: "replace_body overwrites one whole definition; insert_before and insert_after put text around it." },
 			symbol: { type: "string", description: "The definition to address: its name, file:name to pick one, or @FILE:LINE taken from a diff, an error or a stack frame." },
 			payload: { type: "string", description: "For replace_body the complete new definition, signature through closing brace. For the inserts, the text to put in. Never empty." },
 			target_file: { type: "string", description: "A path substring disambiguating a same-named definition." },
 			skip_post_check: { type: "boolean", description: "Skip the folded edit_check and tests. Only when another repo_edit follows immediately." },
 		},
-		required: ["path", "verb", "symbol", "payload"],
+		required: ["verb", "symbol", "payload"],
 	};
 }
 
@@ -168,7 +194,11 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 	const ran = await deps.runCli(built.argv, built.stdin, timeoutMs, signal);
 	if (ran.failedToStart) return { ok: false, text: "FAILED: " + deps.binary + " did not start: " + ran.failedToStart };
 	if (ran.killed) return { ok: false, text: "FAILED: no answer within " + timeoutMs + " ms, the process was stopped" };
-	const cut = core.truncateAnswer({ text: joined(ran), ceilingBytes });
+	// Two boundaries the module keeps: ripwire often writes the answer on the SAME line as its format
+	// legend, so only the comment span goes away (row 2.6 family, measured in the tests), and the
+	// legend is removed only where it is a large share of the answer - see core's LEGEND_STRIPPED.
+	const raw = joined(ran);
+	const cut = core.truncateAnswer({ text: core.stripsLegend(request.verb) ? core.stripLegend(raw).text : raw, ceilingBytes });
 	if (ran.code !== 0) return { ok: false, text: "REFUSED (exit " + ran.code + "): " + cut.text };
 	return { ok: true, text: cut.text };
 }
@@ -232,15 +262,20 @@ export function buildTools(deps: Deps) {
 			"For who-calls-this, what-touches-this or what-a-change-is-worth use repo_read (verbs callers, callees, uses, reach, affected_tests), not grep and not a whole-file read.",
 			"For a literal string in the code the ordinary grep stays the answer; repo_read's search verb is for a pattern whose enclosing function you want named.",
 			"Ask repo_read for several lookups in its calls array in one turn instead of several calls in a row; the answer keeps their order and names the part that failed.",
-			"repo_read answers are size-bounded. When a part says what was dropped, page it (shape limit, offset, rank_top, token_budget) or narrow the verb; the same request repeated unchanged returns the same cut.",
+			"repo_read answers are size-bounded, and every count in one is a floor: when a part says what was dropped, page it (shape limit, offset, rank_top, token_budget) or narrow the verb, and the same request repeated unchanged returns the same cut.",
 			"When repo_read refuses, read its words: an unknown verb comes back with the list of verbs, a missing argument names the argument it needs.",
 			"When a task belongs to a change in openspec/changes, ask repo_read verb docs_recall for its design and decisions before choosing between them.",
+			"Every count a repo_read answer reports is a floor, never a total, and an attribute on a row belongs to that row: ripwire's format legend is removed from the structural lookups, the numbers keep the meaning it spelled out.",
 		],
 		parameters: readParameters(readVerbs),
 		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
-			const path = typeof params.path === "string" ? params.path : "";
-			if (path === "" || !existsSync(path) || !statSync(path).isDirectory()) {
-				return textResult("repo_read: path must be a repository directory, got " + JSON.stringify(params.path), { refused: true });
+			const asked = await resolvePath(deps, params.path);
+			if (asked.reason !== "") {
+				return textResult("repo_read: " + asked.reason, { refused: true });
+			}
+			const path = asked.path;
+			if (!existsSync(path) || !statSync(path).isDirectory()) {
+				return textResult("repo_read: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
 			const requests: { verb: string; args: Record<string, unknown>; shape: Record<string, unknown> }[] = [];
 			if (Array.isArray(params.calls) && params.calls.length > 0) {
@@ -285,13 +320,17 @@ export function buildTools(deps: Deps) {
 			"Before repo_edit replaces a definition, ask repo_read verb reach for its blast radius and verb people for who owns it.",
 			"repo_edit payload is the whole new definition, signature through closing brace; an empty payload is refused, never read as a deletion.",
 			"repo_edit passes the CLI's refusal through unchanged: an ambiguous name comes back with its candidates, a stale index names the read that clears it. Retry with the address the refusal asked for.",
-			"Leave skip_post_check off unless another repo_edit follows immediately: the post-check folds edit_check and the tests to run into the answer.",
+			"The post-check and the tests to run ride in the receipt of every edit; set skip_post_check when another repo_edit follows at once.",
 		],
 		parameters: editParameters(editVerbs),
 		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
-			const path = typeof params.path === "string" ? params.path : "";
-			if (path === "" || !existsSync(path) || !statSync(path).isDirectory()) {
-				return textResult("repo_edit: path must be a repository directory, got " + JSON.stringify(params.path), { refused: true });
+			const asked = await resolvePath(deps, params.path);
+			if (asked.reason !== "") {
+				return textResult("repo_edit: " + asked.reason, { refused: true });
+			}
+			const path = asked.path;
+			if (!existsSync(path) || !statSync(path).isDirectory()) {
+				return textResult("repo_edit: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
 			const request = {
 				verb: String(params.verb),

@@ -445,6 +445,62 @@ function formatPlan(plan) {
 	return { ok: true, text: lines.join("\n") };
 }
 
+/**
+ * ripwire explains its own format inside the answer, as HTML comments starting at column 0. Measured
+ * 2026-11-08 on this repository: 646 B of a 1 620 B `--callers` answer, 2 237 B of 3 316 B for
+ * `--around`, 315 B of 390 B for `--uses`, 1 573 B of 5 807 B for `--grep`, 1 325 B of 2 617 B for
+ * `--affected`. The explanation is the same text every call, so the module drops it and the tool's
+ * own guideline bullet says what the counts mean instead: one sentence in the prompt rather than a
+ * page in every answer.
+ *
+ * Two boundaries the implementation honours, both measured rather than assumed:
+ *  * the answer element often sits on the SAME line as the legend (`--at` writes its whole `<at .../>`
+ *    after `-->`), so only the comment span is removed and the rest of the line survives;
+ *  * a comment counts as legend only when it opens at column 0 - quoted code is indented. A source
+ *    line that itself starts with `<!--` (an HTML template quoted by --grep) is therefore also
+ *    dropped: known and accepted, the row's file:line carries the finding; --recall and --tree keep
+ *    every byte because there the document is the payload (their legend measured 114 B of 15 023 B,
+ *    459 B of 12 531 B - stripping would cost more than it saves).
+ */
+function stripLegend(text) {
+	const kept = [];
+	for (const line of String(text).split("\n")) {
+		if (!line.startsWith("<!--")) {
+			kept.push(line);
+			continue;
+		}
+		let rest = line;
+		let removedHere = 0;
+		while (rest.startsWith("<!--")) {
+			const close = rest.indexOf("-->");
+			if (close < 0) break; // never closed: leave what is there rather than guess
+			removedHere += close + 3;
+			rest = rest.slice(close + 3).replace(/^[ \t]+/, "");
+		}
+		if (removedHere === 0) {
+			kept.push(line);
+			continue;
+		}
+		if (rest !== "") kept.push(rest);
+	}
+	const stripped = kept.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+	const removedBytes = Buffer.byteLength(String(text), "utf8") - Buffer.byteLength(stripped, "utf8");
+	return { text: stripped, removedBytes };
+}
+
+// Which lookups get the legend removed: the ones measured above, where the explanation is a large
+// share of the answer. Verbs whose payload IS a document or a map keep the legend with it.
+const LEGEND_STRIPPED = new Set([
+	"symbol", "callers", "callees", "uses", "locate_name", "line_context", "definitions",
+	"doc_mentions", "people", "cochange", "call_path", "join_symbols", "graph_query",
+	"external_surface", "reach", "affected_tests", "deletable", "check_claim", "trace",
+	"variable_flow", "outline", "search", "fetch_body", "interface_impls", "imitate", "sweep",
+]);
+
+function stripsLegend(verb) {
+	return LEGEND_STRIPPED.has(verb);
+}
+
 module.exports = {
 	updatePlan,
 	formatPlan,
@@ -453,6 +509,8 @@ module.exports = {
 	verbNames,
 	lookup,
 	truncateAnswer,
+	stripLegend,
+	stripsLegend,
 	utf8Cut,
 	READ_VERBS,
 	EDIT_VERBS,

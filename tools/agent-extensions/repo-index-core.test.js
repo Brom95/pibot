@@ -85,6 +85,40 @@ test("reading and editing are separate kinds, and no verb is both", () => {
 	for (const name of read) assert.equal(core.lookup(name).kind, "read");
 });
 
+test("the legend comment is removed and the answer that shares its line survives", () => {
+	// How ripwire really writes: legend, then the answer element, on ONE line (measured --at).
+	const answer =
+		'<!-- ripwire at schema=ripwire.at/v1: enclosing-definition chain at p=:l=: sym= innermost -->' +
+		'<at schema="ripwire.at/v1" p="src/calc.c" l="6" sym="main"><s n="main" t="fn" l="5"/></at>';
+	const cut = core.stripLegend(answer);
+	assert.ok(!cut.text.includes("<!--"), "the legend is gone");
+	assert.ok(cut.text.startsWith('<at '), "the answer that shared the line survives: " + cut.text);
+	assert.ok(cut.text.includes('sym="main"'), "the payload is intact");
+	assert.ok(cut.removedBytes > 60, `the removed bytes are reported, got ${cut.removedBytes}`);
+	assert.equal(core.stripLegend(cut.text).removedBytes, 0, "a second pass removes nothing more");
+});
+
+test("two legends on one line go, an indented comment stays, an unclosed one stays", () => {
+	const answer = ["<!-- first legend --><!-- second --><rows/>", "<!-- a template comment inside quoted source -->", "  <!-- indented: the answer's own -->", "<!-- never closed", "keep me"].join("\n");
+	const cut = core.stripLegend(answer);
+	assert.equal(cut.text.split("\n")[0], "<rows/>", "both column-0 legends go, the element stays");
+	assert.ok(!cut.text.includes("a template comment inside quoted source"), "the accepted boundary: a source line starting at column 0 with a comment is dropped too - the row's file:line still names the finding");
+	assert.ok(cut.text.includes("<!-- indented: the answer's own -->"), "an indented comment is content, not legend");
+	assert.ok(cut.text.includes("<!-- never closed"), "guessing where a block ends would eat the answer");
+	assert.ok(cut.text.includes("keep me"), "the text after it survives");
+});
+
+test("the legend is removed where it costs bytes and kept where the document is the payload", () => {
+	// Measured shares on this repository 2026-11-08: --uses 315/390, --around 2237/3316,
+	// --recall 114/15023, --tree 459/12531. Only the first kind is worth stripping.
+	for (const verb of ["callers", "symbol", "uses", "affected_tests", "search", "fetch_body", "line_context"]) {
+		assert.equal(core.stripsLegend(verb), true, verb + " answers are mostly legend");
+	}
+	for (const verb of ["docs_recall", "file_map", "orientation", "task_command"]) {
+		assert.equal(core.stripsLegend(verb), false, verb + " carries a document or a map: every byte is payload");
+	}
+});
+
 test("flag mapping is spelled one by one, not left to the generic sweep", () => {
 	const cases = [
 		[{ path: "r", verb: "symbol", args: { symbol: "X", depth: 2 } }, ["r", "--around=X", "--around-depth=2"]],

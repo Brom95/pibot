@@ -42,3 +42,18 @@
 - 2026-11-08, проза контракта. `~/.pi/agent/APPEND_SYSTEM.md` 16 344 → 15 547 байта: карта глаголов и
   проза «ripwire — карта репозитория и адресные правки» (1 142 байта) убраны, вместо них три строки повода
   на `repo_read`/`repo_edit` (344 байта). Прежняя версия — `~/.pi/backups/APPEND_SYSTEM.md.pibot-bak-20261108-140515`.
+
+- 2026-11-08, форматный ответ ripwire. ripwire пишет **ответ на той же строке, что и свою легенду**:
+  `<!-- ... --><at schema=... sym="main"/>`. Снимать легенду удалением строки — молча терять ответ
+  (поймано на `--at=src/calc.c:6`: на выходе пустая строка при 303 «снятых» байтах). Снимать надо
+  только сам комментарий. Доля легенды в ответе на этом репозитории: `uses` 81%, `symbol` 68%,
+  `line_context` 52%, `affected_tests` 51%, `outline` 42%, `callers` 40%, `search` 15%, `fetch_body` 0%.
+- 2026-11-08, `--json` у ripwire поддерживают не все глаголы: default map, `--for`, `--pack-task`,
+  `--callers`/`--callees`, `--impact`, `--quality-delta`, `--test-gate`, `--metrics`, `--defs`,
+  `--plan-lanes`. Остальные отказывают и называют список поддерживаемых. И там, где JSON есть, он
+  не компактнее снятой легенды (`callers`: 974 B без легенды против 970 B в JSON).
+- 2026-11-08, чем реально пользуются (`python3 tools/measure/agent-tool-usage.py`, 45 сессий, 830
+  вызовов ripwire): `batch` 221, `fetch_body` 157, `find_referencing_symbols` 142,
+  `replace_symbol_body` 131, `grep` 65 — это 86% потребления; у 15 глаголов ноль вызовов. Правку
+  (`replace_symbol_body`/`insert_*`, всего 171) в следующих трёх вызовах проверяли отдельным
+  `edit_check`/`quality_*`/`affected` лишь 18 раз.

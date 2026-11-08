@@ -230,3 +230,60 @@ test("a missing binary is an answer, not an exception", async () => {
 	assert.equal(r.details.answered, 0);
 	assert.match(text(r), /did not start/);
 });
+
+test("a call naming no repository is aimed at the working directory's own, and asked of the CLI once", async () => {
+	const dir = fixtureRepo();
+	const runner = emptyRunner();
+	let askedOf = 0;
+	const tools = toolsWith({ ...runner, repoRoot: async () => { askedOf++; return dir; } });
+	const out = await tools.repo_read.execute("t-nopath", { verb: "callers", args: { symbol: "add" } });
+	assert.equal(askedOf, 1, "the tool resolved the repository once per call");
+	assert.equal(runner.calls.length, 1, "one CLI run, aimed where the working directory points");
+	assert.equal(runner.calls[0].argv[0], dir, "the repository the CLI was given: " + JSON.stringify(runner.calls[0].argv));
+	assert.notEqual(out.details && out.details.refused, true, text(out));
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("a repository named by the caller still wins over the working directory", async () => {
+	const here = fixtureRepo();
+	const there = fixtureRepo();
+	const runner = emptyRunner();
+	const tools = toolsWith({ ...runner, repoRoot: async () => here });
+	await tools.repo_read.execute("t-named", { path: there, verb: "callers", args: { symbol: "add" } });
+	assert.equal(runner.calls[0].argv[0], there, "the caller's repository is the one asked");
+	rmSync(here, { recursive: true, force: true });
+	rmSync(there, { recursive: true, force: true });
+});
+
+test("a working directory inside no repository is refused with the reason named, and no child starts", async () => {
+	const runner = emptyRunner();
+	const tools = toolsWith({ ...runner, repoRoot: async () => "" });
+	const out = await tools.repo_read.execute("t-norepo", { verb: "callers", args: { symbol: "add" } });
+	assert.match(text(out), /sits in no git repository/);
+	assert.equal(runner.calls.length, 0, "a refusal the tool can see never reaches the CLI");
+});
+
+test("the default repository is the git toplevel of the working directory", async () => {
+	const { spawnSync } = await import("node:child_process");
+	const { existsSync } = await import("node:fs");
+	const probe = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+	const root = await defaultDeps().repoRoot();
+	if (probe.status !== 0) {
+		assert.equal(root, "", "outside a repository the answer is an empty string, which the tool turns into a named refusal");
+		return;
+	}
+	assert.equal(root, probe.stdout.trim().split("\n")[0]);
+	assert.ok(existsSync(root), "and it is a directory that exists");
+});
+
+test("ripgwire's format legend never reaches the agent", { skip: SKIP_CLI }, async () => {
+	const dir = fixtureRepo();
+	const tools = toolsWith({});
+	const out = await tools.repo_read.execute("t-legend", { path: dir, verb: "callers", args: { symbol: "add" } });
+	const body = text(out);
+	assert.ok(!body.includes("<!--"), "no legend in the answer: " + body.slice(0, 300));
+	assert.ok(body.includes("add"), "the answer itself is still there: " + body.slice(0, 300));
+	const mapped = await tools.repo_read.execute("t-legend-kept", { path: dir, verb: "file_map" });
+	assert.ok(text(mapped).includes("<!--"), "file_map keeps its legend: there the map is the payload");
+	rmSync(dir, { recursive: true, force: true });
+});
