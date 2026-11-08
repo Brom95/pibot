@@ -6,14 +6,15 @@ The index is already wired to the agent through MCP, and it is still the expensi
 
 | fact | measurement (2026-11-08) |
 |---|---|
-| tool declarations the seven declared MCP verbs cost in every prompt | **10 802 bytes** (sum of `description`+`parameters` over the registry: find_symbol 1593, grep 1233, fetch_body 1461, batch 2372, replace_symbol_body 1672, insert_before_symbol 1235, insert_after_symbol 1236) |
+| tool declarations the seven declared MCP verbs cost in every prompt | **10 909 bytes**, out of the **24 876 bytes** all 17 declared tools cost (read from the session's own system-prompt record, per tool: batch 2464, replace_symbol_body 1714, find_symbol 1558, fetch_body 1425, insert_before_symbol 1268, insert_after_symbol 1268, grep 1212). Reproduce: `python3 tools/measure/agent-prompt-cost.py` |
 | the other 26 verbs | not in the prompt; each costs a `tool_search` round trip before its first use |
-| prose the bridge carries to compensate | `~/.pi/agent/APPEND_SYSTEM.md` 16 336 bytes, its «Инструменты» section 1 986 bytes, of which the ripwire bullet exists only to say "use the index, not sed" |
+| prose the bridge carries to compensate | `~/.pi/agent/APPEND_SYSTEM.md` **16 344 bytes** today; «Инструменты» is 2 010 bytes and the ripwire bullet **1 142** of them - the bullet exists only to say "use the index, not sed". The same script reads how the prompt is actually sectioned: `project_context` 33 329 bytes, `addendum` 10 970 (the file as it stood when that session opened), `skills` 4 185 |
 | what happens when the agent reaches for bash instead | 2026-11-08: a spec file went from **1 804 lines to 940** through "read a part, write the whole" |
 
 The installed binary is 0.6.9 built from `b059ac593` (a local clone at `/home/brom/ripwire`, HEAD `b059ac593` dated
-2026-11-05), while the latest upstream release of `redhat-et/ripwire` is **v0.6.9 published 2026-10-29**. The installed
-build is therefore ahead of the release tag, and nothing on this machine tracks either direction of that gap.
+2026-11-05), while the latest upstream release of `redhat-et/ripwire` is **v0.6.9 published 2026-10-29**. After today's fetch the clone reads `v0.6.9-925-gb059ac593`: 925 commits past the release tag and **153 commits behind
+`origin/main`**. The installed build is therefore ahead of the release and behind the branch at the same time, and
+nothing on this machine tracks either direction of that gap.
 
 ## What changes
 

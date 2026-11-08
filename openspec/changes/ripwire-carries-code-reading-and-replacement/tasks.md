@@ -2,19 +2,38 @@
 
 ## 1. Measure the ground the change stands on
 
-- [ ] 1.1 Record the cost of the current wiring and keep it reproducible: the byte sum of the declared MCP verb
+- [x] 1.1 Record the cost of the current wiring and keep it reproducible: the byte sum of the declared MCP verb
   declarations, the count of verbs that need a discovery round trip, and the byte cost of the ripwire prose in
   `~/.pi/agent/APPEND_SYSTEM.md`.
   - Verify: proposal.md carries the three numbers, each with the one command or expression that produced it, and a
     reader can rerun them in this repository.
-- [ ] 1.2 Record the version gap as three facts and one arithmetic: installed version plus `built_from` revision,
+  - **Measured 2026-11-08, one command: `python3 tools/measure/agent-prompt-cost.py`** (script committed under
+    `tools/measure/`). The seven declared ripwire tool declarations cost **10 909 bytes** of the **24 876 bytes** all 17
+    declared tools cost (batch 2464, replace_symbol_body 1714, find_symbol 1558, fetch_body 1425,
+    insert_before_symbol 1268, insert_after_symbol 1268, grep 1212). Verbs needing a discovery round trip: **26** of 33.
+    Prose: `APPEND_SYSTEM.md` 16 344 bytes, «Инструменты» 2 010, the ripwire bullet **1 142**. Prompt sections as the
+    session recorded them: project_context 33 329, addendum 10 970, skills 4 185, rules 2 178, docs 1 317, tools 873.
+- [x] 1.2 Record the version gap as three facts and one arithmetic: installed version plus `built_from` revision,
   clone HEAD after a fetch, latest upstream release tag with its date.
   - Verify: the three values are quoted in proposal.md with the commands that gave them; the ahead/behind between
     installed build and clone HEAD is stated as a count.
-- [ ] 1.3 Time a sample of verbs through the CLI (one orientation, one symbol hop, one grep, one `batch` of 8, one
+  - **Measured 2026-11-08:** installed `ripwire 0.6.9 (Release, GNU 13.3.0, emit=std::format+fputs,
+    built_from=b059ac593)`; clone HEAD `b059ac593` dated 2026-11-05 23:52:10 -0500; after `git fetch --tags`,
+    `git -C /home/brom/ripwire describe --tags` gives **`v0.6.9-925-gb059ac593`** (925 commits past the release tag),
+    `rev-list --count HEAD..origin/main` gives **153 behind**, `rev-list --count origin/main..HEAD` gives **0 ahead**.
+    Upstream release `v0.6.9`, published 2026-10-29T16:28:37Z. The install is ahead of the release and behind the
+    branch at once — which is why the state answer compares revisions, not version strings.
+- [x] 1.3 Time a sample of verbs through the CLI (one orientation, one symbol hop, one grep, one `batch` of 8, one
   address edit on a scratch copy) and record wall seconds.
   - Verify: a table of five verbs with measured seconds, and the slowest one is named as the bound the tool must show
     progress under.
+  - **Measured 2026-11-08 with `bash tools/measure/ripgwire-verb-latency.sh`** (committed, re-runnable):
+    `for-cold 19.24 s`, `for-warm 0.74 s`, `callers 0.29 s`, `grep 0.26 s`, `batch8 1.42 s`, `edit 0.02 s`, all rc=0.
+    The cold call is the CLI's index cache being built or revalidated **outside** the repository — after the run
+    `git status` showed nothing but the new `tools/`, and no `.ripwire/` directory appeared. **The bound is the warm
+    `for` lens at 0.74 s**; the 19.24 s cold index is a separate number, because a tool must not pay it silently.
+    Answer sizes from the same run, the material row 2.6 fixes its ceiling against: `for` 38 172 B, `batch8` 47 806 B,
+    `grep` 18 621 B, `callers` 1 166 B, `edit` 1 042 B.
 
 ## 2. The tool surface
 
@@ -50,9 +69,12 @@
 
 - [ ] 3.1 Put the source under version control at `tools/agent-extensions/` and write
     `install.sh` that copies the extension into `~/.pi/agent/extensions/`, prints the diff it applied, and refuses to
-    overwrite a file it did not install unless told to.
+    overwrite a file it did not install unless told to. Wire that script into pibot's `install.sh` as one step, with
+    `--no-agent-extensions` to skip it and `--extension <name>` (repeatable) to install one extension alone.
   - Verify: on a scratch copy of the extensions directory, the installer adds one file and reports it; run twice it
-    reports "unchanged"; a foreign file with the same name makes it stop with a diff.
+    reports "unchanged"; a foreign file with the same name makes it stop with a diff. `install.sh --help` lists both new
+    switches; `install.sh --extension repo-index` into a scratch directory installs exactly that one file; with
+    `--no-agent-extensions` the extensions directory is untouched (its mtime quoted before and after).
 - [ ] 3.2 Name in the proposal and in `install.sh`'s header comment that activation needs a new `pi` process, and that
     for the bridge this means a service restart through `systemctl --user restart pibot.service`.
   - Verify: the text is in both places; the row is not closed by the agent restarting the daemon on its own.
