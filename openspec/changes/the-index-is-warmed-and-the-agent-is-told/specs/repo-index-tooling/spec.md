@@ -72,6 +72,59 @@ reads by task, and every cost in it SHALL name the date, the method and what the
 - **WHEN** the agent asks what a change would touch
 - **THEN** the tool's own description points at the index verb and names no file-reading route
 
+### Requirement: A knob the verb does not read is dropped, not sent
+
+ripwire reads `--json` and `--limit` for some verbs only, and on the verbs that do not read them it
+does not ignore the knob - it exits non-zero and the answer is lost. The tool shall know which verbs
+answer JSON and which page (the sets are produced by a live probe of the installed build, recorded in
+the repository, not remembered), and when a caller asks a knob the verb does not read the tool shall
+drop that knob, run the lookup, and state in the answer which knob was dropped and what to ask
+instead.
+
+#### Scenario: A text verb is asked for machine output
+
+- **WHEN** a caller asks `symbol` (or any verb the probe found to answer in text) with `machine`
+- **THEN** the answer arrives in text, the call carries no `--json`, and the answer names the dropped
+  knob together with the verbs that do answer JSON
+
+#### Scenario: A pageable verb is asked for a page
+
+- **WHEN** a caller asks `search` with `limit` and `offset`
+- **THEN** both go out on the wire and nothing is reported as dropped
+
+#### Scenario: A non-pageable verb is asked for a page
+
+- **WHEN** a caller asks `fetch_body` with `limit`
+- **THEN** the call carries no `--limit`, the answer still arrives, and the answer says that the verb
+  has no page to walk and names `top_k` or `max_tokens` as the bound to ask for instead
+
+### Requirement: The verb set is priced by what it replaces
+
+The set of lookups the index tools offer shall be chosen by how many ordinary calls one verb replaces,
+measured over this repository's own sessions against the index's own symbol universe, and not by how
+often the verb has been called. A lookup that replaces nothing measured stays out, and a lookup ripwire
+already answers while the tool does not carry it shall be either carried or refused with a stated
+reason.
+
+#### Scenario: The price of a verb is recorded
+
+- **WHEN** the change closes
+- **THEN** the repository holds the measuring script and the run's numbers: how many names cost the
+  agent two or more ordinary calls, how many calls that cost, and how many a single index call would
+  have cost
+
+#### Scenario: Work the index cannot replace stays named as such
+
+- **WHEN** the measurement counts a lookup class ripwire does not answer (a literal string search, a
+  build or test run, git history)
+- **THEN** the count is reported as not replaceable, and no verb is invented to claim it
+
+#### Scenario: A question ripwire answers has a place in the tool or a reason not to
+
+- **WHEN** the measurement names a ripwire lookup the tool does not carry
+- **THEN** each such lookup is either offered as a verb or written down as refused, with the rule or
+  the missing evidence behind the refusal
+
 ## MODIFIED Requirements
 
 ### Requirement: Guidance travels with the tool
