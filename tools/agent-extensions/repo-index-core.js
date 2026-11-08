@@ -54,8 +54,8 @@ const READ_VERBS = {
 	outline: { flag: "--outline", args: { symbol: "value" }, want: ["symbol"] },
 	fetch_body: { flag: "--expand", args: { names: "value" }, want: ["names"] },
 	search: { flag: "--grep", args: { pattern: "value", scope: { flag: "--grep-scope", kind: "value" }, context: { flag: "--grep-context", kind: "number" } }, want: ["pattern"] },
-	// one call, many lookups
-	sweep: { flag: "--batch", args: { file: "value" }, want: ["file"] },
+	// No --batch verb here on purpose: since 0.6.10 the flag reads a batch FILE, and the tool already
+	// answers a list of lookups in one turn through its own `calls` array, which needs no temp file.
 };
 
 // Verbs that change code. Everything here is addressed: a definition, an address, a line seed.
@@ -64,6 +64,34 @@ const EDIT_VERBS = {
 	insert_before: { flag: "--insert-before-symbol", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "stdin" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
 	insert_after: { flag: "--insert-after-symbol", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "stdin" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
 };
+
+/**
+ * Which verbs ripwire answers in JSON, measured per verb by a live call against the installed build
+ * (`node tools/measure/ripwire-0610-contract.mjs`, ripwire 0.6.10 built_from=fc0e35967, 2026-11-08).
+ * The rest answer in text and say so by refusing the flag, so a caller asking for machine output on
+ * one of them would get no answer at all - the knob is dropped here and the drop is reported.
+ */
+const JSON_ANSWERED = new Set([
+	"orientation", "callers", "callees", "definitions", "reach", "quality_delta",
+]);
+
+/**
+ * Which verbs page, read off ripwire's own refusal (it names the whole set when handed --limit it
+ * does not read). --limit on the others is not ignored: the CLI exits 1 and the answer is lost.
+ */
+const PAGED = new Set([
+	"orientation", "file_map", "interface_impls", "callers", "callees", "uses", "locate_name",
+	"definitions", "doc_mentions", "people", "cochange", "graph_query", "external_surface",
+	"reach", "deletable", "search",
+]);
+
+/** A knob this verb does not read, said in one line instead of paid for with a failed call. */
+function droppedKnob(name, verb, flag) {
+	if (name === "machine") {
+		return `machine: ${flag} answers in text on this ripwire (JSON is ${[...JSON_ANSWERED].join(", ")}) - the text is below, no knob needed`;
+	}
+	return `${name}: ${flag} has no page to walk on this ripwire - bound the answer with top_k or max_tokens instead`;
+}
 
 // Shape knobs any answer may ask for. Kept separate from the verbs so a verb cannot grow
 // silently and so the tests can tell "verb flag" from "shape flag".
@@ -187,12 +215,24 @@ function buildArgv(request) {
 		argv.push(`${flag}=${value}`);
 	}
 
+	const dropped = [];
 	for (const [name, on] of Object.entries(shape)) {
 		if (!Object.prototype.hasOwnProperty.call(SHAPE_FLAGS, name)) {
 			return refuse(`"${name}" is not a shape knob`, Object.keys(SHAPE_FLAGS));
 		}
 		const knob = SHAPE_FLAGS[name];
 		if (on === undefined || on === false || on === "") continue;
+		// Two knobs ripwire reads only for some verbs. They are dropped and named, not sent: on the
+		// verbs that do not read them the CLI either exits 1 (the answer is lost) or answers in a
+		// shape the caller did not ask for. Which verbs read which is measured, not guessed.
+		if (name === "machine" && !JSON_ANSWERED.has(verb)) {
+			dropped.push(droppedKnob(name, verb, spec.flag));
+			continue;
+		}
+		if ((name === "limit" || name === "offset") && !PAGED.has(verb)) {
+			dropped.push(droppedKnob(name, verb, spec.flag));
+			continue;
+		}
 		if (knob.kind === "bool") argv.push(knob.flag);
 		else if (knob.kind === "number") {
 			if (!Number.isInteger(Number(on)) || Number(on) < 0) return refuse(`"${name}" must be a whole number`);
@@ -213,7 +253,7 @@ function buildArgv(request) {
 	}
 	// stdin is the text the caller must pipe: a payload never travels as a command-line
 	// argument, so quoting and argument-length limits stay out of the picture.
-	return { ok: true, argv, kind, stdin, allowedArgs: [...allowed] };
+	return { ok: true, argv, kind, stdin, allowedArgs: [...allowed], dropped };
 }
 
 /** The flags a verb's own arguments carry (object form names its flag explicitly). */
@@ -498,7 +538,7 @@ const LEGEND_STRIPPED = new Set([
 	"symbol", "callers", "callees", "uses", "locate_name", "line_context", "definitions",
 	"doc_mentions", "people", "cochange", "call_path", "join_symbols", "graph_query",
 	"external_surface", "reach", "affected_tests", "deletable", "check_claim", "trace",
-	"variable_flow", "outline", "search", "fetch_body", "interface_impls", "imitate", "sweep",
+	"variable_flow", "outline", "search", "fetch_body", "interface_impls", "imitate",
 ]);
 
 function stripsLegend(verb) {
@@ -527,6 +567,8 @@ module.exports = {
 	verbNames,
 	lookup,
 	truncateAnswer,
+	JSON_ANSWERED,
+	PAGED,
 	stripLegend,
 	stripsLegend,
 	floorNotice,

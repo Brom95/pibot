@@ -47,7 +47,6 @@ const ARGS_BY_VERB = {
 	outline: { symbol: "handleStreamEvent" },
 	fetch_body: { names: "Drain,Manager" },
 	search: { pattern: "registerAdvertMenu", scope: "internal/bot", context: 2 },
-	sweep: { file: "/tmp/batch.txt" },
 	replace_body: { symbol: "greet", payload: "void greet() { }" },
 	insert_before: { symbol: "greet", payload: "// a comment" },
 	insert_after: { symbol: "greet", payload: "// a comment" },
@@ -152,7 +151,8 @@ test("flag mapping is spelled one by one, not left to the generic sweep", () => 
 		[{ path: "r", verb: "line_context", args: { location: "internal/bot/bot.go:120" } }, ["r", "--at=internal/bot/bot.go:120"]],
 		[{ path: "r", verb: "fetch_body", args: { names: "Drain,Manager" } }, ["r", "--expand=Drain,Manager"]],
 		[{ path: "r", verb: "replace_body", args: { symbol: "g", payload: "int f() {}", skip_post_check: true } }, ["r", "--replace-symbol-body=g", "--edit-payload=-", "--no-post-check"]],
-		[{ path: "r", verb: "search", args: { pattern: "p" }, shape: { machine: true, limit: 20 } }, ["r", "--grep=p", "--json", "--limit=20"]],
+		[{ path: "r", verb: "search", args: { pattern: "p" }, shape: { machine: true, limit: 20 } }, ["r", "--grep=p", "--limit=20"]],
+		[{ path: "r", verb: "callers", args: { symbol: "X" }, shape: { machine: true } }, ["r", "--callers=X", "--json"]],
 		[{ path: "r", verb: "orientation", args: { task: "change the callback handler" } }, ["r", "--for=change the callback handler"]],
 		[{ path: "r", verb: "people", args: {} }, ["r", "--owners"]],
 		[{ path: "r", verb: "people", args: { symbol: "Drain" } }, ["r", "--owners=Drain"]],
@@ -342,4 +342,47 @@ test("the table is not silently growing flags the tests never saw", () => {
 		...Object.values(core.READ_VERBS).flatMap((s) => Object.values(s.args).filter((a) => typeof a === "object").map((a) => a.flag)),
 	]);
 	assert.deepEqual(core.allFlags().sort(), [...known].sort());
+});
+
+// The measured 0.6.10 contract (tools/measure/ripwire-0610-contract.mjs, ripwire 0.6.10
+// built_from=fc0e35967, 2026-11-08): --json is answered by six verbs, --limit/--offset by the set
+// ripwire itself names. Where a verb does not read a knob, the CLI does not politely ignore it -
+// it exits 1 and the answer is lost - so the knob is dropped here and the drop is reported.
+test("machine is dropped where ripwire answers in text, and the drop is named", () => {
+	const built = core.buildArgv({ path: "/repo", verb: "symbol", args: { symbol: "Manager" }, shape: { machine: true } });
+	assert.equal(built.ok, true, built.reason);
+	assert.equal(built.argv.includes("--json"), false, `--json went out anyway: ${JSON.stringify(built.argv)}`);
+	assert.equal(built.dropped.length, 1, `the drop must be reported: ${JSON.stringify(built.dropped)}`);
+	assert.match(built.dropped[0], /^machine: --around answers in text/);
+});
+
+test("machine stays for every verb ripwire answers in JSON", () => {
+	for (const verb of core.JSON_ANSWERED) {
+		const built = core.buildArgv({ path: "/repo", verb, args: ARGS_BY_VERB[verb], shape: { machine: true } });
+		assert.equal(built.ok, true, `${verb}: ${built.reason}`);
+		assert.equal(built.argv.includes("--json"), true, `${verb} must keep --json`);
+		assert.deepEqual(built.dropped, [], `${verb} must drop nothing`);
+	}
+});
+
+test("--limit and --offset go out only for the verbs ripwire pages", () => {
+	const paged = core.buildArgv({ path: "/repo", verb: "search", args: { pattern: "x" }, shape: { limit: 5, offset: 2 } });
+	assert.ok(paged.argv.includes("--limit=5"), JSON.stringify(paged.argv));
+	assert.ok(paged.argv.includes("--offset=2"), JSON.stringify(paged.argv));
+	assert.deepEqual(paged.dropped, [], "a pageable verb drops nothing");
+	for (const verb of ["symbol", "fetch_body", "outline", "call_path"]) {
+		const built = core.buildArgv({ path: "/repo", verb, args: ARGS_BY_VERB[verb], shape: { limit: 5, offset: 2 } });
+		assert.equal(built.ok, true, `${verb}: ${built.reason}`);
+		for (const knob of ["--limit", "--offset"]) {
+			assert.equal(built.argv.some((t) => t.startsWith(knob)), false, `${knob} went to ${verb}: ${JSON.stringify(built.argv)}`);
+		}
+		assert.equal(built.dropped.length, 2, `${verb} must name both drops: ${JSON.stringify(built.dropped)}`);
+		assert.match(built.dropped[0], /limit: --\S+ has no page/);
+	}
+});
+
+test("no verb carries --batch: since 0.6.10 it reads a file, and a list of lookups goes through calls", () => {
+	assert.equal(core.verbNames("read").includes("sweep"), false, "the batch verb is not ours to offer");
+	assert.equal(core.allFlags().includes("--batch"), false, "the flag must not be reachable from the table");
+	assert.equal(core.stripsLegend("sweep"), false);
 });

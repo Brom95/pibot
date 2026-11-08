@@ -287,3 +287,26 @@ test("ripgwire's format legend never reaches the agent", { skip: SKIP_CLI }, asy
 	assert.ok(text(mapped).includes("<!--"), "file_map keeps its legend: there the map is the payload");
 	rmSync(dir, { recursive: true, force: true });
 });
+
+// The 0.6.10 contract, live against the real index: a caller may ask a text verb for JSON and for a
+// page, and ripwire answers neither by ignoring the knob quietly - it exits 1 and the answer is gone.
+// Both knobs come off the call, the answer still arrives, and the answer names what came off.
+test("a text verb asked for JSON and a page still answers, and names the knobs it dropped", { skip: SKIP_CLI }, async () => {
+	const dir = fixtureRepo();
+	try {
+		const tools = toolsWith({});
+		const ran = await tools.repo_read.execute("t-drop", {
+			path: dir,
+			verb: "symbol",
+			args: { symbol: "add" },
+			shape: { machine: true, limit: 2 },
+		});
+		const body = text(ran);
+		assert.equal(ran.details.answered, 1, body);
+		assert.equal(body.startsWith("REFUSED"), false, `the drop must not cost the answer:\n${body}`);
+		assert.match(body, /note: machine: --around answers in text/, body);
+		assert.match(body, /note: limit: --around has no page/, body);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

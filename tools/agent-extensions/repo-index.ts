@@ -159,7 +159,7 @@ function readParameters(verbs: string[]) {
 			path: { type: "string", description: "Which repository to ask: leave it out for the one the working directory sits in, name another when the question is about it (absolute, or relative to the working directory)." },
 			verb: { type: "string", enum: verbs, description: "One lookup. Verbs: " + verbList + "." },
 			args: objectSchema({ description: "The verb's own arguments (symbol, task, pattern, endpoints, location, file, names, claim, expr...)." }),
-			shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. token_budget is a soft row target. machine asks ripwire for JSON, which only some verbs answer (the CLI names the supported list when one refuses); the format legend is already removed for you, so the same answer costs less without any knob. A knob this verb ignores comes back as ripwire's own notice inside a complete answer - read that notice and adjust the request instead of repeating it unchanged." }),
+				shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. token_budget is a soft row target. machine asks ripwire for JSON, which six verbs answer; limit and offset page only the verbs ripwire itself calls pageable. A knob this verb does not read is dropped from the call and the answer says which one - read that line and ask again without it, the answer in the other shape is already complete." }),
 			calls: {
 				type: "array",
 				items: { type: "object", properties: { verb: { type: "string", enum: verbs }, args: objectSchema({}), shape: objectSchema({}) }, required: ["verb"] },
@@ -192,6 +192,10 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 		return { ok: false, text: "REFUSED: " + built.reason + hint };
 	}
 	const ran = await deps.runCli(built.argv, built.stdin, timeoutMs, signal);
+	// A knob the verb does not read was already dropped by the module; the caller still has to learn
+	// it was dropped, or it reads a full text answer as if it had asked for JSON.
+	const droppedText = (built.dropped || []).map((d) => "note: " + d + "").join("\n");
+	const withDrops = (text: string) => (droppedText ? droppedText + "\n" + text : text);
 	if (ran.failedToStart) return { ok: false, text: "FAILED: " + deps.binary + " did not start: " + ran.failedToStart };
 	if (ran.killed) return { ok: false, text: "FAILED: no answer within " + timeoutMs + " ms, the process was stopped" };
 	// Two boundaries the module keeps: ripwire often writes the answer on the SAME line as its format
@@ -204,8 +208,8 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 	const note = stripped === raw ? "" : core.floorNotice(stripped);
 	const annotated = note ? note + "\n" + stripped : stripped;
 	const cut = core.truncateAnswer({ text: annotated, ceilingBytes });
-	if (ran.code !== 0) return { ok: false, text: "REFUSED (exit " + ran.code + "): " + cut.text };
-	return { ok: true, text: cut.text };
+	if (ran.code !== 0) return { ok: false, text: withDrops("REFUSED (exit " + ran.code + "): " + cut.text) };
+	return { ok: true, text: withDrops(cut.text) };
 }
 
 /**
