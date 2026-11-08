@@ -1,12 +1,23 @@
 // Holds pibot install.sh agent-extension wiring and tools/agent-extensions/install.sh behaviour.
-// The daemon installer is never run here - it asks for a token and restarts the service. What runs
-// is the extensions installer, into a scratch destination directory of the test.
+// The daemon installer is never run here - it asks for a token and restarts the service. What runs is
+// the extensions installer, into a scratch destination directory of the test.
+//
+// Run the suite with the files spelled out - `node --test tools/agent-extensions/*.test.js
+// tools/agent-extensions/*.test.mjs`: a directory argument is taken as a module path by some node
+// versions (measured 2026-11-08: v26.13.0 runs the directory, v24.22.0 answers MODULE_NOT_FOUND), and
+// this machine has both on PATH - nvm's v24 first in the restarted bridge, /usr/local/bin's v26 elsewhere.
+// Count with `--test-reporter=tap` for the same summary lines on both.
+//
+// One shape of the installed tree matters more than the rest: pi reads every .ts and .js file at the
+// top of the extensions directory as an extension of its own, so a module installed there makes pi
+// refuse to start ("Extension does not export a valid factory function" - what the reader hit on
+// 2026-11-08 with the first flat install). The layout tests below are the regression for that.
 //   node --test tools/agent-extensions/
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,97 +26,180 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const EXT_FILES = ["repo-index.ts", "repo-index-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
 function runExt(args, opts) {
-  return spawnSync("bash", [EXT_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
+	return spawnSync("bash", [EXT_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
 }
 
 function scratch() {
-  return mkdtempSync(join(tmpdir(), "pibot-ext-dest-"));
+	return mkdtempSync(join(tmpdir(), "pibot-ext-dest-"));
+}
+
+// Files under `dir`, relative, sorted. readdirSync({recursive: true}) names directories too on some
+// node versions, so the file test is explicit rather than left to the version in use.
+function tree(dir) {
+	return readdirSync(dir, { recursive: true })
+		.filter((rel) => statSync(join(dir, rel)).isFile())
+		.sort();
+}
+
+function topLevelCodeFiles(dir) {
+	return readdirSync(dir, { withFileTypes: true })
+		.filter((e) => e.isFile() && /\.(ts|js|mts|cjs)$/.test(e.name))
+		.map((e) => e.name);
+}
+
+// pi loads extensions through the jiti it ships; ask the newest installed release for its path, so a
+// pi upgrade does not turn this test red for a reason that has nothing to do with the installer.
+function jitiEntryOfPi() {
+	const releases = join(process.env.HOME, ".pi/agent/install/releases");
+	const found = readdirSync(releases, { withFileTypes: true })
+		.filter((e) => e.isDirectory())
+		.map((e) => e.name)
+		.sort()
+		.reverse()
+		.map((name) => join(releases, name, "node_modules/jiti/lib/jiti.mjs"))
+		.filter((p) => existsSync(p));
+	if (found.length === 0) {
+		throw new Error("no installed pi release carries node_modules/jiti/lib/jiti.mjs");
+	}
+	return found[0];
 }
 
 test("both installers are valid shell, and the daemon one advertises the two new switches", () => {
-  for (const script of [EXT_INSTALL, PIBOT_INSTALL]) {
-    const check = spawnSync("bash", ["-n", script], { encoding: "utf8" });
-    assert.equal(check.status, 0, script + " does not parse: " + check.stderr);
-  }
-  const text = readFileSync(PIBOT_INSTALL, "utf8");
-  assert.ok(text.includes("--no-agent-extensions"), "install.sh must offer the skip switch");
-  assert.ok(text.includes("--extension="), "install.sh must offer the one-extension switch");
-  assert.ok(text.includes("tools/agent-extensions/install.sh"), "install.sh must call the extensions installer");
-  assert.ok(text.includes("PIBOT_AGENT_EXTENSIONS=0"), "the skip switch must reach the installer as an env decision");
-  // Row 3.2: the activation fact belongs to the file that installs the files.
-  assert.match(text, /new pi process/i);
-  const help = spawnSync("bash", [PIBOT_INSTALL, "--help"], { encoding: "utf8" });
-  assert.equal(help.status, 0, help.stderr);
-  assert.ok(help.stdout.includes("--no-agent-extensions") && help.stdout.includes("--extension="), "install.sh --help must list both switches: " + help.stdout);
+	for (const script of [EXT_INSTALL, PIBOT_INSTALL]) {
+		const check = spawnSync("bash", ["-n", script], { encoding: "utf8" });
+		assert.equal(check.status, 0, script + " does not parse: " + check.stderr);
+	}
+	const text = readFileSync(PIBOT_INSTALL, "utf8");
+	assert.ok(text.includes("--no-agent-extensions"), "install.sh must offer the skip switch");
+	assert.ok(text.includes("--extension="), "install.sh must offer the one-extension switch");
+	assert.ok(text.includes("tools/agent-extensions/install.sh"), "install.sh must call the extensions installer");
+	assert.ok(text.includes("PIBOT_AGENT_EXTENSIONS=0"), "the skip switch must reach the installer as an env decision");
+	// Row 3.2: the activation fact belongs to the file that installs the files.
+	assert.match(text, /new pi process/i);
+	const help = spawnSync("bash", [PIBOT_INSTALL, "--help"], { encoding: "utf8" });
+	assert.equal(help.status, 0, help.stderr);
+	assert.ok(help.stdout.includes("--no-agent-extensions") && help.stdout.includes("--extension="), "install.sh --help must list both switches: " + help.stdout);
 });
 
-test("the first run into an empty destination installs the extension files and reports each", () => {
-  const dest = join(scratch(), "extensions");
-  const ran = runExt(["--dest", dest]);
-  assert.equal(ran.status, 0, ran.stderr);
-  for (const file of EXT_FILES) {
-    assert.ok(ran.stdout.includes("installed " + join(dest, file)), "the report must name " + file + ": " + ran.stdout);
-    assert.ok(existsSync(join(dest, file)), file + " was not installed");
-  }
-  assert.match(ran.stdout, /2 installed, 0 unchanged/);
-  // The tool imports its sibling module by a relative name, so both files must land together.
-  assert.deepEqual(readdirSync(dest).sort(), EXT_FILES.slice().sort());
+test("the installed tree is a subdirectory with index.ts, and no code file sits at the top of it", () => {
+	const dest = join(scratch(), "extensions");
+	const ran = runExt(["--dest", dest]);
+	assert.equal(ran.status, 0, ran.stderr);
+	for (const rel of LAYOUT) {
+		assert.ok(ran.stdout.includes("installed " + join(dest, rel)), "the report must name " + rel + ": " + ran.stdout);
+		assert.ok(existsSync(join(dest, rel)), rel + " was not installed");
+	}
+	assert.deepEqual(tree(dest), LAYOUT.slice().sort());
+	// The whole point of the layout: pi would read a top-level module as a broken extension.
+	assert.deepEqual(topLevelCodeFiles(dest), [], "pi takes every top-level .ts/.js for an extension");
+	assert.match(ran.stdout, /subdirectory with index.ts/, "the report must say which layout it wrote");
 });
 
 test("run twice, the same installer reports unchanged and changes nothing", () => {
-  const dest = join(scratch(), "extensions");
-  assert.equal(runExt(["--dest", dest]).status, 0);
-  const before = EXT_FILES.map((f) => readFileSync(join(dest, f)));
-  const again = runExt(["--dest", dest]);
-  assert.equal(again.status, 0, again.stderr);
-  assert.match(again.stdout, /0 installed, 2 unchanged/);
-  assert.deepEqual(EXT_FILES.map((f) => readFileSync(join(dest, f))), before);
+	const dest = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest]).status, 0);
+	const before = LAYOUT.map((rel) => readFileSync(join(dest, rel)));
+	const again = runExt(["--dest", dest]);
+	assert.equal(again.status, 0, again.stderr);
+	assert.match(again.stdout, /0 installed, 2 unchanged/);
+	assert.deepEqual(LAYOUT.map((rel) => readFileSync(join(dest, rel))), before);
 });
 
 test("one named extension alone installs that extension and nothing else in the directory", () => {
-  const dest = join(scratch(), "extensions");
-  const ran = runExt(["--dest", dest, "--extension=repo-index"]);
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.deepEqual(readdirSync(dest).sort(), EXT_FILES.slice().sort());
-  const bad = runExt(["--dest", dest, "--extension=such-extension"]);
-  assert.notEqual(bad.status, 0, "an unknown extension name must not pass");
-  assert.match(bad.stderr, /unknown extension: such-extension/);
-  assert.ok(bad.stderr.includes("repo-index"), "the refusal must name what is known: " + bad.stderr);
+	const dest = join(scratch(), "extensions");
+	const ran = runExt(["--dest", dest, "--extension=repo-index"]);
+	assert.equal(ran.status, 0, ran.stderr);
+	assert.deepEqual(tree(dest), LAYOUT.slice().sort());
+	const bad = runExt(["--dest", dest, "--extension=such-extension"]);
+	assert.notEqual(bad.status, 0, "an unknown extension name must not pass");
+	assert.match(bad.stderr, /unknown extension: such-extension/);
+	assert.ok(bad.stderr.includes("repo-index"), "the refusal must name what is known: " + bad.stderr);
 });
 
 test("a foreign file with the same name stops the installer with a diff and keeps its own bytes", () => {
-  const dest = join(scratch(), "extensions");
-  assert.equal(runExt(["--dest", dest]).status, 0);
-  const victim = join(dest, "repo-index-core.js");
-  const foreign = "written by someone else entirely\n";
-  writeFileSync(victim, foreign);
-  const ran = runExt(["--dest", dest]);
-  assert.notEqual(ran.status, 0, "a file this installer did not write must stop it");
-  assert.match(ran.stderr, /did not install/);
-  assert.ok(ran.stderr.includes("written by someone else entirely"), "the refusal must show the diff: " + ran.stderr);
-  assert.equal(readFileSync(victim, "utf8"), foreign, "a refused overwrite leaves the foreign bytes alone");
-  const forced = runExt(["--dest", dest, "--force"]);
-  assert.equal(forced.status, 0, forced.stderr);
-  assert.match(forced.stdout, /replaced/);
-  assert.equal(readFileSync(victim, "utf8"), readFileSync(join(HERE, "repo-index-core.js"), "utf8"));
+	const dest = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest]).status, 0);
+	const rel = "repo-index/repo-index-core.js";
+	const victim = join(dest, rel);
+	const foreign = "written by someone else entirely\n";
+	writeFileSync(victim, foreign);
+	const ran = runExt(["--dest", dest]);
+	assert.notEqual(ran.status, 0, "a file this installer did not write must stop it");
+	assert.match(ran.stderr, /did not install/);
+	assert.ok(ran.stderr.includes("written by someone else entirely"), "the refusal must show the diff: " + ran.stderr);
+	assert.equal(readFileSync(victim, "utf8"), foreign, "a refused overwrite leaves the foreign bytes alone");
+	const forced = runExt(["--dest", dest, "--force"]);
+	assert.equal(forced.status, 0, forced.stderr);
+	assert.match(forced.stdout, /replaced/);
+	assert.equal(readFileSync(victim, "utf8"), readFileSync(join(HERE, "repo-index-core.js"), "utf8"));
+});
+
+test("a leftover file from the old flat layout is cleared away when it is the shipped copy", () => {
+	// The reader's bug: the first installer wrote the module next to the tool at the top of the
+	// directory, and pi refused to start. The same install must clean up after that layout.
+	const dest = scratch();
+	for (const file of SOURCES) writeFileSync(join(dest, file), readFileSync(join(HERE, file)));
+	const ran = runExt(["--dest", dest]);
+	assert.equal(ran.status, 0, ran.stderr);
+	assert.match(ran.stdout, /removed stale flat install/);
+	assert.deepEqual(topLevelCodeFiles(dest), [], "the flat leftovers must be gone");
+	assert.deepEqual(tree(dest), LAYOUT.slice().sort());
+});
+
+test("a leftover flat file that is NOT the shipped copy stops the run and is not deleted", () => {
+	const dest = scratch();
+	const foreign = "someone edited this flat file\n";
+	writeFileSync(join(dest, "repo-index.ts"), foreign);
+	const ran = runExt(["--dest", dest]);
+	assert.notEqual(ran.status, 0, "a file this installer did not write must not be removed silently");
+	assert.match(ran.stderr, /older flat layout/);
+	assert.ok(ran.stderr.includes("someone edited this flat file"), "the refusal must show what differs: " + ran.stderr);
+	assert.equal(readFileSync(join(dest, "repo-index.ts"), "utf8"), foreign, "the file is the reader's until he says otherwise");
 });
 
 test("PIBOT_AGENT_EXTENSIONS=0 skips the step and touches nothing - the mtime says so", () => {
-  const dest = join(scratch(), "extensions");
-  assert.equal(runExt(["--dest", dest]).status, 0);
-  const before = statSync(dest).mtimeMs;
-  const files = readdirSync(dest);
-  const skipped = runExt(["--dest", dest], { env: Object.assign({}, process.env, { PIBOT_AGENT_EXTENSIONS: "0" }) });
-  assert.equal(skipped.status, 0, skipped.stderr);
-  assert.match(skipped.stdout, /skipped/);
-  assert.ok(skipped.stdout.includes("untouched"), "the skip must name the directory it left alone: " + skipped.stdout);
-  assert.equal(statSync(dest).mtimeMs, before, "a skipped step must not touch the directory mtime");
-  assert.deepEqual(readdirSync(dest), files);
-  const fresh = join(scratch(), "never-created");
-  const first = runExt(["--dest", fresh], { env: Object.assign({}, process.env, { PIBOT_AGENT_EXTENSIONS: "0" }) });
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(existsSync(fresh), false, "a skipped step must not create the destination directory");
+	const dest = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest]).status, 0);
+	const before = statSync(dest).mtimeMs;
+	const files = tree(dest);
+	const skipped = runExt(["--dest", dest], { env: Object.assign({}, process.env, { PIBOT_AGENT_EXTENSIONS: "0" }) });
+	assert.equal(skipped.status, 0, skipped.stderr);
+	assert.match(skipped.stdout, /skipped/);
+	assert.ok(skipped.stdout.includes("untouched"), "the skip must name the directory it left alone: " + skipped.stdout);
+	assert.equal(statSync(dest).mtimeMs, before, "a skipped step must not touch the directory mtime");
+	assert.deepEqual(tree(dest), files);
+	const fresh = join(scratch(), "never-created");
+	const first = runExt(["--dest", fresh], { env: Object.assign({}, process.env, { PIBOT_AGENT_EXTENSIONS: "0" }) });
+	assert.equal(first.status, 0, first.stderr);
+	assert.equal(existsSync(fresh), false, "a skipped step must not create the destination directory");
+});
+
+test("what the installer writes is what pi loads: the installed entry point registers both tools", async (t) => {
+	// pi ships jiti and loads extensions through it; this is the same loader, pointed at the
+	// installed path rather than at the repository source. A module left in the wrong place, or an
+	// entry point pi cannot read, fails here before the daemon ever restarts.
+	const dest = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest]).status, 0);
+	let createJiti;
+	try {
+		({ createJiti } = await import(jitiEntryOfPi()));
+	} catch {
+		t.skip("no installed pi release carries jiti, so the loader cannot be exercised here");
+		return;
+	}
+	const jiti = createJiti(import.meta.url, { interopDefault: true });
+	const entry = join(dest, "repo-index", "index.ts");
+	const mod = await jiti.import(entry);
+	const activate = typeof mod.default === "function" ? mod.default : mod;
+	assert.equal(typeof activate, "function", "the entry point must export a factory: " + Object.keys(mod));
+	const names = [];
+	await activate({ registerTool: (tool) => names.push(tool.name) }, {
+		runCli: async () => ({ code: 0, stdout: "x", stderr: "", killed: false, failedToStart: null }),
+	});
+	assert.deepEqual(names.sort(), ["repo_edit", "repo_read"]);
+	rmSync(dest, { recursive: true, force: true });
 });

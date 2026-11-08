@@ -4,6 +4,14 @@
 # Installs the tools this repository ships for pi processes - repo_read and repo_edit, from
 # tools/agent-extensions/ - into a pi extensions directory, and reports what it did.
 #
+# THE LAYOUT IS NOT COSMETICS. pi takes EVERY .ts and .js file sitting at the top of the extensions
+# directory for an extension (docs/extensions.md, "Extension Locations"), so a plain module there
+# makes pi refuse to start with "Extension does not export a valid factory function". A multi-file
+# extension therefore installs into a subdirectory whose entry point is index.ts:
+#
+#   <dest>/repo-index/index.ts              the extension pi loads
+#   <dest>/repo-index/repo-index-core.js    the verb table it imports by a relative name
+#
 # ACTIVATION NEEDS A NEW PI PROCESS. A pi that is already running keeps the tools it loaded when it
 # started: copying these files does not reach it. The step is complete when the next pi process starts
 # - a new console pi, or the bridge after a restart.
@@ -14,7 +22,8 @@
 # --no-agent-extensions switch through as exactly that, so the skip decision lives in one place.
 #
 # It never overwrites a file it did not install: a destination that differs from this repository copy
-# stops with a diff, and --force says the reader means it.
+# stops with a diff, and --force says the reader means it. A leftover file from an older flat layout is
+# removed only when it is byte-identical to what this installer ships; anything else stops the run.
 
 set -euo pipefail
 
@@ -33,7 +42,7 @@ usage() {
 
   --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
   --extension NAME  Установить только названные расширения через запятую (известные: repo-index).
-  --force           Заменить файл в каталоге назначения, даже если он отличается от копии репозитория.
+  --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
   -h, --help        Показать эту справку и выйти.
 
@@ -43,9 +52,14 @@ EOF
 
 known_names() { printf "repo-index\n"; }
 
+# One line per installed file, "source=relative destination". The entry point is index.ts inside a
+# subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
 files_for() {
   case "$1" in
-    repo-index|repo_index|repo-index.ts) printf "repo-index.ts repo-index-core.js" ;;
+    repo-index|repo_index|repo-index.ts)
+      printf "repo-index.ts=repo-index/index.ts\n"
+      printf "repo-index-core.js=repo-index/repo-index-core.js\n"
+      ;;
     *) return 1 ;;
   esac
 }
@@ -68,43 +82,68 @@ if [[ "${PIBOT_AGENT_EXTENSIONS:-1}" == "0" ]]; then
   exit 0
 fi
 
+known_list="$(known_names | paste -sd, -)"
 names="$(known_names)"
 if [[ -n "${WANTED}" ]]; then
   names="${WANTED//,/ }"
 fi
 
-known_list="$(known_names | paste -sd, -)"
-files=""
+entries=""
 for name in ${names}; do
-  one="$(files_for "${name}")" || fail "unknown extension: ${name} (known: ${known_list})"
-  files="${files} ${one}"
+  if ! one="$(files_for "${name}")"; then
+    fail "unknown extension: ${name} (known: ${known_list})"
+  fi
+  entries="${entries}${entries:+ }$(printf "%s" "${one}" | paste -sd" " -)"
+done
+
+# Out with the old flat layout first: pi reads every top-level .ts and .js as an extension, so a
+# module left there by a previous install of this very tool stops pi from starting at all.
+for entry in ${entries}; do
+  src="${entry%%=*}"
+  stale="${DEST_DIR}/${src}"
+  [[ -f "${stale}" ]] || continue
+  if cmp -s "${SOURCE_DIR}/${src}" "${stale}"; then
+    rm -f "${stale}"
+    log "removed stale flat install ${stale}"
+  elif [[ "${FORCE}" == "1" ]]; then
+    rm -f "${stale}"
+    log "moved out of the way, it differed (--force) ${stale}"
+  else
+    printf "ERROR: %s is left over from an older flat layout and differs from %s.\n" "${stale}" "${SOURCE_DIR}/${src}" >&2
+    diff -u "${stale}" "${SOURCE_DIR}/${src}" >&2 || true
+    fail "pi would read it as an extension; move it away yourself, or run with --force"
+  fi
 done
 
 installed=0
 unchanged=0
-for file in ${files}; do
-  src="${SOURCE_DIR}/${file}"
-  dst="${DEST_DIR}/${file}"
-  [[ -f "${src}" ]] || fail "this installer is missing its source: ${src}"
-  if [[ -f "${dst}" ]] && ! cmp -s "${src}" "${dst}"; then
+for entry in ${entries}; do
+  src="${entry%%=*}"
+  rel="${entry#*=}"
+  src_file="${SOURCE_DIR}/${src}"
+  dst="${DEST_DIR}/${rel}"
+  [[ -f "${src_file}" ]] || fail "this installer is missing its source: ${src_file}"
+  if [[ -f "${dst}" ]] && ! cmp -s "${src_file}" "${dst}"; then
     if [[ "${FORCE}" == "1" ]]; then
-      install -D -m 644 "${src}" "${dst}"
+      install -D -m 644 "${src_file}" "${dst}"
       log "replaced ${dst} (it differed; --force)"
       installed=$((installed + 1))
     else
-      printf "ERROR: %s exists and differs from %s - this installer did not write it.\n" "${dst}" "${src}" >&2
-      diff -u "${dst}" "${src}" >&2 || true
+      printf "ERROR: %s exists and differs from %s - this installer did not write it.\n" "${dst}" "${src_file}" >&2
+      diff -u "${dst}" "${src_file}" >&2 || true
       fail "refusing to overwrite a file it did not install; rerun with --force to replace it"
     fi
   elif [[ -f "${dst}" ]]; then
     log "unchanged ${dst}"
     unchanged=$((unchanged + 1))
   else
-    install -D -m 644 "${src}" "${dst}"
+    install -D -m 644 "${src_file}" "${dst}"
     log "installed ${dst}"
     installed=$((installed + 1))
   fi
 done
 
 printf "agent extensions: %d installed, %d unchanged -> %s\n" "${installed}" "${unchanged}" "${DEST_DIR}"
+printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
+printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"
 printf "activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.\n"
