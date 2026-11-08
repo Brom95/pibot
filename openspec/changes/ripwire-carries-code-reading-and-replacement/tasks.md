@@ -1,200 +1,236 @@
-# Tasks
+# Задачи
 
-## 1. Measure the ground the change stands on
+## 1. Измерить почву, на которой стоит change
 
-- [x] 1.1 Record the cost of the current wiring and keep it reproducible: the byte sum of the declared MCP verb
-  declarations, the count of verbs that need a discovery round trip, and the byte cost of the ripwire prose in
+- [x] 1.1 Записать цену нынешней обвязки и сделать это воспроизводимо: сумму байт объявленных деклараций
+  инструментов MCP, сколько глаголов требуют круга с tool_search, и сколько байт занимает проза ripwire в
   `~/.pi/agent/APPEND_SYSTEM.md`.
-  - Verify: proposal.md carries the three numbers, each with the one command or expression that produced it, and a
-    reader can rerun them in this repository.
-  - **Measured 2026-11-08, one command: `python3 tools/measure/agent-prompt-cost.py`** (script committed under
-    `tools/measure/`). The seven declared ripwire tool declarations cost **10 909 bytes** of the **24 876 bytes** all 17
-    declared tools cost (batch 2464, replace_symbol_body 1714, find_symbol 1558, fetch_body 1425,
-    insert_before_symbol 1268, insert_after_symbol 1268, grep 1212). Verbs needing a discovery round trip: **26** of 33.
-    Prose: `APPEND_SYSTEM.md` 16 344 bytes, «Инструменты» 2 010, the ripwire bullet **1 142**. Prompt sections as the
-    session recorded them: project_context 33 329, addendum 10 970, skills 4 185, rules 2 178, docs 1 317, tools 873.
-- [x] 1.2 Record the version gap as three facts and one arithmetic: installed version plus `built_from` revision,
-  clone HEAD after a fetch, latest upstream release tag with its date.
-  - Verify: the three values are quoted in proposal.md with the commands that gave them; the ahead/behind between
-    installed build and clone HEAD is stated as a count.
-  - **Measured 2026-11-08:** installed `ripwire 0.6.9 (Release, GNU 13.3.0, emit=std::format+fputs,
-    built_from=b059ac593)`; clone HEAD `b059ac593` dated 2026-11-05 23:52:10 -0500; after `git fetch --tags`,
-    `git -C /home/brom/ripwire describe --tags` gives **`v0.6.9-925-gb059ac593`** (925 commits past the release tag),
-    `rev-list --count HEAD..origin/main` gives **153 behind**, `rev-list --count origin/main..HEAD` gives **0 ahead**.
-    Upstream release `v0.6.9`, published 2026-10-29T16:28:37Z. The install is ahead of the release and behind the
-    branch at once — which is why the state answer compares revisions, not version strings.
-- [x] 1.3 Time a sample of verbs through the CLI (one orientation, one symbol hop, one grep, one `batch` of 8, one
-  address edit on a scratch copy) and record wall seconds.
-  - Verify: a table of five verbs with measured seconds, and the slowest one is named as the bound the tool must show
-    progress under.
-  - **Measured 2026-11-08 with `bash tools/measure/ripgwire-verb-latency.sh`** (committed, re-runnable):
-    `for-cold 19.24 s`, `for-warm 0.74 s`, `callers 0.29 s`, `grep 0.26 s`, `batch8 1.42 s`, `edit 0.02 s`, all rc=0.
-    The cold call is the CLI's index cache being built or revalidated **outside** the repository — after the run
-    `git status` showed nothing but the new `tools/`, and no `.ripwire/` directory appeared. **The bound is the warm
-    `for` lens at 0.74 s**; the 19.24 s cold index is a separate number, because a tool must not pay it silently.
-    Answer sizes from the same run, the material row 2.6 fixes its ceiling against: `for` 38 172 B, `batch8` 47 806 B,
-    `grep` 18 621 B, `callers` 1 166 B, `edit` 1 042 B.
+  - Verify: proposal.md называет три числа, у каждого — та одна команда или выражение, которое его дало, и
+    читатель может повторить их в этом репозитории.
+  - **Замерено 2026-11-08, одной командой: `python3 tools/measure/agent-prompt-cost.py`** (скрипт под
+    `tools/measure/`, в репозитории). Семь объявленных деклараций инструментов ripwire стоят **10 909 байт** из
+    **24 876 байт**, которые стоят все 17 объявленных инструментов (batch 2464, replace_symbol_body 1714,
+    find_symbol 1558, fetch_body 1425, insert_before_symbol 1268, insert_after_symbol 1268, grep 1212).
+    Глаголов, которым нужен круг с tool_search: **26** из 33. Проза: `APPEND_SYSTEM.md` 16 344 байта, раздел
+    «Инструменты» 2 010, пункт про ripwire **1 142**. Секции промпта по записи сессии: project_context 33 329,
+    addendum 10 970, skills 4 185, rules 2 178, docs 1 317, tools 873.
+- [x] 1.2 Записать разрыв версий как три факта и одну арифметику: установленная версия плюс ревизия
+  `built_from`, HEAD клона после fetch, последний релизный тег upstream с его датой.
+  - Verify: три значения приведены в proposal.md с командами, которые их дали; разрыв «впереди/позади» между
+    установленной сборкой и HEAD клона назван числом.
+  - **Замерено 2026-11-08:** установлено `ripwire 0.6.9 (Release, GNU 13.3.0, emit=std::format+fputs,
+    built_from=b059ac593)`; HEAD клона `b059ac593` от 2026-11-05 23:52:10 -0500; после `git fetch --tags`
+    `git -C /home/brom/ripwire describe --tags` даёт **`v0.6.9-925-gb059ac593`** (925 коммитов сверх релизного
+    тега), `rev-list --count HEAD..origin/main` даёт **позади 153**, `rev-list --count origin/main..HEAD` даёт
+    **впереди 0**. Релиз upstream `v0.6.9`, опубликован 2026-10-29T16:28:37Z. Установка одновременно впереди
+    релиза и позади ветки — поэтому ответ о состоянии сравнивает ревизии, а не строки версий.
+- [x] 1.3 Замерить выборку глаголов через CLI (одна ориентация, один переход по символам, один grep, один
+  `batch` из 8, одна адресная правка на копии) и записать настенные секунды.
+  - Verify: таблица из пяти глаголов с замеренными секундами, и самый медленный назван границей, под которой
+    инструмент обязан укладываться.
+  - **Замерено 2026-11-08 командой `bash tools/measure/ripgwire-verb-latency.sh`** (в репозитории, повторяемо):
+    `for-cold 19.24 с`, `for-warm 0.74 с`, `callers 0.29 с`, `grep 0.26 с`, `batch8 1.42 с`, `edit 0.02 с`, все
+    rc=0. Холодный вызов — это кэш индекса CLI строится или перепроверяется **вне** репозитория: после прогона
+    `git status` показал только новые `tools/`, каталога `.ripwire/` не появилось. **Граница — тёплая линза `for`
+    при 0.74 с**; холодный индекс за 19.24 с — отдельное число, потому что инструмент не вправе платить его молча.
+    Размеры ответов того же прогона — тот материал, против которого строка 2.6 выбирает потолок: `for` 38 172 B,
+    `batch8` 47 806 B, `grep` 18 621 B, `callers` 1 166 B, `edit` 1 042 B.
 
-## 2. The tool surface
+## 2. Поверхность инструментов
 
-- [x] 2.1 Write the pure mapping module `tools/agent-extensions/repo-index-core.js`: verb table (name, argv template,
-  required args, paging args), argument validation, refusal messages for unknown verb and missing path.
-  - Verify: `node --test tools/agent-extensions/` passes; every verb in the table maps to a command line that the CLI
-    accepts, checked by a test that renders argv for all verbs.
-  - **Done 2026-11-08, measured:** `node --test tools/agent-extensions/` on node v26.13.0 gives **tests 14, pass 14,
-    fail 0, skipped 0, 80 ms**. The table holds 29 read verbs, 3 edit verbs, 15 shape knobs; all 32 verbs render argv
-    from one fixture table, and a second test asserts the fixture knows exactly the exported verb names, so a verb cannot
-    arrive without a test. One test runs the real `ripwire --help` and proves the module invents no flag — with ripwire
-    absent it **skips with a reason**, it does not pass by silence. Refusals held by tests: unknown verb (answers with
-    the verb list), missing required argument, missing payload on an edit verb, an argument the verb does not take, an
-    unknown shape knob, the same flag twice, a non-integer number, a missing repository path, and a table putting two
-    plain arguments on one flag. The tests caught two real bugs on the way: a switch verb (--tree) emitted no flag at
-    all, and payload wore the verb's own flag instead of --edit-payload.
-- [x] 2.2 Add the truncation decision to the module: given answer bytes and a declared ceiling, decide keep-or-cut and
-    produce the "what was dropped" line.
-  - Verify: `node --test` covers under-ceiling, exactly-at-ceiling and over-ceiling with the dropped-part named.
-  - **Done 2026-11-08, measured:** `truncateAnswer({text, ceilingBytes})` in the same module; the ceiling is handed in by
-    the caller, the module owns the cut. `node --test tools/agent-extensions/`: **tests 21, pass 21, fail 0, 64 ms**.
-    Under-ceiling and exactly-at-ceiling come back byte-identical with `notice: null` and `droppedBytes: 0`. Over-ceiling
-    returns the head plus one notice line that names the counts and the way out:
-    `\u2026 180 B dropped of 300 B, 120 B kept \u2026 the tail is missing; page it (--limit, --top-k, --sections) or narrow the verb`.
-    Three properties the tests hold and the design needs: the notice lives **inside** the budget (a loop shrinks the head
-    until `bytes <= ceiling`), `keptBytes + droppedBytes` is always the whole answer the CLI gave, and the cut steps back
-    off a UTF-8 continuation byte, so no result contains U+FFFD at any ceiling from 170 to 801 on an 800-byte Cyrillic
-    answer. A ceiling too small to hold both an answer and the line that says it was cut is **refused**, not answered
-    with crumbs.
-- [x] 2.3 Register `repo_read` in `tools/agent-extensions/repo-index.ts` over the module: one call carries either one
-    verb request or a sweep of several, returns the CLI answer in order, and marks a failed part without discarding the
-    rest.
-  - Verify (rewritten 2026-11-08 to a mocked test, per «No real time in tests» - a live console criterion is the
-    kind this project calls bad): a test drives `repo_read`'s `execute` through a fake `pi` with `registerTool` captured,
-    against the **real ripwire binary** on a scratch fixture repository the test creates. One call answers an orientation
-    question, one answers a symbol asked with a `file:line` seed, one sweep of five lookups returns five parts in order
-    with the bogus fifth marked failed and the other four kept. The live-console form of this check moves to row 6.1,
-    which is where a live run belongs.
-  - **Done 2026-11-08:** `repo-index.ts` registers `repo_read`; `repo-index.wiring.test.mjs` drives its `execute` with a
-    fake `pi` and the **real ripwire binary** on a git fixture the test builds. Measured run below (rows 2.1-2.6 together):
-    **tests 35, pass 35, fail 0**. Held there: orientation names the fixture's symbol; `line_context` answers the
-    `src/calc.c:6` seed with `main`; a sweep of five answers four in order and marks the fifth `REFUSED`, naming the verbs
-    it knows, with the closing line `5 lookups: 4 answered, 1 refused`; a path that is not a directory and an unknown verb
-    are answered **without starting the CLI** (a counting runner proves the call count is zero).
-- [x] 2.4 Register `repo_edit` for the three address verbs, passing the CLI's refusals through unchanged (ambiguous
-    address lists candidates, stale index names the read that clears it, nothing is written on refusal).
-  - Verify: same harness, `repo_edit`: on a scratch fixture repository a body replacement leaves every byte outside
-    the definition span identical (the test compares buffers), an ambiguous name exits non-zero, writes nothing and its
-    candidate list reaches the agent verbatim; with a fake runner the CLI's own stderr on refusal is passed through
-    unchanged, including a stale-index wording the test feeds in.
-  - **Done 2026-11-08:** same harness. The payload goes to the CLI as `--edit-payload=-` on **stdin**, so no quoting or
-    argument-length limit is ever in the way (a test asserts the payload text is absent from argv). The replacement test
-    rebuilds the expected file by substituting only the definition span and compares **buffers**: every byte outside the
-    span is identical. Two `dup` definitions in the fixture make the address ambiguous: the call reports `refused`, hands
-    both candidate paths through, and both files are byte-for-byte unchanged. An empty payload is refused before the CLI
-    starts, so it cannot read as a deletion. A fed refusal (`the index is stale (call any read verb first)`) arrives
-    verbatim with `exit 1`. Two more tests cover the process: a call past its bound is killed, and an **aborted** tool call
-    leaves no child behind (`AbortSignal` into `spawn`). A missing binary is an answer, not an exception.
-- [ ] 2.5 Attach the guidance: `promptSnippet` one line per tool, `promptGuidelines` bullets that each name their
-    tool - "for who-calls-this use `repo_read` verb `find_symbol`, not grep", "for a literal string the ordinary grep
-    stays the answer", "address a replacement with `repo_edit`, never with a splice through bash".
-  - Verify (rewritten 2026-11-08 to a test over the registered surface; whether `pi` renders them into `<rules>` is
-    pi's documented mechanism and is read off a live run in row 6.1): a test asserts exactly two tools are registered,
-    each with a one-line `promptSnippet`, at least four `promptGuidelines`, every bullet **naming the tool it refers to**,
-    and no bullet starting with "use this tool".
-  - **Done 2026-11-08:** `repo_read` carries 6 bullets, `repo_edit` 5, including the three the row names — who-calls-this
-    goes to `repo_read` not grep, a literal string stays with ordinary grep, a replacement is addressed with `repo_edit`
-    and never spliced through bash.
-- [x] 2.6 Fix the output ceiling by measurement from row 1.3 rather than by taste, and record the choice with the
-    numbers behind it.
-  - Verify: the ceiling and the measured answers it was chosen against are in design.md, and the biggest allowed
-    answer is smaller than the ceiling by the margin the paging line needs.
-  - **Done 2026-11-08:** the ceiling is **24 000 bytes**, recorded as D8 in design.md against the measured answer sizes
-    from row 1.3 (1 042 / 1 166 / 18 621 / 38 172 / 47 806 B), overridable with `PIBOT_REPO_INDEX_MAX_BYTES`. A sweep
-    splits it: `floor((ceiling - 320 * parts) / parts)` per part, so one lookup keeps 23 680 B and the notice line that
-    follows it is under 210 B — the kept answer stays below the ceiling by more than the paging line needs. A sweep of
-    parts whose share would fall under 400 B is refused with the number of lookups that does fit.
+- [x] 2.1 Написать чистый модуль `tools/agent-extensions/repo-index-core.js`: таблица глаголов (имя, шаблон argv,
+  обязательные аргументы, аргументы дозировки), проверка аргументов, отказы при неизвестном глаголе и при
+  отсутствии пути.
+  - Verify: `node --test tools/agent-extensions/` проходит; каждый глагол таблицы отображается в командную
+    строку, которую CLI принимает, — это держит тест, который строит argv для всех глаголов.
+  - **Сделано 2026-11-08, замерено:** `node --test tools/agent-extensions/` на node v26.13.0 даёт **tests 14,
+    pass 14, fail 0, skipped 0, 80 мс**. Таблица содержит 29 глаголов чтения, 3 глагола правки, 15 ручек формы;
+    все 32 глагола строят argv из одной таблицы-заготовки, а второй тест требует, чтобы таблица знала ровно
+    экспортированные имена глаголов, — глагол не может появиться без теста. Один тест гоняет настоящий
+    `ripwire --help` и доказывает, что модуль не выдумывает ни одного флага; если ripwire отсутствует, тест
+    **пропускается с причиной**, а не проходит молчанием. Отказы под тестами: неизвестный глагол (ответ со списком
+    глаголов), пропущенный обязательный аргумент, пустой payload у глагола правки, аргумент, который глагол не
+    принимает, неизвестная ручка формы, повтор флага, нецелое число, отсутствующий путь репозитория и таблица,
+    положившая два простых аргумента на один флаг. Тесты по ходу поймали два настоящих бага: флаг-переключатель
+    `--tree` не выдавал ничего, а payload шёл под флагом самого глагола вместо `--edit-payload`.
+- [x] 2.2 Добавить в модуль решение об усечении: по числу байт ответа и объявленному потолку решить, резать или
+  нет, и вывести строку «что выброшено».
+  - Verify: `node --test` покрывает случай ниже потолка, ровно на потолке и выше потолка с названной выброшенной
+    частью.
+  - **Сделано 2026-11-08, замерено:** `truncateAnswer({text, ceilingBytes})` в том же модуле; потолок передаёт
+    вызывающий, решение о резке принадлежит модулю. `node --test tools/agent-extensions/`: **tests 21, pass 21,
+    fail 0, 64 мс**. Ниже потолка и ровно на потолке ответ возвращается побайтово тем же, `notice: null`,
+    `droppedBytes: 0`. Выше потолка возвращается начало плюс одна строка уведомления с числами и выходом наружу:
+    `… 180 B dropped of 300 B, 120 B kept … the tail is missing; page it (--limit, --top-k, --sections) or narrow
+    the verb`. Три свойства, которые держат тесты и которые требует дизайн: уведомление живёт **внутри** бюджета
+    (цикл ужимает начало, пока `bytes <= ceiling`), `keptBytes + droppedBytes` — всегда целый ответ CLI, и рез
+    отступает от продолженного байта UTF-8, поэтому ни при одном потолке от 170 до 801 на 800-байтном
+    кириллическом ответе в результате нет U+FFFD. Потолок, в который не помещаются и ответ, и строка о резке, —
+    **отказ**, а не ответ крошками.
+- [x] 2.3 Зарегистрировать `repo_read` в `tools/agent-extensions/repo-index.ts` поверх модуля: один вызов несёт
+  либо одну просьбу глагола, либо прогон нескольких, возвращает ответы CLI по порядку и помечает неудачную часть,
+  не выбрасывая остальные.
+  - Verify (переписано 2026-11-08 под мок-тест, по правилу «No real time in tests»: живой критерий в консоли —
+    ровно тот вид, который этот проект называет плохим): тест ведёт `execute` инструмента `repo_read` через
+    подставной `pi` с перехватом `registerTool`, против **настоящего бинарника ripwire** на тестовом
+    репозитории-заготовке, который тест сам и создаёт. Один вызов отвечает на вопрос ориентации, один — на вопрос
+    о символе с затравкой `file:line`, прогон из пяти запросов возвращает пять частей по порядку с помеченной
+    пятой (заведомо фальшивой), а четыре другие сохранены. Живую форму этой проверки переносит строка 6.1 — там,
+    где живому прогону и место.
+  - **Сделано 2026-11-08:** `repo-index.ts` регистрирует `repo_read`; `repo-index.wiring.test.mjs` ведёт его
+    `execute` подставным `pi` и **настоящим бинарником ripwire** на git-заготовке, которую тест собирает сам.
+    Замеренный прогон ниже (строки 2.1-2.6 вместе): **tests 35, pass 35, fail 0**. Там же держится: ориентация
+    называет символ заготовки; `line_context` на затравке `src/calc.c:6` отвечает `main`; прогон из пяти ответов
+    отдаёт четыре по порядку и помечает пятый `REFUSED` со списком известных глаголов и закрывающей строкой
+    `5 lookups: 4 answered, 1 refused`; путь, который не каталог, и неизвестный глагол отвечаются **без запуска
+    CLI** (считающий runner доказывает, что вызовов было ноль).
+- [x] 2.4 Зарегистрировать `repo_edit` для трёх адресных глаголов, пропуская отказы CLI без изменений
+  (неоднозначный адрес перечисляет кандидата, устаревший индекс называет чтение, которое его снимает, при отказе
+  не записано ничего).
+  - Verify: та же сборка, `repo_edit`: на репозитории-заготовке замена тела оставляет каждый байт вне тела
+    определения тем же (тест сравнивает буферы), неоднозначное имя завершается не нулём, ничего не пишет и
+    доносит список кандидатов агенту дословно; с подставным runner собственный stderr CLI при отказе проходит без
+    изменений, включая формулировку об устаревшем индексе, которую подставит тест.
+  - **Сделано 2026-11-08:** та же сборка. Payload уходит в CLI как `--edit-payload=-` через **stdin**, поэтому ни
+    кавычки, ни ограничение на длину аргумента не мешают (тест требует, чтобы текста payload в argv не было).
+    Тест правки собирает ожидаемый файл заменой только тела определения и сравнивает **буферы**: каждый байт вне
+    тела совпадает. Два определения `dup` в заготовке делают адрес неоднозначным: вызов сообщает `refused`,
+    приносит оба пути-кандидата, и оба файла остаются побайтово прежними. Пустой payload отвергается до запуска
+    CLI — это не должно читаться как удаление. Подставленный отказ (`the index is stale (call any read verb
+    first)`) приходит дословно с `exit 1`. Два теста держат процесс: вызов за границей убивается, а **прерванный**
+    вызов инструмента не оставляет ребёнка (`AbortSignal` уходит в `spawn`). Отсутствие бинарника — ответ, а не
+    исключение.
+- [x] 2.5 Прикрепить подсказки: `promptSnippet` в одну строку на инструмент, `promptGuidelines` — пункты, в
+  каждом из которых назван его инструмент: «для «кто это вызывает» — `repo_read`, глагол `find_symbol`, а не
+  grep», «для буквальным строк остаётся обычный grep», «адресовать замену — `repo_edit`, никогда не склеивать
+  через bash».
+  - Verify (переписано 2026-11-08 под тест зарегистрированной поверхности; выводит ли их `pi` в `<rules>` —
+    документированный механизм pi, это читается в живом прогоне строки 6.1): тест требует ровно два
+    зарегистрированных инструмента, у каждого однострочный `promptSnippet`, не меньше четырёх
+    `promptGuidelines`, в каждом пункте назван инструмент, к которому он относится, и ни один пункт не начинается
+    с «use this tool».
+  - **Сделано 2026-11-08:** у `repo_read` 6 пунктов, у `repo_edit` 5, включая три, которые называет строка:
+    «кто это вызывает» идёт в `repo_read`, а не в grep; буквальная строка остаётся обычному grep; замена
+    адресуется `repo_edit` и никогда не склеивается через bash. Держит это тест `promptSnippet is one line and
+    every guideline names the tool it belongs to`.
+- [x] 2.6 Выбрать потолок вывода по замеру строки 1.3, а не на вкус, и записать выбор с числами, которые за ним
+  стоят.
+  - Verify: потолок и замеренные ответы, против которых он выбран, лежат в design.md, и наибольший разрешённый
+    ответ меньше потолка на запас, нужный строке о дозировке.
+  - **Сделано 2026-11-08:** потолок — **24 000 байт**, записан как D8 в design.md против замеренных размеров
+    ответов строки 1.3 (1 042 / 1 166 / 18 621 / 38 172 / 47 806 B), переопределяется
+    `PIBOT_REPO_INDEX_MAX_BYTES`. Прогон делит его: на часть `floor((ceiling - 320 * parts) / parts)`, поэтому
+    один запрос хранит 23 680 B, а идущая за ним строка уведомления — меньше 210 B: сохранённый ответ лежит ниже
+    потолка с запасом большим, чем нужно строке о дозировке. Прогон, чья доля досталась бы меньше 400 B,
+    отвергается с числом запросов, которые ещё влезают.
 
-## 3. Install path the repository owns
+## 3. Путь установки, который принадлежит репозиторию
 
-- [x] 3.1 Put the source under version control at `tools/agent-extensions/` and write
-    `install.sh` that copies the extension into `~/.pi/agent/extensions/`, prints the diff it applied, and refuses to
-    overwrite a file it did not install unless told to. Wire that script into pibot's `install.sh` as one step, with
-    `--no-agent-extensions` to skip it and `--extension <name>` (repeatable) to install one extension alone.
-  - Verify: on a scratch copy of the extensions directory, the installer adds one file and reports it; run twice it
-    reports "unchanged"; a foreign file with the same name makes it stop with a diff. `install.sh --help` lists both new
-    switches; `install.sh --extension repo-index` into a scratch directory installs exactly that one file; with
-    `--no-agent-extensions` the extensions directory is untouched (its mtime quoted before and after).
-  - **Done 2026-11-08:** `tools/agent-extensions/install.sh` (+ `installer.test.mjs`, 6 tests; whole directory run:
-    **tests 41, pass 41, fail 0, 750 ms**). Against a scratch destination: the first run reports `installed <path>` for
-    each file of the extension and `2 installed, 0 unchanged` - `repo-index.ts` and `repo-index-core.js` land together,
-    because the tool imports its module by a relative name; the second run reports `0 installed, 2 unchanged` and leaves
-    the bytes identical; a foreign file with the same name stops it (`ERROR: ... exists and differs from ... - this
-    installer did not write it`, then the diff, then `refusing to overwrite a file it did not install`), the foreign bytes
-    survive, and `--force` replaces them. `--extension=such-extension` refuses with `unknown extension: such-extension
-    (known: repo-index)`. `install.sh --help` lists `--no-agent-extensions` and `--extension=NAME`. The skip runs the same
-    script with `PIBOT_AGENT_EXTENSIONS=0`: it prints `skipped ... <dir> untouched`, and the test quotes the destination
-    mtime equal before and after (`mtimeMs`, and a fresh destination is not created at all).
-- [x] 3.2 Name in the proposal and in `install.sh`'s header comment that activation needs a new `pi` process, and that
-    for the bridge this means a service restart through `systemctl --user restart pibot.service`.
-  - Verify: the text is in both places; the row is not closed by the agent restarting the daemon on its own.
-  - **Done 2026-11-08, without restarting anything:** the header comment of `install.sh` (point 3) and the step itself
-    both say the activation fact, and the proposal carries it now too. A test asserts `install.sh` matches `/new pi
-    process/i`, names both switches, calls `tools/agent-extensions/install.sh`, and passes the skip as
-    `PIBOT_AGENT_EXTENSIONS=0` - so the two doors cannot drift. The step is placed **before** `systemctl --user restart
-    pibot.service`, which is the restart the bridge needs; the reader has not been asked to restart anything.
-- [ ] 3.3 The reader (or the agent on his named word) runs the installer against the real `~/.pi/agent/extensions/`.
-  - Verify: `pi` in a fresh process lists `repo_read`, `repo_edit` and `repo_tool_state` among its tools.
-  - **The reader named it through the bridge on 2026-11-08.** The question asked whether to install and restart; the tap
-    resolved at 11:13:41 as `dialog tap chat=123456789 token="71" index=0 refused=false resolved=true` (callback id
-    `268552337991882458`, data `dlg:71:0`) - index 0 of the two options offered, which was the install-and-restart now
-    one, and it agrees with the text the asking side received back.
-  - **Installed 2026-11-08 at 11:14 against the real directory.** The report the installer gave:
+- [x] 3.1 Положить исходники под контроль версий в `tools/agent-extensions/` и написать `install.sh`, который
+  кладёт расширение в `~/.pi/agent/extensions/`, печатает применённый diff и отказывается перезаписывать файл,
+  который он сам не устанавливал, если ему прямо не велели. Вплести этот скрипт в `install.sh` pibot одной
+  ступенью, с `--no-agent-extensions` для пропуска и `--extension <name>` (повторяемо) для установки одного
+  расширения.
+  - Verify: на копии каталога расширений установщик добавляет файлы и сообщает о них; повторный прогон сообщает
+    «unchanged»; чужой файл с тем же именем останавливает его с diff. `install.sh --help` называет оба новых
+    флага; `install.sh --extension repo-index` в тестовый каталог ставит ровно это расширение; с
+    `--no-agent-extensions` каталог расширений не тронут (mtime назван до и после).
+  - **Сделано 2026-11-08:** `tools/agent-extensions/install.sh` (+ `installer.test.mjs`; прогон всего каталога
+    2026-11-08 в 11:45: **tests 44, pass 44, fail 0, skipped 0** на node v26.13.0 и на v24.22.0). Против тестового
+    каталога: первый прогон сообщает `installed <путь>` на каждый файл расширения и `2 installed, 0 unchanged` —
+    `repo-index/index.ts` и `repo-index/repo-index-core.js` появляются вместе, потому что инструмент импортирует
+    свой модуль по относительному имени; второй прогон сообщает `0 installed, 2 unchanged` и оставляет байты
+    прежними; чужой файл с тем же именем останавливает (`ERROR: ... exists and differs from ... - this installer
+    did not write it`, потом diff, потом `refusing to overwrite a file it did not install`), чужие байты
+    выживают, а `--force` их заменяет. `--extension=such-extension` отказывает
+    (`unknown extension: such-extension (known: repo-index)`). В `install.sh --help` есть
+    `--no-agent-extensions` и `--extension=NAME`. Пропуск — тот же скрипт с `PIBOT_AGENT_EXTENSIONS=0`: печатает
+    `skipped ... <dir> untouched`, а тест называет mtime каталога назначения одинаковым до и после (`mtimeMs`;
+    незаданный каталог вообще не создаётся).
+  - **Раскладка каталога — не косметика (ошибкой дня, 2026-11-08).** Первая установка положила модуль
+    `repo-index-core.js` рядом с инструментом в корень `~/.pi/agent/extensions/`, и pi отказался стартовать:
+    `Extension .../repo-index-core.js does not export a valid factory function` (читатель увидел это в консоли в
+    11:29). Причина прочитана в коде бандла: `discoverExtensionsInDir` в `dist/core/extensions/loader.js`
+    считает расширением **каждый** `.ts`/`.js` в корне, а в подкаталоге ищет только `index.ts|js|mts|mjs` либо
+    `package.json` с полем `pi`; рекурсии глубже одного уровня нет. Установщик с этого момента кладёт файлы по
+    парам «источник=назначение» (`repo-index/index.ts` + соседний модуль) и сам убирает плоские огрыстки прежней
+    раскладки, если они побайтово совпадают с копиями репозитория; отличающийся файл — остановка с diff, чужое
+    он не удаляет. Держат это тесты состава дерева и обеих ветвей огрыстков.
+- [x] 3.2 Написать в proposal и в шапке `install.sh`, что активации нужен новый процесс `pi` и что для моста это
+  рестарт сервиса через `systemctl --user restart pibot.service`.
+  - Verify: текст есть в обоих местах; строку не закрывает агент, в одиночку перезапустивший демон.
+  - **Сделано 2026-11-08, ничего не перезапуская:** шапка `install.sh` (пункт про активацию) и сама ступень
+    говорят этот факт, и в proposal он теперь лежит. Тест требует, чтобы `install.sh` совпадал с `/new pi
+    process/i`, называл оба флага, звал `tools/agent-extensions/install.sh` и передавал пропуск как
+    `PIBOT_AGENT_EXTENSIONS=0`, — две двери не разъедутся. Ступень стоит **до** `systemctl --user restart
+    pibot.service`, то есть до нужного мосту рестарта; читателя перезапускать ничего не просили.
+- [ ] 3.3 Читатель (или агент по его названному слову) прогоняет установщик против настоящего
+  `~/.pi/agent/extensions/`.
+  - Verify: `pi` в свежем процессе показывает `repo_read`, `repo_edit` и `repo_tool_state` в списке инструментов.
+  - **Читатель назвал это через диалог 2026-11-08.** Вопрос был — ставить и рестартануть; нажатие разрешилось в
+    11:13:41 как `dialog tap chat=123456789 token="71" index=0 refused=false resolved=true` (id колбэка
+    `268552337991882458`, данные `dlg:71:0`) — индекс 0 из двух предложенных вариантов, то есть «поставить и
+    рестартнуть сейчас», и он же вернулся текстом спрашивающей стороне.
+  - **Установлено 2026-11-08 в 11:14 против настоящего каталога.** Отчёт установщика:
     `agent extensions: 2 installed, 0 unchanged -> /home/brom/.pi/agent/extensions`, `repo-index.ts` 14 027 B
-    (md5 9f1e8409aef314bdd747620f81f84b70) and `repo-index-core.js` 14 362 B (md5 fec83f26295edcfc9f41999e4b97faa8),
-    both matching the repository copies byte for byte; the directory held nothing under those names before.
-    Before the files were copied, pi's own loader was asked: `createJiti` from the installed release loads
-    `repo-index.ts` and the registration call returns `["repo_read","repo_edit"]`.
-  - **Still open, and named as such:** the Verify line lists `repo_tool_state` among the tools a fresh `pi` should show,
-    and that answer belongs to row 4.1 - it is not built yet, so this row closes after 4.1, not before. The restart the
-    reader chose ran in this same pass and cut this run; the journal of the new bridge process is where a load error
-    would show up, and the next run reads it.
+    (md5 9f1e8409aef314bdd747620f81f84b70) и `repo-index-core.js` 14 362 B
+    (md5 fec83f26295edcfc9f41999e4b97faa8), побайтово совпадают с копиями репозитория; под этими именами каталог
+    раньше ничего не содержал. До копирования спрошен собственный загрузчик pi: `createJiti` из установленного
+    релиза грузит `repo-index.ts`, и вызов регистрации возвращает `["repo_read","repo_edit"]`.
+  - **Повторная установка в верной раскладке — 2026-11-08 в 11:45.** Плоская установка из 11:14 сломала пуск pi
+    (текст ошибки — в строке 3.1), установщик починен, огрыстки сняты как совпадающие с копиями репозитория. В
+    каталоге теперь только `repo-index/index.ts` 14 027 B (md5 9f1e8409aef314bdd747620f81f84b70) и
+    `repo-index/repo-index-core.js` 14 362 B (md5 fec83f26295edcfc9f41999e4b97faa8). Настоящий каталог проверен
+    тем же загрузчиком pi (`discoverAndLoadExtensions` из бандла 1.5.0): одно расширение, `errors: []`,
+    `registeredToolNames: ["repo_read","repo_edit"]`.
+  - **Строка остаётся открытой, и это названо:** Verify перечисляет `repo_tool_state` среди инструментов, которые
+    должен показать свежий `pi`, а этот ответ — строка 4.1; он ещё не построен, поэтому строка закрывается после
+    4.1, а не до. Рестарт, который выбрал читатель, исполнен тем же прогоном и оборвал его; журнал нового
+    процесса моста — то место, где была бы видна ошибка загрузки, и следующий прогон его читает. Сервис после
+    починки раскладки перезапускает читатель.
 
-## 4. The version story and the update
+## 4. Версионная история и обновление
 
-- [ ] 4.1 Add the state answer: installed version and build revision, clone HEAD after `git fetch --tags`, latest
-    upstream release tag and date, ahead/behind counts between installed build and each of them.
-  - Verify: one call returns all five values as data; a test over fixtures shows the arithmetic for ahead, behind and
-    equal; the call wrote nothing and killed nothing.
-- [ ] 4.2 Offline behaviour: when the upstream or clone fetch fails, the state answer names the unreachable part and
-    still reports the local revisions.
-  - Verify: a test over a fixture failing the network part produces the named-part answer.
-- [ ] 4.3 The update plan: print the exact commands (`git -C /home/brom/ripwire fetch --tags`,
-    `cmake -S . -B build && cmake --build build -j`, install into `~/.local/bin/ripwire`) and the revisions involved,
-    and write nothing.
-  - Verify: a test captures the plan against fixtures and asserts that no file path in the plan was written by the
-    planning call; running the plan verb twice leaves the tree clean (`git status` on the clone unchanged).
-- [ ] 4.4 The applied update, on the reader's named word: build in the clone, replace the binary only after a
-    successful build, report the revision before and the revision after, and leave the old binary in place if the build
-    fails.
-  - Verify: on a scratch clone pinned one commit ahead, the applied path installs the new revision and reports both;
-    with a deliberately broken build the installed binary is byte-identical to the one before (`cmp`).
+- [ ] 4.1 Добавить ответ о состоянии: установленная версия и ревизия сборки, HEAD клона после `git fetch
+  --tags`, последний релизный тег upstream и его дата, счётчики «впереди/позади» между установленной сборкой и
+  каждым из них.
+  - Verify: один вызов отдаёт все пять значений данными; тест на заготовках показывает арифметику для
+    «впереди», «позади» и «равно»; вызов ничего не записал и ничего не убил.
+- [ ] 4.2 Поведение без сети: когда fetch upstream или клона падает, ответ о состоянии называет недоступную
+  часть и всё равно приводит локальные ревизии.
+  - Verify: тест на заготовке, где сетевая часть падает, даёт ответ с названной частью.
+- [ ] 4.3 План обновления: напечатать точные команды (`git -C /home/brom/ripwire fetch --tags`,
+    `cmake -S . -B build && cmake --build build -j`, установка в `~/.local/bin/ripwire`) и замешанные ревизии, и
+    ничего не писать.
+  - Verify: тест снимает план с заготовок и требует, чтобы ни один путь из плана не был записан вызовом
+    планирования; повторный прогон глагола плана оставляет дерево чистым (`git status` клона не изменился).
+- [ ] 4.4 Применённое обновление, по названному слову читателя: собрать в клоне, заменить бинарник только после
+    успешной сборки, сообщить ревизию до и ревизию после, а при неудачной сборке оставить прежний бинарник на
+    месте.
+  - Verify: на тестовом клоне, поставленном на один коммит вперёд, применённый путь ставит новую ревизию и
+    сообщает обе; при заведомо сломанной сборке установленный бинарник побайтово равен прежнему (`cmp`).
 
-## 5. Retiring what the tools now cover
+## 5. Списать то, что теперь покрывают инструменты
 
-- [ ] 5.1 Delete the ripwire verb map and the «ripwire — карта репозитория и адресные правки» prose from
-    `~/.pi/agent/APPEND_SYSTEM.md`, keeping a two-line trigger that points at `repo_read` and `repo_edit`.
-  - Verify: the file's byte count before and after is quoted; the deleted guidance exists as `promptGuidelines` text in
-    the extension; nothing else in the file changed (`diff` quoted).
-  - **The reader named it on 2026-11-08:** «незабудь обновить APPEND_SYSTEM.md когда закончишь». The row stays open until the tools
-    are installed and proven (rows 2.3-2.6, 3.1-3.3, 6.1), because the prompt must not describe tools that do not exist
-    yet - but it is the agent's to do, last, with the byte count before and after and the diff quoted.
-- [ ] 5.2 State in the proposal what becomes redundant in `~/.pi/agent/mcp.json` once the tools are installed, and
-    measure the prompt bytes that the seven declarations cost - without editing that file.
-  - Verify: the number from row 1.1 is repeated here with the date, and the file is unmodified (`ls -l` mtime quoted).
-- [ ] 5.3 Measure the whole effect: prompt bytes with the tools and guidelines active versus today, and the number of
-    `bash` calls the agent needed for repository questions in a comparison run.
-  - Verify: one table, both columns measured in the same day's work, and the claim states what it does not cover.
+- [ ] 5.1 Вычеркнуть карту глаголов ripwire и прозу «ripwire — карта репозитория и адресные правки» из
+    `~/.pi/agent/APPEND_SYSTEM.md`, оставив двухстрочный повод, указывающий на `repo_read` и `repo_edit`.
+  - Verify: число байт файла до и после названо; удалённая подсказка лежит текстом `promptGuidelines` в
+    расширении; больше в файле не изменилось (`diff` приведён).
+  - **Читатель назвал это 2026-11-08:** «незабудь обновить APPEND_SYSTEM.md когда закончишь». Строка остаётся
+    открытой, пока инструменты не поставлены и не доказаны (строки 2.3-2.6, 3.1-3.3, 6.1): промпт не вправе
+    описывать инструменты, которых ещё нет, — но делать её агенту, последней, с числом байт до и после и с diff.
+- [ ] 5.2 Написать в proposal, что становится лишним в `~/.pi/agent/mcp.json`, когда инструменты установлены, и
+    измерить байты промпта, которые стоят семь деклараций, — не правя этот файл.
+  - Verify: число строки 1.1 повторено здесь с датой, файл не изменён (`ls -l` mtime приведён).
+- [ ] 5.3 Мерить весь эффект: байты промпта с работающими инструментами и подсказками против сегодняшних и число
+    вызовов `bash`, которые агент потратил на вопросы о репозитории в сравнительном прогоне.
+  - Verify: одна таблица, обе колонки замерены в одну и ту же работу, и утверждение говорит, чего оно не
+    покрывает.
 
-## 6. Close the change on evidence
+## 6. Закрыть change на доказательствах
 
-- [ ] 6.1 Work one ordinary task in this repository using only `repo_read` and `repo_edit` for repository questions,
-    and record where the tools refused, where they answered, and where the agent still fell back to `bash` and why.
-  - Verify: the log of that run is quoted with the fallbacks named; a fallback with no reason keeps the row open.
+- [ ] 6.1 Отработать обычную задачу в этом репозитории, пользуясь для вопросов о репозитории только
+    `repo_read` и `repo_edit`, и записать, где инструменты отказали, где ответили и где агент всё-таки ушёл в
+    `bash` и почему.
+  - Verify: журнал этого прогона приведён с названными отступлениями; отступление без причины держит строку
+    открытой.
