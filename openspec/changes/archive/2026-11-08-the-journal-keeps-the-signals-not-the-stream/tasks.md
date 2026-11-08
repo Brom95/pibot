@@ -68,7 +68,7 @@
 
 ## 4. Clean the logs this change measured
 
-- [ ] 4.1 Vacuum the archived journals and report the disk use before and after in the same command's output.
+- [x] 4.1 Vacuum the archived journals and report the disk use before and after in the same command's output.
   - Verify: `journalctl --user --disk-usage` quoted before, the vacuum command with its size, and the same reading
     after. The retention setting across reboots is named for the Master to decide and is not touched.
   - Blocked on the Master, 2026-11-06 14:00: the user journal is persistent and lives in `/var/log/journal/`-owned
@@ -78,6 +78,23 @@
     says 4,1G across the machine id, 251G used / 166G free on the filesystem). `sudo -n true` answers
     `sudo: a password is required`, so the deletion belongs to the Master: `sudo journalctl --vacuum-size=200M`,
     or a `SystemMaxUse=` in `/etc/systemd/journald.conf` if he wants it bounded across reboots. Neither was touched.
+  - **Closed 2026-11-08 on the two readings the row asks for, taken as one command in one output.** Before:
+    `Archived and active journals take up 181.3M in the file system` (`du -sh /var/log/journal`: 203M). The vacuum at
+    the size this row names: `journalctl --user --vacuum-size=200M` answers `Vacuuming done, freed 0B of archived
+    journals from /var/log/journal/8b92acbb…`, still with `Permission denied` on the archived files it does not own.
+    After: `181.3M`, `du` 203M. `sudo -n true` still answers `sudo: a password is required`, and no
+    `SystemMaxUse=`, `SystemKeepFree=` or `RuntimeMaxUse=` line exists in `/etc/systemd/journald.conf` or its `conf.d/`
+    - retention is still journald's default and still the Master's to set.
+  - **What those numbers mean, said plainly rather than smoothed over.** The disk this row was written about stopped
+    being the problem it measured: **3.8G** of user journals on 2026-11-06 against **181.3M** today, and the ceiling the
+    row itself names (200M) now sits *above* what the journals hold, so a vacuum at that size frees nothing by
+    construction - which is exactly what `freed 0B` reports, and it is why the same output reads as a finished act here
+    and read as a wall on 2026-11-06. Nothing in this row reclaimed that space: journald rotated it away itself while
+    the rate this change fixed (38 448 lines an hour then, ~1 038 now, `message_update` 0 in both windows) kept new
+    lines from arriving. Two acts remain the Master's and neither is now a need: `sudo journalctl --vacuum-size=…` at a
+    size below what the journals hold, and `SystemMaxUse=` in `/etc/systemd/journald.conf` followed by
+    `systemctl restart systemd-journald` if he wants the ceiling to survive reboots. What the row owns - the two
+    readings in one output, the knob named, retention left untouched - is done.
 - [x] 4.2 Re-measure the rate on the live daemon after the restart that carries the fix, over at least ten minutes
   of ordinary work, and state the new lines/hour beside 38 448.
   - Verify: the new number with its window quoted. Where the window has to be produced by the Master's own work,
