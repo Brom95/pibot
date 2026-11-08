@@ -4,13 +4,11 @@
 
 ### Requirement: Surface pi slash commands in Telegram `/` menu
 
-The system SHALL surface in the Telegram `/` command menu, when a session is active, the agent commands this
-project ships and the reader drives as one word with an optional argument: a prompt template or an extension command
-whose source path resolves inside the project root the chat works in. A skill, a command installed into the reader
-agent environment and the agent own command are NOT advertised in that menu, because the reader cannot drive them as
-one command and an argument; they stay reachable on the sessions screen. Command names are normalized to
-Telegram-safe identifiers for registration via `setMyCommands`, and a normalization → denormalization lookup maps
-the displayed Telegram command back to the harness-accurate command name for dispatch.
+The system SHALL surface in the Telegram `/` command menu of an active session the agent commands this project
+ships that the reader drives as one word with an optional argument: a prompt template or an extension command whose
+source path resolves inside the project root the chat works in. Names are normalized for registration and mapped back
+for dispatch. A skill, a command the reader installed and the agent own command are not advertised there, and stay
+reachable on the sessions screen.
 
 #### Scenario: Pi slash commands appear in the `/` menu during a session
 
@@ -37,12 +35,11 @@ the displayed Telegram command back to the harness-accurate command name for dis
 
 ### Requirement: Present agent commands in Telegram
 
-The system SHALL present the currently selected agent's commands to the Telegram user, routing an invoked command to
-that agent's session. The Telegram command menu carries the commands this project ships, as the menu requirement
-above defines them. The sessions screen SHALL offer each command the selected agent exposes, including the ones the
-menu holds back, as a selectable control, SHALL show those commands' descriptions on that screen, and SHALL keep the
-screen's keyboard within the inline-keyboard row limit by paginating session entries. When the selected agent exposes
-no commands, the sessions screen SHALL be the plain sessions screen.
+The system SHALL present the currently selected agent's commands to the Telegram user and route an invoked command
+to that agent's session. The Telegram command menu carries the commands this project ships, as the menu requirement
+above defines them; the sessions screen offers the commands the agent exposes, the held-back ones included, with
+their descriptions, and keeps the keyboard within the row limit. An agent that exposes no commands gets the plain
+sessions screen.
 
 #### Scenario: Agent commands appear in the Telegram menu
 

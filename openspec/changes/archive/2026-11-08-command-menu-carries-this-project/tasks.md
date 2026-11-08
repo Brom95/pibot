@@ -208,7 +208,7 @@ row of its own, and no assertion is loosened without the old and the new promise
     `TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows`). This is derived from the count the
     journal names, and the assertion itself lives in the two tests above; the Master's `/sessions` screen remains a
     confirmation he may take whenever he likes, and it closes nothing that is not already closed.
-- [ ] 4.3 Ask the reader. He opened this with «мой список команд сессии забит непонятными командами со смайлами
+- [x] 4.3 Ask the reader. He opened this with «мой список команд сессии забит непонятными командами со смайлами
       вместо описания»; the change closes when he says the list is his project's commands, through the question
       bridge, not when the tests turn green.
   - Verify: the question put and his answer, or the reason the row waits for him, recorded here.
@@ -219,10 +219,20 @@ row of its own, and no assertion is loosened without the old and the new promise
     `opsx_propose`, `opsx_sync`, `opsx_update`, no emoji and no package commands among them), with the six opsx entries
     named as files inside the project root that `git` does not track because openspec installed them, he answered
     **«В клиенте я вижу другой список»**.
-  - **He was describing a second list, and section 5 is that list.** His answers held while every reading of the
-    bridge's own work kept saying the offer was right, because the offer he sees is not the one the bridge composed:
-    the client resolves a scope the bridge never wrote, and that scope holds the emoji list he opened the change with.
-    The row stays open for his verdict on the list he actually sees, which is row 5.3's to put in front of him.
+  - **Asked again after the scope fix landed, and this time the answer was yes.** The question named what the server
+    answers now, per scope, with the timestamp of the restart and the 19 items by name, and asked whether the list he
+    sees is the one he asked for. He answered **«Да, это мой список»**.
+    The round trip is measured rather than remembered: the question left the daemon at `06:59:47` (`sendMessage
+    status=200 answer=10428 bytes`), and the answer came back as a tap on the first option at `07:00:08` -
+    `callback received id="268552335407422145" data="dlg:51:0" chatID=123456789`, then `answerCallbackQuery` and the
+    `editMessageText` that closed the dialog. `dlg:51:0` is the position the centre resolves, so the recorded answer is
+    the option the daemon stored, not a label it displayed. What he had complained about - the emoji list - is gone
+    from the scope his chat reads first (row 5.3's read-back), which is the fact his «да» rests on.
+  - **What his two «нет» cost and bought, written where the next reader can use it.** Two correct answers were read as
+    doubt about the rule for two days because every reading available to the bridge described its own offer and none
+    described the scope the client resolves. A row that asks the reader «is it right now» has to carry, in the same
+    breath, how he would tell the difference if it were not - which here means reading the registration back through
+    the API in the scopes a chat resolves, not only through the journal the daemon writes.
 
 ## 5. The scope the reader's chat resolves
 
@@ -294,3 +304,24 @@ reader's chat does not look is a menu he never got.
       (`start help new project info logs restart reboot status compact stop detach name`) plus the six opsx prompt
       templates this project carries - the offer `total=19 bot=13 agent=6` names, now standing in the scope his chat
       reads first.
+
+**Sync note, written at archive time.** The delta merged into `openspec/specs/telegram-bridge/spec.md`: four ADDED
+requirements appended, two MODIFIED replaced in place, title and `## Purpose` untouched, no delta section headers
+left, 103 requirements and 271 scenarios, and every block the delta names now reads the same in both files.
+The two MODIFIED statements were shortened on the way in (763 and 649 characters to 493 and 474) because the
+validator warns above 500 and this change writes them: what came out of the statements - skills and installed packages
+not advertised, the normalization lookup, the descriptions on the sessions screen, the keyboard row limit and the
+pagination, the plain screen for an agent with no commands - is each already a scenario of the same requirement, so
+no obligation left the spec, only its second home. Measured on the validator: the long-text warnings on
+`telegram-bridge` go from **5** before the sync to **4** after it (`requirements[26,27,44,64,67]` down to
+`[26,27,64,67]` - a strict subset, so the sync added none and this change's own shortening removed one), and
+`openspec validate --all --strict` still names only the two pre-existing failures it named before this change existed
+(`spec/statusline-element-placement`, `spec/telegram-bridge`).
+
+**A mistake of mine on this sync, recorded because it is the instructive kind.** The first pass at the merge read the
+main spec through a tool that truncates long files at 50 KB, and wrote that truncated text back: the spec went from
+1804 lines to 940, losing 862 lines of requirements this change never touched. Caught by counting, not by luck - the
+verification step reports `requirements: 65` where the sync promises 103 - so the file was restored from git
+(the sync was still uncommitted, which is the only reason the loss cost nothing) and the merge was redone with whole-
+file reads. Two things the next reader should take from this: verify a merge with a count that the change itself
+predicts, and never round-trip a large spec through a partial read.
