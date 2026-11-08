@@ -35,7 +35,7 @@ func TestASuccessfulTelegramCallKeepsTheAnswerOutOfTheJournal(t *testing.T) {
 	defer server.Close()
 
 	c := NewWithBase("token", server.URL)
-	if err := c.SetMyCommands(context.Background(), []Command{{Command: "help", Description: "Show help"}}); err != nil {
+	if err := c.SetMyCommands(context.Background(), ScopeDefault, []Command{{Command: "help", Description: "Show help"}}); err != nil {
 		t.Fatalf("SetMyCommands: %v", err)
 	}
 

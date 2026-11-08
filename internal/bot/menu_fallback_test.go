@@ -26,8 +26,8 @@ func TestAMenuTelegramRefusesIsNarrowedToTheInterfaceOwnCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a menu that was narrowed to what Telegram can carry was reported as a failure: %v", err)
 	}
-	if len(ft.setCommands) < 2 {
-		t.Fatalf("the bridge asked Telegram once (%d command(s)) and gave up after the refusal", len(ft.setCommands))
+	if menuOffers(ft) < 2 {
+		t.Fatalf("the bridge asked Telegram once (%d offer(s)) and gave up after the refusal", menuOffers(ft))
 	}
 	final := ft.setCommands[len(ft.setCommands)-1]
 	if len(final) > 30 {

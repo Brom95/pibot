@@ -308,10 +308,10 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	if signature == b.lastMenuCommands {
 		return nil
 	}
-	setErr := b.tg.SetMyCommands(ctx, resolved)
+	written, setErr := b.registerAdvertMenu(ctx, resolved)
 	if setErr == nil {
 		b.lastMenuCommands = signature
-		log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d", chatID, len(resolved), botCount, agentCount)
+		log.Printf("pibot: menu registered chat=%d total=%d bot=%d agent=%d scopes=%d", chatID, len(resolved), botCount, agentCount, written)
 		return nil
 	}
 	log.Printf("pibot: menu refused chat=%d total=%d bot=%d agent=%d longestName=%d longestDescription=%d: %v", chatID, len(resolved), botCount, agentCount, longestName, longestDescription, pollFailureReason(setErr))
@@ -323,6 +323,28 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 	return b.narrowMenuToDeclared(ctx, chatID, commands, botCount, agentCount, "Telegram")
 }
 
+// registerAdvertMenu writes one command list into every scope the transport says a chat can be read in, and
+// answers how many took it plus the first refusal. Writing only the default scope is what made this project's
+// curated offer invisible: a private chat resolves all_private_chats first and never looks down, so a stale
+// list up there shadows everything registered below it however recently (see telegram.AdvertScopes, measured
+// 2026-11-08). The scope that shadows the rest is written first, so a partial failure leaves the visible scope
+// holding the new list rather than the old one.
+func (b *Bot) registerAdvertMenu(ctx context.Context, resolved []telegram.Command) (int, error) {
+	var firstErr error
+	written := 0
+	for _, scope := range telegram.AdvertScopes() {
+		if err := b.tg.SetMyCommands(ctx, scope, resolved); err != nil {
+			log.Printf("pibot: menu scope %s refused (%d command(s)): %v", scope, len(resolved), pollFailureReason(err))
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		written++
+	}
+	return written, firstErr
+}
+
 // narrowMenuToDeclared re-offers the interface's own declared commands after a wider menu
 // was refused or could not be fitted. Telegram registers a whole list or none of it, so a
 // refusal leaves nothing registered: without this the reader keeps whatever menu happened to
@@ -331,11 +353,12 @@ func (b *Bot) applyMenuCommands(ctx context.Context, chatID int64) error {
 // menu the previous registration had set.
 func (b *Bot) narrowMenuToDeclared(ctx context.Context, chatID int64, commands []telegram.Command, botCount, agentCount int, refusedBy string) error {
 	fallback := telegram.DedupeCommands(commands)
-	if err := b.tg.SetMyCommands(ctx, fallback); err != nil {
-		return fmt.Errorf("menu narrowed to %d declared commands and Telegram refused that too: %w", len(fallback), err)
+	written, err := b.registerAdvertMenu(ctx, fallback)
+	if err != nil {
+		return fmt.Errorf("menu narrowed to %d declared commands and %d of %d scopes took it: %w", len(fallback), written, len(telegram.AdvertScopes()), err)
 	}
 	b.lastMenuCommands = menuCommandSignature(fallback)
-	log.Printf("pibot: menu narrowed chat=%d total=%d bot=%d agent=0 after %s refused %d agent command(s)", chatID, len(fallback), botCount, refusedBy, agentCount)
+	log.Printf("pibot: menu narrowed chat=%d total=%d bot=%d agent=0 scopes=%d after %s refused %d agent command(s)", chatID, len(fallback), botCount, written, refusedBy, agentCount)
 	return nil
 }
 

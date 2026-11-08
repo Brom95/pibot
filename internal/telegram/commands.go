@@ -106,3 +106,45 @@ func AdvertRefusal(c Command) string {
 	}
 	return ""
 }
+
+// CommandScope names the chats a registered command list applies to. It is spelled as the Bot API spells it,
+// because it goes on the wire unchanged: a scope name the transport did not declare registers a menu where no
+// chat looks for it, and the caller is told "ok" while the reader keeps the menu he already had.
+type CommandScope string
+
+const (
+	// ScopeAllPrivateChats covers every private chat the bot has, and is what a private chat resolves
+	// before it ever reads ScopeDefault.
+	ScopeAllPrivateChats CommandScope = "all_private_chats"
+	// ScopeDefault is the fallback, read last. Registering a menu here alone is what left this project's
+	// curated offer invisible for two days: a non-empty list in any wider scope shadows it.
+	ScopeDefault CommandScope = "default"
+)
+
+// AdvertScopes answers the scopes this daemon must write a menu into so that the offer it resolved is the
+// offer the reader actually sees, in the order a private chat resolves them - narrowest first, so that the
+// scope which shadows the rest is the first one replaced and the last one written is never the only one.
+//
+// The rule is the API's own: for a private chat the list is the scope of that chat if one is set, otherwise
+// all_private_chats if set, otherwise default - each tried first with the user's language code and then
+// without it (core.telegram.org/bots/api, "Determining the list of commands of a specific user", read
+// 2026-11-08). Measured the same day against this bot's live registration: the curated 19 sat in `default`,
+// 20 foreign emoji-described entries sat in `all_private_chats`, and the reader's chat showed the second
+// list while the journal described the first.
+//
+// A per-chat scope is deliberately not written: this daemon offers one menu to its one reader, and a chat
+// scope written by a future change would shadow everything below it, which is the trap this note exists to
+// keep from being walked into again.
+func AdvertScopes() []CommandScope {
+	return []CommandScope{ScopeAllPrivateChats, ScopeDefault}
+}
+
+// scopeRefusal names why a scope cannot be carried, or "" when the transport knows it.
+func scopeRefusal(scope CommandScope) string {
+	for _, s := range AdvertScopes() {
+		if s == scope {
+			return ""
+		}
+	}
+	return fmt.Sprintf("command scope %q is not one the transport declares: it writes %v", scope, AdvertScopes())
+}

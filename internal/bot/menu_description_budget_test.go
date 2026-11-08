@@ -60,8 +60,8 @@ func TestTheMenuOfferIsFittedToTelegramsDescriptionBudgetBeforeItIsSent(t *testi
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("fitting the menu to the description budget was reported as a failure: %v", err)
 	}
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("the bridge offered the menu %d times: it had to be refused before it offered something Telegram takes", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("the bridge offered the menu %d times: it had to be refused before it offered something Telegram takes", menuOffers(ft))
 	}
 	offer := ft.setCommands[0]
 	total := 0

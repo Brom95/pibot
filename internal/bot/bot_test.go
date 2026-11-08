@@ -903,8 +903,8 @@ func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 
 	h.lastDir = ""
 	b.applyMenuCommands(context.Background(), 42)
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected one home-set registration, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected one home-set registration, got %d", menuOffers(ft))
 	}
 	if got := ft.lastSetCommands; len(got) != len(homeCommands) {
 		t.Fatalf("expected home set (%d commands), got %v", len(homeCommands), got)
@@ -912,10 +912,11 @@ func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 
 	ft.setCommands = nil
 	ft.lastSetCommands = nil
+	ft.setCommandScopes = nil
 	h.lastDir = "/tmp/some-project"
 	b.applyMenuCommands(context.Background(), 42)
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected one session-set registration, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected one session-set registration, got %d", menuOffers(ft))
 	}
 	// In session mode the menu registers the manager commands (/start and
 	// friends) above the session commands plus the selected agent's commands.
@@ -944,8 +945,8 @@ func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 
 	// Re-applying the same set must not trigger a duplicate registration.
 	b.applyMenuCommands(context.Background(), 42)
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected no duplicate registration, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected no duplicate registration, got %d", menuOffers(ft))
 	}
 }
 
@@ -966,8 +967,8 @@ func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 		},
 	}
 	b.handleUpdate(context.Background(), &update)
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected deferred first-message registration, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected deferred first-message registration, got %d", menuOffers(ft))
 	}
 }
 
@@ -979,8 +980,8 @@ func TestStopRunRefreshesCommandSet(t *testing.T) {
 	if err := b.stopRun(context.Background(), 42); err != nil {
 		t.Fatalf("stopRun: %v", err)
 	}
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected command set refresh after abort, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected command set refresh after abort, got %d", menuOffers(ft))
 	}
 }
 
@@ -992,8 +993,8 @@ func TestDetachRefreshesCommandSet(t *testing.T) {
 	if err := b.Detach(context.Background(), 42); err != nil {
 		t.Fatalf("Detach: %v", err)
 	}
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected command set refresh after detach, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected command set refresh after detach, got %d", menuOffers(ft))
 	}
 }
 
@@ -1536,6 +1537,9 @@ type fakeTransport struct {
 	finalizes       []richCapture
 	setCommands     [][]telegram.Command
 	lastSetCommands []telegram.Command
+	// setCommandScopes records the scope of each registration in write order, so a test can
+	// tell a menu that was written everywhere a chat resolves it from one that only reached the default.
+	setCommandScopes []telegram.CommandScope
 	// setCommandsErr makes the menu registration fail, so a rejected command set
 	// can be observed instead of assumed.
 	setCommandsErr error
@@ -1570,9 +1574,10 @@ func (f *fakeTransport) DeleteWebhook(ctx context.Context, dropPendingUpdates bo
 	return nil
 }
 
-func (f *fakeTransport) SetMyCommands(ctx context.Context, commands []telegram.Command) error {
+func (f *fakeTransport) SetMyCommands(ctx context.Context, scope telegram.CommandScope, commands []telegram.Command) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.setCommandScopes = append(f.setCommandScopes, scope)
 	f.setCommands = append(f.setCommands, commands)
 	f.lastSetCommands = commands
 	if f.setCommandsErr != nil {

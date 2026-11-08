@@ -202,7 +202,7 @@ func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	if err := b.applyMenuCommands(ctx, 42); err == nil {
 		t.Fatalf("a failed registration must be reported to the caller")
 	}
-	refused := len(ft.setCommands)
+	refused := menuOffers(ft)
 	if refused < 1 {
 		t.Fatal("the refused menu was never offered to Telegram at all")
 	}
@@ -211,8 +211,8 @@ func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	if err := b.applyMenuCommands(ctx, 42); err != nil {
 		t.Fatalf("applyMenuCommands after the failure: %v", err)
 	}
-	if len(ft.setCommands) <= refused {
-		t.Fatalf("a rejected command set was recorded as applied: %d registration(s) sent for one menu state", len(ft.setCommands))
+	if menuOffers(ft) <= refused {
+		t.Fatalf("a rejected command set was recorded as applied: %d registration(s) sent for one menu state", menuOffers(ft))
 	}
 }
 
@@ -268,8 +268,8 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected the first registration, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 1 {
+		t.Fatalf("expected the first registration, got %d", menuOffers(ft))
 	}
 	for _, c := range ft.lastSetCommands {
 		if c.Command == "deploy" {
@@ -283,8 +283,8 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
-	if len(ft.setCommands) != 2 {
-		t.Fatalf("expected a second registration once the agent commands became known, got %d", len(ft.setCommands))
+	if menuOffers(ft) != 2 {
+		t.Fatalf("expected a second registration once the agent commands became known, got %d", menuOffers(ft))
 	}
 	if got := registeredNames(ft)["deploy"]; got != "Deploy the service" {
 		t.Fatalf("expected the agent command in the re-registered menu, got %q (menu: %v)", got, ft.lastSetCommands)
@@ -301,8 +301,11 @@ func TestIdenticalMenuIsRegisteredOnce(t *testing.T) {
 			t.Fatalf("applyMenuCommands %d: %v", i, err)
 		}
 	}
-	if len(ft.setCommands) != 1 {
-		t.Fatalf("expected one registration for an unchanged menu, got %d", len(ft.setCommands))
+	// "Once" counts per scope from the scope rule on (see TestTheMenuIsRegisteredInEveryScopeTheReaderCouldBeReadIn):
+	// three identical applies must add no re-registration at all, so the writes are exactly the advertised
+	// scopes - one per scope, and nothing for the applies that changed nothing.
+	if want := len(telegram.AdvertScopes()); len(ft.setCommands) != want {
+		t.Fatalf("expected one registration per advertised scope (%d) for an unchanged menu, got %d", want, len(ft.setCommands))
 	}
 }
 
@@ -488,7 +491,7 @@ func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
 			t.Fatalf("the menu registered before the agent exists must carry no agent command, got %q", name)
 		}
 	}
-	before := len(ft.setCommands)
+	before := menuOffers(ft)
 
 	// The agent comes up: its commands become known, and the run starts.
 	h.agentCommands = []pi.AgentCommand{{Name: "deploy", Description: "Deploy the app", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
@@ -499,5 +502,5 @@ func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
 		return // registered as required
 	}
 	t.Errorf("starting a run must re-register the menu with the agent's commands: menu stayed %v after %d registration(s) (was %d before)",
-		keysOf(names), len(ft.setCommands), before)
+		keysOf(names), menuOffers(ft), before)
 }

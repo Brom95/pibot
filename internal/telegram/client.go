@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -56,7 +57,7 @@ type Transport interface {
 	EditMessageTextWithMarkup(ctx context.Context, chatID int64, messageID int64, text string, parseMode string, replyMarkup map[string]any) error
 	DownloadFile(ctx context.Context, fileID string, destPath string) error
 	AnswerCallbackQuery(ctx context.Context, callbackID string) error
-	SetMyCommands(ctx context.Context, commands []Command) error
+	SetMyCommands(ctx context.Context, scope CommandScope, commands []Command) error
 	SendChatAction(ctx context.Context, chatID int64, action string) error
 }
 
@@ -289,7 +290,13 @@ type Command struct {
 // SetMyCommands registers the bot's command list with Telegram via the
 // setMyCommands API so the menu button shows the working command list. It
 // returns an error when the registration fails.
-func (c *Client) SetMyCommands(ctx context.Context, commands []Command) error {
+// SetMyCommands registers a command list in one scope. The scope is a required argument rather than a
+// defaulting one: the default scope is the last thing a chat reads, so a caller that meant a wider scope and
+// said nothing would register a menu the reader never sees and be told it succeeded.
+func (c *Client) SetMyCommands(ctx context.Context, scope CommandScope, commands []Command) error {
+	if refusal := scopeRefusal(scope); refusal != "" {
+		return errors.New(refusal)
+	}
 	list := make([]map[string]any, 0, len(commands))
 	for _, cmd := range commands {
 		// BotCommand names the command "command"; a payload that uses another
@@ -297,7 +304,8 @@ func (c *Client) SetMyCommands(ctx context.Context, commands []Command) error {
 		// \"command\"") and the whole menu registration is discarded.
 		list = append(list, map[string]any{"command": cmd.Command, "description": cmd.Description})
 	}
-	_, err := c.Call(ctx, "setMyCommands", map[string]any{"commands": list}, nil)
+	body := map[string]any{"commands": list, "scope": map[string]any{"type": string(scope)}}
+	_, err := c.Call(ctx, "setMyCommands", body, nil)
 	return err
 }
 

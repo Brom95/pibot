@@ -186,7 +186,7 @@ func TestSetMyCommandsDelivery(t *testing.T) {
 		{Command: "start", Description: "Open the main menu"},
 		{Command: "new", Description: "Start a new session"},
 	}
-	if err := c.SetMyCommands(context.Background(), commands); err != nil {
+	if err := c.SetMyCommands(context.Background(), ScopeDefault, commands); err != nil {
 		t.Fatalf("SetMyCommands: %v", err)
 	}
 
@@ -242,7 +242,7 @@ func TestSetMyCommandsEmptyMenuIsExplicit(t *testing.T) {
 	defer srv.Close()
 
 	c := NewWithBase("TESTTOKEN", srv.URL)
-	if err := c.SetMyCommands(context.Background(), nil); err != nil {
+	if err := c.SetMyCommands(context.Background(), ScopeDefault, nil); err != nil {
 		t.Fatalf("SetMyCommands: %v", err)
 	}
 

@@ -125,3 +125,25 @@ project root in the journal.
 #### Scenario: A warmed answer with no resolved root is said out loud
 - **WHEN** the startup rebuild holds a warmed answer but no resolved project root for the chat
 - **THEN** the menu carries the bridge commands only and the journal names the missing root as the reason
+
+### Requirement: The command offer is registered where the reader's chat resolves it
+The system SHALL register its command offer in every scope the transport declares a reader's chat can resolve it
+in, in the resolution order the transport declares, so a list left in any one of them cannot shadow the offer. The
+system SHALL refuse to register an offer in a scope it has not declared.
+
+#### Scenario: A stale list in a wider scope does not survive a registration
+- **WHEN** the system registers its offer while a scope that resolves before the default one holds a different list
+- **THEN** every declared scope carries the offer the system composed, and the menu the reader is shown is that offer
+
+#### Scenario: The scope the reader resolves first is written first
+- **WHEN** the system writes one offer into more than one scope
+- **THEN** the scope that shadows the others is written before them, so a failure partway leaves the visible scope
+  holding the new offer rather than the list that was there before
+
+#### Scenario: A narrowed fallback reaches the same scopes
+- **WHEN** a wider offer was refused and the system re-offers the commands it declared alone
+- **THEN** that narrower offer is registered in every declared scope, so no scope is left holding the refused offer
+
+#### Scenario: An undeclared scope is refused before the request leaves
+- **WHEN** a caller asks the transport to register an offer in a scope the transport does not declare
+- **THEN** the transport refuses the call, names the scopes it declares, and sends no request

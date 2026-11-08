@@ -212,3 +212,69 @@ row of its own, and no assertion is loosened without the old and the new promise
       вместо описания»; the change closes when he says the list is his project's commands, through the question
       bridge, not when the tests turn green.
   - Verify: the question put and his answer, or the reason the row waits for him, recorded here.
+  - **Asked twice, and both of his answers were correct.** Asked on 2026-11-08 with what the journal of the running
+    daemon reported - `menu registered total=19 bot=13 agent=6`, thirteen environment commands held out and living as
+    controls on the sessions screen, no `can't parse BotCommand` line - he answered **«Нет, в списке есть чужое»**. Asked
+    again against the list Telegram itself serves (the bridge's 13 plus `opsx_apply`, `opsx_archive`, `opsx_explore`,
+    `opsx_propose`, `opsx_sync`, `opsx_update`, no emoji and no package commands among them), with the six opsx entries
+    named as files inside the project root that `git` does not track because openspec installed them, he answered
+    **«В клиенте я вижу другой список»**.
+  - **He was describing a second list, and section 5 is that list.** His answers held while every reading of the
+    bridge's own work kept saying the offer was right, because the offer he sees is not the one the bridge composed:
+    the client resolves a scope the bridge never wrote, and that scope holds the emoji list he opened the change with.
+    The row stays open for his verdict on the list he actually sees, which is row 5.3's to put in front of him.
+
+## 5. The scope the reader's chat resolves
+
+The offer rule was built, measured, and read back out of the running daemon - and the reader still saw the emoji
+list. Both of his «нет» answers pointed at that, so the defect is this change's: a menu registered where the
+reader's chat does not look is a menu he never got.
+
+- [x] 5.1 Measure which list the client shows, and where it comes from, before touching the rule.
+  - Verify: `getMyCommands` read per scope with its count for each, the resolution order quoted from the Bot API with
+      the date it was read, and the provenance of the foreign list stated as either this codebase's or not.
+  - Closed 2026-11-08, read against the live Bot API with the bot's own token, the four scopes this bot can hold.
+      `default` answers the curated 19 (`/start`, `/help`, `/new`, `/dir`, `/project`, `/info`, `/logs`, `/status`,
+      `/compact`, `/stop`, `/detach`, `/restart`, `/reboot`, plus the six opsx entries) - the offer this rule composed.
+      `all_private_chats` answers **20 foreign entries**, `c00` through `c19`, each described by a wall of 😀 - the list
+      the reader opened this change with. `all_group_chats` answers 0, and `chat` scope for 123456789 (his chat, read
+      with his id) answers 0. The Bot API states the order a private chat resolves them in: the chat scope, then
+      `all_private_chats`, then `default`, each tried first with the user's language code and then without it
+      (core.telegram.org/bots/api, "Determining the list of commands of a specific user", read 2026-11-08). So the
+      curated 19 sit below a non-empty list and are never reached - which is why a correct offer, a green gate and a
+      truthful journal line all coexisted with the reader's «нет» for two days.
+      The foreign list is **not this codebase's**: `c00`, that description pattern and any write naming
+      `all_private_chats` are absent from the tree and from its history (`git log -S` on all three), and no
+      production call in this project ever named a scope - every registration this bridge made went to `default`, which
+      is the argument-less shape of `setMyCommands`. Whatever wrote it, the invisible menu is this bridge's defect.
+- [x] 5.2 The transport declares the scopes a menu is registered in and refuses one it does not declare; the bridge
+      writes its offer into every declared scope, in resolution order, and the narrowed fallback does the same.
+  - Verify: the wire half in `internal/telegram/command_scope_test.go` and the bridge half in
+      `internal/bot/menu_scope_test.go`, each named here, and the mutation that shows each half is not vacuous.
+  - Closed 2026-11-08. `telegram.CommandScope` carries the two spellings the API answers for (`ScopeAllPrivateChats`,
+      `ScopeDefault`), `AdvertScopes()` answers them in the order a private chat resolves them - `all_private_chats`
+      first, so the scope that shadows the rest is the first one replaced - and `SetMyCommands` now takes the scope as
+      a required argument and puts it on the wire as `{"scope":{"type":…}}`; a scope the transport does not declare is
+      refused before the request leaves, naming the scopes it does declare, because an undeclared one registers a
+      menu no chat looks for and answers "ok". `Bot.registerAdvertMenu` writes one offer into every declared scope and
+      answers how many took it, and `applyMenuCommands` and `narrowMenuToDeclared` both go through it, so the fallback
+      that exists to stop a stale menu cannot leave one standing in the scope the reader reads. The registration line
+      grew its scope count: `menu registered chat=… total=… bot=… agent=… scopes=2`.
+  - Six tests hold it: `TestTheAdvertScopesAreTheScopesAPrivateChatResolves`, `TestSetMyCommandsCarriesTheScopeItRegisters`
+      (both spellings, asserted on the JSON the wire actually carried) and `TestSetMyCommandsRefusesAScopeItDoesNotDeclare`
+      in the transport; `TestTheMenuIsRegisteredInEveryScopeTheReaderCouldBeReadIn`,
+      `TestTheScopeTheReaderResolvesFirstIsWrittenFirst` and `TestTheNarrowedMenuIsRegisteredInEveryScopeToo` in the
+      bridge. Measured not vacuous by mutation, reverted after each run: writing only `default` (the shape that caused
+      this) fails five of them, including all three bridge tests; dropping the scope from the wire body fails
+      `TestSetMyCommandsCarriesTheScopeItRegisters` for both scopes; and a `scopeRefusal` that no longer refuses fails
+      `TestSetMyCommandsRefusesAScopeItDoesNotDeclare` with `an undeclared scope was accepted`.
+  - Existing counts were moved to the new unit rather than loosened: eleven assertions across five test files that
+      asked "how many times did the bridge offer a menu" were counting `setMyCommands` calls, which the scope rule now
+      multiplies; they count offers through `menuOffers` (one pass starts where the declared scopes start), and
+      `TestTheRestartCommandIsRegisteredInTheMenu` checks `/restart` once **inside each menu written** instead of once
+      across all writes, so a menu carrying the control in one scope only fails by name.
+- [ ] 5.3 Land it and read the live registration back in both scopes, then put that list in front of the reader
+      (row 4.3). The production files change here, so this is the row the rebuild and restart belong to.
+  - Verify: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`, `is-active` answering
+      `active`, the journal's `menu registered … scopes=2` line with its timestamp, and `getMyCommands` per scope
+      showing the curated offer in `all_private_chats` and in `default`, with no `c00`-style entry left in either.

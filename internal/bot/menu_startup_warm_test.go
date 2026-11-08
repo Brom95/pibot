@@ -72,7 +72,7 @@ func TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer(t
 		}
 	}
 	if !registered {
-		t.Fatalf("the warmed answer never reached the reader's menu: %d offer(s), none carrying the agent's commands", len(ft.setCommands))
+		t.Fatalf("the warmed answer never reached the reader's menu: %d offer(s), none carrying the agent's commands", menuOffers(ft))
 	}
 	recorded := buf.String()
 	if !strings.Contains(recorded, "menu registered chat=42") || !strings.Contains(recorded, "agent=3") {

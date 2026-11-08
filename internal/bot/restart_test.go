@@ -132,22 +132,25 @@ func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 			t.Fatalf("%s: applyMenuCommands: %v", tc.name, err)
 		}
-		count := 0
+		// The offer is written to every scope a chat resolves (menu_scope_test.go), so "registered once"
+		// means once inside each menu the bridge wrote - and the check is run on each of them, because a menu
+		// that carries /restart in one scope and not in another is the invisible-menu defect again.
 		for _, set := range ft.setCommands {
 			if len(set) > telegram.MenuCommandsMax {
 				t.Fatalf("%s: the menu grew past the Telegram entry limit: %d", tc.name, len(set))
 			}
+			count := 0
 			for _, c := range set {
 				if c.Command == "restart" {
 					count++
 				}
 			}
-		}
-		if count == 0 {
-			t.Fatalf("%s: /restart is not part of the registered menu", tc.name)
-		}
-		if count > 1 {
-			t.Fatalf("%s: /restart is registered more than once in one menu: %d", tc.name, count)
+			if count == 0 {
+				t.Fatalf("%s: /restart is not part of the registered menu", tc.name)
+			}
+			if count > 1 {
+				t.Fatalf("%s: /restart is registered more than once in one menu: %d", tc.name, count)
+			}
 		}
 	}
 }
