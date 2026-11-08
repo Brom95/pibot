@@ -21,7 +21,7 @@
   dialog ledger is measured already serialised - `save` holds its lock across the write and the rename - so it
   keeps its own spelling and is not folded into this row.
   - Verify: the 1.2 test passes, and the run-ledger save serialises its writers and names its temp file per write.
-- [ ] 2.3 State the measurement in the chat the defect bit: the reader's message of 20:17:07 reached the agent at
+- [x] 2.3 State the measurement in the chat the defect bit: the reader's message of 20:17:07 reached the agent at
   20:20:52 only after his own `/stop`, and the record of 20:20:52 was not written.
   - Verify: the report quotes both journal timestamps and the pid they came from.
 
@@ -29,8 +29,8 @@
 
 - [x] 3.1 `go test ./... -timeout 90s` and `go vet ./...` clean.
   - Verify: exit 0 for both, quoted as numbers.
-- [ ] 3.2 Rebuild and restart the service the way `AGENTS.md` prescribes.
+- [x] 3.2 Rebuild and restart the service the way `AGENTS.md` prescribes.
   - Verify: `systemctl --user is-active pibot.service` answers `active`.
-- [ ] 3.3 Archive the change.
+- [x] 3.3 Archive the change.
   - Verify: the requirement headings above appear in `openspec/specs/run-interruption/spec.md` and
     `openspec/specs/telegram-bridge/spec.md`.
