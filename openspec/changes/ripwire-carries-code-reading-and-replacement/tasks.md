@@ -37,10 +37,19 @@
 
 ## 2. The tool surface
 
-- [ ] 2.1 Write the pure mapping module `tools/agent-extensions/repo-index-core.js`: verb table (name, argv template,
+- [x] 2.1 Write the pure mapping module `tools/agent-extensions/repo-index-core.js`: verb table (name, argv template,
   required args, paging args), argument validation, refusal messages for unknown verb and missing path.
   - Verify: `node --test tools/agent-extensions/` passes; every verb in the table maps to a command line that the CLI
     accepts, checked by a test that renders argv for all verbs.
+  - **Done 2026-11-08, measured:** `node --test tools/agent-extensions/` on node v26.13.0 gives **tests 14, pass 14,
+    fail 0, skipped 0, 80 ms**. The table holds 29 read verbs, 3 edit verbs, 15 shape knobs; all 32 verbs render argv
+    from one fixture table, and a second test asserts the fixture knows exactly the exported verb names, so a verb cannot
+    arrive without a test. One test runs the real `ripwire --help` and proves the module invents no flag — with ripwire
+    absent it **skips with a reason**, it does not pass by silence. Refusals held by tests: unknown verb (answers with
+    the verb list), missing required argument, missing payload on an edit verb, an argument the verb does not take, an
+    unknown shape knob, the same flag twice, a non-integer number, a missing repository path, and a table putting two
+    plain arguments on one flag. The tests caught two real bugs on the way: a switch verb (--tree) emitted no flag at
+    all, and payload wore the verb's own flag instead of --edit-payload.
 - [ ] 2.2 Add the truncation decision to the module: given answer bytes and a declared ceiling, decide keep-or-cut and
     produce the "what was dropped" line.
   - Verify: `node --test` covers under-ceiling, exactly-at-ceiling and over-ceiling with the dropped-part named.
