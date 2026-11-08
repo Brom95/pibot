@@ -48,6 +48,7 @@ const READ_VERBS = {
 	trace: { flag: "--from-trace", args: { file: "value" }, want: ["file"] },
 	variable_flow: { flag: "--slice", args: { symbol: "value", flow: { flag: "--slice-flow", kind: "value" }, depth: { flag: "--slice-depth", kind: "number" } }, want: ["symbol"] },
 	outline: { flag: "--outline", args: { symbol: "value" }, want: ["symbol"] },
+	fetch_body: { flag: "--expand", args: { names: "value" }, want: ["names"] },
 	search: { flag: "--grep", args: { pattern: "value", scope: { flag: "--grep-scope", kind: "value" }, context: { flag: "--grep-context", kind: "number" } }, want: ["pattern"] },
 	// one call, many lookups
 	sweep: { flag: "--batch", args: { file: "value" }, want: ["file"] },

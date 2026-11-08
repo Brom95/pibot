@@ -133,7 +133,7 @@ function readParameters(verbs: string[]) {
 			path: { type: "string", description: "The repository this question is about: absolute, or relative to the working directory." },
 			verb: { type: "string", enum: verbs, description: "One lookup. Verbs: " + verbList + "." },
 			args: objectSchema({ description: "The verb's own arguments (symbol, task, pattern, endpoints, location, file, names, claim, expr...)." }),
-			shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine." }),
+			shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. machine answers as JSON without ripwire's legend; token_budget is a soft row target. A knob this verb ignores comes back as ripwire's own notice inside a complete answer - read that notice and adjust the request instead of repeating it unchanged." }),
 			calls: {
 				type: "array",
 				items: { type: "object", properties: { verb: { type: "string", enum: verbs }, args: objectSchema({}), shape: objectSchema({}) }, required: ["verb"] },
@@ -232,7 +232,7 @@ export function buildTools(deps: Deps) {
 			"For who-calls-this, what-touches-this or what-a-change-is-worth use repo_read (verbs callers, callees, uses, reach, affected_tests), not grep and not a whole-file read.",
 			"For a literal string in the code the ordinary grep stays the answer; repo_read's search verb is for a pattern whose enclosing function you want named.",
 			"Ask repo_read for several lookups in its calls array in one turn instead of several calls in a row; the answer keeps their order and names the part that failed.",
-			"repo_read answers are size-bounded. When a part says what was dropped, page it (shape limit, offset, rank_top, token_budget) or narrow the verb - do not re-run the same request unchanged.",
+			"repo_read answers are size-bounded. When a part says what was dropped, page it (shape limit, offset, rank_top, token_budget) or narrow the verb; the same request repeated unchanged returns the same cut.",
 			"When repo_read refuses, read its words: an unknown verb comes back with the list of verbs, a missing argument names the argument it needs.",
 			"When a task belongs to a change in openspec/changes, ask repo_read verb docs_recall for its design and decisions before choosing between them.",
 		],
@@ -281,7 +281,7 @@ export function buildTools(deps: Deps) {
 		description: "Change one definition by address through the ripwire index: replace a whole definition, or insert text before or after it. An ambiguous address lists candidates and writes nothing.",
 		promptSnippet: "Replace or insert one whole definition by address (name, file:name, or @FILE:LINE); refusals name the fix and write nothing.",
 		promptGuidelines: [
-			"Address a replacement with repo_edit (replace_body, insert_before, insert_after), never with a splice through bash, sed or a hand-written block edit.",
+			"Address a replacement with repo_edit (replace_body, insert_before, insert_after): it is the route that keeps every byte outside the addressed definition intact.",
 			"Before repo_edit replaces a definition, ask repo_read verb reach for its blast radius and verb people for who owns it.",
 			"repo_edit payload is the whole new definition, signature through closing brace; an empty payload is refused, never read as a deletion.",
 			"repo_edit passes the CLI's refusal through unchanged: an ambiguous name comes back with its candidates, a stale index names the read that clears it. Retry with the address the refusal asked for.",
@@ -316,7 +316,7 @@ export function buildTools(deps: Deps) {
 			"ripwire_state answers about the ripwire build itself, not about a repository: it takes clone rather than path, and repo_read and repo_edit stay the tools for the code.",
 			"Before claiming anything about the ripwire version, read it from ripwire_state and quote its counts: a build can be ahead of the release tag and behind the branch at once.",
 			"ripwire_state never changes anything, and nothing installed here updates ripwire; an applied update is the reader's to ask for by name.",
-			"When ripwire_state names a part it could not reach, say so with that name and do not guess the value the fetch would have given.",
+			"When ripwire_state names a part it could not reach, quote that name and leave the value a fetch would have given unsaid.",
 		],
 		parameters: {
 			type: "object",
