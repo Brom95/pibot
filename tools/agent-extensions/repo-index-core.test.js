@@ -178,6 +178,81 @@ test("no flag this module can emit is invented: every one appears in ripwire --h
 	assert.deepEqual(missing, [], "the module speaks flags the CLI does not declare");
 });
 
+
+test("an answer under the ceiling comes back untouched, and no notice is written", () => {
+	const built = core.truncateAnswer({ text: "hello", ceilingBytes: 20 });
+	assert.equal(built.ok, true);
+	assert.equal(built.text, "hello");
+	assert.equal(built.droppedBytes, 0);
+	assert.equal(built.notice, null);
+	assert.equal(built.bytes, 5);
+	assert.equal(built.keptBytes, 5);
+});
+
+test("an answer exactly at the ceiling is kept whole - that is where the tool stops cutting", () => {
+	const built = core.truncateAnswer({ text: "x".repeat(32), ceilingBytes: 32 });
+	assert.equal(built.ok, true);
+	assert.equal(Buffer.byteLength(built.text, "utf8"), 32);
+	assert.equal(built.notice, null);
+	assert.equal(built.droppedBytes, 0);
+});
+
+test("an answer over the ceiling is cut, and the line names what was dropped", () => {
+	const text = "abcdefghij".repeat(30); // 300 bytes
+	const built = core.truncateAnswer({ text, ceilingBytes: 120 });
+	assert.equal(built.ok, true);
+	assert.ok(built.droppedBytes > 0, "the dropped part must be counted");
+	assert.match(built.notice, /^\u2026 \d+ B dropped of 300 B, \d+ B kept/);
+	assert.match(built.notice, /the tail is missing/);
+	assert.match(built.notice, /--limit/);
+	assert.ok(Buffer.byteLength(built.text, "utf8") <= 120, "the result respects the ceiling it was given");
+	assert.ok(text.startsWith(built.text.split("\n")[0]), "what is kept is the head of the answer, not a slice from the middle");
+});
+
+test("the cut never splits a character: every byte of the result decodes", () => {
+	const text = "\u0430".repeat(200); // 800 bytes of two-byte Cyrillic letters
+	for (const ceiling of [170, 200, 261, 400, 799, 801]) {
+		const built = core.truncateAnswer({ text, ceilingBytes: ceiling });
+		assert.equal(built.ok, true, "ceiling " + ceiling + " refused: " + built.reason);
+		assert.equal(built.text.includes("\ufffd"), false, "ceiling " + ceiling + " cut a character in half");
+		assert.ok(Buffer.byteLength(built.text, "utf8") <= ceiling, "ceiling " + ceiling + " overflowed");
+	}
+	// A ceiling smaller than the line of its own accord is refused, not answered with crumbs.
+	for (const ceiling of [1, 3, 5, 7, 61]) {
+		const built = core.truncateAnswer({ text, ceilingBytes: ceiling });
+		assert.equal(built.ok, false, "ceiling " + ceiling + " must be refused outright");
+		assert.match(built.reason, /cannot hold both an answer/);
+	}
+});
+
+test("a ceiling too small to hold the notice is refused, not answered with an empty string", () => {
+	const built = core.truncateAnswer({ text: "x".repeat(400), ceilingBytes: 12 });
+	assert.equal(built.ok, false);
+	assert.match(built.reason, /cannot hold both an answer and the line/);
+});
+
+test("the ceiling is a number the caller hands in, never a guess of the module's own", () => {
+	for (const bad of [0, -5, 1.5, "20000", undefined, null, NaN]) {
+		const built = core.truncateAnswer({ text: "abc", ceilingBytes: bad });
+		assert.equal(built.ok, false, "ceiling " + String(bad) + " must be refused");
+		assert.match(built.reason, /positive whole number of bytes/);
+	}
+});
+
+test("the notice lives inside the budget at every ceiling tried", () => {
+	for (const ceiling of [240, 4096, 20000]) {
+		const built = core.truncateAnswer({ text: "\u0430".repeat(20000), ceilingBytes: ceiling });
+		assert.equal(built.ok, true, "ceiling " + ceiling + " refused: " + built.reason);
+		assert.ok(Buffer.byteLength(built.text, "utf8") <= ceiling, "ceiling " + ceiling + " overflowed");
+		const full = Buffer.byteLength("\u0430".repeat(20000), "utf8");
+		assert.ok(built.droppedBytes > 0, "a 40 KB answer must report a dropped part at ceiling " + ceiling);
+		assert.equal(built.keptBytes + built.droppedBytes, full, "kept plus dropped must be the whole answer");
+		assert.ok(built.bytes >= built.keptBytes, "bytes counts the notice line, keptBytes does not");
+		assert.ok(built.text.endsWith(built.notice), "the notice is the last thing in the answer");
+		assert.equal(built.text.split(built.notice).length, 2, "the notice appears exactly once");
+		assert.equal(Buffer.byteLength(built.text, "utf8"), built.bytes, "bytes is the byte length of exactly what is handed back");
+	}
+});
 test("the table is not silently growing flags the tests never saw", () => {
 	const known = new Set([
 		...Object.values(core.READ_VERBS).map((s) => s.flag),

@@ -50,9 +50,19 @@
     unknown shape knob, the same flag twice, a non-integer number, a missing repository path, and a table putting two
     plain arguments on one flag. The tests caught two real bugs on the way: a switch verb (--tree) emitted no flag at
     all, and payload wore the verb's own flag instead of --edit-payload.
-- [ ] 2.2 Add the truncation decision to the module: given answer bytes and a declared ceiling, decide keep-or-cut and
+- [x] 2.2 Add the truncation decision to the module: given answer bytes and a declared ceiling, decide keep-or-cut and
     produce the "what was dropped" line.
   - Verify: `node --test` covers under-ceiling, exactly-at-ceiling and over-ceiling with the dropped-part named.
+  - **Done 2026-11-08, measured:** `truncateAnswer({text, ceilingBytes})` in the same module; the ceiling is handed in by
+    the caller, the module owns the cut. `node --test tools/agent-extensions/`: **tests 21, pass 21, fail 0, 64 ms**.
+    Under-ceiling and exactly-at-ceiling come back byte-identical with `notice: null` and `droppedBytes: 0`. Over-ceiling
+    returns the head plus one notice line that names the counts and the way out:
+    `\u2026 180 B dropped of 300 B, 120 B kept \u2026 the tail is missing; page it (--limit, --top-k, --sections) or narrow the verb`.
+    Three properties the tests hold and the design needs: the notice lives **inside** the budget (a loop shrinks the head
+    until `bytes <= ceiling`), `keptBytes + droppedBytes` is always the whole answer the CLI gave, and the cut steps back
+    off a UTF-8 continuation byte, so no result contains U+FFFD at any ceiling from 170 to 801 on an 800-byte Cyrillic
+    answer. A ceiling too small to hold both an answer and the line that says it was cut is **refused**, not answered
+    with crumbs.
 - [ ] 2.3 Register `repo_read` in `tools/agent-extensions/repo-index.ts` over the module: one call carries either one
     verb request or a sweep of several, returns the CLI answer in order, and marks a failed part without discarding the
     rest.

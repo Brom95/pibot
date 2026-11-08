@@ -211,4 +211,62 @@ function allFlags() {
 	return [...flags].sort();
 }
 
-module.exports = { buildArgv, allFlags, verbNames, lookup, READ_VERBS, EDIT_VERBS, SHAPE_FLAGS };
+
+// ---------------------------------------------------------------------------
+// The size bound of an answer (design D8). The ceiling is handed in by the caller -
+// the extension owns the number, the module owns what a cut looks like.
+// ---------------------------------------------------------------------------
+
+const DROP_TAIL = " \u2026 the tail is missing; page it (--limit, --top-k, --sections) or narrow the verb";
+
+/** Cut a UTF-8 string at a byte budget without splitting a character. */
+function utf8Cut(text, byteBudget) {
+	const buf = Buffer.from(text, "utf8");
+	let end = Math.min(Math.max(0, byteBudget), buf.length);
+	while (end > 0 && (buf[end] & 0xc0) === 0x80) end -= 1; // step back off a continuation byte
+	const head = buf.subarray(0, end).toString("utf8");
+	return { text: head, bytes: Buffer.byteLength(head, "utf8") };
+}
+
+/**
+ * Keep an answer inside a byte ceiling, or say exactly what was dropped.
+ *
+ * @param {{text: string, ceilingBytes: number}} request
+ * @returns {object} ok:true with text/bytes/ceiling/droppedBytes/notice, or ok:false with a reason
+ */
+function truncateAnswer(request) {
+	const text = request && request.text;
+	const ceiling = request && request.ceilingBytes;
+	if (typeof text !== "string") return refuse('truncate: "text" must be a string');
+	if (!Number.isInteger(ceiling) || ceiling < 1) {
+		return refuse("truncate: the ceiling must be a positive whole number of bytes, got " + JSON.stringify(ceiling));
+	}
+	const full = Buffer.byteLength(text, "utf8");
+	if (full <= ceiling) return { ok: true, text, bytes: full, keptBytes: full, ceiling, droppedBytes: 0, notice: null };
+
+	// The notice is inside the budget, not bolted on after it: whatever comes back from here
+	// is no bigger than the ceiling the caller promised.
+	const noticeFor = (keptBytes) => "\u2026 " + (full - keptBytes) + " B dropped of " + full + " B, " + keptBytes + " B kept" + DROP_TAIL;
+	const separator = 1; // the newline in front of the notice
+	let kept = ceiling - separator - Buffer.byteLength(noticeFor(0), "utf8");
+	for (let attempt = 0; attempt < 6; attempt += 1) {
+		const cut = utf8Cut(text, kept);
+		const notice = noticeFor(cut.bytes);
+		const total = cut.bytes + separator + Buffer.byteLength(notice, "utf8");
+		if (total <= ceiling) {
+			return {
+				ok: true,
+				text: cut.text + "\n" + notice,
+				bytes: total, // what the caller may hand out, notice included
+				keptBytes: cut.bytes, // the answer proper, notice excluded
+				ceiling,
+				droppedBytes: full - cut.bytes,
+				notice,
+			};
+			// keptBytes + droppedBytes is always the whole answer the CLI gave.
+		}
+		kept -= total - ceiling;
+	}
+	return refuse("truncate: a ceiling of " + ceiling + " B cannot hold both an answer and the line that says it was cut");
+}
+module.exports = { buildArgv, allFlags, verbNames, lookup, truncateAnswer, utf8Cut, READ_VERBS, EDIT_VERBS, SHAPE_FLAGS };
