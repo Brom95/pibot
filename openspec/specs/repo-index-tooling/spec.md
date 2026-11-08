@@ -1,6 +1,12 @@
-# repo-index-tooling Specification Delta
+# repo-index-tooling Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines how the agent reads and changes this repository through the ripwire index: one reading tool, one
+addressed editing tool, the version pair that says what is installed and what an update would involve, and
+the failure modes that leave ordinary tools usable.
+
+## Requirements
 
 ### Requirement: Repository reading goes through the index
 
@@ -86,27 +92,22 @@ safe to ask at any moment: read-only, bounded in time, and honest when the netwo
 - **WHEN** the upstream query fails
 - **THEN** the answer says which part it could not reach and still reports the local revisions
 
-### Requirement: An update is planned, approved, then reported
+### Requirement: An update is planned and reported, never applied by the agent
 
-The system SHALL answer an update request with the exact commands it would run and SHALL change nothing until the
-reader asks for the named action. An applied update SHALL report the revision it replaced and the revision it
-installed.
+The system SHALL answer an update request with the exact commands it would run and SHALL change nothing: applying an
+update belongs to the reader. Once the reader has applied one, the state answer SHALL report the revision that is
+installed now and the newest release tag the answer could reach.
 
 #### Scenario: Update asked for
 
 - **WHEN** the agent asks what an update would involve
 - **THEN** the answer names the fetch and build commands and no file or process was touched
 
-#### Scenario: Update approved by name
+#### Scenario: The reader applies an update
 
-- **WHEN** the reader has asked for the update by name
-- **THEN** the build runs in the clone, the installed binary is replaced after it, and the answer carries the revision
-  before and after
-
-#### Scenario: The build fails
-
-- **WHEN** the build does not finish
-- **THEN** the installed binary is the one that was in place before, and the failure is reported as the build gave it
+- **WHEN** the reader has replaced the binary himself
+- **THEN** the state answer names the revision now installed and the tag it sits at or behind, and the agent never
+  started a build
 
 ### Requirement: The extension fails open
 
