@@ -24,6 +24,9 @@ export type Deps = {
 	readTimeoutMs: number;
 	editTimeoutMs: number;
 	maxAnswerBytes: number;
+	git: string;
+	runGit: (argv: string[], stdin: string | undefined, timeoutMs: number, signal?: AbortSignal) => Promise<RunResult>;
+	clone: string;
 };
 
 // The ceiling D8 asks for: measured answers in this repository ran up to 47 806 bytes (row 1.3),
@@ -81,12 +84,16 @@ export function makeRunCli(binary: string) {
 
 export function defaultDeps(): Deps {
 	const binary = process.env.PIBOT_RIPWIRE_BIN || "ripwire";
+	const git = process.env.PIBOT_GIT_BIN || "git";
 	return {
 		binary,
 		runCli: makeRunCli(binary),
 		readTimeoutMs: envInt("PIBOT_REPO_INDEX_READ_MS", DEFAULT_READ_TIMEOUT_MS),
 		editTimeoutMs: envInt("PIBOT_REPO_INDEX_EDIT_MS", DEFAULT_EDIT_TIMEOUT_MS),
 		maxAnswerBytes: envInt("PIBOT_REPO_INDEX_MAX_BYTES", DEFAULT_MAX_ANSWER_BYTES),
+		git,
+		runGit: makeRunCli(git),
+		clone: process.env.PIBOT_RIPWIRE_CLONE || "/home/brom/ripwire",
 	};
 }
 
@@ -162,6 +169,27 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 	const cut = core.truncateAnswer({ text: joined(ran), ceilingBytes });
 	if (ran.code !== 0) return { ok: false, text: "REFUSED (exit " + ran.code + "): " + cut.text };
 	return { ok: true, text: cut.text };
+}
+
+/**
+ * Two `rev-list --count` calls are the whole comparison, stated from the installed build's side:
+ * ahead = commits the build has that `reference` lacks, behind the other way. A revision the clone
+ * has never heard of is an answer, not a crash: it is named, and the rest of the story is reported.
+ */
+async function countGap(deps: Deps, clone: string, revision: string, reference: string, signal?: AbortSignal) {
+	if (revision === reference) return core.versionGap(0, 0);
+	const aheadCmd = core.revCountCommand(clone, reference, revision);
+	const behindCmd = core.revCountCommand(clone, revision, reference);
+	if (!aheadCmd.ok) return { ok: false, reason: aheadCmd.reason };
+	if (!behindCmd.ok) return { ok: false, reason: behindCmd.reason };
+	const ahead = await deps.runGit(aheadCmd.argv, undefined, deps.readTimeoutMs, signal);
+	const behind = await deps.runGit(behindCmd.argv, undefined, deps.readTimeoutMs, signal);
+	const bad = ahead.code !== 0 ? ahead : behind.code !== 0 ? behind : null;
+	if (bad) {
+		const words = joined(bad).slice(0, 160);
+		return { ok: false, reason: "git cannot compare " + revision + " with " + reference + " in this clone: " + words };
+	}
+	return core.versionGap(ahead.stdout.trim(), behind.stdout.trim());
 }
 
 export function buildTools(deps: Deps) {
@@ -249,7 +277,76 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	return [repoRead, repoEdit];
+	// Row 4.1: the version story, read-only. Design D4 - the answer is a revision comparison, because
+	// an install can be ahead of the release tag and behind the branch in the same breath, and a
+	// version compare would report equality. Nothing here builds, installs or checks anything out.
+	const repoToolState = {
+		name: "ripwire_state",
+		label: "Ripwire state",
+		description: "Say what ripwire is installed and how far it sits from the local clone and the newest release tag, as revision counts: installed version and build revision, clone HEAD, newest tag and its date, ahead/behind between them. Read-only; it can fetch tags and never builds or installs.",
+		promptSnippet: "Report the installed ripwire build revision and its ahead/behind against the clone HEAD and the newest release tag; read-only, never updates anything.",
+		promptGuidelines: [
+			"ripwire_state answers about the ripwire build itself, not about a repository: it takes clone rather than path, and repo_read and repo_edit stay the tools for the code.",
+			"Before claiming anything about the ripwire version, read it from ripwire_state and quote its counts: a build can be ahead of the release tag and behind the branch at once.",
+			"ripwire_state never changes anything, and nothing installed here updates ripwire; an applied update is the reader's to ask for by name.",
+			"When ripwire_state names a part it could not reach, say so with that name and do not guess the value the fetch would have given.",
+		],
+		parameters: {
+			type: "object",
+			additionalProperties: false,
+			properties: {
+				clone: { type: "string", description: "The ripwire checkout to compare against. Defaults to " + deps.clone + "." },
+				fetch: { type: "boolean", description: "Refresh tags in the clone first (default true). False answers from what the clone already holds - the offline form of the same question." },
+			},
+		},
+		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
+			const clone = typeof params.clone === "string" && params.clone !== "" ? params.clone : deps.clone;
+			const fetch = params.fetch !== false;
+			const plan = core.stateCommands({ clone, fetch });
+			if (!plan.ok) return textResult("ripwire_state: " + plan.reason, { refused: true });
+			const unreachable: { id: string; error: string }[] = [];
+			const ran: Record<string, RunResult> = {};
+			for (const step of plan.steps) {
+				const isCli = step.binary === "cli";
+				const out = await (isCli ? deps.runCli : deps.runGit)(step.argv, undefined, deps.readTimeoutMs, signal);
+				const name = isCli ? deps.binary : deps.git;
+				if (out.failedToStart) unreachable.push({ id: step.id, error: name + " did not start: " + out.failedToStart });
+				else if (out.killed) unreachable.push({ id: step.id, error: name + " gave no answer within " + deps.readTimeoutMs + " ms and was stopped" });
+				else if (out.code !== 0) unreachable.push({ id: step.id, error: name + " " + step.argv.join(" ") + " exited " + out.code + ": " + joined(out).slice(0, 200) });
+				else ran[step.id] = out;
+			}
+			const version = ran.version ? core.parseInstalledVersion(ran.version.stdout) : { ok: false as const, reason: "the version step never answered" };
+			const head = ran.head ? core.parseHeadLine(ran.head.stdout) : { ok: false as const, reason: "the clone HEAD was not read" };
+			const tags = core.parseTagList(ran.tags ? ran.tags.stdout : "");
+			const newest = tags.length > 0 ? tags[0] : null;
+			const revision = version.ok ? version.builtFrom : null;
+			let gapToHead: any = { ok: false, reason: revision ? "the clone HEAD is unknown" : "the installed build revision is unknown, so there is nothing to compare" };
+			let gapToTag: any = { ok: false, reason: revision ? "there is no tag to compare with" : "the installed build revision is unknown, so there is nothing to compare" };
+			if (revision && head.ok) gapToHead = await countGap(deps, clone, revision, head.sha, signal);
+			if (revision && newest) gapToTag = await countGap(deps, clone, revision, newest.tag, signal);
+			const state = {
+				clone,
+				fetched: fetch,
+				installedLine: version.ok ? version.line : null,
+				installedVersion: version.ok ? version.version : null,
+				installedRevision: revision,
+				cloneHead: head.ok ? head.sha : null,
+				cloneDate: head.ok ? head.date : null,
+				latestTag: newest ? newest.tag : null,
+				latestTagDate: newest ? newest.date : null,
+				gapToHead,
+				gapToTag,
+				unreachable,
+			};
+			const answer = core.formatState(state);
+			return {
+				content: [{ type: "text" as const, text: answer.text }],
+				details: { state, binary: deps.binary, git: deps.git, refused: false },
+			};
+		},
+	};
+
+	return [repoRead, repoEdit, repoToolState];
 }
 
 export default function activate(pi: { registerTool: (tool: unknown) => void }, injected?: Partial<Deps>) {

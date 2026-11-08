@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Wall seconds of five ripwire CLI calls - the bound the repo-index tool has to answer under.
 #
-#   tools/measure/ripgwire-verb-latency.sh [repo]     # default: this repository
+#   tools/measure/ripwire-verb-latency.sh [repo]     # default: this repository
 #
 # The first call also pays whatever index the repository needs, so the pair for-cold / for-warm
 # is the difference between a cold start and a warm lookup. The edit runs in a scratch directory

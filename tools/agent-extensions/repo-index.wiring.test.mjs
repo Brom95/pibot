@@ -55,14 +55,14 @@ function emptyRunner() {
 
 const ANY_DIR = mkdtempSync(join(tmpdir(), "repo-index-any-"));
 
-test("the extension registers exactly repo_read and repo_edit, each with a snippet and guidelines that name their tool", () => {
+test("the extension registers exactly the tools it ships, each with a snippet and guidelines that name their tool", () => {
 	const tools = toolsWith({});
-	assert.deepEqual(Object.keys(tools).sort(), ["repo_edit", "repo_read"]);
+	assert.deepEqual(Object.keys(tools).sort(), ["repo_edit", "repo_read", "ripwire_state"]);
 	for (const name of Object.keys(tools)) {
 		const tool = tools[name];
 		assert.equal(typeof tool.execute, "function", name + " has no execute");
 		assert.equal(tool.parameters.type, "object");
-		assert.ok(tool.parameters.properties.path, name + " must take the repository as an argument");
+		assert.ok(tool.parameters.properties.path || tool.parameters.properties.clone, name + " must name its subject as an argument: path for a repository, clone for the ripwire build");
 		assert.ok(typeof tool.promptSnippet === "string" && tool.promptSnippet.length > 20 && !tool.promptSnippet.includes("\n"), name + " snippet must be one line");
 		assert.ok(Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length >= 4, name + " must carry rule bullets");
 		for (const bullet of tool.promptGuidelines) {

@@ -290,4 +290,127 @@ function truncateAnswer(request) {
 	}
 	return refuse("truncate: a ceiling of " + ceiling + " B cannot hold both an answer and the line that says it was cut");
 }
-module.exports = { buildArgv, allFlags, verbNames, lookup, truncateAnswer, utf8Cut, READ_VERBS, EDIT_VERBS, SHAPE_FLAGS };
+// ---- The version story (row 4.1). Design D4: "newer" is a revision comparison, not a version
+// comparison. The install can sit ahead of the release tag and behind the branch in the same
+// breath, and only two rev-list counts say so out loud.
+
+/** The CLI's own line, e.g. `ripwire 0.6.9 (Release, GNU 13.3.0, built_from=b059ac593)`. */
+function parseInstalledVersion(text) {
+	const line = String(text === undefined || text === null ? "" : text).split("\n")[0].trim();
+	if (line === "") return refuse("state: the installed binary wrote nothing to name its version");
+	const version = line.match(/(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/);
+	const builtFrom = line.match(/built_from=([0-9a-f]{7,40})/);
+	if (!version && !builtFrom) return refuse("state: cannot read a version or a build revision out of " + JSON.stringify(line));
+	return { ok: true, line, version: version ? version[1] : null, builtFrom: builtFrom ? builtFrom[1] : null };
+}
+
+/** Tag lines from `git for-each-ref --format=%(refname:short) %(creatordate:iso-strict)`, newest first.
+ *  A tag name cannot hold a space (git check-ref-format forbids it), so the first space divides. */
+function parseTagList(text) {
+	return String(text === undefined || text === null ? "" : text)
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "")
+		.map((line) => {
+			const space = line.indexOf(" ");
+			return space === -1 ? { tag: line, date: null } : { tag: line.slice(0, space), date: line.slice(space + 1).trim() };
+		});
+}
+
+/** `HEAD 3e5f1a2\t2026-11-05T23:52:10-05:00`. */
+function parseHeadLine(text) {
+	const line = String(text === undefined || text === null ? "" : text).split("\n")[0].trim();
+	if (line === "") return refuse("state: the clone answered nothing about its HEAD");
+	const parts = line.split(/\s+/);
+	if (!/^[0-9a-f]{7,40}$/.test(parts[0])) return refuse("state: expected a revision at the start of " + JSON.stringify(line));
+	return { ok: true, sha: parts[0], date: parts.slice(1).join(" ") || null };
+}
+
+/**
+ * The arithmetic, stated from the installed build's side of the pair: `ahead` commits are ones the
+ * build has and the reference lacks, `behind` ones the other way. Both non-zero means diverged.
+ */
+function versionGap(ahead, behind) {
+	const a = Number(ahead);
+	const b = Number(behind);
+	if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) {
+		return refuse("state: ahead and behind must be non-negative whole numbers, got " + JSON.stringify([ahead, behind]));
+	}
+	let relation = "diverged";
+	if (a === 0 && b === 0) relation = "equal";
+	else if (a === 0) relation = "behind";
+	else if (b === 0) relation = "ahead";
+	return { ok: true, ahead: a, behind: b, relation };
+}
+
+/** `git -C <clone> rev-list --count <from>..<to>` — the command behind one of the two counts. */
+function revCountCommand(clone, from, to) {
+	if (typeof clone !== "string" || clone === "") return refuse("state: a clone directory is required");
+	if (typeof from !== "string" || from === "" || typeof to !== "string" || to === "") {
+		return refuse("state: a rev-list count needs two revisions, got " + JSON.stringify([from, to]));
+	}
+	return { ok: true, binary: "git", argv: ["-C", clone, "rev-list", "--count", from + ".." + to] };
+}
+
+/**
+ * The read-only steps of one state answer, in the order the tool runs them. `fetch: false` drops the
+ * one step that can reach the network, so a test (or an offline machine) still gets the local story.
+ */
+function stateCommands(request) {
+	const clone = request && request.clone;
+	if (typeof clone !== "string" || clone === "") return refuse("state: a clone directory is required");
+	const steps = [];
+	steps.push({ id: "version", binary: "cli", argv: ["--version"] });
+	if (!(request && request.fetch === false)) {
+		steps.push({ id: "fetch", binary: "git", argv: ["-C", clone, "fetch", "--tags", "--quiet"], writes: "tags and refs in the clone, nothing in a working tree" });
+	}
+	steps.push({ id: "head", binary: "git", argv: ["-C", clone, "log", "-1", "--format=%H %cd", "--date=iso-strict", "HEAD"] });
+	steps.push({ id: "tags", binary: "git", argv: ["-C", clone, "for-each-ref", "--sort=-creatordate", "--format=%(refname:short) %(creatordate:iso-strict)", "refs/tags"] });
+	return { ok: true, clone, fetch: !(request && request.fetch === false), steps };
+}
+
+/** How a gap reads in one line, with the counts kept visible. */
+function gapLine(label, gap) {
+	if (!gap || !gap.ok) return label + ": unknown (" + (gap && gap.reason ? gap.reason : "the counts did not arrive") + ")";
+	if (gap.relation === "equal") return label + ": the same revision";
+	return label + ": " + gap.relation + " (" + gap.ahead + " ahead, " + gap.behind + " behind)";
+}
+
+/**
+ * The answer as prose over the same object `details.state` carries. A part that could not be reached
+ * is named by its step id and never guessed at (row 4.2); the rest of the story is still reported.
+ */
+function formatState(state) {
+	const lines = [];
+	const shown = (value, why) => (value === null || value === undefined || value === "" ? "unknown (" + (why || "not read") + ")" : String(value));
+	lines.push("installed ripwire " + shown(state.installedVersion, "the binary answered nothing") + ", built from " + shown(state.installedRevision, "the version line carries no built_from"));
+	lines.push("clone " + state.clone + " HEAD " + shown(state.cloneHead, state.fetchFailed ? "git could not read the clone" : "not read") + (state.cloneDate ? " dated " + state.cloneDate : ""));
+	lines.push("newest tag " + shown(state.latestTag, "the clone holds no tags") + (state.latestTagDate ? " dated " + state.latestTagDate : ""));
+	lines.push(gapLine("installed vs clone HEAD", state.gapToHead));
+	lines.push(gapLine("installed vs " + shown(state.latestTag, "no tag"), state.gapToTag));
+	if (state.unreachable && state.unreachable.length) {
+		lines.push("not reached: " + state.unreachable.map((part) => part.id + " (" + part.error + ")").join("; "));
+	}
+	if (state.fetched === false) lines.push("the clone was read without a fetch (fetch=false)");
+	return { ok: true, text: lines.join("\n") };
+}
+
+module.exports = {
+	buildArgv,
+	allFlags,
+	verbNames,
+	lookup,
+	truncateAnswer,
+	utf8Cut,
+	READ_VERBS,
+	EDIT_VERBS,
+	SHAPE_FLAGS,
+	parseInstalledVersion,
+	parseTagList,
+	parseHeadLine,
+	versionGap,
+	revCountCommand,
+	stateCommands,
+	formatState,
+	gapLine,
+};

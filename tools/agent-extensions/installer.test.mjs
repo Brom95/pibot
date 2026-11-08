@@ -178,7 +178,7 @@ test("PIBOT_AGENT_EXTENSIONS=0 skips the step and touches nothing - the mtime sa
 	assert.equal(existsSync(fresh), false, "a skipped step must not create the destination directory");
 });
 
-test("what the installer writes is what pi loads: the installed entry point registers both tools", async (t) => {
+test("what the installer writes is what pi loads: the installed entry point registers the tools it ships", async (t) => {
 	// pi ships jiti and loads extensions through it; this is the same loader, pointed at the
 	// installed path rather than at the repository source. A module left in the wrong place, or an
 	// entry point pi cannot read, fails here before the daemon ever restarts.
@@ -200,6 +200,6 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	await activate({ registerTool: (tool) => names.push(tool.name) }, {
 		runCli: async () => ({ code: 0, stdout: "x", stderr: "", killed: false, failedToStart: null }),
 	});
-	assert.deepEqual(names.sort(), ["repo_edit", "repo_read"]);
+	assert.deepEqual(names.sort(), ["repo_edit", "repo_read", "ripwire_state"]);
 	rmSync(dest, { recursive: true, force: true });
 });
