@@ -345,3 +345,24 @@ single, well-tested utilities without breaking existing paths.
   чата — нет, и в журнале видно только строку `callback received`. Пишите тапу
   `Callback.From = &telegram.TelegramUser{ID: …}`, а чат берите из `Callback.Message.Chat` (поле
   `Callback.Chat` существует отдельно и нужно только строке журнала `updateRecord`).
+
+- **Меню моста регистрируется в тех областях, которые реально разбирает чат, а не в одной удобной (внедрено
+  2026-11-08, строки 5.1–5.3 change `command-menu-carries-this-project`, заархивирован; требование теперь в
+  `openspec/specs/telegram-bridge/spec.md` — «The command offer is registered where the reader's chat resolves it»).**
+  Частный чат разбирает список команд так: область конкретного чата, затем `all_private_chats`, затем `default`, и
+  каждую сначала с `language_code`, потом без него (core.telegram.org/bots/api, «Determining the list of commands of
+  a specific user», проверено 2026-11-08). Замер того дня: `default` — отобранные мостом 19 пунктов,
+  `all_private_chats` — 20 чужих записей `c00…c19` с описаниями из одних смайлов, `all_group_chats` и область чата
+  пустые; читатель видел вторые. Чужой список написан не этим кодом (`c00`, этот узор описаний и любую запись
+  `all_private_chats` проверил `git log -S` — их нет ни в дереве, ни в истории), но невидимое меню — дефект моста:
+  до правки `setMyCommands` вообще не называл область, то есть писал только `default`, куда клиент в приватном чате
+  не доходит. Сейчас область — обязательный аргумент: `telegram.CommandScope`, `ScopeAllPrivateChats`,
+  `ScopeDefault`, `AdvertScopes()` (`internal/telegram/commands.go`) отвечают две области в порядке разбора,
+  `Client.SetMyCommands(ctx, scope, commands)` кладёт `{"scope":{"type":…}}` на провод и отказывает в необъявленной
+  области до отправки запроса, а `Bot.registerAdvertMenu` (`internal/bot/bot.go`) пишет одно предложение во все
+  объявленные области, начиная с той, что заслоняет остальные, поэтому отказ на второй не оставляет видимую область со
+  старым списком; `applyMenuCommands` и `narrowMenuToDeclared` идут только через неё, а строка журнала выросла:
+  `menu registered chat=… total=… bot=… agent=… scopes=2). Держат это шесть тестов
+  (`internal/telegram/command_scope_test.go`, `internal/bot/menu_scope_test.go`), а прежние счётчики «сколько раз
+  мост предлагал меню» пересчитаны по `menuOffers`: предложение теперь это несколько записей, и считать его по
+  вызовам значит врать про правило областей.
