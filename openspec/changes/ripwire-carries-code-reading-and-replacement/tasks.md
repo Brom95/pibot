@@ -142,8 +142,20 @@
     pibot.service`, which is the restart the bridge needs; the reader has not been asked to restart anything.
 - [ ] 3.3 The reader (or the agent on his named word) runs the installer against the real `~/.pi/agent/extensions/`.
   - Verify: `pi` in a fresh process lists `repo_read`, `repo_edit` and `repo_tool_state` among its tools.
-  - Blocked until the reader names it: writing outside the repository is his call (project rule, «правка в чужом
-    дереве»).
+  - **The reader named it through the bridge on 2026-11-08.** The question asked whether to install and restart; the tap
+    resolved at 11:13:41 as `dialog tap chat=123456789 token="71" index=0 refused=false resolved=true` (callback id
+    `268552337991882458`, data `dlg:71:0`) - index 0 of the two options offered, which was the install-and-restart now
+    one, and it agrees with the text the asking side received back.
+  - **Installed 2026-11-08 at 11:14 against the real directory.** The report the installer gave:
+    `agent extensions: 2 installed, 0 unchanged -> /home/brom/.pi/agent/extensions`, `repo-index.ts` 14 027 B
+    (md5 9f1e8409aef314bdd747620f81f84b70) and `repo-index-core.js` 14 362 B (md5 fec83f26295edcfc9f41999e4b97faa8),
+    both matching the repository copies byte for byte; the directory held nothing under those names before.
+    Before the files were copied, pi's own loader was asked: `createJiti` from the installed release loads
+    `repo-index.ts` and the registration call returns `["repo_read","repo_edit"]`.
+  - **Still open, and named as such:** the Verify line lists `repo_tool_state` among the tools a fresh `pi` should show,
+    and that answer belongs to row 4.1 - it is not built yet, so this row closes after 4.1, not before. The restart the
+    reader chose ran in this same pass and cut this run; the journal of the new bridge process is where a load error
+    would show up, and the next run reads it.
 
 ## 4. The version story and the update
 
