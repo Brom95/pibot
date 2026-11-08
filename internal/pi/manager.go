@@ -2261,6 +2261,10 @@ func (s *Session) closeHeldEnd() {
 // deferHeldEndToAskDeadline is row 12.13: an agent_settled that arrives while an ending is held for its
 // closing ask does not close it. The session arms the bounded deadline and reports true, leaving the run
 // open; with nothing held there is nothing to defer, and it reports false, which is the ordinary close.
+//
+// When the deadline expires the give-up is not only a closed run: the turn the abandoned ask opened is
+// ended too (openspec/changes/the-given-up-ask-still-owns-the-session), because a bridge that releases only
+// its own bookkeeping leaves the reader's next message queued behind a request it walked away from.
 func (s *Session) deferHeldEndToAskDeadline() bool {
 	s.mu.Lock()
 	if s.heldEnd == nil {
@@ -2280,12 +2284,52 @@ func (s *Session) deferHeldEndToAskDeadline() bool {
 		conv := s.ConvID
 		s.mu.Unlock()
 		log.Printf("pibot: closing ask brought no continuation chat=%s within %s: the held run closes with its outcome line", conv, grace)
+		// The valve is looked at here, before the close: finalising the run clears the compaction clock, so
+		// asking the session afterwards would report a clock this give-up erased itself.
+		s.mu.Lock()
+		compacting := s.compactingLocked()
+		s.mu.Unlock()
 		s.closeHeldEnd()
+		s.endAbandonedAskTurn(grace, compacting)
 	})
 	conv := s.ConvID
 	s.mu.Unlock()
 	log.Printf("pibot: agent settled with the closing ask still owed chat=%s: the run is held %s longer for the answer the ask may produce", conv, grace)
 	return true
+}
+
+// endAbandonedAskTurn is the second half of giving up on a closing ask: the turn that ask opened is still
+// standing inside pi, and every message the reader sends next queues behind it. Measured 2026-11-08 in chat
+// 123456789: the grace expired at 20:16:29, the reader wrote at 20:17:07, and his words reached the agent
+// only when his own /stop cut that abandoned turn at 20:20:52.
+//
+// The cut reuses the machinery /stop drives, and `compacting` is the valve read at the moment the grace
+// expired - before the run's close, because finalising a run clears the compaction clock and a cut that
+// asked the session afterwards would find the valve open: a clock this give-up had just erased. While that
+// clock runs the turn is
+// left standing and nothing is sent: /stop carries a reader's request behind its abort, this give-up carries
+// the bridge's own, and nothing in the promise to wait a compaction out includes destroying eleven measured
+// minutes of local summarising for a request nobody asked with. The reader's outcome line is already
+// delivered by the close before this call, and nothing here adds a line to his chat: the verdict belongs to
+// the journal.
+func (s *Session) endAbandonedAskTurn(grace time.Duration, compacting bool) {
+	s.mu.Lock()
+	ctx := s.ctx
+	conv := s.ConvID
+	centre := s.Manager
+	s.mu.Unlock()
+	if centre == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if compacting {
+		log.Printf("pibot: the closing ask the bridge gave up on chat=%s within %s: the turn it opened is left standing (valve=false, a compaction is running)", conv, grace)
+		return
+	}
+	res := s.cutRun(ctx, "the bridge gave up on the answer its closing ask may have produced", centre.cutWaitBound())
+	log.Printf("pibot: the closing ask the bridge gave up on chat=%s within %s: the turn it opened is ended (verdict=%s valve=true)", conv, grace, res.Outcome)
 }
 
 // takeHeldEnd hands a held ending to the caller and clears it so the caller can finalise the run outside

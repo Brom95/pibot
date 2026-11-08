@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/brom/pibot/internal/contract"
@@ -71,6 +73,18 @@ type RunLedgerStore struct {
 	deliveries DeliveryRefs
 	policy     ResumePolicy
 	clock      Clock
+
+	// saveWindow is a test seam: it runs between the temp write and the rename, which is the window in
+	// which two savers of this document collide (openspec/changes/the-given-up-ask-still-owns-the-session,
+	// measured 2026-11-08 22:09:45). It is nil in production.
+	saveWindow func(tmp string)
+
+	// saveMu serialises the writers of this one document. Two goroutines saving at the same moment used
+	// to fight over one temp name, and the rename that landed second had no file left to move: measured
+	// twice within a second on 2026-11-08 22:09:45. saveSeq makes every write's temp name its own, so a
+	// writer never even reaches for a file another write may rename away.
+	saveMu  sync.Mutex
+	saveSeq uint64
 }
 
 // NewRunLedgerStore wires a run record store over one document path. An empty path means the
@@ -371,6 +385,9 @@ func (s *RunLedgerStore) Load() {
 	if !s.enabled() {
 		return
 	}
+	// A process takes ownership of this record at Load: from this moment nothing else on this
+	// machine writes it, so every temp file bearing its name belongs to a writer that is gone.
+	s.sweepTempFiles()
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -406,6 +423,22 @@ func (s *RunLedgerStore) Load() {
 	s.ledger.LoadStopNotes(notes)
 }
 
+// sweepTempFiles drops the temp files a killed writer left next to the document. The requirement is
+// already the old one - a leftover is never the source of truth - and a name that belongs to one write
+// (openspec/changes/the-given-up-ask-still-owns-the-session) makes sweeping the only way a leftover can
+// stop accumulating in the state directory.
+func (s *RunLedgerStore) sweepTempFiles() {
+	matches, err := filepath.Glob(s.path + ".tmp" + "*")
+	if err != nil {
+		return
+	}
+	for _, name := range matches {
+		if err := os.Remove(name); err == nil {
+			log.Printf("ledger: dropped the temp file a writer that did not finish left behind: %s", name)
+		}
+	}
+}
+
 // Save replaces the document atomically: temp file, flush, rename, flush directory. A crash
 // therefore leaves either the previous complete document or the new one, and no half-written
 // record ever needs interpreting.
@@ -413,6 +446,8 @@ func (s *RunLedgerStore) Save() {
 	if !s.enabled() {
 		return
 	}
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
 	doc := runRecordDocument{
 		Open:    map[int64]openRun{},
 		Last:    map[int64]string{},
@@ -459,7 +494,11 @@ func (s *RunLedgerStore) Save() {
 	if err != nil {
 		return
 	}
-	tmp := s.path + ".tmp"
+	s.saveSeq++
+	tmp := s.path + ".tmp" + strconv.Itoa(os.Getpid()) + "-" + strconv.FormatUint(s.saveSeq, 10)
+	// Whatever this write does next, its own temp file does not outlive it: after a rename there is nothing
+	// to remove, and after a failed write the debris would otherwise wait for the next boot to sweep it.
+	defer func() { _ = os.Remove(tmp) }()
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		log.Printf("ledger: cannot write %s: %v", tmp, err)
@@ -474,6 +513,9 @@ func (s *RunLedgerStore) Save() {
 		return
 	}
 	_ = f.Close()
+	if s.saveWindow != nil {
+		s.saveWindow(tmp)
+	}
 	if err := os.Rename(tmp, s.path); err != nil {
 		log.Printf("ledger: cannot replace %s: %v", s.path, err)
 		return
