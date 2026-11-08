@@ -145,7 +145,7 @@ row of its own, and no assertion is loosened without the old and the new promise
       TestLiveMenuNamesAreNotRenamed, TestABridgeOwnNameIsNotTakenByAnAgentCommand,
       TestTheSessionsScreenCarriesNoAgentCommandBlock, TestSessionListKeyboardCarriesAgentCommands,
       TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows.
-- [ ] 4.2 Land it where the reader sees it: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart
+- [x] 4.2 Land it where the reader sees it: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart
       pibot.service`, `systemctl --user is-active pibot.service` answering `active`, and the live read-back of this
       chat: the menu registration line (`total=`, `bot=`, `agent=`), the curation line naming the held-back count,
       the sessions screen command count, and a project command reaching its handler through a press. The row asked
@@ -165,6 +165,49 @@ row of its own, and no assertion is loosened without the old and the new promise
       streamed to the journal, both quoted at 11:59:42 and 12:00:19).
       The row stays open on the two readings that need the Master's hand: the sessions screen command count, which he
       sees when he taps /sessions, and a project command arriving through a menu press, which he makes happen.
+  - **Re-read on the running daemon, 2026-11-08, without a rebuild: the binary already carries this rule.** The
+    process answering now is pid 928429, started `2026-11-07 23:41:42`, `is-active` answering `active`, `NRestarts=0`;
+    `readlink /proc/928429/exe` is `~/.local/bin/pibot` stamped `vcs.revision=84645255293051b2b548638a7eedcffea0fc7ef1`,
+    `vcs.time=2026-11-07T20:40:53Z`, `vcs.modified=false`. Nothing this row adds touches a production file - its two
+    new files are `_test.go` - so the AGENTS.md rebuild-and-restart routine would move nothing in the binary and was
+    not run; the readings below come from the process the last landing produced.
+    `23:41:45 pibot: command warm for chat=123456789 cached 19 agent command(s) from /media/brom/storage/Projects/personal/pibot`,
+    `23:41:45 pibot: menu curated chat=123456789: 13 agent command(s) belonging to the agent environment rather than
+    to this project (skills, installed packages, the agent own commands) are held out of the Telegram command list
+    and stay on the sessions screen` (the same line again at 05:37:54, 05:48:30, 05:48:58),
+    `23:41:45 pibot: menu registered chat=123456789 total=19 bot=13 agent=6`.
+    `agent=6` is the six the rule promises, and it holds while the reported count moves from 17 to 19 - the offer is
+    decided by the paths inside the project root, not by how many commands the environment happens to carry. The
+    `bot=` half is 13 where the 2026-11-06 reading said 12, and the reason is this bridge's own set, not the rule:
+    the emergency row of `emergency-stop-for-runs` added a name this bridge answers itself. In the journal window
+    since that start, `can't parse BotCommand` answers **0** matches.
+  - **The two readings that needed the Master's hand are held by tests, and the rule for why they moved here is the
+    standing one** (AGENTS.md, «Живые проверки»; commit `ddd4d3b`: a criterion of the shape «нажать контрол, снять
+    окно журнала, замерить» closes a coincidence, not an assertion, and such a row has its Verify replaced by a test
+    rather than waiting for a convenient moment in the field). Both readings state facts about what this bridge
+    renders and routes, so both can be held where they belong:
+    - `TestTheSessionsScreenCarriesEveryCommandTheTelegramMenuHoldsOut` drives the post-removal `get_commands`
+      capture - the 17-command machine answer this rule was read off - and reads the count off the keyboard the
+      sessions screen actually sent: the Telegram list carries the 6 this project ships, the curation therefore
+      names 11 held out, and the screen carries a control for every one of the 17, with the 11 named one by one
+      (`search-config`, `llama`, `mcp` and the eight skills) so a command that left the menu without arriving on the
+      screen fails the test by name. Curation moves commands out of the menu; it is not allowed to lose them.
+    - `TestAPressOnASessionsScreenCommandReachesTheAgentInTheAgentsOwnSpelling` renders that screen, then presses
+      the control of `/search-config` - the command the reader tapped at 10:11:05 on 2026-11-06, the reason
+      `a-handled-prompt-never-opens-a-run` exists, and a command the Telegram list does not carry, so the sessions
+      screen is the only door to it. The press reaches the agent as `/search-config`: the transport cannot spell the
+      hyphen, so the control carries `agentcmd:search_config` and the press resolves back.
+  - **Measured not vacuous, by mutation on the committed tree, reverted after each run.** Dropping the command
+    controls from `sessionListKeyboard` fails the count test with `the sessions screen carries 0 command controls
+    for the 17 commands the agent reported`; refusing to denormalise the pressed name in `runAgentCommand` fails
+    the press test with `the press reached the agent as "/search_config" rather than in the spelling the agent
+    answered with`. Both readings are therefore the assertion, not a rendering that happens to pass.
+  - **What the live screen shows today, stated as a reading of the code rather than as a tap.** The live agent now
+    answers 19 commands, so the screen that renders one control per command carries 19 of them in two rows and keeps
+    one session per page under the interface's own row budget (`tui.MaxRows`, measured in
+    `TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows`). This is derived from the count the
+    journal names, and the assertion itself lives in the two tests above; the Master's `/sessions` screen remains a
+    confirmation he may take whenever he likes, and it closes nothing that is not already closed.
 - [ ] 4.3 Ask the reader. He opened this with «мой список команд сессии забит непонятными командами со смайлами
       вместо описания»; the change closes when he says the list is his project's commands, through the question
       bridge, not when the tests turn green.
