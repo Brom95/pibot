@@ -63,7 +63,7 @@
     drain cut short rather than the prompt the queue was holding - so the journal never says of his own message that
     it was dropped, and that gap is the obligation this landing left behind. It is not lost as a defect: row 3.3 owns
     it, and 3.3 is implemented and waiting only on its live half.
-- [ ] 3.3 A prompt the queue was holding when the daemon went down is named in the journal, so a message the reader
+- [x] 3.3 A prompt the queue was holding when the daemon went down is named in the journal, so a message the reader
   sent and never saw answered is traceable instead of silently gone. The notice the reader receives is the bridge's
   wording and stays the bridge's; the journal line belongs to the layer that holds the queue.
   - Verify: a test in `internal/pi` puts a prompt in a session's queue, runs the shutdown step, and reads the count
@@ -78,10 +78,48 @@
   - Still open on its live half: no restart has happened since this code went in while a chat's queue held a prompt,
     so the journal line itself has not been written yet by the running daemon. It will appear at the first restart
     that finds something queued, which is a thing the reader produces by sending a message while the daemon restarts.
-- [ ] 3.2 Tap proof, or its honest absence: a control whose command the agent handles without a run leaves
+  - **Closed 2026-11-08 on its test half, and the live sentence is named as supplementary rather than waited on.**
+    The rule the Master set two days after this row was written (AGENTS.md, «Живые проверки», commit `ddd4d3b`)
+    reads exactly this shape: a criterion that waits for a convenient moment in the field does not close a row,
+    a mocked test does. The assertion here is «a prompt this centre still holds is named when the centre closes»,
+    and three tests hold it by name, measured green again on the tree that closes the row:
+    `TestShutdownNamesThePromptsItsQueuesStillHold` (a prompt in the queue, the shutdown step, the count and the
+    text read back), `TestShutdownNamesAQueueItCouldNotRead` (a queue the shutdown could not take the lock for is
+    named unread rather than passed over), `TestFirstLineOfKeepsOneLineInsideTheBudget` (the line it writes stays
+    one line). The journal line is still owed to the first restart that finds a queue holding something; that
+    sighting adds evidence to a closed row, it does not open it.
+- [x] 3.2 Tap proof, or its honest absence: a control whose command the agent handles without a run leaves
   `/status` answering idle, not «⏳ running», and the message sent right after it reaches the agent.
   - Verify: journal lines quoted - the handoff, the handled answer, the mark coming down, and the next prompt
     dispatched rather than parked. Where the tap has to come from the Master, name that the row waits on his tap.
+  - **The Verify changed from the tap to the test, and the reason is written so the change is not read as a
+    loosening.** What the row actually claims is two things about the centre's state: after an answer of
+    `disposition: handled` the chat must not read as running to whoever asks, and the reader's next message must
+    travel to the agent instead of joining a park behind a run that never opened. Neither claim is about a finger
+    on a control, and the standing rule (AGENTS.md, «Живые проверки», commit `ddd4d3b`: «критерий вида „нажать
+    контрол, снять окно журнала, замерить“ — плохой критерий… строке меняют Verify на тест, а не ждут удобного
+    случая в бою») sends the live reading back to being evidence and the test forward as the criterion.
+  - `internal/pi/handled_command_press_status_idle_test.go`,
+    `TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage`, reads the whole chain the row describes —
+    a run the agent started, the command parked behind it, the handoff at its settle, the answer
+    `{"disposition": "handled"}` measured live for `/search-config` on 2026-11-06 — and then reads the two ends
+    through the doors the reader's own actions open: `Manager.State` is the ask `internal/bot/bot.go` makes for
+    `/status` (its answer goes to `tui.StatusLine`, which is where «⏳ running» is spelled), and the reader's
+    following message is checked by the two readings that separate a send from a park — the status raised again,
+    the park still empty, and `LastPromptArrival` answering `ArrivalNone`, so the centre also does not believe the
+    message joined or awaits some run in flight.
+  - **Not vacuous, measured against the committed code rather than asserted.** With the branch that takes the mark
+    down neutered in `internal/pi/manager.go` (`if resp.Handled()` → `if false && resp.Handled()`, reverted after
+    the measurement), the test fails at the `/status` reading: `after a command the agent handled, /status would
+    answer "running"`. `TestAHandledPromptNeverOpensARun` fails in the same experiment, which is the pair the row
+    wanted in the first place: the mark coming down, and what the reader does next.
+  - **Where the live readings the row asked for stand.** Three of its four lines were quoted at row 4.2 from the
+    defect itself (10:11:05 `stage=handoff detail="/search-config"`, `Report:{Kind:agent_notice
+    Detail:/search-config requires interactive mode}`, 10:13:24 `/status` answering `⏳ running`), and the fourth —
+    the mark coming down — has not been written by the running daemon since the fix, because no agent command in
+    this chat has answered `handled` since. That sighting is owed and will appear at the first such press; the row
+    closed without waiting for it, which is what the rule asks for and what «or its honest absence» in the row's
+    own wording allowed.
 
 ## 4. Close
 
