@@ -322,7 +322,8 @@ single, well-tested utilities without breaking existing paths.
   файлы сессий в `~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/`
   — в них видно, что убитый ран не записал в большую сессию ни одной записи.
 - **У моста три рабочие полосы, и управление моста не ждёт ран, который оно называет (внедрено 2026-11-07,
-  change `reader-text-steers-the-run`, строки 4.1–4.3).** Полосы: `prompts` (что чат просит агента),
+  change `reader-text-steers-the-run`, строки 4.1–4.3, заархивирован 2026-11-08; требование теперь в
+  `openspec/specs/telegram-bridge/spec.md` — «A bridge control is worked while the prompt lane is busy»).** Полосы: `prompts` (что чат просит агента),
   `answers` (что чат отвечает: нажатие на свой контрол либо сообщение на открытый вопрос) и `controls`
   (команды, которые мост отвечает сам). Выбор полосы делает `laneOf` в poll-цикле, до всякой очереди; тело
   цикла вынесено в `dispatchBatch`, чтобы у решения было одно место и одна тестовая поверхность. До этой
