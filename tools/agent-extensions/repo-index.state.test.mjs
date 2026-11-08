@@ -14,7 +14,11 @@ import { fileURLToPath } from "node:url";
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 let jitiFor = null;
 
-async function stateTool(deps) {
+async function stateTool(deps, name) {
+	return toolNamed(name || "ripwire_state", deps);
+}
+
+async function toolNamed(name, deps) {
 	if (!jitiFor) {
 		const releases = join(process.env.HOME, ".pi/agent/install/releases");
 		const entry = readdirSync(releases, { withFileTypes: true })
@@ -31,7 +35,7 @@ async function stateTool(deps) {
 	const activate = typeof mod.default === "function" ? mod.default : mod;
 	const tools = {};
 	await activate({ registerTool: (tool) => { tools[tool.name] = tool; } }, deps);
-	return tools.ripwire_state;
+	return tools[name];
 }
 
 function readdirSyncOK(p) {
@@ -42,16 +46,17 @@ function readdirSyncOK(p) {
 	}
 }
 
-function git(cwd, args) {
-	const ran = spawnSync("git", ["-C", cwd].concat(args), { encoding: "utf8" });
+function git(cwd, args, env) {
+	const ran = spawnSync("git", ["-C", cwd].concat(args), { encoding: "utf8", env: Object.assign({}, process.env, env || {}) });
 	if (ran.status !== 0) throw new Error("git " + args.join(" ") + " failed: " + ran.stderr);
 	return ran.stdout.trim();
 }
 
 /**
- * A(tag v0.0.1) - B - C (HEAD on main) - D (on `next`). Built_from picks which revision the tool
- * is told is installed, and that choice is the whole test: C equals HEAD, A is behind HEAD,
- * D is ahead of it.
+ * A(tag v0.0.1, dated 2020-01-01) - B - C(tag v0.0.2 dated 2020-06-01, HEAD on main) - D (on `next`).
+ * The tags are annotated and dated so "newest tag" is decided by the fixture, not by the clock, and
+ * built_from picks which revision the tool is told is installed: A is behind both HEAD and the newest
+ * tag, C equals HEAD, D is ahead of HEAD.
  */
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "ripwire-state-"));
@@ -60,10 +65,11 @@ function fixture() {
 	git(dir, ["config", "user.name", "fixture"]);
 	git(dir, ["commit", "-q", "--allow-empty", "-m", "A"]);
 	const A = git(dir, ["rev-parse", "HEAD"]);
-	git(dir, ["tag", "v0.0.1"]);
+	git(dir, ["tag", "-a", "-m", "v0.0.1", "v0.0.1"], { GIT_COMMITTER_DATE: "2020-01-01T00:00:00 +0000", GIT_TAGGER_DATE: "2020-01-01T00:00:00 +0000" });
 	git(dir, ["commit", "-q", "--allow-empty", "-m", "B"]);
 	git(dir, ["commit", "-q", "--allow-empty", "-m", "C"]);
 	const C = git(dir, ["rev-parse", "HEAD"]);
+	git(dir, ["tag", "-a", "-m", "v0.0.2", "v0.0.2"], { GIT_COMMITTER_DATE: "2020-06-01T00:00:00 +0000", GIT_TAGGER_DATE: "2020-06-01T00:00:00 +0000" });
 	git(dir, ["checkout", "-q", "-b", "next"]);
 	git(dir, ["commit", "-q", "--allow-empty", "-m", "D"]);
 	const D = git(dir, ["rev-parse", "HEAD"]);
@@ -131,11 +137,11 @@ test("the newest tag and its date are reported, and the counts against it are gi
 	const h = harness(dir, A);
 	const tool = await stateTool(h.deps);
 	const answer = await ask(tool, { clone: dir, fetch: false });
-	assert.equal(answer.state.latestTag, "v0.0.1");
-	assert.ok(answer.state.latestTagDate && answer.state.latestTagDate.length > 10, "the tag must carry a date: " + answer.state.latestTagDate);
-	assert.deepEqual([answer.state.gapToTag.ahead, answer.state.gapToTag.behind], [0, 0]);
-	assert.match(answer.text, /newest tag v0\.0\.1/);
-	assert.match(answer.text, /installed vs v0\.0\.1: the same revision/);
+	assert.equal(answer.state.latestTag, "v0.0.2", "the newest tag by date, not the first one alphabetically");
+	assert.ok(answer.state.latestTagDate && answer.state.latestTagDate.startsWith("2020-06-01"), "the tag must carry its own date: " + +answer.state.latestTagDate);
+	assert.deepEqual([answer.state.gapToTag.ahead, answer.state.gapToTag.behind], [0, 2]);
+	assert.match(answer.text, /newest tag v0\.0\.2/);
+	assert.match(answer.text, /installed vs v0\.0\.2: behind \(0 ahead, 2 behind\)/);
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -149,6 +155,44 @@ test("a failing fetch names the part it could not reach and still answers the lo
 	assert.equal(answer.state.cloneHead, C, "the local revisions are still reported");
 	assert.equal(answer.state.gapToHead.relation, "equal");
 	assert.match(answer.text, /not reach|not reached|fetch/);
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("ripwire_update prints the plan and the revisions, and runs nothing that could build or install (row 4.3)", async () => {
+	const { dir, A } = fixture();
+	const h = harness(dir, A);
+	const tool = await toolNamed("ripwire_update", h.deps);
+	const first = await tool.execute("tc-1", { clone: dir, fetch: false, bin_path: "/tmp/ripwire-under-test" }, undefined);
+	const text = first.content.map((b) => b.text).join("\n");
+	assert.match(text, /behind by 2/);
+	assert.match(text, /git -C .* fetch --tags/);
+	assert.match(text, /cmake -S \. -B build/);
+	assert.match(text, /cmake --build build -j/);
+	assert.match(text, /install -D -m 755 .*\/build\/ripwire \/tmp\/ripwire-under-test/);
+	assert.match(text, /ran none of them and wrote nothing/);
+	assert.equal(first.details.plan.applied, false);
+	assert.equal(first.details.plan.from.revision, A, "the plan must name the revision it comes from");
+	assert.equal(first.details.plan.to.tag, "v0.0.2", "the plan must name the tag it goes to");
+	// the plan must not have run: only read-only git ever reached the runner
+	const banned = ["cmake", "install", "checkout", "reset", "commit", "push", "merge", "rebase"];
+	for (const argv of h.argvSeen) assert.deepEqual(argv.filter((t) => banned.includes(t)), [], "the planner ran something it should not: " + argv.join(" "));
+	const second = await tool.execute("tc-2", { clone: dir, fetch: false, bin_path: "/tmp/ripwire-under-test" }, undefined);
+	assert.equal(second.content.map((b) => b.text).join("\n"), text, "the same question must give the same plan");
+	assert.equal(git(dir, ["status", "--porcelain"]), "", "planning leaves the clone clean");
+	assert.deepEqual(readdirSync(dir).filter((n) => n !== ".git" && n !== "build").sort(), [], "planning creates no directory either");
+	assert.equal(readdirSync(dir).includes("build"), false, "planning must not create build/");
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test("a build that is not behind the newest tag is told so plainly, with no commands offered", async () => {
+	const { dir, C } = fixture();
+	const h = harness(dir, C);
+	const tool = await toolNamed("ripwire_update", h.deps);
+	const out = await tool.execute("tc-3", { clone: dir, fetch: false }, undefined);
+	const text = out.content.map((b) => b.text).join("\n");
+	assert.match(text, /nothing to update: the installed build is not behind v0\.0\.2/);
+	assert.equal(out.details.plan.needed, false, "a build level with the newest tag needs no plan");
+	assert.deepEqual(out.details.plan.commands, [], "no commands for a build that is not behind");
 	rmSync(dir, { recursive: true, force: true });
 });
 

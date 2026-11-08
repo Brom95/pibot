@@ -200,6 +200,6 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	await activate({ registerTool: (tool) => names.push(tool.name) }, {
 		runCli: async () => ({ code: 0, stdout: "x", stderr: "", killed: false, failedToStart: null }),
 	});
-	assert.deepEqual(names.sort(), ["repo_edit", "repo_read", "ripwire_state"]);
+	assert.deepEqual(names.sort(), ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"]);
 	rmSync(dest, { recursive: true, force: true });
 });

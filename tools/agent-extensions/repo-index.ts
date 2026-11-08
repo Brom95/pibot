@@ -27,6 +27,7 @@ export type Deps = {
 	git: string;
 	runGit: (argv: string[], stdin: string | undefined, timeoutMs: number, signal?: AbortSignal) => Promise<RunResult>;
 	clone: string;
+	binPath: string;
 };
 
 // The ceiling D8 asks for: measured answers in this repository ran up to 47 806 bytes (row 1.3),
@@ -94,6 +95,7 @@ export function defaultDeps(): Deps {
 		git,
 		runGit: makeRunCli(git),
 		clone: process.env.PIBOT_RIPWIRE_CLONE || "/home/brom/ripwire",
+		binPath: process.env.PIBOT_RIPWIRE_BIN_PATH || (process.env.HOME ? process.env.HOME + "/.local/bin/ripwire" : ".local/bin/ripwire"),
 	};
 }
 
@@ -190,6 +192,31 @@ async function countGap(deps: Deps, clone: string, revision: string, reference: 
 		return { ok: false, reason: "git cannot compare " + revision + " with " + reference + " in this clone: " + words };
 	}
 	return core.versionGap(ahead.stdout.trim(), behind.stdout.trim());
+}
+
+/**
+ * The read-only reads both ripwire tools need, in one place so the two answers cannot drift: the
+ * CLI's version line, the clone HEAD, the newest tag, and the steps that could not be reached.
+ */
+async function gather(deps: Deps, clone: string, fetch: boolean, signal?: AbortSignal) {
+	const plan = core.stateCommands({ clone, fetch });
+	if (!plan.ok) return { ok: false as const, reason: plan.reason };
+	const unreachable: { id: string; error: string }[] = [];
+	const ran: Record<string, RunResult> = {};
+	for (const step of plan.steps) {
+		const isCli = step.binary === "cli";
+		const out = await (isCli ? deps.runCli : deps.runGit)(step.argv, undefined, deps.readTimeoutMs, signal);
+		const name = isCli ? deps.binary : deps.git;
+		if (out.failedToStart) unreachable.push({ id: step.id, error: name + " did not start: " + out.failedToStart });
+		else if (out.killed) unreachable.push({ id: step.id, error: name + " gave no answer within " + deps.readTimeoutMs + " ms and was stopped" });
+		else if (out.code !== 0) unreachable.push({ id: step.id, error: name + " " + step.argv.join(" ") + " exited " + out.code + ": " + joined(out).slice(0, 200) });
+		else ran[step.id] = out;
+	}
+	const version = ran.version ? core.parseInstalledVersion(ran.version.stdout) : { ok: false as const, reason: "the version step never answered" };
+	const head = ran.head ? core.parseHeadLine(ran.head.stdout) : { ok: false as const, reason: "the clone HEAD was not read" };
+	const tags = core.parseTagList(ran.tags ? ran.tags.stdout : "");
+	const newest = tags.length > 0 ? tags[0] : null;
+	return { ok: true as const, unreachable, version, head, newest, revision: version.ok ? version.builtFrom : null };
 }
 
 export function buildTools(deps: Deps) {
@@ -302,24 +329,9 @@ export function buildTools(deps: Deps) {
 		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
 			const clone = typeof params.clone === "string" && params.clone !== "" ? params.clone : deps.clone;
 			const fetch = params.fetch !== false;
-			const plan = core.stateCommands({ clone, fetch });
-			if (!plan.ok) return textResult("ripwire_state: " + plan.reason, { refused: true });
-			const unreachable: { id: string; error: string }[] = [];
-			const ran: Record<string, RunResult> = {};
-			for (const step of plan.steps) {
-				const isCli = step.binary === "cli";
-				const out = await (isCli ? deps.runCli : deps.runGit)(step.argv, undefined, deps.readTimeoutMs, signal);
-				const name = isCli ? deps.binary : deps.git;
-				if (out.failedToStart) unreachable.push({ id: step.id, error: name + " did not start: " + out.failedToStart });
-				else if (out.killed) unreachable.push({ id: step.id, error: name + " gave no answer within " + deps.readTimeoutMs + " ms and was stopped" });
-				else if (out.code !== 0) unreachable.push({ id: step.id, error: name + " " + step.argv.join(" ") + " exited " + out.code + ": " + joined(out).slice(0, 200) });
-				else ran[step.id] = out;
-			}
-			const version = ran.version ? core.parseInstalledVersion(ran.version.stdout) : { ok: false as const, reason: "the version step never answered" };
-			const head = ran.head ? core.parseHeadLine(ran.head.stdout) : { ok: false as const, reason: "the clone HEAD was not read" };
-			const tags = core.parseTagList(ran.tags ? ran.tags.stdout : "");
-			const newest = tags.length > 0 ? tags[0] : null;
-			const revision = version.ok ? version.builtFrom : null;
+			const got = await gather(deps, clone, fetch, signal);
+			if (!got.ok) return textResult("ripwire_state: " + got.reason, { refused: true });
+			const { unreachable, version, head, newest, revision } = got;
 			let gapToHead: any = { ok: false, reason: revision ? "the clone HEAD is unknown" : "the installed build revision is unknown, so there is nothing to compare" };
 			let gapToTag: any = { ok: false, reason: revision ? "there is no tag to compare with" : "the installed build revision is unknown, so there is nothing to compare" };
 			if (revision && head.ok) gapToHead = await countGap(deps, clone, revision, head.sha, signal);
@@ -346,7 +358,49 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	return [repoRead, repoEdit, repoToolState];
+	// Row 4.3: the update plan, in words. It runs the same read-only reads as ripwire_state and
+	// executes none of the commands it prints; applying a plan is row 4.4 and the reader's to ask for.
+	const ripwireUpdate = {
+		name: "ripwire_update",
+		label: "Ripwire update plan",
+		description: "Print the exact commands that would bring the ripwire binary up to the newest release tag, with the revision it comes from and the tag it goes to, and write nothing. It never builds, never installs and runs no command it prints.",
+		promptSnippet: "Print the commands that would update ripwire to the newest release tag, with the revisions involved; it runs nothing and writes nothing.",
+		promptGuidelines: [
+			"ripwire_update plans in words only: it runs the same read-only git reads as ripwire_state and executes none of the commands it prints.",
+			"Never run the plan ripwire_update printed just because it printed it: applying an update is the reader's step, asked by name.",
+			"Quote the revision before and the tag after out of ripwire_update's own answer; do not compose them from memory or from an earlier run.",
+			"When ripwire_update says the install is not behind the newest tag, there is nothing to plan - say that and offer no build.",
+		],
+		parameters: {
+			type: "object",
+			additionalProperties: false,
+			properties: {
+				clone: { type: "string", description: "The ripwire checkout to plan from. Defaults to " + deps.clone + "." },
+				bin_path: { type: "string", description: "Where the built binary would be installed. Defaults to " + deps.binPath + "." },
+				fetch: { type: "boolean", description: "Refresh tags before planning (default true). False plans from what the clone already holds." },
+			},
+		},
+		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
+			const clone = typeof params.clone === "string" && params.clone !== "" ? params.clone : deps.clone;
+			const binPath = typeof params.bin_path === "string" && params.bin_path !== "" ? params.bin_path : deps.binPath;
+			const got = await gather(deps, clone, params.fetch !== false, signal);
+			if (!got.ok) return textResult("ripwire_update: " + got.reason, { refused: true });
+			if (!got.revision) {
+				return textResult("ripwire_update: the installed build revision is unknown (" + (got.version.ok ? "the version line carries no built_from" : got.version.reason) + "), so there is nothing to plan from", { refused: true, unreachable: got.unreachable });
+			}
+			if (!got.newest) return textResult("ripwire_update: the clone holds no release tag, so there is nothing to plan against", { refused: true, unreachable: got.unreachable });
+			const gapToTarget = await countGap(deps, clone, got.revision, got.newest.tag, signal);
+			const built = core.updatePlan({ clone, target: got.newest, installed: got.version.ok ? got.version : null, gapToTarget, binPath });
+			if (!built.ok) return textResult("ripwire_update: " + built.reason, { refused: true });
+			const answer = core.formatPlan(built);
+			return {
+				content: [{ type: "text" as const, text: answer.ok ? answer.text : built.reason }],
+				details: { plan: built, unreachable: got.unreachable, refused: false },
+			};
+		},
+	};
+
+	return [repoRead, repoEdit, repoToolState, ripwireUpdate];
 }
 
 export default function activate(pi: { registerTool: (tool: unknown) => void }, injected?: Partial<Deps>) {

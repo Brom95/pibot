@@ -395,7 +395,58 @@ function formatState(state) {
 	return { ok: true, text: lines.join("\n") };
 }
 
+/**
+ * The update plan (row 4.3): the exact commands, in order, with the revisions they move between -
+ * and nothing executed and nothing written. `cwd` is carried per command because the build commands
+ * are relative to the clone by design (CONTRIBUTING.md:26).
+ */
+function updatePlan(request) {
+	const clone = request && request.clone;
+	const target = request && request.target;
+	const installed = request && request.installed;
+	if (typeof clone !== "string" || clone === "") return refuse("update: a clone directory is required");
+	if (!target || typeof target.tag !== "string" || target.tag === "") return refuse("update: there is no release tag to plan against");
+	const behind = request.gapToTarget && request.gapToTarget.ok ? request.gapToTarget.behind : null;
+	if (behind === null) return refuse("update: the comparison with " + target.tag + " did not arrive, so there is nothing to plan against");
+	const binPath = request.binPath;
+	if (typeof binPath !== "string" || binPath === "") return refuse("update: an install path is required to name in the plan");
+	const commands = [
+		{ cwd: clone, argv: ["git", "-C", clone, "fetch", "--tags"], display: "git -C " + clone + " fetch --tags", writes: "tags and refs in the clone" },
+		{ cwd: clone, argv: ["cmake", "-S", ".", "-B", "build"], display: "cmake -S . -B build", writes: "build/ inside the clone" },
+		{ cwd: clone, argv: ["cmake", "--build", "build", "-j"], display: "cmake --build build -j", writes: "build/ inside the clone" },
+		{ cwd: clone, argv: ["install", "-D", "-m", "755", clone + "/build/ripwire", binPath], display: "install -D -m 755 " + clone + "/build/ripwire " + binPath, writes: binPath },
+	];
+	return {
+		ok: true,
+		clone,
+		applied: false,
+		from: installed ? { version: installed.version || null, revision: installed.builtFrom || null } : null,
+		to: { tag: target.tag, date: target.date || null },
+		behind,
+		needed: behind > 0,
+		commands: behind > 0 ? commands : [],
+	};
+}
+
+function formatPlan(plan) {
+	const lines = [];
+	const from = plan.from && plan.from.revision ? plan.from.version + " built from " + plan.from.revision : "unknown install";
+	lines.push("installed " + from + "; newest release " + plan.to.tag + (plan.to.date ? " dated " + plan.to.date : "") + "; behind by " + plan.behind);
+	if (!plan.needed) {
+		lines.push("nothing to update: the installed build is not behind " + plan.to.tag);
+		return { ok: true, text: lines.join("\n") };
+	}
+	lines.push("the plan, in order - this call ran none of them and wrote nothing:");
+	for (const step of plan.commands) {
+		lines.push("  (cd " + step.cwd + ") " + step.display + "   # writes: " + step.writes);
+	}
+	lines.push("applying a plan is a separate step, and it is the reader's to ask for by name.");
+	return { ok: true, text: lines.join("\n") };
+}
+
 module.exports = {
+	updatePlan,
+	formatPlan,
 	buildArgv,
 	allFlags,
 	verbNames,

@@ -57,7 +57,7 @@ const ANY_DIR = mkdtempSync(join(tmpdir(), "repo-index-any-"));
 
 test("the extension registers exactly the tools it ships, each with a snippet and guidelines that name their tool", () => {
 	const tools = toolsWith({});
-	assert.deepEqual(Object.keys(tools).sort(), ["repo_edit", "repo_read", "ripwire_state"]);
+	assert.deepEqual(Object.keys(tools).sort(), ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"]);
 	for (const name of Object.keys(tools)) {
 		const tool = tools[name];
 		assert.equal(typeof tool.execute, "function", name + " has no execute");
