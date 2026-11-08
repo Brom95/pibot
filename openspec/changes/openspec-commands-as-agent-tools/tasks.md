@@ -1,0 +1,84 @@
+# Tasks
+
+## 1. Measure the ground
+
+- [ ] 1.1 Quote today's cost of the manual path: how the count is produced, how a row is closed today, how many
+    `status`/`instructions` calls one archive run needed, and the six `openspec-*` skills that exist to compensate.
+  - Verify: proposal.md carries each fact with the command or the file that shows it.
+- [ ] 1.2 Record the version gap: installed version and binary date, latest upstream release tag and date, the
+    documented install command.
+  - Verify: three values quoted with the commands that gave them, including `openspec install --help` for the path.
+- [ ] 1.3 Count the imperative steps in the six `openspec-*` skills and mark which of them are "run this command and
+    read these keys" rather than workflow judgement.
+  - Verify: a table of the steps marked tool-answerable or judgement, per skill; the count of tool-answerable steps is
+    stated as a number.
+
+## 2. The query surface
+
+- [ ] 2.1 Write `tools/agent-extensions/openspec-core.js`: action table (action to argv, required args, the `--json`
+    flag each needs), row parser (row id, title, tick state, its Verify line and note lines), row counter, and the
+    version comparison.
+  - Verify: `node --test tools/agent-extensions/` passes; the row parser over this repository's archived
+    `tasks.md` fixtures reports the same open/closed counts as `grep -c` gives, for at least three archived changes.
+- [ ] 2.2 Register `openspec_query` with actions: `changes` (every active change with counts), `rows` (a change's rows
+    with Verify lines), `status`, `validate`, `show`, `spec`, `list`, `context`, `instructions`, `schemas`,
+    `doctor`, `linked` (D4's one-call linked set).
+  - Verify: in a live `pi` session in this repository, one call answers "what is open across changes", one answers a
+    change's open rows with their Verify lines, one returns `linked` for a change; none of them needed a shell command.
+- [ ] 2.3 Make a failing CLI a failure in the answer, with exit code and the CLI's own message, and make "no OpenSpec
+    root" say that without creating one.
+  - Verify: `node --test` over fixtures for a non-zero exit and for a directory without a root; and a live call in
+    `/tmp` reports no root and leaves no `openspec/` directory behind.
+- [ ] 2.4 Take `path` as an argument everywhere, defaulting to the working repository, so the tool serves any
+    OpenSpec project.
+  - Verify: `node --test` asserts a named path is used for the counts; a live call against a second repository returns
+    that repository's change names.
+
+## 3. Closing a row
+
+- [ ] 3.1 Register `openspec_row_close`: requires the evidence string, writes the tick plus the indented note in the
+    repository's existing shape, and returns before-line, after-line, diff and new counts.
+  - Verify: on a scratch copy of a real `tasks.md`, closing a row produces the note the repository uses, and a diff
+    that touches only that row and its note; a second close of the same row refuses.
+- [ ] 3.2 Refuse a close without evidence, quoting the row's Verify line, and refuse a row name that does not exist,
+    listing nearest names.
+  - Verify: `node --test` covers both refusals and asserts the file bytes were unchanged (hash before and after).
+- [ ] 3.3 Keep every other artifact read-only for the wrapper: no write path exists for proposal, spec delta, design or
+    config.
+  - Verify: a test asserts the module's write surface contains only `tasks.md` paths under a change directory.
+
+## 4. The wrapper's own version
+
+- [ ] 4.1 `openspec_tool_state`: installed version, binary date, latest upstream release tag and date, behind or not,
+    with a stated cache age so repeated calls do not hammer the network.
+  - Verify: `node --test` over fixtures for behind, equal and unreachable upstream; the live answer quotes 1.15.0
+    against the current upstream tag.
+- [ ] 4.2 `openspec_tool_update` prints `openspec install <version>` and the effect on `~/.local/bin/openspec`, and
+    writes nothing until the reader names the action.
+  - Verify: two calls to the plan leave the binary byte-identical (`cmp`), and the plan text names the command from
+    row 1.2.
+- [ ] 4.3 The applied update on the reader's named word, reporting version before and after and refusing mid-task
+    without his word.
+  - Verify: after an approved run, the state answer reports the new version; the row quotes the before/after pair.
+
+## 5. Install path and what it retires
+
+- [ ] 5.1 `tools/agent-extensions/install.sh` covering both extensions of this and the ripwire change: copies to
+    `~/.pi/agent/extensions/`, prints the diff, refuses overwriting a foreign file, and says that activation needs a
+    new `pi` process.
+  - Verify: on a scratch extensions directory the installer is idempotent and reports "unchanged" on the second run;
+    the activation sentence is in the script's output.
+- [ ] 5.2 Measure whether the tool makes the `openspec-*` skills redundant, using the table from row 1.3: after at
+    least five changes worked with the tool, count how many of the tool-answerable steps were still answered by shell.
+  - Verify: the count is a number with its measurement window named, and the proposal for removing (or keeping) each
+    skill is written as a separate change - not executed here.
+- [ ] 5.3 The reader (or the agent on his named word) installs the extension into the real `~/.pi/agent/extensions/`.
+  - Verify: a fresh `pi` process lists `openspec_query`, `openspec_row_close`, `openspec_tool_state`.
+  - Blocked until the reader names it: writing outside the repository is his call.
+
+## 6. Close the change on evidence
+
+- [ ] 6.1 Work one real change end to end (propose, apply rows, close the last row, archive) using the tool for every
+    OpenSpec question, and record every place the agent still reached for `bash` and why.
+  - Verify: the run's log is quoted with fallbacks named; each fallback carries a reason, and an unexplained fallback
+    keeps this row open.
