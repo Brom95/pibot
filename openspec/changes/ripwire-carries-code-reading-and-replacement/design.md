@@ -61,3 +61,22 @@ glue and stays untested; the change says so rather than pretending coverage.
 
 Every handler fails open: an exception inside the extension returns an error result for its own tool and never blocks
 another tool's call. The extension holds no long-lived process; each call spawns the CLI and lets it exit.
+
+## D8. The answer bound, fixed by measurement (row 2.6)
+
+The ceiling is 24 000 bytes, chosen against the answer sizes row 1.3 measured in this repository on 2026-11-08 with
+tools/measure/ripgwire-verb-latency.sh: edit 1 042 B, callers 1 166 B, grep 18 621 B, for 38 172 B, a batch of 8
+lookups 47 806 B. So the ceiling sits at roughly half of the biggest answer seen: a single ordinary lookup arrives
+whole and uncut, and only the largest lenses - the task lens with its folded bodies, and a big batch - ever reach the
+notice line. It is a knob, not a constant: PIBOT_REPO_INDEX_MAX_BYTES overrides it, and the number is handed to the
+pure module by the extension, so no test waits on a production-sized answer to exercise a cut.
+
+A sweep splits the same bound: each part gets floor((ceiling - 320 * parts) / parts), where 320 B per part is the
+worst case for the framing line and the summary line. One lookup therefore keeps 23 680 B of answer, and the notice
+that follows a cut is under 210 B - the kept answer stays below the ceiling by more than the paging line needs, which
+is what this row's Verify asks for. A sweep whose per-part share would fall under 400 B is refused with the number of
+lookups that does fit, rather than answering five questions with five unreadable fragments.
+
+The notice is inside the budget, not added after it: truncateAnswer shrinks the head until the returned byte count
+fits, names kept and dropped counts and the way out (--limit, --offset, --top-k, --token-budget), and refuses a
+ceiling too small to hold both an answer and its own line. A cut is never made inside a character.

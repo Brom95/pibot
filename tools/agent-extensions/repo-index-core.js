@@ -30,8 +30,11 @@ const READ_VERBS = {
 	line_context: { flag: "--at", args: { location: "value" }, want: ["location"] },
 	definitions: { flag: "--defs", args: { names: "value" }, want: ["names"] },
 	doc_mentions: { flag: "--mentions", args: { symbol: "value" }, want: ["symbol"] },
-	people: { flag: "--owners", args: { symbol: "value" }, want: ["symbol"] },
-	cochange: { flag: "--cochange", args: { symbol: "value" }, want: ["symbol"] },
+	// Both of these carry an OPTIONAL value: bare --owners is the whole bus factor, bare
+	// --cochange is the whole co-change table. The renderer emits the bare flag when the
+	// verb's one plain argument is absent.
+	people: { flag: "--owners", args: { symbol: "value" }, want: [] },
+	cochange: { flag: "--cochange", args: { file: "value" }, want: [] },
 	call_path: { flag: "--path", args: { endpoints: "value" }, want: ["endpoints"] },
 	join_symbols: { flag: "--connect", args: { symbols: "value" }, want: ["symbols"] },
 	graph_query: { flag: "--graph-query", args: { expr: "value" }, want: ["expr"] },
@@ -52,9 +55,9 @@ const READ_VERBS = {
 
 // Verbs that change code. Everything here is addressed: a definition, an address, a line seed.
 const EDIT_VERBS = {
-	replace_body: { flag: "--replace-symbol-body", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "file" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
-	insert_before: { flag: "--insert-before-symbol", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "file" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
-	insert_after: { flag: "--insert-after-symbol", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "file" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
+	replace_body: { flag: "--replace-symbol-body", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "stdin" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
+	insert_before: { flag: "--insert-before-symbol", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "stdin" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
+	insert_after: { flag: "--insert-after-symbol", args: { symbol: "value", payload: { flag: "--edit-payload", kind: "stdin" }, target_file: { flag: "--edit-target-file", kind: "value" }, skip_post_check: { flag: "--no-post-check", kind: "bool" } }, want: ["symbol", "payload"] },
 };
 
 // Shape knobs any answer may ask for. Kept separate from the verbs so a verb cannot grow
@@ -64,6 +67,7 @@ const SHAPE_FLAGS = {
 	token_budget: { flag: "--token-budget", kind: "value" },
 	max_tokens: { flag: "--max-tokens", kind: "number" },
 	limit: { flag: "--limit", kind: "number" },
+	offset: { flag: "--offset", kind: "number" },
 	rank_by: { flag: "--rank-by", kind: "value" },
 	order: { flag: "--order", kind: "value" },
 	adaptive: { flag: "--adaptive", kind: "bool" },
@@ -111,6 +115,9 @@ function buildArgv(request) {
 	const args = request.args || {};
 	const shape = request.shape || {};
 
+	if (kind === "edit" && args.payload === "") {
+		return refuse("an empty payload is refused: it must never be read as deleting a definition");
+	}
 	const missing = spec.want.filter((name) => args[name] === undefined || args[name] === "");
 	if (missing.length) {
 		return refuse(
@@ -124,6 +131,7 @@ function buildArgv(request) {
 	if (typeof request.path !== "string" || request.path === "") {
 		return refuse("a repository path is required");
 	}
+	let stdin;
 	const argv = [request.path];
 	// A verb with no arguments is a switch: the CLI flag is the whole request.
 	if (Object.keys(spec.args).length === 0) argv.push(spec.flag);
@@ -143,12 +151,23 @@ function buildArgv(request) {
 
 	for (const [name, decl] of Object.entries(spec.args)) {
 		const value = args[name];
-		if (value === undefined || value === "") continue;
+		if (value === undefined || value === "") {
+			// The verb's one plain argument is its carrier: absent but allowed, the flag goes
+			// out bare (--owners, --cochange). A required one was refused above.
+			if (typeof decl === "string" && plain.length === 1 && name === plain[0]) argv.push(spec.flag);
+			continue;
+		}
 		const isPlain = typeof decl === "string";
 		const flag = isPlain ? spec.flag : decl.flag;
 		const kindOfArg = isPlain ? decl : decl.kind;
 		if (kindOfArg === "bool") {
 			if (value === true) argv.push(flag);
+			continue;
+		}
+		if (kindOfArg === "stdin") {
+			if (typeof value !== "string") return refuse(`"${name}" must be the text to pipe, got ${typeof value}`);
+			stdin = value;
+			argv.push(`${flag}=-`); // the CLI reads the exact bytes from stdin
 			continue;
 		}
 		if (kindOfArg === "number") {
@@ -187,7 +206,9 @@ function buildArgv(request) {
 	for (const [flag, times] of counts) {
 		if (times > 1) return refuse(`flag ${flag} was asked for twice`);
 	}
-	return { ok: true, argv, kind, allowedArgs: [...allowed] };
+	// stdin is the text the caller must pipe: a payload never travels as a command-line
+	// argument, so quoting and argument-length limits stay out of the picture.
+	return { ok: true, argv, kind, stdin, allowedArgs: [...allowed] };
 }
 
 /** The flags a verb's own arguments carry (object form names its flag explicitly). */

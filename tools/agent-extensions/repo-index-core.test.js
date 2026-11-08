@@ -31,7 +31,7 @@ const ARGS_BY_VERB = {
 	definitions: { names: "Drain,Manager" },
 	doc_mentions: { symbol: "run-interruption" },
 	people: { symbol: "handleCallbackQuery" },
-	cochange: { symbol: "Drain" },
+	cochange: { file: "internal/bot/bot.go" },
 	call_path: { endpoints: "HandleUpdate,firePendingRestart" },
 	join_symbols: { symbols: "Drain,Manager,Bot" },
 	graph_query: { expr: "callers(registersAdvertMenu)" },
@@ -45,9 +45,9 @@ const ARGS_BY_VERB = {
 	outline: { symbol: "handleStreamEvent" },
 	search: { pattern: "registerAdvertMenu", scope: "internal/bot", context: 2 },
 	sweep: { file: "/tmp/batch.txt" },
-	replace_body: { symbol: "greet", payload: "/tmp/payload.go" },
-	insert_before: { symbol: "greet", payload: "/tmp/payload.go" },
-	insert_after: { symbol: "greet", payload: "/tmp/payload.go" },
+	replace_body: { symbol: "greet", payload: "void greet() { }" },
+	insert_before: { symbol: "greet", payload: "// a comment" },
+	insert_after: { symbol: "greet", payload: "// a comment" },
 };
 
 function allVerbNames() {
@@ -92,9 +92,13 @@ test("flag mapping is spelled one by one, not left to the generic sweep", () => 
 		[{ path: "r", verb: "variable_flow", args: { symbol: "v", flow: "both", depth: 3 } }, ["r", "--slice=v", "--slice-flow=both", "--slice-depth=3"]],
 		[{ path: "r", verb: "search", args: { pattern: "p", scope: "internal/bot", context: 2 } }, ["r", "--grep=p", "--grep-scope=internal/bot", "--grep-context=2"]],
 		[{ path: "r", verb: "line_context", args: { location: "internal/bot/bot.go:120" } }, ["r", "--at=internal/bot/bot.go:120"]],
-		[{ path: "r", verb: "replace_body", args: { symbol: "g", payload: "/tmp/p.go", skip_post_check: true } }, ["r", "--replace-symbol-body=g", "--edit-payload=/tmp/p.go", "--no-post-check"]],
+		[{ path: "r", verb: "replace_body", args: { symbol: "g", payload: "int f() {}", skip_post_check: true } }, ["r", "--replace-symbol-body=g", "--edit-payload=-", "--no-post-check"]],
 		[{ path: "r", verb: "search", args: { pattern: "p" }, shape: { machine: true, limit: 20 } }, ["r", "--grep=p", "--json", "--limit=20"]],
 		[{ path: "r", verb: "orientation", args: { task: "change the callback handler" } }, ["r", "--for=change the callback handler"]],
+		[{ path: "r", verb: "people", args: {} }, ["r", "--owners"]],
+		[{ path: "r", verb: "people", args: { symbol: "Drain" } }, ["r", "--owners=Drain"]],
+		[{ path: "r", verb: "cochange", args: {} }, ["r", "--cochange"]],
+		[{ path: "r", verb: "search", args: { pattern: "p" }, shape: { limit: 20, offset: 40 } }, ["r", "--grep=p", "--limit=20", "--offset=40"]],
 	];
 	for (const [request, expected] of cases) {
 		const built = core.buildArgv(request);
@@ -118,11 +122,23 @@ test("a verb without its required argument is refused and names the argument", (
 	assert.equal(built.argv, undefined);
 });
 
-test("an edit verb without a payload file is refused", () => {
+test("the payload is handed to the caller to pipe, never put on the command line", () => {
+	const payload = "line one\nline two\nwith \"quotes\" and $(a subst)";
+	const built = core.buildArgv({ path: "r", verb: "replace_body", args: { symbol: "g", payload } });
+	assert.equal(built.ok, true, built.reason);
+	assert.equal(built.argv.includes("--edit-payload=-"), true);
+	assert.equal(built.argv.some((t) => t.includes("line one")), false, "the payload text must not appear in argv");
+	assert.equal(built.stdin, payload);
+});
+
+test("an edit verb without payload text is refused, and an empty one is refused as a deletion", () => {
 	for (const verb of ["replace_body", "insert_before", "insert_after"]) {
-		const built = core.buildArgv({ verb, args: { symbol: "g" } });
+		const built = core.buildArgv({ path: "r", verb, args: { symbol: "g" } });
 		assert.equal(built.ok, false, `${verb} must not build argv without a payload`);
 		assert.match(built.reason, /needs "payload"/);
+		const empty = core.buildArgv({ path: "r", verb, args: { symbol: "g", payload: "" } });
+		assert.equal(empty.ok, false, `${verb} must not read an empty payload as a deletion`);
+		assert.match(empty.reason, /never be read as deleting/);
 	}
 });
 

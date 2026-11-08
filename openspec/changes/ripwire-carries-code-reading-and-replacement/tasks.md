@@ -63,26 +63,54 @@
     off a UTF-8 continuation byte, so no result contains U+FFFD at any ceiling from 170 to 801 on an 800-byte Cyrillic
     answer. A ceiling too small to hold both an answer and the line that says it was cut is **refused**, not answered
     with crumbs.
-- [ ] 2.3 Register `repo_read` in `tools/agent-extensions/repo-index.ts` over the module: one call carries either one
+- [x] 2.3 Register `repo_read` in `tools/agent-extensions/repo-index.ts` over the module: one call carries either one
     verb request or a sweep of several, returns the CLI answer in order, and marks a failed part without discarding the
     rest.
-  - Verify: in a live console `pi` session in this repository, one `repo_read` answers an orientation question, one
-    answers `find_symbol` with a `file:line` seed, and one sweep of four lookups returns four answers with the bogus
-    fifth named; no `bash` call was needed for any of them.
-- [ ] 2.4 Register `repo_edit` for the three address verbs, passing the CLI's refusals through unchanged (ambiguous
+  - Verify (rewritten 2026-11-08 to a mocked test, per «No real time in tests» - a live console criterion is the
+    kind this project calls bad): a test drives `repo_read`'s `execute` through a fake `pi` with `registerTool` captured,
+    against the **real ripwire binary** on a scratch fixture repository the test creates. One call answers an orientation
+    question, one answers a symbol asked with a `file:line` seed, one sweep of five lookups returns five parts in order
+    with the bogus fifth marked failed and the other four kept. The live-console form of this check moves to row 6.1,
+    which is where a live run belongs.
+  - **Done 2026-11-08:** `repo-index.ts` registers `repo_read`; `repo-index.wiring.test.mjs` drives its `execute` with a
+    fake `pi` and the **real ripwire binary** on a git fixture the test builds. Measured run below (rows 2.1-2.6 together):
+    **tests 35, pass 35, fail 0**. Held there: orientation names the fixture's symbol; `line_context` answers the
+    `src/calc.c:6` seed with `main`; a sweep of five answers four in order and marks the fifth `REFUSED`, naming the verbs
+    it knows, with the closing line `5 lookups: 4 answered, 1 refused`; a path that is not a directory and an unknown verb
+    are answered **without starting the CLI** (a counting runner proves the call count is zero).
+- [x] 2.4 Register `repo_edit` for the three address verbs, passing the CLI's refusals through unchanged (ambiguous
     address lists candidates, stale index names the read that clears it, nothing is written on refusal).
-  - Verify: on a scratch copy of a real file, a body replacement leaves every byte outside the definition span
-    identical (compared by `cmp` against the pre-edit copy), an ambiguous name writes nothing, and a stale-index
-    refusal is reported with the same wording the CLI gave.
+  - Verify: same harness, `repo_edit`: on a scratch fixture repository a body replacement leaves every byte outside
+    the definition span identical (the test compares buffers), an ambiguous name exits non-zero, writes nothing and its
+    candidate list reaches the agent verbatim; with a fake runner the CLI's own stderr on refusal is passed through
+    unchanged, including a stale-index wording the test feeds in.
+  - **Done 2026-11-08:** same harness. The payload goes to the CLI as `--edit-payload=-` on **stdin**, so no quoting or
+    argument-length limit is ever in the way (a test asserts the payload text is absent from argv). The replacement test
+    rebuilds the expected file by substituting only the definition span and compares **buffers**: every byte outside the
+    span is identical. Two `dup` definitions in the fixture make the address ambiguous: the call reports `refused`, hands
+    both candidate paths through, and both files are byte-for-byte unchanged. An empty payload is refused before the CLI
+    starts, so it cannot read as a deletion. A fed refusal (`the index is stale (call any read verb first)`) arrives
+    verbatim with `exit 1`. Two more tests cover the process: a call past its bound is killed, and an **aborted** tool call
+    leaves no child behind (`AbortSignal` into `spawn`). A missing binary is an answer, not an exception.
 - [ ] 2.5 Attach the guidance: `promptSnippet` one line per tool, `promptGuidelines` bullets that each name their
     tool - "for who-calls-this use `repo_read` verb `find_symbol`, not grep", "for a literal string the ordinary grep
     stays the answer", "address a replacement with `repo_edit`, never with a splice through bash".
-  - Verify: the rules section of a run with the tools active contains those bullets; a run with the tools inactive
-    does not.
-- [ ] 2.6 Fix the output ceiling by measurement from row 1.3 rather than by taste, and record the choice with the
+  - Verify (rewritten 2026-11-08 to a test over the registered surface; whether `pi` renders them into `<rules>` is
+    pi's documented mechanism and is read off a live run in row 6.1): a test asserts exactly two tools are registered,
+    each with a one-line `promptSnippet`, at least four `promptGuidelines`, every bullet **naming the tool it refers to**,
+    and no bullet starting with "use this tool".
+  - **Done 2026-11-08:** `repo_read` carries 6 bullets, `repo_edit` 5, including the three the row names — who-calls-this
+    goes to `repo_read` not grep, a literal string stays with ordinary grep, a replacement is addressed with `repo_edit`
+    and never spliced through bash.
+- [x] 2.6 Fix the output ceiling by measurement from row 1.3 rather than by taste, and record the choice with the
     numbers behind it.
   - Verify: the ceiling and the measured answers it was chosen against are in design.md, and the biggest allowed
     answer is smaller than the ceiling by the margin the paging line needs.
+  - **Done 2026-11-08:** the ceiling is **24 000 bytes**, recorded as D8 in design.md against the measured answer sizes
+    from row 1.3 (1 042 / 1 166 / 18 621 / 38 172 / 47 806 B), overridable with `PIBOT_REPO_INDEX_MAX_BYTES`. A sweep
+    splits it: `floor((ceiling - 320 * parts) / parts)` per part, so one lookup keeps 23 680 B and the notice line that
+    follows it is under 210 B — the kept answer stays below the ceiling by more than the paging line needs. A sweep of
+    parts whose share would fall under 400 B is refused with the number of lookups that does fit.
 
 ## 3. Install path the repository owns
 
@@ -128,7 +156,9 @@
     `~/.pi/agent/APPEND_SYSTEM.md`, keeping a two-line trigger that points at `repo_read` and `repo_edit`.
   - Verify: the file's byte count before and after is quoted; the deleted guidance exists as `promptGuidelines` text in
     the extension; nothing else in the file changed (`diff` quoted).
-  - Blocked until the reader names it: the global prompt file is his tree.
+  - **The reader named it on 2026-11-08:** «незабудь обновить APPEND_SYSTEM.md когда закончишь». The row stays open until the tools
+    are installed and proven (rows 2.3-2.6, 3.1-3.3, 6.1), because the prompt must not describe tools that do not exist
+    yet - but it is the agent's to do, last, with the byte count before and after and the diff quoted.
 - [ ] 5.2 State in the proposal what becomes redundant in `~/.pi/agent/mcp.json` once the tools are installed, and
     measure the prompt bytes that the seven declarations cost - without editing that file.
   - Verify: the number from row 1.1 is repeated here with the date, and the file is unmodified (`ls -l` mtime quoted).
