@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -148,6 +150,94 @@ func NewSilentClient() *Client {
 // in .js is a pi checkout run through node, which is how that install is laid
 // out: node is resolved and the script becomes the first argument. The working
 // directory is the project the conversation works in.
+// stderrTailBytes bounds what the adapter keeps of the child's error stream for the answer that
+// reports the process gone. It is the number the change what-an-extension-writes-arrives-in-the-journal
+// wrote down: enough of a dying process to read, never a growing buffer.
+const stderrTailBytes = 4 << 10
+
+// stderrSink is where the child's error stream goes, and it does two jobs with one writer. Every line
+// is handed to the daemon's own log the moment it arrives - an extension in this repository speaks
+// through console.error, and a healthy process that never exits is exactly where that line is worth
+// reading and exactly when nothing dumps a buffer - and the tail of the stream is kept for the message
+// that reports the process gone.
+//
+// Before this existed the stream went into a plain bytes.Buffer that nothing read (measured
+// 2026-11-09: grep for the field answers its two assignments and no read), so every one-line message
+// the extensions write - the OpenSpec pointer's block and pass, run-guard's "the run settled with no
+// answer", repo-index's warm notices, user-ask's refusals - was discarded.
+type stderrSink struct {
+	mu      sync.Mutex
+	tail    []byte // the last stderrTailBytes of the stream, for the exit answer
+	pending []byte // a line the child has not finished writing yet
+	// pidOf names the process whose stream this is. It is a function because os/exec knows the pid only
+	// once the child started, and Stderr has to be wired before that; a line can only be written by a
+	// process that exists, so asking at write time is both race-free and always numbered.
+	pidOf func() int
+}
+
+func newStderrSink(pidOf func() int) *stderrSink { return &stderrSink{pidOf: pidOf} }
+
+// label is the prefix every line carries: the stream is the pi process own, and the daemon may run
+// several of them at once.
+func (s *stderrSink) label() string {
+	if s.pidOf == nil {
+		return "pi stderr"
+	}
+	return "pi stderr pid=" + strconv.Itoa(s.pidOf())
+}
+
+func (s *stderrSink) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	s.mu.Lock()
+	s.tail = append(s.tail, p...)
+	if over := len(s.tail) - stderrTailBytes; over > 0 {
+		s.tail = append(s.tail[:0], s.tail[over:]...)
+	}
+	s.pending = append(s.pending, p...)
+	var lines []string
+	for {
+		i := bytes.IndexByte(s.pending, '\n')
+		if i < 0 {
+			break
+		}
+		line := strings.TrimRight(string(s.pending[:i]), "\r")
+		s.pending = s.pending[i+1:]
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	s.mu.Unlock()
+	// Logged outside the lock: log.Printf re-enters the sink's own writer when a test points the
+	// logger at a buffer, and a lock held across that call would be the adapter deadlocking itself.
+	label := s.label()
+	for _, line := range lines {
+		log.Printf("pibot: %s: %s", label, line)
+	}
+	return len(p), nil
+}
+
+// flushStderrTail logs a line the child ended without a newline. The process is gone, so nothing is
+// coming to complete it, and a message lost to a missing newline is the same defect this sink fixes.
+func (s *stderrSink) flushStderrTail() {
+	s.mu.Lock()
+	line := strings.TrimRight(string(s.pending), "\r \n")
+	s.pending = s.pending[:0]
+	s.mu.Unlock()
+	if line != "" {
+		log.Printf("pibot: %s: %s", s.label(), line)
+	}
+}
+
+// StderrTail is the kept tail of the child's error stream, for the message that reports the process
+// gone. It is capped at stderrTailBytes and it is the raw bytes, newlines included.
+func (s *stderrSink) StderrTail() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return string(s.tail)
+}
+
 func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *exec.Cmd {
 	if cliPath == "" {
 		cliPath = "pi"
@@ -201,18 +291,35 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 	if err != nil {
 		return nil, err
 	}
-	var stderrBuf bytes.Buffer
-	cmd.Stderr = &stderrBuf
+	// The child's error stream is drained as it arrives, not kept for a dump nobody reads. Stderr is
+	// wired before Start, because exec.Cmd builds the pipe there; the pid is asked for at write time,
+	// and every line names the process because the daemon may carry several session processes at once.
+	stderr := newStderrSink(func() int {
+		if cmd.Process == nil {
+			return -1
+		}
+		return cmd.Process.Pid
+	})
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
 	c.cmd = cmd
 	c.stdin = stdinPipe
 	c.stdout = stdout
-	c.stderr = &stderrBuf
+	c.stderr = stderr
 	go c.readLoop(stdout)
 	go func() {
 		_ = cmd.Wait()
+		// Whatever the child left without a trailing newline dies with it unless this drains it; the
+		// tail stays available to the owner through StderrTail for the exit answer.
+		stderr.flushStderrTail()
+		// The record that says the process is gone carries the tail of its error stream: the lines are
+		// logged as they arrive, and a death can still outrun the last of them. Written only when the
+		// child actually spoke, so a quiet process leaves no line behind.
+		if tail := strings.TrimSpace(stderr.StderrTail()); tail != "" {
+			log.Printf("pibot: %s ended; its error stream tail follows: %s", stderr.label(), tail)
+		}
 		// The process is gone, so no response line can ever arrive for a request still waiting
 		// on it. Release those senders first, with the identity that says so, and only then tell
 		// the owner that the process ended — that order is what lets Manager::onProcessExit find a
@@ -320,6 +427,19 @@ func (c *Client) Subscribe(fn func(map[string]any)) func() {
 		c.mu.Unlock()
 	}
 	return unsub
+}
+
+// StderrTail is the last bytes the child wrote to its error stream, kept by the sink that drains it.
+// It is what the message reporting a process gone carries, so a death and the lines the process left
+// behind stay in one record instead of one of them being lost with the buffer.
+func (c *Client) StderrTail() string {
+	c.mu.Lock()
+	w := c.stderr
+	c.mu.Unlock()
+	if sink, ok := w.(*stderrSink); ok && sink != nil {
+		return sink.StderrTail()
+	}
+	return ""
 }
 
 func (c *Client) SetOnExit(fn func()) {
