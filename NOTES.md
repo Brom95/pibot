@@ -303,3 +303,25 @@ v26.13.0 и на v24.22.0 одинаково.
 - Оба глагола вызываются из codemode-скрипта напрямую: tools.repo_read({...}) и
   tools.repo_edit({...}) дают ответ в том же прогоне (read 36 мс/1 001 B, edit 73 мс/1 075 B);
   форма tools.repo_read.execute(id, args) используется тестами, в тестах 30 таких вызовов.
+
+## 2026-11-09, 06:2x — MCP-дорога закрыта, что это стоит на самом деле
+
+- Новый процесс моста (pid 1951829, старт 06:10:04) объявляет 11 инструментов: read, bash,
+  edit, write, repo_read, repo_edit, ripwire_state, ripwire_update, web_search, web_fetch,
+  vcc_recall. Ни один не называется mcp__ripwire — запись из mcp.json ушла и правда дешевле
+  объявления, чем была дорога из 35 глаголов.
+- Сколько глаголов было у MCP-сервера, спросили у него самого: ripwire --mcp + JSON-RPC
+  initialize/notifications-initialized/tools/list по stdio отвечает 33 имени. Из них 29 находят
+  пару в таблицах модуля (batch — параметром calls, rank_by — shape-knob’ом, edit_check —
+  квитанцией правки), четыре решены таблицей D11 в design: doc_drift и situational_awareness —
+  глаголом следующим change’ом, stray_content и flags — отказом. Разбор флагов в Go-дереве
+  пибота стоит 11 чтений env в 6 файлах из 335 (замер grep’ом).
+- ALL_TOOLS в codemode отдаёт массив объектов с полями name и description, а не строк.
+  String(t) от такого элемента — «[object Object]», и фильтр по имени молча даёт ноль: так я
+  на минуту объявил, что расширение не загрузилось, хотя tools.repo_read отвечал в том же
+  прогоне. Имена читают у t.name.
+- Разогрев на активации в новом процессе: артефакт pibot перезаписан в 06:10:07 (4 918 307 B),
+  первым же ответом repo_read пришла строка с pid 1951882 («no call waits for it»).
+- Change заархивирован: openspec archive прошёл со rc=0, specs/repo-index-tooling обновлён
+  (+6 требований, ~1 изменено), открытых строк в архивном tasks.md 0 из 16; validate --all —
+  21 passed, 0 failed (21 предмет: change уехал из активных). Коммиты 96a9343 и 53832e2.
