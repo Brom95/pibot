@@ -690,7 +690,16 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 		// reported. Left open, the record is a run with no future, and every later drain stands still for it
 		// (measured live on 2026-11-07: 1m8.7s spent over a run that had been over for 74 s).
 		b.beginRunSettlement(chatID)
-		b.StreamErrorHandler(ctx, chatID, ev.Text)
+		// The distinction row 1.2 of openspec/changes/a-cut-run-comes-back-on-its-own asked for. The bridge knows
+		// which run its own drain ended (drain.go:174 marks the chat before the signal goes), and an error line
+		// about a restart the Master asked for is not his to decode: the record already carries the reason, the
+		// resume director continues that conversation in the new process, and it speaks to the chat only if it
+		// gives up. An abort this bridge did not cause keeps the line it has always had.
+		if b.takeDrainCut(chatID) {
+			log.Printf("bot: run_error chat=%d spent on this bridge own drain, the reader is told nothing: %q", chatID, ev.Text)
+		} else {
+			b.StreamErrorHandler(ctx, chatID, ev.Text)
+		}
 		b.runs.RecordDelivery(chatRef(chatID), b.ledgerDraftRef(chatID))
 		b.runs.CloseRun(chatRef(chatID))
 		b.endRunSettlement(chatID)
