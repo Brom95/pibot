@@ -60,6 +60,10 @@ WRAPPERS = [
 # underscore escaping, and neither is guidance an agent follows.
 CLOSED_ROAD = "mcp__ripwire__"
 LIVE_GUIDANCE_GLOBS = ["AGENTS.md", ".pi/skills/*/SKILL.md", ".pi/prompts/*.md"];
+# The machine-wide rules file and the machine-wide skill catalog guide an agent too. The check covers
+# them although the requirement speaks only of the project: a dead tool name costs the same wherever
+# it is written, and a check is allowed to ask for more than the spec promises.
+MACHINE_GUIDANCE = ["APPEND_SYSTEM.md", "skills/*/SKILL.md"];
 
 VERB_MAP_PATTERNS = ["глаголов ripwire", "глаголов индекса ripwire", "riplike"];
 
@@ -138,12 +142,16 @@ def verb_map_report(root, machine_home):
     return found
 
 
-def closed_road_report(root):
+def closed_road_report(root, machine_home=None):
+    """Live guidance of this project and of this machine, scanned for a tool name that closed."""
     hits = []
-    for pattern in LIVE_GUIDANCE_GLOBS:
-        for path in glob.glob(os.path.join(root, pattern)):
+    places = [os.path.join(root, pattern) for pattern in LIVE_GUIDANCE_GLOBS]
+    if machine_home:
+        places += [os.path.join(machine_home, pattern) for pattern in MACHINE_GUIDANCE]
+    for pattern in places:
+        for path in glob.glob(pattern):
             if CLOSED_ROAD in read(path):
-                hits.append(os.path.relpath(path, root));
+                hits.append(path);
     return hits
 
 
@@ -188,7 +196,7 @@ def main(argv=None):
     print("verb maps of ripwire across the skill catalogs: %d %s" % (len(maps), maps));
     if len(maps) != 1:
         broke += 1
-    hits = closed_road_report(args.root)
+    hits = closed_road_report(args.root, args.machine_home)
     print("live guidance naming the closed %s road: %d %s" % (CLOSED_ROAD, len(hits), hits));
     if hits:
         broke += 1

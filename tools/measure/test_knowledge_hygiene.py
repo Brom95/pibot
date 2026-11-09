@@ -92,7 +92,7 @@ class GuidanceNamesReachableTools(unittest.TestCase):
         self.hygiene = load_script()
 
     def test_live_guidance_names_no_closed_road(self):
-        hits = self.hygiene.closed_road_report(ROOT)
+        hits = self.hygiene.closed_road_report(ROOT, MACHINE_HOME)
         self.assertEqual([], hits, "%s is named as a road by %s" % (self.hygiene.CLOSED_ROAD, hits))
 
 
