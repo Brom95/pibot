@@ -969,3 +969,14 @@ route already won.
 - **Price claims stay out of the description.** The numbers for ${B}search${B} against ${B}callers${B} (4.31 s and 18 620 B against
   0.35 s and 1 167 B on a 917-file repository, 2026-11-08) live in the ${B}ripwire-verbs${B} skill, where a number carries its
   date; the description claims kinds of answer only.
+
+- **Two more things measured tonight, both about the checkers themselves.** (1) The catalogue check
+  `verb_map_report` in `tools/measure/knowledge-hygiene.py` found the ripwire verb map through a phrase in its
+  Russian heading, so translating that heading reported zero maps; it now also matches the skill's own front
+  matter (`name: ripwire-verbs`), which survives any rewrite of the prose. The same pass measured the pattern
+  `"riplike"` dead - `grep -rl riplike` over `~/.pi/agent/skills ~/.pi/agent/extensions` answers empty, and the only
+  files spelling the tool that way were the checker and its test; the test is now
+  `test_the_ripwire_verb_map_lives_in_one_catalog`. (2) `openspec validate --strict` refuses a change that carries no
+  `specs/<capability>/spec.md` delta with exit 1 - so a docs-only change still needs the capability it touches
+  named, and `openspec_query action=doctor` says nothing about it (`"healthy": true` the same minute). Both facts
+  belong to `the-ripwire-verb-map-reads-in-english`, which is where they were hit.

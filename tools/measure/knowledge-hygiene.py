@@ -65,7 +65,12 @@ LIVE_GUIDANCE_GLOBS = ["AGENTS.md", ".pi/skills/*/SKILL.md", ".pi/prompts/*.md"]
 # it is written, and a check is allowed to ask for more than the spec promises.
 MACHINE_GUIDANCE = ["APPEND_SYSTEM.md", "skills/*/SKILL.md"];
 
-VERB_MAP_PATTERNS = ["глаголов ripwire", "verb map of ripwire", "riplike"];
+# The map is found by what identifies it in any language - the skill's own front-matter name - and
+# by the phrasings its headings have carried. The last pattern of the first version was "riplike",
+# a misspelling measured dead on 2026-11-10: nothing on the machine spells the tool that way. The
+# change the-ripwire-verb-map-reads-in-english is what proved the point - a pattern anchored in
+# Russian prose stopped finding the map the day the prose became English.
+VERB_MAP_PATTERNS = ["name: ripwire-verbs", "глаголов ripwire", "verb map of ripwire", "riplike"];
 
 
 def read(path):

@@ -101,11 +101,12 @@ class OneMapPerMachineWideTool(unittest.TestCase):
     def setUp(self):
         self.hygiene = load_script()
 
-    def test_riplike_is_mapped_once_across_the_catalogs(self):
+    def test_the_ripwire_verb_map_lives_in_one_catalog(self):
         if not os.path.isdir(os.path.join(MACHINE_HOME, "skills")) and not os.path.isdir(os.path.join(ROOT, ".pi/skills")):
             self.skipTest("no skill catalog on this machine")
         maps = self.hygiene.verb_map_report(ROOT, MACHINE_HOME)
-        self.assertEqual(1, len(maps), "more than one verb map of the same tool means two skills to choose between: %s" % maps)
+        self.assertEqual(1, len(maps), "one verb map per machine-wide tool, wherever it lives: %s" % maps)
+        self.assertIn("ripwire-verbs", maps[0], "and the one map is the ripwire verb map: %s" % maps)
 
 
 class GuidanceNamesReachableTools(unittest.TestCase):
