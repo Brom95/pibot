@@ -33,9 +33,10 @@
       and stays idempotent. Verify: `node --test tools/agent-extensions/installer.test.mjs` green, and a scratch
       `--dest` run reports "installed" then "unchanged" (the counts are quoted from the run).
   Measured 2026-11-09: node --test tools/agent-extensions/installer.test.mjs -> 9 tests, 9 pass, 0 fail. It covers both halves: the layout expectations now carry `user-ask/index.ts` and `user-ask/user-ask-core.js`, and the idempotency test `run twice, the same installer reports unchanged and changes nothing` asserts the counts `0 installed, 6 unchanged` over a scratch --dest. The real run for this row: `bash tools/agent-extensions/install.sh --extension=user-ask` first refused with a diff (`this installer did not write it`), because an earlier run of the same installer had put that file there and the source had gained the loader-honesty comment since; `--force` then reported `agent extensions: 2 installed, 0 unchanged -> /home/brom/.pi/agent/extensions`, and `cmp` says both installed files match the repository copies byte for byte.
-- [ ] 3.2 The third-party package leaves `~/.pi/agent/settings.json`, the previous file kept in `~/.pi/backups`. Blocked
+- [x] 3.2 The third-party package leaves `~/.pi/agent/settings.json`, the previous file kept in `~/.pi/backups`. Blocked
       until the Master names it: it is his file, outside the repository. Verify: the diff of the line removed and the
       backup path.
+  Measured 2026-11-09: The Master named it in this conversation ("Убрать, я записываю backup"). Backup: /home/brom/.pi/backups/settings.json.2026-11-09-user-ask (cp -a of the file as it stood). The diff of the line removed: - "npm:@juicesharp/rpiv-ask-user-question", leaving packages: ["npm:pi-unsloth-webtools","npm:@sting8k/pi-vcc"] - read back with node, so the file is still valid JSON. Nothing else in the file was touched (one line out, diff -u shows one hunk).
 - [x] 3.3 The installed entry point loads through pi's own loader and registers exactly one `ask_user_question`.
       Verify: the wiring test loads the installed file with jiti (as `installer.test.mjs` does for the other two) and
       asserts the tool name it registers.
