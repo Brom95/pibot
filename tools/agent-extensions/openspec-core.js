@@ -20,7 +20,7 @@
 const ACTIONS = {
 	changes: { argv: () => ["list", "--json"], args: {}, want: [] },
 	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
-	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--json"]), args: { change: "value" }, want: [] },
+	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--all", "--json"]), args: { change: "value" }, want: [] },
 	validate: { argv: () => ["validate", "--all", "--json"], args: {}, want: [] },
 	show: { argv: (p) => ["show", p.item, "--json"], args: { item: "value" }, want: ["item"] },
 	spec: { argv: (p) => ["show", "--spec", p.item, "--json"], args: { item: "value" }, want: ["item"] },
@@ -29,9 +29,9 @@ const ACTIONS = {
 	instructions: { argv: (p) => ["instructions", p.kind, "--json"], args: { kind: "value" }, want: ["kind"] },
 	schemas: { argv: () => ["schemas", "--json"], args: {}, want: [] },
 	doctor: { argv: () => ["doctor", "--json"], args: {}, want: [] },
-	// The linked set - root, store, schema, git state - in one call, which is what status --json
-	// answers without the agent learning five vocabulary variants (spec: one call, no vocabulary).
-	linked: { argv: () => ["status", "--json"], args: {}, want: [] },
+	// The linked set - root, store, schema, git state - in one call: status --change answers it
+	// (measured 2026-11-09: bare status --json exits 1 with "Missing required option --change").
+	linked: { argv: (p) => ["status", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
 };
 
 function withFlags(argv, p) {

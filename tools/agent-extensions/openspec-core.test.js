@@ -180,6 +180,13 @@ test("every action renders argv, and a bad action, a missing or an extra argumen
 	assert.ok(missing.error && missing.argv === undefined, "a missing required argument is refused without argv");
 	const extra = core.buildArgv("changes", { change: "some-change" });
 	assert.ok(extra.error && extra.argv === undefined, "an argument the action does not take is refused without argv");
+	// Measured 2026-11-09 in a live session: bare "openspec status --json" exits 1 with "Missing required
+	// option --change", so the linked set asks for the change it is about and status falls back to --all.
+	assert.deepEqual(core.buildArgv("linked", { change: "some-change" }).argv, ["status", "--change", "some-change", "--json"], "linked asks about one change");
+	const noChange = core.buildArgv("linked", {});
+	assert.ok(noChange.error && noChange.argv === undefined, "linked without a change is refused before anything runs");
+	assert.match(noChange.error, /needs change/, "and the refusal names the argument it wants");
+	assert.deepEqual(core.buildArgv("status", {}).argv, ["status", "--all", "--json"], "status with no change asks about every active change");
 });
 
 test("a failing CLI answers as a failure, carrying the exit code and the CLI's own words", () => {
