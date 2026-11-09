@@ -605,6 +605,7 @@ test("concurrent calls share one warming", async () => {
 	const editCall = f.tools.repo_edit.execute("share2", { path: dir, verb: "replace_body", symbol: "main", payload: "int main(void) { return 0; }" });
 	await new Promise((r) => setImmediate(r));
 	assert.equal(f.children.count, 1, "two calls, one warming child, and neither spawned another parse");
+	assert.equal(f.runner.calls.length, 0, "and neither reached the CLI before the warming reported");
 	f.children.last().close(0);
 	await Promise.all([readCall, editCall]);
 	assert.equal(f.children.count, 1, "still one after both were answered");
