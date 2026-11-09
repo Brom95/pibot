@@ -319,8 +319,8 @@ function readParameters(verbs: string[]) {
 		type: "object",
 		properties: {
 			path: { type: "string", description: "Which repository to ask: leave it out for the one the working directory sits in, name another when the question is about it (absolute, or relative to the working directory)." },
-			verb: { type: "string", enum: verbs, description: "One lookup; give this or calls. Verbs: " + verbList + "." },
-			args: objectSchema({ description: "The verb's own arguments (symbol, task, pattern, endpoints, location, file, names, claim, expr...)." }),
+			verb: { type: "string", enum: verbs, description: "One lookup; give this or calls. Which verb answers which question: callers (who calls a function), callees, uses (where a name is referenced), reach (what one change would break), affected_tests (which tests to run), definitions and locate_name (where a type, struct or function is defined), fetch_body (its body, without reading the file), outline, file_map and orientation (get oriented in a codebase), variable_flow (how a value flows), deletable (dead code to delete), quality_baseline and quality_delta (what an edit costs). Verbs: " + verbList + "." },
+			args: objectSchema({ description: "The verb's own arguments: a symbol or function name, a task in words, a grep-like pattern, endpoints, a file:line location, names, a claim to check, an expression." }),
 				shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. token_budget is a soft row target. machine asks ripwire for JSON, which six verbs answer; limit and offset page only the verbs ripwire itself calls pageable. A knob this verb does not read is dropped from the call and the answer says which one - read that line and ask again without it, the answer in the other shape is already complete." }),
 			calls: {
 				type: "array",
@@ -342,7 +342,7 @@ function editParameters(verbs: string[]) {
 		properties: {
 			path: { type: "string", description: "Which repository to change: leave it out for the one the working directory sits in." },
 			verb: { type: "string", enum: verbs, description: "replace_body overwrites one whole definition; insert_before and insert_after put text around it." },
-			symbol: { type: "string", description: "The definition to address: its name, file:name to pick one, or @FILE:LINE taken from a diff, an error or a stack frame." },
+			symbol: { type: "string", description: "The definition to change: a function, method, type or struct name; file:name to pick one; or @FILE:LINE taken from a diff, an error or a stack frame." },
 			payload: { type: "string", description: "For replace_body the complete new definition, signature through closing brace. For the inserts, the text to put in. Never empty." },
 			target_file: { type: "string", description: "A path substring disambiguating a same-named definition." },
 			skip_post_check: { type: "boolean", description: "Skip the folded edit_check and tests. Only when another repo_edit follows immediately." },
@@ -476,7 +476,7 @@ export function buildTools(
 		// The fork lives where the choice is made, the way the built-in read/write pair route between
 		// themselves ("Use read to examine files instead of cat or sed"): the agent decides here, and pays
 		// for the sentence once per prompt instead of paying for a wrong verb every time it guesses.
-		description: "Ask this repository through the ripwire index: what is here, who calls what, what a change touches, how one variable flows, what a name is worth deleting. Connections, bodies and the price of an edit belong here; a literal string in the source belongs to an ordinary file search. One call answers one lookup or a list of them.",
+		description: "Ask this repository through the ripwire index: the code questions a grep or a whole-file read answers expensively - where a symbol, function, method, type or struct is defined, who calls it and from where, where it is used or referenced, what one change would break and which tests to run, the blast radius and the dependency graph behind an edit, how one variable flows, the body of a definition and an outline of the codebase, code nothing references that is safe to delete. Answers are bounded in tokens, so a lookup here usually costs less than grep plus reading whole files. One call answers one lookup or a batch of them. A literal string in a source file is the ordinary grep's job, not this tool's.",
 		promptSnippet: "Read a repository through its index: orientation, symbols, callers and uses, blast radius, one variable's flow, many lookups in one call.",
 		promptGuidelines: [
 			"For who-calls-this, what-touches-this or what-a-change-is-worth use repo_read (verbs callers, callees, uses, reach, affected_tests), not grep and not a whole-file read.",
@@ -548,7 +548,7 @@ export function buildTools(
 	const repoEdit = {
 		name: "repo_edit",
 		label: "Repository edit",
-		description: "Change one definition by address through the ripwire index: replace a whole definition, or insert text before or after it. An ambiguous address lists candidates and writes nothing.",
+		description: "Change source code by address through the ripwire index: replace the body of one function, method, type or struct definition, or insert around it. The route that keeps every byte outside the addressed definition intact, and returns the post-check and the tests to run with the edit. An address is a definition name, file:name to pick one, or @FILE:LINE from a diff, an error or a stack frame; an ambiguous name lists its candidates and writes nothing. Prefer it over an exact-text edit when the question is which definition to change; an ordinary edit stays the answer for a literal string or a line outside any definition.",
 		promptSnippet: "Replace or insert one whole definition by address (name, file:name, or @FILE:LINE); refusals name the fix and write nothing.",
 		promptGuidelines: [
 			"Address a replacement with repo_edit (replace_body, insert_before, insert_after): it is the route that keeps every byte outside the addressed definition intact.",

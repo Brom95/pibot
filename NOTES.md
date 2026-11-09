@@ -932,3 +932,40 @@ identical), and a fresh node process loading the installed copy against the real
 same two calls through its own tools and `systemctl --user is-active` with the new MainPID; `openspec_query action=rows
 change=one-openspec-skill-carries-the-pipeline` repeats that. Commits: `bc15dbd` (four archives), `daddc87` (this
 change). Working tree clean.
+
+## 2026-11-10 — how pi finds a tool, measured on the installed release, and what that costs
+
+The reader's ask: the ripwire tools should win the discovery search for a code task instead of losing to ${B}grep${B},
+${B}edit${B} and ${B}write${B}. Change: ${B}tool-search-names-the-index-tools-for-code-tasks${B}. What the mechanism turned out to be
+(all of it read off the installed implementation, ${B}<releases>/1.5.0/node_modules/@earendil-works/pi-coding-agent/dist/
+extensions/tool-search/tool.js${B}):
+
+- **What is indexed:** ${B}createToolSearchDocument${B} (tool.js:91) builds one document from the tool's ${B}description${B} plus
+  ${B}schemaText${B} (tool.js:68) - the parameter schema's descriptions and property names, recursively. ${B}promptGuidelines${B},
+  ${B}promptSnippet${B} and ${B}label${B} are never indexed, and there is no tags field: when someone says "add tags", in pi that
+  means words inside the description.
+- **How it sorts:** exact-name match first, then ${B}covered${B} - the number of distinct query terms matched - then the BM25
+  score (tool.js:194). A tool matching more distinct terms wins whatever the score says. ${B}NAME_WEIGHT = 3${B} (tool.js:133),
+  ${B}NAMESPACE_WEIGHT = 0.5${B} (tool.js:138), ${B}k1 = 1.2${B}, ${B}b = 0.75${B} (tool.js:157-158). Only tools with exposure
+  ${B}codemode${B} or ${B}deferred${B} are candidates at all (tool.js:204), and a term in the name beats any number of mentions in
+  the text.
+- **So the rule this repository follows:** a routing word that has to be findable belongs in the description or in a
+  parameter description; the same word in the guidance costs prompt bytes and buys no discovery.
+
+Before the words moved (the same ranker, the fixture corpus of ${B}read${B}/${B}edit${B}/${B}write${B}/${B}bash${B} captured 2026-11-10 in
+${B}tools/agent-extensions/fixtures/plain-file-tools.json${B}, held by ${B}repo-index.discovery.test.mjs${B}):
+${B}rename a function and update every call site${B} -> edit first, repo_read second; ${B}understand a large codebase
+orientation${B} -> edit, read, repo_read; ${B}blast radius of a change${B} -> edit, repo_edit, repo_read; ${B}cheaper than grep
+for code${B} -> nothing at all; ${B}grep${B} -> ${B}No matching tools found.${B} Against the live 18-tool set the same queries put
+${B}repo_read${B} 8th of 8 for the rename query and behind the openspec tools for ${B}which file defines this type${B}. After the
+words moved, the same ranker answers an index tool first for all ten queries the test carries, including the two the
+route already won.
+
+- **What that costs, measured:** ${B}node tools/measure/agent-tool-cost.mjs${B} on the installed copy and on the repository
+  copy - repo_read 4297 -> 5239 B (description 326 -> 706, schema 2598 -> 3160), repo_edit 2024 -> 2497 B (description
+  180 -> 623), the four extension tools 9050 -> 10465 B, +1415 B. Guidelines did not move (3085 B). The ceilings in
+  ${B}repo-index.wiring.test.mjs${B} now carry those measurements; the byte is paid by every prompt that declares the tools, and
+  the discovery it buys is exactly what the table above was worth.
+- **Price claims stay out of the description.** The numbers for ${B}search${B} against ${B}callers${B} (4.31 s and 18 620 B against
+  0.35 s and 1 167 B on a 917-file repository, 2026-11-08) live in the ${B}ripwire-verbs${B} skill, where a number carries its
+  date; the description claims kinds of answer only.

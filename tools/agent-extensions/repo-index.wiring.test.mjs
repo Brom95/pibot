@@ -687,13 +687,16 @@ test("neither a verb nor a calls list is a named refusal, and a calls list alone
 	assert.equal(only.details.answered, 2, text(only));
 });
 // The byte ceilings of the four declarations, measured in this run by the rule the measuring script
-// owns (tools/measure/agent-tool-cost.mjs against the repository copy): repo_read 4264 (desc 326),
-// repo_edit 2024, ripwire_state 1395, ripwire_update 1334, total 9017. Before the fork sentence
-// repo_read measured 4139 (desc 201) - the +158 B is the routing the spec asks for plus the two
-// sentences naming that either verb or calls answers a request (+33 B of schema, measured after the
-// validator refused a calls-only request live), and row 2.1 set
-// the ceiling at 4380 B. Growing past a ceiling here means re-measuring, not rounding the ceiling.
-const MAX_PROMPT_BYTES = { repo_read: 4297, repo_edit: 2024, ripwire_state: 1395, ripwire_update: 1334, total: 9050 };
+// owns (tools/measure/agent-tool-cost.mjs against the repository copy). 2026-11-10, the change
+// tool-search-names-the-index-tools-for-code-tasks: repo_read 5239 (desc 706, schema 3160, guidelines
+// 1227 in 7 bullets), repo_edit 2497 (desc 623, schema 1000, guidelines 741), ripwire_state 1395,
+// ripwire_update 1334, total 10465 over 4 tools. The +1415 B buys discovery: pi's search index reads
+// the description and the schema's descriptions and property names and nothing else, so the words that
+// make an agent find these tools for a code task - where a name is defined, who calls it, what a change
+// breaks, replace one body - had to go into those two fields (before: desc 326 and 180; the tools ranked
+// 8th or were absent for the queries in the change's table). The ceilings below are those measurements
+// rounded up by 1-5 B. Growing past a ceiling here means re-measuring, not rounding the ceiling.
+const MAX_PROMPT_BYTES = { repo_read: 5240, repo_edit: 2500, ripwire_state: 1395, ripwire_update: 1334, total: 10470 };
 
 test("MAX_PROMPT_BYTES: the routing between the index and a literal search sits in the description, at the measured size", () => {
 	const tools = toolsWith({});
@@ -704,11 +707,17 @@ test("MAX_PROMPT_BYTES: the routing between the index and a literal search sits 
 		assert.ok(cost.total <= MAX_PROMPT_BYTES[name], name + " costs " + cost.total + " B, over the measured " + MAX_PROMPT_BYTES[name] + " B: re-measure with tools/measure/agent-tool-cost.mjs and say so in the row");
 	}
 	assert.ok(sum <= MAX_PROMPT_BYTES.total, "the four together cost " + sum + " B, over the measured " + MAX_PROMPT_BYTES.total + " B");
+	// The description carries two things at once since 2026-11-10 (the change that moved the discovery
+	// words into the searchable fields): the questions the index answers, in the words an agent types
+	// before it knows these tools exist, and the boundary against a plain search. Both are asserted as
+	// claims, not as one frozen sentence, because the wording has to stay free to chase a query.
 	const read = tools.repo_read.description;
-	assert.match(read, /literal string in the source belongs to an ordinary file search/, "the description must send a literal search elsewhere");
-	assert.match(read, /Connections, bodies and the price of an edit belong here/, "and keep the index's own questions here");
-	assert.equal(read.includes("whole-file read"), false, "the description routes; it does not restate the guidelines");
-	assert.ok(Buffer.byteLength(read, "utf8") <= 326, "the description alone stays the measured 326 B: " + Buffer.byteLength(read, "utf8"));
-	// The +33 B of this run sit in the schema, not in the prose, and the ceiling above is what holds them.
+	assert.match(read, /literal string in a source file is the ordinary grep's job/, "the description must send a literal search elsewhere");
+	assert.match(read, /who calls it and from where/, "and keep the index's own questions here");
+	assert.match(read, /which tests to run/, "including the one a change has to answer before it edits");
+	assert.match(read, /where a symbol, function, method, type or struct is defined/, "starting where the code lives");
+	assert.equal(read.includes("riplike"), false, "the description names no tool road that closed");
+	assert.ok(Buffer.byteLength(read, "utf8") <= 706, "the description alone stays the measured 706 B: " + Buffer.byteLength(read, "utf8"));
+	// The schema grew with the verb glosses for the same reason; the ceilings above hold both.
 });
 
