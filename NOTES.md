@@ -579,3 +579,15 @@ listing of the directory was 07:18:31). Cause unknown - no command of mine remov
 recreated and the earlier copies in it (`APPEND_SYSTEM.md.bak-20261109-065524`,
 `ripwire-verbs-SKILL.md.bak-20261109-064737`, `mcp.json.pibot-bak-20261109-060021`,
 `settings.json.pibot-bak-20261107-*`) are gone with it; the names above are how they survive.
+
+## 2026-11-09 - a restart cuts the running call in 15 s, not after the drain window
+
+A run of the daemon agent asked for a restart on the reader's named word; the codemode call that
+asked was cancelled after 15.1 s (This operation was aborted) although the installed unit declares
+PIBOT_DRAIN_WINDOW_SECONDS=120 and TimeoutStopSec=180. The same run lost a second call at 17.5 s an
+hour later, and the journal of the next start carried the line restartable, rebuild happens in
+/media/brom/storage/Projects/personal/pibot and reboot announced to chat=123456789 ... owed=false. A
+third cut, again at 15.1 s, took a run that asked for nothing at all. Evidence: the run logs and
+journalctl --user -u pibot.service. Rule for a run inside the daemon: commit before anything that can
+be lost, keep one small call between a commit and the report, and leave the closing report to the
+fresh process.
