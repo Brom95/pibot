@@ -698,3 +698,33 @@ validate --change X` is not a flag the CLI has: the form is `openspec validate X
   `openspec-commands-as-agent-tools` stayed open on purpose: its Verify wants a change worked end to end
   with the tool for every OpenSpec question, and this change was proposed before the tool had a `new`
   action - propose is one of those questions.
+### Audit of hand-run commands, 2026-11-09 (the run that applied first-index-call-waits-for-warm)
+
+Source: the session transcript of today's work (`~/.pi/agent/sessions/--media-brom-storage-...pibot--/
+*.jsonl`, newest), scanned for `command:` strings - 660 of them. The journal agrees on shape
+(14 h: 391 bash, 333 codemode outer), so bash is still the most-used tool in this project.
+
+| what was run by hand | calls | cause | what should answer |
+|---|---|---|---|
+| `git add/status/log/checkout` | 33 | shell is right | nothing to add: no tool does VCS |
+| `node --test ...` (all forms) | 54 | partly gap | a suite runner that returns totals and failing names; today every
+  total was re-derived by grep, and the row evidence needs exactly those totals |
+| `journalctl -u pibot`, `systemctl --user is-active/restart/show`, cache `ls` | 32 | gap | one tool over the
+  running system: state (active, MainPID, boot time), log window with the error filter, cache/index state,
+  and a gated restart |
+| extension install and drift checks (`install.sh`, `cmp`, second run) | 13 | gap | report drift, install,
+  prove idempotence in one call - today's first run died on `--force` semantics |
+| cost measurements (`tools/measure/*` in node and python) | 19 | gap | wrap the script the repository
+  already ships; four entry points, one question |
+| `cat >> NOTES.md` | 6 | gap + footgun | append a dated observation; the quoting of a hand-built heredoc
+  cost two broken scripts today |
+| skill frontmatter and byte-size checks (python, `wc -c`) | 10 | gap | list skills with name, bytes and
+  frontmatter validity |
+| `grep -c "^- [ ]"` for the open-row count | 9 | habit, and the rule file asks for it | `openspec_query` |
+| `openspec validate --all` | 5 | defect | `validate` refuses a named change (measured: action "validate"
+  does not take change), so a single-change check falls back to the shell |
+
+The price of the hand-run path, measured in this run, is not per-call latency but my own failures: two
+scripts broken by quoting, one regular expression that ran 120 s and was cancelled, one `awk`/`tr`
+breakage, and four tool calls under a name this session does not declare. Five wasted calls and about
+two and a half minutes, for work that a command already in the tool set would not have made.
