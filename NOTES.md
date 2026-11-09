@@ -1045,8 +1045,9 @@ before concluding anything from a missing line.
 
 A fresh `pi -p --no-session` (pid 2691473's child, started 23:51:38, exit 0 at 23:52:40) was asked to call
 `tool_search` with the six queries the discovery change measured on 2026-11-10. Four answered
-`-> (nothing)`, one answered `-> ripwire_grep, ripwire_index, ripwire_index_status, ripwire_repo_read,
-riplike_repo_edit` - names that exist nowhere on this machine (the retired spelling) - and `grep` answered
+`-> (nothing)`, one answered `-> ripwire_grep, ripwire_index, ripwire_index_status, ripwire_repo_read, ripwire_repo_edit` -
+five names that exist nowhere on this machine, all of them in the retired `riplike_*` spelling - and `grep`
+answered
 `(nothing)`. The reason is in pi's own code, not in the wording: `tool_search` ranks only tools whose exposure
 is `codemode` or `deferred` and that are not already active
 (`dist/extensions/tool-search/tool.js:204-205,213`), while a registered tool's exposure is
