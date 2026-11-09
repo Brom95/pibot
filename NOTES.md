@@ -852,3 +852,29 @@ The number row 5.2 of `openspec-commands-as-agent-tools` asked for, and the two 
 - **Not yet measured:** whether a `bash` call made *from inside a codemode script* passes pi's `tool_call` hook
   at all. If it does not, the pointer reaches an agent's direct shell calls only, and a codemode-heavy session keeps its
   habits — the first blocked run in the journal will say which world this is.
+
+### The two live measurements of 20:45-20:48, which answer the open question above
+
+- **A `bash` call made from inside a codemode script does pass pi's `tool_call` hook.** The proof is the pointer
+  firing in the fresh process at 20:46: the call was `tools.bash({ command: "cd /media/... && openspec validate ... --strict" })`
+  inside this very session's script, and it came back refused with the hook's own sentence. So the pointer reaches a
+  codemode-heavy agent, which is the only kind of agent this bridge runs today.
+- **An extension's `console.error` never reaches the journal.** Same evening, `journalctl ... | grep openspec-pointer`
+  answered nothing about the pass that ran at 20:47, and the reason is the bridge:
+  `internal/agent/pi/client.go:204-205` points the child's error stream at a `bytes.Buffer`,
+  `client.go:212` stores it as `c.stderr`, and `grep -rn 'c.stderr\|.stderr)` over
+  `internal/agent/pi/*.go` finds no read at all. Every one-line message `run-guard`, `user-ask`,
+  `repo-index` and the pointer writes is therefore invisible while the process lives. Fixed by its own change:
+  `what-an-extension-writes-arrives-in-the-journal` (4 rows, red-first test named in row 1.1).
+- **The pointer ate its own text once** (20:53): a `cat >> NOTES.md <<'NEOF' ... NEOF` append whose body *quoted*
+  `openspec validate ... --strict` was blocked, because the classifier split on newlines and read a here-document
+  body line as a command. Same trap the measurement script had already learned. Fixed red-first as row 1.4 of the
+  pointer's change: `cutHereDocs` cuts every body before the split, 160 tests / 160 pass after, 159 before. Until
+  the next restart the running process keeps the pre-fix classifier, so this very append went through the pointer's
+  stated escape - the same command sent a second time.
+- The reader asked for three things in the openspec surface (a change's whole linked information, creation tools, batch
+  questions). Creation is in the tree already (`openspec_change` new and archive); the other two are proposed as
+  `one-openspec-call-answers-a-batch-or-a-whole-change` (6 rows). That change also records that the `linked`
+  answer today gives less than the requirement the finished-but-unarchived `openspec-commands-as-agent-tools` added
+  to `openspec-workflow-access` (its spec.md line 64 promises open rows with Verify lines, delta capabilities and the
+  validation; the code appends open counts only).

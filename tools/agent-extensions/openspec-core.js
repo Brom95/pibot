@@ -384,6 +384,7 @@ const LEAK_COVERED = {
 };
 const LEAK_WRAPPERS = { sudo: 1, command: 1, env: 1, time: 1, npx: 1, bunx: 1, pnpx: 1 };
 const LEAK_SPLIT = /&&|\|\||[;|\n]|\$\(/;
+const HEREDOC = /<<-?[ 	]*["']?([A-Za-z_][A-Za-z0-9_]*)["']?[ 	]*/g;
 const LEAK_TRIM = /^["'`]+|["'`),;]+$/g;
 
 /** Tokenize one command segment and pull its flags out; null when the segment is not an openspec run. */
@@ -428,16 +429,39 @@ function leakCallText(toolName, action, args) {
 }
 
 /**
+ * Cut every here-document body out of a command. A body is data the agent wrote - a note, a commit message,
+ * a python program - and every line of it that starts with the CLI otherwise reads as a run. The measurement
+ * script hit this the same evening the classifier shipped (appending a test file whose cases quote the CLI
+ * counted as runs), and the classifier hit it minutes later, blocking a NOTES.md append whose text quoted the
+ * CLI. The closing delimiter must start its own line; a body with no closing line is cut to the end.
+ */
+function cutHereDocs(command) {
+	let out = "";
+	let i = 0;
+	let m;
+	HEREDOC.lastIndex = 0;
+	while ((m = HEREDOC.exec(command)) !== null && m.index >= i) {
+		out += command.slice(i, m.index);
+		const end = command.indexOf("\n" + m[1], m.index + m[0].length);
+		i = end < 0 ? command.length : end + m[1].length + 1;
+		HEREDOC.lastIndex = i;
+	}
+	return out + command.slice(i);
+}
+
+/**
  * A shell run of an OpenSpec question the tools already answer, or null when the run is not one of them.
  *
- * Only a segment whose command position holds "openspec" is looked at, so a grep pattern quoting a
- * covered verb is not a CLI run - that distinction cost 9 false positives in the measurement this table
- * came from. The answer names the verb, the tool, the action, the arguments read out of the shell line and
- * the call text to use instead. Nothing here runs a process; the tool_call hook in openspec.ts blocks.
+ * Three things in a shell line look like a run and are not one: a quoted pattern quoting the CLI inside a
+ * grep (that cost 9 false positives in the measurement this table came from), a here-document body whose
+ * lines start with the CLI, and a run that only wants the CLI's own help or version. Only a segment whose
+ * command position holds "openspec" is looked at, after the bodies are cut. The answer names the verb, the
+ * tool, the action, the arguments read out of the shell line and the call text to use instead. Nothing here
+ * runs a process; the tool_call hook in openspec.ts decides to block.
  */
 function shellLeak(command) {
 	if (typeof command !== "string" || command.indexOf("openspec") < 0) return null;
-	const segments = command.split(LEAK_SPLIT);
+	const segments = cutHereDocs(command).split(LEAK_SPLIT);
 	for (let s = 0; s < segments.length; s++) {
 		const seg = splitCommandSegment(segments[s]);
 		if (!seg) continue;
@@ -487,4 +511,5 @@ module.exports = {
 	NOTE_LABEL: NOTE_LABEL,
 	nearest: nearest,
 	shellLeak: shellLeak,
+	cutHereDocs: cutHereDocs,
 };

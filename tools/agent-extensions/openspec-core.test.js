@@ -365,3 +365,20 @@ test("a question the tools do not own, a help run and a quoted mention are left 
 		assert.equal(core.shellLeak(cmd), null, "nothing fires for: " + cmd);
 	}
 });
+
+test("a here-document body that quotes the CLI is not a run of it", () => {
+	const bodies = [
+		["cat >> NOTES.md <<'EOF'\n- the rule says openspec validate some-change --type change --strict is refused\nEOF\n", "a note quoting the CLI inside a here-document"],
+		["cat > /tmp/msg.txt <<MSG\nopenspec validate the-call-as-text-ending-is-named-and-asked --type change --strict\nMSG\ngit commit -F /tmp/msg.txt\n", "a commit message written through a here-document"],
+		["cat >> NOTES.md <<EOF\n  python3 tools/measure/openspec_shell_leakage.py --since now\nEOF\n", "an unquoted delimiter, same story"],
+		["python3 - <<'PY'\nprint('openspec archive done-change --json')\nPY\n", "python fed by a here-document"],
+	];
+	for (const row of bodies) {
+		assert.equal(core.shellLeak(row[0]), null, row[1] + " is not a run: " + JSON.stringify(row[0].slice(0, 60)));
+	}
+	// and a real run standing next to a here-document still fires
+	const both = "cat > /tmp/msg.txt <<'MSG'\nopenspec validate some-change --strict\nMSG\nopenspec validate other-change --type change --strict --json";
+	const got = core.shellLeak(both);
+	assert.ok(got, "the run that stands outside the here-document is still seen");
+	assert.equal(got.args.item, "other-change", "and it is the real run, not the quoted one: " + JSON.stringify(got.args));
+});
