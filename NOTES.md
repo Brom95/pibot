@@ -561,3 +561,21 @@ v26.13.0 и на v24.22.0 одинаково.
 правил и держу здесь: `$VAR` и `$(…)` в heredoc, собранном внутри JS-шаблона, раскрываются слишком рано,
 '\n' надо писать '\\n'; доказательство - строка 223 журнала `.relay/layered-module-architecture/log.md`.
 
+
+## 2026-11-09 - language switch for this repository's notes
+
+The reader's rule (2026-11-09): Russian is for talking with him; everything written into the repository -
+code, comments, specs, tasks, commits, this note file and skill text - is English. Older Russian entries
+stay as written: translating 66 kB of dated observations would cost more than it gives, and their evidence
+is quoted inside them.
+
+Same day, the global rules file (`~/.pi/agent/APPEND_SYSTEM.md`) was cut 23 837 B / 207 lines -> 9 905 B /
+92 lines. What moved out, and where: codemode mechanics into the new global skill `codemode-inpractice`
+(8 166 B), the Russian prose contract into `plain-russian-prose` (4 966 B), verb prices and traps into the
+merged `ripwire-verbs` (10 988 B). Skill descriptions were rewritten in English, since the model reads them.
+
+`~/.pi/backups/` was found missing (its own mtime evidence: `~/.pi` changed at 07:20, my last successful
+listing of the directory was 07:18:31). Cause unknown - no command of mine removed it. The directory was
+recreated and the earlier copies in it (`APPEND_SYSTEM.md.bak-20261109-065524`,
+`ripwire-verbs-SKILL.md.bak-20261109-064737`, `mcp.json.pibot-bak-20261109-060021`,
+`settings.json.pibot-bak-20261107-*`) are gone with it; the names above are how they survive.

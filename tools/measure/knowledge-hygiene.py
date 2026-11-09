@@ -65,7 +65,7 @@ LIVE_GUIDANCE_GLOBS = ["AGENTS.md", ".pi/skills/*/SKILL.md", ".pi/prompts/*.md"]
 # it is written, and a check is allowed to ask for more than the spec promises.
 MACHINE_GUIDANCE = ["APPEND_SYSTEM.md", "skills/*/SKILL.md"];
 
-VERB_MAP_PATTERNS = ["глаголов ripwire", "глаголов индекса ripwire", "riplike"];
+VERB_MAP_PATTERNS = ["глаголов ripwire", "verb map of ripwire", "riplike"];
 
 
 def read(path):
