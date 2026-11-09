@@ -78,9 +78,10 @@
   - Verify: two calls to the plan leave the binary byte-identical (`cmp`), and the plan text names the command from
     row 1.2.
   - Measured 2026-11-09: Two live plan calls printed the same text: plan: openspec install 1.16.1 and effect: replaces /home/brom/.local/bin/openspec (currently 1.15.0, dated 2026-10-26). cmp of the 92944352-byte binary before and after those two calls reports it identical; the wiring test holds the same over a faked binary.
-- [ ] 4.3 The applied update on the reader's named word, reporting version before and after and refusing mid-task
+- [x] 4.3 The applied update on the reader's named word, reporting version before and after and refusing mid-task
     without his word.
   - Verify: after an approved run, the state answer reports the new version; the row quotes the before/after pair.
+  - Measured 2026-11-09: The reader named the update in this conversation (the option that says so is his word). openspec_tool_update with confirm 1.16.1 answered: ran openspec install 1.16.1, version before 1.15.0, version after 1.16.1, replaced /home/brom/.local/bin/openspec. openspec_tool_state right after: installed 1.16.1, binary dated 2026-11-07, upstream release v1.16.1 (2026-11-07), behind upstream: no. An outside check agrees: openspec --version prints 1.16.1. An earlier refused close of the same row by a confirm that was not the version ran nothing.
 
 ## 5. Install path and what it retires
 
@@ -94,9 +95,10 @@
     least five changes worked with the tool, count how many of the tool-answerable steps were still answered by shell.
   - Verify: the count is a number with its measurement window named, and the proposal for removing (or keeping) each
     skill is written as a separate change - not executed here.
-- [ ] 5.3 The reader (or the agent on his named word) installs the extension into the real `~/.pi/agent/extensions/`.
+- [x] 5.3 The reader (or the agent on his named word) installs the extension into the real `~/.pi/agent/extensions/`.
   - Verify: a fresh `pi` process lists `openspec_query`, `openspec_row_close`, `openspec_tool_state`.
   - Blocked until the reader names it: writing outside the repository is his call.
+  - Measured 2026-11-09: Reader named the install and the restart. install.sh into ~/.pi/agent/extensions: 2 installed, 2 unchanged; cmp says the installed copies equal the repository's; the newest pi release's own jiti loads the installed openspec/index.ts and it registers openspec_query, openspec_row_close, openspec_tool_state, openspec_tool_update; the fresh pi process after the restart lists all four among its 15 tools. Commits eb4d594, 2b938a3, 3de8d68.
 
 ## 6. Close the change on evidence
 
