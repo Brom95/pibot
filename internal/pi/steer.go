@@ -120,6 +120,9 @@ func (s *Session) steerReaderMessageLocked(ctx context.Context, chatID int64, te
 	message := agentpi.AgentFacingMessage(text, attachments)
 	resp, err := s.Manager.sendSteer(ctx, s, agentpi.SteerCommand(message, images))
 	if err == nil && resp != nil && resp.Success && resp.SteerQueued() {
+		// The reader spoke: his text joins the run in flight, and the chain of closing asks restarts
+		// here exactly as it does when his text starts one (openspec/changes/the-call-as-text-ending-is-named-and-asked, D2).
+		s.readerSpokeLocked()
 		s.promptArrival = ArrivalJoined
 		Trace(ctx, chatID, "steer", firstLineOf(text, 80))
 		log.Printf("pibot: chat %d: the reader's text joined the run in flight (disposition=queued)", chatID)

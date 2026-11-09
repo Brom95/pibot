@@ -483,6 +483,43 @@ func CarryRestartNotice(message string) (string, bool) {
 	return RestartNotice + "\n" + message, true
 }
 
+// LastAssistantText returns the text of the last assistant message only, and "" when the run wrote none.
+//
+// ExtractAssistantText concatenates the text of every assistant message the run wrote, which is what the
+// answer needs and the wrong thing to measure an ending on: a run that wrote words three turns ago and
+// ended with a tool request the harness never took reports those words as its ending, and every reader of
+// that ending then sees an ordinary finish. Measured 2026-11-09 on three such endings - 18:56:56 and
+// 19:24:05 carried stop="stop" kind="" while a one-message run at 18:17:38, with nothing but the request
+// in it, carried kind="call_not_executed" for the same shape.
+func LastAssistantText(messages []any) string {
+	last := ""
+	for _, mRaw := range messages {
+		m, ok := mRaw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if role, _ := m["role"].(string); role != "assistant" {
+			continue
+		}
+		var text string
+		if content, ok := m["content"].([]any); ok {
+			for _, cRaw := range content {
+				c, ok := cRaw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if t, ok := c["type"].(string); ok && t == "text" {
+					if ts, ok := c["text"].(string); ok {
+						text += ts
+					}
+				}
+			}
+		}
+		last = text
+	}
+	return last
+}
+
 // EndedWithNoWords reports the one ending row 12.6 is about: the agent finished its turn on its own,
 // reported no error, and left no text. The stop-reason spellings are pi's own ("stop", "end_turn")
 // widened to the ones the bridge classification already accepts, and "toolUse"/"length"/"aborted"/"error"

@@ -1245,9 +1245,12 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		if s.steerReaderMessageLocked(ctx, chatID, text, attachments, images) {
 			return nil
 		}
+		// The reader spoke, and it is his speaking - not the door his text took - that restarts the chain of
+		// closing asks (openspec/changes/the-call-as-text-ending-is-named-and-asked, D2).
 		// Park the prompt for retry after the run completes, keeping the delivery
 		// correlation id it was parked with so the eventual handoff stays
 		// traceable to the Telegram update that produced it.
+		s.readerSpokeLocked()
 		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
 		s.promptArrival = ArrivalWaiting
 		Trace(ctx, chatID, "park", text)
@@ -1259,7 +1262,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	s.promptArrival = ArrivalNone
 	s.textBuf.Reset()
 	// A prompt the reader sent is a new run, and a new run gets its own one closing ask (row 12.6).
-	s.closingAskUsed = 0
+	s.readerSpokeLocked()
 	s.heldEnd = nil
 	message := agentpi.AgentFacingMessage(text, attachments)
 	// Row 12.7: the agent of a session whose run a restart cut is told its process was restarted, because
@@ -2138,6 +2141,14 @@ const closingAskGraceDefault = 30 * time.Second
 // instead of over the reader last prompt.
 const closingAskChainLimit = 2
 
+// readerSpokeLocked refills the chain of closing asks. The bound counts endings that arrive one after
+// another with nothing from the reader between them; a reader who writes restarts that count whichever door
+// his text took - starting a run, joining one in flight, or waiting in the park for one. The caller holds
+// the session lock.
+func (s *Session) readerSpokeLocked() {
+	s.closingAskUsed = 0
+}
+
 // closingAskToolClause carries the tool name a run reached for into the journal line that records the
 // ending. No name in the text, no clause: the log says what was measured and nothing beside it.
 func closingAskToolClause(name string) string {
@@ -2184,12 +2195,16 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 		return false
 	}
 	messages, _ := ev["messages"].([]any)
-	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
-	kind := agentpi.EndingKind(stopReason, errMsg, text)
+	_, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
+	// The ending is measured on the words the run ended with, never on the words it wrote along the way:
+	// a long run's earlier prose is what hid the 18:56:56 and 19:24:05 endings from both this ask and the
+	// cause the interface reads (openspec/changes/the-call-as-text-ending-is-named-and-asked, D1).
+	ending := agentpi.LastAssistantText(messages)
+	kind := agentpi.EndingKind(stopReason, errMsg, ending)
 	// The name the run wrote inside its request text is the fact both the ask and the journal line are about:
 	// a request the harness could not take named a tool this session does not declare (measured 2026-11-08,
 	// openspec/changes/the-run-reached-for-a-tool-it-was-not-given).
-	callTool := contract.CallAsTextToolName(text)
+	callTool := contract.CallAsTextToolName(ending)
 	centre := s.Manager
 	conv := s.ConvID
 	s.mu.Unlock()
@@ -2449,7 +2464,7 @@ func (s *Session) finalizeRun(ev map[string]any) {
 			// interface's rule for it stays "an unrecognised reason is an interruption".
 			kind := ""
 			if stopReason != "" {
-				kind = agentpi.EndingKind(stopReason, errMsg, text)
+				kind = agentpi.EndingKind(stopReason, errMsg, agentpi.LastAssistantText(messages))
 			}
 			s.Manager.EmitRunEnd(s.ConvID, draftID, finaliseText, stopReason, kind, traceID)
 		}

@@ -27,8 +27,17 @@ func TestTheNoAnswerEndingNeverAsksTheReaderToResend(t *testing.T) {
 	if !strings.HasPrefix(line, "🏁") {
 		t.Errorf("the ending line lost its mark, and the bridge reads that mark when it classifies a text: %q", line)
 	}
-	if !strings.Contains(line, "asked") {
-		t.Errorf("the line has to say what the bridge did about it, not only that nothing came: %q", line)
+	// openspec/changes/the-call-as-text-ending-is-named-and-asked, row 3.1: the line states the ending and where
+	// the work is visible, and claims nothing the bridge did not keep. The sentence used to say «It has been
+	// asked once to write it»; measured 2026-11-09 it reached the chat at 18:56:59 for a run that had never
+	// been asked, and the chain of asks refills itself, so no fixed number in the sentence can stay true.
+	for _, claim := range []string{"asked", "once", "twice", "attempt"} {
+		if strings.Contains(strings.ToLower(line), claim) {
+			t.Errorf("the line claims an ask it may not have made, or counts asks it does not keep: %q contains %q", line, claim)
+		}
+	}
+	if !strings.Contains(line, "messages above") {
+		t.Errorf("the line has to say where the work is visible, not only that nothing came: %q", line)
 	}
 }
 

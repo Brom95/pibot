@@ -236,11 +236,13 @@ var sentences = map[Code]string{
 	// None of the three cut-run sentences asks for a resend: the attempts left is stated because the reader
 	// is owed to know how long the bridge will keep working at this, and the cause clause is stated because
 	// an unnamed stop is the one thing an interruption line must not be.
-	CutRunResumed:              "🔁 The restart cut this run short. The bridge took the same conversation back to its session and is carrying it on; attempts left on this chat: %d.",
-	CutRunStoppedByReader:      "⏹ You stopped this run, so the bridge drops the continuation it owed the earlier cut. Nothing is being carried on in this chat.",
-	CutRunUnknownCause:         "⚠️ The bridge stopped trying to continue this run on its own. The reason it can name: %s.",
-	RunInterrupted:             "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
-	RunClosedWithoutAnswer:     "🏁 The agent finished its work without writing you an answer. It has been asked once to write it; what it did is in the messages above.",
+	CutRunResumed:         "🔁 The restart cut this run short. The bridge took the same conversation back to its session and is carrying it on; attempts left on this chat: %d.",
+	CutRunStoppedByReader: "⏹ You stopped this run, so the bridge drops the continuation it owed the earlier cut. Nothing is being carried on in this chat.",
+	CutRunUnknownCause:    "⚠️ The bridge stopped trying to continue this run on its own. The reason it can name: %s.",
+	RunInterrupted:        "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
+	// No count of asks, and no claim that one was made: measured 2026-11-09, the sentence landed on a run that had
+	// never been asked at all (18:56:56), and the chain that refills itself makes any fixed number wrong.
+	RunClosedWithoutAnswer:     "🏁 The agent finished its work without writing you an answer. What it did is in the messages above.",
 	RunClosedCallNotExecuted:   "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
 	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
 	GenerationStopped:          "Generation stopped",

@@ -1,50 +1,64 @@
 # Tasks
 
-## 1. The reader's line comes from the ending
+## 1. The ending is measured on what the run ended with
 
-- [ ] 1.1 Red first: a Go test in `internal/bot` delivers a run-end whose whole text is the markup recorded
-      live at 18:56:56 (`<tool_call>\n<function=tools.read>…\n</tool_call>`) with the cause carrying pi's raw
-      `"stop"`, and asserts the chat is told the line that names `tools.read`. Watch it fail with the 🏁
-      sentence quoted back.
-  - Verify: the named test, its red line quoted before the fix and its green name after it.
-- [ ] 1.2 `classifyRunStop` (or the one place that decides the closing line) treats an ending whose whole
-      text is an unexecuted request as `outcomeCallNotExecuted` whatever the cause carried, and the cause
-      still wins whenever it names an ending.
-  - Verify: the new test is green, `closing_cause_test.go` and `harness_toolcall_test.go` stay green, and a
-      named case shows a cause that does name an ending still beating the text.
+- [x] 1.1 Red first: two Go tests in `internal/pi` replay the shape the daemon reported live — an `agent_end`
+      whose earlier assistant messages carry prose and whose last message is nothing but the markup recorded
+      at 18:56:56 — asserting (a) the run_end carries `call_not_executed` and (b) the closing ask is sent and
+      journalled with the tool it names. Watch them fail the way the live journal failed.
+  - Verify: the named tests, their red lines quoted before the fix and their green names after it.
+  - Measured 2026-11-09: Measured 2026-11-09, red first in internal/pi/long_run_markup_ending_test.go. Before the fix the two tests failed exactly as the live journal did - the ending of a multi-turn run went unnamed and nothing asked: --- FAIL: TestALongRunsUnexecutedCallIsStillMeasuredAsOne (0.00s) long_run_markup_ending_test.go:45: run_end carried cause "stop", want "call_not_executed": the ending was measured on the words the run wrote in its earlier turns, not on the words it ended with --- FAIL: TestALongRunsUnexecutedCallIsAskedFor (2.00s) long_run_markup_ending_test.go:58: the agent was asked 0 time(s) ([]), wanted 1 The failing run's own journal line came out as emit run_end chat=42 draft="1" ... stop="stop" kind="" - the same pair the daemon printed at 18:56:56 and 19:24:05. The fixture is not invented: liveMarkupEndingText is the 18:56:56 assistant text read out of the session file. After the fix, both green: --- PASS: TestALongRunsUnexecutedCallIsStillMeasuredAsOne (0.00s), --- PASS: TestALongRunsUnexecutedCallIsAskedFor (0.01s).
+- [x] 1.2 The adapter answers «what did the run end with»: `LastAssistantText` in `internal/agent/pi`, and the
+      two places that measure an ending — `holdForClosingAsk`'s decision and the kind `finalizeRun` carries —
+      read it. `ExtractAssistantText` keeps the answer to itself, and `internal/bot` is not touched.
+  - Verify: the new tests green, the one-message-ending tests (`run_ending_cause_test.go`,
+      `closing_ask_journal_test.go`) green, and `TestTheKindTheCentrePassedOutranksTheBridgeOwnMarkupGuess`
+      still green — the ruling that one place decides an ending survives.
+  - Measured 2026-11-09: Measured 2026-11-09: agentpi.LastAssistantText added in internal/agent/pi/protocol.go (text blocks of the last assistant message only) and used by the two ending readers in internal/pi/manager.go - holdForClosingAsk (kind + the tool it journals) and finalizeRun (the kind the run_end carries). ExtractAssistantText keeps the answer; internal/bot was not touched. go test ./internal/pi/ -count=1 = ok in 21.7s; ./internal/agent/pi/ = ok in 8.4s. The one-message tests stayed green by name: --- PASS: TestTheRunEndCarriesTheUnexecutedCallKindToTheInterface (0.00s), --- PASS: TestTheJournalNamesTheToolTheRunReachedFor (0.01s), --- PASS: TestTheJournalSpeaksNoToolItDidNotRead (0.01s), and the one-place ruling holds: --- PASS: TestTheKindTheCentrePassedOutranksTheBridgeOwnMarkupGuess (0.00s) in internal/bot. Whole gate after the edit: go vet ./... quiet, gofmt -l internal = 0 lines, go test ./... -timeout 90s -count=1 = 13 packages ok, 0 FAIL lines.
 
 ## 2. The ask budget belongs to the reader's message
 
-- [ ] 2.1 Red first: a Go test in `internal/pi` spends the whole ask budget with two silent endings, then
+- [x] 2.1 Red first: a Go test in `internal/pi` spends the whole ask budget with two silent endings, then
       hands the session a reader message that joins a run in flight, then delivers a silent ending, and
       asserts the `run closed with no answer` line appears for it. Watch it fail with the ending closing
       silently.
   - Verify: the named test, its red line quoted before the fix and its green name after it.
-- [ ] 2.2 Reader text that is steered into a live run and reader text parked for one both refill the same
+  - Measured 2026-11-09: Measured 2026-11-09, red first in internal/pi/closing_ask_steered_budget_test.go. Both doors failed the same way before the fix: --- FAIL: TestASteeredReadersMessageRefillsTheAskBudget (2.00s) closing_ask_steered_budget_test.go:51: the agent was asked 0 time(s) ([]), wanted 1 --- FAIL: TestAParkedReadersMessageRefillsTheAskBudget (2.00s) closing_ask_steered_budget_test.go:73: the agent was asked 0 time(s) ([]), wanted 1 Each test spends closingAskChainLimit first, sends the reader's text through one named door (the steer frame is counted, so a test that did not drive its door says so), then delivers a silent ending. After the fix both green: --- PASS: TestASteeredReadersMessageRefillsTheAskBudget (0.01s), --- PASS: TestAParkedReadersMessageRefillsTheAskBudget (0.01s).
+- [x] 2.2 Reader text that is steered into a live run and reader text parked for one both refill the same
       budget the starting door refills; `closingAskChainLimit` stays what it is.
   - Verify: the new test is green, `closing_ask_journal_test.go` and `closing_ask_settle_test.go` stay green,
       and the bound is asserted as an existing named case rather than a new number.
+  - Measured 2026-11-09: Measured 2026-11-09: the rule has one home, Session.readerSpokeLocked (internal/pi/manager.go), called from the three doors a reader's message takes - the branch of deliver that starts a run, steerReaderMessageLocked on a kernel "queued" answer, and the park branch for text the agent did not take. The fourth door (a prompt parked after a failed send) is the bridge retrying itself and refills nothing. closingAskChainLimit stays 2 and stays asserted by name: --- PASS: TestANamedToolDoesNotWidenTheChainOfAsks (0.01s). The old doors stayed green: --- PASS: TestTheJournalNamesTheToolTheRunReachedFor (0.01s), --- PASS: TestTheJournalSpeaksNoToolItDidNotRead (0.01s), --- PASS: TestAnAgentThatSettlesInTheSameSecondDoesNotHoldTheReadersAnswerHostage (2.01s) in closing_ask_settle_test.go, and the whole internal/pi suite is ok (21.7s, 0 FAIL).
 
 ## 3. The sentence says what was measured
 
-- [ ] 3.1 The `RunClosedWithoutAnswer` sentence stops claiming a count of asks. It keeps the flag prefix and
+- [x] 3.1 The `RunClosedWithoutAnswer` sentence stops claiming a count of asks. It keeps the flag prefix and
       keeps never asking the reader to resend.
   - Verify: `run_closed_without_answer_notice_test.go` extended to refuse any claim about asking or its count,
       the new sentence quoted whole in the evidence, and the tests that hold the prefix and the no-resend rule
       still green.
+  - Measured 2026-11-09: Measured 2026-11-09: the sentence is now, whole - "🏁 The agent finished its work without writing you an answer. What it did is in the messages above." internal/ui/telegram/run_closed_without_answer_notice_test.go replaced the old "the line must say what the bridge did" assertion (which demanded the word "asked") with the new rule: no "asked", no "once", no "twice", no "attempt", the 🏁 mark kept, no resend request, and "messages above" present so the line still says where the work is visible. Named runs: --- PASS: TestTheNoAnswerEndingNeverAsksTheReaderToResend (0.00s), --- PASS: TestTheNoAnswerEndingIsStillItsOwnSentence (0.00s); ./internal/ui/telegram/ -count=1 = ok; the 🛁 line for the other ending is untouched and still distinct.
 
 ## 4. Record what this change refuses to claim
 
-- [ ] 4.1 `NOTES.md` carries the dated diagnosis: the two timestamps, the four markup messages, the probe
-      measurement that named the ending correctly, the steered message that never refilled the budget, and
-      the silence of `run-guard` at 18:56:56 as an open finding with its own name.
+- [x] 4.1 `NOTES.md` carries the dated diagnosis: the three timestamps, the endings' text, the `kind=""`
+      against `kind="call_not_executed"` pair that says the measurement is length-dependent, the steered door,
+      and the silence of `run-guard` at 18:56:56 as an open finding with its own name.
   - Verify: `grep -n` in NOTES.md names the dated line, and the line carries all five facts by number.
+  - Measured 2026-11-09: Measured 2026-11-09 evening. grep -n over NOTES.md answers the three new sections: line 752 "## 2026-11-09 · The Master's open asks..." (recovered, rows 1-7 plus row 8), line 770 "## 2026-11-09, evening - the run that ended with its own call written as text, and why nobody continued", line 806 "## 2026-11-09, evening - NOTES.md itself was eaten by a truncated read, twice". The diagnosis section carries all five facts by number: (1) the three deliveries 18:17:41, 18:56:59, 19:24:05, each "delivered ... notify=true" after "bot: run-end text was harness tool-call markup ... treated as no answer", with the names reached for: code (18:17:31, 18:17:38, 18:24:29, 18:24:32), tools.read (18:56:56), edit (19:24:02); (2) the markup itself quoted; (3) the pair that makes the measurement length-dependent - stop="stop" kind="call_not_executed" at 18:17:38 against kind="" at 18:56:56 and 19:24:05 - with ExtractAssistantText named as the sum both ending readers consume, and the go test -run ALongRuns red lines quoted; (4) the second door - closingAskChainLimit = 2 refilled only by the run-starting branch - and readerSpokeLocked's three doors, with the bridge's own retry excluded; (5) the open finding named: run-guard installed 16:06:50 and loaded by the 18:46:05 process classified the text as written-out-call, yet no turn followed settle and its "stopped twice without writing an answer" line never appears in the journal; the note says where to look next (pi.sendUserMessage under RPC, docs/extensions.md:1649) and states plainly that until it is measured, the closing ask in internal/pi is the only continuation the bridge has.
+- [x] 4.2 `NOTES.md` is put back whole: the observations written between 06:39 and 13:44 today, lost when a
+      truncated `read` output was written over the file (749 lines at `f86bd5c`, 452 at `9590666`, and the
+      file's last line still the truncation marker the tool printed).
+  - Verify: the line count before and after quoted, the restored count stated, the marker line gone, and the
+      two additions made after the loss (`bf51c60`, `50a26e7`) still present.
+  - Measured 2026-11-09: Measured 2026-11-09 evening. Before: NOTES.md = 438 lines, its last line literally the tool's mark "[Showing lines 1-437 of 438 (50.0KB limit). Use offset=438 to continue.]" - a truncated read written back as the file. The loss, from git: 749 lines at f86bd5c (14:04) -> 452 at 9590666 (15:14, "16 insertions(+), 313 deletions(-)") -> 437 at bf51c60 (15:28, which also deleted the Master's open-asks table written 14 minutes earlier) -> 438 at 50a26e7 (16:33). After: 822 lines = 749 restored from f86bd5c + 1 recovered table (from 9590666, rows 1-7, whose destruction bf51c60 caused) + the two new observation sections of row 4.1 and this record. The truncation marker is gone from the end of the file; the only remaining "Showing lines" string is the one quoted inside the record above, inside backticks, as evidence. What the two post-loss commits carried: git show quotes bf51c60 as "-[Showing lines 1-435 of 750 ...] +[Showing lines 1-436 of 453 ...]" (1 insertion, 15 deletions - it deleted the table) and 50a26e7 as 2 insertions, 1 deletion (a blank line and a fresh marker). So neither left content to keep, and 50a26e7's promised "row 9 of the Master's open asks" had never reached the file: its ask (auto-recovery of a call the bridge itself cut, named in that commit's message) is now written as row 8 of the restored table.
 
 ## 5. Gate and live service
 
-- [ ] 5.1 `go vet ./...` quiet, `go test ./... -timeout 90s` exit 0 with no `FAIL` line, the test count
+- [x] 5.1 `go vet ./...` quiet, `go test ./... -timeout 90s` exit 0 with no `FAIL` line, the test count
       quoted against the baseline taken before the edit.
   - Verify: the three numbers in the evidence — the baseline count, the count after, and the wall time.
+  - Measured 2026-11-09: Measured 2026-11-09 evening, both counts taken with -count=1. Baseline, taken in the working tree before the first Go edit: gofmt -l internal = 0 lines, go vet ./... quiet (0 lines), go test ./... -timeout 90s -count=1 = 13 packages ok, 0 "FAIL" lines, about 18-24 s. Baseline recount in a clean worktree of HEAD (git worktree add /tmp/pibot_base HEAD), same command with -v: 952 "--- PASS" and 3 "--- FAIL" in 24 s. The three failures are TestTheTelegramCommandMenuOffersOnlyCommandsThisProjectCarries, TestTheOfferAfterThisProjectShipsNoExtension and TestTheSessionsScreenCarriesEveryCommandTheTelegramMenuHoldsOut, and they are an artefact of the worktree, not of HEAD: the offer tests read this project's real .pi/skills and .pi/prompts, which are not in git and so do not exist in the worktree ("the offer carries the agent commands [], expected the six opsx prompt templates"). In the working tree those three pass, which puts the true baseline at 955 passing test functions, 0 failing. After the edits, working tree: go test ./... -timeout 90s -count=1 -v = 959 "--- PASS", 0 "--- FAIL", 28 s; go test ./... -timeout 90s = 13 packages ok; gofmt -l internal = 0 lines; go vet ./... quiet. 959 = the 955 baseline plus the four tests this change added (TestALongRunsUnexecutedCallIsStillMeasuredAsOne, TestALongRunsUnexecutedCallIsAskedFor, TestASteeredReadersMessageRefillsTheAskBudget, TestAParkedReadersMessageRefillsTheAskBudget). No number is quoted from memory: the counts are grep -c over /tmp/pibot_base_out.txt and /tmp/pibot_after_out.txt.
 - [ ] 5.2 Rebuild and restart once, the service reported active with its new MainPID and the journal line of
       the new start quoted.
   - Verify: `go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`,
