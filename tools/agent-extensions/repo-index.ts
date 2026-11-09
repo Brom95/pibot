@@ -41,6 +41,10 @@ export type Deps = {
 	warm: boolean;
 	/** The background warming process: no shell, no detached, unref'd, nobody awaits it (D2). */
 	spawnChild: (binary: string, argv: string[], opts: object) => any;
+	/** How long a call waits for the warming this process started before it gives up (row 1.2). */
+	warmWaitMs: number;
+	/** The timer that wait runs on: a test hands in a promise it resolves itself, never a wall clock. */
+	after: (ms: number) => Promise<string>;
 };
 
 // The ceiling D8 asks for: measured answers in this repository ran up to 47 806 bytes (row 1.3),
@@ -120,6 +124,13 @@ export function defaultDeps(): Deps {
 		cacheDir: process.env.PIBOT_RIPWIRE_CACHE_DIR || (home !== "" ? home + "/" + core.CACHE_HOME_SUBDIR : ""),
 		ensureCacheDir: (dir: string) => { mkdirSync(dir, { recursive: true }); },
 		parseBoundMs: envInt("PIBOT_REPO_INDEX_PARSE_BOUND_MS", DEFAULT_PARSE_BOUND_MS),
+		// The bound of row 1.2: an argument with the core's 12 000 ms default under an environment
+		// override, so a test crosses it on Milliseconds(1) instead of sitting through the parse.
+		warmWaitMs: envInt("PIBOT_RIPWIRE_WARM_WAIT_MS", core.DEFAULT_WARM_WAIT_MS),
+		after: (ms: number) => new Promise<string>((resolve) => {
+			const t = setTimeout(() => resolve("timeout"), ms);
+			if (t && typeof t.unref === "function") t.unref();
+		}),
 		warm: process.env.PIBOT_RIPWIRE_WARM !== "0",
 		spawnChild: (binary: string, argv: string[], opts: object) => spawn(binary, argv, opts),
 	};
@@ -170,8 +181,23 @@ export function makeCache(deps: Deps) {
  * machine that runs a local model next door. Nothing awaits it and nothing blocks on it: a call that
  * arrives while it runs is answered by its own run of the CLI. PIBOT_RIPWIRE_WARM=0 starts nothing.
  */
+/**
+ * What this process has warming the index right now, and what a call has to know about it (design
+ * D2, and rows 1.1-1.5 of first-index-call-waits-for-warm). At most one warming per root per
+ * process, and a call that lands while it runs waits for it instead of starting a second parse of
+ * the same tree: measured 2026-11-09, one cold parse of this repository on an idle machine runs
+ * 19.4 s, and two of them at once serve nobody sooner.
+ *
+ * A warming that dies is not hidden behind a silent re-parse: exactly one waiter per root runs the
+ * parse itself and says the warming died, the rest are refused with the parts named, and the root
+ * is open to be warmed again afterwards.
+ */
 export function makeWarming(deps: Deps, cache: (root: string) => { path: string; reason: string }) {
-	const started = new Set<string>();
+	type WarmRecord = { done: Promise<{ ok: boolean; code: number | null }>; pid: number | null; cachePath: string; failed: boolean };
+	const inFlight = new Map<string, WarmRecord>();
+	// A root whose dead warming already found the one call allowed to re-run it: the others are
+	// refused rather than left to stampede the same cache with parses.
+	const recovered = new Set<string>();
 	let pending = "";
 	return {
 		start(root: string) {
@@ -179,13 +205,16 @@ export function makeWarming(deps: Deps, cache: (root: string) => { path: string;
 				if (pending === "") pending = core.warmNotice({ state: "off" });
 				return null;
 			}
-			if (typeof root !== "string" || root === "" || started.has(root)) return null;
+			if (typeof root !== "string" || root === "") return null;
+			const previous = inFlight.get(root);
+			// A live warming is never duplicated; a dead one may be tried again, which is what lets a
+			// later call start a fresh warming (row 1.5).
+			if (previous && !previous.failed) return null;
 			// A request the module can refuse must not reach the machine: no cache path, no process.
 			const cached = cache(root);
 			if (cached.reason !== "") return null;
 			const built = core.buildArgv({ path: root, verb: "file_map", cache: cached.path });
 			if (!built.ok) return null;
-			started.add(root);
 			let child = null;
 			try {
 				// No `detached`, deliberately: an orphaned parser would outlive the drain and compete with
@@ -194,13 +223,53 @@ export function makeWarming(deps: Deps, cache: (root: string) => { path: string;
 			} catch (err) {
 				return null;
 			}
-			if (child) {
-				// Nobody watches the warming: without a listener a failed start would be an uncaught error.
-				if (typeof child.on === "function") child.on("error", () => { /* the call itself still works */ });
+			const record: WarmRecord = { pid: child && child.pid ? child.pid : null, cachePath: cached.path, failed: false, done: Promise.resolve({ ok: false, code: null }) };
+			record.done = new Promise<{ ok: boolean; code: number | null }>((resolve) => {
+				if (!child || typeof child.on !== "function") {
+					// A child this module cannot watch is a warming that will never report; a waiter must
+					// not sit through the whole bound waiting for news that cannot arrive.
+					record.failed = true;
+					resolve({ ok: false, code: null });
+					return;
+				}
+				child.on("close", (code: number | null) => {
+					record.failed = code !== 0;
+					resolve({ ok: code === 0, code: code === 0 ? 0 : code });
+				});
+				// Without an error listener a failed start is an uncaught exception (node:events): the
+				// waiter still has to be released, and the call itself still works either way.
+				child.on("error", () => {
+					record.failed = true;
+					resolve({ ok: false, code: null });
+				});
 				if (typeof child.unref === "function") child.unref();
-			}
-			pending = core.warmNotice({ state: "started", pid: child && child.pid ? child.pid : null, cachePath: cached.path });
+			});
+			inFlight.set(root, record);
+			recovered.delete(root);
+			if (pending === "") pending = core.warmNotice({ state: "started", pid: record.pid, cachePath: cached.path, boundMs: deps.warmWaitMs });
 			return child;
+		},
+		/**
+		 * Row 1.1: the warming in flight for this root - its pid, the cache it is filling, and the
+		 * promise that settles when it reports, either way - or null when this process is warming
+		 * nothing. Deciding what a failure means belongs to the caller (see waitForWarm).
+		 */
+		warm(root: string): { pid: number | null; cachePath: string; done: Promise<{ ok: boolean; code: number | null }> } | null {
+			if (typeof root !== "string") return null;
+			const record = inFlight.get(root);
+			if (!record) return null;
+			return { pid: record.pid, cachePath: record.cachePath, done: record.done };
+		},
+		/**
+		 * Row 1.5: exactly one waiter per root may answer by its own run after a warming died. The
+		 * claimant takes that turn and drops the dead record, so a later call is free to warm again;
+		 * anyone who misses the claim is refused with the parts named instead of piling on.
+		 */
+		claimRecovery(root: string): boolean {
+			if (recovered.has(root)) return false;
+			recovered.add(root);
+			inFlight.delete(root);
+			return true;
 		},
 		/** The one line this process owes the first answer that can carry it, or "" if it already paid. */
 		noteOnce(): string {
@@ -280,6 +349,33 @@ function editParameters(verbs: string[]) {
 		},
 		required: ["verb", "symbol", "payload"],
 	};
+}
+
+/**
+ * Rows 1.1-1.5, the half that lives in the call path: a call aimed at a root this process is still
+ * warming waits for that warming, then answers from the cache it produced. The bound is
+ * deps.warmWaitMs and the timer is deps.after, so a test crosses the bound on a promise it resolves
+ * itself rather than sitting through twelve seconds (AGENTS.md, "No real time in tests"). Every
+ * outcome but a clean settle is said in the answer's front lines: a refusal naming the five parts
+ * (row 1.3), or a note naming the dead warming and this call's own parse in its place.
+ */
+async function waitForWarm(deps: Deps, warming: ReturnType<typeof makeWarming>, path: string, action: string): Promise<{ refuse: string; note: string }> {
+	const inflight = warming.warm(path);
+	if (!inflight) return { refuse: "", note: "" };
+	const began = Date.now();
+	const outcome = await Promise.race([
+		inflight.done.then((r) => (r.ok ? "settled" : "died")),
+		deps.after(deps.warmWaitMs).then(() => "timeout"),
+	]);
+	const waitedMs = Date.now() - began;
+	if (outcome === "settled") return { refuse: "", note: "" };
+	if (outcome === "died") {
+		if (warming.claimRecovery(path)) {
+			return { refuse: "", note: core.warmWaitNotice({ action, outcome: "died", pid: inflight.pid, cachePath: inflight.cachePath, waitedMs, exitCode: 1 }) };
+		}
+		return { refuse: core.warmWaitNotice({ action, outcome: "refuse-after-death", pid: inflight.pid, cachePath: inflight.cachePath, waitedMs }), note: "" };
+	}
+	return { refuse: core.warmWaitNotice({ action, outcome: "timeout", pid: inflight.pid, cachePath: inflight.cachePath, waitedMs }), note: "" };
 }
 
 async function runOne(deps: Deps, path: string, request: { verb: string; args: Record<string, unknown>; shape: Record<string, unknown> }, ceilingBytes: number, timeoutMs: number, signal?: AbortSignal, cachePath?: string) {
@@ -401,6 +497,13 @@ export function buildTools(
 			if (!existsSync(path) || !statSync(path).isDirectory()) {
 				return textResult("repo_read: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
+			// Row 1.1: nothing of this call reaches the machine while the same root is already being
+			// parsed by the warming this process started. The action is named now, because the refusal of
+			// row 1.3 has to say which call gave up.
+			const warmWait = await waitForWarm(deps, warming, path, "repo_read " + (Array.isArray(params.calls) && params.calls.length > 0 ? params.calls.map((c: any) => String(c.verb)).join(",") : String(params.verb || "?")));
+			if (warmWait.refuse !== "") {
+				return textResult(warmWait.refuse, { refused: true, gaveUpOnWarmWait: true });
+			}
 			const cached = cache(path);
 			if (cached.reason !== "") {
 				return textResult("repo_read: " + cached.reason, { refused: true });
@@ -434,7 +537,7 @@ export function buildTools(
 			// details.refused means only "this call was refused whole"; a part that failed is
 			// counted in failed, so the two never mean different things in the same field.
 			const warm = warming.noteOnce();
-			const front = (warm === "" ? [] : [warm]).concat(notes);
+			const front = [warm, warmWait.note].concat(notes).filter((line) => line !== "");
 			return {
 				content: [{ type: "text" as const, text: (front.length ? front.join("\n") + "\n" : "") + parts.join("\n") + summary }],
 				details: { lookups: requests.length, answered, failed, ceilingBytes: ceiling, binary: deps.binary, cachePath: cached.path, warmLine: warm !== "" },
@@ -464,6 +567,12 @@ export function buildTools(
 			if (!existsSync(path) || !statSync(path).isDirectory()) {
 				return textResult("repo_edit: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
+			// The edit waits for the same warming as a read does: a parse is a parse, and an edit that
+			// started its own would compete with it for the same cache file.
+			const warmWait = await waitForWarm(deps, warming, path, "repo_edit " + String(params.verb));
+			if (warmWait.refuse !== "") {
+				return textResult(warmWait.refuse, { refused: true, gaveUpOnWarmWait: true });
+			}
 			const cached = cache(path);
 			if (cached.reason !== "") {
 				return textResult("repo_edit: " + cached.reason, { refused: true });
@@ -475,7 +584,7 @@ export function buildTools(
 			};
 			const ran = await runOne(deps, path, request, deps.maxAnswerBytes, deps.editTimeoutMs, signal, cached.path);
 			const warm = warming.noteOnce();
-			const front = (warm === "" ? [] : [warm]).concat(ran.notes);
+			const front = [warm, warmWait.note].concat(ran.notes).filter((line) => line !== "");
 			const details = { verb: request.verb, symbol: String(params.symbol), refused: !ran.ok, binary: deps.binary, cachePath: cached.path, warmLine: warm !== "" };
 			return textResult((front.length ? front.join("\n") + "\n" : "") + ("repo_edit " + request.verb + ": ") + ran.text, details);
 		},

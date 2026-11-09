@@ -58,6 +58,30 @@ function emptyRunner() {
 	return { calls, runCli: async (argv, stdin, timeoutMs) => { calls.push({ argv, stdin, timeoutMs }); return { code: 0, stdout: "answer", stderr: "", killed: false, failedToStart: null }; } };
 }
 
+/**
+ * A warmer the test closes by hand: spawn() hands out a child whose close or error the caller
+ * triggers itself, so nothing here waits on a wall clock (AGENTS.md, "No real time in tests"). The
+ * rows of first-index-call-waits-for-warm are the first in this file that need news from a child.
+ */
+function warmingChildren() {
+	const children = [];
+	return {
+		spawn() {
+			const handlers = {};
+			const child = { pid: 4242 + children.length, on: (ev, cb) => { handlers[ev] = cb; }, unref() {} };
+			children.push({
+				child,
+				pid: child.pid,
+				close: (code) => { if (handlers.close) handlers.close(code); },
+				fail: () => { if (handlers.error) handlers.error(new Error("the warmer did not start")); },
+			});
+			return child;
+		},
+		last: () => children[children.length - 1],
+		get count() { return children.length; },
+	};
+}
+
 const ANY_DIR = mkdtempSync(join(tmpdir(), "repo-index-any-"));
 
 test("the extension registers exactly the tools it ships, each with a snippet and guidelines that name their tool", () => {
@@ -457,36 +481,156 @@ test("the warming runs once per root per process, is not detached, unrefs its ch
 	assert.equal(spawned.length, 1, "off means off");
 });
 
-test("the first answer says what this process did about warming, and no second answer repeats it", async () => {
-	const quiet = async () => ({ code: 0, stdout: "answer", stderr: "", killed: false, failedToStart: null });
-	const startedDeps = Object.assign(defaultDeps(), {
-		cacheDir: CACHE_DIR,
-		runCli: quiet,
-		spawnChild: () => ({ pid: 4242, on() {}, unref() {} }),
-	});
-	const cache = makeCache(startedDeps);
-	const warming = makeWarming(startedDeps, cache);
-	warming.start(ANY_DIR);
+test("the first answer says what this process did about warming, states the bound, and no second answer repeats it", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-warm-"));
+	const runner = emptyRunner();
+	const cache = makeCache(Object.assign(defaultDeps(), { cacheDir: CACHE_DIR }, runner));
+	// A warmer the test closes by hand: the contract under test is that a first call waits for the
+	// warming and answers from the cache it left, so the test decides when the warming reports - a wall
+	// clock would be the repository rule broken (AGENTS.md, "No real time in tests").
+	const children = warmingChildren();
+	const deps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR }, runner, { spawnChild: () => children.spawn() });
+	const warming = makeWarming(deps, cache);
 	const tools = {};
-	for (const tool of buildTools(startedDeps, { cache, warming })) tools[tool.name] = tool;
-	const first = await tools.repo_read.execute("warm1", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
-	assert.match(text(first), /note: this process started warming its own repository index in the background at activation/);
-	assert.ok(text(first).includes("pid 4242"), "the reader can look the process up: " + text(first).split("\n")[0]);
+	for (const tool of buildTools(deps, { cache, warming })) tools[tool.name] = tool;
+	assert.ok(warming.start(dir), "the warming actually started a process");
+	children.last().close(0);
+	const first = text(await tools.repo_read.execute("id", { path: dir, verb: "file_map" }));
+	// The reader is told both what the process did and what a first call may cost: the bound sits in the
+	// sentence because a reader watching a slow first call has to know what is being waited for.
+	assert.match(first, /started warming its own repository index in the background/, "the reader is told what the process did: " + first);
+	assert.match(first, /waits for it up to 12\.0 s/, "the bound the first call honours is stated: " + first);
+	assert.equal(runner.calls.length, 1, "the call ran once, after the warming reported");
+	const second = text(await tools.repo_read.execute("id2", { path: dir, verb: "file_map" }));
+	assert.equal(second.includes("started warming"), false, "the fact is about the process, so the process says it once: " + second);
+});
+test("the warming line is paid once per process, on either surface, and an off warming says so", async () => {
+	const quiet = async () => ({ code: 0, stdout: "answer", stderr: "", killed: false, failedToStart: null });
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-warm-line-"));
+	const children = warmingChildren();
+	const deps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR, runCli: quiet }, { spawnChild: () => children.spawn() });
+	const cache = makeCache(deps);
+	const warming = makeWarming(deps, cache);
+	const tools = {};
+	for (const tool of buildTools(deps, { cache, warming })) tools[tool.name] = tool;
+	assert.ok(warming.start(dir), "a started warming is what the first answer reports");
+	children.last().close(0);
+	const first = await tools.repo_read.execute("warm1", { path: dir, verb: "callers", args: { symbol: "f" } });
 	assert.equal(first.details.warmLine, true, "the answer says out loud that it carried the line");
-	const second = await tools.repo_read.execute("warm2", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
+	const second = await tools.repo_read.execute("warm2", { path: dir, verb: "callers", args: { symbol: "f" } });
 	assert.equal(text(second).includes("started warming"), false, "one line per process, not one per call: " + text(second));
 	assert.equal(second.details.warmLine, false);
 	// The same debt, on the other surface: whichever call comes first pays it, once.
 	const offDeps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR, runCli: quiet, warm: false, spawnChild: () => ({ on() {}, unref() {} }) });
 	const offCache = makeCache(offDeps);
 	const offWarming = makeWarming(offDeps, offCache);
-	offWarming.start(ANY_DIR);
+	offWarming.start(dir);
 	const offTools = {};
 	for (const tool of buildTools(offDeps, { cache: offCache, warming: offWarming })) offTools[tool.name] = tool;
-	const edit = await offTools.repo_edit.execute("warmedit", { path: ANY_DIR, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
+	const edit = await offTools.repo_edit.execute("warmedit", { path: dir, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
 	assert.match(text(edit), /PIBOT_RIPWIRE_WARM=0/, "a switched-off warming is said once too: " + text(edit));
-	const againEdit = await offTools.repo_edit.execute("warmedit2", { path: ANY_DIR, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
+	const againEdit = await offTools.repo_edit.execute("warmedit2", { path: dir, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
 	assert.equal(text(againEdit).includes("PIBOT_RIPWIRE_WARM"), false, text(againEdit));
+});
+
+// ---- rows 1.1-1.5 of first-index-call-waits-for-warm -------------------------------------------
+// The bound is an argument and the timer is handed in (AGENTS.md, "No real time in tests"): these
+// tests name their bound in milliseconds and decide themselves when a wait ends, by closing the
+// warming child, so none of them sits through the production twelve seconds.
+const MILLISECONDS = (n) => n;
+
+function warmingFixture(overrides) {
+	const runner = emptyRunner();
+	const children = warmingChildren();
+	const deps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR }, runner, {
+		spawnChild: () => children.spawn(),
+		// A timer that never fires: closing the child is what ends a wait in these tests.
+		after: () => new Promise(() => {}),
+	}, overrides || {});
+	const cache = makeCache(deps);
+	const warming = makeWarming(deps, cache);
+	const tools = {};
+	for (const tool of buildTools(deps, { cache, warming })) tools[tool.name] = tool;
+	return { deps, cache, warming, tools, runner, children };
+}
+
+test("a call during a running warm waits and spawns no second parse", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-wait-"));
+	const f = warmingFixture({});
+	f.warming.start(dir);
+	const call = f.tools.repo_read.execute("wait1", { path: dir, verb: "file_map" });
+	await new Promise((r) => setImmediate(r));
+	assert.equal(f.runner.calls.length, 0, "the call had not reached the CLI while the warming had not reported");
+	assert.equal(f.children.count, 1, "and it started no second parse of the same tree");
+	f.children.last().close(0);
+	const answer = await call;
+	assert.equal(f.runner.calls.length, 1, "it answers by its own run once the cache the warming filled exists");
+	assert.ok(text(answer).includes("answer"), "the answer arrived: " + text(answer));
+});
+
+test("the wait refuses at the bound the test gave it", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-bound-"));
+	// The row's Milliseconds(1): a bound crossed on a resolved promise, not on a wall clock. The
+	// production default (core.DEFAULT_WARM_WAIT_MS, 12 000 ms) stays behind it, under
+	// PIBOT_RIPWIRE_WARM_WAIT_MS.
+	const f = warmingFixture({ warmWaitMs: MILLISECONDS(1), after: async () => "timeout" });
+	f.warming.start(dir);
+	const answer = await f.tools.repo_read.execute("bound1", { path: dir, verb: "file_map" });
+	assert.equal(answer.details.refused, true, "the call refused rather than parsing the tree a second time");
+	assert.equal(answer.details.gaveUpOnWarmWait, true, "and says which wait it gave up on");
+	assert.equal(f.runner.calls.length, 0, "no parse was started, which is what the refusal says");
+});
+
+test("the refusal says what it gave up on", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-refusal-"));
+	const f = warmingFixture({ warmWaitMs: MILLISECONDS(1), after: async () => "timeout" });
+	f.warming.start(dir);
+	const answer = await f.tools.repo_read.execute("refuse1", { path: dir, verb: "outline", args: { symbol: "main" } });
+	const said = text(answer);
+	const cachePath = f.cache(dir).path;
+	// Row 1.3, the five parts by name. Missing any one of them the caller cannot decide between
+	// retrying the call, lowering the bound, and going back to grep - which is the whole point.
+	assert.match(said, /repo_read outline/, "1. the action it gave up on: " + said);
+	assert.ok(said.includes(cachePath), "2. the cache path: " + said);
+	assert.match(said, /pid 4242/, "3. the warming pid: " + said);
+	assert.match(said, /waited \d+ ms/, "4. the time it waited: " + said);
+	assert.match(said, /no parse was started/i, "5. and that nothing was parsed: " + said);
+});
+
+test("concurrent calls share one warming", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-share-"));
+	const f = warmingFixture({});
+	f.warming.start(dir);
+	const readCall = f.tools.repo_read.execute("share1", { path: dir, verb: "file_map" });
+	const editCall = f.tools.repo_edit.execute("share2", { path: dir, verb: "replace_body", symbol: "main", payload: "int main(void) { return 0; }" });
+	await new Promise((r) => setImmediate(r));
+	assert.equal(f.children.count, 1, "two calls, one warming child, and neither spawned another parse");
+	f.children.last().close(0);
+	await Promise.all([readCall, editCall]);
+	assert.equal(f.children.count, 1, "still one after both were answered");
+});
+
+test("a dead warming is told, not hidden", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "repo-index-dead-"));
+	const f = warmingFixture({});
+	f.warming.start(dir);
+	const firstCall = f.tools.repo_read.execute("dead1", { path: dir, verb: "file_map" });
+	const otherCall = f.tools.repo_read.execute("dead2", { path: dir, verb: "callers", args: { symbol: "main" } });
+	await new Promise((r) => setImmediate(r));
+	f.children.last().close(1); // the warming exits nonzero
+	const said = text(await firstCall);
+	// The sentence row 1.5 asks for: the caller learns the warming died and that this call parsed
+	// instead, rather than reading a slow answer as a cold cache it should have waited for.
+	assert.match(said, /the background warming .*died with exit 1/, "the death is told: " + said);
+	assert.match(said, /ran the index itself/, "and the recovery is named: " + said);
+	assert.equal(f.runner.calls.length, 1, "exactly one call ran the parse itself");
+	const refused = text(await otherCall);
+	assert.match(refused, /only one call per process may re-run the parse itself/, refused);
+	assert.equal(f.runner.calls.length, 1, "the other waiter piled no second parse on top");
+	// The last clause of the row: a later call may warm the root again. The dead record does not
+	// haunt the process for the rest of its life.
+	assert.ok(f.warming.start(dir), "a later warming of the same root is allowed after a dead one");
+	assert.equal(f.children.count, 2, "the second spawn the row names is that fresh warming");
 });
 
 // Row 5.6: a codemode script reaches a registered tool as `tools.<name>.execute(id, params)`, and
