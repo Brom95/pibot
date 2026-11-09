@@ -435,4 +435,5 @@ v26.13.0 и на v24.22.0 одинаково.
   клиент — одна группа: соседняя сессия не получает ничего, и это есть в тесте. Клапан **закрыт**, пока
 
 
-[Showing lines 1-436 of 453 (50.0KB limit). Use offset=437 to continue.]
+
+[Showing lines 1-437 of 438 (50.0KB limit). Use offset=438 to continue.]

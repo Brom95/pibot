@@ -227,7 +227,7 @@ const (
 
 var sentences = map[Code]string{
 	RunInterrupted:             "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
-	RunClosedWithoutAnswer:     "🏁 The run ended without writing an answer. What it thought and did is in the messages above; send your message again to get the answer.",
+	RunClosedWithoutAnswer:     "🏁 The agent finished its work without writing you an answer. It has been asked once to write it; what it did is in the messages above.",
 	RunClosedCallNotExecuted:   "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
 	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
 	GenerationStopped:          "Generation stopped",
