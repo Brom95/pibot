@@ -43,4 +43,26 @@
 - [ ] 3.2 A run that has the index tools inactive asks `tool_search` the six losing queries, and the answer it gets
       names the index tools; quoted from the live process, together with the process's start time.
   - Verify: the six queries with the order each answer returned, quoted from the live process, and what the process
+  - **Measured in a fresh live process on 2026-11-09 23:51, and it does not reproduce - recorded here so the row is
+    not closed on the unit test's prediction.** The process: `pi -p --no-session`, pid 2691473 (the wrapper that
+    exec'd it), started Mon 2026-11-09 23:51:38 MSK, working directory the pibot repository, exit 0 after 62 s. What
+    it printed for the six queries, in order: `1. rename a function and update every call site -> (nothing)`,
+    `2. understand a large codebase orientation -> (nothing)`, `3. which file defines this type -> (nothing)`,
+    `4. blast radius of a change -> (nothing)`, `5. cheaper than grep for code -> ripwire_grep, ripwire_index,
+    ripwire_index_status, ripwire_repo_read, ripwire_repo_edit`, `6. grep -> (nothing)`. Four questions got no
+    tools at all; the fifth named five tools that exist nowhere on this machine (the retired `riplike_*` spelling,
+    which `grep -rl riplike ~/.pi/agent` already answered empty in 2026-11-10's hygiene pass); the sixth got nothing.
+  - **Why, read out of the installed implementation rather than argued.** `tool_search` builds its candidates as
+    `tools.getAllTools().filter((tool) => isSearchable(tool.exposure) && !active.includes(tool.name))`
+    (`dist/extensions/tool-search/tool.js:213`), and `isSearchable` accepts only `"codemode"` and `"deferred"`
+    (tool.js:204-205). The exposure of a registered tool is `definition.exposure ?? "direct"`
+    (`dist/core/agent-session.js:1169-1171`), and neither `tools/agent-extensions/repo-index.ts` nor
+    `openspec.ts` declares an `exposure` at all - the grep answers empty. So the index tools are direct: they are
+    never candidates for the ranker, and the words this change moved into the description and the schema cannot be
+    matched because the documents are never searched. The guard test`s premise (rank the shipped documents against
+    fixture documents) is sound about the ranker and silent about the candidate set, which is the half the live
+    process decides. The two moves that follow, and the reader's to choose: declare `exposure: "deferred"` on the
+    index tools so `tool_search` can load them (and pay one search per session for it), or keep them direct and
+    state plainly that discovery-by-search does not apply to them, in which case the row closes as a correction of
+    its own premise, not as a sighting.
     loaded after.

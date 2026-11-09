@@ -23,13 +23,18 @@ Before diagnosing any bug, or before fixing an obvious one, pull the latest log 
 
    If the service is not a user unit here, fall back to the process stderr/stdout files or `journalctl -u pibot.service -n 100 --no-pager`.
 
-2. **Scan for error signatures**: lines containing `error`, `err `, `api error`, `ok=false`, `error_code`, `Bad Request`, `can't parse`, `failed`, `timeout`, `panic`.
+2. **Scan the child's own voice.** The agent process writes its extensions' one-line messages to its
+   error stream, and the bridge copies them into the journal as `pibot: pi stderr pid=<pid>: ...` (change
+   `what-an-extension-writes-arrives-in-the-journal`). Before this reached the running binary those lines
+   were discarded, so an absent extension line means nothing until the binary is checked.
 
-3. **Correlate**: map the error to the reported symptom. Quote the relevant lines (with timestamps) when forming a hypothesis.
+3. **Scan for error signatures**: lines containing `error`, `err `, `api error`, `ok=false`, `error_code`, `Bad Request`, `can't parse`, `failed`, `timeout`, `panic`.
 
-4. **Check the payload**: if the error mentions a JSON field (e.g. `Can't find field "type"`), read the code that builds that payload and verify the field name/type against the API docs in `reference/`.
+4. **Correlate**: map the error to the reported symptom. Quote the relevant lines (with timestamps) when forming a hypothesis.
 
-5. **Decide**: only after step 1-3, state the latest log evidence and propose the fix. If the logs show no error at all, say so explicitly and do not invent a bug.
+5. **Check the payload**: if the error mentions a JSON field (e.g. `Can't find field "type"`), read the code that builds that payload and verify the field name/type against the API docs in `reference/`.
+
+6. **Decide**: only after step 1-4, state the latest log evidence and propose the fix. If the logs show no error at all, say so explicitly and do not invent a bug.
 
 ## Guardrails
 

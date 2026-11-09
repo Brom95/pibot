@@ -1016,3 +1016,42 @@ Two shapes of a non-zero ${B}openspec${B} exit, and only one of them used to sur
 One more thing the same evening showed, and it is a rule about changes rather than about code: a change that
 carries no ${B}specs/<capability>/spec.md${B} delta fails ${B}openspec validate --strict${B} with exit 1, and ${B}openspec doctor${B} still
 calls the root ${B}"healthy": true${B} in the same minute. So even a docs-only change names the capability it touches.
+
+### 2026-11-09, late - where an extension's own lines were going, and what reads them now
+
+An extension speaks through `console.error`, which lands on the error stream of the pi process the daemon
+started. Until tonight that stream went into one `bytes.Buffer` in the adapter
+(`internal/agent/pi/client.go:204-205`, kept on the client at 212) that **nothing read** - the change that
+fixed it measured the read: a grep over the package answers the two assignments and no read anywhere. So
+every one-line message the extensions in this repository write was discarded: the OpenSpec pointer's block
+line and its pass line, `run-guard`'s "the run settled with no answer and the guard did not speak",
+`repo-index`'s warm-state notices, `user-ask`'s refusals. `journalctl --user -u pibot.service |
+grep openspec-pointer` answered empty not because the pointer never fired - it fired tonight and blocked
+the shell run twice - but because the place those lines landed had no reader.
+
+What reads them now: `stderrSink` in the adapter (`internal/agent/pi/client.go`) drains the stream as it
+arrives and writes one daemon log record per line, `pibot: pi stderr pid=<pid>: <line>` - the pid because
+the daemon carries several session processes at once. The last 4 KiB stay in the sink, and when the wait
+ends the adapter writes `pibot: <label> ended; its error stream tail follows: <tail>`, only when the child
+actually spoke, so a quiet process still leaves no line. Tests: `internal/agent/pi/stderr_journal_test.go`
+(alive-process case red-first, the tail on exit, the silent child adding nothing). The live journal check
+is owed to a restart, because the running daemon still carries the old binary.
+
+Rule for the next diagnosis: an extension line you expected in the journal and did not find is not evidence
+the extension did not speak. Check which binary the daemon runs (`go version -m` reports the revision)
+before concluding anything from a missing line.
+
+### 2026-11-09, just after midnight - what `tool_search` can actually find, measured in a fresh pi process
+
+A fresh `pi -p --no-session` (pid 2691473's child, started 23:51:38, exit 0 at 23:52:40) was asked to call
+`tool_search` with the six queries the discovery change measured on 2026-11-10. Four answered
+`-> (nothing)`, one answered `-> ripwire_grep, ripwire_index, ripwire_index_status, ripwire_repo_read,
+riplike_repo_edit` - names that exist nowhere on this machine (the retired spelling) - and `grep` answered
+`(nothing)`. The reason is in pi's own code, not in the wording: `tool_search` ranks only tools whose exposure
+is `codemode` or `deferred` and that are not already active
+(`dist/extensions/tool-search/tool.js:204-205,213`), while a registered tool's exposure is
+`definition.exposure ?? "direct"` (`dist/core/agent-session.js:1169-1171`) and no extension in
+`tools/agent-extensions/` declares an `exposure` at all. Direct tools are therefore never candidates: the
+routing words bought for the description and the schema (1 415 B, measured 2026-11-10) cannot be matched,
+because those documents are never in the corpus. What a ranking test measures and what a live process decides
+are two different questions - the guard test answers the first and was read as if it answered the second.
