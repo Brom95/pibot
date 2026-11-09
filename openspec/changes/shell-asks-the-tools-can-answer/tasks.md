@@ -30,6 +30,7 @@
 
 ## 3. The gate
 
-- [ ] 3.1 The Go gate is green and the service carries the new text. Verify: `go test ./... -timeout 90s` green,
+- [x] 3.1 The Go gate is green and the service carries the new text. Verify: `go test ./... -timeout 90s` green,
       `go build -o ~/.local/bin/pibot .`, `systemctl --user restart pibot.service`, `systemctl --user is-active
       pibot.service` prints `active`, and the journal line of the new start is quoted.
+  Measured 2026-11-09: go test ./... -timeout 90s: 0 FAIL lines across 13 packages that carry tests. go build -o ~/.local/bin/pibot . produced the binary at 14:07:02 (9 570 079 bytes). systemctl --user restart pibot.service: is-active prints active, MainPID=2249196, ActiveEnterTimestamp Mon 2026-11-09 14:07:33 MSK. Journal of that start: '14:07:33 pibot: drain: finished, the answer being written was delivered', 'systemd[1387]: Stopped pibot.service', 'systemd[1387]: Started pibot.service'. The new tool text is live in this process: a query with item at the top level answers 'openspec_query: "item" arrived at the top level of the call; an action's own arguments belong under args, as { action: "validate", args: { item: ... } }. No command ran.'
