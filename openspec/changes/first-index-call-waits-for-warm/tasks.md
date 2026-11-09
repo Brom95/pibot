@@ -33,9 +33,10 @@
       `node --test tools/agent-extensions/` totals (passes and failures named) and a second
       `bash tools/agent-extensions/install.sh` reporting every file unchanged.
   Measured 2026-11-09: node --test tools/agent-extensions/: 122 tests, 122 pass, 0 fail, 1.73 s. bash tools/agent-extensions/install.sh --extension=repo-index --force -> 'agent extensions: 2 installed, 0 unchanged'; a second bash tools/agent-extensions/install.sh --extension=repo-index -> '0 installed, 2 unchanged' (index.ts, repo-index-core.js).
-- [ ] 2.2 `NOTES.md` carries the before and after numbers of the first call on a cold cache. Verify:
+- [x] 2.2 `NOTES.md` carries the before and after numbers of the first call on a cold cache. Verify:
       `grep -n "first-index-call-waits-for-warm" NOTES.md` names a dated line holding the before number (19 375 ms,
       measured 2026-11-09) and the after number taken from the run that closes this row.
+  Measured 2026-11-09: grep -n first-index-call-waits-for-warm NOTES.md names the 2026-11-09 line holding the before number (19 375 ms, a first call that parsed the tree itself) and the after number from this run: 3 411 ms for a first call that waited for its process's own warming (pid 2208055, cache 74f158241a1ea1a.idx rebuilt at 13:09), and the same call with PIBOT_RIPWIRE_WARM=0 - the old shape, parsing itself - at 11 094 ms cold and 454 ms once ripwire's blob store was warm. Live, through the installed extension and the real binary.
 - [x] 2.3 `ripwire-verbs` says that the first call of a process may wait up to the bound, and that a refusal naming a
       warming pid means the index is being built, not broken. Verify: `grep -n "warming"
       ~/.pi/agent/skills/ripwire-verbs/SKILL.md` names that sentence in the price section.

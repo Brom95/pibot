@@ -674,3 +674,15 @@ validate --change X` is not a flag the CLI has: the form is `openspec validate X
   from an array join instead.
 - Mine, twice on 2026-11-09: I typed a tool name this session does not declare (`code_mode_note`) and the
   bridge refused it. A call name comes from what the session declares, never from memory.
+- `first-index-call-waits-for-warm` row 2.2, the pair the row asks for. Before: 19 375 ms
+  (measured 2026-11-09 morning, the line above) - a first call on a cold index cache parsed the tree
+  itself. After, same day 13:09, cold `.idx`, warm page cache: the first call waited for the warming
+  its own process started at activation (pid 2208055) and answered in 3 411 ms, its answer carrying
+  the new line naming that pid and the 12.0 s bound. The same first call with the warming switched off
+  (`PIBOT_RIPWIRE_WARM=0`, which is the old shape - the call parses the tree itself) cost 11 094 ms
+  on the first try and 454 ms once ripwire's own blob store was warm. So the wall-clock pair is not
+  what the change buys: it buys that only one parse per root per process runs, and a call whose wait
+  runs out refuses and names the warmer instead of starting a second parse of the same tree. Numbers
+  taken from a node harness that activates the installed extension and calls `repo_read.execute` for
+  real on this repository; the wait path itself is pinned by the five wiring tests, which cross the
+  bound on an injected timer, never on a clock.
