@@ -34,11 +34,12 @@
   - Verify: `node --test tools/agent-extensions/` passes; the row parser over this repository's archived
     `tasks.md` fixtures reports the same open/closed counts as `grep -c` gives, for at least three archived changes.
   - Measured 2026-11-09: node --test tools/agent-extensions/: 109 tests, 0 failed, 1314 ms. The parser's open/done counts equal grep -c over three archived changes (2026-11-08-ripwire-carries-code-reading-and-replacement, 2026-11-09-the-index-is-warmed-and-the-agent-is-told, 2026-11-09-the-duplicated-knowledge-is-cut). Commit eb4d594.
-- [ ] 2.2 Register `openspec_query` with actions: `changes` (every active change with counts), `rows` (a change's rows
+- [x] 2.2 Register `openspec_query` with actions: `changes` (every active change with counts), `rows` (a change's rows
     with Verify lines), `status`, `validate`, `show`, `spec`, `list`, `context`, `instructions`, `schemas`,
     `doctor`, `linked` (D4's one-call linked set).
   - Verify: in a live `pi` session in this repository, one call answers "what is open across changes", one answers a
     change's open rows with their Verify lines, one returns `linked` for a change; none of them needed a shell command.
+  - Measured 2026-11-09: Three live pi calls in this repository, no shell command among them. changes: 'Active changes in /media/.../pibot ... open rows across active changes: 52' over 6 active changes. rows: 'Change openspec-commands-as-agent-tools: 5 open of 17 rows (12 closed)' and each open row arrived with its Verify line. linked for change readable-codemode-tool-output returned root, schemaName spec-driven, changeRoot, the four artifact paths with their statuses, and the per-change open counts appended; linked without a change answers 'action linked needs change'. The first two calls ran in the live process before the linked fix, the third in the live process after it.
 - [x] 2.3 Make a failing CLI a failure in the answer, with exit code and the CLI's own message, and make "no OpenSpec
     root" say that without creating one.
   - Verify: `node --test` over fixtures for a non-zero exit and for a directory without a root; and a live call in
