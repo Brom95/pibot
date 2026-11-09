@@ -29,7 +29,7 @@ func TestTheAskNamesTheToolTheHarnessCouldNotTake(t *testing.T) {
 // 2026-11-09: four calls in one session were written as tools_bash and tools_write at the top level, and
 // each cost a whole closing ask. The name is not made up in that shape - it is how a codemode script
 // addresses a tool - so the ask says the script form instead of leaving the agent to rediscover it.
-func TestTheAskNamesTheScriptFormForANestedToolName(t *testing.T) {
+func TestClosingAskNamesTheScriptFormForANestedToolName(t *testing.T) {
 	ask := ClosingAskForUnexecutedCallNamed("tools_write")
 	for _, want := range []string{"'tools_write'", "no tool of that name", "inside a codemode script", "tools.write(", "The run is not finished", "the reader has no answer"} {
 		if !strings.Contains(ask, want) {
