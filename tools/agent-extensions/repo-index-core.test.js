@@ -476,10 +476,10 @@ test("the warming line is one line, states the bound the first call honours, and
 	assert.match(started, /^note: this process started warming/);
 	assert.ok(started.includes("pid 4242"), "the reader can look the process up: " + started);
 	// Row 1.6 of first-index-call-waits-for-warm: the line states the bound the first call honours
-	// instead of promising that no call waits. A reader watching a slow first call has to know what is
+	// instead of promising that nothing waits. A reader watching a slow first call has to know what is
 	// being waited for and when to stop watching.
 	assert.match(started, /waits for it up to 12\.0 s/, "the bound is in the sentence: " + started);
-	assert.ok(!/no call waits/.test(started), "the old promise is gone: " + started);
+	assert.ok(!/no call/.test(started), "the old promise is gone: " + started);
 	assert.equal(started.split("\n").length, 1);
 	assert.ok(Buffer.byteLength(started, "utf8") < 400, "the line stays one line: " + Buffer.byteLength(started, "utf8") + " B");
 	// The bound arrives as an argument, so a test that passes Milliseconds(1) reads 1 ms here and not
