@@ -1,0 +1,294 @@
+// Holds tools/agent-extensions/openspec.ts - the pi glue over openspec-core.js.
+// The seam is pi and the child process: the test builds scratch OpenSpec projects on disk and fakes
+// the CLI call, the binary facts and the network, so a refusal, a count or a written note is asserted
+// against real files, not against a mock of the file layer.
+//   node --test tools/agent-extensions/
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildTools, default as activate } from "./openspec.ts";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = join(HERE, "..", "..");
+// A change the repository withdrew and left open on purpose: open rows to close, Verify lines to quote.
+const OPEN_FIXTURE = join(REPO, "openspec", "changes", "archive", "2026-11-05-blackhole-config-tuner-measured-on-the-model", "tasks.md");
+const FIXTURE_TEXT = readFileSync(OPEN_FIXTURE, "utf8");
+// What grep -c over the same fixture reports, so the wrapper and the shell are held to one number.
+const FIXTURE_OPEN = FIXTURE_TEXT.split("\n").filter((l) => /^- \[ \]/.test(l)).length;
+const FIXTURE_DONE = FIXTURE_TEXT.split("\n").filter((l) => /^- \[x\]/.test(l)).length;
+
+function text(result) {
+	return result.content.map((c) => c.text).join("");
+}
+
+function shaOf(file) {
+	return createHash("sha256").update(readFileSync(file)).digest("hex");
+}
+
+function scratchProject(changes) {
+	const root = mkdtempSync(join(tmpdir(), "openspec-project-"));
+	for (const name of changes) {
+		mkdirSync(join(root, "openspec", "changes", name), { recursive: true });
+		writeFileSync(join(root, "openspec", "changes", name, "tasks.md"), FIXTURE_TEXT);
+	}
+	return root;
+}
+
+// Everything the glue needs is an argument: the CLI call, the filesystem, the version facts, the
+// network, the clock. The test drives all five.
+function fakeDeps(opts) {
+	const o = opts || {};
+	const dir = mkdtempSync(join(tmpdir(), "openspec-tool-"));
+	const binaryFile = join(dir, "fake-openspec-binary");
+	writeFileSync(binaryFile, "fake binary v1\n");
+	const calls = { cli: [], install: [], upstream: 0 };
+	const deps = {
+		binary: "openspec",
+		runCli: async (argv) => {
+			calls.cli.push(argv.slice());
+			if (o.cliFail) return { code: o.cliFail.code, stdout: o.cliFail.stdout || "", stderr: o.cliFail.stderr || "", killed: false, failedToStart: null };
+			if (o.cliHang) return { code: null, stdout: "", stderr: "", killed: true, failedToStart: null };
+			return { code: 0, stdout: o.cliStdout || "{\"ok\":true}", stderr: "", killed: false, failedToStart: null };
+		},
+		cwd: () => dir,
+		readFile: (p) => readFileSync(p, "utf8"),
+		writeFile: (p, t) => writeFileSync(p, t),
+		existsDir: (p) => {
+			try {
+				return statSync(p).isDirectory();
+			} catch {
+				return false;
+			}
+		},
+		listDir: (p) => {
+			try {
+				return readdirSync(p);
+			} catch {
+				return [];
+			}
+		},
+		installedVersion: () => (o.installed === null ? null : o.installed || "1.15.0"),
+		binaryDate: () => o.binaryDate || "2026-10-26",
+		fetchUpstream: async () => {
+			calls.upstream++;
+			return o.upstream === undefined ? { tag: "v1.16.1", date: "2026-11-07" } : o.upstream;
+		},
+		stateFile: join(dir, "state.json"),
+		readJson: (p) => {
+			try {
+				return JSON.parse(readFileSync(p, "utf8"));
+			} catch {
+				return null;
+			}
+		},
+		writeJson: (p, v) => writeFileSync(p, JSON.stringify(v)),
+		ttlMs: o.ttlMs === undefined ? 60000 : o.ttlMs,
+		now: () => (o.clock ? o.clock.value : 1000),
+		binPath: () => binaryFile,
+		runInstall: (version) => {
+			calls.install.push(version);
+			writeFileSync(binaryFile, "fake binary v" + version + "\n");
+			return { code: 0, stdout: "installed " + version, stderr: "", killed: false, failedToStart: null };
+		},
+		callTimeoutMs: 5000,
+		maxAnswerChars: 24000,
+	};
+	return { deps: deps, tools: buildTools(deps), dir: dir, binaryFile: binaryFile, calls: calls };
+}
+
+function tool(f, name) {
+	const found = f.tools.find((t) => t.name === name);
+	assert.ok(found, "the tool is built: " + name);
+	return found;
+}
+
+test("the extension registers exactly the four tools the change names", () => {
+	const registered = [];
+	activate({ registerTool: (t) => registered.push(t.name) }, {
+		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
+		cwd: () => process.cwd(),
+		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
+	});
+	assert.deepEqual(registered.sort(), ["openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"].sort());
+});
+
+test("changes: every active change comes back with its open and closed row counts", async () => {
+	const f = fakeDeps();
+	const root = scratchProject(["alpha-change", "beta-change"]);
+	const res = await tool(f, "openspec_query").execute("c1", { action: "changes", path: root });
+	const body = text(res);
+	assert.ok(body.indexOf("alpha-change: " + FIXTURE_OPEN + " open of " + (FIXTURE_OPEN + FIXTURE_DONE) + " rows (" + FIXTURE_DONE + " closed)") >= 0, "the counts come from the rows, not the CLI: " + body.split("\n")[1]);
+	assert.ok(body.indexOf("beta-change: " + FIXTURE_OPEN + " open") >= 0, "every change is listed");
+	assert.ok(body.indexOf("open rows across active changes: " + 2 * FIXTURE_OPEN) >= 0, "and the total across changes is counted in the same call");
+	assert.equal(res.details.openRows, 2 * FIXTURE_OPEN, "the total is in the details too");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("rows: the open rows arrive with their Verify lines", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps();
+	const res = await tool(f, "openspec_query").execute("c2", { action: "rows", args: { change: "one-change" }, path: root });
+	const body = text(res);
+	assert.ok(body.indexOf("one-change: " + FIXTURE_OPEN + " open of " + (FIXTURE_OPEN + FIXTURE_DONE) + " rows") >= 0, "the header counts the rows");
+	assert.ok(body.indexOf("Store each result") >= 0, "an open row is quoted with its title");
+	assert.ok(body.indexOf("Verify: ") >= 0, "and its Verify line travels with it");
+	assert.equal(res.details.open, FIXTURE_OPEN, "the wrapper and grep agree about this file");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a failing CLI is an answer that carries the exit code and the CLI's own words", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliFail: { code: 6, stdout: 'Unknown item "no-such-thing". Available items:', stderr: "" } });
+	const res = await tool(f, "openspec_query").execute("c3", { action: "show", args: { item: "no-such-thing" }, path: root });
+	const body = text(res);
+	assert.equal(res.details.refused, true, "a CLI failure is reported as a refusal, not as a success");
+	assert.ok(body.indexOf("exited 6") >= 0, "the exit code is in the answer");
+	assert.ok(body.indexOf("Unknown item") >= 0, "and so is the CLI's own message");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a directory without an OpenSpec root is named as one, and nothing is created there", async () => {
+	const bare = mkdtempSync(join(tmpdir(), "openspec-noroot-"));
+	const f = fakeDeps();
+	const res = await tool(f, "openspec_query").execute("c4", { action: "changes", path: bare });
+	assert.ok(text(res).indexOf("No OpenSpec root") >= 0, "the answer says there is no root");
+	assert.equal(existsSync(join(bare, "openspec")), false, "and the directory still has no openspec folder");
+	assert.equal(f.calls.cli.length, 0, "the CLI was never called where there is no root, so it could not fill one");
+	const close = await tool(f, "openspec_row_close").execute("c5", { change: "x", row: "7.1", evidence: "e", path: bare });
+	assert.ok(text(close).indexOf("No OpenSpec root") >= 0, "the close refuses for the same reason");
+	assert.equal(existsSync(join(bare, "openspec")), false, "and the close created nothing either");
+	rmSync(bare, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a named path answers about that repository, not the one this process sits in", async () => {
+	const here = scratchProject(["this-repo-change"]);
+	const there = scratchProject(["elsewhere-change"]);
+	const f = fakeDeps();
+	f.deps.cwd = () => here;
+	const res = await tool(f, "openspec_query").execute("c6", { action: "changes", path: there });
+	const body = text(res);
+	assert.ok(body.indexOf("elsewhere-change") >= 0, "the answer names the repository that was asked about");
+	assert.ok(body.indexOf("this-repo-change") < 0, "and the working repository does not leak into the answer");
+	assert.ok(body.indexOf(there) >= 0, "the answer says where it looked");
+	rmSync(here, { recursive: true, force: true });
+	rmSync(there, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a close ticks the row, writes the evidence note, and its diff touches nothing else", async () => {
+	const root = scratchProject(["one-change"]);
+	const file = join(root, "openspec", "changes", "one-change", "tasks.md");
+	const before = readFileSync(file, "utf8");
+	const f = fakeDeps();
+	const res = await tool(f, "openspec_row_close").execute("c7", { change: "one-change", row: "7.1", evidence: "node --test: 24 tests green; commit eb4d594", path: root });
+	const after = readFileSync(file, "utf8");
+	const body = text(res);
+	assert.ok(body.indexOf("Closed row 7.1") >= 0, "the answer names the row it closed");
+	assert.ok(body.indexOf("before: - [ ] 7.1") >= 0, "with the line as it was");
+	assert.ok(body.indexOf("after:  - [x] 7.1") >= 0, "and as it is now");
+	assert.ok(after.indexOf("- [x] 7.1 Store each result") >= 0, "the tick is on disk");
+	assert.match(after, /^ {2}- Measured .*node --test: 24 tests green; commit eb4d594$/m, "the note is on disk in the repository shape");
+	const beforeLines = before.split("\n");
+	const afterLines = after.split("\n");
+	assert.equal(afterLines.length, beforeLines.length + 1, "one line added");
+	// What left the file and what entered it: the unticked line out, the ticked line and the note in.
+	// Anything else that had been in the file is still in it, line for line.
+	const removed = beforeLines.filter((l) => afterLines.indexOf(l) < 0);
+	const added = afterLines.filter((l) => beforeLines.indexOf(l) < 0);
+	assert.equal(removed.length, 1, "exactly one line left the file: got " + JSON.stringify(removed));
+	assert.match(removed[0], /^- \[ \] 7\.1 Store each result/, "and it is the addressed row as it was");
+	assert.equal(added.length, 2, "exactly two lines entered the file: got " + JSON.stringify(added));
+	assert.match(added[0], /^- \[x\] 7\.1 Store each result/, "the ticked row");
+	assert.match(added[1], /^ {2}- Measured \d{4}-\d{2}-\d{2}: node --test/, "and the note under it");
+	assert.ok(body.indexOf("counts now: " + (FIXTURE_OPEN - 1) + " open, " + (FIXTURE_DONE + 1) + " closed, " + (FIXTURE_OPEN + FIXTURE_DONE) + " total") >= 0, "the new counts come back in the same answer");
+	assert.equal(res.details.open, FIXTURE_OPEN - 1);
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a close without evidence, a repeated close, an unknown row and an escaping name are refused, and the file keeps its bytes", async () => {
+	const root = scratchProject(["one-change"]);
+	const file = join(root, "openspec", "changes", "one-change", "tasks.md");
+	const digest = shaOf(file);
+	const f = fakeDeps();
+	const noEvidence = await tool(f, "openspec_row_close").execute("c8", { change: "one-change", row: "7.1", evidence: "   ", path: root });
+	assert.equal(noEvidence.details.refused, true, "an empty evidence is refused");
+	assert.ok(text(noEvidence).indexOf("without evidence") >= 0, "and the refusal says why");
+	assert.ok(text(noEvidence).indexOf("Verify line: ") >= 0, "quoting the row's Verify line");
+	const first = await tool(f, "openspec_row_close").execute("c9", { change: "one-change", row: "1.1", evidence: "measured once", path: root });
+	assert.match(text(first), /already closed/, "a row the fixture had closed refuses a second close");
+	const again = await tool(f, "openspec_row_close").execute("c10", { change: "one-change", row: "1.1", evidence: "measured twice", path: root });
+	assert.ok(text(again).indexOf("already closed") >= 0, "the same row refuses a second close");
+	const unknown = await tool(f, "openspec_row_close").execute("c11", { change: "one-change", row: "99.9 nothing resembling a row here at all", evidence: "e", path: root });
+	assert.ok(text(unknown).indexOf("no row") >= 0, "an unknown row is refused");
+	const escaped = await tool(f, "openspec_row_close").execute("c12", { change: "one-change/../..", row: "7.1", evidence: "e", path: root });
+	assert.match(text(escaped), /no tasks.md|No OpenSpec root|refusing to write/, "a change name that points outside its own directory is refused: " + text(escaped).split("\n")[0]);
+	assert.equal(shaOf(file), digest, "the file on disk is exactly what it was before any refusal");
+	const noFile = await tool(f, "openspec_row_close").execute("c13", { change: "no-such-change", row: "7.1", evidence: "e", path: root });
+	assert.match(text(noFile), /no tasks.md/, "a change with no tasks.md is named as such");
+	assert.equal(shaOf(file), digest, "and that refusal wrote nothing either");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the state answer reads the version pair once and states the age of its upstream facts", async () => {
+	const f = fakeDeps();
+	const first = await tool(f, "openspec_tool_state").execute("s1", {});
+	assert.ok(text(first).indexOf("installed: 1.15.0") >= 0, "the installed version");
+	assert.ok(text(first).indexOf("upstream release: v1.16.1 (2026-11-07)") >= 0, "the newest upstream tag and its date");
+	assert.ok(text(first).indexOf("behind upstream: yes") >= 0, "behind or not");
+	assert.equal(f.calls.upstream, 1, "the first call asked the network");
+	const second = await tool(f, "openspec_tool_state").execute("s2", {});
+	assert.equal(f.calls.upstream, 1, "the second call used the cache instead of the network");
+	assert.ok(text(second).indexOf("upstream data age") >= 0, "and the answer states the age it used");
+	rmSync(f.dir, { recursive: true, force: true });
+
+	const stale = fakeDeps({ ttlMs: 1, clock: { value: 1000 } });
+	await tool(stale, "openspec_tool_state").execute("s3", {});
+	stale.deps.now = () => 5000;
+	const afterBound = await tool(stale, "openspec_tool_state").execute("s4", {});
+	assert.equal(stale.calls.upstream, 2, "past the freshness bound the facts are fetched again");
+	assert.ok(text(afterBound).indexOf("upstream data age") >= 0, "and the answer names the age it worked with");
+	rmSync(stale.dir, { recursive: true, force: true });
+
+	const dark = fakeDeps({ upstream: { tag: null, date: null } });
+	assert.ok(text(await tool(dark, "openspec_tool_state").execute("s5", {})).indexOf("behind upstream: unknown") >= 0, "an unreachable channel is admitted, not guessed");
+	const none = fakeDeps({ installed: null });
+	assert.ok(text(await tool(none, "openspec_tool_state").execute("s6", {})).indexOf("not installed") >= 0, "and a missing binary is said as missing");
+	rmSync(dark.dir, { recursive: true, force: true });
+	rmSync(none.dir, { recursive: true, force: true });
+});
+
+test("the update plan runs nothing: two calls leave the installed binary byte-identical", async () => {
+	const f = fakeDeps();
+	const digest = shaOf(f.binaryFile);
+	const plan1 = text(await tool(f, "openspec_tool_update").execute("u1", {}));
+	const plan2 = text(await tool(f, "openspec_tool_update").execute("u2", {}));
+	assert.equal(plan1, plan2, "the plan is the same answer every time it is asked");
+	assert.ok(plan1.indexOf("plan: openspec install 1.16.1") >= 0, "it names the command the CLI itself declares");
+	assert.ok(plan1.indexOf("effect: replaces " + f.binaryFile) >= 0, "and the file it would replace");
+	assert.ok(plan1.indexOf("only after the reader names the update") >= 0, "and says whose word runs it");
+	assert.equal(f.calls.install.length, 0, "no install ran");
+	assert.equal(shaOf(f.binaryFile), digest, "the binary is byte-identical after two plan calls");
+
+	const wrong = await tool(f, "openspec_tool_update").execute("u3", { confirm: "yes" });
+	assert.equal(wrong.details.refused, true, "a confirm that is not the target version is refused");
+	assert.equal(f.calls.install.length, 0, "and still nothing ran");
+
+	// The reader's named word: the exact target version. The answer carries the before/after pair.
+	f.deps.installedVersion = () => (f.calls.install.length === 0 ? "1.15.0" : "1.16.1");
+	const applied = await tool(f, "openspec_tool_update").execute("u4", { confirm: "1.16.1" });
+	assert.deepEqual(f.calls.install, ["1.16.1"], "the approved run installs exactly that version");
+	assert.ok(text(applied).indexOf("version before: 1.15.0") >= 0, "the answer names the version before");
+	assert.ok(text(applied).indexOf("version after:") >= 0 && text(applied).indexOf("1.16.1") >= 0, "and the version after");
+	rmSync(f.dir, { recursive: true, force: true });
+});
