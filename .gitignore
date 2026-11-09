@@ -7,3 +7,4 @@ pibot
 .ripwire_quality_baseline
 .ripwire_quality_baseline.*
 .ripwire/
+__pycache__/
