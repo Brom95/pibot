@@ -650,3 +650,27 @@ validate --change X` is not a flag the CLI has: the form is `openspec validate X
 - The price pair, quoted once more so the skill carries it: cold `repo_read` 19 375 ms, the same call warm
   391 ms, `grep -rIl` over the tree 210 ms (2026-11-09). This is why the index loses; the fix of the wait
   itself is planned in `first-index-call-waits-for-warm`.
+
+- The daemon embeds pi: `pgrep -af "bundle.mjs|--mode rpc"` finds no child process, only the daemon
+  itself (`MainPID 2155146`). So changing an extension costs a service restart - a new pi process is what
+  reads `~/.pi/agent/extensions/repo-index/index.ts`, and the running one keeps the code it started with.
+- `first-index-call-waits-for-warm` rows 1.1-1.6, 2.1 and 2.3 closed 2026-11-09: one warming per root per
+  process, a call waits for it up to `PIBOT_RIPWIRE_WARM_WAIT_MS` (default 12 000 ms,
+  `repo-index-core.js:385`) instead of parsing the same tree a second time, and a warming that exits
+  nonzero is told, not hidden behind a silent re-parse. Commits 65bc921 4be76c4 580add3 090bc8e aef5504.
+  Installed with `bash tools/agent-extensions/install.sh --extension=repo-index --force`: the installer
+  reads any difference as a foreign edit and refuses without `--force` (it keeps no provenance marker),
+  and the second run reports "0 installed, 2 unchanged".
+- Mutation check, done because a green test is not evidence on its own: neutering `waitForWarm` so it
+  never sees the in-flight warming fails exactly the five tests the rows name (36 tests, 31 pass), and
+  `git checkout --` returns them to 36/36.
+- Owed by row 2.2: the after number of a first call on a cold cache, taken in a process that loaded the
+  new extension. The cache is keyed by the repository root path (measured: a scratch directory gets its
+  own hash-named `.idx` in the cache dir), so making a first call cold means removing this repository's
+  `.idx` first; the build then costs what NOTES measured, 19 375 ms, which is past the 12 s bound - so
+  the first call may answer by refusing and naming the warming pid. Both outcomes are the contract.
+- Trap, twice on 2026-11-09: a commit message written inside a single-quoted codemode string with escaped
+  newlines dies before any tool runs ("Unexpected identifier 'log'"). Messages go through a heredoc built
+  from an array join instead.
+- Mine, twice on 2026-11-09: I typed a tool name this session does not declare (`code_mode_note`) and the
+  bridge refused it. A call name comes from what the session declares, never from memory.
