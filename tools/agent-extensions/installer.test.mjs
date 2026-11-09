@@ -26,8 +26,8 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
@@ -107,7 +107,7 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 	const before = LAYOUT.map((rel) => readFileSync(join(dest, rel)));
 	const again = runExt(["--dest", dest]);
 	assert.equal(again.status, 0, again.stderr);
-	assert.match(again.stdout, /0 installed, 6 unchanged/);
+	assert.match(again.stdout, /0 installed, 8 unchanged/);
 	assert.deepEqual(LAYOUT.map((rel) => readFileSync(join(dest, rel))), before);
 });
 
@@ -199,6 +199,9 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		"repo-index": ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"],
 		openspec: ["openspec_change", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
 		"user-ask": ["ask_user_question"],
+		// The guard registers no tool: it subscribes to pi events. The fake host therefore has to carry
+		// on() as well as registerTool, and the expected tool list of the guard is empty by design.
+		"run-guard": [],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");
@@ -206,7 +209,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		const activate = typeof mod.default === "function" ? mod.default : mod;
 		assert.equal(typeof activate, "function", name + ": the entry point must export a factory: " + Object.keys(mod));
 		const names = [];
-		await activate({ registerTool: (tool) => names.push(tool.name) }, {
+		await activate({ registerTool: (tool) => names.push(tool.name), on: () => {} }, {
 			runCli: async () => ({ code: 0, stdout: "x", stderr: "", killed: false, failedToStart: null }),
 		});
 		assert.deepEqual(names.sort(), EXPECTED[name].slice().sort(), name + " registers the tools it ships");
