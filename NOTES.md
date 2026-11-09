@@ -721,10 +721,29 @@ Source: the session transcript of today's work (`~/.pi/agent/sessions/--media-br
 | skill frontmatter and byte-size checks (python, `wc -c`) | 10 | gap | list skills with name, bytes and
   frontmatter validity |
 | `grep -c "^- [ ]"` for the open-row count | 9 | habit, and the rule file asks for it | `openspec_query` |
-| `openspec validate --all` | 5 | defect | `validate` refuses a named change (measured: action "validate"
-  does not take change), so a single-change check falls back to the shell |
+| `openspec validate --all` | 5 | habit, my own invented parameter | `validate` does take one change, under the
+  parameter `item`; I asked with `change` and the refusal named the right one, so the shell run was habit |
 
 The price of the hand-run path, measured in this run, is not per-call latency but my own failures: two
 scripts broken by quoting, one regular expression that ran 120 s and was cancelled, one `awk`/`tr`
 breakage, and four tool calls under a name this session does not declare. Five wasted calls and about
 two and a half minutes, for work that a command already in the tool set would not have made.
+### The question controls did not reach the Master, 2026-11-09 (measured in the journal)
+
+Both ask_user_question calls of this session - 13:13:14 and 13:45:10 - reached the Master as a text list
+he had to type into, not as controls. The journal line that explains it is not about the question itself:
+it is the draft being closed before the question goes out.
+
+    2026-11-09T13:13:14 bot: closing the stream of chat 123456789 before a question:
+      telegram api error: method=sendRichMessage ok=false error_code=400
+      description=Bad Request: RICH_MESSAGE_BLOCK_UNSUPPORTED
+    2026-11-09T13:45:10 - the same pair, second question
+
+Both times, same 400, same method. So closing the draft and the question message travel through
+sendRichMessage, and Telegram rejects one block of that message - internal/bot/bot.go:1001 logs it, and the
+change carry-agent-questions-to-the-interface owns it. Where to look: the block the question builds (four
+options with long descriptions, multiSelect true) and the rich-block builder behind sendRichMessage; the
+same call closes the draft, so one failure there both logs and strands the draft.
+
+Unproven: which block Telegram rejects. This is the first sighting of the text form arriving without
+controls, which is what row 8.7 of that change asked to be seen.
