@@ -509,7 +509,28 @@ func EndedWithNoWords(stopReason, errMsg, text string) bool {
 const (
 	EndingNoWords    = contract.RunEndingWithoutAnswerWords
 	EndingCallAsText = contract.RunEndingCallNotExecuted
+	// EndingAborted names the ending the centre cannot tell from an ordinary error by text alone: the
+	// run was cut by a signal. pi spells the stop reason "aborted" - the spelling EndedWithNoWords
+	// already excludes - and it is measured before the error field is consulted, because on this
+	// ending pi writes its own abort sentence into that field.
+	EndingAborted = contract.RunEndingAborted
 )
+
+// CutRunEnding names the ending that EndingKind deliberately leaves unnamed: a run stopped mid-work by a
+// signal. The two vocabularies stay apart on purpose. EndingKind answers "does this run owe the reader its
+// final words", and for a cut run the answer is no - it owes a resume instead (rows 1.2 and 2.1 of
+// openspec/changes/a-cut-run-comes-back-on-its-own) - while the cut still has to be nameable for the centre
+// to decide what to say and what to retry. pi spells the stop reason "aborted"; its abort sentence arrives
+// in the error field and is not consulted here, because a model failure reaches the same field.
+func CutRunEnding(stopReason, text string) string {
+	if strings.ToLower(strings.TrimSpace(stopReason)) != "aborted" {
+		return ""
+	}
+	if AnswerWords(text) != "" {
+		return ""
+	}
+	return EndingAborted
+}
 
 // EndingCarriesCallAsText reports the ending whose whole assistant text is tool-call markup. The rule is
 // the one row 12.9 already applies to answer words: the markup is removed, and a run that wrote anything

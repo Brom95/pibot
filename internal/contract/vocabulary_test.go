@@ -345,7 +345,7 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// agent side measures which ending happened, the centre reads only the kind, and the interface
 		// owns the words. Added 2026-11-05, the day the Master set the rule that the kernel decides what
 		// joins the core vocabulary (openspec/changes/carry-agent-questions-to-the-interface, task 1.2).
-		"RunEndingWithoutAnswerWords": true, "RunEndingCallNotExecuted": true,
+		"RunEndingWithoutAnswerWords": true, "RunEndingCallNotExecuted": true, "RunEndingAborted": true,
 		// The name a run wrote inside the request it carried as text joins the same pair: the three layers that act
 		// on the ending read it out of the same assistant message - the adapter measures the ending and the name, the
 		// centre puts both into the ask it sends the agent, and the interface names the tool in the reader's line

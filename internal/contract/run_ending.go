@@ -26,6 +26,15 @@ const (
 	// kind names what the adapter measured; it does not repeat a kernel method name, which
 	// stays inside the adapter package that meets the kernel.
 	RunEndingCallNotExecuted = "call_not_executed"
+
+	// RunEndingAborted is the case of a run cut by a signal - the bridge draining for a restart it
+	// was asked for, or a cancel that reached the process. pi spells the stop reason "aborted" and
+	// carries its own sentence in the error field (measured 2026-11-09: run_error with "This
+	// operation was aborted" at 16:08:36, 16:30:46 and 16:34:09, each seconds after a restart this
+	// bridge requested). It is neither of the two endings above: the agent was not finished, and it
+	// was not reaching for a tool - the run was stopped mid-work, and what it owes the reader is a
+	// resume, not a request for words (openspec/changes/a-cut-run-comes-back-on-its-own, row 1.1).
+	RunEndingAborted = "run_aborted"
 )
 
 // harnessCallFuncName finds the name a run wrote for the tool it wanted. The tag spelling is the one every
