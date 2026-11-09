@@ -2,33 +2,38 @@
 
 ## 1. The pointer fires before the CLI does
 
-- [ ] 1.1 `openspec-core.js` gains `shellLeak(command)`: it names the covered verb, the action that answers it and
+- [x] 1.1 `openspec-core.js` gains `shellLeak(command)`: it names the covered verb, the action that answers it and
       the exact call text to use instead, and returns nothing for a verb the tools do not own or for a mention inside a
       quoted pattern.
   - Verify: the core test asserts each covered form with the call text it offers, and asserts nothing is returned for
     `init`, `update`, `install`, `store`, `view`, `config`, `workset`, `templates`,
     `completion`, `feedback`, `help`, `version`, and for a grep pattern that quotes a covered verb. The
     file's tests spawn nothing.
-- [ ] 1.2 The openspec extension subscribes to `tool_call`: it blocks the first `bash` attempt of a covered verb with
+  - Measured 2026-11-09: Measured 2026-11-09, commit 3a8dfcc. core.shellLeak(command) lives in tools/agent-extensions/openspec-core.js (LEAK_COVERED, splitCommandSegment, leakCallText) and is exported. Two tests hold it, both written with the implementation (this is new behaviour a row asks for, not a bug): tools/agent-extensions/openspec-core.test.js "a shell run of a covered question names the call that asks the same thing" - 17 command forms, each asserted on verb, tool, action, args and the exact call text: validate (bare and after cd), status (with --change and --all), list (bare and --specs), show, spec show, context, instructions (kind + --change), schemas, doctor, archive (which offers openspec_change with confirm), new change, a run in the middle of an && chain, one behind sudo, one behind an env assignment. "a question the tools do not own, a help run and a quoted mention are left alone" - 26 forms assert null: init, update, update --help, install, store list, view, config, workset, templates, completion, feedback, help archive, --version, -V, status --help, validate --help, new --help, "change list", bare "spec", bare "new", an echo quoting the CLI, a grep pattern quoting it, a python string quoting it, "cat notes.md && grep openspec validate notes.md", "git log | grep openspec", the empty string, and "ls -la". Nothing in these tests spawns: the core file runs no child process, and node --test tools/agent-extensions/openspec-core.test.js answers 20 tests, 20 pass, 0 fail. The whole extension suite after the edit: 159 tests, 159 pass, 0 fail (baseline 156/156 taken before the first edit of this change).
+- [x] 1.2 The openspec extension subscribes to `tool_call`: it blocks the first `bash` attempt of a covered verb with
       the call to make instead, and lets a repeat of the same command through with one logged line.
   - Verify: the wiring test drives the registered handler through a fake host: the first attempt returns
     { block: true } with the call text in its reason, the second returns nothing, the log line is quoted, and an
     uncovered verb returns nothing the first time as well. The CLI is not reached on a blocked attempt, which the
     block return proves.
+  - Measured 2026-11-09: Measured 2026-11-09, commit 3a8dfcc. The extension subscribes pi's tool_call (openspec.ts: shellPointer(deps), activate wires it with "if (typeof pi.on === "function") pi.on("tool_call", shellPointer(deps))"; docs/extensions.md is the source for the hook and for the return shape { block: true, reason }). Wiring test "the shell pointer blocks the first run of a covered question and passes the repeat" in tools/agent-extensions/openspec.wiring.test.mjs, against a host whose on() collects the handler and whose runCli pushes argv: first attempt at "cd /repo && openspec validate some-change --type change --strict --json" -> block true, and the reason carries the exact call openspec_query({ action: "validate", args: { item: "some-change" } }); the CLI counter at that moment reads 0 - a blocked attempt never reaches the child process; second attempt at the same command -> undefined, and exactly one line "openspec-pointer: the shell ran ..." is logged, naming the action that was offered first, next to one line "openspec-pointer: a shell run of openspec validate was blocked; the call that asks the same question is ..."; undefined on the first attempt as well for: "openspec init /repo", "openspec validate --help", "grep -rn openspec.validate .pi/skills/", a non-bash tool (read), and a bash call with no command; a different command blocks on its own first attempt: "openspec archive done-change --json --yes" -> block true with openspec_change({ action: "archive", change: "done-change", confirm: "done-change" }) in the reason. Suite: 159 tests, 159 pass, 0 fail. The remembered first-attempt state is a Map in the closure, so it does not survive a process restart and cannot grant a pass across one.
 - [ ] 1.3 The installed copy carries it, and a fresh process loads the extension without an error.
   - Verify: `install.sh` output, the comparison of installed and repository source, the loader check, and
     `systemctl --user is-active pibot.service` with its MainPID, all quoted.
 
 ## 2. The skills keep their generated text, the findings get recorded
 
-- [ ] 2.1 This change touches none of the six generated skills.
+- [x] 2.1 This change touches none of the six generated skills.
   - Verify: `git diff --name-only` over the change's commits lists no path under `.pi/skills/`.
-- [ ] 2.2 `NOTES.md` carries the dated measurement - the window, 130 tool calls, 15 shell runs, 6 of them
+  - Measured 2026-11-09: Measured 2026-11-09 against commit 3a8dfcc: git diff --name-only HEAD~1 HEAD | grep -c '.pi/skills/' answers 0, and the commit's 14 paths are NOTES.md, two openspec change directories (tasks.md of openspec-commands-as-agent-tools and the six files of this change), the four files under tools/agent-extensions/ (openspec.ts, openspec-core.js and their two test files) and the two scripts under tools/measure/. No path under .pi/skills/ appears, and no skill file was opened for writing at any point in this change - the six stay as the CLI generated them.
+- [x] 2.2 `NOTES.md` carries the dated measurement - the window, 130 tool calls, 15 shell runs, 6 of them
       tool-answerable - and the two findings about the skills: five verbs they name that CLI 1.16.1 does not have, and
       `generatedBy: "1.15.0"` against an installed 1.16.1.
   - Verify: `grep -n` over `NOTES.md` names the dated line, and that line holds the three numbers.
+  - Measured 2026-11-09: Measured 2026-11-09: NOTES.md is 854 lines, appended to (never rewritten). grep -n names the dated line "## 2026-11-09, late evening - the shell habit measured against the openspec tools, and the pointer that answers it" (line 824 of 854). Inside it the three numbers of the measurement and the two findings, verbatim: window and counts - "2026-11-09 08:39 -> 20:10 MSK ... (556 codemode scripts)", "The tool side: 130 calls over 10 changes", "The shell side: 12 CLI runs, 6 of them questions a tool answers", "Leakage 6 of 136 tool-answerable steps = 4.4%"; the five verbs the installed CLI does not have - "5 verbs CLI 1.16.1 does not have as commands: propose, apply, sync, explore, implement"; the generator skew - "All six carry generatedBy: \"1.15.0\" against an installed 1.16.1, so openspec update erases any local edit - that is why the fix is a pointer, not a patch." The section also names the two counting traps (a pipe inside a quoted grep pattern, and a here-document body whose lines start with the CLI), the rerun command python3 tools/measure/openspec_shell_leakage.py --since 2026-11-09T05:39:00 --until 2026-11-09T17:10:00, and the one thing not yet measured: whether a bash call made from inside a codemode script passes pi's tool_call hook at all.
 
 ## 3. The suite stays green
 
-- [ ] 3.1 The extension suite runs green with the new code in it.
+- [x] 3.1 The extension suite runs green with the new code in it.
   - Verify: `node --test tools/agent-extensions/` totals quoted once before the edit and once after it.
+  - Measured 2026-11-09: Measured 2026-11-09, same command both times, before and after the edit: baseline, taken before any file of this change was touched: node --test tools/agent-extensions/ = 156 tests, 156 pass, 0 fail; after the edit (core + glue + both test files): node --test tools/agent-extensions/ = 159 tests, 159 pass, 0 fail, 0 cancelled, duration about 0.8-1.4 s. Three tests came in: two in openspec-core.test.js (the covered table and the quiet list) and one in openspec.wiring.test.mjs (the pointer). No Go file changed, so the Go gate (go test ./... -timeout 90s) was not part of this edit; it was last green at HEAD e930dc5 earlier today.
