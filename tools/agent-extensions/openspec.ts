@@ -71,7 +71,7 @@ function envInt(name: string, fallback: number): number {
 	return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-function defaultDeps(): Deps {
+export function defaultDeps(): Deps {
 	return {
 		binary: process.env.PIBOT_OPENSPEC_BIN || "openspec",
 		runCli: runCli,
@@ -150,6 +150,12 @@ let depsRefCache: Deps | null = null;
 function depsRef(): Deps {
 	if (!depsRefCache) depsRefCache = defaultDeps();
 	return depsRefCache;
+}
+
+// A caller that wants the machine's own answers (a live pi process, a driver script) passes what
+// it wants to override and nothing else.
+export function makeDeps(overrides?: Partial<Deps>): Deps {
+	return { ...defaultDeps(), ...(overrides || {}) };
 }
 
 function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal): Promise<RunResult> {
@@ -359,7 +365,9 @@ export function buildTools(deps: Deps) {
 				const open = s.rows.filter((r: any) => !r.done);
 				const lines: string[] = ["Change " + change + ": " + open.length + " open of " + s.total + " rows (" + s.done + " closed) - " + file];
 				for (const r of open) {
-					lines.push("  [ ] " + r.id + " " + r.title);
+					// The title carries the number in this repository's files; print the address once.
+					const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
+					lines.push("  [ ] " + label);
 					if (r.verify) lines.push("      Verify: " + r.verify);
 				}
 				if (open.length === 0) lines.push("  (every row is closed)");
@@ -507,6 +515,6 @@ export function buildTools(deps: Deps) {
 }
 
 export default function activate(pi: { registerTool: (tool: unknown) => void }, injected?: Partial<Deps>) {
-	const deps: Deps = { ...defaultDeps(), ...(injected || {}) };
+	const deps = makeDeps(injected);
 	for (const tool of buildTools(deps)) pi.registerTool(tool);
 }

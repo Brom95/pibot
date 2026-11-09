@@ -28,59 +28,68 @@
     show 2, schemas 2, validate 2). Everything else of the 1 357 lines is judgement: what to write, in
     which order, when to stop, what to ask the reader. The count of tool-answerable steps is therefore
     88 mentions answering 11 commands; the method is a backticked-invocation match over the six SKILL.md.
-- [ ] 2.1 Write `tools/agent-extensions/openspec-core.js`: action table (action to argv, required args, the `--json`
+- [x] 2.1 Write `tools/agent-extensions/openspec-core.js`: action table (action to argv, required args, the `--json`
     flag each needs), row parser (row id, title, tick state, its Verify line and note lines), row counter, and the
     version comparison.
   - Verify: `node --test tools/agent-extensions/` passes; the row parser over this repository's archived
     `tasks.md` fixtures reports the same open/closed counts as `grep -c` gives, for at least three archived changes.
+  - Measured 2026-11-09: node --test tools/agent-extensions/: 109 tests, 0 failed, 1314 ms. The parser's open/done counts equal grep -c over three archived changes (2026-11-08-ripwire-carries-code-reading-and-replacement, 2026-11-09-the-index-is-warmed-and-the-agent-is-told, 2026-11-09-the-duplicated-knowledge-is-cut). Commit eb4d594.
 - [ ] 2.2 Register `openspec_query` with actions: `changes` (every active change with counts), `rows` (a change's rows
     with Verify lines), `status`, `validate`, `show`, `spec`, `list`, `context`, `instructions`, `schemas`,
     `doctor`, `linked` (D4's one-call linked set).
   - Verify: in a live `pi` session in this repository, one call answers "what is open across changes", one answers a
     change's open rows with their Verify lines, one returns `linked` for a change; none of them needed a shell command.
-- [ ] 2.3 Make a failing CLI a failure in the answer, with exit code and the CLI's own message, and make "no OpenSpec
+- [x] 2.3 Make a failing CLI a failure in the answer, with exit code and the CLI's own message, and make "no OpenSpec
     root" say that without creating one.
   - Verify: `node --test` over fixtures for a non-zero exit and for a directory without a root; and a live call in
     `/tmp` reports no root and leaves no `openspec/` directory behind.
-- [ ] 2.4 Take `path` as an argument everywhere, defaulting to the working repository, so the tool serves any
+  - Measured 2026-11-09: Wiring test c3: a CLI that exits 6 answers openspec exited 6: Unknown item ..., details.refused true. A live call action=changes path=/tmp answered No OpenSpec root here ... Nothing was created, made no CLI call at all, and existsSync(/tmp/openspec) is still false. Commit 2b938a3.
+- [x] 2.4 Take `path` as an argument everywhere, defaulting to the working repository, so the tool serves any
     OpenSpec project.
   - Verify: `node --test` asserts a named path is used for the counts; a live call against a second repository returns
     that repository's change names.
+  - Measured 2026-11-09: Live call action=changes path=/tmp/openspec-second-pCW5rP returned the-other-repository-change: 1 open of 2 rows (1 closed) and did not contain this repository's change name; wiring test c6 asserts the same over two scratch projects with deps.cwd pointing elsewhere.
 
 ## 3. Closing a row
 
-- [ ] 3.1 Register `openspec_row_close`: requires the evidence string, writes the tick plus the indented note in the
+- [x] 3.1 Register `openspec_row_close`: requires the evidence string, writes the tick plus the indented note in the
     repository's existing shape, and returns before-line, after-line, diff and new counts.
   - Verify: on a scratch copy of a real `tasks.md`, closing a row produces the note the repository uses, and a diff
     that touches only that row and its note; a second close of the same row refuses.
-- [ ] 3.2 Refuse a close without evidence, quoting the row's Verify line, and refuse a row name that does not exist,
+  - Measured 2026-11-09: Wiring test c7 over a scratch copy of archive/2026-11-05-blackhole-config-tuner-measured-on-the-model/tasks.md: exactly one line left the file (the unticked row) and two entered it (the ticked row, and the note Measured <date>: node --test: 24 tests green; commit eb4d594); the answer reported counts now: 5 open, 18 closed, 23 total. c10 refuses a second close of an already closed row.
+- [x] 3.2 Refuse a close without evidence, quoting the row's Verify line, and refuse a row name that does not exist,
     listing nearest names.
   - Verify: `node --test` covers both refusals and asserts the file bytes were unchanged (hash before and after).
-- [ ] 3.3 Keep every other artifact read-only for the wrapper: no write path exists for proposal, spec delta, design or
+  - Measured 2026-11-09: Wiring test c8, c11, c12, c13: empty evidence refused with the row's Verify line quoted; unknown row refused; a change name that escapes the change directory refused; a change without tasks.md refused. sha256 of tasks.md identical before and after all four refusals.
+- [x] 3.3 Keep every other artifact read-only for the wrapper: no write path exists for proposal, spec delta, design or
     config.
   - Verify: a test asserts the module's write surface contains only `tasks.md` paths under a change directory.
+  - Measured 2026-11-09: Core test asserts WRITE_ALLOW equals [tasks.md], eight refusals including proposal.md, the spec delta, design.md, AGENTS.md and a .. path, and that the core imports neither node:fs nor node:child_process; the wiring test refuses an escaping change name and checks the bytes again.
 
 ## 4. The wrapper's own version
 
-- [ ] 4.1 `openspec_tool_state`: installed version, binary date, latest upstream release tag and date, behind or not,
+- [x] 4.1 `openspec_tool_state`: installed version, binary date, latest upstream release tag and date, behind or not,
     with a stated cache age so repeated calls do not hammer the network.
   - Verify: `node --test` over fixtures for behind, equal and unreachable upstream; the live answer quotes 1.15.0
     against the current upstream tag.
-- [ ] 4.2 `openspec_tool_update` prints `openspec install <version>` and the effect on `~/.local/bin/openspec`, and
+  - Measured 2026-11-09: Fixtures green for behind, equal, ahead, unreachable upstream and missing binary. The live answer on this machine: installed 1.15.0, binary dated 2026-10-26, upstream release v1.16.1 (2026-11-07), behind upstream: yes, upstream data age 0 s fresh within 21600 s.
+- [x] 4.2 `openspec_tool_update` prints `openspec install <version>` and the effect on `~/.local/bin/openspec`, and
     writes nothing until the reader names the action.
   - Verify: two calls to the plan leave the binary byte-identical (`cmp`), and the plan text names the command from
     row 1.2.
+  - Measured 2026-11-09: Two live plan calls printed the same text: plan: openspec install 1.16.1 and effect: replaces /home/brom/.local/bin/openspec (currently 1.15.0, dated 2026-10-26). cmp of the 92944352-byte binary before and after those two calls reports it identical; the wiring test holds the same over a faked binary.
 - [ ] 4.3 The applied update on the reader's named word, reporting version before and after and refusing mid-task
     without his word.
   - Verify: after an approved run, the state answer reports the new version; the row quotes the before/after pair.
 
 ## 5. Install path and what it retires
 
-- [ ] 5.1 `tools/agent-extensions/install.sh` covering both extensions of this and the ripwire change: copies to
+- [x] 5.1 `tools/agent-extensions/install.sh` covering both extensions of this and the ripwire change: copies to
     `~/.pi/agent/extensions/`, prints the diff, refuses overwriting a foreign file, and says that activation needs a
     new `pi` process.
   - Verify: on a scratch extensions directory the installer is idempotent and reports "unchanged" on the second run;
     the activation sentence is in the script's output.
+  - Measured 2026-11-09: install.sh --dest scratch: first run 4 installed, 0 unchanged; second run 0 installed, 4 unchanged. A foreign openspec-core.js in the destination stopped the run with a diff and exit 1. --extension openspec installed only openspec/index.ts and openspec/openspec-core.js. The activation sentence is in the output. installer.test.mjs is green inside the 109 and loads both installed entry points through pi's own jiti.
 - [ ] 5.2 Measure whether the tool makes the `openspec-*` skills redundant, using the table from row 1.3: after at
     least five changes worked with the tool, count how many of the tool-answerable steps were still answered by shell.
   - Verify: the count is a number with its measurement window named, and the proposal for removing (or keeping) each

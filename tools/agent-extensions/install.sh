@@ -41,7 +41,7 @@ usage() {
                                                 [--force] [--list] [-h|--help]
 
   --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Установить только названные расширения через запятую (известные: repo-index).
+  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec).
   --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
   -h, --help        Показать эту справку и выйти.
@@ -50,7 +50,7 @@ PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ниче�
 EOF
 }
 
-known_names() { printf "repo-index\n"; }
+known_names() { printf "repo-index\nopenspec\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
@@ -59,6 +59,10 @@ files_for() {
     repo-index|repo_index|repo-index.ts)
       printf "repo-index.ts=repo-index/index.ts\n"
       printf "repo-index-core.js=repo-index/repo-index-core.js\n"
+      ;;
+    openspec|openspec.ts)
+      printf "openspec.ts=openspec/index.ts\n"
+      printf "openspec-core.js=openspec/openspec-core.js\n"
       ;;
     *) return 1 ;;
   esac

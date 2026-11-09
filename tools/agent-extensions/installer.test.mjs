@@ -26,8 +26,10 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js"];
+// The tree one named extension leaves behind, when the request names only that one.
+const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
 function runExt(args, opts) {
 	return spawnSync("bash", [EXT_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
@@ -105,7 +107,7 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 	const before = LAYOUT.map((rel) => readFileSync(join(dest, rel)));
 	const again = runExt(["--dest", dest]);
 	assert.equal(again.status, 0, again.stderr);
-	assert.match(again.stdout, /0 installed, 2 unchanged/);
+	assert.match(again.stdout, /0 installed, 4 unchanged/);
 	assert.deepEqual(LAYOUT.map((rel) => readFileSync(join(dest, rel))), before);
 });
 
@@ -113,7 +115,7 @@ test("one named extension alone installs that extension and nothing else in the 
 	const dest = join(scratch(), "extensions");
 	const ran = runExt(["--dest", dest, "--extension=repo-index"]);
 	assert.equal(ran.status, 0, ran.stderr);
-	assert.deepEqual(tree(dest), LAYOUT.slice().sort());
+	assert.deepEqual(tree(dest), ONE_LAYOUT.slice().sort(), "only the extension that was named lands in the directory");
 	const bad = runExt(["--dest", dest, "--extension=such-extension"]);
 	assert.notEqual(bad.status, 0, "an unknown extension name must not pass");
 	assert.match(bad.stderr, /unknown extension: such-extension/);
@@ -192,14 +194,21 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		return;
 	}
 	const jiti = createJiti(import.meta.url, { interopDefault: true });
-	const entry = join(dest, "repo-index", "index.ts");
-	const mod = await jiti.import(entry);
-	const activate = typeof mod.default === "function" ? mod.default : mod;
-	assert.equal(typeof activate, "function", "the entry point must export a factory: " + Object.keys(mod));
-	const names = [];
-	await activate({ registerTool: (tool) => names.push(tool.name) }, {
-		runCli: async () => ({ code: 0, stdout: "x", stderr: "", killed: false, failedToStart: null }),
-	});
-	assert.deepEqual(names.sort(), ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"]);
+	// Both extensions this repository ships are loaded the way pi loads them, from the installed path.
+	const EXPECTED = {
+		"repo-index": ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"],
+		openspec: ["openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
+	};
+	for (const name of Object.keys(EXPECTED)) {
+		const entry = join(dest, name, "index.ts");
+		const mod = await jiti.import(entry);
+		const activate = typeof mod.default === "function" ? mod.default : mod;
+		assert.equal(typeof activate, "function", name + ": the entry point must export a factory: " + Object.keys(mod));
+		const names = [];
+		await activate({ registerTool: (tool) => names.push(tool.name) }, {
+			runCli: async () => ({ code: 0, stdout: "x", stderr: "", killed: false, failedToStart: null }),
+		});
+		assert.deepEqual(names.sort(), EXPECTED[name].slice().sort(), name + " registers the tools it ships");
+	}
 	rmSync(dest, { recursive: true, force: true });
 });
