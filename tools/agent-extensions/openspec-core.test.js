@@ -446,3 +446,52 @@ test("the pointer covers the three verbs that became answers", () => {
 		assert.equal(core.shellLeak(quiet), null, "not a question: " + quiet);
 	}
 });
+// --- the brace-shaped refusal (change a-failing-openspec-answer-arrives-as-words-not-a-brace, rows 1.1-1.2)
+// The shapes below are the ones measured on 2026-11-09 in this project: the validation envelope the strict
+// validator answered with (its message quoted from the CLI's own output), the status envelope the wrapper
+// already rendered for an unknown store, and a two-line plain-text error.
+test("a failing CLI whose answer is an envelope answers with the envelope's words, not with a brace", () => {
+	const validation = {
+		items: [{ id: "one-change", type: "change", valid: false, issues: [{ level: "ERROR", path: "openspec-workflow-access/spec.md", message: "MODIFIED \"The generated skills stay the CLI's own files\" omits scenario(s) the current spec still has: \"the number is quoted\". Copy the omitted scenarios into the MODIFIED block." }] }],
+		summary: { totals: { items: 1, passed: 0, failed: 1 } },
+		version: "1.0",
+	};
+	const pretty = JSON.stringify(validation, null, 2);
+	const failed = core.interpretRun({ code: 1, stdout: pretty, stderr: "", killed: false, failedToStart: null });
+	assert.equal(failed.ok, false, "a non-zero exit is still a failure");
+	assert.equal(failed.exit, 1, "and the exit code rides along");
+	assert.match(failed.message, /omits scenario\(s\) the current spec still has/, "the issue sentence, not a fragment of the JSON. Got: " + JSON.stringify(failed.message));
+	assert.match(failed.message, /openspec-workflow-access\/spec\.md/, "and it names the file the issue is about: " + failed.message.slice(0, 90));
+
+	// the envelope the wrapper already renders, measured live on 2026-11-09 - it must keep its wording exactly
+	const store = core.interpretRun({ code: 1, stdout: JSON.stringify({ status: [{ code: "no_registered_stores", severity: "error", message: "Unknown store 'no-such-store-here'. No stores are registered.", fix: "Run openspec store setup no-such-store-here or openspec store register" }] }), stderr: "", killed: false, failedToStart: null });
+	assert.match(store.message, /no_registered_stores \(error\): Unknown store/, "the known envelope keeps its exact wording: " + store.message.slice(0, 80));
+	assert.match(store.message, /fix: Run openspec store setup/, "including the fix the CLI offered");
+
+	// plain text: the sentence, not its first line
+	const textRun = core.interpretRun({ code: 1, stdout: "", stderr: "change \"x\" has no tasks.md\nthe file lives at openspec/changes/x/tasks.md", killed: false, failedToStart: null });
+	assert.match(textRun.message, /has no tasks\.md .*lives at openspec\/changes\/x/, "both lines of a two-line text error, joined: " + JSON.stringify(textRun.message));
+
+	// the bound is still a bound: three copies of an unparseable dump stay inside 400 characters of prose
+	const long = core.interpretRun({ code: 1, stdout: pretty.replace(/\}/g, "}x"), stderr: "", killed: false, failedToStart: null });
+	assert.ok(long.message.length <= 400 + "openspec exited 1: ".length, "the answer stays inside the measured bound of 400 characters, got " + long.message.length);
+});
+
+// --- the batch, the cap, and the promise that a query only reads (change
+// one-openspec-call-answers-a-batch-or-a-whole-change, rows 1.1 and 1.4)
+test("a batch is composed in the order asked, its cap is a number the table carries, and a read never writes", () => {
+	// The cap is a constant in the table, not a number in prose, and it is wide enough for one batch to
+	// ask every question the tool has - which is what the wiring asserts over real files.
+	const readActions = Object.keys(core.ACTIONS).filter(core.isReadOnlyAction);
+	assert.ok(core.MAX_BATCH_CALLS >= readActions.length, "one batch must be able to carry every read action the table holds: cap " + core.MAX_BATCH_CALLS + " against " + readActions.length + " reads");
+	assert.deepEqual(core.WRITE_ACTIONS, ["new", "archive", "init"], "the verbs that write are named, not guessed from their argv");
+	assert.equal(core.isReadOnlyAction("changes"), true, "a read stays a read");
+	for (const w of core.WRITE_ACTIONS) assert.equal(core.isReadOnlyAction(w), false, w + " is a write, and a query must refuse it");
+	assert.equal(core.isReadOnlyAction("nonsense"), false, "an action the table does not hold is a refusal, never a command");
+	// Composition: one heading per answer, in the caller's order, the answer's own text untouched under it.
+	const out = core.composeBatch([{ label: "changes", text: "A" }, { label: "rows change=x", text: "B" }]);
+	assert.deepEqual(out.split("\n").slice(0, 2), ["=== 1 of 2: changes ===", "A"], "the first heading stands over the first answer: " + JSON.stringify(out.slice(0, 40)));
+	assert.ok(out.indexOf("=== 2 of 2: rows change=x ===") > out.indexOf("=== 1 of 2"), "the second answer keeps the caller's order");
+	assert.equal(core.batchLabel("rows", { change: "x" }), "rows change=x", "the heading names the question it answers");
+	assert.equal(core.batchLabel("changes", {}), "changes", "and adds nothing when the question carries no name");
+});

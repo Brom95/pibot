@@ -9,9 +9,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildTools, default as activate } from "./openspec.ts";
+import core from "./openspec-core.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
@@ -46,11 +47,13 @@ function fakeDeps(opts) {
 	const dir = mkdtempSync(join(tmpdir(), "openspec-tool-"));
 	const binaryFile = join(dir, "fake-openspec-binary");
 	writeFileSync(binaryFile, "fake binary v1\n");
-	const calls = { cli: [], install: [], upstream: 0 };
+	const calls = { cli: [], cwd: [], install: [], upstream: 0 };
 	const deps = {
 		binary: "openspec",
-		runCli: async (argv) => {
+		runCli: async (argv, timeoutMs, signal, cwd) => {
 			calls.cli.push(argv.slice());
+			calls.cwd.push(cwd === undefined ? null : cwd);
+			if (o.cliAnswer) return o.cliAnswer(argv, cwd);
 			if (o.cliFail) return { code: o.cliFail.code, stdout: o.cliFail.stdout || "", stderr: o.cliFail.stderr || "", killed: false, failedToStart: null };
 			if (o.cliHang) return { code: null, stdout: "", stderr: "", killed: true, failedToStart: null };
 			return { code: 0, stdout: o.cliStdout || "{\"ok\":true}", stderr: "", killed: false, failedToStart: null };
@@ -472,4 +475,193 @@ test("a store given to a call arrives on the CLI line, and a call whose CLI has 
 	assert.deepEqual(line.slice(0, 2), ["list", "--json"], "and the question itself is unchanged: " + line.join(" "));
 	const refused = await q.execute("s2", { action: "doctor", path: root, args: { storey: "misspelled" } });
 	assert.match(text(refused), /does not take storey/, "an argument the action does not declare is refused, not dropped: " + text(refused).slice(0, 90));
+});
+
+// --- one call answers a batch, and the whole-change answer (change
+// one-openspec-call-answers-a-batch-or-a-whole-change, rows 1.1-1.3, 2.1)
+
+const STATUS_JSON = JSON.stringify({
+	changeName: "one-change",
+	schemaName: "spec-driven",
+	planningHome: { kind: "repo", root: "THE-PROCESS-ROOT", changesDir: "openspec/changes", defaultSchema: "spec-driven" },
+	changeRoot: "openspec/changes/one-change",
+	isComplete: true,
+	artifacts: [
+		{ id: "proposal", outputPath: "proposal.md", status: "done", requires: [] },
+		{ id: "specs", outputPath: "specs/**/*.md", status: "done", requires: ["proposal"] },
+		{ id: "design", outputPath: "design.md", status: "done", requires: ["proposal"] },
+		{ id: "tasks", outputPath: "tasks.md", status: "done", requires: ["specs", "design"] },
+	],
+	root: { path: "THE-PROCESS-ROOT", source: "nearest" },
+});
+
+const VALIDATE_OK = JSON.stringify({ items: [{ id: "one-change", type: "change", valid: true, issues: [] }], summary: { totals: { items: 1, passed: 1, failed: 0 } }, version: "1.0" });
+
+function cliStdoutFor(argv) {
+	if (argv[0] === "status") return STATUS_JSON;
+	if (argv[0] === "validate") return VALIDATE_OK;
+	return "{\"ok\":true}";
+}
+
+function listFiles(dir, base, out) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const p = join(dir, entry.name);
+		if (entry.isDirectory()) listFiles(p, base, out);
+		else out.push(relative(base, p) + " " + shaOf(p));
+	}
+	return out.sort();
+}
+
+test("a batch of questions comes back under its own headings, in the order asked, from one call", async () => {
+	const root = scratchProject(["one-change", "second-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b1", {
+		calls: [{ action: "changes" }, { action: "rows", args: { change: "one-change" } }, { action: "context" }],
+		path: root,
+	});
+	const body = text(res);
+	assert.ok(body.startsWith("=== 1 of 3: changes ===\n"), "the first heading stands over the first answer: " + body.slice(0, 30));
+	assert.ok(body.indexOf("=== 2 of 3: rows change=one-change ===") > body.indexOf("=== 1 of 3"), "the second question keeps the caller's order and names its change");
+	assert.ok(body.indexOf("=== 3 of 3: context ===") > body.indexOf("=== 2 of 3"), "and the third keeps it too");
+	assert.ok(body.indexOf("one-change: " + FIXTURE_OPEN + " open of") >= 0, "the counts ride inside the answer they came from: " + body.split("\n")[1]);
+	assert.ok(body.indexOf("Verify: ") >= 0, "the rows answer carries the Verify lines it asked for");
+	assert.equal(res.details.cliRuns, 3, "one CLI run per question, no more");
+	assert.equal(res.details.questions, 3, "the call says how many questions it answered");
+	assert.equal(f.calls.cli.length, 3, "and the CLI was asked exactly that");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a batch over the cap is refused whole, naming its length, and 0 commands run", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliAnswer: () => ({ code: 0, stdout: "{\"ok\":true}", stderr: "", killed: false, failedToStart: null }) });
+	const asked = [];
+	for (let i = 0; i < core.MAX_BATCH_CALLS + 1; i++) asked.push({ action: "changes" });
+	const res = await tool(f, "openspec_query").execute("b2", { calls: asked, path: root });
+	const body = text(res);
+	assert.match(body, new RegExp("batch of " + asked.length + " questions"), "the refusal states the length it was given: " + body.slice(0, 90));
+	assert.match(body, new RegExp("cap this call answers at once \\(" + core.MAX_BATCH_CALLS + "\\)"), "and names the cap it broke: " + body.slice(0, 140));
+	assert.match(body, /0 commands ran/, "and says plainly that nothing ran");
+	assert.equal(f.calls.cli.length, 0, "0 CLI runs for a refused batch");
+	assert.equal(res.details.cliRuns, 0, "the details agree with the sentence the reader reads");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("one malformed element answers as it would alone, and the rest of the batch is answered", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b3", {
+		calls: [{ action: "no-such-action" }, { action: "changes" }, { action: "rows", args: { change: "one-change" }, item: "stray" }],
+		path: root,
+	});
+	const body = text(res);
+	assert.match(body, /unknown action "no-such-action"/, "the bad question answers with the refusal it would get alone: " + body.slice(0, 120));
+	assert.ok(body.indexOf("=== 2 of 3: changes ===") > 0 && body.indexOf("one-change: " + FIXTURE_OPEN + " open of") > 0, "the next question is still answered");
+	assert.match(body, /"item" arrived at the top level of batch element 3/, "an argument outside args is refused for that element alone, in the words the single call uses: " + body.slice(-160));
+	assert.equal(res.details.refused, 2, "two elements refused");
+	assert.equal(res.details.answered, 1, "one answered");
+	assert.equal(res.details.cliRuns, 1, "and only the answered one reached the CLI");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a batch that asks every read action the tool has changes no byte of the project", async () => {
+	const root = scratchProject(["one-change", "second-change"]);
+	mkdirSync(join(root, "openspec", "changes", "one-change", "specs", "probe-capability"), { recursive: true });
+	writeFileSync(join(root, "openspec", "changes", "one-change", "specs", "probe-capability", "spec.md"), "# Delta\n");
+	writeFileSync(join(root, "openspec", "changes", "one-change", "proposal.md"), "# Proposal\n");
+	const before = listFiles(root, root, []);
+	const asks = Object.keys(core.ACTIONS).filter(core.isReadOnlyAction).map((action) => {
+		const args = {};
+		if (action === "rows" || action === "linked") args.change = "one-change";
+		if (action === "show" || action === "spec" || action === "validate") args.item = "one-change";
+		if (action === "instructions") args.kind = "proposal";
+		return { action: action, args: args };
+	});
+	assert.ok(asks.length <= core.MAX_BATCH_CALLS, "every read action fits in one batch: " + asks.length + " against the cap " + core.MAX_BATCH_CALLS);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b4", { calls: asks, path: root });
+	const body = text(res);
+	for (const heading of asks.map((a, i) => "=== " + (i + 1) + " of " + asks.length + ":")) {
+		assert.ok(body.indexOf(heading) >= 0, "every question carries its own heading, saw " + heading);
+	}
+	assert.equal(f.calls.cli.length, asks.length, "one run per question: " + f.calls.cli.length);
+	assert.deepEqual(listFiles(root, root, []), before, "the project is byte-for-byte what it was before the batch");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("linked answers the whole change: five parts, each stamped with where it came from", async () => {
+	const root = scratchProject(["one-change"]);
+	mkdirSync(join(root, "openspec", "changes", "one-change", "specs", "probe-capability"), { recursive: true });
+	writeFileSync(join(root, "openspec", "changes", "one-change", "specs", "probe-capability", "spec.md"), "# probe-capability Specification Delta\n");
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("l1", { action: "linked", args: { change: "one-change" }, path: root });
+	const body = text(res);
+	assert.match(body, /^Linked answer for one-change/, "the answer says what it is: " + body.slice(0, 40));
+	assert.match(body, /identity \(from openspec status --change one-change --json\):\n  change: one-change; schema: spec-driven/, "identity in the CLI's own words");
+	assert.match(body, /artifacts \(from openspec status --change one-change --json\):\n  proposal: done/, "artifact states in the CLI's own words");
+	assert.ok(body.indexOf("open rows (from openspec/changes/one-change/tasks.md): " + FIXTURE_OPEN + " of") >= 0, "the open rows come from the file, stamped with its path: " + body.slice(0, 300));
+	assert.ok(body.indexOf("Verify: ") > 0, "with the Verify lines they demand");
+	assert.match(body, /delta capabilities \(under openspec\/changes\/one-change\/specs\/\):\n  probe-capability - specs\/probe-capability\/spec.md/, "the capabilities the delta touches, read from the change directory");
+	assert.ok(body.indexOf("validation (from openspec validate one-change --type change --strict --json): passed (1 of 1 items)") >= 0, "validation in the same call: " + body.split("\n").filter((l) => l.indexOf("validation") === 0).join(" | "));
+	assert.ok(body.indexOf("counts (from openspec/changes/one-change/tasks.md): " + FIXTURE_OPEN + " open, " + FIXTURE_DONE + " closed") >= 0, "and the counts the report quotes");
+	assert.equal(res.details.cliRuns, 2, "status and validation: two runs, no more");
+	assert.equal(res.details.capabilities, 1, "the capability count is in the details too");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a change with no delta and a validation that refuses still answers its other parts", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({
+		cliAnswer: (argv) => {
+			if (argv[0] === "validate") {
+				return { code: 1, stdout: JSON.stringify({ items: [{ id: "one-change", issues: [{ level: "ERROR", path: "specs/x/spec.md", message: "must include at least one scenario" }] }], summary: { totals: { items: 1, passed: 0, failed: 1 } } }), stderr: "", killed: false, failedToStart: null };
+			}
+			return { code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null };
+		},
+	});
+	const res = await tool(f, "openspec_query").execute("l2", { action: "linked", args: { change: "one-change" }, path: root });
+	const body = text(res);
+	assert.match(body, /delta capabilities \(under openspec\/changes\/one-change\/specs\/\):\n  no specs\/ directory for this change: its delta touches no capability/, "the missing part says what it is, in words");
+	assert.ok(body.indexOf("validation (from openspec validate one-change --type change --strict --json): refused - openspec exited 1: ERROR specs/x/spec.md: must include at least one scenario") >= 0, "a refused validation is the CLI own sentence, not silence: " + body.split("\n").filter((l) => l.indexOf("validation") === 0).join(" | "));
+	assert.match(body, /identity \(from openspec status/, "and the other parts are still answered");
+	assert.ok(body.indexOf("counts (from openspec/changes/one-change/tasks.md): " + FIXTURE_OPEN + " open") >= 0, "down to the counts");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the CLI is run in the project the call names, not in the directory this process sits in", async () => {
+	const here = scratchProject(["this-repo-change"]);
+	const there = scratchProject(["elsewhere-change"]);
+	const f = fakeDeps({
+		cliAnswer: (argv, cwd) => ({ code: 0, stdout: JSON.stringify({ answeredFrom: cwd || "the-process-directory" }, null, 0), stderr: "", killed: false, failedToStart: null }),
+	});
+	f.deps.cwd = () => here;
+	const res = await tool(f, "openspec_query").execute("r1", { action: "status", path: there });
+	const body = text(res);
+	assert.ok(body.indexOf(there) >= 0, "the child was spawned in the root the call named: " + body.slice(0, 160));
+	assert.ok(body.indexOf(here) < 0, "and this process's own directory never leaks into the answer: " + body.slice(0, 200));
+	assert.equal(f.calls.cwd[f.calls.cwd.length - 1], there, "the working directory the child was given");
+	rmSync(here, { recursive: true, force: true });
+	rmSync(there, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("openspec_query refuses a write action and runs nothing, whoever asks", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliAnswer: () => ({ code: 0, stdout: "{\"archived\":true}", stderr: "", killed: false, failedToStart: null }) });
+	const q = tool(f, "openspec_query");
+	for (const pair of [["archive", { change: "one-change" }], ["new", { name: "a-new-change" }], ["init", { path: root }]]) {
+		const res = await q.execute("w-" + pair[0], { action: pair[0], args: pair[1], path: root });
+		assert.match(text(res), /openspec_query never writes/, pair[0] + " is refused in plain words: " + text(res).slice(0, 120));
+		assert.match(text(res), new RegExp("openspec_" + (pair[0] === "init" ? "project" : "change")), pair[0] + " is sent to the tool that asks for the named word first");
+	}
+	assert.equal(f.calls.cli.length, 0, "and not one command ran: " + JSON.stringify(f.calls.cli));
+	assert.ok(!q.parameters.properties.action.enum.includes("archive"), "the schema no longer offers a write as something this call can ask");
+	assert.ok(q.parameters.properties.action.enum.includes("changes"), "while the reads stay in the schema");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
 });

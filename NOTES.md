@@ -980,3 +980,31 @@ route already won.
   `specs/<capability>/spec.md` delta with exit 1 - so a docs-only change still needs the capability it touches
   named, and `openspec_query action=doctor` says nothing about it (`"healthy": true` the same minute). Both facts
   belong to `the-ripwire-verb-map-reads-in-english`, which is where they were hit.
+
+### 2026-11-10, later - what the wrapper does when the CLI itself refuses, measured both ways
+
+Two shapes of a non-zero ${B}openspec${B} exit, and only one of them used to survive the wrapper:
+
+- ${B}status[]${B} - ${B}no_registered_stores (error): Unknown store 'no-such-store-here'. No stores are registered. - fix: Run
+  openspec store setup ...${B}. Rendered in full, before and after. That is the shape ${B}envelopeWords${B} was written for.
+- ${B}items[].issues[]${B} - what ${B}openspec validate --strict${B} answers a bad delta with. Through the wrapper it came back as
+  24 characters: ${B}openspec_query: openspec exited 1: {${B}. Behind that brace the CLI had written, word for word:
+
+    MODIFIED "The generated skills stay the CLI's own files" omits scenario(s) the current spec still has:
+    "the number is quoted". The modified block has 2 scenarios; the current spec has 2 scenarios. It adds 1
+    scenario not in the current spec: "the surface is retired". Copy the omitted scenarios into the MODIFIED
+    block (a MODIFIED requirement replaces the whole block, so archive refuses to drop them).
+
+  The reason was nine lines deep: ${B}envelopeWords${B} read only ${B}status[]${B}, and ${B}interpretRun${B}'s fallback took
+  ${B}stdout.trim().split("\n")[0]${B} - in pretty-printed JSON that is ${B}"{"${B}. Fixed red-first as
+  ${B}a-failing-openspec-answer-arrives-as-words-not-a-brace${B}: ${B}envelopeWords${B} now reads ${B}items[].issues[]${B} as
+  ${B}LEVEL path: message${B} too, and the fallback takes the first three non-empty lines instead of the first line, inside
+  the same 400-character bound (${B}envelopeWords${B} keeps its own 700). Seen live through the installed copy in a fresh
+  process, on a throwaway invalid delta since removed: the answer begins ${B}openspec_query: openspec exited 1: ERROR
+  repo-index-tooling/spec.md: MODIFIED "Guidance travels with the tool" must include at least one scenario | ERROR ...
+  omits scenario(s) the current spec still has: "The tool is active", ...${B} - and the details carry the argv that
+  produced it, ${B}[validate, zz-probe-invalid-brace, --type, change, --strict, --json]${B}.
+
+One more thing the same evening showed, and it is a rule about changes rather than about code: a change that
+carries no ${B}specs/<capability>/spec.md${B} delta fails ${B}openspec validate --strict${B} with exit 1, and ${B}openspec doctor${B} still
+calls the root ${B}"healthy": true${B} in the same minute. So even a docs-only change names the capability it touches.

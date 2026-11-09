@@ -78,6 +78,39 @@ const ACTIONS = {
 	init: { argv: (p) => ["init", p.path, "--tools", "none"], args: { path: "value" }, want: ["path"] },
 };
 
+// How many questions one openspec_query call may carry. Size is bounded by the answer clip (every
+// answer keeps its own maxAnswerChars, and the composed answer is clipped at the same bound again); this
+// bound is the one that refuses a runaway list before a single CLI run. Sixteen, measured 2026-11-10:
+// the table holds fourteen read actions, so one batch can ask every question the tool has and still
+// repeat one. Named here so the test asserts the number instead of reciting it.
+const MAX_BATCH_CALLS = 16;
+
+// The verbs in ACTIONS that write. They live in the same table because the argv must come from what the
+// CLI declares, but openspec_query's promise is that it never writes a project: the write verbs are
+// answered by openspec_change and openspec_project, which ask for the caller's named word first.
+// Measured 2026-11-10: before this table existed, openspec_query({action:"archive"}) built the real
+// argv - "archive <name> --json --yes" - and ran it, so a query answered with an archive and no
+// confirmation. The CLI's own answer proved the run: "archive_change_not_found (error)".
+const WRITE_ACTIONS = ["new", "archive", "init"];
+
+function isReadOnlyAction(action) {
+	return Boolean(ACTIONS[action]) && WRITE_ACTIONS.indexOf(action) === -1;
+}
+
+// The heading one answer in a batch carries. The label says which question this answer belongs to, in
+// the order the caller gave them.
+function batchLabel(action, args) {
+	const a = args || {};
+	const named = ["change", "item", "kind", "path"].filter((k) => a[k] !== undefined && a[k] !== null && String(a[k]) !== "");
+	return named.length ? action + " " + named.map((k) => k + "=" + a[k]).join(" ") : action;
+}
+
+// Compose a batch: one heading per answer, in the order given, blank line between answers.
+function composeBatch(answers) {
+	const n = answers.length;
+	return answers.map((a, i) => "=== " + (i + 1) + " of " + n + ": " + a.label + " ===\n" + a.text).join("\n\n");
+}
+
 function withFlags(argv, p) {
 	const out = argv.slice();
 	if (p.specs) out.push("--specs");
@@ -326,8 +359,18 @@ function envelopeWords(text) {
 		return "";
 	}
 	const status = parsed && Array.isArray(parsed.status) ? parsed.status.filter((s) => s && (s.message || s.code)) : [];
-	if (status.length === 0) return "";
-	return status.map((s) => (s.code ? s.code + " (" + (s.severity || "note") + ")" : s.severity || "note") + ": " + (s.message || "") + (s.fix ? " - fix: " + s.fix : "")).join("; ").slice(0, 700);
+	if (status.length) return status.map((s) => (s.code ? s.code + " (" + (s.severity || "note") + ")" : s.severity || "note") + ": " + (s.message || "") + (s.fix ? " - fix: " + s.fix : "")).join("; ").slice(0, 700);
+	// The other envelope a non-zero exit answers with is the validator's: items[].issues[], one issue per
+	// requirement and file. Measured 2026-11-09: asked through the wrapper, that answer came back as
+	// "openspec exited 1: {" - the first line of pretty-printed JSON - because this function read only
+	// status[]. The sentence the CLI wrote is what the agent needs in order to fix the delta.
+	const issues = [];
+	for (const item of (parsed && Array.isArray(parsed.items) ? parsed.items : [])) {
+		for (const issue of item && Array.isArray(item.issues) ? item.issues : []) {
+			if (issue && issue.message) issues.push((issue.level ? issue.level + " " : "") + (issue.path ? issue.path + ": " : "") + issue.message);
+		}
+	}
+	return issues.join(" | ").slice(0, 700);
 }
 
 function interpretRun(run) {
@@ -337,7 +380,10 @@ function interpretRun(run) {
 	const stderr = run.stderr || "";
 	if (run.killed) return { ok: false, exit: null, message: "the openspec CLI did not answer before the bound; nothing was written" };
 	if (run.code !== 0) {
-		const first = (stdout.trim().split("\n")[0] || "").trim() || (stderr.trim().split("\n")[0] || "").trim();
+		// Three non-empty lines, not one: a CLI sentence usually runs over a line or two, and pretty-printed
+		// JSON makes the first line of the dump a brace. The 400-character bound below is unchanged.
+		const three = (raw) => raw.trim().split("\n").map((l) => l.trim()).filter((l) => l !== "").slice(0, 3).join(" ");
+		const first = three(stdout) || three(stderr);
 		const said = envelopeWords(stdout) || envelopeWords(stderr) || first;
 		return { ok: false, exit: run.code, message: "openspec exited " + run.code + (said ? ": " + said.slice(0, 400) : ""), stderr: stderr };
 	}
@@ -527,6 +573,11 @@ function shellLeak(command) {
 
 module.exports = {
 	ACTIONS: ACTIONS,
+	MAX_BATCH_CALLS: MAX_BATCH_CALLS,
+	WRITE_ACTIONS: WRITE_ACTIONS,
+	isReadOnlyAction: isReadOnlyAction,
+	batchLabel: batchLabel,
+	composeBatch: composeBatch,
 	changeNameProblem: changeNameProblem,
 	buildArgv: buildArgv,
 	fillsRoot: fillsRoot,

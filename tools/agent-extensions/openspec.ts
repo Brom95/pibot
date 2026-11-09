@@ -30,7 +30,7 @@ export type Deps = {
 	/** The openspec binary: a path or a name on PATH. */
 	binary: string;
 	/** One CLI call, no shell. Tests fake it; the real one is a child process. */
-	runCli: (argv: string[], timeoutMs: number, signal?: AbortSignal) => Promise<RunResult>;
+	runCli: (argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string) => Promise<RunResult>;
 	/** The directory the calling process works in, when it has one. */
 	cwd: () => string;
 	readFile: (p: string) => string;
@@ -163,9 +163,12 @@ export function makeDeps(overrides?: Partial<Deps>): Deps {
 	return { ...defaultDeps(), ...(overrides || {}) };
 }
 
-function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal): Promise<RunResult> {
+function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
 	return new Promise((done) => {
-		const child = spawn(depsRef().binary, argv, { stdio: ["ignore", "pipe", "pipe"] });
+		// cwd is the root the call named. Without it the CLI answers the project this process sits in while
+		// the wrapper's own file reads answer the project the caller named - two roots in one reply (measured
+		// 2026-11-10: a status asked with path=/tmp/brace-live reported the pibot repository as its root).
+		const child = spawn(depsRef().binary, argv, { stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
 		let stdout = "";
 		let stderr = "";
 		let killed = false;
@@ -270,12 +273,15 @@ function queryParameters() {
 		properties: {
 			action: {
 				type: "string",
-				enum: Object.keys(core.ACTIONS),
+				// The write verbs sit in the action table for the tools that ask for a named word first; this
+				// enum offers only what a read may ask (core.WRITE_ACTIONS names them).
+				enum: Object.keys(core.ACTIONS).filter(core.isReadOnlyAction),
 				description:
-					"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (root, store, schema, git state in one call), validate, show, spec, list, context, instructions, schemas, doctor.",
+					"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (one call, five parts: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation, and the counts), validate, show, spec, list, context, instructions, schemas, doctor. A write verb (new, archive, init) is refused here and belongs to openspec_change / openspec_project.",
 			},
 			args: { type: "object", additionalProperties: true, description: "The action's own arguments: change (a change name), item (a spec or change to show), kind (an instructions kind), specs/changes/sort (list), store (a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it)." },
-			path: { type: "string", description: "Which OpenSpec project to ask: leave it out for the working directory's own, name another repository when the question is about it." },
+			path: { type: "string", description: "Which OpenSpec project to ask: leave it out for the working directory's own, name another repository when the question is about it. The CLI is run in that project, not in this process's own directory." },
+			calls: { type: "array", description: "Several questions in one call: a list of { action, args } objects, answered in the order they are given, each under its own heading, against the one root this call resolves. Up to " + core.MAX_BATCH_CALLS + " at a time - a longer list is refused whole with its length stated. A batch never writes." },
 		},
 		required: ["action"],
 	};
@@ -340,11 +346,183 @@ async function upstreamFacts(deps: Deps) {
 }
 
 export function buildTools(deps: Deps) {
+	// One question, answered exactly as a single call would answer it: the same argv, the same refusals,
+	// the same clip. The batch branch and the single branch share this function, so a question asked inside
+	// a list cannot come back shaped differently from the same question asked alone (design D1).
+	async function answerOne(
+		action: string,
+		args: Record<string, unknown>,
+		root: string,
+		signal?: AbortSignal,
+		countRun?: (n: number) => void,
+	): Promise<{ text: string; details: Record<string, unknown>; refused: boolean }> {
+		const refuse = (msg: string, details: Record<string, unknown>) => ({
+			text: "openspec_query: " + msg,
+			details: Object.assign({ refused: true }, details),
+			refused: true,
+		});
+		// openspec_query answers reads. The write verbs live in the same action table because the argv must
+		// come from what the CLI declares, and they are refused here (measured 2026-11-10: a query carrying
+		// action "archive" built "archive <name> --json --yes" and ran it, so a read answered with an archive
+		// and never asked for the reader's named word).
+		if (!core.isReadOnlyAction(action)) {
+			if (!core.ACTIONS[action]) {
+				const built0 = core.buildArgv(action, args);
+				return refuse(built0.error || "unknown action " + JSON.stringify(action), { actions: Object.keys(core.ACTIONS) });
+			}
+			return refuse(
+				action + " writes to the project; openspec_query never writes. Ask it of " + (action === "init" ? "openspec_project" : "openspec_change") + ", which asks for the name to be repeated first. 0 commands ran.",
+				{ cliRuns: 0, action: action },
+			);
+		}
+		const built = core.buildArgv(action, args);
+		if (built.error) return refuse(built.error, { actions: Object.keys(core.ACTIONS) });
+		// An instruction belongs to one change (measured 2026-11-09: the CLI answers "Missing required
+		// option --change" whenever a second change is active). One active change is filled in; several are
+		// listed and the caller picks; none is the CLI's own answer to give.
+		if (action === "instructions" && !args.change) {
+			const many = activeChanges(deps, root);
+			if (many.length > 1) {
+				return refuse(
+					"the instructions for " + JSON.stringify(args.kind || "") + " belong to one change, and this root holds " + many.length + " active changes: " + many.join(", ") + ". Name it in args.change.",
+					{ changes: many },
+				);
+			}
+			if (many.length === 1) built.argv = built.argv.slice(0, 2).concat(["--change", many[0], "--json"]);
+		}
+		// The root the call named is the directory the CLI runs in. Measured 2026-11-10: the CLI was spawned
+		// with no cwd, so a call that named another repository got that repository's rows (read through deps)
+		// and this process's own CLI answer in the same response - two roots in one reply, which is exactly
+		// what a caller cannot see and cannot correct.
+		const ran = await deps.runCli(built.argv, deps.callTimeoutMs, signal, root);
+		if (countRun) countRun(1);
+		const answer = core.interpretRun(ran);
+		if (!answer.ok) return refuse(answer.message, { exit: (answer as any).exit ?? null, argv: built.argv, cliRuns: 1 });
+		// The counts are the wrapper's job (D4): the CLI reports artifact states, the project's completion
+		// criterion is a row count, so they are added here, in the call that read them.
+		if (action === "changes") {
+			const list = activeChanges(deps, root);
+			const lines: string[] = ["Active changes in " + root];
+			let openTotal = 0;
+			for (const name of list) {
+				const s = rowSummary(deps, tasksPath(deps, root, name));
+				openTotal += s.open;
+				lines.push("  " + name + ": " + (s.present ? s.open + " open of " + s.total + " rows (" + s.done + " closed)" : "no tasks.md yet"));
+			}
+			if (list.length === 0) lines.push("  (no active changes)");
+			lines.push("open rows across active changes: " + openTotal);
+			return { text: clip(lines.join("\n"), deps.maxAnswerChars), details: { root: root, changes: list.length, openRows: openTotal, argv: built.argv, cliRuns: 1 }, refused: false };
+		}
+		if (action === "rows") {
+			const change = String(args.change || "");
+			const file = tasksPath(deps, root, change);
+			const s = rowSummary(deps, file);
+			if (!s.present) return refuse("no tasks.md for change " + JSON.stringify(change) + " under " + changesDir(deps, root), { file: file });
+			const open = s.rows.filter((r: any) => !r.done);
+			const lines: string[] = ["Change " + change + ": " + open.length + " open of " + s.total + " rows (" + s.done + " closed) - " + file];
+			for (const r of open) {
+				const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
+				lines.push("  [ ] " + label);
+				if (r.verify) lines.push("      Verify: " + r.verify);
+			}
+			if (open.length === 0) lines.push("  (every row is closed)");
+			return { text: clip(lines.join("\n"), deps.maxAnswerChars), details: { root: root, change: change, open: open.length, done: s.done, total: s.total, file: file, argv: built.argv, cliRuns: 1 }, refused: false };
+		}
+		if (action === "linked") {
+			const change = String(args.change || "");
+			const source = "openspec " + built.argv.join(" ");
+			const file = tasksPath(deps, root, change);
+			const s = rowSummary(deps, file);
+			let status: any = null;
+			try {
+				status = JSON.parse(answer.stdout);
+			} catch {
+				status = null;
+			}
+			const lines: string[] = ["Linked answer for " + change + " - one call, six parts, each stamped with where it came from."];
+			// Part 1: identity. The CLI's own words, not a re-derivation.
+			lines.push("");
+			lines.push("identity (from " + source + "):");
+			if (status) {
+				lines.push("  change: " + (status.changeName || change) + "; schema: " + (status.schemaName || "unknown") + "; planning home: " + ((status.planningHome && status.planningHome.kind) || "unknown"));
+				lines.push("  root: " + ((status.planningHome && status.planningHome.root) || root));
+			} else lines.push("  the CLI answer was not JSON; its own words: " + String(answer.stdout).slice(0, 200));
+			// Part 2: artifact states, in the CLI's words.
+			lines.push("");
+			lines.push("artifacts (from " + source + "):");
+			if (status && Array.isArray(status.artifacts)) {
+				for (const a of status.artifacts) lines.push("  " + a.id + ": " + a.status);
+				if (status.artifacts.length === 0) lines.push("  (none)");
+			} else lines.push("  the CLI answer named no artifacts");
+			// Part 3: the open rows and the Verify lines they demand - the project's own completion criterion.
+			lines.push("");
+			const rel = relative(root, file);
+			if (!s.present) lines.push("open rows (from " + rel + "): no tasks.md for this change");
+			else {
+				const open = s.rows.filter((r: any) => !r.done);
+				lines.push("open rows (from " + rel + "): " + open.length + " of " + s.total);
+				for (const r of open) {
+					const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
+					lines.push("  [ ] " + label);
+					if (r.verify) lines.push("      Verify: " + r.verify);
+				}
+				if (open.length === 0) lines.push("  (every row is closed)");
+			}
+			// Part 4: the capabilities the delta touches - the one read the tool did not have before this
+			// change, so the answer can say "no specs/" instead of being silent about it.
+			lines.push("");
+			const specsDir = join(root, "openspec", "changes", change, "specs");
+			const caps: string[] = [];
+			for (const name of deps.listDir(specsDir).sort()) {
+				if (name.startsWith(".") || !deps.existsDir(join(specsDir, name))) continue;
+				const files = deps.listDir(join(specsDir, name)).filter((n) => n.endsWith(".md"));
+				caps.push("  " + name + " - " + files.map((n) => "specs/" + name + "/" + n).join(", "));
+			}
+			lines.push("delta capabilities (under openspec/changes/" + change + "/specs/):");
+			if (caps.length) lines.push(...caps);
+			else lines.push("  no specs/ directory for this change: its delta touches no capability");
+			// Part 5: validation, in the same call. A refusal here is an answer, not a missing part.
+			lines.push("");
+			const vBuilt = core.buildArgv("validate", { item: change });
+			let validationState = "not asked";
+			const validationSource = "openspec " + (vBuilt.error ? "(not asked)" : vBuilt.argv.join(" "));
+			let cliRuns = 2;
+			if (!vBuilt.error) {
+				const vRan = await deps.runCli(vBuilt.argv, deps.callTimeoutMs, signal, root);
+				const vAns = core.interpretRun(vRan);
+				if (vAns.ok) {
+					let vJson: any = null;
+					try {
+						vJson = JSON.parse(vAns.stdout);
+					} catch {
+						vJson = null;
+					}
+						const t = vJson && vJson.summary && vJson.summary.totals ? vJson.summary.totals : null;
+					validationState = t ? (t.failed ? "FAILED: " + t.failed + " of " + t.items + " items" : "passed (" + t.passed + " of " + t.items + " items)") : "answered without a summary";
+				} else {
+					// A refusal is an answer here, in the CLI's own words: the row's completion criterion reads
+					// this part, and silence about a failing validation is the wrong-number shape this change stops.
+					validationState = "refused - " + vAns.message;
+				}
+			} else validationState = "not asked: " + vBuilt.error;
+			lines.push("validation (from " + validationSource + "): " + validationState);
+			// Part 6: the counts - the row numbers the report quotes.
+			lines.push("");
+			lines.push("counts (from " + rel + "): " + (s.present ? s.open + " open, " + s.done + " closed, " + s.total + " total" : "no tasks.md, so no counts"));
+			return {
+				text: clip(lines.join("\n"), deps.maxAnswerChars),
+				details: { root: root, change: change, open: s.open, done: s.done, total: s.total, capabilities: caps.length, cliRuns: cliRuns, argv: built.argv },
+				refused: false,
+			};
+		}
+		return { text: clip(answer.stdout, deps.maxAnswerChars), details: { root: root, argv: built.argv, cliRuns: 1 }, refused: false };
+	}
+
 	const openspecQuery = {
 		name: "openspec_query",
 		label: "OpenSpec query",
 		description:
-			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call, one answer, counts included.",
+			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor.",
 		promptSnippet: "Ask an OpenSpec project: active changes with row counts, a change's open rows with their Verify lines, status, validate, linked set.",
 		promptGuidelines: [
 			"For what is open across changes, or a change's open rows and their Verify lines, call openspec_query (actions changes, rows) instead of grepping tasks.md files.",
@@ -355,76 +533,74 @@ export function buildTools(deps: Deps) {
 			"The pipeline is propose (openspec_change new, then write proposal, spec delta, design, tasks), apply (work the rows, close each with openspec_row_close and its measured evidence), archive (openspec_change, on the reader's named word). Implementation belongs to the apply step, never to the propose step.",
 			"Where an artifact's own guidance is wanted, ask for it: action=instructions with kind proposal|specs|design|tasks|apply and the change name. The CLI writes it, the tool passes it through; no skill restates it.",
 			"A store is an argument (args.store), never a flag copied through prose. Which stores exist is openspec_project action=stores.",
+			"Several questions in one call travel as calls: a list of { action, args } answered in the order given, each under its own heading, against one root and one path. A list over the cap is refused whole with its length stated.",
+			"linked is the whole-change answer: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation and counts, each stamped with its source. One call is enough to pick a change back up.",
+			"path names the project the CLI is run in, so a question about another repository is answered from that repository, both the file reads and the CLI part.",
 		],
 		parameters: queryParameters(),
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
 			const action = String(params.action || "");
-			const args = (params.args || {}) as Record<string, unknown>;
 			// An argument belongs under args. Measured 2026-11-09: a validate asked with `item` at the top level was
 			// dropped without a word, the call ran `validate --all`, and the whole tree came back as the answer to a
 			// question about one change. This is the one mistake in the file that costs a wrong answer instead of a
 			// refusal, so it is refused and nothing runs.
-			const declaredShape = ["action", "args", "path"];
+			const declaredShape = ["action", "args", "path", "calls"];
 			const stray = Object.keys(params || {}).filter((k) => declaredShape.indexOf(k) === -1);
 			if (stray.length > 0) {
 				return textResult("openspec_query: " + stray.map((k) => JSON.stringify(k)).join(", ") + " arrived at the top level of the call; an action's own arguments belong under args, as { action: " + JSON.stringify(action) + ", args: { " + stray[0] + ": ... } }. No command ran.", { refused: true, stray: stray, cliRuns: 0 });
 			}
-			const built = core.buildArgv(action, args);
-			if (built.error) return textResult("openspec_query: " + built.error, { refused: true, actions: Object.keys(core.ACTIONS) });
 			const where = locateRoot(deps, params.path as string | undefined);
 			if (where.reason !== "") return textResult("openspec_query: " + where.reason, { refused: true, created: false });
-			// An instruction belongs to one change (measured 2026-11-09: the CLI answers "Missing required
-			// option --change" whenever a second change is active). One active change is filled in; several
-			// are listed and the caller picks; none is the CLI's own answer to give.
-			if (action === "instructions" && !args.change) {
-				const many = activeChanges(deps, where.root);
-				if (many.length > 1) {
-					return textResult('openspec_query: the instructions for ' + JSON.stringify(args.kind || "") + " belong to one change, and this root holds " + many.length + " active changes: " + many.join(", ") + ". Name it in args.change.", { refused: true, changes: many });
+			// One root for the whole call: a batch asks its questions against the root this call resolved, and
+			// no element gets to point somewhere else.
+			const root = where.root;
+			if (params.calls !== undefined) {
+				if (!Array.isArray(params.calls)) {
+					return textResult("openspec_query: calls must be a list of { action, args }; it arrived as " + (params.calls === null ? "null" : typeof params.calls) + ". 0 commands ran.", { refused: true, cliRuns: 0 });
 				}
-				if (many.length === 1) built.argv = built.argv.slice(0, 2).concat(["--change", many[0], "--json"]);
-			}
-			const ran = await deps.runCli(built.argv, deps.callTimeoutMs, signal);
-			const answer = core.interpretRun(ran);
-			if (!answer.ok) return textResult("openspec_query: " + answer.message, { refused: true, exit: (answer as any).exit ?? null, argv: built.argv });
-			// The counts are the wrapper's job (D4): the CLI reports artifact states, the project's
-			// completion criterion is a row count, so they are added here, in the call that read them.
-			if (action === "changes") {
-				const list = activeChanges(deps, where.root);
-				const lines: string[] = ["Active changes in " + where.root];
-				let openTotal = 0;
-				for (const name of list) {
-					const s = rowSummary(deps, tasksPath(deps, where.root, name));
-					openTotal += s.open;
-					lines.push("  " + name + ": " + (s.present ? s.open + " open of " + s.total + " rows (" + s.done + " closed)" : "no tasks.md yet"));
+				const list = params.calls as unknown[];
+				if (list.length === 0) return textResult("openspec_query: calls arrived as an empty list, so there is nothing to answer. 0 commands ran.", { refused: true, cliRuns: 0 });
+				if (list.length > core.MAX_BATCH_CALLS) {
+					return textResult("openspec_query: a batch of " + list.length + " questions is over the cap this call answers at once (" + core.MAX_BATCH_CALLS + "); split it into two calls. 0 commands ran.", { refused: true, asked: list.length, cap: core.MAX_BATCH_CALLS, cliRuns: 0 });
 				}
-				if (list.length === 0) lines.push("  (no active changes)");
-				lines.push("open rows across active changes: " + openTotal);
-				return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: where.root, changes: list.length, openRows: openTotal, argv: built.argv });
-			}
-			if (action === "rows") {
-				const change = String(args.change || "");
-				const file = tasksPath(deps, where.root, change);
-				const s = rowSummary(deps, file);
-				if (!s.present) return textResult("openspec_query: no tasks.md for change " + JSON.stringify(change) + " under " + changesDir(deps, where.root), { refused: true, file: file });
-				const open = s.rows.filter((r: any) => !r.done);
-				const lines: string[] = ["Change " + change + ": " + open.length + " open of " + s.total + " rows (" + s.done + " closed) - " + file];
-				for (const r of open) {
-					// The title carries the number in this repository's files; print the address once.
-					const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
-					lines.push("  [ ] " + label);
-					if (r.verify) lines.push("      Verify: " + r.verify);
+				let cliRuns = 0;
+				let refusedCount = 0;
+				const answers: { label: string; text: string }[] = [];
+				for (let i = 0; i < list.length; i++) {
+					const el = list[i];
+					if (!el || typeof el !== "object" || Array.isArray(el)) {
+						refusedCount++;
+						answers.push({ label: "element " + (i + 1), text: "openspec_query: element " + (i + 1) + " of the batch is not an { action, args } object, so nothing ran for it." });
+						continue;
+					}
+					const element = el as Record<string, unknown>;
+					const elStray = Object.keys(element).filter((k) => k !== "action" && k !== "args");
+					if (elStray.length > 0) {
+						refusedCount++;
+						answers.push({
+							label: "element " + (i + 1),
+							text: "openspec_query: " + elStray.map((k) => JSON.stringify(k)).join(", ") + " arrived at the top level of batch element " + (i + 1) + "; an action's own arguments belong under args. No command ran for it.",
+						});
+						continue;
+					}
+					const elAction = String(element.action || "");
+					const elArgs = (element.args || {}) as Record<string, unknown>;
+					const one = await answerOne(elAction, elArgs, root, signal, (n: number) => {
+						cliRuns += n;
+					});
+					if (one.refused) refusedCount++;
+					answers.push({ label: core.batchLabel(elAction || "(no action)", elArgs), text: one.text });
 				}
-				if (open.length === 0) lines.push("  (every row is closed)");
-				return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: where.root, change: change, open: open.length, done: s.done, total: s.total, file: file, argv: built.argv });
-			}
-			if (action === "linked") {
-				const s = activeChanges(deps, where.root).map((name) => {
-					const st = rowSummary(deps, tasksPath(deps, where.root, name));
-					return name + ": " + st.open + " open";
+				return textResult(clip(core.composeBatch(answers), deps.maxAnswerChars), {
+					root: root,
+					questions: list.length,
+					answered: list.length - refusedCount,
+					refused: refusedCount,
+					cliRuns: cliRuns,
 				});
-				return textResult(clip(answer.stdout + "\nopen across active changes: " + s.join("; "), deps.maxAnswerChars), { root: where.root, argv: built.argv });
 			}
-			return textResult(clip(answer.stdout, deps.maxAnswerChars), { root: where.root, argv: built.argv });
+			const one = await answerOne(action, (params.args || {}) as Record<string, unknown>, root, signal);
+			return textResult(one.text, one.details);
 		},
 	};
 
@@ -534,7 +710,7 @@ export function buildTools(deps: Deps) {
 				if (params.store) asked.store = String(params.store);
 				const built = core.buildArgv("new", asked);
 				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, created: false });
-				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
+				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal, where.root));
 				if (!answer.ok) return textResult("openspec_change: " + answer.message, { refused: true, created: false, exit: (answer as any).exit ?? null, argv: built.argv });
 				return textResult(clip(answer.stdout, deps.maxAnswerChars), { created: true, root: where.root, change: name, argv: built.argv });
 			}
@@ -551,7 +727,7 @@ export function buildTools(deps: Deps) {
 				if (params.store) archiveAsked.store = String(params.store);
 				const built = core.buildArgv("archive", archiveAsked);
 				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, moved: false });
-				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
+				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal, where.root));
 				if (!answer.ok) return textResult("openspec_change: " + answer.message, { refused: true, moved: false, exit: (answer as any).exit ?? null, argv: built.argv });
 				return textResult(clip(answer.stdout, deps.maxAnswerChars), { moved: true, change: name, argv: built.argv });
 			}
