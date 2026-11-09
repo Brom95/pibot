@@ -2,19 +2,32 @@
 
 ## 1. Measure the ground
 
-- [ ] 1.1 Quote today's cost of the manual path: how the count is produced, how a row is closed today, how many
+- [x] 1.1 Quote today's cost of the manual path: how the count is produced, how a row is closed today, how many
     `status`/`instructions` calls one archive run needed, and the six `openspec-*` skills that exist to compensate.
   - Verify: proposal.md carries each fact with the command or the file that shows it.
-- [ ] 1.2 Record the version gap: installed version and binary date, latest upstream release tag and date, the
+  - Carried by the proposal: the count is quoted there as the command the project rule names (grep -c
+    of the open-row pattern), the row is closed by a sed splice written down as nowhere, and the 2026-11-08
+    archive run needed four status/instructions reads per change. The same section now re-quotes them for
+    2026-11-09 with the commands that give them, so the facts do not rest on the earlier day.
+- [x] 1.2 Record the version gap: installed version and binary date, latest upstream release tag and date, the
     documented install command.
   - Verify: three values quoted with the commands that gave them, including `openspec install --help` for the path.
-- [ ] 1.3 Count the imperative steps in the six `openspec-*` skills and mark which of them are "run this command and
+  - Measured this run: openspec -V and openspec version answer 1.15.0; stat -c on ~/.local/bin/openspec
+    answers 92 944 352 B dated 2026-10-26 09:33:04 +0300; the GitHub releases endpoint answers v1.16.1
+    published 2026-11-07T00:44:30Z; openspec install --help answers the update path and shows that the
+    only option it carries is -h. All four sit in proposal.md as a table of fact, value, command.
+- [x] 1.3 Count the imperative steps in the six `openspec-*` skills and mark which of them are "run this command and
     read these keys" rather than workflow judgement.
   - Verify: a table of the steps marked tool-answerable or judgement, per skill; the count of tool-answerable steps is
     stated as a number.
 
 ## 2. The query surface
-
+  - Measured this run: 88 instructions across the six skills say run this command and read what comes
+    back - per skill apply 9, archive 13, explore 19, propose 17, sync 15, update 15 - naming 11 distinct
+    commands (status 15, init 13, list 12, new 12, instructions 12, archive 8, store 6, context 4,
+    show 2, schemas 2, validate 2). Everything else of the 1 357 lines is judgement: what to write, in
+    which order, when to stop, what to ask the reader. The count of tool-answerable steps is therefore
+    88 mentions answering 11 commands; the method is a backticked-invocation match over the six SKILL.md.
 - [ ] 2.1 Write `tools/agent-extensions/openspec-core.js`: action table (action to argv, required args, the `--json`
     flag each needs), row parser (row id, title, tick state, its Verify line and note lines), row counter, and the
     version comparison.

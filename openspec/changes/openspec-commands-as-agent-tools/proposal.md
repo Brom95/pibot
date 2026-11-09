@@ -17,6 +17,18 @@ The version gap is real and untracked: installed `openspec 1.15.0 (standalone)`,
 **v1.16.1 on 2026-11-07**. The documented update path is `openspec install [version]`. Nothing on this machine notices
 the gap.
 
+
+Measured again on 2026-11-09, the morning the change was taken up (the table above was taken 2026-11-08):
+
+| fact | the value | the command or file that shows it |
+|---|---|---|
+| installed openspec | 1.15.0, standalone | openspec -V, openspec version |
+| its binary | 92 944 352 B, dated 2026-10-26 09:33:04 +0300, at ~/.local/bin/openspec | stat -c '%s B, %y' ~/.local/bin/openspec |
+| newest upstream release | v1.16.1, published 2026-11-07T00:44:30Z, named v1.16.1 - Spec parsing, version | api.github.com/repos/Fission-AI/OpenSpec/releases/latest, fields tag_name and published_at |
+| the documented update path | openspec install [version], no other option than -h | openspec install --help |
+| how many instructions in the six skills tell the agent to run a command and read what comes back | 88 mentions of 11 distinct commands: status x15, init x13, list x12, new x12, instructions x12, archive x8, store x6, context x4, show x2, schemas x2, validate x2 | per skill: apply 9, archive 13, explore 19, propose 17, sync 15, update 15 (python re.findall over the six SKILL.md, matching a backticked openspec invocation) |
+| how much of a skill is not that | the rest of 1 357 lines is workflow judgement: what to write, in which order, when to stop, what to ask the reader | the same six files |
+
 ## What changes
 
 - A global extension `openspec.ts` (owned by this repository at `tools/agent-extensions/`, installed to
