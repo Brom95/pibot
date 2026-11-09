@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -26,8 +27,12 @@ func TestARunTheDrainEndedAtShutdownIsToldToItsAgentAtTheNextStart(t *testing.T)
 	if len(h.cutChats) != 1 || h.cutChats[0] != 4242 {
 		t.Fatalf("the bridge reported cut runs %v: a run the drain ended at shutdown is a run its agent was never told about", h.cutChats)
 	}
-	if writes := chatWrites(b.tg.(*fakeTransport)); len(writes) != 0 {
-		t.Fatalf("the notice about the cut run reached the chat: %+v", writes)
+	// The notice owed to the agent of that session must not travel to the chat. What the chat is allowed to hear now is the bridge's own line about carrying the run on
+	// (openspec/changes/a-cut-run-comes-back-on-its-own, row 3.1), and that line is a different sentence.
+	for _, line := range chatWrites(b.tg.(*fakeTransport)) {
+		if strings.Contains(line, "the daemon restarted while this run was working") {
+			t.Fatalf("the notice about the cut run reached the chat: %q", line)
+		}
 	}
 
 	second := &resumingHarness{}

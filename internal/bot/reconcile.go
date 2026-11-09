@@ -8,6 +8,7 @@ import (
 
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // The bridge is what the centre's own seams are wired to: it speaks the cause the resume director
@@ -61,12 +62,39 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 			b.runs.StoreLedger()
 		}
 	}
+	// Row 2.2: what this pass owes is read before the director is asked to pay it, so the line below can
+	// name the conversations this pass carried and no others.
+	var owedBefore []manager.OwedCut
+	if b.runs != nil {
+		owedBefore = b.runs.ResumeOwed()
+	}
+
 	if director := b.resumeDirector(); director != nil {
 		director.ReconcileAll(ctx)
 		// Row 2.1 of openspec/changes/a-cut-run-comes-back-on-its-own: the conversations a drain closed on
 		// purpose are not open records, and ReconcileAll cannot see them. Their continuation is asked for
 		// here, on the same budget and the same ladder, from the marker the drain wrote.
 		director.ReconcileCuts(ctx)
+	}
+	// Row 3.1: a conversation this pass carried back to its session hears one line saying so, with the
+	// attempts the bridge still has behind it. The markers read before the pass are what name them: a
+	// conversation nobody owed is told nothing.
+	for _, cut := range owedBefore {
+		chatID, known := cut.Chat.Int64()
+		if !known || b.runs == nil {
+			continue
+		}
+		if b.runs.IsResumeOwed(cut.Chat) || !b.runs.HasOpenRun(cut.Chat) {
+			// Still owed (not attempted yet), or given up on with no run behind it: not a continuation.
+			continue
+		}
+		left := b.runs.Policy().Burst - b.runs.ResumeAttempts(cut.Chat)
+		if left < 0 {
+			left = 0
+		}
+		if err := b.SendNotifying(ctx, chatID, tui.CutRunWords(tui.CutRunResumed, left, "")); err != nil {
+			log.Printf("bot: cut-run continued line chat %d: %v", chatID, err)
+		}
 	}
 }
 
@@ -117,7 +145,10 @@ func (b *Bot) AnnounceResumeGiveUp(ctx context.Context, conv contract.Conversati
 		return fmt.Errorf("conversation %q is not a chat this bridge can reach", conv)
 	}
 
-	notice := fmt.Sprintf("⚠️ I stopped trying to continue your run in this chat (%s). Nothing will resume it on its own — send your message again to continue.", resumeGiveUpWords(cause))
+	// Row 3.1 of openspec/changes/a-cut-run-comes-back-on-its-own: the words belong to the interface layer,
+	// and this one stops handing the reader an errand. The bridge is the side that cut the run and the side
+	// that owed the continuation; asking him to send his message again is asking him to do the bridge's work.
+	notice := tui.CutRunWords(tui.CutRunUnknownCause, 0, resumeGiveUpWords(cause))
 	sendErr := error(nil)
 	if err := b.SendNotifying(ctx, chatID, notice); err != nil {
 		log.Printf("pibot: chat %d give-up notice: %v", chatID, err)

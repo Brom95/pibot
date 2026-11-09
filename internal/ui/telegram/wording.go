@@ -223,9 +223,22 @@ const (
 	StatuslineArrivalJoined  Code = "statusline-arrival-joined"
 	StatuslineArrivalWaiting Code = "statusline-arrival-waiting"
 	FolderMarker             Code = "folder-marker"
+	// The three sentences about a run this bridge cut or carried (openspec/changes/a-cut-run-comes-back-on-its-own,
+	// row 3.1). Three codes because they are three different facts, and none of them asks the reader to send
+	// anything again: the bridge cut the run or owes it a continuation, so the resend is the bridge's errand,
+	// not his.
+	CutRunResumed         Code = "cut-run-resumed"
+	CutRunStoppedByReader Code = "cut-run-stopped-by-reader"
+	CutRunUnknownCause    Code = "cut-run-cause-unknown"
 )
 
 var sentences = map[Code]string{
+	// None of the three cut-run sentences asks for a resend: the attempts left is stated because the reader
+	// is owed to know how long the bridge will keep working at this, and the cause clause is stated because
+	// an unnamed stop is the one thing an interruption line must not be.
+	CutRunResumed:              "🔁 The restart cut this run short. The bridge took the same conversation back to its session and is carrying it on; attempts left on this chat: %d.",
+	CutRunStoppedByReader:      "⏹ You stopped this run, so the bridge drops the continuation it owed the earlier cut. Nothing is being carried on in this chat.",
+	CutRunUnknownCause:         "⚠️ The bridge stopped trying to continue this run on its own. The reason it can name: %s.",
 	RunInterrupted:             "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
 	RunClosedWithoutAnswer:     "🏁 The agent finished its work without writing you an answer. It has been asked once to write it; what it did is in the messages above.",
 	RunClosedCallNotExecuted:   "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
@@ -652,4 +665,22 @@ func SessionExchangePair(question string, answer string) string {
 // this interface shows one.
 func Command(name string) string {
 	return "/" + name
+}
+
+// CutRunWords renders one of the three cut-run sentences. attemptsLeft is the reader's stake in the resumed
+// one - how much of the bridge's own budget is still behind that run - and causeClause belongs to the
+// unknown-cause one, because a stop the bridge can name is not the same sentence as a stop it cannot.
+func CutRunWords(code Code, attemptsLeft int, causeClause string) string {
+	sentence, known := sentences[code]
+	if !known {
+		return ""
+	}
+	switch code {
+	case CutRunResumed:
+		return fmt.Sprintf(sentence, attemptsLeft)
+	case CutRunUnknownCause:
+		return fmt.Sprintf(sentence, causeClause)
+	default:
+		return sentence
+	}
 }
