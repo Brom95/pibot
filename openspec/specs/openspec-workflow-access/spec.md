@@ -1,0 +1,201 @@
+# openspec-workflow-access Specification
+
+## Purpose
+TBD - created by archiving change openspec-commands-as-agent-tools. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Counts come from one call
+
+The system SHALL answer, in a single call, how many task rows are open and how many are closed in each active change
+and in a named change, reading the files at the moment of the call. The answer SHALL name the file each count came
+from, so that a report and a re-check cannot disagree by silence.
+
+#### Scenario: The closing report needs a number
+
+- **WHEN** the agent is about to report the state of a change
+- **THEN** one call gives the open count of that change with the file it counted, and the report uses that number
+
+#### Scenario: Several changes are open
+
+- **WHEN** the agent asks what is open in the repository
+- **THEN** one call lists every active change with its open and closed counts, and no shell command was run to build
+  the table
+
+#### Scenario: A row is changed while the answer is being built
+
+- **WHEN** the file on disk no longer matches what the call read
+- **THEN** the answer says so rather than reporting a count that is no longer true
+
+### Requirement: Closing a row carries its evidence
+
+The system SHALL close one named row only together with the evidence line that row's own Verify line asked for, SHALL
+write that evidence as the note under the row, and SHALL return the row as it was, the row as it became, and the counts
+after the change. A row without a Verify line SHALL NOT be closed silently.
+
+#### Scenario: Evidence given
+
+- **WHEN** the agent closes a row and gives the measured output that satisfies its Verify line
+- **THEN** the row is ticked, the evidence stands under it, and the answer carries the new open count
+
+#### Scenario: No evidence given
+
+- **WHEN** a close request arrives without evidence
+- **THEN** nothing is written and the answer quotes the row's Verify line as the thing that is missing
+
+#### Scenario: The row name is not there
+
+- **WHEN** the named row does not exist in that file
+- **THEN** nothing is written and the answer lists the nearest row names it did find
+
+### Requirement: The wrapper answers in the CLI's own words
+
+For every question the CLI can answer, the system SHALL run that CLI and pass its answer through, including its
+failure. The system SHALL NOT invent an answer a failed CLI did not give, and SHALL NOT rephrase a schema or a template
+it was given.
+
+#### Scenario: The CLI answers
+
+- **WHEN** the agent asks for a change's status, a spec, or an artifact's instructions
+- **THEN** the answer is the CLI's own content, addressed by change name and the command that produced it
+
+#### Scenario: The CLI refuses
+
+- **WHEN** the CLI exits non-zero
+- **THEN** the answer carries the exit code and the CLI's own message, and adds nothing
+
+### Requirement: One call returns what is linked to a change
+
+The system SHALL answer, in one call, the linked set of a change: its open rows with their Verify lines, the status of
+its artifacts, the spec capabilities its delta touches, and the validation result.
+
+#### Scenario: Picking up a change after a restart
+
+- **WHEN** the agent resumes work on a change it has not read in this process
+- **THEN** one call gives the open rows, the Verify lines they demand, the artifact states and the delta's capabilities
+
+### Requirement: The wrapper's own version is visible and updated by word
+
+The system SHALL report the installed OpenSpec version and the latest release published upstream, and SHALL answer an
+update request with the exact command it would run, changing nothing until the reader asks for the named action.
+
+#### Scenario: The agent asks what version this is
+
+- **WHEN** the state is asked
+- **THEN** the answer names the installed version, the latest upstream release, their dates, and whether this machine
+  is behind
+
+#### Scenario: An update exists
+
+- **WHEN** the upstream release is newer than the installed version
+- **THEN** the answer names the install command and no file was written
+
+#### Scenario: Upstream cannot be reached
+
+- **WHEN** the release query fails
+- **THEN** the installed version is still reported and the answer names the unreachable part
+
+### Requirement: The wrapper works wherever OpenSpec lives
+
+The system SHALL take the repository as an argument and answer for that repository, so that the same tool serves
+projects other than the one it was written in, and SHALL say plainly when the given directory holds no OpenSpec root.
+
+#### Scenario: A different repository
+
+- **WHEN** the call names another repository that uses OpenSpec
+- **THEN** the counts and statuses come from that repository
+
+#### Scenario: No OpenSpec root
+
+- **WHEN** the named directory has no OpenSpec root
+- **THEN** the answer says that, and creates nothing
+
+### Requirement: An instruction call names its change
+
+When the agent asks the tool for an artifact's instructions, the tool SHALL name the change it was asked about in the
+call it makes, and when no change was named while more than one is active it SHALL refuse and list the active changes
+instead of letting the CLI answer with its own error.
+
+#### Scenario: One change, named
+
+- **WHEN** the caller names a change and asks for an artifact's instructions
+- **THEN** the call carries `--change` with that name and the CLI's answer is returned unchanged
+
+#### Scenario: Several changes, none named
+
+- **WHEN** the caller names no change and the root holds more than one active change
+- **THEN** the tool refuses, lists the active changes, and makes no call
+
+### Requirement: A change is opened and archived through the tool
+
+The tool SHALL open a change directory when asked, SHALL refuse a name that is not one kebab-case word and a name that
+already exists, and SHALL archive a change only when the caller repeats that change's exact name. An archive asked
+without the repeat SHALL be refused and SHALL name the count of open rows; nothing is written either way until the
+repeat arrives.
+
+#### Scenario: A name that is not a name
+
+- **WHEN** the caller asks to open a change with a name containing a space, an uppercase letter, or a path separator
+- **THEN** the tool refuses and no directory is created
+
+#### Scenario: A change opens on a clean name
+
+- **WHEN** the caller asks to open a change whose name is one kebab-case word and is not taken
+- **THEN** the tool makes the call and returns the path the CLI reported
+
+#### Scenario: Archive is asked without the repeat
+
+- **WHEN** the caller asks to archive a change without repeating its exact name
+- **THEN** the tool refuses, names how many rows are still open, and nothing is written or moved
+
+#### Scenario: Archive is confirmed by the name
+
+- **WHEN** the caller repeats the change's exact name alongside the request
+- **THEN** the tool makes the single call and returns the CLI's answer about what it moved and what it synced
+
+### Requirement: A shell run of a covered question meets the tool pointer first
+
+The system SHALL notice a shell run that puts an OpenSpec CLI verb the tools already answer at a command position, and
+on its first attempt SHALL NOT let it run: the answer returned instead names the tool and the exact call that asks the
+same question. A verb the tools do not answer SHALL never be blocked, and a repeated run of the same command SHALL go
+through with one journal line saying the pointer was read and the run was made anyway.
+
+#### Scenario: validate asked of the shell
+
+- **WHEN** a shell run executes `openspec validate <change> --type change --strict`
+- **THEN** nothing spawns, and the answer carries `openspec_query` with `action: "validate"` and the change
+  name inside its own `args`
+
+#### Scenario: the same run is repeated
+
+- **WHEN** the identical command is attempted again in the same process
+- **THEN** it runs, and the journal carries one line naming the command and the action that was offered first
+
+#### Scenario: a verb that is not the tool's
+
+- **WHEN** a shell run executes `openspec init`, `openspec update`, or `openspec store list`
+- **THEN** nothing is blocked and no pointer is written
+
+#### Scenario: a grep over the skills text
+
+- **WHEN** a shell command mentions `openspec validate` inside a quoted search pattern rather than at a command
+  position
+- **THEN** the run is not blocked
+
+### Requirement: The generated skills stay the CLI's own files
+
+A change that answers OpenSpec questions SHALL NOT carry a local edit to a generated `openspec-*` skill, and the
+findings about those files - the commands they name that the installed CLI does not have, and how far behind the
+generator they are - SHALL be recorded in the project's dated observations together with the measured leakage that
+produced them.
+
+#### Scenario: a measurement points at a generated skill
+
+- **WHEN** the answer to a measurement looks like editing a generated skill
+- **THEN** the change puts the pointer where this repository owns the file instead, and the skill keeps its generated
+  text
+
+#### Scenario: the number is quoted
+
+- **WHEN** an answer claims the tools did or did not remove the shell habit
+- **THEN** it names the measurement window, the count of tool calls, and the count of shell runs that stayed
