@@ -434,19 +434,5 @@ v26.13.0 и на v24.22.0 одинаково.
   (`cutValveEscalation`), а не добавляется к нему: рез на 30 с отвечает за 30 с. Один чат — один
   клиент — одна группа: соседняя сессия не получает ничего, и это есть в тесте. Клапан **закрыт**, пока
 
-[Showing lines 1-435 of 750 (50.0KB limit). Use offset=436 to continue.]
 
-## 2026-11-09 · The Master's open asks, written down so a reboot does not eat them
-
-A running list. Each entry becomes its own OpenSpec change when it is picked up; while it sits
-here it is not forgotten, and each line says who holds the next step.
-
-| # | The ask | State | Whose step |
-|---|---|---|---|
-| 1 | Questions must reach the reader as taps with previews, and `ask_user_question` must be ours, not the third-party `@juicesharp/rpiv-ask-user-question`. | change `ask-user-question-comes-from-our-own-extension`, rows 1-4 done, 5 in progress, 6 to verify | agent |
-| 2 | The openspec work must go through the extension's tools; when it does not, that is a gap or a defect in those tools and must be fixed there. Measured here: `openspec_query` validate refused with `openspec exited 1: {` and lost the reason, so the CLI was run to read it. | recorded, no change yet | agent |
-| 3 | Extensions that belong to pibot should not live in `~/.pi/agent/extensions`. pi supports project-local `.pi/extensions/` (docs/extensions.md:127-134, loaded once the project is trusted), so the source, the layout and the install step can all collapse into the repository. | recorded, the shape of the move not yet decided | the Master's word on the layout |
-| 4 | A run that ends without a final answer tells the reader `🏁 The run ended without writing an answer ... send your message again to get the answer` - and he should not have to resend. | recorded, not yet diagnosed in code | agent |
-| 5 | The same failure from the other side: a tool call left as plain text (`<invoke ...>` / `[tool_call: ...]`) ends the run as prose. He has named this three times. | recorded, not yet diagnosed | agent |
-| 6 | From the tool-choice audit: `systemctl` and `journalctl` are 32 calls a day; a service-state-and-log tool would answer them. | recorded, no change yet | the Master's word |
-| 7 | The third-party package still sits in `~/.pi/agent/settings.json` under `packages` (`@juicesharp/rpiv-ask-user-question`); removing it stops its own `ask_user_question` from loading at all. | recorded | the Master's word (settings are his) |
+[Showing lines 1-436 of 453 (50.0KB limit). Use offset=437 to continue.]

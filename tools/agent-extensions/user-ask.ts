@@ -90,13 +90,44 @@ export function makeDeps(injected?: Partial<Deps>): Deps {
 	};
 }
 
+// JSON Schema words, in their own case. A capital "Object" here made pi refuse a well-formed call with
+// `root: expected Object, got object` - measured live, on the first question this tool was asked with.
+// The lowercase shape is the one the working tools in this directory declare (openspec.ts, the parameter
+// blocks), and Type.Object in the third-party package compiles to the same words.
 function describeParameters() {
+	const preview = { type: "string", description: "Optional markdown shown under the options, at most 1200 characters; single-select only." };
 	return {
-		type: "Object",
+		type: "object",
 		properties: {
 			questions: {
-				type: "Array",
+				type: "array",
+				minItems: 1,
+				maxItems: 4,
 				description: "The questions to ask (1-4): each with the complete question, a short header, and 2-4 options with a label and a description.",
+				items: {
+					type: "object",
+					properties: {
+						question: { type: "string", description: "The whole question, in the words you would say out loud." },
+						header: { type: "string", description: "A short heading for the question, at most 16 characters." },
+						options: {
+							type: "array",
+							minItems: 2,
+							maxItems: 4,
+							items: {
+								type: "object",
+								properties: {
+									label: { type: "string", description: "The short thing he taps, at most 60 characters." },
+									description: { type: "string", description: "What choosing it means, at most 200 characters." },
+									preview: preview,
+								},
+								required: ["label", "description"],
+							},
+						},
+						multiSelect: { type: "boolean", description: "True when several answers are valid: every option then gets its own yes/no." },
+						preview: preview,
+					},
+					required: ["question", "options"],
+				},
 			},
 		},
 		required: ["questions"],

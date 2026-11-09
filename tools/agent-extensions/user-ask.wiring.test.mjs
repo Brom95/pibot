@@ -137,6 +137,20 @@ test("the registered tool carries the warning the reader had to give twice", () 
 	assert.match(registered.parameters.properties.questions.description, /2-4 options/);
 });
 
+test("the schema speaks JSON Schema in its own case, or pi refuses a well-formed call", () => {
+	const p = glue().registered.parameters;
+	assert.equal(p.type, "object", "a capital \"Object\" is what made pi answer: root: expected Object, got object");
+	assert.equal(p.properties.questions.type, "array");
+	assert.deepEqual([p.properties.questions.minItems, p.properties.questions.maxItems], [1, 4]);
+	assert.equal(p.properties.questions.items.type, "object");
+	assert.deepEqual(p.properties.questions.items.required, ["question", "options"]);
+	const options = p.properties.questions.items.properties.options;
+	assert.equal(options.type, "array");
+	assert.deepEqual([options.minItems, options.maxItems], [2, 4]);
+	assert.deepEqual(options.items.required, ["label", "description"]);
+	assert.equal(options.items.properties.preview.type, "string");
+});
+
 test("the answer comes back in the shape pi expects: content plus details", async () => {
 	const host = fakeHost({ select: "The centre" });
 	const { registered } = glue();
