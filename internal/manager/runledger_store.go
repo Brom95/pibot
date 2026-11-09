@@ -361,6 +361,16 @@ type resumeMark struct {
 	Next     time.Time `json:"next"`
 }
 
+// owedRecord is one conversation whose run record was closed and which the next process still owes a
+// resume to. session_ref is what makes the resume possible at all, and reason is the sentence the agent of
+// that session is told at its wake-up.
+type owedRecord struct {
+	SessionRef string    `json:"session_ref,omitempty"`
+	ChatID     int64     `json:"chat_id"`
+	Reason     string    `json:"reason,omitempty"`
+	At         time.Time `json:"at"`
+}
+
 // openRun is one conversation with a run that never reported its end. session_ref is omitted
 // rather than written empty when the session is not known yet.
 type openRun struct {
@@ -376,6 +386,7 @@ type runRecordDocument struct {
 	Last    map[int64]string     `json:"last"`
 	Resumed map[int64]resumeMark `json:"resumed"`
 	Notes   map[int64]stopNote   `json:"notes"`
+	Owed    map[int64]owedRecord `json:"owed"`
 }
 
 // Load reads the document a previous process left. An unreadable or malformed file starts the
@@ -421,6 +432,12 @@ func (s *RunLedgerStore) Load() {
 		notes[contract.ConversationIDFromInt64(id)] = StopNote{Reason: note.Reason, At: note.At}
 	}
 	s.ledger.LoadStopNotes(notes)
+	cuts := map[contract.ConversationID]OwedCut{}
+	for id, cut := range doc.Owed {
+		chat := contract.ConversationIDFromInt64(id)
+		cuts[chat] = OwedCut{Chat: chat, SessionRef: cut.SessionRef, Reason: cut.Reason, At: cut.At}
+	}
+	s.ledger.LoadOwed(cuts)
 }
 
 // sweepTempFiles drops the temp files a killed writer left next to the document. The requirement is
@@ -453,6 +470,7 @@ func (s *RunLedgerStore) Save() {
 		Last:    map[int64]string{},
 		Resumed: map[int64]resumeMark{},
 		Notes:   map[int64]stopNote{},
+		Owed:    map[int64]owedRecord{},
 	}
 	// Identities come back as numbers because the document's keys are numbers. A chat identity
 	// that is not decimal could not be named in this file at all, so it is reported rather
@@ -489,6 +507,14 @@ func (s *RunLedgerStore) Save() {
 		}
 		doc.Notes[id] = stopNote{Reason: note.Reason, At: note.At}
 	}
+	for chat, cut := range s.ledger.OwedRecords() {
+		id, ok := chat.Int64()
+		if !ok {
+			log.Printf("ledger: owed resume for chat %q is not a decimal chat identity", string(chat))
+			continue
+		}
+		doc.Owed[id] = owedRecord{SessionRef: cut.SessionRef, ChatID: id, Reason: cut.Reason, At: cut.At}
+	}
 
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -524,4 +550,46 @@ func (s *RunLedgerStore) Save() {
 		_ = d.Sync()
 		_ = d.Close()
 	}
+}
+
+// MarkResumeOwed writes down that this conversation owes a resume to the next process, and answers whether
+// a resume could actually be attempted - which is whether the record held a session reference. The marker is
+// a separate fact from an open run: a drain must never wait on it, while the process that starts after the
+// drain must be able to read it (openspec/changes/a-cut-run-comes-back-on-its-own, row 2.1).
+func (s *RunLedgerStore) MarkResumeOwed(conv contract.ConversationID, reason string) bool {
+	if !s.enabled() {
+		return false
+	}
+	marked := s.ledger.MarkResumeOwed(conv, reason, s.now())
+	s.Save()
+	return marked
+}
+
+// ResumeOwed lists the conversations the next process owes a resume to, oldest cut first.
+func (s *RunLedgerStore) ResumeOwed() []OwedCut {
+	if !s.enabled() {
+		return nil
+	}
+	return s.ledger.ResumeOwed()
+}
+
+// IsResumeOwed reports whether this conversation is owed a resume.
+func (s *RunLedgerStore) IsResumeOwed(conv contract.ConversationID) bool {
+	if !s.enabled() {
+		return false
+	}
+	return s.ledger.IsResumeOwed(conv)
+}
+
+// ClearResumeOwed spends a marker once its resume was attempted or given up on, and persists that the debt
+// is paid so the process after next does not attempt it a second time.
+func (s *RunLedgerStore) ClearResumeOwed(conv contract.ConversationID) bool {
+	if !s.enabled() {
+		return false
+	}
+	cleared := s.ledger.ClearResumeOwed(conv)
+	if cleared {
+		s.Save()
+	}
+	return cleared
 }

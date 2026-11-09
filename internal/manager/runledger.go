@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"sort"
 	"sync"
 	"time"
 
@@ -149,6 +150,10 @@ type RunLedger struct {
 	open    map[contract.ConversationID]OpenRun
 	resumed map[contract.ConversationID]ResumeMark
 	notes   map[contract.ConversationID]StopNote
+	// owed holds the conversations whose run record was closed and which the centre still owes a
+	// resume to in the next process. It is not the open map: the drain counts open records as
+	// unsettled, and a marker the drain waits on is a standstill, not a promise.
+	owed map[contract.ConversationID]OwedCut
 }
 
 // SetPolicy sets the ladder this ledger applies, and returns what it settled on.
@@ -193,6 +198,9 @@ func (l *RunLedger) OpenRun(chat contract.ConversationID, sessionRef string, at 
 		l.open = map[contract.ConversationID]OpenRun{}
 	}
 	l.open[chat] = OpenRun{Chat: chat, SessionRef: sessionRef, StartedAt: at}
+	// A run the reader started now is the live work of this conversation: the cut before it is no
+	// longer owed anything.
+	delete(l.owed, chat)
 }
 
 // SetSession names the session a chat's run belongs to, once it is known.
@@ -274,6 +282,8 @@ func (l *RunLedger) Abandon(chat contract.ConversationID, reason string, at time
 	}
 	p := l.policy.withDefaults()
 	l.resumed[chat] = ResumeMark{Attempts: p.Burst, Next: at.Add(p.Delay(p.Burst))}
+	// Giving up spends the owed resume too: the chat has been told this answer is not coming.
+	delete(l.owed, chat)
 	l.notes[chat] = StopNote{Reason: reason, At: at}
 	for len(l.notes) > l.stopNoteLimit() {
 		oldest := chat
@@ -474,4 +484,95 @@ func (l *RunLedger) ChargeResume(chat contract.ConversationID, now time.Time) Re
 	mark := l.policy.withDefaults().Charge(l.resumed[chat], now)
 	l.resumed[chat] = mark
 	return mark
+}
+
+// OwedCut is one conversation whose run record the centre closed, and to which it still owes a resume in
+// the next process (openspec/changes/a-cut-run-comes-back-on-its-own, row 2.1).
+//
+// It is deliberately not an OpenRun. The drain counts open records among the conversations it may not walk
+// away from (internal/manager/drain.go:363), so a resume promise carried as an open record is the 1m8.7s
+// standstill over a run that had been over for 74 s (measured 2026-11-07, quoted at internal/bot/bot.go).
+// A closed record plus this marker says the two things separately: nobody is waiting, and somebody still
+// owes.
+type OwedCut struct {
+	Chat       contract.ConversationID
+	SessionRef string
+	Reason     string
+	At         time.Time
+}
+
+// MarkResumeOwed writes down that this conversation owes a resume in the next process, and answers whether
+// one could actually be attempted: true when the record held a session reference to return to, false when it
+// did not. A marker without a reference is still written, because the centre reports that case as its own
+// give-up (ResumeNoSessionRef) rather than pretending nothing was owed.
+func (l *RunLedger) MarkResumeOwed(chat contract.ConversationID, reason string, at time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.owed == nil {
+		l.owed = map[contract.ConversationID]OwedCut{}
+	}
+	ref := ""
+	if run, ok := l.open[chat]; ok {
+		ref = run.SessionRef
+	}
+	l.owed[chat] = OwedCut{Chat: chat, SessionRef: ref, Reason: reason, At: at}
+	return ref != ""
+}
+
+// ResumeOwed lists every conversation owed a resume, oldest cut first: a restart that could not continue
+// every conversation should continue the one that has waited longest.
+func (l *RunLedger) ResumeOwed() []OwedCut {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make([]OwedCut, 0, len(l.owed))
+	for _, owed := range l.owed {
+		out = append(out, owed)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].At.Equal(out[j].At) {
+			return out[i].Chat < out[j].Chat
+		}
+		return out[i].At.Before(out[j].At)
+	})
+	return out
+}
+
+// IsResumeOwed reports whether this conversation is owed a resume.
+func (l *RunLedger) IsResumeOwed(chat contract.ConversationID) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.owed[chat]
+	return ok
+}
+
+// ClearResumeOwed spends the marker: a resume was attempted, another mechanism took the conversation over,
+// or the centre gave up on it. It answers whether there was anything to spend.
+func (l *RunLedger) ClearResumeOwed(chat contract.ConversationID) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.owed[chat]
+	delete(l.owed, chat)
+	return ok
+}
+
+// OwedRecords hands the durable document a copy of the markers, as OpenRecords does for open runs.
+func (l *RunLedger) OwedRecords() map[contract.ConversationID]OwedCut {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := make(map[contract.ConversationID]OwedCut, len(l.owed))
+	for chat, owed := range l.owed {
+		out[chat] = owed
+	}
+	return out
+}
+
+// LoadOwed fills the markers back in from the document a previous process left. An empty map is not an
+// error: it is what a process that never cut a run leaves behind.
+func (l *RunLedger) LoadOwed(owed map[contract.ConversationID]OwedCut) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.owed = map[contract.ConversationID]OwedCut{}
+	for chat, cut := range owed {
+		l.owed[chat] = cut
+	}
 }

@@ -63,6 +63,10 @@ func (b *Bot) ReconcileRuns(ctx context.Context) {
 	}
 	if director := b.resumeDirector(); director != nil {
 		director.ReconcileAll(ctx)
+		// Row 2.1 of openspec/changes/a-cut-run-comes-back-on-its-own: the conversations a drain closed on
+		// purpose are not open records, and ReconcileAll cannot see them. Their continuation is asked for
+		// here, on the same budget and the same ladder, from the marker the drain wrote.
+		director.ReconcileCuts(ctx)
 	}
 }
 

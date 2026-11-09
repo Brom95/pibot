@@ -213,6 +213,81 @@ func (d *ResumeDirector) ReconcileOne(ctx context.Context, conv contract.Convers
 	return d.attempt(ctx, conv, run.SessionRef)
 }
 
+// ReconcileCuts is the other half of what a starting centre owes: conversations whose run record the
+// previous process closed on purpose - a drain the reader asked for, a restart the bridge itself issued -
+// and which are therefore not open records, yet still owe their continuation (openspec/changes/a-cut-run-
+// comes-back-on-its-own, row 2.1).
+//
+// The two readings cannot share one loop: unsettledChats unions the open records with the delivery windows
+// (drain.go:363), so a cut carried as an open record is what made a later drain stand still for 1m8.7s over
+// a run that had been over for 74 s (measured 2026-11-07). The marker is a fact of its own, and this loop
+// reads only that. Everything below it is the machinery an open record already uses - the same budget, the
+// same ladder, the same give-up - rather than a second copy of it.
+func (d *ResumeDirector) ReconcileCuts(ctx context.Context) {
+	if d.runs == nil {
+		return
+	}
+	for _, cut := range d.runs.ResumeOwed() {
+		if ctx.Err() != nil {
+			return
+		}
+		conv := cut.Chat
+		switch {
+		case d.runs.HasOpenRun(conv):
+			// A run is live in this conversation again - the reader spoke, or a resume already reopened it.
+			// That run owns the conversation now, and the debt it superseded is spent.
+			d.runs.ClearResumeOwed(conv)
+			continue
+		case cut.SessionRef == "":
+			// The drain ended the run before the session was ever learned: there is nothing an adapter could
+			// be asked to reopen, and that is named rather than left unsaid.
+			if err := d.giveUp(ctx, conv, ResumeNoSessionRef); err != nil {
+				log.Printf("resume: conversation %q: %v", conv, err)
+			}
+			d.runs.ClearResumeOwed(conv)
+			continue
+		case d.adapter == nil:
+			if err := d.giveUp(ctx, conv, ResumeAdapterGone); err != nil {
+				log.Printf("resume: conversation %q: %v", conv, err)
+			}
+			d.runs.ClearResumeOwed(conv)
+			continue
+		case d.runs.BurstSpent(conv):
+			if err := d.giveUp(ctx, conv, ResumeSpentBudget); err != nil {
+				log.Printf("resume: conversation %q: %v", conv, err)
+			}
+			d.runs.ClearResumeOwed(conv)
+			continue
+		case d.inProgress(conv):
+			// An answer is on its way to this chat. The centre drives no second agent into it, and the marker
+			// stays: this is not the moment the debt is paid.
+			continue
+		}
+		if delay := d.runs.ResumeDelay(conv, d.clock.Now()); delay > 0 {
+			d.book(ctx, conv, delay)
+			continue
+		}
+		if err := d.attempt(ctx, conv, cut.SessionRef); err != nil {
+			log.Printf("resume: conversation %q: %v", conv, err)
+		}
+	}
+}
+
+// resumeTarget answers which session a conversation should be returned to, from whichever record still
+// speaks for it: an open run first, then the marker a drain left behind. It is the one place both readings
+// meet, so an appointment cannot wake and find nothing because it looked in only one of them.
+func (d *ResumeDirector) resumeTarget(conv contract.ConversationID) (string, bool) {
+	if run, open := d.runs.OpenRunFor(conv); open && run.SessionRef != "" {
+		return run.SessionRef, true
+	}
+	for _, cut := range d.runs.ResumeOwed() {
+		if cut.Chat == conv && cut.SessionRef != "" {
+			return cut.SessionRef, true
+		}
+	}
+	return "", false
+}
+
 // attempt charges one attempt before making it, so a process that dies during the attempt is already
 // counted by the process that starts next, and records the continued run as unfinished before it is
 // attempted: a continued run that dies too leaves something for a later start to reconcile, and one
@@ -279,7 +354,7 @@ func (d *ResumeDirector) wake(ctx context.Context, conv contract.ConversationID)
 	if ctx.Err() != nil {
 		return
 	}
-	if !d.runs.HasOpenRun(conv) {
+	if !d.runs.HasOpenRun(conv) && !d.runs.IsResumeOwed(conv) {
 		// The run settled, or this conversation was given up on while the appointment was waiting.
 		return
 	}
@@ -298,11 +373,11 @@ func (d *ResumeDirector) wake(ctx context.Context, conv contract.ConversationID)
 		d.book(ctx, conv, d.runs.ResumeDelay(conv, d.clock.Now()))
 		return
 	}
-	run, open := d.runs.OpenRunFor(conv)
-	if !open || run.SessionRef == "" {
+	ref, ok := d.resumeTarget(conv)
+	if !ok {
 		return
 	}
-	if err := d.attempt(ctx, conv, run.SessionRef); err != nil {
+	if err := d.attempt(ctx, conv, ref); err != nil {
 		log.Printf("resume: conversation %q: %v", conv, err)
 	}
 }

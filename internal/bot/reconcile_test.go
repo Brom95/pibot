@@ -440,7 +440,7 @@ func TestTheLedgerNotesReasonsAndKeepsOnlyTheFactsAskedFor(t *testing.T) {
 	}
 	for key := range doc {
 		switch key {
-		case "open", "last", "resumed", "notes":
+		case "open", "last", "resumed", "notes", "owed":
 		default:
 			t.Fatalf("the ledger grew a field nobody asked for: %q", key)
 		}

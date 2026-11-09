@@ -56,7 +56,8 @@ const goldenRunRecordDocument = `{
       "reason": "the daemon restarted during the run",
       "at": "<TIME>"
     }
-  }
+  },
+  "owed": {}
 }`
 
 // timeValuePattern is the shape every timestamp in the record has: RFC 3339 with nanoseconds and a

@@ -194,9 +194,10 @@ func TestTheRecordHoldsNoAnswerPromptOrHistory(t *testing.T) {
 	}
 	for key := range doc {
 		// open / last are the two facts the Master asked for, resumed is the budget that bounds
-		// them, and notes are the reasons the centre stopped attempting a run for -- what the spec
-		// asks to be recorded. Nothing else is allowed.
-		if key != "open" && key != "last" && key != "resumed" && key != "notes" {
+		// them, notes are the reasons the centre stopped attempting a run for, and owed is the marker a
+		// drain writes for the conversation it cut - a continuation owed to the next process
+		// (openspec/changes/a-cut-run-comes-back-on-its-own, row 2.1). Nothing else is allowed.
+		if key != "open" && key != "last" && key != "resumed" && key != "notes" && key != "owed" {
 			t.Fatalf("the record grew a field nobody asked for: %q", key)
 		}
 	}

@@ -1162,6 +1162,13 @@ func (b *Bot) markDrainCut(chatID int64) {
 	b.drainCutChats[chatID] = true
 	if b.runs != nil {
 		b.runs.MarkStopNote(chatRef(chatID), drainCutLedgerReason)
+		// Row 2.1 of openspec/changes/a-cut-run-comes-back-on-its-own. The note tells the next process
+		// what happened to the agent of that session; this marker is the other half - the conversation itself
+		// is owed its continuation. It is not an open run: a drain that counts an open record as unsettled
+		// would wait on the very run it ended (internal/manager/drain.go:363).
+		if ref := b.runs.MarkResumeOwed(chatRef(chatID), drainCutLedgerReason); !ref {
+			log.Printf("bot: drain cut chat=%d has no session reference yet: the next process names the give-up rather than guessing a session", chatID)
+		}
 	}
 }
 
@@ -3082,6 +3089,12 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 	// The run's own closing delivery arrives silently: the acknowledgement below is
 	// this run's one notifying message.
 	b.markRunStopped(chatID)
+	// Row 2.2 of openspec/changes/a-cut-run-comes-back-on-its-own: a stop is the reader taking this
+	// conversation out of the centre's hands. A continuation this bridge still owed from an earlier cut is
+	// cancelled here, not spent later on work he has just told it to leave alone.
+	if b.runs != nil && b.runs.ClearResumeOwed(chatRef(chatID)) {
+		log.Printf("bot: stopRun chat=%d cancelled the continuation this conversation was owed", chatID)
+	}
 	// A draft disappears once the bot sends any message, so anything the user had
 	// already seen in it becomes a real message before the abort.
 	kept := b.preserveStoppedRun(ctx, chatID)
