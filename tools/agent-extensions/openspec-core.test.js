@@ -1,0 +1,243 @@
+// Holds the row parser, the close rules, the action table and the version comparison of
+// tools/agent-extensions/openspec-core.js.
+// Run: node --test tools/agent-extensions/
+//
+// The fixtures are this repository's own archived tasks.md files: closed ones for the count parity,
+// one with open rows for the closes and the refusals. Nothing here waits on a clock, and nothing here
+// writes outside a temp directory.
+
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const HERE = __dirname;
+const REPO = path.resolve(HERE, "..", "..");
+const core = require("./openspec-core.js");
+
+// Closed changes: the parser has to count their rows exactly as grep -c does.
+const CLOSED_FIXTURES = [
+	"2026-11-08-ripwire-carries-code-reading-and-replacement",
+	"2026-11-09-the-index-is-warmed-and-the-agent-is-told",
+	"2026-11-09-the-duplicated-knowledge-is-cut",
+];
+// A change left open on purpose (it was withdrawn): open rows to close, Verify lines to quote.
+const OPEN_FIXTURE = "2026-11-05-blackhole-config-tuner-measured-on-the-model";
+
+function tasksFile(changeDirName) {
+	return path.join(REPO, "openspec", "changes", "archive", changeDirName, "tasks.md");
+}
+
+// What the project's completion criterion counts: grep -c over the same file.
+function grepCount(file, pattern) {
+	try {
+		return Number(execFileSync("grep", ["-c", pattern, file], { encoding: "utf8" }).trim());
+	} catch (e) {
+		const out = (e.stdout || "").trim(); // grep exits 1 when it counted nothing, and prints 0
+		if (out === "0" || out === "") return 0;
+		throw e;
+	}
+}
+
+function scratchTasks(text) {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openspec-rows-"));
+	const file = path.join(dir, "tasks.md");
+	fs.writeFileSync(file, text);
+	return { dir: dir, file: file, text: text };
+}
+
+function sha(file) {
+	return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+test("the parser counts open and closed rows exactly as grep -c does, over three archived changes", () => {
+	assert.ok(CLOSED_FIXTURES.length >= 3, "the sweep needs at least three archived changes");
+	for (const name of CLOSED_FIXTURES) {
+		const file = tasksFile(name);
+		const counted = core.countRows(fs.readFileSync(file, "utf8"));
+		assert.ok(counted.total > 0, "the fixture has rows: " + name);
+		assert.equal(counted.open, grepCount(file, "^- \\[ \\]"), "open rows in " + name);
+		assert.equal(counted.done, grepCount(file, "^- \\[x\\]"), "closed rows in " + name);
+		assert.equal(counted.total, counted.open + counted.done, "totals in " + name);
+	}
+});
+
+test("a row carries its Verify line and its notes, and is addressed by number, title or a part of it", () => {
+	const rows = core.parseTasks(fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8"));
+	const open = rows.filter((r) => !r.done);
+	assert.ok(open.length >= 3, "the fixture keeps open rows");
+	assert.ok(open.every((r) => r.verify.length > 0), "every open row's Verify line is read, not dropped");
+	assert.ok(open.every((r) => r.noteLines.length > 0), "and its note lines belong to it");
+	const target = open[1];
+	assert.ok(core.findRow(rows, target.id).row === target, "addressing by number works");
+	const part = target.title.replace(/^\d+(\.\d+)?[.)]?\s*/, "").split(/\s+/).slice(1, 4).join(" ");
+	assert.ok(core.findRow(rows, part).row === target, "addressing by a part of the title works");
+	const missing = core.findRow(rows, "zzz-no-such-row-at-all");
+	assert.ok(missing.error && /no row/.test(missing.error), "an unknown address is refused");
+});
+
+test("closing a row ticks it and writes the evidence as the note the repository uses", () => {
+	const text = fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8");
+	const open = core.parseTasks(text).filter((r) => !r.done);
+	const target = open[0];
+	const res = core.renderClose(text, target.id, "node --test: 24 tests green; commit 792d1a9", { now: "2026-11-09" });
+	assert.ok(!res.error, "a close with evidence succeeds: " + (res.error || ""));
+	assert.equal(res.before, text.split("\n")[target.line], "the before line is the row as it stands");
+	assert.equal(res.after, res.before.replace("- [ ]", "- [x]"), "the after line differs by the tick alone");
+	assert.match(res.note, /^ {2}- Measured 2026-11-09: node --test: 24 tests green; commit 792d1a9$/, "the note is the repository's own shape: a bullet under the row, dated, then the evidence");
+	// Rebuild the expected file from the reported positions: tick at the row, note inserted after the
+	// block. Equality with the result proves nothing else in the file moved.
+	const expected = text.split("\n");
+	const rowLine = res.changedLines[0];
+	const insertAt = res.changedLines[1];
+	expected[rowLine] = res.after;
+	expected.splice(insertAt, 0, res.note);
+	assert.equal(res.text, expected.join("\n"), "the diff touches only that row and its note");
+	const counts = res.counts;
+	const beforeCounts = core.countRows(text);
+	assert.equal(counts.open, beforeCounts.open - 1, "the open count drops by one");
+	assert.equal(counts.done, beforeCounts.done + 1, "the closed count rises by one");
+	assert.match(res.diff, /^- /m, "the answer carries a line diff");
+});
+
+test("a second close of the same row is refused", () => {
+	const text = fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8");
+	const target = core.parseTasks(text).filter((r) => !r.done)[0];
+	const first = core.renderClose(text, target.id, "measured once", { now: "2026-11-09" });
+	assert.ok(!first.error, "the first close goes through");
+	const second = core.renderClose(first.text, target.id, "measured twice", { now: "2026-11-09" });
+	assert.ok(second.error && /already closed/.test(second.error), "the second close is refused");
+	assert.equal(second.text, undefined, "a refusal offers nothing to write");
+});
+
+test("a close without evidence is refused and quotes the row's own Verify line, writing nothing", () => {
+	const s = scratchTasks(fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8"));
+	const target = core.parseTasks(s.text).filter((r) => !r.done)[0];
+	const before = sha(s.file);
+	const res = core.renderClose(s.text, target.id, "   ", { now: "2026-11-09" });
+	assert.ok(res.error, "an empty evidence is refused");
+	assert.match(res.error, /without evidence/, "and the refusal says why");
+	assert.ok(res.verify && res.error.indexOf(res.verify) >= 0, "the refusal quotes the row's Verify line");
+	assert.equal(sha(s.file), before, "the file on disk is byte-identical after a refused close");
+	assert.deepEqual(fs.readdirSync(s.dir), ["tasks.md"], "a refusal leaves nothing else behind");
+});
+
+test("an unknown row address is refused with the nearest rows named", () => {
+	const text = fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8");
+	const rows = core.parseTasks(text);
+	const near = rows.filter((r) => !r.done)[0];
+	const bogus = "9.9 " + near.title.split(/\s+/).slice(1, 4).join(" ");
+	const res = core.renderClose(text, bogus, "evidence", { now: "2026-11-09" });
+	assert.ok(res.error && /no row/.test(res.error), "an unknown row is refused");
+	assert.match(res.error, /nearest rows/, "and the refusal points at what was probably meant");
+	assert.ok(res.error.split("nearest rows:")[1].trim().length > 5, "with the neighbours actually listed");
+});
+
+test("the core cannot write anything: it imports neither the filesystem nor a shell", () => {
+	const src = fs.readFileSync(path.join(HERE, "openspec-core.js"), "utf8");
+	assert.match(src, /"use strict";/);
+	assert.ok(src.indexOf('require("node:fs")') < 0, "no filesystem in the pure module");
+	assert.ok(src.indexOf('require("node:child_process")') < 0, "no child processes in the pure module");
+	assert.ok(!/writeFileSync|writeFile\(|appendFile/.test(src), "no write call in the pure module");
+});
+
+test("the write surface is tasks.md and nothing else", () => {
+	for (const p of ["openspec/changes/some-change/tasks.md", "openspec/tasks.md", "tasks.md"]) {
+		assert.equal(core.isWritablePath(p), true, "writable: " + p);
+	}
+	const refused = [
+		"openspec/changes/some-change/proposal.md",
+		"openspec/changes/some-change/specs/spec.md",
+		"openspec/changes/some-change/design.md",
+		"openspec/specs/spec.md",
+		"AGENTS.md",
+		"openspec/changes/../specs/spec.md",
+		"/etc/passwd",
+		"",
+	];
+	for (const p of refused) assert.equal(core.isWritablePath(p), false, "refused: " + p);
+	assert.deepEqual(core.WRITE_ALLOW, ["tasks.md"], "tasks.md is the only allowed file name");
+});
+
+test("every action renders argv, and a bad action, a missing or an extra argument renders none", () => {
+	for (const action of Object.keys(core.ACTIONS)) {
+		const args = {};
+		for (const k of core.ACTIONS[action].want) args[k] = k === "change" ? "some-change" : "x";
+		const res = core.buildArgv(action, args);
+		assert.ok(!res.error, action + " renders: " + (res.error || ""));
+		assert.ok(Array.isArray(res.argv) && res.argv.length >= 1, action + " has argv");
+		assert.ok(!res.argv.some((a) => /undefined|null/.test(String(a))), action + " argv has no hole in it");
+	}
+	const unknown = core.buildArgv("rowz", {});
+	assert.ok(unknown.error && unknown.argv === undefined, "an unknown action is refused without argv");
+	assert.match(unknown.error, /known actions/, "and the refusal lists the actions that do exist");
+	const missing = core.buildArgv("rows", {});
+	assert.ok(missing.error && missing.argv === undefined, "a missing required argument is refused without argv");
+	const extra = core.buildArgv("changes", { change: "some-change" });
+	assert.ok(extra.error && extra.argv === undefined, "an argument the action does not take is refused without argv");
+});
+
+test("a failing CLI answers as a failure, carrying the exit code and the CLI's own words", () => {
+	const failed = core.interpretRun({ code: 6, stdout: 'Unknown item "nonexistent-spec".\nAvailable items:', stderr: "" });
+	assert.equal(failed.ok, false);
+	assert.equal(failed.exit, 6, "the exit code is in the answer");
+	assert.ok(failed.message.indexOf("Unknown item") >= 0, "the CLI's own message is in the answer");
+	const killed = core.interpretRun({ code: null, killed: true, stdout: "", stderr: "" });
+	assert.equal(killed.ok, false, "a killed run is a failure");
+	assert.match(killed.message, /did not answer before the bound/, "and it says so plainly");
+	const started = core.interpretRun({ failedToStart: "ENOENT" });
+	assert.equal(started.ok, false, "a CLI that cannot start is an answer, not an exception");
+	assert.equal(core.interpretRun({ code: 0, stdout: "{}", stderr: "" }).ok, true, "and a clean run is not a failure");
+});
+
+test("no OpenSpec root is said as itself, and nothing is created", () => {
+	const missing = core.rootState(false, "changes");
+	assert.equal(missing.ok, false);
+	assert.match(missing.message, /No OpenSpec root/, "the answer says there is no root");
+	assert.match(missing.message, /Nothing was created/, "and that nothing was created");
+	assert.equal(core.rootState(true, "changes").ok, true, "a directory with a root is not refused");
+	for (const action of Object.keys(core.ACTIONS)) {
+		assert.equal(core.fillsRoot(action), false, action + " cannot fill a root");
+	}
+	assert.equal(core.fillsRoot("init"), true, "a command outside the wrapper would have created one");
+});
+
+test("counts come from the file that was named, not from the working directory", () => {
+	const original = fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8");
+	const s = scratchTasks(original);
+	assert.notEqual(path.resolve(s.dir), path.resolve(process.cwd()), "the fixture really sits elsewhere than the working directory");
+	const target = core.parseTasks(s.text).filter((r) => !r.done)[0];
+	const closed = core.renderClose(s.text, target.id, "counted at the named path", { now: "2026-11-09" });
+	const elsewhere = core.countRows(fs.readFileSync(s.file, "utf8"));
+	assert.deepEqual(elsewhere, core.countRows(original), "the untouched copy counts as the original does");
+	assert.equal(core.countRows(closed.text).open, elsewhere.open - 1, "and a close in that copy moves that copy's count");
+});
+
+test("the version comparison says behind, equal, ahead, and admits an unreachable upstream", () => {
+	assert.equal(core.compareVersions("1.15.0", "v1.16.1").behind, true, "behind");
+	assert.equal(core.compareVersions("1.16.1", "v1.16.1").behind, false, "equal");
+	assert.equal(core.compareVersions("1.17.0", "v1.16.1").behind, false, "ahead");
+	assert.equal(core.compareVersions("1.16.0", "v1.16.1").behind, true, "a patch gap is behind");
+	assert.equal(core.compareVersions("1.15.0", null).behind, null, "an unreachable channel is not silently equal");
+	assert.match(core.compareVersions("1.15.0", null).note, /unreachable/, "and the reason is named");
+	assert.equal(core.compareVersions(null, "v1.16.1").behind, null, "no binary is not silently behind");
+});
+
+test("the state answer quotes the version pair, the cache age and the update command", () => {
+	const behind = core.stateAnswer({ installed: "1.15.0", binaryDate: "2026-10-26", upstream: "v1.16.1", upstreamDate: "2026-11-07", cachedAt: 1000, now: 31000, ttlMs: 60000 });
+	assert.match(behind.text, /installed: 1\.15\.0/, "the installed version");
+	assert.match(behind.text, /upstream release: v1\.16\.1 \(2026-11-07\)/, "the upstream tag and its date");
+	assert.match(behind.text, /behind upstream: yes/, "behind or not");
+	assert.match(behind.text, /openspec install 1\.16\.1/, "the update path the CLI itself names");
+	assert.equal(behind.fresh, true, "a young cache is fresh");
+	const stale = core.stateAnswer({ installed: "1.15.0", upstream: "v1.16.1", cachedAt: 0, now: 120000, ttlMs: 60000 });
+	assert.equal(stale.fresh, false, "an old cache is stale");
+	assert.match(stale.text, /stale/, "and says so in words");
+	assert.match(core.stateAnswer({ installed: "1.16.1", upstream: "v1.16.1" }).text, /behind upstream: no/, "equal is not behind");
+	assert.match(core.stateAnswer({ installed: "1.15.0", upstream: null }).text, /behind upstream: unknown/, "and an unreachable channel is admitted, not guessed");
+});

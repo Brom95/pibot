@@ -1,0 +1,323 @@
+// The table behind the openspec tools: which OpenSpec question becomes which CLI arguments, how a
+// task row is read and ticked, and how the CLI's own answer becomes the wrapper's answer. Pure on
+// purpose - no pi types, no file writes, no child processes - so node --test holds all of it.
+// The extension (openspec.ts) is glue over this.
+//
+//   node --test tools/agent-extensions/
+//
+// Three rules the tests hold:
+//   * a question answers with argv built only from commands the CLI itself declares, and the
+//     wrapper never creates an OpenSpec root it was not asked to create;
+//   * a task row is the only file shape this module can produce, and a tick without evidence is
+//     unwriteable by construction;
+//   * a failing CLI, a missing root and an unknown row are answers with words in them, never
+//     exceptions, and never a write.
+
+"use strict";
+
+// Every CLI question the wrapper knows. args names the parameters the agent may pass; want lists
+// the ones without which the question cannot be answered.
+const ACTIONS = {
+	changes: { argv: () => ["list", "--json"], args: {}, want: [] },
+	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
+	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--json"]), args: { change: "value" }, want: [] },
+	validate: { argv: () => ["validate", "--all", "--json"], args: {}, want: [] },
+	show: { argv: (p) => ["show", p.item, "--json"], args: { item: "value" }, want: ["item"] },
+	spec: { argv: (p) => ["show", "--spec", p.item, "--json"], args: { item: "value" }, want: ["item"] },
+	list: { argv: (p) => withFlags(["list", "--json"], p), args: { specs: "flag", changes: "flag", sort: "value" }, want: [] },
+	context: { argv: () => ["context", "--json"], args: {}, want: [] },
+	instructions: { argv: (p) => ["instructions", p.kind, "--json"], args: { kind: "value" }, want: ["kind"] },
+	schemas: { argv: () => ["schemas", "--json"], args: {}, want: [] },
+	doctor: { argv: () => ["doctor", "--json"], args: {}, want: [] },
+	// The linked set - root, store, schema, git state - in one call, which is what status --json
+	// answers without the agent learning five vocabulary variants (spec: one call, no vocabulary).
+	linked: { argv: () => ["status", "--json"], args: {}, want: [] },
+};
+
+function withFlags(argv, p) {
+	const out = argv.slice();
+	if (p.specs) out.push("--specs");
+	if (p.changes) out.push("--changes");
+	if (p.sort) out.push("--sort", String(p.sort));
+	return out;
+}
+
+// Build the argv for one question. A refusal comes back as an error and produces no argv at all.
+function buildArgv(action, params) {
+	const spec = ACTIONS[action];
+	if (!spec) {
+		const near = nearest(String(action), Object.keys(ACTIONS));
+		return {
+			error: "unknown action \"" + action + "\"; known actions: " + Object.keys(ACTIONS).join(", ") + (near.length ? " (nearest: " + near.join(", ") + ")" : ""),
+		};
+	}
+	const p = params || {};
+	const missing = spec.want.filter((k) => !p[k]);
+	if (missing.length) return { error: "action \"" + action + "\" needs " + missing.join(", ") };
+	const extra = Object.keys(p).filter((k) => !spec.args[k]);
+	if (extra.length) return { error: "action \"" + action + "\" does not take " + extra.join(", ") };
+	return { argv: spec.argv(p) };
+}
+
+// Commands the wrapper knows never fill in a root (measured 2026-11-09: a bare "openspec list" in a
+// directory without a root does create one, so the glue answers "no root" itself and never calls the
+// CLI there). An action this wrapper does not know would be refused before it runs.
+function fillsRoot(action) {
+	return !ACTIONS[action];
+}
+
+// ---------- task rows ----------
+
+const ROW = /^(\s*)- \[([ xX])\]\s+(.*)$/;
+
+// Read a tasks.md into rows. A row carries its tick state, its address (the "2.1" prefix when the
+// file numbers its rows, otherwise its title), its title, its Verify line and its note lines.
+function parseTasks(text) {
+	const lines = String(text).split("\n");
+	const rows = [];
+	for (let i = 0; i < lines.length; i++) {
+		const m = ROW.exec(lines[i]);
+		if (!m) continue;
+		const row = {
+			line: i,
+			indent: m[1],
+			done: m[2].toLowerCase() === "x",
+			title: m[3].trim(),
+			id: (/^(\d+(?:\.\d+)?)[.)\s]/.exec(m[3].trim()) || [])[1] || m[3].trim(),
+			body: [lines[i]],
+			noteLines: [],
+			verify: "",
+		};
+		let j = i + 1;
+		while (j < lines.length) {
+			const next = lines[j];
+			if (ROW.test(next)) break;
+			if (next.trim() === "") {
+				// A blank line belongs to the row only when the next non-blank line is indented too.
+				let k = j + 1;
+				while (k < lines.length && lines[k].trim() === "") k++;
+				if (k >= lines.length || !/^\s/.test(lines[k])) break;
+				row.noteLines.push(next);
+				row.body.push(next);
+				j++;
+				continue;
+			}
+			if (!/^\s/.test(next)) break;
+			row.noteLines.push(next);
+			row.body.push(next);
+			if (/^\s*(?:[-*+]\s+)?(?:\*\*)?\s*verify\s*(?:\*\*)?\s*:/i.test(next)) row.verify = next.trim().replace(/^(?:[-*+]\s+)?(\*\*)?\s*verify(\*\*)?\s*:\s*/i, "");
+			j++;
+		}
+		rows.push(row);
+		i = j - 1;
+	}
+	return rows;
+}
+
+// The open and closed counts the same grep -c over the file would give.
+function countRows(text) {
+	const rows = parseTasks(text);
+	const open = rows.filter((r) => !r.done).length;
+	return { open: open, done: rows.length - open, total: rows.length };
+}
+
+// Address one row by its number, its exact title, or a substring of a title.
+function findRow(rows, ref) {
+	const want = String(ref == null ? "" : ref).trim();
+	if (!want) return { error: "a row address is required: its number (2.1), its title, or a substring of a title" };
+	const byId = rows.filter((r) => r.id === want);
+	if (byId.length === 1) return { row: byId[0] };
+	const byTitle = rows.filter((r) => r.title === want);
+	if (byTitle.length === 1) return { row: byTitle[0] };
+	const byPart = rows.filter((r) => r.title.toLowerCase().includes(want.toLowerCase()));
+	if (byPart.length === 1) return { row: byPart[0] };
+	if (byPart.length > 1 || byId.length > 1) {
+		const many = (byId.length > 1 ? byId : byPart).map((r) => r.id + " (" + r.title + ")");
+		return { error: "row \"" + want + "\" is ambiguous: " + many.join("; ") };
+	}
+	return { error: "no row \"" + want + "\"", nearest: nearest(want, rows.map((r) => (r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title))).slice(0, 5) };
+}
+
+// The repository's own note shape, read from its archived tasks.md files: the measured line follows
+// the ticked row as an indented line, its label naming what was measured and when.
+const NOTE_LABEL = "Measured";
+
+// The note a row should carry: the same marker the row already uses; failing that, the marker
+// the file uses; failing that, a plain indented line. Archived changes write "  - Verify: ...".
+function noteFor(text, row) {
+	const measure = row.noteLines.filter((l) => /^\s*(?:[-*+]\s+)?\s*measured\b/i.test(l))[0];
+	if (measure) return { bullet: /^\s*[-*+]\s/.test(measure) };
+	if (row.noteLines.some((l) => /^\s*[-*+]\s/.test(l))) return { bullet: true };
+	const fileUsesBullets = String(text).split("\n").some((l) => /^\s+[-*+]\s+(Verify|Measured)\b/i.test(l));
+	return { bullet: fileUsesBullets };
+}
+
+// Tick one row and write its evidence as the note the repository uses. Returns the new text plus the
+// before/after lines, the note and the new counts; refuses without evidence, and refuses a row that
+// is already closed. Writes nothing itself - the caller persists text (only ever a tasks.md).
+function renderClose(text, ref, evidence, opts) {
+	const when = (opts && opts.now) || new Date().toISOString().slice(0, 10);
+	const rows = parseTasks(text);
+	const found = findRow(rows, ref);
+	if (found.error) {
+		return { error: found.error + (found.nearest && found.nearest.length ? "; nearest rows: " + found.nearest.join(" | ") : "") };
+	}
+	const row = found.row;
+	if (row.done) return { error: "row \"" + row.id + "\" is already closed" + (row.noteLines.length ? ", with its note" : "") + ": a close needs an open row" };
+	const ev = String(evidence == null ? "" : evidence).trim();
+	if (!ev) {
+		return {
+			error:
+				"refusing to tick \"" + row.id + "\" without evidence: a row closes when its Verify line is satisfied, and the tick alone is not evidence." +
+				(row.verify ? "\nThe row's Verify line: " + row.verify : ""),
+			verify: row.verify,
+		};
+	}
+	const note = noteFor(text, row);
+	const notePad = (row.indent || "") + "  ";
+	const noteText = notePad + (note.bullet ? "- " : "") + NOTE_LABEL + " " + when + ": " + ev.replace(/\s+/g, " ");
+	const lines = String(text).split("\n");
+	const before = lines[row.line];
+	lines[row.line] = before.replace(/- \[ \]/, "- [x]");
+	const after = lines[row.line];
+	const insertAt = row.line + row.body.length; // after the row's whole block, so Verify stays with its row
+	lines.splice(insertAt, 0, noteText);
+	const newText = lines.join("\n");
+	return {
+		text: newText,
+		rowId: row.id,
+		title: row.title,
+		before: before,
+		after: after,
+		note: noteText,
+		// The whole edit is these three lines; everything else in the file is untouched, and a test
+		// asserts exactly that by comparing the two texts line by line.
+		diff: "- " + before + "\n" + "+ " + after + "\n" + "+ " + noteText,
+		changedLines: [row.line, insertAt],
+		counts: countRows(newText),
+	};
+}
+
+// ---------- the wrapper's own version ----------
+
+// Compare a dotted version with an upstream release tag (a leading v is allowed).
+function compareVersions(installed, upstream) {
+	const norm = (v) => String(v || "").replace(/^[vV]/, "").split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
+	if (!upstream) return { installed: installed || null, upstream: null, behind: null, note: "upstream release channel unreachable; the version pair was not compared" };
+	if (!installed) return { installed: null, upstream: upstream, behind: null, note: "no openspec binary found; nothing to compare" };
+	const a = norm(installed), b = norm(upstream);
+	for (let i = 0; i < Math.max(a.length, b.length); i++) {
+		const x = a[i] === undefined ? 0 : a[i];
+		const y = b[i] === undefined ? 0 : b[i];
+		if (typeof x === "number" && typeof y === "number" && x !== y) return { installed: installed, upstream: upstream, behind: x < y };
+		if (typeof x !== typeof y) continue;
+		if (x !== y) return { installed: installed, upstream: upstream, behind: String(x) < String(y) };
+	}
+	return { installed: installed, upstream: upstream, behind: false };
+}
+
+// The state answer over facts already gathered. cachedAt and now are milliseconds, so a test crosses
+// the cache bound on numbers instead of sleeping (project rule: no real time in tests).
+function stateAnswer(facts) {
+	const f = facts || {};
+	const cmp = compareVersions(f.installed, f.upstream);
+	const ageMs = f.cachedAt != null && f.now != null ? f.now - f.cachedAt : null;
+	const fresh = ageMs != null && f.ttlMs != null ? ageMs <= f.ttlMs : null;
+	const lines = [
+		"installed: " + (f.installed || "not installed (no openspec in PATH and no ~/.local/bin/openspec)"),
+		f.binaryDate ? "binary dated: " + f.binaryDate : null,
+		"upstream release: " + (f.upstream || "unknown") + (f.upstreamDate ? " (" + f.upstreamDate + ")" : ""),
+		"behind upstream: " + (cmp.behind === null ? "unknown - " + cmp.note : cmp.behind ? "yes" : "no"),
+		"upstream data age: " + (ageMs == null ? "not cached in this call" : Math.round(ageMs / 1000) + " s" + (fresh === null ? "" : fresh ? ", fresh (within " + f.ttlMs / 1000 + " s)" : ", stale (older than " + f.ttlMs / 1000 + " s)")),
+		"update path: openspec install " + (f.upstream ? String(f.upstream).replace(/^[vV]/, "") : "<version>") + " (the CLI's own updater; it replaces ~/.local/bin/openspec)",
+	];
+	return { text: lines.filter((l) => l !== null).join("\n"), behind: cmp.behind, fresh: fresh };
+}
+
+// ---------- what the wrapper may write ----------
+
+// The one file shape the wrapper produces. Proposal, spec delta, design and config stay the agent's
+// writing (design D3): the planning boundary means nothing if a tool dissolves it.
+const WRITE_ALLOW = ["tasks.md"];
+
+// True only for a tasks.md - at the OpenSpec root or under a change directory. Refuses ".." and
+// refuses every other file name, so the write surface cannot be talked into a spec or a proposal.
+function isWritablePath(relPath) {
+	const rel = String(relPath || "").replace(/\\/g, "/").replace(/^\.\//, "");
+	if (rel === "" || rel.charAt(0) === "/" || rel.indexOf("\0") >= 0) return false;
+	const parts = rel.split("/").filter((p) => p !== "" && p !== ".");
+	if (parts.indexOf("..") >= 0) return false;
+	return parts[parts.length - 1] === "tasks.md";
+}
+
+// Where a question is refused before any CLI runs: no root, and no root is created.
+function rootState(hasOpenspecDir, action) {
+	if (hasOpenspecDir) return { ok: true };
+	return {
+		ok: false,
+		message:
+			"No OpenSpec root here: this directory has no openspec directory and no store is configured. " +
+			(fillsRoot(action) ? "That command would have created one; nothing was created." : "Nothing was created."),
+	};
+}
+
+// Interpret one CLI run. A non-zero exit is an answer with the CLI's own words in it, not a crash.
+function interpretRun(run) {
+	if (!run) return { ok: false, message: "no answer from the CLI" };
+	if (run.failedToStart) return { ok: false, message: "could not run the openspec CLI: " + run.failedToStart };
+	const stdout = run.stdout || "";
+	const stderr = run.stderr || "";
+	if (run.killed) return { ok: false, exit: null, message: "the openspec CLI did not answer before the bound; nothing was written" };
+	if (run.code !== 0) {
+		const first = (stdout.trim().split("\n")[0] || "").trim() || (stderr.trim().split("\n")[0] || "").trim();
+		return { ok: false, exit: run.code, message: "openspec exited " + run.code + (first ? ": " + first.slice(0, 400) : ""), stderr: stderr };
+	}
+	return { ok: true, stdout: stdout, stderr: stderr };
+}
+
+// Nearest-name helper, for refusals that have to say what was probably meant. A row title is long,
+// so an edit distance alone drowns in its tail: a candidate also counts as close when it shares most
+// of the needle's words. The score is a similarity, higher is better, and 0.5 or above is offered.
+function nearest(needle, candidates) {
+	const n = String(needle).toLowerCase();
+	const words = (s) => String(s).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+	const nWords = words(n);
+	const distance = (a, b) => {
+		let prev = [];
+		for (let i = 0; i <= b.length; i++) prev.push(i);
+		for (let i = 1; i <= a.length; i++) {
+			const cur = [i];
+			for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+			prev = cur;
+		}
+		return prev[b.length];
+	};
+	const score = (s) => {
+		const t = String(s).toLowerCase();
+		if (t === n) return 1;
+		if (t.indexOf(n) >= 0 || n.indexOf(t) >= 0) return 0.95;
+		const cWords = words(t);
+		const shared = nWords.length ? nWords.filter((w) => cWords.indexOf(w) >= 0).length / nWords.length : 0;
+		const sim = n.length && t.length ? 1 - distance(n, t) / Math.max(n.length, t.length) : 0;
+		return Math.max(shared, sim);
+	};
+	return candidates.map((c) => [c, score(c)]).filter((x) => x[1] >= 0.5).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
+}
+
+module.exports = {
+	ACTIONS: ACTIONS,
+	buildArgv: buildArgv,
+	fillsRoot: fillsRoot,
+	parseTasks: parseTasks,
+	countRows: countRows,
+	findRow: findRow,
+	renderClose: renderClose,
+	compareVersions: compareVersions,
+	stateAnswer: stateAnswer,
+	WRITE_ALLOW: WRITE_ALLOW,
+	isWritablePath: isWritablePath,
+	rootState: rootState,
+	interpretRun: interpretRun,
+	NOTE_LABEL: NOTE_LABEL,
+	nearest: nearest,
+};
