@@ -269,10 +269,30 @@ test("validate can walk one item instead of the whole tree", () => {
 	);
 });
 
+test("a refusal that arrives as a JSON envelope is said in the CLI's own words", () => {
+	// Measured 2026-11-09, live: openspec_change asked to archive a finished change answered
+	// "openspec exited 1: {" - the CLI had printed archive_confirmation_required, the reason and the
+	// fix, and the wrapper kept the first line, which is a brace. An agent cannot act on a brace.
+	const envelope = JSON.stringify({
+		archive: null,
+		status: [{ severity: "error", code: "archive_confirmation_required",
+			message: "Updating 1 spec(s) requires confirmation: rerun with --yes.",
+			fix: "openspec archive <change-name> --json --yes" }],
+	});
+	const refused = core.interpretRun({ code: 1, stdout: envelope, stderr: "" });
+	assert.equal(refused.ok, false);
+	assert.match(refused.message, /archive_confirmation_required/, "the code survives: " + refused.message);
+	assert.match(refused.message, /rerun with --yes/, "the reason survives: " + refused.message);
+	assert.match(refused.message, /fix: openspec archive/, "and so does the fix: " + refused.message);
+	assert.ok(!refused.message.endsWith(": {"), "the first line of a JSON answer is not the answer: " + refused.message);
+	// The shape that already worked stays working: a plain-text refusal is quoted as it came.
+	const plain = core.interpretRun({ code: 6, stdout: "Unknown item \"nope\".\nAvailable items:", stderr: "" });
+	assert.match(plain.message, /Unknown item/, "plain text is still quoted: " + plain.message);
+});
 test("a change opens and archives through the table, and a bad name never reaches the CLI", () => {
 	assert.deepEqual(core.buildArgv("new", { name: "some-change" }).argv, ["new", "change", "some-change", "--json"]);
 	assert.deepEqual(core.buildArgv("new", { name: "some-change", schema: "spec-driven" }).argv, ["new", "change", "some-change", "--schema", "spec-driven", "--json"]);
-	assert.deepEqual(core.buildArgv("archive", { change: "some-change" }).argv, ["archive", "some-change", "--json"], "archive runs non-interactive (--json)");
+	assert.deepEqual(core.buildArgv("archive", { change: "some-change" }).argv, ["archive", "some-change", "--json", "--yes"], "archive runs non-interactive (--json) and takes the confirmation the caller already gave (--yes)");
 	for (const bad of ["Some Change", "some_change", "some/change", "../escape", "", "x".repeat(80)]) {
 		assert.ok(core.changeNameProblem(bad), "refused as a name: " + JSON.stringify(bad));
 	}

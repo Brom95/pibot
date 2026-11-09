@@ -336,5 +336,5 @@ test("an archive waits for the change name repeated and quotes the open rows fir
 	assert.match(text(wrong), /needs confirm/, "a near miss is not the repeat");
 	assert.equal(f.calls.cli.length, 0, "and still nothing moved");
 	await tool(f, "openspec_change").execute("a3", { action: "archive", change: "one-change", confirm: "one-change", path: root });
-	assert.deepEqual(f.calls.cli[0], ["archive", "one-change", "--json"], "the exact name lets exactly one non-interactive call through");
+	assert.deepEqual(f.calls.cli[0], ["archive", "one-change", "--json", "--yes"], "the exact name lets exactly one non-interactive confirmed call through");
 });

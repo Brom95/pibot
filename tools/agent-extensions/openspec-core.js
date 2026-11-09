@@ -51,8 +51,12 @@ const ACTIONS = {
 	},
 	archive: {
 		// --json is what makes the CLI non-interactive (openspec archive --help); a prompt in a child
-		// nobody is watching is a hang until the timeout.
-		argv: (p) => ["archive", p.change, "--json"],
+		// nobody is watching is a hang until the timeout. --yes is the confirmation itself: measured
+		// 2026-11-09, without it the CLI exits 1 with archive_confirmation_required for any change whose
+		// specs update, so the call could never archive anything. The confirmation this wrapper answers
+		// to is the change name repeated (openspec_change asks for confirm before it builds this argv),
+		// so --yes carries the reader's named word, not a default of ours.
+		argv: (p) => ["archive", p.change, "--json", "--yes"],
 		args: { change: "value" },
 		want: ["change"],
 	},
@@ -289,6 +293,23 @@ function rootState(hasOpenspecDir, action) {
 }
 
 // Interpret one CLI run. A non-zero exit is an answer with the CLI's own words in it, not a crash.
+// Those words are sometimes in a JSON envelope, whose first line is a brace: quoting only that line
+// throws the reason away (measured 2026-11-09, an archive refusal arrived as "openspec exited 1: {").
+// The envelope's status entries hold the code, the reason and the fix, so those get quoted instead.
+function envelopeWords(text) {
+	const raw = String(text || "").trim();
+	if (raw === "" || raw[0] !== "{") return "";
+	let parsed = null;
+	try {
+		parsed = JSON.parse(raw);
+	} catch (err) {
+		return "";
+	}
+	const status = parsed && Array.isArray(parsed.status) ? parsed.status.filter((s) => s && (s.message || s.code)) : [];
+	if (status.length === 0) return "";
+	return status.map((s) => (s.code ? s.code + " (" + (s.severity || "note") + ")" : s.severity || "note") + ": " + (s.message || "") + (s.fix ? " - fix: " + s.fix : "")).join("; ").slice(0, 700);
+}
+
 function interpretRun(run) {
 	if (!run) return { ok: false, message: "no answer from the CLI" };
 	if (run.failedToStart) return { ok: false, message: "could not run the openspec CLI: " + run.failedToStart };
@@ -297,7 +318,8 @@ function interpretRun(run) {
 	if (run.killed) return { ok: false, exit: null, message: "the openspec CLI did not answer before the bound; nothing was written" };
 	if (run.code !== 0) {
 		const first = (stdout.trim().split("\n")[0] || "").trim() || (stderr.trim().split("\n")[0] || "").trim();
-		return { ok: false, exit: run.code, message: "openspec exited " + run.code + (first ? ": " + first.slice(0, 400) : ""), stderr: stderr };
+		const said = envelopeWords(stdout) || envelopeWords(stderr) || first;
+		return { ok: false, exit: run.code, message: "openspec exited " + run.code + (said ? ": " + said.slice(0, 400) : ""), stderr: stderr };
 	}
 	return { ok: true, stdout: stdout, stderr: stderr };
 }
