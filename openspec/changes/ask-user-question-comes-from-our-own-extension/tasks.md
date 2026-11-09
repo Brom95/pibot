@@ -44,8 +44,9 @@
 
 ## 4. The gate, the service and the reader's tap
 
-- [ ] 4.1 The suites are green and the service runs the new extension. Verify: `node --test tools/agent-extensions/`
+- [x] 4.1 The suites are green and the service runs the new extension. Verify: `node --test tools/agent-extensions/`
       counts quoted; `systemctl --user restart pibot.service`, `is-active` prints `active`, and the journal line of the
       new start is quoted.
+  Measured 2026-11-09: Suites, fresh on this machine: `node --test tools/agent-extensions/` -> `tests 144`, `pass 144`, `fail 0` (core 9, wiring 11, installer 9, plus the two extensions already in the directory). No Go file changed in either commit of this change (`git show --stat 9590666` and `b2470a0` report zero `.go` lines), so nothing was rebuilt - only the extension files moved. Restart, issued from the run it cut, exactly as AGENTS.md warns: `systemctl --user restart pibot.service` at 15:21 - the calling bash came back `Script aborted: This operation was aborted`, and the unit restarted anyway. After: `systemctl --user is-active pibot.service` -> `active`; `systemctl --user show pibot.service -p ActiveEnterTimestamp -p MainPID` -> `MainPID=2303608`, `ActiveEnterTimestamp=Mon 2026-11-09 15:21:09 MSK`. Journal of the new start, first lines of the new PID: 2026-11-09T15:21:11+03:00 linux pibot[2303608]: 2026-11-09 15:21:11 pibot: agent event chat=123456789 type="message_start" The new pi child is the one this answer is written in, so the extension that file `~/.pi/agent/extensions/user-ask/index.ts` - byte-identical to the repository copy - is what it loaded; the loader test in installer.test.mjs is what proves that path registers `ask_user_question`.
 - [ ] 4.2 One real question answered by a tap in the Master's Telegram. Blocked until he taps. Verify: the journal line
       "a tap answered question token=..." quoted with its token.
