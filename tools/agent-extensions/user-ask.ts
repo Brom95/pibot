@@ -1,0 +1,230 @@
+// user-ask.ts - ask_user_question as pibot's own tool, so a question reaches the reader as taps.
+//
+// The shape rules, the bounds, the title text, the per-option yes/no plan and the answer wording live
+// in user-ask-core.js, plain JavaScript under node --test. This file is glue only: the pi registration
+// and the walk over the host's dialogs.
+//
+// WHY THIS FILE EXISTS. The tool used to come from a third-party package whose non-TUI branch asked
+// every multiSelect question with ui.input - free typing, no choice shown - and whose typed-answer
+// path was a ctx.cwd custom() call, which answers null the moment no terminal is attached (its own
+// dist/index.js: the ui.input call, and "return custom(...)" only in the TUI branch). The bridge drives
+// pi over RPC, so that is the branch taken, and the reader got a paragraph to answer with a number.
+// Here the same multiSelect becomes a yes/no per option on ui.select, and the typed answer is
+// ui.input on every host.
+//
+// The name is the one the agent already reaches for. pi documents that an extension replaces a BUILT-IN
+// tool by registering its name (docs/extensions.md:2344); between two extensions claiming the same name
+// it documents nothing, so this one cannot be installed alongside @juicesharp/rpiv-ask-user-question and
+// be believed. The package entry in ~/.pi/agent/settings.json has to go for the reader's word to be the
+// answer that comes back. The installer test proves this entry point registers the name at all.
+//
+// pibot's tools/agent-extensions/install.sh copies it to <dest>/user-ask/index.ts; a new pi process is
+// what picks it up.
+
+import core from "./user-ask-core.js";
+
+type Dialogs = {
+	select: (title: string, options: string[], opts?: Record<string, unknown>) => Promise<string | undefined | null>;
+	confirm: (title: string, detail?: string) => Promise<boolean | undefined | null>;
+	input: (title: string, placeholder?: string) => Promise<string | undefined | null>;
+};
+
+type RunResult = { kind: string; value: string | null };
+
+export type Deps = {
+	/** The host's dialogs, or null when there is no one to ask (a pipe, a --print run). */
+	dialogs: (ctx: any) => Dialogs | null;
+	/** True when the host is an RPC client - the bridge - where custom() answers null. */
+	isRpcHost: (ctx: any) => boolean;
+	/** One dialog, given up on when the caller's signal fires or the bound runs out. */
+	withTimeout: <T>(what: () => Promise<T>, signal: AbortSignal | undefined, boundMs: number) => Promise<RunResult>;
+	boundMs: () => number;
+	chars: (s: unknown) => number;
+};
+
+export function makeDeps(injected?: Partial<Deps>): Deps {
+	const deps: Partial<Deps> = injected || {};
+	return {
+		dialogs:
+			deps.dialogs ||
+			((ctx: any) => {
+				const d = ctx && ctx.ui && typeof ctx.ui.select === "function" ? ctx.ui : null;
+				if (!d) return null;
+				return {
+					select: (title, options, opts) => (d.ui ? d.ui.select(title, options, opts) : d.select(title, options, opts)),
+					confirm: (title, detail) => d.confirm(title, detail),
+					input: (title, placeholder) => d.input(title, placeholder),
+				};
+			}),
+		isRpcHost: deps.isRpcHost || ((ctx: any) => !!ctx && (ctx.mode === "rpc" || ctx.mode === "json")),
+		withTimeout:
+			deps.withTimeout ||
+			(async <T,>(what: () => Promise<T>, signal: AbortSignal | undefined, boundMs: number): Promise<RunResult> => {
+				let timer: ReturnType<typeof setTimeout> | null = null;
+				let onAbort: (() => void) | null = null;
+				try {
+					const raced: Promise<RunResult>[] = [
+						what().then((value: any) => {
+							if (value === undefined || value === null) return { kind: "no-answer", value: null };
+							return { kind: "answered", value: String(value) };
+						}),
+						new Promise<RunResult>((done) => {
+							timer = setTimeout(() => done({ kind: "timed-out", value: null }), boundMs);
+							onAbort = () => done({ kind: "no-answer", value: null });
+							if (signal) {
+								if (signal.aborted) onAbort();
+								else signal.addEventListener("abort", onAbort, { once: true });
+							}
+						}),
+					];
+					return await Promise.race(raced);
+				} catch (error: any) {
+					return { kind: "errored", value: null, ...(error && error.message ? { note: String(error.message).slice(0, 200) } : {}) };
+				} finally {
+					if (timer) clearTimeout(timer);
+					if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+				}
+			}),
+		boundMs: deps.boundMs || (() => 60 * 60 * 1000),
+		chars: deps.chars || ((s: unknown) => Array.from(String(s || "")).length),
+	};
+}
+
+function describeParameters() {
+	return {
+		type: "Object",
+		properties: {
+			questions: {
+				type: "Array",
+				description: "The questions to ask (1-4): each with the complete question, a short header, and 2-4 options with a label and a description.",
+			},
+		},
+		required: ["questions"],
+	};
+}
+
+/** The text box that follows a tap on the typed row: the same question, asked of his own words. */
+function inputTitle(question, position, total) {
+	return core.askedAbout(position, total, question) + " - answer in your own words";
+}
+
+/** Ask the reader, one control at a time, and write down what he chose - or why nothing came. */
+export async function ask(deps: Deps, ctx: any, questions: any, signal?: AbortSignal) {
+	const problems = core.questionsProblem(questions);
+	if (problems.length > 0) {
+		return { ok: false, reason: "refused", detail: "ask_user_question refused the questionnaire, nobody was asked:\n" + problems.map((p: string) => "- " + p).join("\n"), lines: [] as string[] };
+	}
+
+	const dialogs = deps.dialogs(ctx);
+	const asked = Array.isArray(questions) ? questions : [];
+	if (!dialogs) {
+		return { ok: false, reason: "no-host", detail: "ask_user_question: this run has no interface attached, so nobody was asked - 0 of " + asked.length + " questions reached the reader.", lines: [] as string[] };
+	}
+
+	const bound = deps.boundMs();
+	const total = asked.length;
+	const lines: string[] = [];
+	let stopped: string | null = null;
+
+	for (let i = 0; i < total; i++) {
+		const question = asked[i];
+		const position = i + 1;
+
+		if (!question.multiSelect) {
+			const outcome = await deps.withTimeout(() => dialogs.select(core.questionTitle(question), core.selectOptions(question)), signal, bound);
+			if (outcome.kind === "answered" && !core.isOther(outcome.value)) {
+				lines.push(core.answerLine(position, total, question, outcome.value));
+				continue;
+			}
+			if (outcome.kind === "answered" && core.isOther(outcome.value)) {
+				const typed = await deps.withTimeout(() => dialogs.input(inputTitle(question, position, total), "your answer"), signal, bound);
+				if (typed.kind !== "answered") {
+					stopped = typed.kind;
+					break;
+				}
+				if ((typed.value || "").trim() === "") {
+					lines.push(core.refusedLine(position, total, question));
+					continue;
+				}
+				lines.push(core.typedLine(position, total, question, typed.value));
+				continue;
+			}
+			stopped = outcome.kind;
+			break;
+		}
+
+		// Several choices: one yes/no per option, in the order he was given, then his own words. Never a
+		// numbered list he has to type digits out - that is the shape this tool replaces.
+		const plan = core.multiPlan(question);
+		const took: string[] = [];
+		const left: string[] = [];
+		let broke = "";
+		for (let step = 0; step < plan.length; step++) {
+			const yes = await deps.withTimeout(() => dialogs.confirm(plan[step].title, plan[step].detail), signal, bound);
+			if (yes.kind !== "answered") {
+				broke = yes.kind;
+				break;
+			}
+			if (yes.value === "true" || yes.value === "yes") took.push(plan[step].label);
+			else left.push(plan[step].label);
+		}
+		if (broke) {
+			stopped = broke;
+			break;
+		}
+		const typed = await deps.withTimeout(() => dialogs.input(inputTitle(question, position, total), "anything else in your own words"), signal, bound);
+		if (typed.kind !== "answered") {
+			stopped = typed.kind;
+			break;
+		}
+		const extra = (typed.value || "").trim();
+		if (extra !== "" && !core.isOther(extra)) took.push(extra);
+		if (took.length === 0 && left.length === 0) {
+			stopped = "answered-none";
+			break;
+		}
+		if (took.length === 0) {
+			lines.push(core.refusedLine(position, total, question));
+			continue;
+		}
+		lines.push(core.multiAnswerLine(position, total, question, took, left));
+	}
+
+	if (stopped) {
+		const index = lines.length;
+		if (index < total) lines.push(core.stoppedLine(index + 1, total, asked[index], stopped));
+		for (const line of core.notAskedRest(asked, index + 1)) lines.push(line);
+		return { ok: false, reason: stopped, detail: lines.join("\n"), lines };
+	}
+	return { ok: true, reason: "answered", detail: lines.join("\n"), lines };
+}
+
+export default function activate(pi: { registerTool: (tool: unknown) => void }, injected?: Partial<Deps>) {
+	const deps = makeDeps(injected);
+	pi.registerTool({
+		name: "ask_user_question",
+		label: "Ask the reader",
+		description:
+			"Ask the reader one or more structured questions during execution and get his choice back as a tap: each question becomes a control he answers by tapping, with a typed row last. Use it whenever a decision, a preference or a confirmation is needed from him before work continues. Never write the question into prose instead of calling this tool, and never write a tool call out as text: prose has no buttons where the reader is reading, and a run that ends on a written-out call reaches him with no answer at all. Use multiSelect when several answers are valid - each option then gets its own yes/no. Every question needs 2-4 options, each with a label (the short thing he taps) and a description (what choosing it means). Give options[].preview markdown when an option weighs better side by side - a mockup, a code snippet, a config; previews are single-select only. If one option is your recommendation, put it first and append \" (Recommended)\" to its label.",
+		promptSnippet: "Ask the reader a question and get his choice back as a tap.",
+		promptGuidelines: [
+			"Ask once, with everything grouped into 1-4 questions, before the work that would go the wrong way without the answer.",
+			"Never write the question as prose and never write a tool call out as text - only this call reaches the reader, and a run that ends on a written-out call ends with nothing in his hands.",
+			"Put the consequence in the description and keep the label short: the label is what he taps, and it lives inside a button.",
+		],
+		parameters: describeParameters(),
+		async execute(_id: string, params: Record<string, any>, signal: AbortSignal | undefined, _onUpdate: unknown, ctx: any) {
+			const outcome = await ask(deps, ctx, params.questions, signal);
+			const askedCount = Array.isArray(params.questions) ? params.questions.length : 0;
+			const details = {
+				ok: outcome.ok,
+				reason: outcome.reason,
+				questions: askedCount,
+				answered: outcome.lines.length,
+				custom_row: "every question gets a typed row; over a pipe it is one more text box, never a terminal call",
+				previews: deps.isRpcHost(ctx) ? "folded into the question text - the host has no side pane" : "shown beside the options",
+			};
+			return { content: [{ type: "text", text: outcome.detail }], details };
+		},
+	});
+}
