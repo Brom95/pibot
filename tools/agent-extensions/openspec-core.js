@@ -365,6 +365,110 @@ function changeNameProblem(name) {
 	return null;
 }
 
+// Which shell OpenSpec runs the tools already answer, and the call that asks the same question.
+// Measured 2026-11-09, the window 08:39 to 20:10 MSK: 130 calls to the openspec_* tools over 10 changes
+// against 6 shell runs of questions those tools answer (four of them "openspec validate <x> --type change
+// --strict", which the table above builds word for word). The verbs below are exactly the ones ACTIONS
+// answers. What the tools do not own stays the shell's: init, update, install, store, view, config,
+// workset, templates, completion, feedback, help, version - and bare "new", covered only as "new change".
+const LEAK_COVERED = {
+	status: { tool: "openspec_query", action: "status", positional: "change" },
+	list: { tool: "openspec_query", action: "list", flagsInto: { specs: "flag", changes: "flag", sort: "value" } },
+	show: { tool: "openspec_query", action: "show", positional: "item" },
+	context: { tool: "openspec_query", action: "context" },
+	instructions: { tool: "openspec_query", action: "instructions", positional: "kind" },
+	schemas: { tool: "openspec_query", action: "schemas" },
+	doctor: { tool: "openspec_query", action: "doctor" },
+	validate: { tool: "openspec_query", action: "validate", positional: "item" },
+	archive: { tool: "openspec_change", action: "archive", positional: "change" },
+};
+const LEAK_WRAPPERS = { sudo: 1, command: 1, env: 1, time: 1, npx: 1, bunx: 1, pnpx: 1 };
+const LEAK_SPLIT = /&&|\|\||[;|\n]|\$\(/;
+const LEAK_TRIM = /^["'`]+|["'`),;]+$/g;
+
+/** Tokenize one command segment and pull its flags out; null when the segment is not an openspec run. */
+function splitCommandSegment(seg) {
+	let tokens = seg.split(/\s+/).filter(Boolean).map((t) => t.replace(LEAK_TRIM, "")).filter(Boolean);
+	while (tokens.length > 0) {
+		const head = tokens[0];
+		if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(head) || LEAK_WRAPPERS[head]) { tokens = tokens.slice(1); continue; }
+		break;
+	}
+	if (tokens.length < 2 || tokens[0] !== "openspec") return null;
+	const rest = tokens.slice(1);
+	if (rest.indexOf("--help") >= 0 || rest.indexOf("-h") >= 0) return null;
+	const out = { verb: rest[0], flags: {}, positional: [] };
+	for (let i = 1; i < rest.length; i++) {
+		const t = rest[i];
+		if (t.indexOf("--") === 0) {
+			const eq = t.indexOf("=");
+			if (eq > 2) { out.flags[t.slice(2, eq)] = t.slice(eq + 1); continue; }
+			const key = t.slice(2);
+			const next = rest[i + 1];
+			if (next !== undefined && next.indexOf("-") !== 0) { out.flags[key] = next; i++; } else { out.flags[key] = true; }
+			continue;
+		}
+		if (t.indexOf("-") === 0 && t.length > 1) continue;
+		out.positional.push(t);
+	}
+	return out;
+}
+
+/** The call to make instead, written the way the tool's own declaration asks for it. */
+function leakCallText(toolName, action, args) {
+	const parts = ['action: "' + action + '"'];
+	if (toolName === "openspec_change") {
+		if (args.change !== undefined) parts.push('change: "' + args.change + '"');
+		if (action === "archive") parts.push('confirm: "' + (args.change || "<change name>") + '"');
+	} else {
+		const keys = Object.keys(args);
+		if (keys.length > 0) parts.push("args: { " + keys.map((k) => k + ": " + JSON.stringify(args[k])).join(", ") + " }");
+	}
+	return toolName + "({ " + parts.join(", ") + " })";
+}
+
+/**
+ * A shell run of an OpenSpec question the tools already answer, or null when the run is not one of them.
+ *
+ * Only a segment whose command position holds "openspec" is looked at, so a grep pattern quoting a
+ * covered verb is not a CLI run - that distinction cost 9 false positives in the measurement this table
+ * came from. The answer names the verb, the tool, the action, the arguments read out of the shell line and
+ * the call text to use instead. Nothing here runs a process; the tool_call hook in openspec.ts blocks.
+ */
+function shellLeak(command) {
+	if (typeof command !== "string" || command.indexOf("openspec") < 0) return null;
+	const segments = command.split(LEAK_SPLIT);
+	for (let s = 0; s < segments.length; s++) {
+		const seg = splitCommandSegment(segments[s]);
+		if (!seg) continue;
+		if (seg.verb === "new") {
+			if (seg.positional[0] !== "change" || !seg.positional[1]) continue;
+			const a1 = { change: seg.positional[1] };
+			return { verb: "new change", tool: "openspec_change", action: "new", args: a1, callText: leakCallText("openspec_change", "new", a1), segment: segments[s].trim() };
+		}
+		if (seg.verb === "spec") {
+			if (seg.positional[0] !== "show") continue;
+			const a2 = {};
+			if (seg.positional[1]) a2.item = seg.positional[1];
+			return { verb: "spec show", tool: "openspec_query", action: "spec", args: a2, callText: leakCallText("openspec_query", "spec", a2), segment: segments[s].trim() };
+		}
+		const cover = LEAK_COVERED[seg.verb];
+		if (!cover) continue;
+		const args = {};
+		if (cover.positional && seg.positional.length > 0) args[cover.positional] = seg.positional[0];
+		if (seg.verb === "status" && seg.flags.change) args.change = seg.flags.change;
+		if (seg.verb === "instructions" && seg.flags.change) args.change = seg.flags.change;
+		if (cover.flagsInto) {
+			Object.keys(cover.flagsInto).forEach((k) => {
+				if (seg.flags[k] === undefined) return;
+				args[k] = cover.flagsInto[k] === "flag" ? true : String(seg.flags[k]);
+			});
+		}
+		return { verb: seg.verb, tool: cover.tool, action: cover.action, args: args, callText: leakCallText(cover.tool, cover.action, args), segment: segments[s].trim() };
+	}
+	return null;
+}
+
 module.exports = {
 	ACTIONS: ACTIONS,
 	changeNameProblem: changeNameProblem,
@@ -382,4 +486,5 @@ module.exports = {
 	interpretRun: interpretRun,
 	NOTE_LABEL: NOTE_LABEL,
 	nearest: nearest,
+	shellLeak: shellLeak,
 };

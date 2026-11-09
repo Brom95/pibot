@@ -820,3 +820,35 @@ The file is where the failure repeats, so it is recorded here rather than only i
 - The habit this needs is not a document: a file read through a truncated `read` must never be written back
   whole, and `NOTES.md` is appended to, not rewritten. Whether a tool should make that impossible is a
   question for a change of its own (candidate: refuse a `write` whose content carries a truncation marker).
+
+## 2026-11-09, late evening — the shell habit measured against the openspec tools, and the pointer that answers it
+
+The number row 5.2 of `openspec-commands-as-agent-tools` asked for, and the two measurement traps that hid it.
+
+- **The window.** 2026-11-09 08:39 → 20:10 MSK, both session files of this project (556 codemode scripts). Rerun it with
+  `python3 tools/measure/openspec_shell_leakage.py --since 2026-11-09T05:39:00 --until 2026-11-09T17:10:00`.
+- **The tool side: 130 calls over 10 changes.** openspec_query 80 (changes 24, rows 25, validate 20, status 4, linked 4,
+  artifact 1, instructions 1), openspec_row_close 29, openspec_change 19 → 18 in that window, tool_state 2,
+  tool_update 1. The row's "at least five changes" condition, met twice over.
+- **The shell side: 12 CLI runs, 6 of them questions a tool answers.** The six: 09:59 `new change first-index-…`,
+  10:04 `validate --change …`, 13:18 `archive first-index-… --json`, and `validate <x> --type change
+  --strict` at 13:57, 14:45, 19:23. Four of the six are validate; the tool builds that argv word for word
+  (`openspec-core.js` line 26-27). The other six: 4 runs probing the CLI's answer shape while its actions were
+  being written, and 2 `openspec --version`. Leakage 6 of 136 tool-answerable steps = 4.4%.
+- **Two traps, both of them mine.** First pass said 24 hits and 15 runs. (1) A segment split on `|` splits inside a
+  quoted grep pattern too, so `grep -rn "openspec list\|openspec validate" .pi/skills/` counted as nine CLI runs.
+  (2) A here-document body is data the agent wrote, but every line of it that starts with the CLI looked like a run —
+  appending a test file whose cases quote the CLI counted as runs that same evening. Segment only outside quotes, cut
+  here-document bodies first, and never count the CLI's own `--help`/`--version` as a question.
+- **The six generated skills, counted** (`python3 tools/measure/openspec_skill_mentions.py`): 110 CLI mentions — 84
+  questions a tool answers, 21 verbs the tools do not own (init x13, store x6, update x2), 5 verbs CLI 1.16.1 does not
+  have as commands: `propose`, `apply`, `sync`, `explore`, `implement`. All six carry
+  `generatedBy: "1.15.0"` against an installed 1.16.1, so `openspec update` erases any local edit — that is
+  why the fix is a pointer, not a patch. Verdict: keep all six.
+- **The pointer is live from this evening** (change `the-openspec-skills-call-the-tools-not-the-shell`): a `bash`
+  run of a covered verb is blocked once with the exact call to make instead, the same command repeated runs and logs
+  `openspec-pointer: the shell ran … after the pointer offered …`. Registered on the installed copy:
+  `subscribed: tool_call` next to the five tools, loader check `errors: []`.
+- **Not yet measured:** whether a `bash` call made *from inside a codemode script* passes pi's `tool_call` hook
+  at all. If it does not, the pointer reaches an agent's direct shell calls only, and a codemode-heavy session keeps its
+  habits — the first blocked run in the journal will say which world this is.

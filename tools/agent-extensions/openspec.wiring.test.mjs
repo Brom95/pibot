@@ -356,3 +356,47 @@ test("openspec_query refuses an argument that arrived at the top level", async (
 	assert.equal(f.calls.cli[0][1], "one-change", "one item, not --all");
 	assert.equal(f.calls.cli[0].indexOf("--all"), -1, "and the whole tree is not what was asked for");
 });
+
+// --- the shell pointer (change the-openspec-skills-call-the-tools-not-the-shell, row 1.2): the hook blocks
+// the first shell attempt of a covered question and lets the same command through a second time.
+test("the shell pointer blocks the first run of a covered question and passes the repeat", async () => {
+	const handlers = {};
+	const lines = [];
+	const cli = [];
+	activate({
+		registerTool: () => undefined,
+		on: (name, h) => { handlers[name] = h; },
+	}, {
+		runCli: async (argv) => { cli.push(argv); return { code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }; },
+		cwd: () => process.cwd(),
+		stateFile: join(tmpdir(), "openspec-pointer-" + process.pid + ".json"),
+		log: (line) => { lines.push(line); },
+	});
+	assert.ok(handlers["tool_call"], "the extension subscribes to tool_call");
+	const handle = handlers["tool_call"];
+	const attempt = { toolName: "bash", toolCallId: "t1", input: { command: "cd /repo && openspec validate some-change --type change --strict --json" } };
+
+	const first = await handle(attempt);
+	assert.equal(first && first.block, true, "the first attempt is blocked: " + JSON.stringify(first));
+	assert.ok(String(first.reason).indexOf('openspec_query({ action: "validate", args: { item: "some-change" } })') >= 0, "the reason carries the exact call: " + first.reason);
+	assert.equal(cli.length, 0, "the CLI is not reached on a blocked attempt");
+
+	const second = await handle(attempt);
+	assert.equal(second, undefined, "the repeat of the same command runs");
+	const passed = lines.filter((l) => l.indexOf("openspec-pointer: the shell ran") === 0);
+	assert.equal(passed.length, 1, "the pass is logged once: " + lines.join(" | "));
+	assert.ok(passed[0].indexOf("openspec_query({ action: \"validate\"") >= 0, "the pass names the action that was offered first: " + passed[0]);
+	assert.equal(lines.filter((l) => l.indexOf("openspec-pointer: a shell run of openspec validate was blocked") === 0).length, 1, "the block is logged too: " + lines.join(" | "));
+
+	// what the pointer has no opinion about
+	assert.equal(await handle({ toolName: "bash", input: { command: "openspec init /repo" } }), undefined, "init is not the tool's question");
+	assert.equal(await handle({ toolName: "bash", input: { command: "openspec validate --help" } }), undefined, "the CLI's own help is not a question");
+	assert.equal(await handle({ toolName: "bash", input: { command: "grep -rn openspec.validate .pi/skills/" } }), undefined, "a mention inside a command is not a run");
+	assert.equal(await handle({ toolName: "read", input: { path: "tools/agent-extensions/openspec.ts" } }), undefined, "another tool is not bash");
+	assert.equal(await handle({ toolName: "bash", input: {} }), undefined, "a bash call with no command is nobody's business");
+
+	// a different command is a different first attempt
+	const other = await handle({ toolName: "bash", input: { command: "openspec archive done-change --json --yes" } });
+	assert.equal(other && other.block, true, "another command blocks on its own first attempt");
+	assert.ok(String(other.reason).indexOf('openspec_change({ action: "archive", change: "done-change", confirm: "done-change" })') >= 0, "the archive pointer carries the confirm the tool asks for: " + other.reason);
+});

@@ -298,3 +298,70 @@ test("a change opens and archives through the table, and a bad name never reache
 	}
 	assert.equal(core.changeNameProblem("first-index-call-waits-for-warm"), null, "a kebab-case word is a name");
 });
+
+// --- the shell pointer: which shell OpenSpec runs the tools already answer (change
+// the-openspec-skills-call-the-tools-not-the-shell, row 1.1). Nothing here runs a process.
+test("a shell run of a covered question names the call that asks the same thing", () => {
+	const covered = [
+		["openspec validate some-change --type change --strict --json", "validate", "openspec_query", "validate", { item: "some-change" }, 'openspec_query({ action: "validate", args: { item: "some-change" } })'],
+		["cd /media/brom/storage/Projects/personal/pibot && openspec validate other-change --strict", "validate", "openspec_query", "validate", { item: "other-change" }, 'openspec_query({ action: "validate", args: { item: "other-change" } })'],
+		["cd /repo && openspec status --change one-change --json", "status", "openspec_query", "status", { change: "one-change" }, 'openspec_query({ action: "status", args: { change: "one-change" } })'],
+		["openspec status --all --json", "status", "openspec_query", "status", {}, 'openspec_query({ action: "status" })'],
+		["openspec list --json", "list", "openspec_query", "list", {}, 'openspec_query({ action: "list" })'],
+		["openspec list --specs --json", "list", "openspec_query", "list", { specs: true }, 'openspec_query({ action: "list", args: { specs: true } })'],
+		["openspec show some-change --json", "show", "openspec_query", "show", { item: "some-change" }, 'openspec_query({ action: "show", args: { item: "some-change" } })'],
+		["openspec spec show telegram-bridge --json", "spec show", "openspec_query", "spec", { item: "telegram-bridge" }, 'openspec_query({ action: "spec", args: { item: "telegram-bridge" } })'],
+		["openspec context --json", "context", "openspec_query", "context", {}, 'openspec_query({ action: "context" })'],
+		["openspec instructions apply --change some-change --json", "instructions", "openspec_query", "instructions", { kind: "apply", change: "some-change" }, 'openspec_query({ action: "instructions", args: { kind: "apply", change: "some-change" } })'],
+		["openspec schemas --json", "schemas", "openspec_query", "schemas", {}, 'openspec_query({ action: "schemas" })'],
+		["openspec doctor --json", "doctor", "openspec_query", "doctor", {}, 'openspec_query({ action: "doctor" })'],
+		["openspec archive done-change --json --yes", "archive", "openspec_change", "archive", { change: "done-change" }, 'openspec_change({ action: "archive", change: "done-change", confirm: "done-change" })'],
+		["openspec new change fresh-change --json", "new change", "openspec_change", "new", { change: "fresh-change" }, 'openspec_change({ action: "new", change: "fresh-change" })'],
+		["echo ready && openspec validate x-change --json | head -3", "validate", "openspec_query", "validate", { item: "x-change" }, 'openspec_query({ action: "validate", args: { item: "x-change" } })'],
+		["sudo openspec doctor --json", "doctor", "openspec_query", "doctor", {}, 'openspec_query({ action: "doctor" })'],
+		["PILOT=1 openspec doctor --json", "doctor", "openspec_query", "doctor", {}, 'openspec_query({ action: "doctor" })'],
+	];
+	for (const row of covered) {
+		const got = core.shellLeak(row[0]);
+		assert.ok(got, "a covered run is seen: " + row[0]);
+		assert.equal(got.verb, row[1], "the verb named for: " + row[0]);
+		assert.equal(got.tool, row[2], "the tool named for: " + row[0]);
+		assert.equal(got.action, row[3], "the action named for: " + row[0]);
+		assert.deepEqual(got.args, row[4], "the arguments read out of the shell line for: " + row[0]);
+		assert.equal(got.callText, row[5], "the call text offered for: " + row[0]);
+	}
+});
+
+test("a question the tools do not own, a help run and a quoted mention are left alone", () => {
+	const quiet = [
+		"openspec init /repo",
+		"openspec update",
+		"openspec update --help",
+		"openspec install 1.16.1",
+		"openspec store list",
+		"openspec view",
+		"openspec config list",
+		"openspec workset open",
+		"openspec templates",
+		"openspec completion install",
+		"openspec feedback write something",
+		"openspec help archive",
+		"openspec --version",
+		"openspec -V",
+		"openspec status --help",
+		"openspec validate --help",
+		"openspec new --help",
+		"openspec change list",
+		"openspec spec",
+		"openspec new",
+		"echo the rule says openspec validate is refused, and nothing runs",
+		"grep -rn openspec.list.notes .pi/skills/ | head",
+		"cat notes.md && grep openspec validate notes.md",
+		"git log --oneline | grep openspec",
+		"",
+		"ls -la",
+	];
+	for (const cmd of quiet) {
+		assert.equal(core.shellLeak(cmd), null, "nothing fires for: " + cmd);
+	}
+});
