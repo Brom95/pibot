@@ -686,3 +686,15 @@ validate --change X` is not a flag the CLI has: the form is `openspec validate X
   taken from a node harness that activates the installed extension and calls `repo_read.execute` for
   real on this repository; the wait path itself is pinned by the five wiring tests, which cross the
   bound on an injected timer, never on a clock.
+- Two defects in `openspec_change`, found while archiving the first change through it (2026-11-09):
+  it could never archive (the CLI exits 1 with `archive_confirmation_required` for any change whose specs
+  update; the wrapper passed `--json` without `--yes`), and a refusal sent as a JSON envelope was quoted as
+  its first line - a brace - so the answer read `openspec exited 1: {`. Both fixed red-first (31 tests, 28
+  pass, 3 fail before; 123/123 after, commit 582c497). Lesson for any wrapper over a CLI: a refusal the
+  agent cannot read sends the agent to a shell, which is exactly what the wrapper exists to prevent.
+- `first-index-call-waits-for-warm` closed and archived the same day it opened: 9 of 9 rows, archivedAs
+  2026-11-09-first-index-call-waits-for-warm, specsUpdated true, one requirement modified (commits 65bc921,
+  4be76c4, 580add3, 090bc8e, aef5504, cb54f2d, d12fe19, 582c497, 3aa3326). Row 6.1 of
+  `openspec-commands-as-agent-tools` stayed open on purpose: its Verify wants a change worked end to end
+  with the tool for every OpenSpec question, and this change was proposed before the tool had a `new`
+  action - propose is one of those questions.
