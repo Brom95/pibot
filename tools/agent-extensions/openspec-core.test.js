@@ -211,7 +211,9 @@ test("no OpenSpec root is said as itself, and nothing is created", () => {
 	for (const action of Object.keys(core.ACTIONS)) {
 		assert.equal(core.fillsRoot(action), false, action + " cannot fill a root");
 	}
-	assert.equal(core.fillsRoot("init"), true, "a command outside the wrapper would have created one");
+	assert.equal(core.fillsRoot("view"), true, "a CLI verb the wrapper does not speak would have created one");
+	assert.equal(core.fillsRoot("init"), false, "the wrapper's own init creates a root on purpose, so the no-root guard must not stand in its way");
+	assert.deepEqual(core.CREATES_ROOT, ["init"], "and that exception is named, not implied");
 });
 
 test("counts come from the file that was named, not from the working directory", () => {
@@ -334,15 +336,15 @@ test("a shell run of a covered question names the call that asks the same thing"
 
 test("a question the tools do not own, a help run and a quoted mention are left alone", () => {
 	const quiet = [
-		"openspec init /repo",
 		"openspec update",
 		"openspec update --help",
 		"openspec install 1.16.1",
-		"openspec store list",
+		"openspec store setup my-store",
+		"openspec store register /somewhere",
 		"openspec view",
 		"openspec config list",
 		"openspec workset open",
-		"openspec templates",
+		"openspec templates --help",
 		"openspec completion install",
 		"openspec feedback write something",
 		"openspec help archive",
@@ -381,4 +383,66 @@ test("a here-document body that quotes the CLI is not a run of it", () => {
 	const got = core.shellLeak(both);
 	assert.ok(got, "the run that stands outside the here-document is still seen");
 	assert.equal(got.args.item, "other-change", "and it is the real run, not the quoted one: " + JSON.stringify(got.args));
+});
+
+// --- the last three steps that were left in the shell (change one-openspec-skill-carries-the-pipeline, rows 1.1-1.4)
+test("a store travels as an argument of the call, and only where the CLI takes one", () => {
+	// Measured 2026-11-09 against "openspec <verb> --help": these ten verbs accept --store <id>.
+	const takesStore = ["changes", "rows", "status", "validate", "show", "spec", "list", "context", "instructions", "schemas", "doctor", "linked"];
+	const needsName = { rows: { change: "c" }, show: { item: "c" }, spec: { item: "s" }, validate: { item: "c" }, instructions: { kind: "proposal" }, linked: { change: "c" } };
+	for (const action of takesStore) {
+		const bare = core.buildArgv(action, Object.assign({}, needsName[action] || {}));
+		assert.ok(!bare.error, action + " still builds: " + (bare.error || ""));
+		const withStore = core.buildArgv(action, Object.assign({ store: "team-store" }, needsName[action] || {}));
+		assert.ok(!withStore.error, action + " accepts a store: " + (withStore.error || ""));
+		const a = withStore.argv;
+		assert.deepEqual(a.slice(a.length - 3), [a[a.length - 3], "--store", "team-store"], "the store arrives last for " + action + ": " + a.join(" "));
+		assert.equal(a[a.length - 2], "--store", "and the flag is the CLI's own for " + action);
+		assert.ok(!core.buildArgv(action, Object.assign({ store: 1 }, needsName[action] || {})).error, action + " takes the store as its own argument");
+	}
+	// The writes take it too, and the three project questions do not have the flag to give it to.
+	const writes = [
+		[core.buildArgv("new", { name: "fresh-change", store: "team-store" }), ["new", "change", "fresh-change", "--json", "--store", "team-store"]],
+		[core.buildArgv("archive", { change: "done-change", store: "team-store" }), ["archive", "done-change", "--json", "--yes", "--store", "team-store"]],
+	];
+	for (const pair of writes) {
+		assert.ok(!pair[0].error, "the write accepts the store: " + (pair[0].error || ""));
+		assert.deepEqual(pair[0].argv, pair[1]);
+	}
+	for (const action of ["stores", "templates", "init"]) {
+		const refused = core.buildArgv(action, action === "init" ? { path: "/tmp/x", store: "team-store" } : { store: "team-store" });
+		assert.ok(refused.error, action + " must refuse a store, the CLI has no such flag");
+		assert.match(refused.error, /does not take store/, "the refusal says which argument: " + refused.error);
+		assert.equal(refused.argv, undefined, "and nothing is built for " + action);
+	}
+});
+
+test("the project questions build the argv the CLI declares, and init never configures agent files", () => {
+	assert.deepEqual(core.buildArgv("stores", {}).argv, ["store", "list", "--json"]);
+	assert.deepEqual(core.buildArgv("templates", {}).argv, ["templates", "--json"]);
+	assert.deepEqual(core.buildArgv("templates", { schema: "spec-driven" }).argv, ["templates", "--json", "--schema", "spec-driven"]);
+	assert.deepEqual(core.buildArgv("init", { path: "/srv/project" }).argv, ["init", "/srv/project", "--tools", "none"], "an initialization through the tool leaves no generated agent instruction files behind");
+	assert.ok(core.buildArgv("init", {}).error, "init without a path is refused before anything is built");
+	assert.ok(core.buildArgv("templates", { schema: 1, extra: 2 }).error, "and an argument the action does not declare is still refused");
+});
+
+test("the pointer covers the three verbs that became answers", () => {
+	const covered = [
+		["openspec store list --json", "store list", "openspec_project", "stores"],
+		["cd /srv/p && openspec templates --json --schema spec-driven", "templates", "openspec_project", "templates"],
+		["openspec init /srv/project --tools pi", "init", "openspec_project", "init"],
+	];
+	for (const row of covered) {
+		const got = core.shellLeak(row[0]);
+		assert.ok(got, "a covered run is seen: " + row[0]);
+		assert.equal(got.verb, row[1], "the verb named for: " + row[0]);
+		assert.equal(got.tool, row[2], "the tool named for: " + row[0]);
+		assert.equal(got.action, row[3], "the action named for: " + row[0]);
+	}
+	const init = core.shellLeak("openspec init /srv/project --tools pi");
+	assert.ok(init.callText.indexOf('confirm: "/srv/project"') >= 0, "the init pointer carries the confirm the tool asks for: " + init.callText);
+	// other store subcommands are the machine's own business, not a question with a tool answer
+	for (const quiet of ["openspec store setup my-store", "openspec store register /srv/s", "openspec store remove s"]) {
+		assert.equal(core.shellLeak(quiet), null, "not a question: " + quiet);
+	}
 });

@@ -1,5 +1,7 @@
-// openspec.ts - three tools for a coding agent over the OpenSpec CLI: openspec_query,
-// openspec_row_close, openspec_tool_state, plus the update plan in openspec_tool_update.
+// openspec.ts - six tools for a coding agent over the OpenSpec CLI: openspec_query (the reads),
+// openspec_row_close (a row and its evidence), openspec_change (open and archive), openspec_project
+// (stores, templates, and a root only behind a repeated path), openspec_tool_state and
+// openspec_tool_update (the install itself: read it, plan the update in words).
 //
 // The action table, the row parser, the close rules and the version comparison live in
 // openspec-core.js, plain JavaScript under node --test. This file is glue only: the pi registration,
@@ -272,7 +274,7 @@ function queryParameters() {
 				description:
 					"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (root, store, schema, git state in one call), validate, show, spec, list, context, instructions, schemas, doctor.",
 			},
-			args: { type: "object", additionalProperties: true, description: "The action's own arguments: change (a change name), item (a spec or change to show), kind (an instructions kind), specs/changes/sort (list)." },
+			args: { type: "object", additionalProperties: true, description: "The action's own arguments: change (a change name), item (a spec or change to show), kind (an instructions kind), specs/changes/sort (list), store (a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it)." },
 			path: { type: "string", description: "Which OpenSpec project to ask: leave it out for the working directory's own, name another repository when the question is about it." },
 		},
 		required: ["action"],
@@ -288,6 +290,7 @@ function changeParameters() {
 			confirm: { type: "string", description: "For archive only: the change name repeated exactly. Without it nothing runs." },
 			schema: { type: "string", description: "Optional workflow schema for new; leave it out for the project's own default." },
 			description: { type: "string", description: "Optional one-line description stored with a new change." },
+			store: { type: "string", description: "Optional store id: a registered store is the OpenSpec root the change lives in. Both actions pass it to the CLI, which takes --store for new change and archive." },
 			path: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
 		},
 		required: ["action", "change"],
@@ -349,6 +352,9 @@ export function buildTools(deps: Deps) {
 			"When openspec_query says there is no OpenSpec root here, believe it: it checked the directory and created nothing. Name the path of the project you meant.",
 			"openspec_query never writes. To tick a row, use openspec_row_close with the evidence.",
 			"To open a change or archive one, use openspec_change, not the shell: it checks the name before anything runs.",
+			"The pipeline is propose (openspec_change new, then write proposal, spec delta, design, tasks), apply (work the rows, close each with openspec_row_close and its measured evidence), archive (openspec_change, on the reader's named word). Implementation belongs to the apply step, never to the propose step.",
+			"Where an artifact's own guidance is wanted, ask for it: action=instructions with kind proposal|specs|design|tasks|apply and the change name. The CLI writes it, the tool passes it through; no skill restates it.",
+			"A store is an argument (args.store), never a flag copied through prose. Which stores exist is openspec_project action=stores.",
 		],
 		parameters: queryParameters(),
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
@@ -508,6 +514,7 @@ export function buildTools(deps: Deps) {
 			"Open a change with openspec_change (action=new) instead of the shell: the name is checked before anything runs, and an existing name is refused.",
 			"Archive only after the reader asked for it, passing confirm equal to the change name; report the CLI's own answer about what it moved and synced.",
 			"A refusal that names open rows is the completion criterion speaking: close the rows, do not pass confirm to get past it.",
+			"A change that lives in a registered store is opened and archived with store given as an argument, so the call cannot land on the wrong root.",
 		],
 		parameters: changeParameters(),
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
@@ -524,6 +531,7 @@ export function buildTools(deps: Deps) {
 				const asked: Record<string, string> = { name: name };
 				if (params.schema) asked.schema = String(params.schema);
 				if (params.description) asked.description = String(params.description);
+				if (params.store) asked.store = String(params.store);
 				const built = core.buildArgv("new", asked);
 				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, created: false });
 				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
@@ -539,7 +547,9 @@ export function buildTools(deps: Deps) {
 						{ refused: true, moved: false, open: s.open, total: s.total, ran: false },
 					);
 				}
-				const built = core.buildArgv("archive", { change: name });
+				const archiveAsked: Record<string, string> = { change: name };
+				if (params.store) archiveAsked.store = String(params.store);
+				const built = core.buildArgv("archive", archiveAsked);
 				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, moved: false });
 				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
 				if (!answer.ok) return textResult("openspec_change: " + answer.message, { refused: true, moved: false, exit: (answer as any).exit ?? null, argv: built.argv });
@@ -600,7 +610,59 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	return [openspecQuery, openspecRowClose, openspecChange, openspecToolState, openspecToolUpdate];
+	function projectParameters() {
+		return {
+			type: "object",
+			properties: {
+				action: { type: "string", enum: ["stores", "templates", "init"], description: "stores (which stores are registered on this machine), templates (the artifact templates a schema resolves to), init (make a project an OpenSpec root)." },
+				path: { type: "string", description: "For init: the absolute path of the project to initialize. Left out for the reads." },
+				schema: { type: "string", description: "For templates: which schema to resolve (the CLI's default otherwise)." },
+				confirm: { type: "string", description: "For init only: the same absolute path, repeated exactly. Without it nothing runs - this is the one action of this tool that writes a directory." },
+			},
+			required: ["action"],
+		};
+	}
+
+	const openspecProject = {
+		name: "openspec_project",
+		label: "OpenSpec project questions",
+		description:
+			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when the path is repeated exactly in confirm.",
+		promptSnippet: "Which stores exist, what a schema's templates are, and a project root created only on a repeated path.",
+		promptGuidelines: [
+			"For a store, ask rather than guess: openspec_project action=stores answers in the CLI's own words, and its id is what args.store carries on every other call.",
+			"A project without a root is initialized with action=init and confirm equal to its absolute path, and only when the reader wants a root there. Never initialize on the side of another question.",
+			"init writes no generated agent instruction files, so the tool surface stays the surface; an initialization that configures AI tools belongs to the reader at a terminal.",
+		],
+		parameters: projectParameters(),
+		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
+			const action = String(params.action || "");
+			if (action === "init") {
+				const target = String(params.path || "");
+				if (!isAbsolute(target)) return textResult("openspec_project: init needs the absolute project path in path (it was " + JSON.stringify(target) + "); nothing ran.", { refused: true, created: false, ran: false });
+				if (String(params.confirm || "") !== target) {
+					return textResult(
+						"openspec_project: init writes an openspec/ directory into " + target + " and configures no agent instruction files (--tools none). It runs only when confirm repeats that path exactly - creating a root belongs to the reader's named word, not to a question that failed. Nothing ran.",
+						{ refused: true, created: false, ran: false, path: target },
+					);
+				}
+				const built = core.buildArgv("init", { path: target });
+				if (built.error) return textResult("openspec_project: " + built.error, { refused: true, created: false });
+				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
+				if (!answer.ok) return textResult("openspec_project: " + answer.message, { refused: true, created: false, exit: (answer as any).exit ?? null, argv: built.argv });
+				return textResult(clip(answer.stdout, deps.maxAnswerChars), { created: true, root: target, agentFiles: "none", argv: built.argv });
+			}
+			const asked: Record<string, string> = {};
+			if (action === "templates" && params.schema) asked.schema = String(params.schema);
+			const built = core.buildArgv(action, asked);
+			if (built.error) return textResult("openspec_project: " + built.error, { refused: true, argv: null });
+			const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
+			if (!answer.ok) return textResult("openspec_project: " + answer.message, { refused: true, exit: (answer as any).exit ?? null, argv: built.argv });
+			return textResult(clip(answer.stdout, deps.maxAnswerChars), { action: action, argv: built.argv });
+		},
+	};
+
+	return [openspecQuery, openspecRowClose, openspecChange, openspecToolState, openspecToolUpdate, openspecProject];
 }
 
 export type PiHost = {

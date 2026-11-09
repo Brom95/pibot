@@ -878,3 +878,43 @@ The number row 5.2 of `openspec-commands-as-agent-tools` asked for, and the two 
   answer today gives less than the requirement the finished-but-unarchived `openspec-commands-as-agent-tools` added
   to `openspec-workflow-access` (its spec.md line 64 promises open rows with Verify lines, delta capabilities and the
   validation; the code appends open counts only).
+
+## 2026-11-09, night — the generated OpenSpec surface was retired; the tools and one skill are the surface
+
+The reader's choice was "Б": one hand-owned skill instead of six generated ones, and the pipeline carried natively
+wherever a tool can carry it. Change: `one-openspec-skill-carries-the-pipeline`. What was measured, in the order it
+was measured:
+
+- **The machine's settings do not gate what the generator writes.** With the global config rewritten three ways —
+  `delivery: commands`, `delivery: skills`, `workflows: []` — `openspec update --dry-run --json` planned the same 12
+  files every time (6 prompts under `.pi/prompts/`, 6 skills under `.pi/skills/`). Script: `/tmp/openspec_probe.py`.
+  The config was restored from `/tmp/openspec-global-config.backup.yaml` (the untouched copy of
+  `/home/brom/.config/openspec/config.json`, saved before the first probe) and re-read as `delivery: both`,
+  `workflows: propose, explore, apply, update, sync, archive`. Nothing lasting was changed on the machine.
+- **What does gate it is the files themselves.** In a scratch project (`/tmp/osx-probe`, script
+  `/tmp/osx_experiment.py`): `init --tools pi` writes 6 skills and 6 prompts; deleting all twelve and running
+  `update --force` answers `No configured tools found.` and `Run "openspec init" to set up tools.` and writes nothing
+  back; `init --tools none` leaves the same empty state. So a project retires the generated instruction files by
+  removing them, and the generator stays quiet until somebody initializes a tool again.
+- **This project, the same evening after the removal:** `openspec update --dry-run --json` answered
+  `{ "changes": [], "notes": [], "failures": [] }`, and `openspec update` (and `openspec update --force`) answered
+  `No configured tools found.` — quoted here because it is the fact the guard rests on, not a hope that the
+  generator behaves.
+- **What the surface is now:** the six tools (`openspec_query`, `openspec_row_close`, `openspec_change`,
+  `openspec_project`, `openspec_tool_state`, `openspec_tool_update`) plus one hand-written skill,
+  `.pi/skills/openspec-pipeline/SKILL.md`, 69 lines, naming no command to run. The guard that keeps it that way is
+  `TheOpenSpecSurfaceIsOneOwnedSkill` in `tools/measure/test_knowledge_hygiene.py`: exactly one `openspec-*` skill
+  directory, no generated prompt file. It was quoted red before the deletion (six skills, six prompts) and green
+  after. The comparison machinery for a prompt/skill pair stayed, with the pair list empty and the bound proven on
+  synthetic text, so a pair that ever comes back and grows into a copy of its skill is still caught.
+- **The last three questions that lived only in prose are tool answers now.** `openspec_project` action=stores
+  (measured on this machine before the code existed: `{"stores": [], "status": []}`), action=templates, and action=init
+  — the latter only with the absolute path repeated in `confirm`, and always with `--tools none`, which is why a
+  project initialized by an agent cannot grow generated instruction files. The shell pointer covers those three
+  verbs as of the same evening, so the list of OpenSpec questions with a tool answer and no shell recipe is closed.
+
+- **Where a `--store` flag is legal was measured, not remembered:** `status`, `list`, `show`, `context`,
+  `instructions`, `schemas`, `doctor`, `validate`, `archive`, `new change` take `--store <id>`; `store list`,
+  `templates` and `init` do not. The wrapper declares it per action and refuses it elsewhere, so an argument that
+  the CLI would not accept never reaches it. Today this machine registers no stores, so the rule costs one line of
+  guidance instead of twelve recipes in six files.

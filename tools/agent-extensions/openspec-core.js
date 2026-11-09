@@ -18,35 +18,39 @@
 // Every CLI question the wrapper knows. args names the parameters the agent may pass; want lists
 // the ones without which the question cannot be answered.
 const ACTIONS = {
-	changes: { argv: () => ["list", "--json"], args: {}, want: [] },
-	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
-	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--all", "--json"]), args: { change: "value" }, want: [] },
+	// Every action below whose CLI verb accepts --store <id> declares it (measured 2026-11-09 against
+	// `openspec <verb> --help` for all of them: status, list, show, context, instructions, schemas, doctor,
+	// validate, archive, new change all take the flag; store list, templates and init do not). buildArgv
+	// appends it, so the argv builders below stay about the question.
+	changes: { argv: () => ["list", "--json"], args: { store: "value" }, want: [] },
+	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value", store: "value" }, want: ["change"] },
+	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--all", "--json"]), args: { change: "value", store: "value" }, want: [] },
 	// One item validates alone and strictly (measured 2026-11-09: "--all" walks every change and spec in
 	// the tree, which is not what a caller asking about one change wants).
 	validate: {
 		argv: (p) => (p.item ? ["validate", p.item, "--type", "change", "--strict", "--json"] : ["validate", "--all", "--json"]),
-		args: { item: "value" },
+		args: { item: "value", store: "value" },
 		want: [],
 	},
-	show: { argv: (p) => ["show", p.item, "--json"], args: { item: "value" }, want: ["item"] },
-	spec: { argv: (p) => ["show", "--spec", p.item, "--json"], args: { item: "value" }, want: ["item"] },
-	list: { argv: (p) => withFlags(["list", "--json"], p), args: { specs: "flag", changes: "flag", sort: "value" }, want: [] },
-	context: { argv: () => ["context", "--json"], args: {}, want: [] },
+	show: { argv: (p) => ["show", p.item, "--json"], args: { item: "value", store: "value" }, want: ["item"] },
+	spec: { argv: (p) => ["show", "--spec", p.item, "--json"], args: { item: "value", store: "value" }, want: ["item"] },
+	list: { argv: (p) => withFlags(["list", "--json"], p), args: { specs: "flag", changes: "flag", sort: "value", store: "value" }, want: [] },
+	context: { argv: () => ["context", "--json"], args: { store: "value" }, want: [] },
 	// Measured 2026-11-09: without --change the CLI answers exit 1, "Missing required option --change",
 	// whenever a second change is active - the normal case in this repository.
 	instructions: {
 		argv: (p) => ["instructions", p.kind].concat(p.change ? ["--change", p.change] : []).concat(["--json"]),
-		args: { kind: "value", change: "value" },
+		args: { kind: "value", change: "value", store: "value" },
 		want: ["kind"],
 	},
-	schemas: { argv: () => ["schemas", "--json"], args: {}, want: [] },
-	doctor: { argv: () => ["doctor", "--json"], args: {}, want: [] },
+	schemas: { argv: () => ["schemas", "--json"], args: { store: "value" }, want: [] },
+	doctor: { argv: () => ["doctor", "--json"], args: { store: "value" }, want: [] },
 	// The two writes this wrapper will do, in the same table as the reads so that the argv still comes
 	// from what the CLI declares and a name that is not a name dies here. The glue still asks for the
 	// change name to be repeated before it runs `archive`.
 	new: {
 		argv: (p) => ["new", "change", p.name].concat(p.schema ? ["--schema", p.schema] : []).concat(p.description ? ["--description", p.description] : []).concat(["--json"]),
-		args: { name: "value", schema: "value", description: "value" },
+		args: { name: "value", schema: "value", description: "value", store: "value" },
 		want: ["name"],
 	},
 	archive: {
@@ -57,12 +61,21 @@ const ACTIONS = {
 		// to is the change name repeated (openspec_change asks for confirm before it builds this argv),
 		// so --yes carries the reader's named word, not a default of ours.
 		argv: (p) => ["archive", p.change, "--json", "--yes"],
-		args: { change: "value" },
+		args: { change: "value", store: "value" },
 		want: ["change"],
 	},
 	// The linked set - root, store, schema, git state - in one call: status --change answers it
 	// (measured 2026-11-09: bare status --json exits 1 with "Missing required option --change").
-	linked: { argv: (p) => ["status", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
+	linked: { argv: (p) => ["status", "--change", p.change, "--json"], args: { change: "value", store: "value" }, want: ["change"] },
+	// The three answers a project needs that were the last steps left in the shell (the change that retired
+	// the generated skills measured them). None of them takes a store: `openspec store list --help`,
+	// `openspec templates --help` and `openspec init --help` show no such flag.
+	stores: { argv: () => ["store", "list", "--json"], args: {}, want: [] },
+	templates: { argv: (p) => ["templates", "--json"].concat(p.schema ? ["--schema", p.schema] : []), args: { schema: "value" }, want: [] },
+	// --tools none is not a preference: an initialization through the tool must not hand the project a set of
+	// generated agent instruction files again (measured in a scratch project: init --tools pi writes 6 skills
+	// and 6 prompts; deleting them and running update answers "No configured tools found").
+	init: { argv: (p) => ["init", p.path, "--tools", "none"], args: { path: "value" }, want: ["path"] },
 };
 
 function withFlags(argv, p) {
@@ -87,13 +100,20 @@ function buildArgv(action, params) {
 	if (missing.length) return { error: "action \"" + action + "\" needs " + missing.join(", ") };
 	const extra = Object.keys(p).filter((k) => !spec.args[k]);
 	if (extra.length) return { error: "action \"" + action + "\" does not take " + extra.join(", ") };
-	return { argv: spec.argv(p) };
+	const argv = spec.argv(p);
+	// The store rides last, where the CLI wants it: an agent that knows the store should not have to copy a
+	// flag through twelve prose recipes.
+	if (p.store && spec.args.store) return { argv: argv.concat(["--store", String(p.store)]) };
+	return { argv: argv };
 }
 
 // Commands the wrapper knows never fill in a root (measured 2026-11-09: a bare "openspec list" in a
 // directory without a root does create one, so the glue answers "no root" itself and never calls the
 // CLI there). An action this wrapper does not know would be refused before it runs.
 function fillsRoot(action) {
+	// The tool's own init creates a root because that is the question being asked; the glue lets it through
+	// where every other action would be refused before the CLI could fill one in on the side.
+	if (action === "init") return false;
 	return !ACTIONS[action];
 }
 
@@ -381,6 +401,10 @@ const LEAK_COVERED = {
 	doctor: { tool: "openspec_query", action: "doctor" },
 	validate: { tool: "openspec_query", action: "validate", positional: "item" },
 	archive: { tool: "openspec_change", action: "archive", positional: "change" },
+	// Covered since the same evening they became tool answers (the change that retired the generated skills
+	// could not say "no step is left in the shell" while these three verbs were the escape hatch).
+	templates: { tool: "openspec_project", action: "templates" },
+	init: { tool: "openspec_project", action: "init" },
 };
 const LEAK_WRAPPERS = { sudo: 1, command: 1, env: 1, time: 1, npx: 1, bunx: 1, pnpx: 1 };
 const LEAK_SPLIT = /&&|\|\||[;|\n]|\$\(/;
@@ -476,6 +500,14 @@ function shellLeak(command) {
 			if (seg.positional[1]) a2.item = seg.positional[1];
 			return { verb: "spec show", tool: "openspec_query", action: "spec", args: a2, callText: leakCallText("openspec_query", "spec", a2), segment: segments[s].trim() };
 		}
+		if (seg.verb === "store") {
+			if (seg.positional[0] !== "list") continue;
+			return { verb: "store list", tool: "openspec_project", action: "stores", args: {}, callText: leakCallText("openspec_project", "stores", {}), segment: segments[s].trim() };
+		}
+		if (seg.verb === "init") {
+			const a3 = { path: seg.positional[0] || "." };
+			return { verb: "init", tool: "openspec_project", action: "init", args: a3, callText: 'openspec_project({ action: "init", path: "' + a3.path + '", confirm: "' + a3.path + '" })', segment: segments[s].trim() };
+		}
 		const cover = LEAK_COVERED[seg.verb];
 		if (!cover) continue;
 		const args = {};
@@ -512,4 +544,5 @@ module.exports = {
 	nearest: nearest,
 	shellLeak: shellLeak,
 	cutHereDocs: cutHereDocs,
+	CREATES_ROOT: ["init"],
 };

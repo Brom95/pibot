@@ -1,0 +1,69 @@
+---
+name: openspec-pipeline
+description: The whole OpenSpec pipeline in one place - the order of the steps, their boundaries, what a Verify line and a row's evidence must contain, and what stays the reader's word. Every question itself is answered by a tool (openspec_query, openspec_row_close, openspec_change, openspec_project); nothing here is a command to run.
+---
+
+# The pipeline
+
+Six questions, all answered by tools. This file carries only what a tool cannot enforce: the order,
+the boundaries between the steps, the quality bar for an artifact, and what belongs to the reader.
+
+- `openspec_query` - what is active and open (`changes`), one change's open rows with their Verify
+  lines (`rows`), one change's status and what is linked to it (`status`, `linked`), a spec or an item
+  (`spec`, `show`), an artifact's own guidance (`instructions`), plus `validate`, `list`, `context`,
+  `schemas`, `doctor`. It never writes.
+- `openspec_row_close` - tick one row and write the evidence under it; it refuses an empty evidence.
+- `openspec_change` - open a change (`new`) or archive one (`archive`, behind the change name repeated).
+- `openspec_project` - which stores exist (`stores`), what a schema's templates are (`templates`), and a
+  project root (`init`, behind the absolute path repeated).
+- `openspec_tool_state` / `openspec_tool_update` - the OpenSpec install itself: read it, then plan an
+  update in words. Applying that plan stays the reader's step.
+
+## The order, and where each step stops
+
+1. **propose** - `openspec_change` action=new, then write proposal, spec delta, design, tasks. This step
+   writes artifacts and nothing else: no code, no test, no fix. Before writing, ask the artifact's own
+   guidance of the CLI: `openspec_query` action=instructions with kind proposal | specs | design | tasks
+   and the change name. The CLI wrote that text; it is the standard, not this file.
+2. **apply** - work the rows of one change in order, writing the code the rows ask for. A row closes with
+   `openspec_row_close` and its measured evidence; the count of open rows is the change's completion
+   criterion, so take it from `openspec_query` action=rows and quote it, never from memory.
+3. **archive** - `openspec_change` action=archive with confirm equal to the change name. It moves the
+   directory and syncs the specs, so it goes only on the reader's named word; a refusal that lists open
+   rows is the criterion speaking, not an obstacle to pass.
+
+Pipeline discussion is a chain of questions in both directions. When the reader raises an idea, the answer
+is a proposal, a number, or a question - never an implementation done in advance.
+
+## What a Verify line and an evidence line owe
+
+- A Verify line names something that can be measured after the work: a test file and the case inside it,
+  a command and the number it must print, a commit, a line quoted from a log. "Works", "is tested",
+  "handled" are not Verify lines; neither is a row without one - that row cannot be closed by anybody.
+- Bounds a test must outrun arrive as arguments; the layer under the test is faked. A test never waits on
+  a wall clock, and where a project names its own seams, those seams are the test's.
+- The evidence under a closed row is the measurement in the words you would quote in the report: the test
+  named and its result, the command and its number, the commit. A tick with a vague evidence is a row
+  that is not closed.
+- An investigation of an existing failure (a log, a process, a session file) is a step before the edit, not
+  the thing that closes a row.
+
+## What stays the reader's word
+
+- The archive of a change; a secret he holds; a tap in his Telegram; an update of the installed CLI.
+- A root for a project he did not name: `init` runs only with the absolute path repeated in `confirm`, and
+  never as a side effect of another question that failed.
+- When two active changes touch one capability, the archive order decides whose text survives - say so and
+  ask which goes first, rather than letting the second archive overwrite the first.
+
+## The store
+
+A store is an argument of the call (`args.store` on the query, `store` on the two writes), never a flag
+carried through prose. Which stores exist is `openspec_project` action=stores - an empty answer is a real
+answer and means the project's own root is the one. Ask once per session, then stop asking.
+
+## The report
+
+Numbers and quotes come from tool answers taken in this run: the open-row count of every active change
+from `openspec_query` action=changes, the evidence from what was measured. State what is done, what is
+left, what is blocked and by whose hands. A row is never ticked to make a report look finished.

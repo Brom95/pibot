@@ -59,21 +59,42 @@ class SlashCommandsWrapTheirSkills(unittest.TestCase):
         self.hygiene = load_script()
 
     def test_no_wrapper_repeats_its_skill(self):
+        # The generated pairs are retired (the change one-openspec-skill-carries-the-pipeline): the surface is
+        # one hand-written skill plus the tools, so there is no wrapper here to compare. The bound itself is
+        # kept honest by the test below, which feeds the comparison a synthetic pair.
         rows = self.hygiene.wrapper_report(ROOT)
-        self.assertEqual(6, len(rows), "the six slash commands the bridge advertises are the six wrappers")
+        self.assertEqual([], rows, "no generated opsx-* prompt / openspec-* skill pair is configured on this surface")
         broken = [(name, bound) for name, bad, bound in rows if bad]
         self.assertEqual([], broken, "a wrapper grew past its bytes, similarity or shared-run bound")
 
     def test_a_wrapper_that_grew_into_a_copy_would_be_caught(self):
         # The bound is proven to bite: paste the skill into the wrapper and the comparison reports it.
-        prompt, skill = self.hygiene.WRAPPERS[0]
-        prompt_path = os.path.join(ROOT, ".pi/prompts", prompt + ".md")
-        skill_path = os.path.join(ROOT, ".pi/skills", skill, "SKILL.md")
-        if not (os.path.exists(prompt_path) and os.path.exists(skill_path)):
-            self.skipTest("this checkout carries neither file")
-        ratio, run = self.hygiene.compare(self.hygiene.read(skill_path), self.hygiene.read(skill_path) + " x")
+        # No pair on disk any more, so the bound is proven on synthetic text: a wrapper pasted out of its own
+        # skill is reported, which is what would catch a generated pair that came back (openspec init --tools
+        # pi) and grew into a copy.
+        body = "# A generated recipe\n\n" + "Run the CLI with these arguments and read the keys it answers.\n" * 12
+        ratio, run = self.hygiene.compare(body + " x", body)
         self.assertGreater(ratio, self.hygiene.PROMPT_SIMILARITY_MAX)
         self.assertGreaterEqual(run, self.hygiene.SHARED_RUN_MAX)
+
+
+class TheOpenSpecSurfaceIsOneOwnedSkill(unittest.TestCase):
+    """One hand-written skill carries the pipeline; the generated six skills and six prompts are retired.
+
+    The measured reason (change one-openspec-skill-carries-the-pipeline): 110 CLI mentions in 1 357 lines of
+    generated skills, 84 of them questions the tools answer; and "openspec update" writes nothing once the
+    generated files are gone, so the retirement is durable. The tools' own guidelines now carry the order, the
+    boundary and the store rule, so the deletion costs nothing but the pull towards a shell.
+    """
+
+    def setUp(self):
+        self.hygiene = load_script()
+
+    def test_the_surface_is_one_skill_and_no_generated_prompt(self):
+        skills, prompts = self.hygiene.openspec_surface(ROOT)
+        self.assertEqual(["openspec-pipeline"], skills,
+                         "the project keeps exactly one openspec-* skill, the generated six are retired")
+        self.assertEqual([], prompts, "no generated opsx-*.md prompt stays on this surface")
 
 
 class OneMapPerMachineWideTool(unittest.TestCase):

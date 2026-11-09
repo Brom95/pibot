@@ -107,14 +107,14 @@ function tool(f, name) {
 	return found;
 }
 
-test("the extension registers exactly the five tools the change names", () => {
+test("the extension registers exactly the six tools the project keeps", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t.name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
 	});
-	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"].sort());
+	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"].sort());
 });
 
 test("changes: every active change comes back with its open and closed row counts", async () => {
@@ -388,10 +388,11 @@ test("the shell pointer blocks the first run of a covered question and passes th
 	assert.ok(passed[0].indexOf("openspec_query({ action: \"validate\"") >= 0, "the pass names the action that was offered first: " + passed[0]);
 	assert.equal(lines.filter((l) => l.indexOf("openspec-pointer: a shell run of openspec validate was blocked") === 0).length, 1, "the block is logged too: " + lines.join(" | "));
 
-	// what the pointer has no opinion about
-	assert.equal(await handle({ toolName: "bash", input: { command: "openspec init /repo" } }), undefined, "init is not the tool's question");
-	assert.equal(await handle({ toolName: "bash", input: { command: "openspec validate --help" } }), undefined, "the CLI's own help is not a question");
-	assert.equal(await handle({ toolName: "bash", input: { command: "grep -rn openspec.validate .pi/skills/" } }), undefined, "a mention inside a command is not a run");
+	// what the pointer has no opinion about (init, store list and templates were the tool's own
+	// answers before the evening was out - see the covered assertions below)
+	assert.equal(await handle({ toolName: "bash", input: { command: "openspec update" } }), undefined, "refreshing generated files is not the tool's question");
+	assert.equal(await handle({ toolName: "bash", input: { command: "openspec view" } }), undefined, "the interactive dashboard is not a question");
+	assert.equal(await handle({ toolName: "bash", input: { command: "openspec store setup my-store" } }), undefined, "registering a store is the machine's business");
 	assert.equal(await handle({ toolName: "read", input: { path: "tools/agent-extensions/openspec.ts" } }), undefined, "another tool is not bash");
 	assert.equal(await handle({ toolName: "bash", input: {} }), undefined, "a bash call with no command is nobody's business");
 
@@ -399,4 +400,76 @@ test("the shell pointer blocks the first run of a covered question and passes th
 	const other = await handle({ toolName: "bash", input: { command: "openspec archive done-change --json --yes" } });
 	assert.equal(other && other.block, true, "another command blocks on its own first attempt");
 	assert.ok(String(other.reason).indexOf('openspec_change({ action: "archive", change: "done-change", confirm: "done-change" })') >= 0, "the archive pointer carries the confirm the tool asks for: " + other.reason);
+
+	// the three verbs that became answers this evening
+	const nowOurs = [
+		["openspec store list --json", 'openspec_project({ action: "stores" })'],
+		["openspec templates --json", 'openspec_project({ action: "templates" })'],
+		['openspec init /srv/project --tools pi', 'openspec_project({ action: "init", path: "/srv/project", confirm: "/srv/project" })'],
+	];
+	for (const pair of nowOurs) {
+		const r = await handle({ toolName: "bash", input: { command: pair[0] } });
+		assert.equal(r && r.block, true, "covered now, so blocked once: " + pair[0]);
+		assert.ok(String(r.reason).indexOf(pair[1]) >= 0, "the pointer names the call for " + pair[0] + ": " + r.reason);
+	}
+	// and the CLI's own help stays somebody's reading matter
+	assert.equal(await handle({ toolName: "bash", input: { command: "openspec validate --help" } }), undefined, "the CLI's own help is not a question");
+	assert.equal(await handle({ toolName: "bash", input: { command: "grep -rn openspec.validate .pi/skills/" } }), undefined, "a mention inside a command is not a run");
+});
+
+// --- the three project questions that were steps in the shell (change one-openspec-skill-carries-the-pipeline, rows 1.2-1.5)
+test("the project tool answers stores and templates, and refuses to make a root without the path repeated", async () => {
+	const f = fakeDeps({ cliStdout: JSON.stringify({ stores: [], status: [] }) });
+	const project = tool(f, "openspec_project");
+
+	const stores = await project.execute("p1", { action: "stores" });
+	assert.deepEqual(f.calls.cli[f.calls.cli.length - 1], ["store", "list", "--json"], "the CLI is asked the way it declares the question");
+	assert.match(text(stores), /stores/, "the CLI's own words come through: " + text(stores).split("\n")[0]);
+
+	const templates = await project.execute("p2", { action: "templates" });
+	assert.deepEqual(f.calls.cli[f.calls.cli.length - 1], ["templates", "--json"]);
+	const withSchema = await project.execute("p3", { action: "templates", schema: "spec-driven" });
+	assert.deepEqual(f.calls.cli[f.calls.cli.length - 1], ["templates", "--json", "--schema", "spec-driven"], "the schema is the CLI's own argument");
+	assert.ok(!text(withSchema).startsWith("openspec_project:"), "a read answers, it does not refuse: " + text(withSchema).slice(0, 60));
+
+	const before = f.calls.cli.length;
+	const noPath = await project.execute("p4", { action: "init" });
+	assert.match(text(noPath), /absolute project path/, "a relative or missing path is refused: " + text(noPath).slice(0, 90));
+	const noConfirm = await project.execute("p5", { action: "init", path: "/srv/project" });
+	assert.match(text(noConfirm), /confirm repeats that path exactly/, "the write waits for the path repeated: " + text(noConfirm).slice(0, 90));
+	assert.match(text(noConfirm), /--tools none/, "and says what it would configure: " + text(noConfirm).slice(0, 160));
+	assert.equal(f.calls.cli.length, before, "no CLI ran for either refusal");
+
+	const done = await project.execute("p6", { action: "init", path: "/srv/project", confirm: "/srv/project" });
+	assert.deepEqual(f.calls.cli[before], ["init", "/srv/project", "--tools", "none"], "the one write runs once, with no agent instruction files");
+	assert.equal(f.calls.cli.length, before + 1, "and exactly once");
+	assert.equal(done.details.created, true, "the answer says a root was created");
+	assert.equal(done.details.agentFiles, "none", "and names what it refused to configure");
+});
+
+test("the guidelines carry the pipeline and the store, so no skill has to restate them", async () => {
+	const f = fakeDeps();
+	const q = tool(f, "openspec_query");
+	const joined = (q.promptGuidelines || []).join("\n");
+	assert.match(joined, /propose .* apply .* archive/, "the order of the pipeline is in the guidance: " + joined.slice(0, 120));
+	assert.match(joined, /Implementation belongs to the apply step/, "and the boundary is stated, not implied");
+	assert.match(joined, /action=instructions with kind/, "the artifact guidance is named as a call, not a skill");
+	assert.match(joined, /A store is an argument/, "the store rule is one line, not twelve recipes");
+	const project = tool(f, "openspec_project");
+	assert.match((project.promptGuidelines || []).join("\n"), /Never initialize on the side/, "the no-side-initialization rule is where the write lives");
+	const change = tool(f, "openspec_change");
+	assert.ok((change.parameters.properties.store || {}).type === "string", "the writes take the store as an argument");
+	assert.ok((q.parameters.properties.args || {}).description.indexOf("store") >= 0, "and the query says so in its own argument description");
+});
+
+test("a store given to a call arrives on the CLI line, and a call whose CLI has no store refuses it", async () => {
+	const f = fakeDeps();
+	const root = scratchProject(["alpha-change"]);
+	const q = tool(f, "openspec_query");
+	await q.execute("s1", { action: "changes", path: root, args: { store: "team-store" } });
+	const line = f.calls.cli[f.calls.cli.length - 1];
+	assert.deepEqual(line.slice(line.length - 2), ["--store", "team-store"], "the flag arrives last, where the CLI wants it: " + line.join(" "));
+	assert.deepEqual(line.slice(0, 2), ["list", "--json"], "and the question itself is unchanged: " + line.join(" "));
+	const refused = await q.execute("s2", { action: "doctor", path: root, args: { storey: "misspelled" } });
+	assert.match(text(refused), /does not take storey/, "an argument the action does not declare is refused, not dropped: " + text(refused).slice(0, 90));
 });

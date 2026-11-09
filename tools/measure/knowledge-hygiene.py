@@ -46,14 +46,14 @@ RESTATED_PAIRS = [
 ]
 RESTATED_SHARED_RUN_MAX = 80
 
-WRAPPERS = [
-    ("opsx-apply", "openspec-apply-change"),
-    ("opsx-archive", "openspec-archive-change"),
-    ("opsx-explore", "openspec-explore"),
-    ("opsx-propose", "openspec-propose"),
-    ("opsx-sync", "openspec-sync-specs"),
-    ("opsx-update", "openspec-update-change"),
-]
+# The pairs of generated slash-command prompt and generated skill that used to sit in this project: twelve
+# files, 110 CLI mentions between them, retired by the change one-openspec-skill-carries-the-pipeline. One
+# hand-written skill carries the pipeline now, and `openspec update` answers "No configured tools found"
+# once the generated files are gone (measured in this project the same evening). The comparison machinery
+# below stays awake - it is what would catch a generated pair that reappears and grows into a copy of its
+# skill - but the list of pairs is empty until one does. `openspec init --tools pi` would bring them back;
+# openspec_project action=init configures none.
+WRAPPERS = [];
 
 # A tool road that was closed must not be named as the road. The ripwire MCP entry left the machine
 # configuration on 2026-11-09; the names survive in archived changes and in Go fixtures about
@@ -112,6 +112,20 @@ def rule_file_report(root):
     present = os.path.getsize(notes) if os.path.exists(notes) else 0
     rows.append(("observations present in %s" % NOTE_FILE, present, "> 0", present > 0))
     return rows
+
+
+def openspec_surface(root):
+    """The project's OpenSpec surface on disk: skill directories named openspec-*, prompts named opsx-*.
+
+    The change one-openspec-skill-carries-the-pipeline retired the generated files. Measured in a scratch
+    project: "openspec update" refreshes only what it finds configured, so once the twelve generated files are
+    gone it answers "No configured tools found" and writes nothing back. The guard keeps the surface retired -
+    one hand-written skill, no generated prompt - which makes that answer a fact about this checkout rather
+    than a hope.
+    """
+    skills = sorted(os.path.basename(p) for p in glob.glob(os.path.join(root, ".pi/skills/openspec-*")) if os.path.isdir(p));
+    prompts = sorted(os.path.relpath(p, root) for p in glob.glob(os.path.join(root, ".pi/prompts/opsx-*.md")));
+    return skills, prompts;
 
 
 def wrapper_report(root):
