@@ -607,7 +607,7 @@ measured this. The routing is not missing — the four verbs sit in `ALL_TOOLS`,
 them, and `ripwire-verbs` says when to use them — and ripwire does index TypeScript and JavaScript,
 so "the index cannot parse this" is not the excuse. The excuse is the price and the habit.
 
-## 2026-11-09 — what the first tool-driven change run still did by hand, and what covers it now
+## 2026-11-09 — what the first tool-driven change run reached for bash, and what covers it now
 
 The run that first worked a real change through `openspec_query` wrote down every shell command it ran for an
 OpenSpec question, so the verb table could be closed against reality and not against memory:
