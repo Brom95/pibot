@@ -135,8 +135,9 @@ change` and `archive` have no action at all, and one shipped action was broken. 
       walking the whole tree.
   - Verify: the core test asserts both argv forms (with and without the item).
   - Measured 2026-11-09: Core test "validate can walk one item instead of the whole tree": argv [validate, some-change, --type, change, --strict, --json] with an item and [validate, --all, --json] without one, both forms checked against "openspec validate --help". Suite 115/115.
-- [ ] 7.6 The suite is green and the installed copy on disk carries the new actions; a fresh `pi` process lists them.
+- [x] 7.6 The suite is green and the installed copy on disk carries the new actions; a fresh `pi` process lists them.
   - Verify: `node --test tools/agent-extensions/` totals and the fresh process's tool list, both quoted.
+  - Measured 2026-11-09: Suite measured in this run: node --test tools/agent-extensions/ = 115 tests, 115 pass, 0 fail. Installed copy: install.sh --extension openspec --force reported 2 installed 0 unchanged, a second run 0 installed 4 unchanged, cmp says the installed index.ts equals the repository source. The fresh pi process (this one, after systemctl --user restart pibot.service at 11:10:45, MainPID 2136890, service active) lists all five: openspec_query, openspec_row_close, openspec_change, openspec_tool_state, openspec_tool_update, out of 16 tools. The new tool answered live: openspec_change archive with no confirm refused with "Its open rows: 3 of 24 - the change's own completion criterion" and moved nothing.
 - [x] 7.7 `NOTES.md` records which hand-run command each new action replaces, with the date of the run that found them.
   - Verify: `grep -n "reached for bash" NOTES.md` names the dated line listing the hand-run commands.
   - Measured 2026-11-09: grep -n "reached for bash" NOTES.md answers line 610: "2026-11-09 - what the first tool-driven change run reached for bash, and what covers it now", carrying a four-row table mapping each hand-run command to the action that covers it, plus the install.sh --force and running-process findings. NOTES.md is 627 lines; commit 48a47ba.
