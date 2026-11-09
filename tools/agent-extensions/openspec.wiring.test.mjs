@@ -338,3 +338,21 @@ test("an archive waits for the change name repeated and quotes the open rows fir
 	await tool(f, "openspec_change").execute("a3", { action: "archive", change: "one-change", confirm: "one-change", path: root });
 	assert.deepEqual(f.calls.cli[0], ["archive", "one-change", "--json", "--yes"], "the exact name lets exactly one non-interactive confirmed call through");
 });
+
+// A query argument that belongs under args used to be dropped when it arrived at the top level, and the call
+// then answered a different question than the one asked: measured 2026-11-09, validate given a top-level
+// `item` ran `validate --all` and a one-change check reported the whole tree as its answer. A refusal costs
+// a call; that shape costs an agent its confidence in every number it quoted from the run.
+test("openspec_query refuses an argument that arrived at the top level", async () => {
+	const f = fakeDeps();
+	const root = scratchProject(["one-change"]);
+	const shape = await tool(f, "openspec_query").execute("q1", { action: "validate", item: "one-change", path: root });
+	assert.match(text(shape), /top level/, "the refusal names the shape that failed");
+	assert.match(text(shape), /args/, "and says where the argument belongs");
+	assert.equal(f.calls.cli.length, 0, "and nothing ran, so no wrong answer is possible");
+	await tool(f, "openspec_query").execute("q2", { action: "validate", args: { item: "one-change" }, path: root });
+	assert.equal(f.calls.cli.length, 1, "the right shape is taken at its word");
+	assert.equal(f.calls.cli[0][0], "validate");
+	assert.equal(f.calls.cli[0][1], "one-change", "one item, not --all");
+	assert.equal(f.calls.cli[0].indexOf("--all"), -1, "and the whole tree is not what was asked for");
+});

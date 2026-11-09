@@ -558,7 +558,30 @@ func ClosingAskForUnexecutedCallNamed(name string) string {
 	if strings.TrimSpace(name) == "" {
 		return ClosingAskForUnexecutedCall
 	}
-	return closingAskUnexecutedHead + " It asked for a tool named '" + name + "' and this session declares no tool of that name, so writing the request again ends the same way: call a tool this session does declare, or write the final message the reader is waiting for."
+	// What to do instead is where the two shapes part. A name of the tools_<inner> shape is not a tool the
+	// agent made up: it is how a codemode script addresses a tool, and on 2026-11-09 four calls in one session
+	// were written that way at the top level (tools_bash, tools_write) and each cost a closing ask, because the
+	// sentence only said the name was unknown and left the agent to rediscover the script form.
+	what := "call a tool this session does declare, or write the final message the reader is waiting for."
+	if inner := nestedToolScriptName(name); inner != "" {
+		what = "a tool of that shape is reached from inside a codemode script, as tools." + inner + "({ ... }), not as a call of its own; or write the final message the reader is waiting for."
+	}
+	return closingAskUnexecutedHead + " It asked for a tool named '" + name + "' and this session declares no tool of that name, so writing the request again ends the same way: " + what
+}
+
+// nestedToolScriptName strips the tools_ prefix that a codemode script puts in front of a nested tool's
+// name, and says so only for that shape: tools_write -> write, tools_bash -> bash. Anything else, including
+// an invented name like code_mode_note, gets no claim about a form.
+func nestedToolScriptName(name string) string {
+	const prefix = "tools_"
+	if !strings.HasPrefix(name, prefix) {
+		return ""
+	}
+	inner := strings.TrimSpace(name[len(prefix):])
+	if inner == "" || strings.ContainsAny(inner, " \t\"'") {
+		return ""
+	}
+	return inner
 }
 
 // ClosingAskFor chooses the sentence the bridge sends from the ending kind it measured. The no-words

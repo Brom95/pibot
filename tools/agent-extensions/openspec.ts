@@ -351,6 +351,15 @@ export function buildTools(deps: Deps) {
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
 			const action = String(params.action || "");
 			const args = (params.args || {}) as Record<string, unknown>;
+			// An argument belongs under args. Measured 2026-11-09: a validate asked with `item` at the top level was
+			// dropped without a word, the call ran `validate --all`, and the whole tree came back as the answer to a
+			// question about one change. This is the one mistake in the file that costs a wrong answer instead of a
+			// refusal, so it is refused and nothing runs.
+			const declaredShape = ["action", "args", "path"];
+			const stray = Object.keys(params || {}).filter((k) => declaredShape.indexOf(k) === -1);
+			if (stray.length > 0) {
+				return textResult("openspec_query: " + stray.map((k) => JSON.stringify(k)).join(", ") + " arrived at the top level of the call; an action's own arguments belong under args, as { action: " + JSON.stringify(action) + ", args: { " + stray[0] + ": ... } }. No command ran.", { refused: true, stray: stray, cliRuns: 0 });
+			}
 			const built = core.buildArgv(action, args);
 			if (built.error) return textResult("openspec_query: " + built.error, { refused: true, actions: Object.keys(core.ACTIONS) });
 			const where = locateRoot(deps, params.path as string | undefined);

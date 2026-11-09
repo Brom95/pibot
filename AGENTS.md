@@ -143,11 +143,9 @@ allowed; start new work with the propose step (`/opsx-propose`).
 ## A run closes only when the change closes
 
 When the work belongs to a change in `openspec/changes/`, that change’s task file is the completion
-criterion for the run. Before any closing report, run the count and quote it:
-
-```bash
-grep -c "^- \[ \]" openspec/changes/<change>/tasks.md
-```
+criterion for the run. Before any closing report, take the count from `openspec_query` and quote what it
+returns: action `changes` for every active change, action `rows` with `args.change` naming one change. The
+number in its answer is the number the report quotes.
 
 The run may write its report only when the count is 0, or the Master says the work stops, or the row that
 remains is held by something only the Master can do - a decision he makes, a tap in his Telegram, a secret

@@ -721,8 +721,8 @@ Source: the session transcript of today's work (`~/.pi/agent/sessions/--media-br
 | skill frontmatter and byte-size checks (python, `wc -c`) | 10 | gap | list skills with name, bytes and
   frontmatter validity |
 | `grep -c "^- [ ]"` for the open-row count | 9 | habit, and the rule file asks for it | `openspec_query` |
-| `openspec validate --all` | 5 | habit, my own invented parameter | `validate` does take one change, under the
-  parameter `item`; I asked with `change` and the refusal named the right one, so the shell run was habit |
+| `openspec validate --all` | 5 | habit, and a silent trap of mine | `validate` does take one change, but only as `args.item`; a name given at the top
+  level is ignored and the call validates the whole tree and reports it as success |
 
 The price of the hand-run path, measured in this run, is not per-call latency but my own failures: two
 scripts broken by quoting, one regular expression that ran 120 s and was cancelled, one `awk`/`tr`

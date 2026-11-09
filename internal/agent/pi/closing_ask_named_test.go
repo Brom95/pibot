@@ -26,6 +26,31 @@ func TestTheAskNamesTheToolTheHarnessCouldNotTake(t *testing.T) {
 	}
 }
 
+// 2026-11-09: four calls in one session were written as tools_bash and tools_write at the top level, and
+// each cost a whole closing ask. The name is not made up in that shape - it is how a codemode script
+// addresses a tool - so the ask says the script form instead of leaving the agent to rediscover it.
+func TestTheAskNamesTheScriptFormForANestedToolName(t *testing.T) {
+	ask := ClosingAskForUnexecutedCallNamed("tools_write")
+	for _, want := range []string{"'tools_write'", "no tool of that name", "inside a codemode script", "tools.write(", "The run is not finished", "the reader has no answer"} {
+		if !strings.Contains(ask, want) {
+			t.Errorf("the ask %q does not carry %q", ask, want)
+		}
+	}
+	if strings.Contains(ask, "call a tool this session does declare") {
+		t.Errorf("the nested ask still sends the agent off to find a tool by itself: %q", ask)
+	}
+	// A name without that shape keeps the sentence exactly as it was, script hint absent.
+	for _, name := range []string{"read", "code", "code_mode_note", "tools_"} {
+		got := ClosingAskForUnexecutedCallNamed(name)
+		if strings.Contains(got, "codemode script") || strings.Contains(got, "tools.") {
+			t.Errorf("the script hint leaked onto the name %q: %q", name, got)
+		}
+	}
+	if got := ClosingAskForUnexecutedCallNamed("tools_bash"); !strings.Contains(got, "tools.bash(") {
+		t.Errorf("the nested ask lost the script form: %q", got)
+	}
+}
+
 // A name is only ever spoken when it was read. No name in the text, no name in the sentence.
 func TestTheAskSpeaksNoToolItDidNotRead(t *testing.T) {
 	if got := ClosingAskForUnexecutedCallNamed(""); got != ClosingAskForUnexecutedCall {
