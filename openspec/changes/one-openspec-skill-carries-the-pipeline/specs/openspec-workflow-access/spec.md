@@ -73,6 +73,11 @@ skill in its place.
 - **WHEN** the answer to a measurement looks like editing a generated skill
 - **THEN** the change puts the pointer where this repository owns the file instead, and the skill keeps its generated text
 
+#### Scenario: the number is quoted
+
+- **WHEN** an answer claims the tools did or did not remove the shell habit
+- **THEN** it names the measurement window, the count of tool calls, and the count of shell runs that stayed
+
 #### Scenario: the surface is retired
 
 - **WHEN** the project decides the generated instruction files are not its surface
