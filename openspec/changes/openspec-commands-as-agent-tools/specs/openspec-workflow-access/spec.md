@@ -106,3 +106,46 @@ projects other than the one it was written in, and SHALL say plainly when the gi
 
 - **WHEN** the named directory has no OpenSpec root
 - **THEN** the answer says that, and creates nothing
+
+### Requirement: An instruction call names its change
+
+When the agent asks the tool for an artifact's instructions, the tool SHALL name the change it was asked about in the
+call it makes, and when no change was named while more than one is active it SHALL refuse and list the active changes
+instead of letting the CLI answer with its own error.
+
+#### Scenario: One change, named
+
+- **WHEN** the caller names a change and asks for an artifact's instructions
+- **THEN** the call carries `--change` with that name and the CLI's answer is returned unchanged
+
+#### Scenario: Several changes, none named
+
+- **WHEN** the caller names no change and the root holds more than one active change
+- **THEN** the tool refuses, lists the active changes, and makes no call
+
+### Requirement: A change is opened and archived through the tool
+
+The tool SHALL open a change directory when asked, SHALL refuse a name that is not one kebab-case word and a name that
+already exists, and SHALL archive a change only when the caller repeats that change's exact name. An archive asked
+without the repeat SHALL be refused and SHALL name the count of open rows; nothing is written either way until the
+repeat arrives.
+
+#### Scenario: A name that is not a name
+
+- **WHEN** the caller asks to open a change with a name containing a space, an uppercase letter, or a path separator
+- **THEN** the tool refuses and no directory is created
+
+#### Scenario: A change opens on a clean name
+
+- **WHEN** the caller asks to open a change whose name is one kebab-case word and is not taken
+- **THEN** the tool makes the call and returns the path the CLI reported
+
+#### Scenario: Archive is asked without the repeat
+
+- **WHEN** the caller asks to archive a change without repeating its exact name
+- **THEN** the tool refuses, names how many rows are still open, and nothing is written or moved
+
+#### Scenario: Archive is confirmed by the name
+
+- **WHEN** the caller repeats the change's exact name alongside the request
+- **THEN** the tool makes the single call and returns the CLI's answer about what it moved and what it synced

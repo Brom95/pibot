@@ -276,6 +276,21 @@ function queryParameters() {
 	};
 }
 
+function changeParameters() {
+	return {
+		type: "object",
+		properties: {
+			action: { type: "string", enum: ["new", "archive"], description: "new opens a change directory, archive moves a finished one into openspec/changes/archive and syncs the specs." },
+			change: { type: "string", description: "The change the call is about: for new the name to create (one kebab-case word), for archive the change to move." },
+			confirm: { type: "string", description: "For archive only: the change name repeated exactly. Without it nothing runs." },
+			schema: { type: "string", description: "Optional workflow schema for new; leave it out for the project's own default." },
+			description: { type: "string", description: "Optional one-line description stored with a new change." },
+			path: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
+		},
+		required: ["action", "change"],
+	};
+}
+
 function closeParameters() {
 	return {
 		type: "object",
@@ -330,6 +345,7 @@ export function buildTools(deps: Deps) {
 			"A rows answer is the completion criterion: quote its open count in a report from the answer, not from memory.",
 			"When openspec_query says there is no OpenSpec root here, believe it: it checked the directory and created nothing. Name the path of the project you meant.",
 			"openspec_query never writes. To tick a row, use openspec_row_close with the evidence.",
+			"To open a change or archive one, use openspec_change, not the shell: it checks the name before anything runs.",
 		],
 		parameters: queryParameters(),
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
@@ -339,6 +355,16 @@ export function buildTools(deps: Deps) {
 			if (built.error) return textResult("openspec_query: " + built.error, { refused: true, actions: Object.keys(core.ACTIONS) });
 			const where = locateRoot(deps, params.path as string | undefined);
 			if (where.reason !== "") return textResult("openspec_query: " + where.reason, { refused: true, created: false });
+			// An instruction belongs to one change (measured 2026-11-09: the CLI answers "Missing required
+			// option --change" whenever a second change is active). One active change is filled in; several
+			// are listed and the caller picks; none is the CLI's own answer to give.
+			if (action === "instructions" && !args.change) {
+				const many = activeChanges(deps, where.root);
+				if (many.length > 1) {
+					return textResult('openspec_query: the instructions for ' + JSON.stringify(args.kind || "") + " belong to one change, and this root holds " + many.length + " active changes: " + many.join(", ") + ". Name it in args.change.", { refused: true, changes: many });
+				}
+				if (many.length === 1) built.argv = built.argv.slice(0, 2).concat(["--change", many[0], "--json"]);
+			}
 			const ran = await deps.runCli(built.argv, deps.callTimeoutMs, signal);
 			const answer = core.interpretRun(ran);
 			if (!answer.ok) return textResult("openspec_query: " + answer.message, { refused: true, exit: (answer as any).exit ?? null, argv: built.argv });
@@ -460,6 +486,57 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
+	const openspecChange = {
+		name: "openspec_change",
+		label: "OpenSpec change lifecycle",
+		description:
+			"Open a change directory or archive a finished one through the CLI, without a shell. Opening refuses a name that is not one kebab-case word, or one already taken. Archiving refuses until the caller repeats the change name exactly, and says how many rows are still open: an archive moves the directory and syncs the specs, so it belongs to the reader's named word, not to the agent's judgement.",
+		promptSnippet: "Open a change, or archive one behind a repeated name; refuses on a bad name and quotes the open rows.",
+		promptGuidelines: [
+			"Open a change with openspec_change (action=new) instead of the shell: the name is checked before anything runs, and an existing name is refused.",
+			"Archive only after the reader asked for it, passing confirm equal to the change name; report the CLI's own answer about what it moved and synced.",
+			"A refusal that names open rows is the completion criterion speaking: close the rows, do not pass confirm to get past it.",
+		],
+		parameters: changeParameters(),
+		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
+			const action = String(params.action || "");
+			const name = String(params.change || "");
+			const where = locateRoot(deps, params.path as string | undefined);
+			if (where.reason !== "") return textResult("openspec_change: " + where.reason, { refused: true, ran: false });
+			if (action === "new") {
+				const problem = core.changeNameProblem(name);
+				if (problem) return textResult("openspec_change: " + problem + "; nothing was created.", { refused: true, created: false });
+				if (name === "archive") return textResult('openspec_change: "archive" names the directory finished changes move into, so it is not a change name.', { refused: true, created: false });
+				const target = join(changesDir(deps, where.root), name);
+				if (deps.existsDir(target)) return textResult("openspec_change: change " + JSON.stringify(name) + " already exists at " + target + "; nothing was created.", { refused: true, created: false, path: target });
+				const asked: Record<string, string> = { name: name };
+				if (params.schema) asked.schema = String(params.schema);
+				if (params.description) asked.description = String(params.description);
+				const built = core.buildArgv("new", asked);
+				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, created: false });
+				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
+				if (!answer.ok) return textResult("openspec_change: " + answer.message, { refused: true, created: false, exit: (answer as any).exit ?? null, argv: built.argv });
+				return textResult(clip(answer.stdout, deps.maxAnswerChars), { created: true, root: where.root, change: name, argv: built.argv });
+			}
+			if (action === "archive") {
+				const s = rowSummary(deps, tasksPath(deps, where.root, name));
+				if (String(params.confirm || "") !== name || name === "") {
+					return textResult(
+						"openspec_change: archive needs confirm equal to the change name " + JSON.stringify(name) + ", and only the reader's named word entitles it. Nothing ran. " +
+							(s.present ? "Its open rows: " + s.open + " of " + s.total + " - the change's own completion criterion." : "No tasks.md was found for it at " + tasksPath(deps, where.root, name) + "."),
+						{ refused: true, moved: false, open: s.open, total: s.total, ran: false },
+					);
+				}
+				const built = core.buildArgv("archive", { change: name });
+				if (built.error) return textResult("openspec_change: " + built.error, { refused: true, moved: false });
+				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
+				if (!answer.ok) return textResult("openspec_change: " + answer.message, { refused: true, moved: false, exit: (answer as any).exit ?? null, argv: built.argv });
+				return textResult(clip(answer.stdout, deps.maxAnswerChars), { moved: true, change: name, argv: built.argv });
+			}
+			return textResult("openspec_change: action is new or archive, not " + JSON.stringify(action), { refused: true, ran: false });
+		},
+	};
+
 	const openspecToolUpdate = {
 		name: "openspec_tool_update",
 		label: "OpenSpec update plan",
@@ -511,7 +588,7 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	return [openspecQuery, openspecRowClose, openspecToolState, openspecToolUpdate];
+	return [openspecQuery, openspecRowClose, openspecChange, openspecToolState, openspecToolUpdate];
 }
 
 export default function activate(pi: { registerTool: (tool: unknown) => void }, injected?: Partial<Deps>) {

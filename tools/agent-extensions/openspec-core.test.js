@@ -248,3 +248,33 @@ test("the state answer quotes the version pair, the cache age and the update com
 	assert.match(core.stateAnswer({ installed: "1.16.1", upstream: "v1.16.1" }).text, /behind upstream: no/, "equal is not behind");
 	assert.match(core.stateAnswer({ installed: "1.15.0", upstream: null }).text, /behind upstream: unknown/, "and an unreachable channel is admitted, not guessed");
 });
+
+// Measured 2026-11-09, in the first run that worked a real change through this tool: the instruction
+// call was built without --change, so with more than one active change the CLI answered
+// "Missing required option --change" (exit 1, 402 bytes). The row that fixed it is 7.1.
+test("the instruction call names the change it was asked about", () => {
+	const named = core.buildArgv("instructions", { kind: "proposal", change: "some-change" });
+	assert.ok(!named.error, "a named change is accepted: " + (named.error || ""));
+	assert.deepEqual(named.argv, ["instructions", "proposal", "--change", "some-change", "--json"], "the change rides along");
+	const bare = core.buildArgv("instructions", { kind: "apply" });
+	assert.ok(!bare.error && !bare.argv.includes("--change"), "with no change named nothing is invented");
+});
+
+test("validate can walk one item instead of the whole tree", () => {
+	assert.deepEqual(core.buildArgv("validate", {}).argv, ["validate", "--all", "--json"], "no item still means everything");
+	assert.deepEqual(
+		core.buildArgv("validate", { item: "some-change" }).argv,
+		["validate", "some-change", "--type", "change", "--strict", "--json"],
+		"one item validates strictly",
+	);
+});
+
+test("a change opens and archives through the table, and a bad name never reaches the CLI", () => {
+	assert.deepEqual(core.buildArgv("new", { name: "some-change" }).argv, ["new", "change", "some-change", "--json"]);
+	assert.deepEqual(core.buildArgv("new", { name: "some-change", schema: "spec-driven" }).argv, ["new", "change", "some-change", "--schema", "spec-driven", "--json"]);
+	assert.deepEqual(core.buildArgv("archive", { change: "some-change" }).argv, ["archive", "some-change", "--json"], "archive runs non-interactive (--json)");
+	for (const bad of ["Some Change", "some_change", "some/change", "../escape", "", "x".repeat(80)]) {
+		assert.ok(core.changeNameProblem(bad), "refused as a name: " + JSON.stringify(bad));
+	}
+	assert.equal(core.changeNameProblem("first-index-call-waits-for-warm"), null, "a kebab-case word is a name");
+});

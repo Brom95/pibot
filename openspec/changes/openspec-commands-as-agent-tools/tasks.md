@@ -107,3 +107,30 @@
     OpenSpec question, and record every place the agent still reached for `bash` and why.
   - Verify: the run's log is quoted with fallbacks named; each fallback carries a reason, and an unexplained fallback
     keeps this row open.
+
+## 7. The verbs the workflow actually needed (added 2026-11-09, from the run that first used the tool)
+
+The run that closed 5.3 worked a real change and wrote down every place it still ran `openspec` by hand: `new
+change` and `archive` have no action at all, and one shipped action was broken. These rows are that list.
+
+- [ ] 7.1 Red first: `tools/agent-extensions/openspec-core.test.js` asserts that the `instructions` action builds
+      `--change <name>` into the argv. The shipped table omits it, so a change named and several active, the CLI exits 1
+      with "Missing required option --change" (measured 2026-11-09). Watch the test fail, then fix the table.
+  - Verify: the named test, red line quoted before the fix and the green count after it.
+- [ ] 7.2 When no change is named and more than one is active, the tool refuses and lists the active changes instead of
+      letting the CLI error.
+  - Verify: the wiring test "instructions refuses when several changes are active" asserts the listed names.
+- [ ] 7.3 An action opens a change: `new` builds `new change <name>`, refuses a name that is not one kebab-case word,
+      and refuses a name that already exists without touching the filesystem twice.
+  - Verify: the core test asserts the argv and both refusals before any spawn (wiring test counts spawns: 0).
+- [ ] 7.4 An action archives a change, and only on the caller repeating the change name exactly; without the repeat it
+      refuses and names the count of open rows.
+  - Verify: the wiring test "archive refuses until the name is repeated" asserts the refusal, the row count, and 0
+      spawns; the same test then repeats the name and asserts one spawn.
+- [ ] 7.5 `validate` takes an optional item name with `--type change --strict`, so one change is validated without
+      walking the whole tree.
+  - Verify: the core test asserts both argv forms (with and without the item).
+- [ ] 7.6 The suite is green and the installed copy on disk carries the new actions; a fresh `pi` process lists them.
+  - Verify: `node --test tools/agent-extensions/` totals and the fresh process's tool list, both quoted.
+- [ ] 7.7 `NOTES.md` records which hand-run command each new action replaces, with the date of the run that found them.
+  - Verify: `grep -n "reached for bash" NOTES.md` names the dated line listing the hand-run commands.

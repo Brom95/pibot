@@ -21,14 +21,41 @@ const ACTIONS = {
 	changes: { argv: () => ["list", "--json"], args: {}, want: [] },
 	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
 	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--all", "--json"]), args: { change: "value" }, want: [] },
-	validate: { argv: () => ["validate", "--all", "--json"], args: {}, want: [] },
+	// One item validates alone and strictly (measured 2026-11-09: "--all" walks every change and spec in
+	// the tree, which is not what a caller asking about one change wants).
+	validate: {
+		argv: (p) => (p.item ? ["validate", p.item, "--type", "change", "--strict", "--json"] : ["validate", "--all", "--json"]),
+		args: { item: "value" },
+		want: [],
+	},
 	show: { argv: (p) => ["show", p.item, "--json"], args: { item: "value" }, want: ["item"] },
 	spec: { argv: (p) => ["show", "--spec", p.item, "--json"], args: { item: "value" }, want: ["item"] },
 	list: { argv: (p) => withFlags(["list", "--json"], p), args: { specs: "flag", changes: "flag", sort: "value" }, want: [] },
 	context: { argv: () => ["context", "--json"], args: {}, want: [] },
-	instructions: { argv: (p) => ["instructions", p.kind, "--json"], args: { kind: "value" }, want: ["kind"] },
+	// Measured 2026-11-09: without --change the CLI answers exit 1, "Missing required option --change",
+	// whenever a second change is active - the normal case in this repository.
+	instructions: {
+		argv: (p) => ["instructions", p.kind].concat(p.change ? ["--change", p.change] : []).concat(["--json"]),
+		args: { kind: "value", change: "value" },
+		want: ["kind"],
+	},
 	schemas: { argv: () => ["schemas", "--json"], args: {}, want: [] },
 	doctor: { argv: () => ["doctor", "--json"], args: {}, want: [] },
+	// The two writes this wrapper will do, in the same table as the reads so that the argv still comes
+	// from what the CLI declares and a name that is not a name dies here. The glue still asks for the
+	// change name to be repeated before it runs `archive`.
+	new: {
+		argv: (p) => ["new", "change", p.name].concat(p.schema ? ["--schema", p.schema] : []).concat(p.description ? ["--description", p.description] : []).concat(["--json"]),
+		args: { name: "value", schema: "value", description: "value" },
+		want: ["name"],
+	},
+	archive: {
+		// --json is what makes the CLI non-interactive (openspec archive --help); a prompt in a child
+		// nobody is watching is a hang until the timeout.
+		argv: (p) => ["archive", p.change, "--json"],
+		args: { change: "value" },
+		want: ["change"],
+	},
 	// The linked set - root, store, schema, git state - in one call: status --change answers it
 	// (measured 2026-11-09: bare status --json exits 1 with "Missing required option --change").
 	linked: { argv: (p) => ["status", "--change", p.change, "--json"], args: { change: "value" }, want: ["change"] },
@@ -304,8 +331,21 @@ function nearest(needle, candidates) {
 	return candidates.map((c) => [c, score(c)]).filter((x) => x[1] >= 0.5).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
 }
 
+/**
+ * Why a string is not a change name, or null when it is: one kebab-case word, at most 64 characters.
+ * A name with a slash or a dot-dot is a path; a name with a space or an underscore is the CLI
+ * guessing later. The glue asks this before it touches the filesystem.
+ */
+function changeNameProblem(name) {
+	if (typeof name !== "string" || name === "") return "a change name is one kebab-case word (lowercase letters, digits and hyphens)";
+	if (name.length > 64) return "a change name is at most 64 characters, this one is " + name.length;
+	if (!/^[a-z0-9]+([-][a-z0-9]+)*$/.test(name)) return "a change name is one kebab-case word (lowercase letters, digits and hyphens), not " + JSON.stringify(name);
+	return null;
+}
+
 module.exports = {
 	ACTIONS: ACTIONS,
+	changeNameProblem: changeNameProblem,
 	buildArgv: buildArgv,
 	fillsRoot: fillsRoot,
 	parseTasks: parseTasks,

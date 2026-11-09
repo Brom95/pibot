@@ -197,7 +197,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	// Both extensions this repository ships are loaded the way pi loads them, from the installed path.
 	const EXPECTED = {
 		"repo-index": ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"],
-		openspec: ["openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
+		openspec: ["openspec_change", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");

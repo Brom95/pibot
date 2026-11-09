@@ -107,14 +107,14 @@ function tool(f, name) {
 	return found;
 }
 
-test("the extension registers exactly the four tools the change names", () => {
+test("the extension registers exactly the five tools the change names", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t.name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
 	});
-	assert.deepEqual(registered.sort(), ["openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"].sort());
+	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"].sort());
 });
 
 test("changes: every active change comes back with its open and closed row counts", async () => {
@@ -291,4 +291,50 @@ test("the update plan runs nothing: two calls leave the installed binary byte-id
 	assert.ok(text(applied).indexOf("version before: 1.15.0") >= 0, "the answer names the version before");
 	assert.ok(text(applied).indexOf("version after:") >= 0 && text(applied).indexOf("1.16.1") >= 0, "and the version after");
 	rmSync(f.dir, { recursive: true, force: true });
+});
+
+// Measured 2026-11-09, in the first run that worked a real change through this tool. Two places it
+// still reached for the shell: the instruction call, which the CLI refuses without --change while a
+// second change is active, and opening or archiving a change, which had no action in the table at all.
+test("an instruction names its change: refused among several, filled in when one is active", async () => {
+	const many = fakeDeps();
+	const root = scratchProject(["one-change", "two-change"]);
+	const res = await tool(many, "openspec_query").execute("i1", { action: "instructions", args: { kind: "proposal" }, path: root });
+	assert.match(text(res), /belong to one change/, "the refusal says an instruction belongs to one change: " + text(res).slice(0, 90));
+	assert.ok(text(res).indexOf("one-change") >= 0 && text(res).indexOf("two-change") >= 0, "and it lists the active changes");
+	assert.equal(many.calls.cli.length, 0, "nothing ran while the question was ambiguous");
+	const one = fakeDeps();
+	const solo = scratchProject(["only-change"]);
+	await tool(one, "openspec_query").execute("i2", { action: "instructions", args: { kind: "proposal" }, path: solo });
+	assert.deepEqual(one.calls.cli[0], ["instructions", "proposal", "--change", "only-change", "--json"], "one active change is named for the caller");
+});
+
+test("a change opens only on a name that is a name, and never over an existing one", async () => {
+	const f = fakeDeps();
+	const root = scratchProject(["taken-change"]);
+	for (const bad of ["Bad Name", "snake_case", "with/slash", ".."]) {
+		const res = await tool(f, "openspec_change").execute("n-" + bad, { action: "new", change: bad, path: root });
+		assert.match(text(res), /kebab-case/, "refused " + JSON.stringify(bad) + ": " + text(res).slice(0, 80));
+	}
+	const taken = await tool(f, "openspec_change").execute("n5", { action: "new", change: "taken-change", path: root });
+	assert.match(text(taken), /already exists/, "an existing change is refused, not merged into");
+	const reserved = await tool(f, "openspec_change").execute("n6", { action: "new", change: "archive", path: root });
+	assert.match(text(reserved), /not a change name/, "and the archive directory is not a name to take");
+	assert.equal(f.calls.cli.length, 0, "none of that reached the CLI");
+	await tool(f, "openspec_change").execute("n7", { action: "new", change: "fresh-change", path: root });
+	assert.deepEqual(f.calls.cli[0], ["new", "change", "fresh-change", "--json"], "a clean name makes exactly one call, the argv the table builds");
+});
+
+test("an archive waits for the change name repeated and quotes the open rows first", async () => {
+	const f = fakeDeps();
+	const root = scratchProject(["one-change"]);
+	const asked = await tool(f, "openspec_change").execute("a1", { action: "archive", change: "one-change", path: root });
+	assert.match(text(asked), /needs confirm/, "the refusal says what it wants");
+	assert.ok(text(asked).indexOf(String(FIXTURE_OPEN)) >= 0, "and it quotes the open rows: " + text(asked).slice(0, 160));
+	assert.equal(f.calls.cli.length, 0, "nothing moved");
+	const wrong = await tool(f, "openspec_change").execute("a2", { action: "archive", change: "one-change", confirm: "one-changes", path: root });
+	assert.match(text(wrong), /needs confirm/, "a near miss is not the repeat");
+	assert.equal(f.calls.cli.length, 0, "and still nothing moved");
+	await tool(f, "openspec_change").execute("a3", { action: "archive", change: "one-change", confirm: "one-change", path: root });
+	assert.deepEqual(f.calls.cli[0], ["archive", "one-change", "--json"], "the exact name lets exactly one non-interactive call through");
 });

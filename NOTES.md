@@ -591,3 +591,37 @@ third cut, again at 15.1 s, took a run that asked for nothing at all. Evidence: 
 journalctl --user -u pibot.service. Rule for a run inside the daemon: commit before anything that can
 be lost, keep one small call between a commit and the report, and leave the closing report to the
 fresh process.
+
+## 2026-11-09 — why the index tools go unused: the price pair, measured
+
+`repo_read orientation` on this repository took **19 375 ms** cold and **391 ms** warm, the same
+task, minutes apart; the cold call rebuilt `~/.cache/pibot-ripwire/74f158241a1ea1a.idx` (8.8 MB, 13
+caches in the directory) and the tool's own note admitted it passed its 10 s bound. The same
+question with `grep -rIl` over the tree costs **210 ms**. A day of heavy edits invalidates the
+cache, and `repo-index.ts` warms in the background at activation without blocking the first call
+("no call waits for it; a call that lands before it finishes may run the parse itself"), so under
+a 15-25 s run cut and a 120 s drain the first index call of a process is a gamble against a 0.2 s
+answer that always works. Tool counts from the journal, 14 hours: `bash` 331, `codemode` 277,
+`repo_read` 16, `repo_edit` 3; in the last three hours the only `repo_read` calls were the two that
+measured this. The routing is not missing — the four verbs sit in `ALL_TOOLS`, `AGENTS.md` names
+them, and `ripwire-verbs` says when to use them — and ripwire does index TypeScript and JavaScript,
+so "the index cannot parse this" is not the excuse. The excuse is the price and the habit.
+
+## 2026-11-09 — what the first tool-driven change run still did by hand, and what covers it now
+
+The run that first worked a real change through `openspec_query` wrote down every shell command it ran for an
+OpenSpec question, so the verb table could be closed against reality and not against memory:
+
+| the shell command the run ran | what covers it now |
+|---|---|
+| `openspec list --json`, `openspec context --json`, `openspec status --change X --json`, `openspec validate --all` | actions `changes`, `context`, `status`, `validate` already existed: the shell there was habit, not a gap |
+| `openspec instructions proposal --change X --json` | action `instructions` existed but shipped **without `--change`**: while a second change is active the CLI answers exit 1, "Missing required option --change" (402 bytes, measured 2026-11-09). The table now carries the change, and the tool refuses and lists the active changes when none is named |
+| `openspec new change "<name>"` | no action existed. `openspec_change` (action `new`) does, refusing a name that is not one kebab-case word, or one already taken, before the CLI is reached |
+| `openspec archive <name>` | no action existed. `openspec_change` (action `archive`) needs the change name repeated as `confirm` and quotes the open row count before it will move anything |
+
+Three findings beside it. `install.sh` stops on an installed file that differs from the repository copy and names
+`--force`: that is the intended path for updating a changed extension (`2 installed, 0 unchanged`, then a second run
+`0 installed, 4 unchanged`, `cmp` agreeing). A running pi keeps the tools it started with, so right after an install the
+daemon still answers with the four tools it activated with; loading the installed module out-of-band registers
+`openspec_query, openspec_row_close, openspec_change, openspec_tool_state, openspec_tool_update`. And `openspec
+validate --change X` is not a flag the CLI has: the form is `openspec validate X --type change --strict`.
