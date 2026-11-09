@@ -337,6 +337,7 @@ test("the table is not silently growing flags the tests never saw", () => {
 		...Object.values(core.READ_VERBS).map((s) => s.flag),
 		...Object.values(core.EDIT_VERBS).map((s) => s.flag),
 		...Object.values(core.SHAPE_FLAGS).map((k) => k.flag),
+		"--cache", // the module adds it to every call, keyed by the repository (D1)
 		"--no-post-check",
 		...Object.values(core.EDIT_VERBS).flatMap((s) => Object.values(s.args).filter((a) => typeof a === "object").map((a) => a.flag)),
 		...Object.values(core.READ_VERBS).flatMap((s) => Object.values(s.args).filter((a) => typeof a === "object").map((a) => a.flag)),
@@ -386,3 +387,99 @@ test("no verb carries --batch: since 0.6.10 it reads a file, and a list of looku
 	assert.equal(core.allFlags().includes("--batch"), false, "the flag must not be reachable from the table");
 	assert.equal(core.stripsLegend("sweep"), false);
 });
+ 
+// ---------------------------------------------------------------------------
+// The cache path (D1), the cold-parse bound (D3) and the warming line (D2). Row 1.1-1.3 of
+// openspec/changes/the-index-is-warmed-and-the-agent-is-told.
+// ---------------------------------------------------------------------------
+
+test("the cache is keyed by the repository root: two roots two paths, one root one path", () => {
+	const a = core.cachePathFor("/repo/alpha", { home: "/home/x" });
+	const b = core.cachePathFor("/repo/beta", { home: "/home/x" });
+	assert.equal(a.ok && b.ok, true, (a.reason || b.reason) + "");
+	assert.notEqual(a.path, b.path, "two roots must not read each other's artifact");
+	assert.equal(a.path, core.cachePathFor("/repo/alpha", { home: "/home/x" }).path, "one root, one path, over and over");
+	assert.equal(a.path, core.cachePathFor("/repo/alpha/", { home: "/home/x" }).path, "a trailing slash is the same root");
+	assert.equal(a.path.indexOf("/repo"), -1, "the root is hashed, never spelled into the file name");
+});
+
+test("the default cache path is outside a temp tree and outside the ripwire checkout", () => {
+	const made = core.cachePathFor("/repo/alpha", { home: "/home/x", mustNotContain: ["/opt/ripwire"] });
+	assert.equal(made.ok, true, made.reason);
+	assert.equal(made.path.startsWith("/home/x/" + core.CACHE_HOME_SUBDIR + "/"), true, "where the artifact lives: " + made.path);
+	assert.equal(/(^|\/)tmp(\/|$)/.test(made.path), false, "an index under a temp tree dies with it: " + made.path);
+	const inside = core.cachePathFor("/repo/alpha", { home: "/opt/ripwire", mustNotContain: ["/opt/ripwire"] });
+	assert.equal(inside.ok, false, "the cache must not land in a tree this tool does not own");
+	assert.match(inside.reason, /does not write into/);
+});
+
+test("a home under a temp tree is refused, not answered with a cache that dies with it", () => {
+	const refused = core.cachePathFor("/repo/alpha", { home: "/tmp/home" });
+	assert.equal(refused.ok, false);
+	assert.match(refused.reason, /dies with it/);
+	// A caller who names a directory out loud is taken at their word: refusing here would leave the
+	// tool with no cache at all, which is the defect D1 exists to remove.
+	assert.equal(core.cachePathFor("/repo/alpha", { cacheDir: "/tmp/scratch/idx" }).ok, true);
+});
+
+test("a root that is not absolute is refused: the key must mean one repository", () => {
+	for (const bad of ["repo/alpha", "", "   ", null, undefined, 42]) {
+		const made = core.cachePathFor(bad, { home: "/home/x" });
+		assert.equal(made.ok, false, JSON.stringify(bad) + " must not key a cache");
+		assert.match(made.reason, /absolute repository root|repository root is the key/);
+	}
+	assert.equal(core.cachePathFor("/repo/alpha", { home: "" }).ok, false, "no home, no directory, no guess");
+});
+
+test("--cache goes out on a read verb and on an edit verb, right behind the repository", () => {
+	const cache = "/home/x/" + core.CACHE_HOME_SUBDIR + "/e9602a6bd7fe194.idx";
+	const read = core.buildArgv({ path: "/repo", verb: "callers", args: { symbol: "X" }, cache });
+	assert.equal(read.ok, true, read.reason);
+	assert.deepEqual(read.argv, ["/repo", "--cache=" + cache, "--callers=X"]);
+	const edit = core.buildArgv({ path: "/repo", verb: "replace_body", args: { symbol: "g", payload: "x" }, cache: "/c.idx" });
+	assert.equal(edit.ok, true, edit.reason);
+	assert.equal(edit.argv[0], "/repo", "the repository still comes first");
+	assert.equal(edit.argv[1], "--cache=/c.idx", "and the cache is named before any verb flag");
+	// The flag is not invented: the --help guard above reads it off the CLI, and a call without a
+	// cache is still legal, so the shape tests keep their exact argv.
+	assert.equal(core.buildArgv({ path: "/repo", verb: "callers", args: { symbol: "X" } }).argv.includes("--cache"), false);
+});
+
+test("a cache path that is not absolute is refused before anything is started", () => {
+	const built = core.buildArgv({ path: "/repo", verb: "callers", args: { symbol: "X" }, cache: "relative/x.idx" });
+	assert.equal(built.ok, false);
+	assert.match(built.reason, /absolute path/);
+});
+
+test("a call past its bound names the wait; a call inside it says nothing", () => {
+	const cold = core.coldParseNotice({ elapsedMs: 12400, boundMs: 10000, cachePath: "/home/x/.cache/pibot-ripwire/a.idx" });
+	assert.match(cold, /^note: this answer took 12\.4 s, past the 10\.0 s bound/);
+	assert.match(cold, /cache path is what to look at/);
+	assert.ok(cold.includes("/home/x/.cache/pibot-ripwire/a.idx"), "the line names the cache it means");
+	assert.equal(cold.split("\n").length, 1, "one line, whatever it says");
+	for (const within of [0, 1, 9999, 10000]) {
+		assert.equal(core.coldParseNotice({ elapsedMs: within, boundMs: 10000 }), "", within + " ms is inside the bound it was given");
+	}
+});
+
+test("the bound is crossed on milliseconds too, because a test does not sit through a parse", () => {
+	// D3 in one line: the bound is an argument, so the test that crosses it costs milliseconds.
+	const crossed = core.coldParseNotice({ elapsedMs: 3, boundMs: 1 });
+	assert.match(crossed, /^note: this answer took 3 ms, past the 1 ms bound/);
+	for (const junk of [undefined, null, NaN, "10000", {}]) {
+		assert.equal(core.coldParseNotice({ elapsedMs: junk, boundMs: 10000 }), "", String(junk) + " is not a measurement");
+	}
+});
+
+test("the warming line is one line, names what it did, and is silent when nothing was done", () => {
+	const started = core.warmNotice({ state: "started", pid: 4242, cachePath: "/home/x/.cache/pibot-ripwire/a.idx" });
+	assert.match(started, /^note: this process started warming/);
+	assert.ok(started.includes("pid 4242"), "the reader can look the process up: " + started);
+	assert.ok(started.includes("no call waits for it"), "the line says no answer was held up: " + started);
+	assert.equal(started.split("\n").length, 1);
+	assert.ok(Buffer.byteLength(started, "utf8") < 400, "the line stays one line: " + Buffer.byteLength(started, "utf8") + " B");
+	assert.match(core.warmNotice({ state: "off" }), /PIBOT_RIPWIRE_WARM=0/);
+	assert.equal(core.warmNotice({ state: "" }), "", "nothing said when nothing happened");
+	assert.equal(core.warmNotice(undefined), "");
+});
+

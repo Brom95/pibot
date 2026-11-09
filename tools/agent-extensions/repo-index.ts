@@ -7,7 +7,7 @@
 // pibot's install.sh copies it to ~/.pi/agent/extensions/ ; a new pi process is what picks it up.
 
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import core from "./repo-index-core.js";
 
 export type RunResult = {
@@ -30,6 +30,17 @@ export type Deps = {
 	repoRoot: () => Promise<string>;
 	clone: string;
 	binPath: string;
+	/** Where one index per repository root lives (D1); "" when there is no absolute place for it. */
+	cacheDir: string;
+	home: string;
+	/** ripwire refuses a --cache whose parent is missing (measured), so the tool makes the directory. */
+	ensureCacheDir: (dir: string) => void;
+	/** Past this many milliseconds a call is allowed to name the wait a cold parse (D3). */
+	parseBoundMs: number;
+	/** Warming on or off, read from PIBOT_RIPWIRE_WARM (D2). */
+	warm: boolean;
+	/** The background warming process: no shell, no detached, unref'd, nobody awaits it (D2). */
+	spawnChild: (binary: string, argv: string[], opts: object) => any;
 };
 
 // The ceiling D8 asks for: measured answers in this repository ran up to 47 806 bytes (row 1.3),
@@ -37,6 +48,10 @@ export type Deps = {
 const DEFAULT_MAX_ANSWER_BYTES = 24000;
 const DEFAULT_READ_TIMEOUT_MS = 120000;
 const DEFAULT_EDIT_TIMEOUT_MS = 180000;
+// D3: the bound past which a call may say the wait was a cold parse. Measured 2026-11-08 on this
+// repository: a warm call 172-420 ms, the slowest warm verb (--cochange) 3.6 s, a cold parse 95-98 s.
+// The number is an argument so a test crosses it on milliseconds (AGENTS.md, "No real time in tests").
+const DEFAULT_PARSE_BOUND_MS = 10000;
 const RESERVE_PER_PART = 320; // the lines that frame and summarise a part of a sweep
 const MIN_PART_BYTES = 400; // under this a truncated answer is not worth reading
 
@@ -87,6 +102,7 @@ export function makeRunCli(binary: string) {
 
 export function defaultDeps(): Deps {
 	const binary = process.env.PIBOT_RIPWIRE_BIN || "ripwire";
+	const home = process.env.HOME || "";
 	const git = process.env.PIBOT_GIT_BIN || "git";
 	const runGit = makeRunCli(git);
 	return {
@@ -100,6 +116,12 @@ export function defaultDeps(): Deps {
 		repoRoot: makeRepoRoot(runGit),
 		clone: process.env.PIBOT_RIPWIRE_CLONE || "/home/brom/ripwire",
 		binPath: process.env.PIBOT_RIPWIRE_BIN_PATH || (process.env.HOME ? process.env.HOME + "/.local/bin/ripwire" : ".local/bin/ripwire"),
+		home,
+		cacheDir: process.env.PIBOT_RIPWIRE_CACHE_DIR || (home !== "" ? home + "/" + core.CACHE_HOME_SUBDIR : ""),
+		ensureCacheDir: (dir: string) => { mkdirSync(dir, { recursive: true }); },
+		parseBoundMs: envInt("PIBOT_REPO_INDEX_PARSE_BOUND_MS", DEFAULT_PARSE_BOUND_MS),
+		warm: process.env.PIBOT_RIPWIRE_WARM !== "0",
+		spawnChild: (binary: string, argv: string[], opts: object) => spawn(binary, argv, opts),
 	};
 }
 
@@ -115,6 +137,77 @@ function makeRepoRoot(runGit: Deps["runGit"]) {
 		const ran = await runGit(["rev-parse", "--show-toplevel"], undefined, 10000);
 		cached = ran.failedToStart || ran.code !== 0 ? "" : ran.stdout.trim().split("\n")[0];
 		return cached;
+	};
+}
+
+/**
+ * One cache path per repository root (design D1). The key is the root, so two projects open on one
+ * machine never read each other's artifact, and the directory is made here because ripwire refuses a
+ * --cache whose parent does not exist rather than losing the cache quietly. A refusal is returned,
+ * not swallowed: an answer built on the TMPDIR cache behind our back would be the defect we came to
+ * remove, wearing the mask of success.
+ */
+export function makeCache(deps: Deps) {
+	const byRoot = new Map<string, string>();
+	return function cache(root: string): { path: string; reason: string } {
+		const known = byRoot.get(root);
+		if (known !== undefined) return { path: known, reason: "" };
+		const made = core.cachePathFor(root, { home: deps.home, cacheDir: deps.cacheDir, mustNotContain: [deps.clone] });
+		if (!made.ok) return { path: "", reason: made.reason };
+		try {
+			deps.ensureCacheDir(made.dir);
+		} catch (err) {
+			return { path: "", reason: "the cache directory " + made.dir + " could not be made: " + String(err) };
+		}
+		byRoot.set(root, made.path);
+		return { path: made.path, reason: "" };
+	};
+}
+
+/**
+ * The background warming of this process' own root (design D2). One per root per process; the child
+ * is unref'd and lives in our process group, so it dies with a drain instead of eating CPU on a
+ * machine that runs a local model next door. Nothing awaits it and nothing blocks on it: a call that
+ * arrives while it runs is answered by its own run of the CLI. PIBOT_RIPWIRE_WARM=0 starts nothing.
+ */
+export function makeWarming(deps: Deps, cache: (root: string) => { path: string; reason: string }) {
+	const started = new Set<string>();
+	let pending = "";
+	return {
+		start(root: string) {
+			if (deps.warm === false) {
+				if (pending === "") pending = core.warmNotice({ state: "off" });
+				return null;
+			}
+			if (typeof root !== "string" || root === "" || started.has(root)) return null;
+			// A request the module can refuse must not reach the machine: no cache path, no process.
+			const cached = cache(root);
+			if (cached.reason !== "") return null;
+			const built = core.buildArgv({ path: root, verb: "file_map", cache: cached.path });
+			if (!built.ok) return null;
+			started.add(root);
+			let child = null;
+			try {
+				// No `detached`, deliberately: an orphaned parser would outlive the drain and compete with
+				// the local model for a core. No `shell` either - argv goes to the binary as built.
+				child = deps.spawnChild(deps.binary, built.argv, { shell: false, stdio: "ignore" });
+			} catch (err) {
+				return null;
+			}
+			if (child) {
+				// Nobody watches the warming: without a listener a failed start would be an uncaught error.
+				if (typeof child.on === "function") child.on("error", () => { /* the call itself still works */ });
+				if (typeof child.unref === "function") child.unref();
+			}
+			pending = core.warmNotice({ state: "started", pid: child && child.pid ? child.pid : null, cachePath: cached.path });
+			return child;
+		},
+		/** The one line this process owes the first answer that can carry it, or "" if it already paid. */
+		noteOnce(): string {
+			const line = pending;
+			pending = "";
+			return line;
+		},
 	};
 }
 
@@ -157,16 +250,20 @@ function readParameters(verbs: string[]) {
 		type: "object",
 		properties: {
 			path: { type: "string", description: "Which repository to ask: leave it out for the one the working directory sits in, name another when the question is about it (absolute, or relative to the working directory)." },
-			verb: { type: "string", enum: verbs, description: "One lookup. Verbs: " + verbList + "." },
+			verb: { type: "string", enum: verbs, description: "One lookup; give this or calls. Verbs: " + verbList + "." },
 			args: objectSchema({ description: "The verb's own arguments (symbol, task, pattern, endpoints, location, file, names, claim, expr...)." }),
 				shape: objectSchema({ description: "How much comes back: rank_top, token_budget, max_tokens, limit, offset, rank_by, order, adaptive, detail, signatures_only, no_route, no_mention_boost, sections, handles, machine. token_budget is a soft row target. machine asks ripwire for JSON, which six verbs answer; limit and offset page only the verbs ripwire itself calls pageable. A knob this verb does not read is dropped from the call and the answer says which one - read that line and ask again without it, the answer in the other shape is already complete." }),
 			calls: {
 				type: "array",
 				items: { type: "object", properties: { verb: { type: "string", enum: verbs }, args: objectSchema({}), shape: objectSchema({}) }, required: ["verb"] },
-				description: "Several lookups in one call, answered in the order they are given.",
+				description: "Several lookups in one call, answered in the order they are given. Give this or verb.",
 			},
 		},
-		required: ["verb"],
+		// Nothing is required: path defaults to the repository this process sits in, and either verb or
+		// calls answers the request. Requiring verb here would refuse a calls-only request inside pi's
+		// own validator, before this tool sees it (measured live 2026-11-08), and neither-of-them is a
+		// refusal the tool names.
+		required: [],
 	};
 }
 
@@ -185,19 +282,17 @@ function editParameters(verbs: string[]) {
 	};
 }
 
-async function runOne(deps: Deps, path: string, request: { verb: string; args: Record<string, unknown>; shape: Record<string, unknown> }, ceilingBytes: number, timeoutMs: number, signal?: AbortSignal) {
-	const built = core.buildArgv({ path, verb: request.verb, args: request.args, shape: request.shape });
+async function runOne(deps: Deps, path: string, request: { verb: string; args: Record<string, unknown>; shape: Record<string, unknown> }, ceilingBytes: number, timeoutMs: number, signal?: AbortSignal, cachePath?: string) {
+	const built = core.buildArgv({ path, verb: request.verb, args: request.args, shape: request.shape, cache: cachePath });
 	if (!built.ok) {
 		const hint = built.help && built.help.length ? " (it takes: " + built.help.join(", ") + ")" : "";
-		return { ok: false, text: "REFUSED: " + built.reason + hint };
+		return { ok: false, text: "REFUSED: " + built.reason + hint, notes: [] };
 	}
+	const began = Date.now();
 	const ran = await deps.runCli(built.argv, built.stdin, timeoutMs, signal);
-	// A knob the verb does not read was already dropped by the module; the caller still has to learn
-	// it was dropped, or it reads a full text answer as if it had asked for JSON.
-	const droppedText = (built.dropped || []).map((d) => "note: " + d + "").join("\n");
-	const withDrops = (text: string) => (droppedText ? droppedText + "\n" + text : text);
-	if (ran.failedToStart) return { ok: false, text: "FAILED: " + deps.binary + " did not start: " + ran.failedToStart };
-	if (ran.killed) return { ok: false, text: "FAILED: no answer within " + timeoutMs + " ms, the process was stopped" };
+	const elapsedMs = Date.now() - began;
+	if (ran.failedToStart) return { ok: false, text: "FAILED: " + deps.binary + " did not start: " + ran.failedToStart, notes: [] };
+	if (ran.killed) return { ok: false, text: "FAILED: no answer within " + timeoutMs + " ms, the process was stopped", notes: [] };
 	// Two boundaries the module keeps: ripwire often writes the answer on the SAME line as its format
 	// legend, so only the comment span goes away (row 2.6 family, measured in the tests), and the
 	// legend is removed only where it is a large share of the answer - see core's LEGEND_STRIPPED.
@@ -208,8 +303,18 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 	const note = stripped === raw ? "" : core.floorNotice(stripped);
 	const annotated = note ? note + "\n" + stripped : stripped;
 	const cut = core.truncateAnswer({ text: annotated, ceilingBytes });
-	if (ran.code !== 0) return { ok: false, text: withDrops("REFUSED (exit " + ran.code + "): " + cut.text) };
-	return { ok: true, text: withDrops(cut.text) };
+	// Notes go up to the top of the whole answer rather than into one part of it: a five-lookup sweep
+	// must not say the same thing five times, and the first line is where a caller learns that the
+	// wait it watched was a cold index build. Two kinds: what the call did to the request (a knob the
+	// verb does not read - the module dropped it, and the caller still has to learn it was dropped, or
+	// it reads a full text answer as if it had asked for JSON), and what the wait cost (design D3, and
+	// the bound is an argument, so a test crosses it on milliseconds).
+	const notes: string[] = [];
+	const cold = core.coldParseNotice({ elapsedMs, boundMs: deps.parseBoundMs, cachePath: cachePath || "" });
+	if (cold !== "") notes.push(cold);
+	for (const d of built.dropped || []) notes.push("note: " + d + "");
+	if (ran.code !== 0) return { ok: false, text: "REFUSED (exit " + ran.code + "): " + cut.text, notes };
+	return { ok: true, text: cut.text, notes };
 }
 
 /**
@@ -258,14 +363,24 @@ async function gather(deps: Deps, clone: string, fetch: boolean, signal?: AbortS
 	return { ok: true as const, unreachable, version, head, newest, revision: version.ok ? version.builtFrom : null };
 }
 
-export function buildTools(deps: Deps) {
+export function buildTools(
+	deps: Deps,
+	shared?: { cache?: ReturnType<typeof makeCache>; warming?: ReturnType<typeof makeWarming> },
+) {
 	const readVerbs = core.verbNames("read");
 	const editVerbs = core.verbNames("edit");
+	// One cache resolution and one warming state per process, shared by both surfaces so the two tools
+	// cannot disagree about which artifact they are reading.
+	const cache = (shared && shared.cache) || makeCache(deps);
+	const warming = (shared && shared.warming) || makeWarming(deps, cache);
 
 	const repoRead = {
 		name: "repo_read",
 		label: "Repository read",
-		description: "Ask this repository through the ripwire index: what is here, who calls what, what a change touches, how one variable flows, what a name is worth deleting. One call answers one lookup or a list of them.",
+		// The fork lives where the choice is made, the way the built-in read/write pair route between
+		// themselves ("Use read to examine files instead of cat or sed"): the agent decides here, and pays
+		// for the sentence once per prompt instead of paying for a wrong verb every time it guesses.
+		description: "Ask this repository through the ripwire index: what is here, who calls what, what a change touches, how one variable flows, what a name is worth deleting. Connections, bodies and the price of an edit belong here; a literal string in the source belongs to an ordinary file search. One call answers one lookup or a list of them.",
 		promptSnippet: "Read a repository through its index: orientation, symbols, callers and uses, blast radius, one variable's flow, many lookups in one call.",
 		promptGuidelines: [
 			"For who-calls-this, what-touches-this or what-a-change-is-worth use repo_read (verbs callers, callees, uses, reach, affected_tests), not grep and not a whole-file read.",
@@ -286,6 +401,10 @@ export function buildTools(deps: Deps) {
 			if (!existsSync(path) || !statSync(path).isDirectory()) {
 				return textResult("repo_read: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
+			const cached = cache(path);
+			if (cached.reason !== "") {
+				return textResult("repo_read: " + cached.reason, { refused: true });
+			}
 			const requests: { verb: string; args: Record<string, unknown>; shape: Record<string, unknown> }[] = [];
 			if (Array.isArray(params.calls) && params.calls.length > 0) {
 				for (const one of params.calls) requests.push({ verb: one.verb, args: one.args || {}, shape: one.shape || {} });
@@ -300,21 +419,25 @@ export function buildTools(deps: Deps) {
 				return textResult("repo_read: at most " + most + " lookups in one call (the answer bound is " + deps.maxAnswerBytes + " bytes)", { refused: true });
 			}
 			const parts: string[] = [];
+			const notes: string[] = [];
 			let answered = 0;
 			let failed = 0;
 			for (let i = 0; i < requests.length; i += 1) {
 				const label = describeRequest(requests[i]);
 				const head = requests.length > 1 ? "part " + (i + 1) + " of " + requests.length + " - " + label : label;
-				const ran = await runOne(deps, path, requests[i], ceiling, deps.readTimeoutMs, signal);
+				const ran = await runOne(deps, path, requests[i], ceiling, deps.readTimeoutMs, signal, cached.path);
 				if (ran.ok) answered += 1; else failed += 1;
+				for (const n of ran.notes) if (!notes.includes(n)) notes.push(n);
 				parts.push("--- " + head + ": " + ran.text);
 			}
 			const summary = requests.length > 1 ? "\n" + requests.length + " lookups: " + answered + " answered, " + failed + " refused or failed." : "";
 			// details.refused means only "this call was refused whole"; a part that failed is
 			// counted in failed, so the two never mean different things in the same field.
+			const warm = warming.noteOnce();
+			const front = (warm === "" ? [] : [warm]).concat(notes);
 			return {
-				content: [{ type: "text" as const, text: parts.join("\n") + summary }],
-				details: { lookups: requests.length, answered, failed, ceilingBytes: ceiling, binary: deps.binary },
+				content: [{ type: "text" as const, text: (front.length ? front.join("\n") + "\n" : "") + parts.join("\n") + summary }],
+				details: { lookups: requests.length, answered, failed, ceilingBytes: ceiling, binary: deps.binary, cachePath: cached.path, warmLine: warm !== "" },
 			};
 		},
 	};
@@ -341,14 +464,20 @@ export function buildTools(deps: Deps) {
 			if (!existsSync(path) || !statSync(path).isDirectory()) {
 				return textResult("repo_edit: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
+			const cached = cache(path);
+			if (cached.reason !== "") {
+				return textResult("repo_edit: " + cached.reason, { refused: true });
+			}
 			const request = {
 				verb: String(params.verb),
 				args: { symbol: params.symbol, payload: params.payload, target_file: params.target_file, skip_post_check: params.skip_post_check },
 				shape: {},
 			};
-			const ran = await runOne(deps, path, request, deps.maxAnswerBytes, deps.editTimeoutMs, signal);
-			const details = { verb: request.verb, symbol: String(params.symbol), refused: !ran.ok, binary: deps.binary };
-			return textResult(("repo_edit " + request.verb + ": ") + ran.text, details);
+			const ran = await runOne(deps, path, request, deps.maxAnswerBytes, deps.editTimeoutMs, signal, cached.path);
+			const warm = warming.noteOnce();
+			const front = (warm === "" ? [] : [warm]).concat(ran.notes);
+			const details = { verb: request.verb, symbol: String(params.symbol), refused: !ran.ok, binary: deps.binary, cachePath: cached.path, warmLine: warm !== "" };
+			return textResult((front.length ? front.join("\n") + "\n" : "") + ("repo_edit " + request.verb + ": ") + ran.text, details);
 		},
 	};
 
@@ -453,5 +582,19 @@ export function buildTools(deps: Deps) {
 
 export default function activate(pi: { registerTool: (tool: unknown) => void }, injected?: Partial<Deps>) {
 	const deps: Deps = { ...defaultDeps(), ...(injected || {}) };
-	for (const tool of buildTools(deps)) pi.registerTool(tool);
+	const cache = makeCache(deps);
+	const warming = makeWarming(deps, cache);
+	for (const tool of buildTools(deps, { cache, warming })) pi.registerTool(tool);
+	// D2: warm the root this process is about, in the background, and never let an answer wait for it.
+	// The promise is not awaited - activation owes the tools, not the parse. Nothing logs here: pi's
+	// stdout is the RPC channel and the bridge buffers its stderr to the end of the process, so the
+	// one line the process owes is carried by the first answer that can hold it (core.warmNotice).
+	void deps
+		.repoRoot()
+		.then((root) => {
+			if (root !== "") warming.start(root);
+		})
+		.catch(() => {
+			/* a root this process cannot name is a root it cannot warm; every call still names its cache */
+		});
 }

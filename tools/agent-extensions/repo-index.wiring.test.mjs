@@ -9,7 +9,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "nod
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTools, makeRunCli, defaultDeps } from "./repo-index.ts";
+import { buildTools, makeRunCli, defaultDeps, makeCache, makeWarming } from "./repo-index.ts";
+import { toolCost } from "../measure/agent-tool-cost.mjs";
 
 const BINARY = process.env.PIBOT_RIPWIRE_BIN || "ripwire";
 const HAVE_CLI = spawnSync(BINARY, ["--version"], { encoding: "utf8" }).status === 0;
@@ -41,8 +42,12 @@ function fixtureRepo() {
 	return dir;
 }
 
+// The tests keep the artifacts they cause out of the machine's real cache directory, and a named
+// cacheDir is what lets a test assert the exact path a call carried.
+const CACHE_DIR = join(mkdtempSync(join(tmpdir(), "repo-index-cache-")), "c");
+
 function toolsWith(overrides) {
-	const deps = Object.assign(defaultDeps(), overrides || {});
+	const deps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR }, overrides || {});
 	const tools = {};
 	for (const tool of buildTools(deps)) tools[tool.name] = tool;
 	return tools;
@@ -310,3 +315,255 @@ test("a text verb asked for JSON and a page still answers, and names the knobs i
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+// rank_top is a third measured case, and the live probe that found it cost an answer: asked of
+// verb search with shape rank_top, the tool part came back saying
+//   REFUSED (exit 1): ripwire: --top-k narrows only ...
+// (2026-11-08). The set below is every read verb probed with --top-k=2 against this build that
+// evening; the ones listed here exit 1 and lose the answer, the rest read it or say so in text.
+test("rank_top is dropped and named on the verbs whose call --top-k refuses, and still sent where it is read", async () => {
+	const runner = emptyRunner();
+	const tools = toolsWith({ ...runner });
+	const refuses = ["callers", "callees", "uses", "definitions", "reach", "search", "file_map", "people", "cochange", "locate_name", "doc_mentions", "deletable", "external_surface", "call_path", "check_claim", "quality_baseline"];
+	for (const verb of refuses) {
+		const noArgs = ["file_map", "external_surface", "quality_baseline", "people", "cochange"].includes(verb);
+		const argsByVerb = { definitions: { names: "Manager" }, check_claim: { claim: "Manager exists in the index" }, call_path: { endpoints: "Manager Manager" }, search: { pattern: "Manager" }, locate_name: { name: "Manager" } };
+		const args = noArgs ? undefined : (argsByVerb[verb] ?? { symbol: "Manager" });
+		const asked = { verb, ...(args ? { args } : {}), shape: { rank_top: 7 } };
+		const out = await tools.repo_read.execute("tk-" + verb, { path: ANY_DIR, ...asked });
+		const argv = runner.calls[runner.calls.length - 1].argv;
+		assert.equal(argv.some((t) => t.startsWith("--top-k")), false, verb + " must not be sent --top-k: this build exits 1 on it and the answer is lost");
+		assert.match(text(out), /note: rank_top: --top-k is refused by /, verb + " has to say what was dropped: " + text(out));
+	}
+	for (const verb of ["orientation", "outline", "fetch_body", "line_context", "docs_recall", "imitate"]) {
+		const asked = verb === "orientation" || verb === "docs_recall" || verb === "imitate"
+			? { verb, args: { task: "t" }, shape: { rank_top: 7 } }
+			: { verb, args: { symbol: "Manager" }, shape: { rank_top: 7 } };
+		const out = await tools.repo_read.execute("tkok-" + verb, { path: ANY_DIR, ...asked });
+		const argv = runner.calls[runner.calls.length - 1].argv;
+		assert.ok(argv.includes("--top-k=7"), verb + " reads --top-k and must keep it: " + JSON.stringify(argv));
+		assert.equal(text(out).includes("rank_top"), false, verb + " kept the knob, so there is nothing to say: " + text(out));
+	}
+});
+
+
+// ---------------------------------------------------------------------------
+// The cache path, the warming, the cold bound and the byte ceilings of the declarations.
+// Rows 1.1, 1.2, 1.3, 2.1 and 5.6 of openspec/changes/the-index-is-warmed-and-the-agent-is-told.
+// ---------------------------------------------------------------------------
+
+test("every call names the cache of its own root, and the directory is made before the CLI is started", async () => {
+	const one = mkdtempSync(join(tmpdir(), "repo-index-root-"));
+	const two = mkdtempSync(join(tmpdir(), "repo-index-root-"));
+	const order = [];
+	const calls = [];
+	const tools = toolsWith({
+		ensureCacheDir: (dir) => order.push("mkdir " + dir),
+		runCli: async (argv, stdin, timeoutMs) => { order.push("cli"); calls.push({ argv, stdin, timeoutMs }); return { code: 0, stdout: "answer", stderr: "", killed: false, failedToStart: null }; },
+	});
+	const argOf = (i) => calls[i].argv.find((t) => t.startsWith("--cache="));
+	const first = await tools.repo_read.execute("cache1", { path: one, verb: "callers", args: { symbol: "f" } });
+	await tools.repo_read.execute("cache2", { path: one, verb: "callers", args: { symbol: "f" } });
+	await tools.repo_read.execute("cache3", { path: two, verb: "callers", args: { symbol: "f" } });
+	try {
+		assert.ok(argOf(0), "a call that does not name its cache leaves the artifact to a temp tree: " + JSON.stringify(calls[0].argv));
+		assert.equal(calls[0].argv[1], argOf(0), "the cache is named right behind the repository, before any verb flag");
+		assert.equal(argOf(0).startsWith("--cache=" + CACHE_DIR + "/"), true, "under the directory this tool owns: " + argOf(0));
+		assert.equal(argOf(1), argOf(0), "one root, one artifact, over and over");
+		assert.notEqual(argOf(2), argOf(0), "two roots must not read each other's artifact");
+		assert.equal(first.details.cachePath, argOf(0).slice("--cache=".length), "the answer says which artifact it read");
+		// Made again for the second root, and that repetition is the point: a directory something outside
+		// this process removed is repaired before the next call rather than refused, and ripwire answers a
+		// --cache whose parent is missing with a refusal that names the missing directory.
+		assert.deepEqual(order, ["mkdir " + CACHE_DIR, "cli", "cli", "mkdir " + CACHE_DIR, "cli"], "no CLI run is ever the first thing this tool does about the cache directory of a root");
+	} finally {
+		rmSync(one, { recursive: true, force: true });
+		rmSync(two, { recursive: true, force: true });
+	}
+});
+
+test("a cache that cannot be named is a named refusal, and nothing is started on somebody else's cache", async () => {
+	const runner = emptyRunner();
+	const tools = toolsWith({ ...runner, cacheDir: "", home: "" });
+	const out = await tools.repo_read.execute("cache-bad", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
+	assert.equal(out.details.refused, true);
+	assert.match(text(out), /no absolute directory to hold the index/);
+	assert.equal(runner.calls.length, 0, "a call with nowhere to put its artifact must not run at all");
+});
+
+test("a call past its cold-parse bound names the bound on its first line; a call inside it says nothing", async () => {
+	// D3 in practice: the bound arrives as an argument, so this test costs milliseconds and never sits
+	// through a parse. Three milliseconds of a real call are enough to outlive a one-millisecond bound.
+	const slowRunner = async () => {
+		await new Promise((resolve) => setTimeout(resolve, 3));
+		return { code: 0, stdout: "answer", stderr: "", killed: false, failedToStart: null };
+	};
+	const crossed = await toolsWith({ runCli: slowRunner, parseBoundMs: 1 }).repo_read.execute("cold", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
+	const body = text(crossed);
+	assert.match(body, /^note: this answer took \d+ ms, past the 1 ms bound/, body);
+	assert.ok(body.split("\n")[0].includes(CACHE_DIR), "the line names the cache whose build it may have been: " + body.split("\n")[0]);
+	assert.ok(body.includes("answer"), "the note does not eat the answer");
+	const inside = await toolsWith({ runCli: slowRunner, parseBoundMs: 1000000 }).repo_read.execute("warm", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
+	assert.equal(text(inside).includes("bound"), false, "a warm answer is not annotated: " + text(inside));
+	assert.equal(text(inside).includes("note:"), false, text(inside));
+});
+
+test("the environment decides whether this process warms anything, and defaultDeps is where it is read", () => {
+	const was = process.env.PIBOT_RIPWIRE_WARM;
+	try {
+		process.env.PIBOT_RIPWIRE_WARM = "0";
+		assert.equal(defaultDeps().warm, false, "PIBOT_RIPWIRE_WARM=0 turns warming off at the door");
+		process.env.PIBOT_RIPWIRE_WARM = "1";
+		assert.equal(defaultDeps().warm, true, "any other value leaves warming on");
+		delete process.env.PIBOT_RIPWIRE_WARM;
+		assert.equal(defaultDeps().warm, true, "unset means on");
+	} finally {
+		if (was === undefined) delete process.env.PIBOT_RIPWIRE_WARM;
+		else process.env.PIBOT_RIPWIRE_WARM = was;
+	}
+});
+
+test("the warming runs once per root per process, is not detached, unrefs its child, and starts nothing when refused", () => {
+	const spawned = [];
+	const spawnChild = (binary, argv, opts) => {
+		const child = { events: [], unrefCalls: 0, on(ev) { child.events.push(ev); }, unref() { child.unrefCalls += 1; } };
+		spawned.push({ binary, argv, opts, child });
+		return child;
+	};
+	const deps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR, spawnChild });
+	const warming = makeWarming(deps, makeCache(deps));
+	const started = warming.start(ANY_DIR);
+	assert.equal(spawned.length, 1, "one warming per root per process");
+	assert.equal(warming.start(ANY_DIR), null, "a second request for the same root starts nothing");
+	assert.equal(spawned.length, 1, "still one process");
+	assert.ok(started && started.unrefCalls === 1, "the child is unref'd: nothing in this process waits for it");
+	const { binary, argv, opts, child } = spawned[0];
+	assert.equal(binary, deps.binary, "the warming asks the same CLI the calls ask");
+	assert.equal(argv[0], ANY_DIR, "and asks it about the root this process sits in");
+	assert.equal(argv.includes("--tree"), true, "the warming is a whole-tree pass: " + JSON.stringify(argv));
+	assert.ok(argv.some((t) => t.startsWith("--cache=")), "it warms the very artifact the calls will read: " + JSON.stringify(argv));
+	assert.equal("detached" in opts, false, "a detached parser would outlive the drain and eat a core next to the local model: " + JSON.stringify(opts));
+	assert.notEqual(opts.detached, true, "detached:false would be the same promise, spelled");
+	assert.equal(opts.shell, false, "argv goes to the binary as built, never through a shell");
+	assert.equal(opts.stdio, "ignore", "nobody reads the warming's output");
+	assert.ok(child.events.includes("error"), "a child that fails to start must have a listener, or its error is uncaught");
+	// A request the module refuses never reaches the machine.
+	const refusedDeps = Object.assign(defaultDeps(), { cacheDir: "", home: "", spawnChild });
+	assert.equal(makeWarming(refusedDeps, makeCache(refusedDeps)).start(ANY_DIR), null);
+	assert.equal(spawned.length, 1, "a root with nowhere to put its artifact starts no process");
+	// Switched off means no process at all; that the calls still work is the next test's question.
+	const offDeps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR, warm: false, spawnChild });
+	assert.equal(makeWarming(offDeps, makeCache(offDeps)).start(ANY_DIR), null, "warm=false starts nothing");
+	assert.equal(spawned.length, 1, "off means off");
+});
+
+test("the first answer says what this process did about warming, and no second answer repeats it", async () => {
+	const quiet = async () => ({ code: 0, stdout: "answer", stderr: "", killed: false, failedToStart: null });
+	const startedDeps = Object.assign(defaultDeps(), {
+		cacheDir: CACHE_DIR,
+		runCli: quiet,
+		spawnChild: () => ({ pid: 4242, on() {}, unref() {} }),
+	});
+	const cache = makeCache(startedDeps);
+	const warming = makeWarming(startedDeps, cache);
+	warming.start(ANY_DIR);
+	const tools = {};
+	for (const tool of buildTools(startedDeps, { cache, warming })) tools[tool.name] = tool;
+	const first = await tools.repo_read.execute("warm1", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
+	assert.match(text(first), /note: this process started warming its own repository index in the background at activation/);
+	assert.ok(text(first).includes("pid 4242"), "the reader can look the process up: " + text(first).split("\n")[0]);
+	assert.equal(first.details.warmLine, true, "the answer says out loud that it carried the line");
+	const second = await tools.repo_read.execute("warm2", { path: ANY_DIR, verb: "callers", args: { symbol: "f" } });
+	assert.equal(text(second).includes("started warming"), false, "one line per process, not one per call: " + text(second));
+	assert.equal(second.details.warmLine, false);
+	// The same debt, on the other surface: whichever call comes first pays it, once.
+	const offDeps = Object.assign(defaultDeps(), { cacheDir: CACHE_DIR, runCli: quiet, warm: false, spawnChild: () => ({ on() {}, unref() {} }) });
+	const offCache = makeCache(offDeps);
+	const offWarming = makeWarming(offDeps, offCache);
+	offWarming.start(ANY_DIR);
+	const offTools = {};
+	for (const tool of buildTools(offDeps, { cache: offCache, warming: offWarming })) offTools[tool.name] = tool;
+	const edit = await offTools.repo_edit.execute("warmedit", { path: ANY_DIR, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
+	assert.match(text(edit), /PIBOT_RIPWIRE_WARM=0/, "a switched-off warming is said once too: " + text(edit));
+	const againEdit = await offTools.repo_edit.execute("warmedit2", { path: ANY_DIR, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
+	assert.equal(text(againEdit).includes("PIBOT_RIPWIRE_WARM"), false, text(againEdit));
+});
+
+// Row 5.6: a codemode script reaches a registered tool as `tools.<name>.execute(id, params)`, and
+// that is the whole surface it needs. Held as a test, because a live run only proves that one tool
+// was visible to one process at one moment.
+test("both surfaces answer a caller that reaches them the way codemode does, content and details included", async () => {
+	const runner = emptyRunner();
+	const tools = toolsWith({ ...runner });
+	for (const name of ["repo_read", "repo_edit"]) {
+		const tool = tools[name];
+		assert.equal(typeof tool.execute, "function", name + " must hand execute to a script caller");
+		assert.equal(typeof tool.name, "string", name + " must be reachable by name");
+		assert.equal(tool.parameters.type, "object", name + " must declare the arguments a script caller passes");
+	}
+	const read = await tools.repo_read.execute("script1", { path: ANY_DIR, verb: "callers", args: { symbol: "Manager" } });
+	assert.ok(Array.isArray(read.content) && read.content.length > 0, "content[] is what a script caller reads");
+	assert.ok(read.content.every((part) => part.type === "text" && typeof part.text === "string"), JSON.stringify(read.content));
+	assert.equal(typeof read.details, "object", "details is what a script caller counts");
+	const sweep = await tools.repo_read.execute("script2", { path: ANY_DIR, calls: [{ verb: "callers", args: { symbol: "Manager" } }, { verb: "uses", args: { symbol: "Client" } }] });
+	assert.equal(sweep.details.lookups, 2, "one entry for a list of lookups, so a script caller asks twice in one round trip");
+	assert.equal(runner.calls.length, 3, "2 + 1 CLI runs");
+	const edit = await tools.repo_edit.execute("script3", { path: ANY_DIR, verb: "replace_body", symbol: "f", payload: "int f(void) {}" });
+	assert.equal(edit.details.refused, false, text(edit));
+});
+
+
+// ---------------------------------------------------------------------------
+// The shape a caller outside the module uses. Found live, 2026-11-08: a codemode script asked
+// repo_read for a calls array alone and pi's own validator answered
+//   Validation failed for tool "repo_read": - verb: missing
+// before the tool's code ever ran. A parameter the schema requires is a promise to every caller,
+// so the promise is held here as a test, not in a comment.
+// ---------------------------------------------------------------------------
+
+test("a calls-only request survives the harness validator, because the schema does not demand verb", () => {
+	const read = toolsWith({}).repo_read.parameters;
+	assert.equal(Array.isArray(read.required), true, "required is a list the harness validates against");
+	assert.equal(read.required.includes("verb"), false, "a schema that requires verb refuses the calls array it advertises: " + JSON.stringify(read.required));
+	assert.equal(read.required.includes("path"), false, "path stays optional: leaving it out asks the repository the process sits in");
+	assert.deepEqual(read.properties.calls.items.required, ["verb"], "inside the list every entry still names its own verb");
+	assert.equal(read.properties.verb.enum.length > 1, true, "and the single-lookup shape stays offered");
+});
+
+test("neither a verb nor a calls list is a named refusal, and a calls list alone is answered", async () => {
+	const runner = emptyRunner();
+	const tools = toolsWith({ ...runner });
+	const neither = await tools.repo_read.execute("no-verb", { path: ANY_DIR });
+	assert.equal(neither.details.refused, true);
+	assert.match(text(neither), /give one verb, or a calls array/, text(neither));
+	assert.ok(Array.isArray(neither.details.verbs) && neither.details.verbs.length > 1, "the refusal brings the verbs with it");
+	assert.equal(runner.calls.length, 0, "a request that names nothing must not start the CLI");
+	const only = await tools.repo_read.execute("calls-only", { path: ANY_DIR, calls: [{ verb: "callers", args: { symbol: "f" } }, { verb: "uses", args: { symbol: "g" } }] });
+	assert.equal(only.details.answered, 2, text(only));
+});
+// The byte ceilings of the four declarations, measured in this run by the rule the measuring script
+// owns (tools/measure/agent-tool-cost.mjs against the repository copy): repo_read 4264 (desc 326),
+// repo_edit 2024, ripwire_state 1395, ripwire_update 1334, total 9017. Before the fork sentence
+// repo_read measured 4139 (desc 201) - the +158 B is the routing the spec asks for plus the two
+// sentences naming that either verb or calls answers a request (+33 B of schema, measured after the
+// validator refused a calls-only request live), and row 2.1 set
+// the ceiling at 4380 B. Growing past a ceiling here means re-measuring, not rounding the ceiling.
+const MAX_PROMPT_BYTES = { repo_read: 4297, repo_edit: 2024, ripwire_state: 1395, ripwire_update: 1334, total: 9050 };
+
+test("MAX_PROMPT_BYTES: the routing between the index and a literal search sits in the description, at the measured size", () => {
+	const tools = toolsWith({});
+	let sum = 0;
+	for (const name of ["repo_read", "repo_edit", "ripwire_state", "ripwire_update"]) {
+		const cost = toolCost(tools[name]);
+		sum += cost.total;
+		assert.ok(cost.total <= MAX_PROMPT_BYTES[name], name + " costs " + cost.total + " B, over the measured " + MAX_PROMPT_BYTES[name] + " B: re-measure with tools/measure/agent-tool-cost.mjs and say so in the row");
+	}
+	assert.ok(sum <= MAX_PROMPT_BYTES.total, "the four together cost " + sum + " B, over the measured " + MAX_PROMPT_BYTES.total + " B");
+	const read = tools.repo_read.description;
+	assert.match(read, /literal string in the source belongs to an ordinary file search/, "the description must send a literal search elsewhere");
+	assert.match(read, /Connections, bodies and the price of an edit belong here/, "and keep the index's own questions here");
+	assert.equal(read.includes("whole-file read"), false, "the description routes; it does not restate the guidelines");
+	assert.ok(Buffer.byteLength(read, "utf8") <= 326, "the description alone stays the measured 326 B: " + Buffer.byteLength(read, "utf8"));
+	// The +33 B of this run sit in the schema, not in the prose, and the ceiling above is what holds them.
+});
+

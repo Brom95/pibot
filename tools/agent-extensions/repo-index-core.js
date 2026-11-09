@@ -11,6 +11,8 @@
 
 "use strict";
 
+const crypto = require("node:crypto");
+
 // Verbs that answer "what is here, what touches what, what is it worth". The names are the
 // agent's, the flags are ripwire's.
 const READ_VERBS = {
@@ -85,8 +87,25 @@ const PAGED = new Set([
 	"reach", "deletable", "search",
 ]);
 
+/**
+ * Which verbs lose the whole answer when --top-k is handed to them: ripwire exits 1. Probed verb
+ * by verb with --top-k=2 against ripwire 0.6.10 built_from=fc0e35967 on 2026-11-08, the same
+ * evening a live request for shape.rank_top on verb search came back "REFUSED (exit 1)". The
+ * other verbs either honour the knob (orientation, outline, fetch_body, line_context, docs_recall,
+ * imitate) or answer anyway and say "--top-k is not read by ..." in the text (symbol, trace,
+ * variable_flow, interface_impls, join_symbols, affected_tests) - only the exit-1 set is dropped.
+ */
+const TOP_K_REFUSED = new Set([
+	"callers", "callees", "uses", "definitions", "reach", "search", "file_map", "people",
+	"cochange", "locate_name", "doc_mentions", "deletable", "external_surface", "call_path",
+	"check_claim", "quality_baseline",
+]);
+
 /** A knob this verb does not read, said in one line instead of paid for with a failed call. */
 function droppedKnob(name, verb, flag) {
+	if (name === "rank_top") {
+		return `rank_top: --top-k is refused by ${flag} on this ripwire - bound the answer with limit, offset or token_budget instead`;
+	}
 	if (name === "machine") {
 		return `machine: ${flag} answers in text on this ripwire (JSON is ${[...JSON_ANSWERED].join(", ")}) - the text is below, no knob needed`;
 	}
@@ -164,8 +183,16 @@ function buildArgv(request) {
 	if (typeof request.path !== "string" || request.path === "") {
 		return refuse("a repository path is required");
 	}
+	// The repository's own cache path, named on every call: a reboot or a /tmp clean-up must not make
+	// the next question pay for the parse again (design D1).
+	if (request.cache !== undefined && request.cache !== null && request.cache !== "") {
+		if (typeof request.cache !== "string" || request.cache.charAt(0) !== "/") {
+			return refuse("cache path must be an absolute path, got " + JSON.stringify(request.cache));
+		}
+	}
 	let stdin;
 	const argv = [request.path];
+	if (request.cache) argv.push("--cache=" + request.cache);
 	// A verb with no arguments is a switch: the CLI flag is the whole request.
 	if (Object.keys(spec.args).length === 0) argv.push(spec.flag);
 
@@ -229,6 +256,10 @@ function buildArgv(request) {
 			dropped.push(droppedKnob(name, verb, spec.flag));
 			continue;
 		}
+		if (name === "rank_top" && TOP_K_REFUSED.has(verb)) {
+			dropped.push(droppedKnob(name, verb, spec.flag));
+			continue;
+		}
 		if ((name === "limit" || name === "offset") && !PAGED.has(verb)) {
 			dropped.push(droppedKnob(name, verb, spec.flag));
 			continue;
@@ -273,10 +304,95 @@ function allFlags() {
 		}
 	}
 	for (const knob of Object.values(SHAPE_FLAGS)) flags.add(knob.flag);
+	flags.add("--cache"); // neither a verb flag nor a shape knob: the module adds it to every call
 	flags.add("--no-post-check"); // an edit verb carries it through its own argument
 	return [...flags].sort();
 }
 
+
+// ---------------------------------------------------------------------------
+// Where a repository's index lives (design D1). TMPDIR is not a home: a reboot or a /tmp clean-up
+// throws the artifact away and the next question pays for the parse again - measured on this
+// repository at 95-98 s cold against 180 ms warm, 4 731 878 B for the artifact of one root. The key
+// is the repository root: one daemon serves many projects, and every root owns one artifact. ripwire
+// refuses a --cache whose parent directory is missing (measured 2026-11-08: it names the directory
+// instead of losing the cache silently), so making the directory belongs to the caller and naming
+// the path belongs to here.
+// ---------------------------------------------------------------------------
+
+const CACHE_HOME_SUBDIR = ".cache/pibot-ripwire";
+const CACHE_KEY_HEX = 15; // 60 bits of a sha256 over the root: two roots sharing a path is not a practical worry
+
+/**
+ * The cache path of one repository root.
+ *
+ * @param {string} root absolute repository root - the key
+ * @param {{home?: string, cacheDir?: string, mustNotContain?: string[]}} [options]
+ * @returns {{ok: true, path: string, dir: string, key: string, root: string} | {ok: false, reason: string}}
+ */
+function cachePathFor(root, options) {
+	const opts = options || {};
+	if (typeof root !== "string" || root.trim() === "") return refuse("cache: the repository root is the key, and it is missing");
+	if (root.charAt(0) !== "/") return refuse("cache: the key must be an absolute repository root, got " + JSON.stringify(root));
+	const home = typeof opts.home === "string" ? opts.home : process.env.HOME || "";
+	const named = typeof opts.cacheDir === "string" && opts.cacheDir !== "";
+	const dir = named ? opts.cacheDir : home !== "" ? home + "/" + CACHE_HOME_SUBDIR : "";
+	if (dir === "" || dir.charAt(0) !== "/") return refuse("cache: there is no absolute directory to hold the index (name cacheDir or set HOME)");
+	// Only the default is guarded against a temp tree: a caller naming a directory under one made that
+	// choice out loud, and arguing twice would leave it with no cache at all.
+	if (!named && /(^|\/)tmp(\/|$)/.test(dir)) return refuse("cache: " + dir + " sits under a directory named tmp, and an index there dies with it; name cacheDir outside one");
+	const trimmed = root.replace(/\/+$/, "");
+	const key = crypto.createHash("sha256").update(trimmed, "utf8").digest("hex").slice(0, CACHE_KEY_HEX);
+	const file = dir.replace(/\/+$/, "") + "/" + key + ".idx";
+	for (const inside of opts.mustNotContain || []) {
+		const base = typeof inside === "string" ? inside.replace(/\/+$/, "") : "";
+		if (base !== "" && (file === base || file.startsWith(base + "/"))) {
+			return refuse("cache: " + file + " would land inside " + base + ", a tree this tool does not write into");
+		}
+	}
+	return { ok: true, path: file, dir: dir, key: key, root: trimmed };
+}
+
+/**
+ * How a call names a wait it was told about beforehand (design D3). The bound is an argument, so a
+ * test crosses it on milliseconds instead of sitting through the production wait. The line asserts
+ * only that the bound was crossed - which is why it never has to be right about why the answer was
+ * slow, and cannot lie about a hang.
+ *
+ * @param {{elapsedMs: number, boundMs: number, cachePath?: string}} request
+ * @returns {string} one note line, or "" when the call stayed inside the bound
+ */
+/** A span a note may print without pretending at precision: seconds from a second up, ms below. */
+function prettySpan(ms) {
+	return ms >= 1000 ? (ms / 1000).toFixed(1) + " s" : Math.round(ms) + " ms";
+}
+
+function coldParseNotice(request) {
+	const took = Number(request && request.elapsedMs);
+	const bound = Number(request && request.boundMs);
+	if (!Number.isFinite(took) || !Number.isFinite(bound) || bound < 0 || took <= bound) return "";
+	const cache = request && typeof request.cachePath === "string" && request.cachePath !== ""
+		? " The cache this call used is " + request.cachePath + "."
+		: "";
+	return "note: this answer took " + prettySpan(took) + ", past the " + prettySpan(bound)
+		+ " bound this tool was given. If the index for that cache had not been built yet, that build is where the time went; the next call on the same cache answers in a fraction of it, and if it does not, the cache path is what to look at." + cache;
+}
+
+/**
+ * The one line that says what this process did about warming the index (design D2). The glue states
+ * it once per process, in the first answer that can carry it: the fact is about the process, and an
+ * agent reading an unexpectedly slow answer is exactly where it belongs.
+ *
+ * @param {{state: string, pid?: number|null, cachePath?: string}} request
+ */
+function warmNotice(request) {
+	const state = request && request.state;
+	if (state === "off") return "note: index warming is switched off for this process (PIBOT_RIPWIRE_WARM=0), so the first call on a cold cache pays the parse.";
+	if (state !== "started") return "";
+	const pid = request.pid ? " pid " + request.pid + "," : "";
+	const cache = typeof request.cachePath === "string" && request.cachePath !== "" ? " cache " + request.cachePath : "";
+	return "note: this process started warming its own repository index in the background at activation," + pid + " and no call waits for it; a call that lands before it finishes may run the parse itself" + cache + ".";
+}
 
 // ---------------------------------------------------------------------------
 // The size bound of an answer (design D8). The ceiling is handed in by the caller -
@@ -564,6 +680,10 @@ module.exports = {
 	formatPlan,
 	buildArgv,
 	allFlags,
+	cachePathFor,
+	CACHE_HOME_SUBDIR,
+	coldParseNotice,
+	warmNotice,
 	verbNames,
 	lookup,
 	truncateAnswer,

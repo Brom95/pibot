@@ -157,6 +157,15 @@ go-raw-строке. Рабочая форма: `String.raw` и никаких b
 Третий способ: правку делает `python3`, запускаемый из `tools.bash`. Признак того, что подстановка съела
 escape: `go build` ругается на `undefined: regexp` / `newline in rune literal` на строке, которую правили.
 
+Тот же класс ловушек на стороне JavaScript (добавлено тем же вечером, та же причина — кавычки
+внутри кавычек): payload, собранный массивом строк в одинарных кавычках, рвётся на первой же
+кавычке текста (`SyntaxError: expecting ';'` — и ни одного вызова инструмента не сделано, то есть
+ошибку видно до дела, а не после). Рабочая форма для чужого языка — `String.raw` шаблонным
+литералом: в нём `\n` доходит до файла двумя знаками, а кавычек внутри не боятся. Якоря для
+`tools.edit` снимают тем же способом, которым их проверяют: `python3 -c` с `repr` по номерам
+строк, а не по памяти после частичного чтения (замер вечера: `edits[0]` не нашёлся из-за двух
+слов, которых не было в воспроизведённой строке, и правка не прошла целиком).
+
 
 ## 2026-11-08 — индекс греется сам: артефакт вне TMPDIR, разогрев не detached, граница разбора приходит аргументом
 
@@ -220,3 +229,77 @@ change `the-given-up-ask-still-owns-the-session`).** Замер журнала p
 
 Тесты: `internal/pi/closing_ask_abandoned_turn_test.go` (два) и
 `internal/manager/runledger_store_concurrent_save_test.go` (два); оба красных сняты до правки.
+
+## 2026-11-08, вечер — живой прогон поверхностей из codemode: форма вызова и одна найденная им схема
+
+`await tools.repo_read({ path, verb, args })` и `await tools.repo_edit({ path, verb, symbol, payload })`
+из скрипта отвечают **строкой** — `content` и `details` до скрипта не доходят, и `r.content.map` по
+такому ответу бросает `cannot read property 'map' of undefined`. Правка дошла до диска: в fixture
+`p.c` `helper` стал `return a+2;`, вторая функция не тронута; квитанция `repo_edit` назвала span, `replaced_bytes=30`, `old_file_bytes=70`, `new_file_bytes=70`. Два обращения к инструментам в одном
+заходе — это и есть ответ на строку 5.6; тест поверхности держит контракт `content`/`details`, а
+живой прогон держит форму вызова из скрипта.
+
+`schema` у `repo_read` требовал `verb`, и пиров валидатор отвергал запрос с одним лишь `calls`
+ещё до тела инструмента: `Validation failed for tool "repo_read": - verb: missing` (замер живым
+вызовом 2026-11-08 в 22:04). Красный тест снят первым (`a calls-only request survives the harness
+validator`), правка — `required: []`, а отказ «ни глагола, ни списка» остаётся названным в самом
+инструменте. Цена объявления выросла с 4 264 до 4 297 байт (схема 2 565 → 2 598), сумма четырёх —
+с 9 017 до 9 050 байт; потолок `MAX_PROMPT_BYTES` переснят этим же прогоном и остаётся ниже
+потолка строки 2.1 (4 380). Тесты после правки: 84 проверки, 84 pass, 0 fail, 0 skipped — на node
+v26.13.0 и на v24.22.0 одинаково.
+
+Строка 4.1 и то, чего журнал не может. Процесс моста поднялся в 21:59:01 (pid 1738440); ошибок
+загрузки расширений в его журнале ноль, всего строк 432, из них **ноль** строк про разогрев — четыре
+совпадения по слову `repo-index|warming|extension` это мои же строки `run_block` с текстом моих же
+команд. Расширение не пишет в журнал нарочно: stdout pi — канал RPC, а stderr мост забирает в буфер
+`cmd.Stderr = &stderrBuf` (`internal/pi/client.go:205`) и отдаёт его только вместе с процессом. Строку
+о разогреве несёт первый ответ (`core.warmNotice`). Артефакт этого корня — 4 923 539 B,
+`~/.cache/pibot-ripwire/74f158241a1ea1a.idx`, mtime 22:09:48; у fixture-корня свой artifact в 471 B
+(`e428521f34bb426.idx`, 22:10:19), каталог кэса целиком 9.3 MB — ключ по корню работает. Первый
+вызов к этому корню из нового процесса: 237 ms (второй, такой же: 231 ms), то есть тёплый: холодный
+разбор стоил бы 95-98 с.
+
+## 2026-11-08, 22:30 — живые числа поверхности repo-index после смены схемы и после установки
+
+- Схема поверхности правится только новым процессом. Пир до рестарта отвергал вызов вида
+  «path + calls без verb» строкой «must have required property 'verb'»: в памяти процесса жила
+  схема с required: ["verb"]. После install.sh --force и рестарта (22:15) тот же вызов прошёл за
+  36 мс, ответ 1 001 B.
+- Разогрев на активации видно в первом ответе процесса. Первая строка ответа:
+  «note: this process started warming its own repository index in the background at activation,
+  pid 1752590, and no call waits for it; a call that lands before it finishes may run the parse
+  itself cache /home/brom/.cache/pibot-ripwire/74f158241a1ea1a.idx». callers по прогретому корню
+  следом — 233 мс.
+- Первый uses по новому символу стоит секунды, повтор — нет: 10 485 мс (1 258 B), затем тот же
+  символ 247 мс (598 B) и другой символ 236 мс (520 B). reach с machine:true — 450 мс и 6 321 B
+  против 654 B того же вопроса текстом, то есть в 9.6 раз дороже; годится только чтобы разобрать
+  ответ скриптом.
+- shape.rank_top — третья засада после machine и limit. Живой запрос search c rank_top получил
+  «REFUSED (exit 1): ripwire: --top-k narrows only ...». Прогнаны все глаголы чтения с
+  --top-k=2 (22:27): 16 глаголов теряют ответ (callers, callees, uses, definitions, reach,
+  search, file_map, people, cochange, locate_name, doc_mentions, deletable, external_surface,
+  call_path, check_claim, quality_baseline); 6 читают молча (orientation, outline, fetch_body,
+  line_context, docs_recall, imitate); 6 отвечают и дописывают «--top-k is not read by» (symbol,
+  trace, variable_flow, interface_impls, join_symbols, affected_tests). Снятие лежит в
+  TOP_K_REFUSED (repo-index-core.js), держит его тест «rank_top is dropped and named on the
+  verbs whose call --top-k refuses, and still sent where it is read».
+- Тесты поверхности: 85 тестов, 0 падений на node v26.13.0 и на v24.22.0 (четыре файла
+  tools/agent-extensions/*.test.js и *.test.mjs).
+- Каталог расширения — ~/.pi/agent/extensions/repo-index/ с index.ts (35 312 B) и
+  repo-index-core.js (36 656 B). Pi читает любой .ts или .js в корне каталога расширения как
+  отдельное расширение, поэтому модуль не может называться extension.ts: файл с main() вместо
+  factory даёт «does not export a valid factory function» (скил pi-extension-layout-and-load-check).
+  install.sh --force пишет именно в repo-index/ и заменяет модуль, если он отличается.
+- Сколько стоит объявление поверхности (замер 22:30): repo_read 4 297 B (schema 2 598,
+  guidelines 1 227), repo_edit 2 024 B, ripwire_state 1 395 B, ripwire_update 1 334 B —
+  9 050 B на четверых, из них guidelines 3 085 B.
+- Цена записи MCP зависит от того, как она объявлена. agent-prompt-cost.py по сессии
+  2026-11-08T15-04-48-160Z_01a1bbb0 (этот процесс, MCP объявлен сводкой): блок <mcp_servers>
+  337 B, строка, называющая ripwire, 199 B; полные декларации — 41 367 B на 21 инструмент, из
+  них 11 581 B на 9 записей с ripwire. В процессе 18:45 того же дня (сессия 01847e16) тот же
+  блок стоил 10 948 B: там объявлены все 35 глаголов по отдельности. Разница — не цена самой
+  записи, а цена её объявления: поля exposure и toolExposure в ~/.pi/agent/mcp.json оставляют в
+  промпте сводку и заставляют модель идти за глаголами через tool_search.
+- Оба глагола вызываются из codemode-скрипта напрямую: tools.repo_read({...}) и
+  tools.repo_edit({...}) дают ответ в том же прогоне (read 36 мс/1 001 B, edit 73 мс/1 075 B);
+  форма tools.repo_read.execute(id, args) используется тестами, в тестах 30 таких вызовов.
