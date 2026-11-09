@@ -918,3 +918,17 @@ was measured:
   `templates` and `init` do not. The wrapper declares it per action and refuses it elsewhere, so an argument that
   the CLI would not accept never reaches it. Today this machine registers no stores, so the rule costs one line of
   guidance instead of twelve recipes in six files.
+
+### 2026-11-09, night — where this change stands when the daemon comes back
+
+`one-openspec-skill-carries-the-pipeline`: 10 of 11 rows closed, row 4.1 open, and it is open for one reason only -
+the daemon that would answer the two calls was started at 20:59:27 (MainPID 2544764) and therefore loaded the
+extension without `openspec_project`. Everything else in 4.1 is measured and committed: 166 tests / 166 pass in
+`node --test tools/agent-extensions/` (163 before the tool was added), `install.sh --extension=openspec --force`
+replaced both files and `cmp` says both identical (`tools/agent-extensions/openspec.ts` = `index.ts`, core file
+identical), and a fresh node process loading the installed copy against the real CLI answered `{"stores": [],
+"status": []}` for stores, refused the init with `ran: false` and created no directory, and returned the CLI's own
+`no_registered_stores` for a store the machine does not have. What 4.1 still wants from the restarted daemon is the
+same two calls through its own tools and `systemctl --user is-active` with the new MainPID; `openspec_query action=rows
+change=one-openspec-skill-carries-the-pipeline` repeats that. Commits: `bc15dbd` (four archives), `daddc87` (this
+change). Working tree clean.
