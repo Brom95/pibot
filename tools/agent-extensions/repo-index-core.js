@@ -378,12 +378,22 @@ function coldParseNotice(request) {
 		+ " bound this tool was given. If the index for that cache had not been built yet, that build is where the time went; the next call on the same cache answers in a fraction of it, and if it does not, the cache path is what to look at." + cache;
 }
 
+// The bound a first call honours while it waits for the warming this process started. One copy
+// lives here; the extension reads PIBOT_RIPWIRE_WARM_WAIT_MS over it. Twelve seconds is the number
+// measured 2026-11-09: a cold parse of this repository on an idle machine ran 19.4 s, and a call that
+// waits should learn it gave up before the parse would have finished anyway.
+const DEFAULT_WARM_WAIT_MS = 12000;
+
 /**
  * The one line that says what this process did about warming the index (design D2). The glue states
  * it once per process, in the first answer that can carry it: the fact is about the process, and an
  * agent reading an unexpectedly slow answer is exactly where it belongs.
  *
- * @param {{state: string, pid?: number|null, cachePath?: string}} request
+ * Since the change first-index-call-waits-for-warm the first call is no longer free of the warming:
+ * it waits for it up to the bound, then answers from the warm cache. The sentence names that bound,
+ * because a reader watching the first call for ten seconds has to be told what is being waited for.
+ *
+ * @param {{state: string, pid?: number|null, cachePath?: string, boundMs?: number}} request
  */
 function warmNotice(request) {
 	const state = request && request.state;
@@ -391,7 +401,40 @@ function warmNotice(request) {
 	if (state !== "started") return "";
 	const pid = request.pid ? " pid " + request.pid + "," : "";
 	const cache = typeof request.cachePath === "string" && request.cachePath !== "" ? " cache " + request.cachePath : "";
-	return "note: this process started warming its own repository index in the background at activation," + pid + " and no call waits for it; a call that lands before it finishes may run the parse itself" + cache + ".";
+	const bound = request.boundMs && request.boundMs > 0 ? request.boundMs : DEFAULT_WARM_WAIT_MS;
+	return "note: this process started warming its own repository index in the background at activation," + pid + " and the first call on that root waits for it up to " + prettySpan(bound) + "; a call whose wait runs out refuses and names the warming process" + cache + ".";
+}
+
+/**
+ * What a call says when the warming it waited for did not deliver a warm cache. Five parts the
+ * caller has to be able to act on: the action it gave up on, the cache path, the warming's pid, the
+ * time waited, and the fact that no parse was started. A refusal that hides which of them it dropped
+ * is the mistake this module already made once with a missing ripwire binary, and the same rule
+ * answers it here: name the parts, do not guess on the caller's behalf.
+ *
+ * @param {{action: string, outcome: string, pid?: number|null, cachePath?: string, waitedMs?: number, exitCode?: number|null}} request
+ */
+function warmWaitNotice(request) {
+	const r = request || {};
+	const action = r.action ? String(r.action) : "the call";
+	const pid = r.pid ? "pid " + r.pid : "a warmer whose pid ripwire did not report";
+	const cache = typeof r.cachePath === "string" && r.cachePath !== "" ? ", cache " + r.cachePath : "";
+	const waited = typeof r.waitedMs === "number" ? "waited " + prettySpan(r.waitedMs) : "waited as long as it was allowed";
+	if (r.outcome === "died") {
+		const code = typeof r.exitCode === "number" && r.exitCode !== 0 ? " exit " + r.exitCode : " no exit code";
+		return "note: the background warming (" + pid + cache + ") died with" + code + " - " + waited +
+			". This call ran the index itself instead of waiting again, so the cache is being filled as it answers.";
+	}
+	if (r.outcome === "lost-the-wait") {
+		return "note: the background warming (" + pid + cache + ") is still running - " + waited +
+			". This call ran the index itself rather than refuse, so a second parse is now in flight for the same cache.";
+	}
+	if (r.outcome === "refuse-after-death") {
+		return "REFUSED: " + action + " found the index warming had died (" + pid + cache + ", " + waited +
+			"), and only one call per process may re-run the parse itself. No parse was started for this call; retry it and the next one warms the index on its own.";
+	}
+	return "REFUSED: " + action + " gave up waiting for the index to warm (" + pid + cache + ", " + waited +
+		"), and no parse was started. Retry the call - the warming may have finished - or lower the bound with PIBOT_RIPWIRE_WARM_WAIT_MS.";
 }
 
 // ---------------------------------------------------------------------------
@@ -684,6 +727,8 @@ module.exports = {
 	CACHE_HOME_SUBDIR,
 	coldParseNotice,
 	warmNotice,
+	warmWaitNotice,
+	DEFAULT_WARM_WAIT_MS,
 	verbNames,
 	lookup,
 	truncateAnswer,

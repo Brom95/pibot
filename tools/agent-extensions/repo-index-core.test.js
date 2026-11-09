@@ -471,15 +471,42 @@ test("the bound is crossed on milliseconds too, because a test does not sit thro
 	}
 });
 
-test("the warming line is one line, names what it did, and is silent when nothing was done", () => {
-	const started = core.warmNotice({ state: "started", pid: 4242, cachePath: "/home/x/.cache/pibot-ripwire/a.idx" });
+test("the warming line is one line, states the bound the first call honours, and is silent when nothing was done", () => {
+	const started = core.warmNotice({ state: "started", pid: 4242, cachePath: "/home/x/.cache/pibot-ripwire/a.idx", boundMs: 12000 });
 	assert.match(started, /^note: this process started warming/);
 	assert.ok(started.includes("pid 4242"), "the reader can look the process up: " + started);
-	assert.ok(started.includes("no call waits for it"), "the line says no answer was held up: " + started);
+	// Row 1.6 of first-index-call-waits-for-warm: the line states the bound the first call honours
+	// instead of promising that no call waits. A reader watching a slow first call has to know what is
+	// being waited for and when to stop watching.
+	assert.match(started, /waits for it up to 12\.0 s/, "the bound is in the sentence: " + started);
+	assert.ok(!/no call waits/.test(started), "the old promise is gone: " + started);
 	assert.equal(started.split("\n").length, 1);
 	assert.ok(Buffer.byteLength(started, "utf8") < 400, "the line stays one line: " + Buffer.byteLength(started, "utf8") + " B");
+	// The bound arrives as an argument, so a test that passes Milliseconds(1) reads 1 ms here and not
+	// the production twelve seconds - the repository rule about a bound the test has to outrun.
+	assert.match(core.warmNotice({ state: "started", pid: 1, boundMs: 1 }), /up to 1 ms/);
 	assert.match(core.warmNotice({ state: "off" }), /PIBOT_RIPWIRE_WARM=0/);
 	assert.equal(core.warmNotice({ state: "" }), "", "nothing said when nothing happened");
 	assert.equal(core.warmNotice(undefined), "");
+});
+
+test("a wait that did not deliver names the five parts the caller can act on", () => {
+	// Row 1.3 of first-index-call-waits-for-warm: the action, the cache path, the warming pid, the time
+	// waited, and that no parse was started. Missing any of them, the caller cannot decide whether to
+	// retry, to lower the bound, or to go back to grep - which is the whole point of the refusal.
+	const five = (text) => {
+		assert.ok(/verb outline/.test(text), "the action: " + text);
+		assert.ok(/\/x\/i\.idx/.test(text), "the cache path: " + text);
+		assert.ok(/pid 4242/.test(text), "the warming pid: " + text);
+		assert.ok(/waited 12\.0 s/.test(text), "the time waited: " + text);
+		assert.match(text, /no parse was started/i, "that nothing was parsed: " + text);
+	};
+	five(core.warmWaitNotice({ action: "verb outline", outcome: "timeout", pid: 4242, cachePath: "/x/i.idx", waitedMs: 12000 }));
+	five(core.warmWaitNotice({ action: "verb outline", outcome: "refuse-after-death", pid: 4242, cachePath: "/x/i.idx", waitedMs: 12000 }));
+	// A death is told, never hidden (row 1.5), and the recovery run is described as what it did.
+	const died = core.warmWaitNotice({ action: "verb outline", outcome: "died", pid: 4242, cachePath: "/x/i.idx", waitedMs: 3000, exitCode: 1 });
+	assert.match(died, /^note: the background warming .*died with exit 1/, died);
+	assert.match(died, /ran the index itself/, "the recovery is stated: " + died);
+	assert.ok(Buffer.byteLength(died, "utf8") < 500, "a note stays short: " + Buffer.byteLength(died, "utf8") + " B");
 });
 
