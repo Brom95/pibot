@@ -68,16 +68,17 @@ If a price cannot be measured in one call, the row that makes it measurable is t
 - The extension: a new action is added in the shape of the table it joins, with its refusals tested before
   any spawn.
 
-## Traps (all hit while doing this)
+## Two traps of this method
 
-- `head -c` closing a pipe early makes the writer print **nothing** and exit as if healthy. Redirect to a
-  file or use `sed -n`; do not conclude the command is broken.
-- A running process keeps the tools it started with. A tool is "used" only once a **fresh** process lists
-  it; installing a file proves nothing about the live process.
-- Writing a tool call as text in a message does not run it. If the run is waiting on a result, issue the
-  call, do not quote it.
-- Escaping a backtick inside a shell heredoc inside a script string breaks the script before it runs. Text
-  with quotes or backticks goes in with the file-writing tool, then `cat`.
+Script traps - the pipe closed early by `head -c`, the tool call written as text, the quoting of a heredoc
+built inside a script string - live in the `codemode-inpractice` skill and are not copied here. These two
+belong to auditing:
+
+- A running process keeps the tools it started with. A tool counts as "used" only once a **fresh** process
+  lists it; installing a file proves nothing about the live one.
+- A tool answers in whatever shape its owner chose: parts in an array, or a bare string. Read the shape in
+  the same expression that made the call (`openspec_*` answers as a plain string, measured 2026-11-09), or
+  the answer arrives as nothing and the run declares a working tool broken.
 
 ## Self-check before reporting
 
