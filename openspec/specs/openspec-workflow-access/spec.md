@@ -52,7 +52,9 @@ after the change. A row without a Verify line SHALL NOT be closed silently.
 
 For every question the CLI can answer, the system SHALL run that CLI and pass its answer through, including its
 failure. The system SHALL NOT invent an answer a failed CLI did not give, and SHALL NOT rephrase a schema or a template
-it was given.
+it was given. Where the CLI's failure message sits inside its own JSON envelope, the system SHALL answer with the
+sentences that envelope carries - what is wrong and, when the CLI states one, what would fix it - within the bound the
+answer already keeps; it SHALL NOT fall back to a fragment of that JSON when the envelope named something readable.
 
 #### Scenario: The CLI answers
 
@@ -64,15 +66,35 @@ it was given.
 - **WHEN** the CLI exits non-zero
 - **THEN** the answer carries the exit code and the CLI's own message, and adds nothing
 
+#### Scenario: The refusal is inside the CLI's own envelope
+
+- **WHEN** the CLI exits non-zero with a JSON answer that names the problems it found
+- **THEN** the answer the agent reads quotes those problems, with the file each one is about, and not a fragment of
+  the JSON that carried them
+
 ### Requirement: One call returns what is linked to a change
 
-The system SHALL answer, in one call, the linked set of a change: its open rows with their Verify lines, the status of
-its artifacts, the spec capabilities its delta touches, and the validation result.
+The system SHALL answer, for a named change, in one call: its identity (root, schema, change name), the state of its
+artifacts in the CLI's own words, its open rows with the Verify lines they demand, the spec capabilities its delta
+touches, the result of validating the change, and its row counts. Each part SHALL name the command or the file it came
+from, so that a report can quote one part and say where that number stands. This requirement replaces the narrower
+promise this same file carried before (the linked set without identity, without counts, and without the source of each
+part): one text, not two that say different amounts.
 
 #### Scenario: Picking up a change after a restart
 
 - **WHEN** the agent resumes work on a change it has not read in this process
 - **THEN** one call gives the open rows, the Verify lines they demand, the artifact states and the delta's capabilities
+
+#### Scenario: A part has no answer
+
+- **WHEN** the change has no delta directory, or the CLI refuses to validate it
+- **THEN** that part says what it is (no delta, or the CLI's own refusal), and the other parts are answered anyway
+
+#### Scenario: The counts ride with the parts
+
+- **WHEN** an agent reads a linked answer in order to write its report
+- **THEN** the row counts come with it, stamped with the file they were counted from, and no second question is needed
 
 ### Requirement: The wrapper's own version is visible and updated by word
 
@@ -99,6 +121,8 @@ update request with the exact command it would run, changing nothing until the r
 
 The system SHALL take the repository as an argument and answer for that repository, so that the same tool serves
 projects other than the one it was written in, and SHALL say plainly when the given directory holds no OpenSpec root.
+The command the answer is built from SHALL run in the repository the call named, so that one answer never carries
+counts from one project and words from another.
 
 #### Scenario: A different repository
 
@@ -109,6 +133,12 @@ projects other than the one it was written in, and SHALL say plainly when the gi
 
 - **WHEN** the named directory has no OpenSpec root
 - **THEN** the answer says that, and creates nothing
+
+#### Scenario: The command runs where the call pointed
+
+- **WHEN** the call names a repository that is not the one this process works in
+- **THEN** the command producing the answer runs in the named repository, and the answer carries neither the process's
+  own directory nor its change names
 
 ### Requirement: An instruction call names its change
 
@@ -261,3 +291,41 @@ question it points at SHALL be answerable by the tools.
 
 - **WHEN** someone runs an initialization that writes generated skills or prompts again
 - **THEN** the project says so in its own records and the guard test names the shape it expects
+
+### Requirement: A list of OpenSpec questions answers in one call
+
+The system SHALL answer a list of questions about one OpenSpec project in a single call, each answer under the question
+that produced it, in the order the caller gave. The call SHALL NOT write anything, whatever the list holds. A list the
+answer would not fit SHALL be refused whole, naming its length, and nothing runs for it.
+
+#### Scenario: A change is picked up after a restart
+
+- **WHEN** one call asks for the open rows, the artifact states, the validation and the counts of one change
+- **THEN** four answers come back under four headings from one call, and no shell command ran between them
+
+#### Scenario: The list is too long for one answer
+
+- **WHEN** a list arrives whose answers would not fit the cap the answer is allowed
+- **THEN** the call is refused, the refusal names how many questions were asked, and 0 commands ran
+
+#### Scenario: One question of the list is malformed
+
+- **WHEN** one element names an action that does not exist or is missing the argument it needs
+- **THEN** that element answers with the refusal the same question would get alone, and the other elements are answered
+
+### Requirement: A question asked of a read never writes to the project
+
+The system SHALL answer the read verbs from the read call and refuse its write verbs there in words that name the tool
+which asks for the caller's named word first, running no command for a refused verb and offering no write verb in the
+schema of the read call.
+
+#### Scenario: A read is asked to archive
+
+- **WHEN** the read call carries the archive verb with a change name
+- **THEN** the answer refuses in the reader's words, sends the caller to the tool that asks for the name to be
+  repeated, and 0 commands ran
+
+#### Scenario: The reads stay available
+
+- **WHEN** the schema of the read call is read
+- **THEN** it offers the read verbs and no write verb

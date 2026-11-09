@@ -983,6 +983,14 @@ route already won.
 
 ### 2026-11-10, later - what the wrapper does when the CLI itself refuses, measured both ways
 
+- **Both quotes on one line (row 2.2 of `a-failing-openspec-answer-arrives-as-words-not-a-brace`, measured 2026-11-09 23:33):** asked through the
+  wrapper, the refusal came back as the 24 characters `openspec_query: openspec exited 1: {`, and behind that brace the
+  CLI had written `MODIFIED "The generated skills stay the CLI own files" omits scenario(s) the current spec still has:
+  "the number is quoted", "the surface is retired". The first shape is the validator's envelope (`items[].issues[]`),
+  the second the store answer's envelope (`status[]`); asked again through the installed copy in a fresh process
+  (pid 2672910, started 23:32:27) the words arrive whole, and with the delta fixed the same call answers
+  `"valid": true, "totals": {"items": 1, "passed": 1, "failed": 0}`.
+
 Two shapes of a non-zero ${B}openspec${B} exit, and only one of them used to survive the wrapper:
 
 - ${B}status[]${B} - ${B}no_registered_stores (error): Unknown store 'no-such-store-here'. No stores are registered. - fix: Run
