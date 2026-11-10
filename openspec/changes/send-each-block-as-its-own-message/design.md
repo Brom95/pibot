@@ -1,0 +1,71 @@
+# Design
+
+## D1. The block boundary is the draft boundary
+
+A chat has one live draft. It holds the block being streamed. When a block arrives that cannot update what the
+draft holds - that is, a block that is not the result of the call already on the draft's screen - the draft is
+closed and a new one is minted for the arriving block. Closing means: stop pushing that draft id, mint a new
+one, push the new one. The transport keeps the closed draft in the chat as the message it had become; the
+bridge does not resend it, and must not push the closed id again after the new one exists.
+
+`closeAndRestartDraft` already does exactly this and is the door both the answer path and the block path go
+through. This is the reason the change is mostly a re-routing rather than a new delivery mechanism, and it is
+why the mid-run answer rules the capability already pins keep holding with no new code.
+
+## D2. The boundary is made by the next block, not by a block finishing
+
+A finished block does not close the draft on its own. The draft is closed when the block after it arrives, or
+when the run closes. Eager closing would leave an empty draft standing after the last block of a run, and it
+would close a call's open line the moment the call reported - which would show the reader the same call as a
+frozen half-finished line and a new finished one. Lazy closing keeps both true at once.
+
+## D3. One second is the floor
+
+Telegram's documented per-chat pace is about one message per second on average with bursts near twenty per
+minute; the draft path already honours a 429 with its `Retry-After` value up to eight attempts
+(`internal/telegram/client.go`, `max429Retries`). A boundary floor of one second keeps the bridge inside the
+pace with its own rule instead of discovering the pace from a refused send, and a block inside the floor simply
+joins the message being streamed. One second is also short enough that no block of a normal run waits: the run
+does not produce two boundaries in one second unless the agent is running calls that finish in milliseconds,
+which is exactly the burst the floor is for.
+
+## D4. A tool call is one message
+
+The call's two arrivals are already paired by the call handle: `Draft.PlaceToolBlock` writes the finished
+rendering into the map the draft holds. That pairing is what makes "one call, one line" true, and the boundary
+rule leaves it alone - the result replaces the open line in the same draft, and the next block after the call is
+what closes the message. The handle stays the only pairing key; matching by tool name or by text hands one
+call's result to another.
+
+## D5. What turns off, and what must not
+
+In per-block cadence nothing is accumulated for the buffer window and nothing for the batch accumulator, so the
+ticker finds nothing to flush and the run's content is never sent twice. Three things must keep working
+untouched and are pinned by existing tests: the run's final answer as its single notifying message; one
+statusline header and one footer per delivered message; the native stop control resolving to the run that owns
+the live draft. Window cadence runs the accumulation exactly as today, which is why the two windows are gated
+rather than deleted.
+
+## D6. The mode is per chat and read per block
+
+The mode is stored where the statusline toggle is stored, defaults to per-block for a chat that never chose,
+and is read when a block arrives, not when the run starts. A run that is streaming when the reader taps the
+setting changes cadence with its next block; that is cheaper to reason about than a mid-run renegotiation of
+which accumulator holds what, and the reader's tap is never queued behind the run's end.
+
+## D7. Typing stops when the agent waits on the reader
+
+The renewal loop puts the typing action back every four seconds while the chat's draft is alive. A chat whose
+run is parked on an unanswered question of its own is not working: the reader is. `DialogLedger.OpenQuestions`
+already answers whether a conversation holds an open question, so the rule reads that fact through the door the
+bot already uses to ask the centre about a chat, and says nothing about tool names - the bridge does not decide
+which tool of the agent's means "this one waits for a human". When the question is answered the next renewal
+puts the indicator back by itself, because the renewal loop is what holds the rule.
+
+## D8. Message count is the cost, and it is the reader's to spend
+
+Per-block cadence makes a long run visibly longer: a hundred blocks become up to a hundred messages instead of
+a growing draft plus a few windows. That is what the reader asked for and it is what the window mode is for.
+Two things keep it survivable: the floor, which folds a burst into one message; and the fact that a tool call
+whose result the reader does not need is not a second message. If the chat becomes unreadable mid-run, the
+setting is two taps away and the next block is delivered in windows.
