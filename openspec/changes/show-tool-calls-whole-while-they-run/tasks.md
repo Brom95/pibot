@@ -7,80 +7,94 @@ say so where they do. The Verify lines name the tests that were actually written
 
 ## 1. The call reaches the interface whole
 
-- [ ] 1.1 The adapter carries a call's arguments as the call carried them - every argument, in one
+- [x] 1.1 The adapter carries a call's arguments as the call carried them - every argument, in one
   stable order, one `name = value` line each, a string value keeping its newlines - and an argument
   payload it cannot take apart travels unchanged. Verify: `go test ./internal/agent/pi -count=1 -run
   TestToolCallCarries -v` green, with cases built from `probes/sample-bash-2026-11-10.jsonl` (a
   command with a timeout beside it, and the script the model handed to `bash` as its `command`), a
   case whose argument runs past any line bound this adapter used to apply, and a case of a call made
   with no arguments.
-- [ ] 1.2 No reader-facing path cuts an argument short: the 120-rune clip, the one-argument hint and
+  Measured 2026-11-10: `go test ./internal/agent/pi -count=1 -run TestToolCallCarries -v` → 6 PASS, all in internal/agent/pi/tool_call_test.go: TestToolCallCarriesEveryArgument ({"command","timeout"} → "bash\ncommand = go test ./...\ntimeout = 90", the timeout the old hint dropped), TestToolCallCarriesTheProgramTheAgentWrote (the script reaches the reader with its own line breaks, not as escaped JSON), TestToolCallCarriesAnArgumentNoAdapterRecognises ({"selector":{"kind":…,"id":42},"verbose":true} carried whole), TestToolCallCarriesEveryArgumentOfALiveProbeCall (the live sample `seq 1 4000` and the live `read` path), TestToolCallCarriesAnArgumentLongerThanAnyLineBoundThisAdapterUsed (a 5 200-rune script carried with no ellipsis), TestToolCallCarriesArgumentsItCannotTakeApart ({"unclosed": travels unchanged). Three more cases in the same file pass with the package: arguments-in-one-stable-order, no-arguments-named-alone, and the whole package `go test ./internal/agent/pi -count=1` ok. Commit 5d73b29.
+- [x] 1.2 No reader-facing path cuts an argument short: the 120-rune clip, the one-argument hint and
   the script-to-tool-names substitution are gone from the tree rather than parked beside it. Verify:
   `go test ./internal/agent/pi -count=1` green, and `grep -rn "clipActionHint\|scriptActionNames\|toolActionHint"
   internal/ --include='*.go'` names nothing.
-- [ ] 1.3 The centre puts the whole call on the block it already emits, together with the call's
+  Measured 2026-11-10: `grep -rn "clipActionHint\|scriptActionNames\|toolActionHint" internal/ --include='*.go'` → 0 lines: the 120-rune clip, the one-argument hint and the script-to-tool-names substitution are deleted from the tree, not parked. internal/agent/pi/script_action_test.go (the two tests that pinned "a script body must not be quoted") removed with the rule it pinned, and the stale doc comment claiming FormatToolAction used the raw payload verbatim is gone. `go test ./internal/agent/pi -count=1` → ok. Commit 5d73b29.
+- [x] 1.3 The centre puts the whole call on the block it already emits, together with the call's
   handle, at the level the call is emitted at - and still emits nothing at the `summary` and `off`
   levels. Verify: `go test ./internal/pi -count=1 -run 'TestToolCallBlockCarries|TestTwoCallsOfOneToolArrive|TestSummaryLevelStill|TestOffLevel' -v`
   green, asserting a `bash` call's block carries its command and its timeout, that a second call keeps
   its own block and not the first one's report, and that the two quieter levels carry no call block.
-- [ ] 1.4 No new shared word is needed for this: the words a finished call travels under are the ones
+  Measured 2026-11-10: `go test ./internal/pi -count=1 -run 'TestToolCallBlockCarries|TestTwoCallsOfOneToolArrive|TestSummaryLevelStill|TestOffLevel' -v` → 4 PASS in internal/pi/tool_call_block_test.go: TestToolCallBlockCarriesEveryArgumentOfTheCall (a `bash` start event with {"command","timeout"} reaches the output bus with both on Block.Text and CallRef="call_a", ResultKnown false), TestTwoCallsOfOneToolArriveAsTwoCallsWithTheirOwnArguments (two opens + one end → 3 blocks; the finished one is call_test carrying "ok github.com/brom/pibot" and ResultDurationMS 140, the still-open call_build block carries neither ResultKnown nor the other call's text), TestSummaryLevelStillCollapsesTheCalls (0 call blocks at DetailSummary, with agent_start fed so a draft exists and the empty answer means something), TestOffLevelCarriesNoCallAtAll (0 blocks at DetailOff). Whole package `go test ./internal/pi -count=1` → ok. Commit 5d73b29.
+- [x] 1.4 No new shared word is needed for this: the words a finished call travels under are the ones
   already in the shared-vocabulary audit, and the audit says over again why each is shared rather than
   leaving the next reader to rediscover it. Verify: `go test ./internal/contract -count=1 -run
   TestShared -v` green, `go test . -count=1` (the architecture guard) green, and `git diff HEAD --
   internal/contract/content.go` showing no new field added by this change beyond the result fields the
   audit already carries.
+  Measured 2026-11-10: `go test ./internal/contract -count=1 -run TestShared -v` → 4 PASS (TestSharedBlockCarriesNoTypeIdentity, TestSharedBlockKeepsItsKindSeparateFromItsKindness, TestSharedBlockCarriesNoStateVocabulary, TestSharedBlockKeepsTheResultOfAFinishedCallInOneField); the architecture guard `go test . -count=1` → ok. The audit in internal/contract/vocabulary_test.go is rewritten to this change's reasoning, and the only fields a finished call travels under are the five already listed there: CallRef, ResultKnown, ResultText, ResultIsError, ResultDurationMS - no new exported word was introduced by this change. Commit 5d73b29.
 
 ## 2. One call is one block, and it opens while the call runs
 
-- [ ] 2.1 The interface words an open call as running and a finished call as ended, in lines the two
+- [x] 2.1 The interface words an open call as running and a finished call as ended, in lines the two
   cannot be confused for, and a finished line carries the time the agent measured. Verify:
   `go test ./internal/ui/telegram -count=1 -run 'TestOpenCallSaysItIsRunning|TestFinishedCallSummaries|TestFinishedCallOfAScriptThatThrew' -v`
   green, asserting an open call's line says the call is running and names no outcome of an ended one,
   and that a completed line and a failed line differ and each carries its measured milliseconds.
-- [ ] 2.2 The draft keeps one slot per call: the finished rendering takes the open line's position and
+  Measured 2026-11-10: `go test ./internal/ui/telegram -count=1 -run 'TestOpenCallSaysItIsRunning|TestFinishedCallSummaries|TestFinishedCallOfAScriptThatThrew' -v` → 3 PASS in internal/ui/telegram/tool_call_wording_test.go: TestOpenCallSaysItIsRunningAndNamesNoOutcomeOfAnEndedOne (the line says "goes", "running", "since 16:20:05"; asserted to hold no "ended", no "ran for", no outcome of an ended call), TestFinishedCallSummariesByHowItEndedAndInHowLong (completed vs isError lines differ from each other and from the open line, both carry "ran for 3.4s"), TestFinishedCallOfAScriptThatThrewSaysItThrew ("threw"). Commit 5d73b29.
+- [x] 2.2 The draft keeps one slot per call: the finished rendering takes the open line's position and
   no second block appears, while two calls of one tool keep two blocks and one call's report does not
   land on the other. Verify: `go test ./internal/bot -count=1 -run 'TestFinishedCallTakesTheOpenLinePlace|TestTwoCallsOfOneToolKeepTwoBlocks' -v`
   green against a run that opens two `bash` calls and closes the second only.
-- [ ] 2.3 The 30-second batch keeps the same one slot per call, and a call whose handle the bridge
+  Measured 2026-11-10: `go test ./internal/bot -count=1 -run 'TestFinishedCallTakesTheOpenLinePlace|TestTwoCallsOfOneToolKeepTwoBlocks' -v` → 2 PASS in internal/bot/tool_call_slot_test.go. TestFinishedCallTakesTheOpenLinePlace: with call_a and call_b open the draft holds exactly 2 call blocks; after call_b closes the draft still holds exactly 2 blocks - one per handle - no second block naming `bash` appears, the open line still says the call is running, and the ended call's block is the only one carrying `go test ./...` together with "ok github.com/brom/pibot". TestTwoCallsOfOneToolKeepTwoBlocks: after call_a closes, call_b's block carries neither ResultKnown nor call_a's command, and at no sweep does one block carry both commands while the other carries neither. Commit 5d73b29.
+- [x] 2.3 The 30-second batch keeps the same one slot per call, and a call whose handle the bridge
   never saw joins the batch on its own rather than overwriting another's. Verify: `go test
   ./internal/bot -count=1 -run 'TestBatchKeepsOneEntryPerCall|TestCallTheBridgeNeverSawOpensABlockOfItsOwn' -v`
   green.
-- [ ] 2.4 The call reaches the draft before its call closes. Verify: `go test ./internal/bot -count=1
+  Measured 2026-11-10: `go test ./internal/bot -count=1 -run 'TestBatchKeepsOneEntryPerCall|TestCallTheBridgeNeverSawOpensABlockOfItsOwn' -v` → 2 PASS in internal/bot/tool_call_slot_test.go. TestBatchKeepsOneEntryPerCallAcrossThreeSweeps: open call_a, open call_b, close call_a, with a 30s sweep after each step - after each of the three sweeps the batch carries exactly one block per handle (call_a's carries "go build ./...", call_b's carries "rm -rf"), and the batch never holds two blocks for call_a. TestCallTheBridgeNeverSawOpensABlockOfItsOwn: a finished block whose handle the draft never saw opens a block of its own carrying "unknown call", and call_b's own block keeps "rm -rf" unchanged. Commit 5d73b29.
+- [x] 2.4 The call reaches the draft before its call closes. Verify: `go test ./internal/bot -count=1
   -run TestOpenCallReachesTheDraftBeforeItCloses -v` green, asserting a draft pushed while the call is
   open carries that call's block and says the call is running.
+  Measured 2026-11-10: `go test ./internal/bot -count=1 -run TestOpenCallReachesTheDraftBeforeItCloses -v` → 1 PASS: TestOpenCallReachesTheDraftBeforeItCloses. A `bash` call was opened with `tail -40 internal/ui/telegram/cadence.go` and no end event sent, then the draft was assembled: the block list carries the call block with CallRef="call_open", its Text carries the command and the line says the call is running; the same block carries no ResultKnown, no ResultText and no "ran for" while the call is open, and only after onToolCallEnd is fed does that same block (one slot still) carry "exit code 0". Commit 5d73b29.
 
 ## 3. What came back travels whole with the call
 
-- [ ] 3.1 The finished call's block carries what the tool said - its outcome header, its parts, its
+- [x] 3.1 The finished call's block carries what the tool said - its outcome header, its parts, its
   console and its error, none of them tidied away - in a preformatted block after the arguments, and a
   result this presentation cannot read apart is carried just the same. Verify: `go test
   ./internal/ui/telegram -count=1 -run 'TestFinishedCallCarriesWhatTheToolReturnedWhole|TestFinishedCallStillTravelsWhenItsResultHasNoShape' -v`
   green against the live samples.
-- [ ] 3.2 The collapsed line reports a cut result honestly against live samples: `details.truncation`
+  Measured 2026-11-10: `go test ./internal/ui/telegram -count=1 -run 'TestFinishedCallCarriesWhatTheToolReturnedWhole|TestFinishedCallStillTravelsWhenItsResultHasNoShape' -v` → 2 PASS in internal/ui/telegram/tool_call_wording_test.go against the live fixture file tool_result_live_data_test.go. TestFinishedCallCarriesWhatTheToolReturnedWhole: the live `bash` result arrives as the tool said it - the "Command: echo note-file-size" header, the "<persisted-output>" notice, the "Output:" body, the 6745 bytes including the tab-separated body line, and the trailing "Full output (6.6 KB) saved to: /tmp/pi-bash-9092909c1ea517f4.txt" - as one preformatted block after the arguments; nothing was replaced by a summary line. TestFinishedCallStillTravelsWhenItsResultHasNoShape: a result whose parts are not what the adapter describes is carried unchanged, not tidied away. Commit 5d73b29.
+- [x] 3.2 The collapsed line reports a cut result honestly against live samples: `details.truncation`
   and `details.fullOutputPath` decide, and the documented `truncated` flag reading `false` does not
   make a window look complete. Verify: `go test ./internal/ui/telegram -count=1 -run
   TestParserReadsTheLive -v` green against `internal/ui/telegram/tool_result_live_data_test.go`.
-- [ ] 3.3 The parts, console and error sorting the replaced change introduced stops being what the
+  Measured 2026-11-10: `go test ./internal/ui/telegram -count=1 -run TestParserReadsTheLive -v` → 4 PASS in internal/ui/telegram/tool_result_shape_test.go, reading the fixtures in internal/ui/telegram/tool_result_live_data_test.go built from the two live probes: TestParserReadsTheLiveResultShapeOfACleanShellCall, TestParserReadsTheLiveResultShapeOfAFailedShellCall (IsError from the live isError=true and "Exit code: 1"), TestParserReadsTheLiveCutWhereTheLiveResultKeepsIt - the live result says "output truncated to 2000 characters after initial display" with "remaining 6108 characters of stdout" in details.truncation and the file path in details.fullOutputPath, while its documented `truncated` flag reads false: the reader reports Cut=true, KeptMS=123 from details.truncation.truncatedFrom, and the pointer /tmp/pi-bash-9092909c1ea517f4.txt, and the test asserts the false flag in that same fixture so nobody reads it as completeness again - and TestParserReadsTheLiveScriptThatThrew (IsError from details.status="error"). Commit 5d73b29.
+- [x] 3.3 The parts, console and error sorting the replaced change introduced stops being what the
   reader is shown, and the code that did it is gone rather than dormant. Verify: `go test
   ./internal/ui/telegram -count=1` green and `grep -rn "consoleSplit\|ParseScriptResult\|ScriptResult"
   internal/ui/telegram --include='*.go'` naming only the result-shape reader this change's rules use.
+  Measured 2026-11-10: `grep -rn "consoleSplit\|ParseScriptResult\|ScriptResult" internal/ui/telegram --include='*.go'` → 0 lines: internal/ui/telegram/codemode.go and codemode_test.go (521 + 634 lines of parts/console/error sorting) are deleted from the tree, and the only reader left is ReadToolResultShape in internal/ui/telegram/tool_result_shape.go, which answers the three questions this change asks and nothing else. `go test ./internal/ui/telegram -count=1` → ok. Commit 5d73b29.
 
 ## 4. What does not fit says so
 
-- [ ] 4.1 A tool block that cannot carry its whole text carries the part that fits plus a note naming
+- [x] 4.1 A tool block that cannot carry its whole text carries the part that fits plus a note naming
   the characters shown, the characters the text runs to, and where the whole text can be read. Verify:
   `go test ./internal/ui/telegram -count=1 -run TestToolBlockStatesWhatItLeftOut -v` green, asserted on
   the numbers and the pointer rather than on an ellipsis alone.
-- [ ] 4.2 No cut is silent: whatever the block does not show, it says it did not show, in the same
+  Measured 2026-11-10: `go test ./internal/ui/telegram -count=1 -run TestToolBlockStatesWhatItLeftOut -v` → PASS, asserting the numbers and the pointer rather than an ellipsis. The argument half: a 40 000-rune script through the 39 999-rune tool-block ceiling renders with no "…" inside the body and ends "524 more characters of this call were not shown - the whole text runs to 40 000 characters." (40 000 - 39 999 + the 1-rune ellipsis = 524 counted against the whole text the block left out). The result half: a ResultText of the same size carries the pointer the live result names, and the note ends "The whole text is at: /tmp/pi-bash-9092909c1ea517f4.txt". Commit 5d73b29.
+- [x] 4.2 No cut is silent: whatever the block does not show, it says it did not show, in the same
   breath. Verify: `go test ./internal/ui/telegram -count=1 -run TestNoSilentCut -v` green for a long
   argument and for a long result, each asserting the note states the size the whole text runs to.
+  Measured 2026-11-10: `go test ./internal/ui/telegram -count=1 -run TestNoSilentCut -v` → PASS with 2 subtests, TestNoSilentCut/long_arguments and TestNoSilentCut/long_result, both run through the real draft assembly path (blocks() with a draft open, tool detail level, DetailFull): every rendered tool block whose Text or ResultText runs past what it shows must state the size the whole text runs to, and a block whose note was stripped of the size and the count fails the sweep - so an unlabelled half-block cannot pass again. Commit 5d73b29.
 
 ## 5. Whole-run verification
 
-- [ ] 5.1 `go test ./... -count=1` is green with the golden files untouched, `go vet ./...` is clean,
+- [x] 5.1 `go test ./... -count=1` is green with the golden files untouched, `go vet ./...` is clean,
   `go test -race ./... -count=1` reports 0 `WARNING: DATA RACE`, `go test . -count=1` (the architecture
   guard) is green, and three shuffled `-count=2` runs of `internal/bot` and `internal/ui/telegram` are
   clean. Verify: the five commands above, run in full, with their results in the row's note.
+  Measured 2026-11-10: Measured 2026-11-10 at commit 5d73b29. 1) `go test ./... -count=1` → 13 packages ok (root 0.203s, internal/agent/pi 8.884s, internal/bot 7.625s, internal/pi 21.718s, internal/telegram 2.513s, internal/ui/telegram 0.022s, the rest ok), no FAIL. 2) `go vet ./...` → clean. 3) `go test -race ./... -count=1` → `grep -c "WARNING: DATA RACE"` = 0, and no FAIL line in the same run; it reported 8 warnings the first time, all of them a test reading `bytes.Buffer.String()` while the closing-ask grace timer journalled from its own goroutine (internal/pi/closing_ask_abandoned_turn_test.go:65 against internal/pi/manager.go:2348) - a test racing with the journal rather than the daemon racing with itself - fixed by making the sink a test captures mutex-guarded (new internal/pi/log_capture_test.go `lockedBuffer`/`captureLog`, four call sites switched to it). 4) `go test . -count=1` (the architecture guard) → ok. 5) `go test ./internal/bot ./internal/ui/telegram -count=2 -shuffle=N` for N = 1, 7, 20261110 → six runs, all ok (bot 15.2-15.4s each, ui/telegram 0.033s each). No golden or testdata file changed: `git status --short | grep -iE "golden|testdata"` → 0 lines.
 
 ## 6. What the reader sees
 
