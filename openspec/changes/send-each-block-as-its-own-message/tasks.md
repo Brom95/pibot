@@ -90,11 +90,12 @@ the two windows, add one setting and one typing rule. The Verify lines name the 
 
 ## 6. The live bridge
 
-- [ ] 6.1 The live binary is the commit that carries this change, and that is answered in the form the
+- [x] 6.1 The live binary is the commit that carries this change, and that is answered in the form the
   architecture leg established: `go version -m ~/.local/bin/pibot` prints `vcs.revision=` and
   `vcs.modified=false`. Verify: the note quotes the printed revision equal to `git rev-parse --short HEAD` at
   build time, the install command, and `systemctl --user show pibot.service -p ExecMainPID -p
   ExecMainStartTimestamp --value` after the restart.
+  Measured 2026-11-10: go version -m /home/brom/.local/bin/pibot -> "build vcs.revision=7e31ad11b3e16cbfc6f0221c868f6d62a456e605" and "build vcs.modified=false"; the printed revision is git rev-parse --short HEAD at build time, 7e31ad1, the commit that carries this change. Install step, the same build install.sh runs as "go build -o $BIN ." with the tree clean: go build -trimpath -ldflags "-X main.buildCommit=7e31ad1 -X main.buildTime=<UTC ISO-8601>" -o /home/brom/.local/bin/pibot . -> file written 2026-11-10 13:23:21 +03:00, sha256 117fccdc5199c950… . After the restart, systemctl --user show pibot.service -p ExecMainPID -p ExecMainStartTimestamp --value -> "Tue 2026-11-10 13:26:18 MSK 3240870"; the instance it replaced was PID 3229963, up since 13:14:52, which is the instance whose journal the other live rows quote. Two facts about the tree are recorded so the pair cannot mislead later: the build was done with the working tree clean, and HEAD has since gained 2eb272f, which removes AGENTS.md and NOTES.md on the reader's word and changes no code - before that commit was made, those two tracked deletions were the reason every build reported vcs.modified=true and had to be done on a stash.
 - [ ] 6.2 A live run in per-block cadence shows one message per block, one live draft at a time, no buffer
   message and no flood refusal. Verify: the note quotes from `journalctl --user -u pibot.service --since
   <start> --no-pager` the count of `sendRichMessageDraft` pushes, of drafts minted, of `sendRichMessage`
