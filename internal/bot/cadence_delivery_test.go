@@ -12,7 +12,10 @@ package bot
 // openspec/changes/send-each-block-as-its-own-message, rows 1.1-1.4, 2.1, 3.1, 3.3, 4.2, 4.3, 5.1-5.2.
 
 import (
+	"bytes"
 	"context"
+	"log"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -949,5 +952,54 @@ func TestBufferCadenceStillGathersBlocksIntoTheWindow(t *testing.T) {
 	}
 	if !strings.Contains(sent[0].text, "an interim block of the run") {
 		t.Fatalf("the window message does not carry the blocks the window gathered: %q", sent[0].text)
+	}
+}
+
+// --- the journal fact the live rows read back -------------------------------------------------
+
+// TestAClosedDraftNamesBothEndsInTheJournal guards the instrument the live rows measure with: how many
+// drafts a run went through is a fact about the bridge's own decisions, and a live row that had to infer
+// it from the order of deliveries would be reading the bridge's mind from its footprints. So the mint is
+// written down - the draft that ended, the one that follows it, and whether content went with the closing.
+func TestAClosedDraftNamesBothEndsInTheJournal(t *testing.T) {
+	b, _, ctx := newCadenceBot(t)
+
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+
+	b.StreamStartHandler(ctx, 21)
+	b.StreamUpdateHandler(ctx, 21, streamBlockForTag("thinking", "one block of the run"))
+	boundaryIsOld(b, 21)
+	b.StreamUpdateHandler(ctx, 21, streamBlockForTag("thinking", "the block that closes it"))
+	log.SetOutput(os.Stderr)
+
+	line := logged.String()
+	if !strings.Contains(line, "draft closed chat 21:") {
+		t.Fatalf("the boundary wrote no line naming the drafts it moved between: %q", line)
+	}
+	if !strings.Contains(line, "delivered=true") {
+		t.Fatalf("the mint line does not say that content went with the closing: %q", line)
+	}
+	// The count names what the closed message carried - rendered blocks, the run's working marker among
+	// them - so a live row can read the message's size off the journal without counting the transport.
+	at := strings.Index(line, "blocks=")
+	if at < 0 {
+		t.Fatalf("the mint line names no block count: %q", line)
+	}
+	count := strings.Fields(line[at:])[0][len("blocks="):]
+	if count == "" || count == "0" {
+		t.Fatalf("a closing that delivered claims it carried %q blocks: %q", count, line)
+	}
+	// The two ends of the swap are named, and they are different drafts.
+	marker := "draft closed chat 21: "
+	after := line[strings.Index(line, marker)+len(marker):]
+	ends := strings.Fields(after)
+	if len(ends) < 3 || ends[1] != "->" {
+		t.Fatalf("the mint line does not read as <the closed draft> -> <the draft after it>: %q", line)
+	}
+	closedID, openedID := ends[0], ends[2]
+	if closedID == "" || openedID == "" || closedID == openedID {
+		t.Fatalf("the mint line names %q and %q as the two ends of one swap", closedID, openedID)
 	}
 }

@@ -4542,6 +4542,10 @@ func (b *Bot) endDraftAndOpenNext(ctx context.Context, chatID int64, ds *tui.Dra
 		return nil
 	}
 	var closed []map[string]any
+	closedID := ""
+	if cur != nil {
+		closedID = cur.DraftID
+	}
 	if cur != nil && cur.CarriesSomething() {
 		closed = cur.Blocks
 	}
@@ -4562,6 +4566,10 @@ func (b *Bot) endDraftAndOpenNext(ctx context.Context, chatID int64, ds *tui.Dra
 	if len(closed) > 0 && deliverClosed {
 		b.deliverDraftBlocks(ctx, chatID, closed)
 	}
+	// The journal keeps the mint itself, not only the traffic around it: "how many drafts this run went
+	// through" is a fact about the bridge's own decisions, and a live row that had to infer it from the
+	// order of deliveries would be reading the bridge's mind from its footprints.
+	log.Printf("bot: draft closed chat %d: %q -> %q delivered=%t blocks=%d marker=%t", chatID, closedID, next.DraftID, len(closed) > 0 && deliverClosed, len(closed), withWorkingMarker)
 	if withWorkingMarker {
 		if err := b.saveDraft(ctx, chatID, next, true); err != nil {
 			log.Printf("bot: saveDraft restart chat %d: %v", chatID, err)
