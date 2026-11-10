@@ -112,22 +112,26 @@ say so where they do. The Verify lines name the tests that were actually written
 
 ## 7. What the live run showed (the reader's three corrections, 2026-11-10)
 
-- [ ] 7.1 The collapsed line sets the call's state apart from the tool's name, in brackets, in both the
+- [x] 7.1 The collapsed line sets the call's state apart from the tool's name, in brackets, in both the
   open and the finished rendering. Verify: `go test ./internal/ui/telegram -count=1 -run
   TestCallLineSetsTheStateApartFromTheName -v` green, asserting the brackets on both states and that no
   state runs into the name.
-- [ ] 7.2 Nothing is shown escaped: a block carries the tool's text as the tool said it, and a nested
+  Measured 2026-11-10: `go test ./internal/ui/telegram -count=1 -run TestCallLineSetsTheStateApartFromTheName -v` → PASS (internal/ui/telegram/tool_call_block_test.go). Both states asserted: each summary begins `🔧 bash [` and ends `]`; the open line carries `выполняется]` inside the brackets; and `bash ⏳` - the state running into the name, which is what the reader read as one phrase in the live run of 2026-11-10 - is asserted absent. The form is the reader's choice from the three offered at 10:22 (brackets over the em dash and the middle dot). Commit 5bd95f2.
+- [x] 7.2 Nothing is shown escaped: a block carries the tool's text as the tool said it, and a nested
   argument is named part by part rather than shown as JSON with its line breaks turned into two
   characters. Verify: `go test ./internal/ui/telegram -count=1 -run
   'TestCallBlockCarriesTheToolTextExactlyAsTheToolSaidIt|TestCallBlockCarriesTheWholeOutputPointerUnescaped' -v`
   and `go test ./internal/agent/pi -count=1 -run
   'TestToolCallCarriesAnArgumentNoAdapterRecognises|TestToolCallCarriesTheProgramInsideANestedArgument|TestToolCallNamesAnEmptyArgumentRatherThanDroppingIt' -v`
   green, each asserting on the exact characters the reader is shown.
-- [ ] 7.3 The typing indicator stands while the run works and ends with the run. Verify: `go test
+  Measured 2026-11-10: Two runs, five tests, all PASS. `go test ./internal/ui/telegram -count=1 -run 'TestCallBlockCarriesTheToolTextExactlyAsTheToolSaidIt|TestCallBlockCarriesTheWholeOutputPointerUnescaped' -v` → 2 PASS. The first puts a string holding `_ * [ ] ( ) ~ > # + - = | { } . 40.000`, a backtick, a real line break, a literal `\n` pair and a tab through the block and reads the nested text with no escaping undone: it must contain the string unchanged, and must contain none of `\_ \[ \] \( \) \~ \> \# \+ \{ \} \|` nor a doubled backslash nor a fence. The second reads the pointer line the block adds itself and finds `/tmp/pi-bash-1cdd7363bd0384e9.log` - not `1cdd7363bd0384e9\.log`. `go test ./internal/agent/pi -count=1 -run 'TestToolCallCarriesAnArgumentNoAdapterRecognises|TestToolCallCarriesTheProgramInsideANestedArgument|TestToolCallNamesAnEmptyArgumentRatherThanDroppingIt' -v` → 3 PASS: the nested argument now reads `some_mcp_tool\nselector.id = 42\nselector.kind = thread\nverbose = true`; the `edit` call the reader answered about carries `edits[1].newText =` with the program's real line breaks under it and holds no `\n` pair anywhere; and `args = []`, `env = {}`, `text = ""` each name themselves. Commit 5bd95f2.
+- [x] 7.3 The typing indicator stands while the run works and ends with the run. Verify: `go test
   ./internal/bot -count=1 -run 'TestTypingIsRenewedWhileTheDraftLivesAndStopsWithIt|TestTypingCoversEveryChatWithALiveRun' -v`
   green, asserting a renewal after a lapse, no renewal while the indicator stands, and no renewal for a
   chat whose draft is gone.
-- [ ] 7.4 The whole-run verification is spent again on the corrected tree: `go test ./... -count=1`,
+  Measured 2026-11-10: `go test ./internal/bot -count=1 -run 'TestTypingIsRenewedWhileTheDraftLivesAndStopsWithIt|TestTypingCoversEveryChatWithALiveRun' -v` → 2 PASS (internal/bot/typing_keepalive_test.go), with the two tests of the rule this replaces still green in the same package: TestStreamStartHandlerSetsTypingStatus, TestStreamStartHandlerNoTypingForNonPrivateChat. What is asserted, at `typingRenew: time.Hour` so the cadence is decided and not waited for: a working run gets one `sendChatAction("typing")` (chatActions 1, chat 100, action "typing"); a second pass while that indicator stands sends nothing more (still 1); after the transport's lapse it is put back up (2); once the chat's draft is gone the timer renews nothing (still 2). The second test pins the same rule across two live chats: two drafts, two indicators. Commit 5bd95f2.
+- [x] 7.4 The whole-run verification is spent again on the corrected tree: `go test ./... -count=1`,
   `go vet ./...`, `go test -race ./... -count=1` reporting 0 `WARNING: DATA RACE`, the architecture
   guard `go test . -count=1`, and shuffled `-count=2` runs of `internal/bot` and
   `internal/ui/telegram`. Verify: the five commands, run in full, with their results in the row's note.
+  Measured 2026-11-10: Measured 2026-11-10 on the corrected tree, commit 5bd95f2. 1) `go test ./... -count=1` → 13 packages `ok`, 0 FAIL. 2) `go vet ./...` → clean. 3) `go test -race ./... -count=1` → `grep -c "WARNING: DATA RACE"` = 0 and `grep -cE "^FAIL"` = 0 over the whole run, so the mutex-guarded journal sink row 5.1 introduced still holds against the new sweep-loop typing path. 4) `go test . -count=1` (the architecture guard) → ok. 5) `go test <pkg> -count=2 -shuffle=<seed>` for ./internal/bot, ./internal/ui/telegram and ./internal/pi at seeds 3, 77, 20261110 → 9 runs, all ok (bot ≈15.2s, ui/telegram ≈0.033s, pi ≈43.5s each). `gofmt -l internal/` → empty.
