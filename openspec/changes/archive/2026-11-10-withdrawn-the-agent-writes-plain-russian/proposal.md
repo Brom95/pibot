@@ -1,5 +1,25 @@
 # The agent writes plain Russian
 
+> WITHDRAWN 2026-11-10. This direction is cancelled, not implemented. The reader ruled it the same day
+> (Master: "Изменение the-agent-writes-plain-russian отмени"), and nothing in it was ever built: the change
+> has 0 of 20 rows closed, no rule file, no `tools/agent-extensions/speech-ru.ts`, no `speech_check` tool, no
+> LanguageTool server. The prose contract it set out to machine-check moved out of the global prompt while
+> this change stood unstarted - measured on the machine today: `~/.pi/agent/APPEND_SYSTEM.md` is 1 350 bytes
+> and keeps the short rules, and the nine rules, the glossary and the self-check live in the skill
+> `plain-russian-prose` (`~/.pi/agent/skills/plain-russian-prose/SKILL.md`, written 2026-11-09). That is a
+> measurement of where the need went, not a stated reason for the cancellation; the reason on record is his
+> word. Its task rows below are left exactly as they were written - open, unticked, not to be implemented.
+> The change is kept in the archive because the measurements inside it cannot be redone: the prompt's
+> 3 878-byte speech block, the 18 214 cached tokens against a 338-token median new input, and the fact that
+> LanguageTool and a JRE are absent from this machine are all dated 2026-11-08.
+>
+> **Why this sits in `archive/` as `withdrawn-` rather than leaving through `openspec archive`.** Archiving
+> syncs a change's spec delta into the main specs. This change's delta adds the `reader-prose` capability - a
+> guarantee about text the system checks before delivery - and the system does not check anything, so the
+> delta stays unsynced with the rest of the withdrawn change, exactly as the goal and pi-kernel withdrawals
+> left their deltas (no `goal-*` spec reached `openspec/specs/` either). `openspec/specs/` has no
+> `reader-prose` directory, and that is the state this move intends.
+
 ## Why, measured
 
 The language contract is prose in the global prompt, and prose is neither enforced nor cheap:

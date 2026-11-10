@@ -302,3 +302,14 @@ The system SHALL stream agent tool actions as separate silent messages during a 
 - **WHEN** a tool-action message does not fit in one message
 - **THEN** the system splits it into multiple messages without truncating the content
 
+#### Scenario: An over-length tool block says what it left out
+
+- **WHEN** the text of a tool block runs past what this presentation can carry
+- **THEN** the system delivers the part that fits
+- **AND** the delivered block states how much was left out and where the whole text can be read
+
+#### Scenario: Nothing is left out without saying so
+
+- **WHEN** any part of a tool call's arguments or result is not delivered
+- **THEN** the delivered block states that fact and its measured size
+

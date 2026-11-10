@@ -1,5 +1,13 @@
 # Tasks
 
+> WITHDRAWN 2026-11-10, on the reader's word the same day (Master: "Изменение the-agent-writes-plain-russian
+> отмени"). Cancelled, not implemented: every row below is open, unticked and not to be worked. No research
+> row was closed, so no verdict was reached about what is checkable in Russian on this machine - the
+> four-implementation-style evidence a later attempt would need is still not here, and a re-opening should
+> read `proposal.md` for what was measured on 2026-11-08 before it re-asks anything. The prose contract this
+> change wanted to enforce now lives in the skill `plain-russian-prose`, not in a checker. See the note at the
+> head of `proposal.md` for what is and is not in `openspec/specs/` after this withdrawal.
+
 ## 1. Research: what is actually checkable in Russian here
 
 - [ ] 1.1 Classify the reader's own contract: go through the nine rules and the glossary and mark each one deterministic,

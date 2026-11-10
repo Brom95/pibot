@@ -756,7 +756,7 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   - **What the proof says out loud.** The journal line the boot drive writes names the chat, the ending kind and the
     record it read them from, so a live sighting reads the way a test does:
     `pibot: closing ask re-driven from the record chat=<n> kind=<name> session=<ref>`.
-- [ ] 8.7 Sighting owed: quote the first live boot drive of an ending whose report a restart cut.
+- [x] 8.7 Sighting owed: quote the first live boot drive of an ending whose report a restart cut.
   Measured at the first boot of the code that reads the record, and it is not the sighting: 2026-11-06
   21:33:36, MainPID 82250 (the restart that deployed this code). The drain gave up on chat 123456789 after
   1m8.23s — `drain: giving up on chat 123456789 after 1m8.23s: the run outlived the delivery its ended turn
@@ -771,6 +771,41 @@ unchecked row here has its next step belonging to the agent. Every code row is r
     hold that meets a crash, a SIGKILL, or a drain window already spent by a closing run.
   - It stays open on purpose and blocks nothing: 8.6 proves the mechanism, and this row is the sighting that shows the
     mechanism is reachable on the live service rather than only inside a test.
+  - **Measured 2026-11-10 — the sighting is taken.** The first live boot drive is `2026-11-08 17:15:21`,
+    chat 123456789, read from `journalctl --user -u pibot.service --since "2026-11-06 21:33"` under the
+    start-of-message anchor row 8.3 established (the daemon writes its date with SLASHES, `2026/11/08`; a
+    pass that matches dashes counts zero and says nothing):
+
+    ```text
+    Nov 08 17:15:21 linux pibot[1539070]: 2026/11/08 17:15:21 pibot: closing ask re-driven from the record chat=123456789 kind=call_not_executed stop="stop" session=/home/brom/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/2026-11-08T14-14-00-457Z_01a1bb82-4a08-702b-9b50-166167feeaa2.jsonl: owed=false
+    ```
+
+  - **Why the drive came from the record and not from memory.** The ending was measured and held by pid
+    1538108: `run closed with no answer chat=123456789 stop="stop" kind=call_not_executed` at 17:14:42, the
+    30s hold, `agent resumed the held run draft="2"`, then `emit run_end draft="2" text="<tool_call>…"
+    stop="stop" kind="call_not_executed"` at 17:14:47 — the agent answered the ask with more markup, so the
+    report stayed owed. That process then died: `reboot requested: the run in flight was cut and given up on
+    in one pass` (17:15:17), `drain: nothing was in flight`, `run loop exited gracefully` (17:15:19). Its
+    `Session.heldEnd` died with it. The process that woke the session, pid 1539070, started at 17:15:21 and
+    had never seen the ending: what it spoke came from `agent.SessionRecords.TurnEnding` over the record
+    named on the line, and the kind on the line is the kind that read back. The wake opened a run —
+    `emit run_start chat=123456789 draft="1"` at 17:15:21.
+  - **The `owed=false` on the line is not a refusal of the ask.** Measured at `internal/pi/manager.go:2845`:
+    that flag is `restartNotices[contract.ConversationIDFromInt64(chatID)]`, the cut-run notice, and the line
+    sits only on the `ask != ""` branch — so when it prints, the ask sentence went out. The 2026-11-06
+    sighting already quoted in this row (`reboot announced … owed=false`, no re-drive line) is the other
+    branch: the false-positive guard, a wordless ending that never reaches an ask.
+  - **Counts over the whole window the code has been live** (from the 2026-11-06 21:33 boot of MainPID 82250,
+    which carried rows 8.5 and 8.6, to 2026-11-10 21:00): 103 310 daemon-written lines, 74 process starts,
+    73 drains, 73 wakes of a remembered session — 72 `reboot announced to chat=… owed=false` and this one
+    `closing ask re-driven from the record`; beside them 22 in-run drives `run closed with no answer`,
+    0 `the wake-up read of the session record … could not be made`, 0 `closing ask refused`. One drive in 73
+    wakes.
+  - **What this sighting is not, said so it is not booked twice.** The ending closed by its own grace path
+    before the restart (the `emit run_end` of 17:14:47), so what crossed the process boundary here is an owed
+    report, not a 30s hold killed mid-air; the corpus still holds no un-drained death crossing a live hold.
+    This sighting and row 8.6 prove one property, the one this row was booked for: the owed report travels in
+    the agent's own record, so a process that never held the ending asks for it.
 
 ## Pointers from later changes
 

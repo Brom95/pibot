@@ -21,7 +21,8 @@ A method the adapter cannot name is refused and named as refused, never carried 
 
 #### Scenario: A status is restated every turn
 - **WHEN** the asking side sets the same status repeatedly while a run goes on
-- **AND** the reader of that interface is not sent one message per restatement
+- **THEN** the reader of that interface is not sent one message per restatement, and what the reader is shown
+  stays the current value of that status
 
 > **Pointer, written 2026-11-06 and re-read the same day.** This requirement stands and stays the place the rule lives.
 > What it does not cover - the daemon's own record of the stream, where a one-second package used to set the pace of the
@@ -45,7 +46,8 @@ invented from what a bridge supposes is installed.
 
 #### Scenario: An extension is absent
 - **WHEN** the declared list names a command whose extension is not loaded
-- **AND** no control is offered for it
+- **THEN** no control is offered for it, and the bridge invents nothing from what it supposes is installed
+
 #### Scenario: A daemon starts while a reader has a stored session
 - **WHEN** the persisted state names a chat bound to a project
 - **AND** the daemon starts with no agent client running
