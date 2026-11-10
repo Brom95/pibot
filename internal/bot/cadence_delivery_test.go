@@ -839,11 +839,11 @@ func TestAQuestionInOneChatLeavesAnotherChatAlone(t *testing.T) {
 	}
 }
 
-// TestTheTypingRuleAsksTheCentreAndNamesNoTool is the shape of the rule, not only its effect: the bridge
+// TestTypingRuleAsksTheCentreAndNamesNoTool is the shape of the rule, not only its effect: the bridge
 // asks the centre whether this chat holds an open question, and reaches for no tool name of the agent's
 // to decide it. Which tool happens to wait on a human is not the bridge's business, and a rule written
 // against one tool name breaks the day an agent asks its reader a question some other way.
-func TestTheTypingRuleAsksTheCentreAndNamesNoTool(t *testing.T) {
+func TestTypingRuleAsksTheCentreAndNamesNoTool(t *testing.T) {
 	b, _, door, ctx := newTypingBot(t)
 
 	ageTypingIndicators(b)
