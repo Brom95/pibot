@@ -30,9 +30,14 @@ type agentEventKind string
 const (
 	agentStartEvent agentEventKind = "agent_start"
 	agentToolEvent  agentEventKind = "tool_execution_start"
-	agentEndEvent   agentEventKind = "agent_end"
-	agentDoneEvent  agentEventKind = "agent_settled"
-	agentExitEvent  agentEventKind = "agent_exit"
+	// agentToolResultEvent closes one tool call. pi sends it for every finalized call,
+	// including a call that never started and a call that was blocked or aborted
+	// (docs/extensions.md:369), which is why the pairing it feeds is by the call id and
+	// never by the tool name (row 1a of openspec/changes/readable-codemode-tool-output).
+	agentToolResultEvent agentEventKind = "tool_execution_end"
+	agentEndEvent        agentEventKind = "agent_end"
+	agentDoneEvent       agentEventKind = "agent_settled"
+	agentExitEvent       agentEventKind = "agent_exit"
 )
 
 // AgentEvent is one raw agent lifecycle event on the agent bus.

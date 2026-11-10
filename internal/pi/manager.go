@@ -1776,6 +1776,8 @@ func (s *Session) handleEvent(ev map[string]any) {
 		s.startStream()
 	case "tool_execution_start":
 		s.onToolExecutionStart(ev)
+	case "tool_execution_end":
+		s.onToolExecutionEnd(ev)
 	case "message_update":
 		s.messageUpdate(ev)
 	case "agent_end":
@@ -2093,11 +2095,29 @@ func (s *Session) onToolExecutionStart(ev map[string]any) {
 	if level == DetailSummary {
 		// Summary level keeps the ledger but not its detail: the run's actions are
 		// counted and phrased as one line at the run's end.
-		rs.ToolStarted(ToolAction{Name: action.Name})
+		rs.ToolStarted(ToolAction{Name: action.Name, CallID: action.CallID})
 		return
 	}
 	rs.ToolStarted(action)
 	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: action.Name, Summary: action.Summary})
+}
+
+// onToolExecutionEnd keeps the finished call the run reported. The event has always arrived -
+// the journal counts `type="tool_execution_end"` lines by the hundred - and until row 1a of
+// openspec/changes/readable-codemode-tool-output nothing opened it, so the result of every call
+// was dropped. What the run keeps now is the result paired onto the call it belongs to; carrying
+// that result to the reader is rows 1b and 4 of the same change, and until they land a reader
+// still sees today's tool line.
+func (s *Session) onToolExecutionEnd(ev map[string]any) {
+	res, ok := agentpi.ToolResultFromEvent(ev)
+	if !ok {
+		// An end event naming no tool closes no call this session can speak of.
+		return
+	}
+	// Pairing happens by pi's call id. A result whose id no open call carries - a nested call,
+	// a call whose start this session never saw - stays unpaired rather than being handed to a
+	// call of the same name.
+	s.ensureRunStream().ToolFinished(res)
 }
 
 // ensureRunStream returns the run's reconstruction, starting one if an event
@@ -2500,6 +2520,8 @@ func agentBusEventKind(ev map[string]any) agentEventKind {
 		return agentStartEvent
 	case "tool_execution_start":
 		return agentToolEvent
+	case "tool_execution_end":
+		return agentToolResultEvent
 	case "agent_end":
 		return agentEndEvent
 	case "agent_settled":
