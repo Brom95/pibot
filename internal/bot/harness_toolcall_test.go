@@ -66,6 +66,10 @@ func TestTextShapedToolCallReachesTheReaderAsAToolAction(t *testing.T) {
 func TestInterimWorkingMessageCarriesNoRunStateFooter(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
+	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
+	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
+	// window to be flushed.
+	inWindowsCadence(b)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 122)

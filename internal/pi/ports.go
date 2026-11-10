@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/manager"
 )
 
 // The agent-side ports, named after the capabilities the bridge actually asks through. They replace
@@ -125,6 +126,14 @@ type StatuslineSettings interface {
 	SetStatusLineVisibility(chatID int64, element string, visible bool) error
 	StatusLinePosition(chatID int64, element string) string
 	SetStatusLinePosition(chatID int64, element string, position string) error
+}
+
+// StreamCadenceSettings is what the bridge asks for the way one chat wants its run delivered: every
+// finalised block as a message of its own, or the blocks gathered into 30-second windows. The words a
+// reader taps with belong to the interface layer; these are the values behind them.
+type StreamCadenceSettings interface {
+	CadenceMode(chatID int64) manager.Cadence
+	SetCadenceMode(chatID int64, mode string) error
 }
 
 // UsageReader is what the bridge asks for the size of what a session has already spent and how close that leaves the model's window.

@@ -4,13 +4,32 @@
 
 A chat has one live draft. It holds the block being streamed. When a block arrives that cannot update what the
 draft holds - that is, a block that is not the result of the call already on the draft's screen - the draft is
-closed and a new one is minted for the arriving block. Closing means: stop pushing that draft id, mint a new
-one, push the new one. The transport keeps the closed draft in the chat as the message it had become; the
-bridge does not resend it, and must not push the closed id again after the new one exists.
+closed and a new one is minted for the arriving block. Closing is three steps in this order: deliver what the
+draft carried as a message sent without notification, stop pushing that draft id for good, mint and push a new
+one.
 
-`closeAndRestartDraft` already does exactly this and is the door both the answer path and the block path go
-through. This is the reason the change is mostly a re-routing rather than a new delivery mechanism, and it is
-why the mid-run answer rules the capability already pins keep holding with no new code.
+The middle step is not ceremony. The transport does not keep a draft the bridge stops updating, so a draft
+dropped without delivery takes its content with it - the fact the live spec already states when it requires a
+stopped run's streamed content to be delivered before the acknowledgement. The journal of a day of runs carries
+the same answer: every draft id change is preceded by a real delivery (`bot: delivered chat ... method=sendRichMessage
+notify=false` immediately before the blocks of the next draft id appear), and never by the preview standing on
+its own.
+
+`closeAndRestartDraft` is the door the draft goes through today, and it does the last two of the three steps.
+The delivery of the first one is borrowed: the mid-run answer path calls `sendBufferIfActive` beside it, and the
+30-second buffer is what carries the interim blocks to the chat. In per-block cadence that buffer holds nothing -
+nothing accumulates into it - so the door grows the delivery step instead of borrowing it, and one door serves
+the answer path, the block boundary, the run's closing and the reader's stop. That is where this change is
+mostly re-routing: the mechanism of closing and restarting a draft already exists and already runs on the
+answer path; what it did not do was deliver, because until now something else always did.
+
+What shipped is that door split at its own seam: `endDraftAndOpenNext` is the one place a live draft is ended
+mid-run and the next one opened, and `closeAndRestartDraft` - the answer path's and the window's caller - and
+`closeDraftForNextBlock` - the block boundary's - are two lines over it, differing only in whether the next draft
+opens with a working marker pushed at once and in whose cadence delivers what the closed draft carried. A draft
+that carried no block of the run is kept rather than replaced where no marker is asked for: the placeholder is
+already a message in the chat, and walking away from it would leave a line saying "thinking" standing there after
+the run moved past it.
 
 ## D2. The boundary is made by the next block, not by a block finishing
 

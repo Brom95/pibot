@@ -41,13 +41,21 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 // must actually carry a sentence, because Sentence answers an unknown code with an empty string and a
 // menu built from empty strings is a menu with blank buttons.
 func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
-	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter} {
+	for _, code := range []Code{DetailLevelsHeader, DetailStreamThinking, DetailStreamToolActions, DetailStreamToolsShort, DetailLevelOff, DetailLevelSummary, DetailLevelFull, DetailLevelMark, StatusLineOn, StatusLineOff, StatusLineSubmenu, StatusLineLabel, CadenceSubmenu, CadenceLabel, CadenceMenuHeader, CadenceEachBlock, CadenceWindows, BackToMenu, BackShort, StatusLineMenuHeader, StatusLineElementState, StatusLineElementProject, StatusLineElementContext, StatusLineElementTokens, StatusLineElementSession, StatusLineEnabled, StatusLineVisibility, ToggleOn, ToggleOff, FailedStatuslineOption, FailedStatuslinePosition, FailedStatuslineVisibility, PositionLabel, PositionHeader, PositionFooter, PositionButtonHeader, PositionButtonFooter} {
 		if Sentence(code) == "" {
 			t.Fatalf("code %q carries no sentence", code)
 		}
 	}
-	if got := DetailMenuHeader(DetailLevelOff, DetailLevelSummary, true); got != "Detail levels:\nThinking: off\nTool actions: summary\nStatus line: on" {
+	if got := DetailMenuHeader(DetailLevelOff, DetailLevelSummary, true, CadenceEachBlock); got != "Detail levels:\nThinking: off\nTool actions: summary\nStatus line: on\nDelivery: each block as its own message" {
 		t.Fatalf("the composed header reads %q, which is not what a reader reads today", got)
+	}
+	// The delivery submenu names both cadences in full and marks the one the chat holds, because a
+	// reader choosing between two words that differ by one letter chooses by accident.
+	if got := CadenceMenu(CadenceWindows); got != "Delivery of a run's stream:\neach block as its own message\nblocks gathered into 30-second windows \u2713" {
+		t.Fatalf("the delivery submenu reads %q", got)
+	}
+	if got := CadenceMenu(CadenceEachBlock); got != "Delivery of a run's stream:\neach block as its own message \u2713\nblocks gathered into 30-second windows" {
+		t.Fatalf("the delivery submenu marks the wrong cadence: %q", got)
 	}
 	if got := DetailStreamHeader(DetailStreamToolActions, DetailLevelFull); got != "Tool actions detail: full" {
 		t.Fatalf("a stream header reads %q", got)

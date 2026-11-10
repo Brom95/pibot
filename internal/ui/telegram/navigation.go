@@ -159,6 +159,18 @@ func StatuslineActionCallback() string {
 	return "nav:action:statusline-menu"
 }
 
+// CadenceActionCallback builds the delivery submenu action callback.
+func CadenceActionCallback() string {
+	return "nav:action:cadence-menu"
+}
+
+// CadenceSetActionCallback builds the callback that puts a chat into one delivery cadence. The value it
+// carries is the centre's name for the cadence, because the callback asks the centre to store it and the
+// interface's words for the same choice are this package's to render, never to send.
+func CadenceSetActionCallback(mode string) string {
+	return "nav:action:cadence-set:" + mode
+}
+
 // StatuslineOptionActionCallback builds a statusline option toggle callback.
 func StatuslineOptionActionCallback(option string) string {
 	return "nav:action:statusline-option:" + option

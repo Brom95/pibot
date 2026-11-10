@@ -1471,6 +1471,32 @@ func (m *Manager) SetStatusLineEnabled(chatID int64, enabled bool) error {
 	return nil
 }
 
+// CadenceMode returns how the stream of a run reaches a chat: every block as a message of its own, or
+// the blocks gathered into 30-second windows. A chat that persisted nothing gets the default the centre
+// states, not a guess made at this call site.
+func (m *Manager) CadenceMode(chatID int64) manager.Cadence {
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	if st := m.bindings.Get(chatID); st != nil {
+		return st.DeliveryCadence()
+	}
+	return manager.CadenceDefault
+}
+
+// SetCadenceMode stores the chat's delivery cadence, naming the value it was given rather than absorbing
+// an unknown one into the default.
+func (m *Manager) SetCadenceMode(chatID int64, mode string) error {
+	cadence, ok := manager.ParseCadence(mode)
+	if !ok {
+		return fmt.Errorf("unknown delivery cadence: %s", mode)
+	}
+	m.stateMu.Lock()
+	defer m.stateMu.Unlock()
+	m.bindings.Ensure(chatID).SetCadence(cadence)
+	m.persistLocked()
+	return nil
+}
+
 // StatusLineOption is the bridge's other name for the same visibility the settings menu
 // reads, and SetStatusLineOption is its setter. They used to be a second copy of the same
 // element switch and the same default, with a setter that accepted a name holding nothing

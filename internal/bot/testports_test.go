@@ -1,7 +1,10 @@
 package bot
 
 import (
+	"fmt"
+
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 )
 
@@ -18,6 +21,7 @@ type stubPorts struct {
 	projects   agent.ProjectSource
 	verbosity  pi.VerbositySettings
 	statusline pi.StatuslineSettings
+	cadence    pi.StreamCadenceSettings
 	usage      pi.UsageReader
 	commands   pi.CommandWarmer
 }
@@ -28,6 +32,7 @@ type stubCatalog struct{ *stubAgent }
 type stubProjects struct{ *stubAgent }
 type stubVerbosity struct{ *stubAgent }
 type stubStatusline struct{ *stubAgent }
+type stubCadence struct{ *stubAgent }
 type stubUsage struct{ *stubAgent }
 type stubCommands struct{ *stubAgent }
 
@@ -72,6 +77,13 @@ func wireAllPorts(b *Bot, h allPorts) {
 	b.naming = h
 	b.verbosity = h
 	b.statusline = h
+	// The delivery-cadence door is not installed here. A stand-in that embeds the allPorts interface is
+	// read by Go as answering every capability that interface names, and several dialog stand-ins in this
+	// package do exactly that while answering none of them - so installing the cadence door through this
+	// one call would put a nil interface where the bridge reads a value. Tests that exercise delivery
+	// install the door themselves (inWindowsCadence, stubCadence), and a bridge given no door answers the
+	// cadence the centre states for a chat that chose nothing, which is the answer the delivery path
+	// gives in production as well.
 	b.usage = h
 	b.commands = h
 	b.notices = h
@@ -106,7 +118,40 @@ func portsOfStub(a *stubAgent) stubPorts {
 		projects:   &stubProjects{a},
 		verbosity:  &stubVerbosity{a},
 		statusline: &stubStatusline{a},
+		cadence:    &stubCadence{a},
 		usage:      &stubUsage{a},
 		commands:   &stubCommands{a},
 	}
 }
+
+// CadenceMode answers the delivery cadence this chat holds, and SetCadenceMode stores the one the reader
+// tapped: the two halves of the door the bridge reads the cadence through and writes it through. The zero
+// record answers what a chat that chose nothing gets - each block as a message of its own - so a test of
+// the 30-second windows names that cadence instead of relying on an answer it does not care about.
+func (f *stubAgent) CadenceMode(chatID int64) manager.Cadence {
+	if f.cadenceMode == "" {
+		return manager.CadenceDefault
+	}
+	return f.cadenceMode
+}
+
+func (f *stubAgent) SetCadenceMode(chatID int64, mode string) error {
+	parsed, ok := manager.ParseCadence(mode)
+	if !ok {
+		return fmt.Errorf("the cadence stand-in was handed a value that names no cadence: %q", mode)
+	}
+	f.cadenceMode = parsed
+	f.cadenceTaps = append(f.cadenceTaps, mode)
+	return nil
+}
+
+// windowsCadence is the door a test names when the thing it pins is the 30-second window: it answers that
+// one cadence for every chat and stores nothing. A chat that chose nothing gets each block as its own
+// message, and in that cadence nothing accumulates in a window at all - which is the whole content of
+// rows 3.1 and 3.2, and why a window test that did not say so would be testing a cadence it never chose.
+type windowsCadence struct{}
+
+func (windowsCadence) CadenceMode(int64) manager.Cadence  { return manager.CadenceWindows }
+func (windowsCadence) SetCadenceMode(int64, string) error { return nil }
+
+func inWindowsCadence(b *Bot) { b.cadence = windowsCadence{} }

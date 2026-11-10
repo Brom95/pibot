@@ -130,6 +130,12 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		// reader asks when his message arrived during a run - and the answer is a fact, so the interface that
 		// words it can ask for it (row 3.1 spells no sentence in the centre).
 		"LastPromptArrival": "reader-text-steers-the-run row 3.2: joined the run in flight, or waits for one",
+		// send-each-block-as-its-own-message rows 4.1 and 4.2: a chat chooses how the stream of its run is
+		// delivered - each block as a message, or 30-second windows - and the choice is the centre's to keep,
+		// because it is the state a chat survives with. The door reads it for the delivery path and writes it
+		// for the reader's tap; neither half existed in the old seam, which knew one delivery and no choice.
+		"CadenceMode":    "send-each-block-as-its-own-message row 4.1: how this chat wants its run delivered",
+		"SetCadenceMode": "send-each-block-as-its-own-message row 4.2: the reader's tap on that choice, named rather than toggled",
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {

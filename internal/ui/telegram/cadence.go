@@ -9,6 +9,14 @@ import (
 	"time"
 )
 
+// BoundaryFloor is the shortest distance two message boundaries of one chat may be put at: a block
+// arriving inside it joins the message being streamed instead of opening one of its own. The figure is
+// the transport's own pace - Telegram lets a bot about one message per second in a chat, with bursts
+// near twenty a minute - and a boundary made faster than that is answered by the transport with a
+// refusal that delays everything the chat is owed. Keeping the pace with a rule of one's own is cheaper
+// than discovering it from a refused send.
+const BoundaryFloor = time.Second
+
 // BufferWindow holds the rendering cadence of a chat's interim Blocks: when the current 30-second
 // accumulation window started and what it has accumulated. Whether this chat has a run in flight, and
 // whether its answer is still in the water after that run reported its end, is the centre's record
@@ -96,6 +104,62 @@ type Draft struct {
 	// closed when the run ends - so the moment the indicator was last renewed belongs to the draft, and
 	// a chat whose draft is gone renews nothing.
 	LastTyping time.Time
+	// Carried counts the blocks of the run this draft has held. It does not count the placeholder a
+	// stream opens with: that is a working marker, and a message holding nothing else is a message sent
+	// to the reader for no fact at all. A boundary closes a draft only when this count says there is
+	// something in it to deliver.
+	Carried int
+	// LastBoundary is the moment this draft's message opened - the first block of the run it carries, or
+	// the boundary that opened it, whichever came later. It rides on the draft because the draft is what
+	// a chat's stream is made of, and the floor of a closed message is what the next block is measured
+	// against.
+	LastBoundary time.Time
+}
+
+// PastFloor answers whether this chat may close a message now: false while a boundary made
+// BoundaryFloor ago is still too close for the transport's pace.
+func (d *Draft) PastFloor(now time.Time) bool {
+	if d == nil {
+		return false
+	}
+	if d.LastBoundary.IsZero() {
+		return true
+	}
+	return !now.Before(d.LastBoundary.Add(BoundaryFloor))
+}
+
+// CarriesSomething answers whether a boundary over this draft owes the chat a message. A draft that only
+// ever held the opening placeholder owes nothing, because the placeholder is not a fact of the run.
+func (d *Draft) CarriesSomething() bool {
+	return d != nil && d.Carried > 0
+}
+
+// NoteBlock records that one block of the run joined this draft, and remembers the moment the draft's
+// message opened: a message opened less than the floor ago is not closed again by the next block, and the
+// first block of a draft is what opens its message. A block that replaces the open line of the same call
+// is not recorded here: it is that call's one message, not a second one.
+func (d *Draft) NoteBlock(now time.Time) {
+	if d == nil {
+		return
+	}
+	d.Carried++
+	if d.LastBoundary.IsZero() {
+		d.LastBoundary = now
+	}
+}
+
+// MergesIntoOpenCall answers whether this block is a call the draft already shows reporting what it
+// returned. It is the one block that never makes a boundary: a call is one message for the reader, and
+// the open line it already holds is where the result belongs.
+func (d *Draft) MergesIntoOpenCall(b *contract.Block) bool {
+	if d == nil || b == nil {
+		return false
+	}
+	if b.Kind != contract.BlockToolCall || b.CallRef == "" || !b.ResultKnown {
+		return false
+	}
+	open, ok := d.ToolBlocks[b.CallRef]
+	return ok && open != nil
 }
 
 // PlaceToolBlock puts one rendered tool-call block into the draft, and answers whether it took the

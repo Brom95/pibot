@@ -5,19 +5,24 @@
 ### Requirement: Each finalised block is delivered as its own message
 
 While a chat's delivery cadence is per-block, the system SHALL deliver each finalised stream block of a run as
-a message of its own: the block is streamed in the chat's live draft, the draft stops being updated when the
-block that follows it arrives, and the next block is streamed in a new draft. A draft the system stops updating
-stays in the chat as the message it had become, and the system does not send that content again.
+a message of its own: the block is streamed in the chat's live draft, and when the block that follows it
+arrives the system delivers what that draft carried as a message sent without notification and streams the
+next block in a new draft. A draft the bridge stops pushing is gone from the chat, so the delivery at the
+boundary is what makes the block a message rather than a preview that evaporated.
 
 #### Scenario: The block that follows closes the message
 
 - **WHEN** a block arrives while the chat's live draft holds a block this arriving block cannot update
-- **THEN** the system stops updating that draft, opens a new draft, and streams the arriving block in it
+- **THEN** the system delivers what that draft carried as a message of its own, sent without notification,
+  stops pushing that draft id for good, opens a new draft, and streams the arriving block in it
+- **AND** a draft that carried no block of the run, only the placeholder the run opened its stream with, is
+  kept and delivered nothing, and the arriving block streams into it: the placeholder is already a message
+  in the chat, so the block that made this boundary is what that message becomes
 
 #### Scenario: A block closes nothing until its successor arrives
 
-- **WHEN** a block finishes and no further block has arrived
-- **THEN** the system leaves the draft holding it open and pushes no new draft
+- **WHEN** a block finished and no further block has arrived
+- **THEN** the system leaves the draft holding it open, delivers nothing and pushes no new draft
 
 #### Scenario: A tool call is one message, not two
 
@@ -27,14 +32,15 @@ stays in the chat as the message it had become, and the system does not send tha
 
 #### Scenario: The run's closing delivers what is still streaming
 
-- **WHEN** a run closes while its live draft still holds a block
-- **THEN** the system stops updating that draft, delivers the run's final answer as the run's notifying message,
-  and leaves no draft open to push
+- **WHEN** a run closes while its live draft still holds blocks of the run
+- **THEN** the system delivers what that draft carried as a message sent without notification, delivers the
+  run's final answer as the run's notifying message, and leaves no draft open to push
 
 #### Scenario: Closed content is not sent a second time
 
-- **WHEN** a draft has been closed and the run later finalises
-- **THEN** the final message carries the run's answer and not the blocks the closed drafts already showed
+- **WHEN** a draft was closed and delivered, and the run later finalises
+- **THEN** the final message carries the run's answer and not the blocks the closed drafts already delivered,
+  and no block of the run arrives twice in the chat
 
 ### Requirement: A block arriving inside the boundary floor joins the open message
 
@@ -48,13 +54,32 @@ within one second of the previous boundary joins the message being streamed inst
 
 #### Scenario: A block after the floor opens its own message
 
-- **WHEN** a block arrives more than one second after the previous boundary
-- **THEN** the system closes the draft being streamed and streams the arriving block in a new draft
+- **WHEN** a block arrives after the floor has passed since the previous boundary
+- **THEN** the system delivers the draft being streamed as its message and streams the arriving block in a new
+  draft
 
 #### Scenario: The floor does not hold a block back
 
 - **WHEN** a block arrives inside the floor and joins the open draft
 - **THEN** the system pushes the draft with that block in it at once, rather than waiting for the floor to pass
+
+### Requirement: A closed draft is delivered, not left behind
+
+The transport does not keep a rich draft the bridge stops updating: a draft that is replaced leaves no message
+behind, which is the fact the run-interruption rule already states when it requires a stopped run's streamed
+content to be delivered before the acknowledgement. The system SHALL therefore deliver what a live draft carried
+as a message of its own, sent without notification, at every point where it stops pushing that draft, and SHALL
+NOT push the closed draft id again.
+
+#### Scenario: Nothing is left in a preview the reader cannot reach
+
+- **WHEN** the system stops pushing a draft that carried blocks of the run
+- **THEN** those blocks were delivered as a message before that draft id was dropped
+
+#### Scenario: The opening placeholder is not content
+
+- **WHEN** the draft being dropped holds only the placeholder a run or a new draft opens its stream with
+- **THEN** the system delivers nothing for it
 
 ## MODIFIED Requirements
 

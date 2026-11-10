@@ -682,8 +682,8 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 		t.Fatalf("SendDetailMenu: %v", err)
 	}
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 3 {
-		t.Fatalf("expected 3 keyboard rows, got %v", ft.lastMarkup)
+	if !ok || len(rows) != 4 {
+		t.Fatalf("expected 4 keyboard rows (two stream levels on one row, status line, delivery, back), got %v", ft.lastMarkup)
 	}
 	found := map[string]string{}
 	for _, row := range rows {
@@ -1218,6 +1218,11 @@ const stopNoticeAcknowledged = "🛑 Останавливаю. Агент при
 type stubAgent struct {
 	// cutRuns records what the bridge reported about runs a restart left open (row 12.7).
 	cutRuns map[int64]string
+	// cadenceMode is what this stand-in answers about how a chat wants the stream of its run delivered,
+	// and cadenceTaps records what the reader's tap asked to store. The zero value answers what a chat
+	// that chose nothing gets, which is the answer the delivery path is required to give as well.
+	cadenceMode manager.Cadence
+	cadenceTaps []string
 	// cutOutcome, cutReason and cutParkedDialogs are what a test installs as the centre's answer to a
 	// stop request, and lastCutWhy is what the bridge said when it asked. They belong to the stop path
 	// added by emergency-stop-for-runs row 5: a notice can only be tested by deciding, per test, which of
@@ -1950,6 +1955,10 @@ func TestStreamFinaliseLiveAnswerTableRendersNativeBlock(t *testing.T) {
 func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
+	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
+	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
+	// window to be flushed.
+	inWindowsCadence(b)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2105,6 +2114,10 @@ func TestStreamUpdateDeliversInterimToolImmediately(t *testing.T) {
 func TestRichBlockStructure(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
+	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
+	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
+	// window to be flushed.
+	inWindowsCadence(b)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2641,6 +2654,10 @@ func TestStreamFinaliseSendsFinalMessage(t *testing.T) {
 func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{cfg: &config.Config{}, tg: ft}
+	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
+	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
+	// window to be flushed.
+	inWindowsCadence(b)
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)

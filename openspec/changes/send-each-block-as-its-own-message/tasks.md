@@ -8,13 +8,16 @@ the two windows, add one setting and one typing rule. The Verify lines name the 
 
 ## 1. The boundary that makes a message
 
-- [ ] 1.1 A block that cannot update what the live draft holds closes that draft and opens a new one for itself,
-  and the closed draft id is never pushed again. Verify: `go test ./internal/bot -count=1 -run
-  TestABlockClosesTheDraftOfTheBlockBeforeIt -v` green, asserting from the transport stub the draft ids pushed,
-  their order, and that no id was pushed after a newer id existed.
-- [ ] 1.2 Closing is lazy: a finished block with no successor leaves the draft open, and the run's closing
-  freezes the live draft and leaves no draft tracked. Verify: `go test ./internal/bot -count=1 -run
-  'TestAFinishedBlockClosesNothingUntil|TestFinaliseLeavesNoDraft' -v` green.
+- [ ] 1.1 A block that cannot update what the live draft holds closes that draft and opens a new one for
+  itself: the content the closed draft carried is delivered as a message sent without notification, the closed
+  draft id is never pushed again, and a draft holding only the opening placeholder closes without any delivery.
+  Verify: `go test ./internal/bot -count=1 -run TestABlockClosesTheDraftOfTheBlockBeforeIt -v` green, asserting
+  from the transport stub the draft ids pushed, their order, the delivery that preceded each id change, and
+  that no id was pushed after a newer id existed.
+- [ ] 1.2 Closing is lazy: a finished block with no successor leaves the draft open and delivers nothing, and
+  the run's closing delivers the open draft's content before the notifying answer and leaves no draft tracked.
+  Verify: `go test ./internal/bot -count=1 -run
+  'TestAFinishedBlockClosesNothingUntil|TestFinaliseDeliversTheOpenDraft' -v` green.
 - [ ] 1.3 The mid-run answer path goes through the same door and no second door is built: the draft is closed
   mid-run in one place only, and the answer rules keep the tests they have. Verify: `go test ./internal/bot
   -count=1 -run 'TestMidRunAnswer|TestHeldAnswer|TestOnlyTheRunsFinal' -v` green, and the note names the diff

@@ -2,9 +2,11 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
+
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
 )
 
 // These tests are about what the bridge does when a capability is *not there*, because a
@@ -101,11 +103,21 @@ func TestEveryPortTheBridgeDeclaresStillReachesTheAdapter(t *testing.T) {
 	b.projects = installed.projects
 	b.verbosity = installed.verbosity
 	b.statusline = installed.statusline
+	b.cadence = installed.cadence
 	b.usage = installed.usage
 	b.commands = installed.commands
 
 	if got := b.sessions.LastDir(4242); got != "" {
 		t.Fatalf("LastDir through the session binder = %q, want the empty answer from the stand-in", got)
+	}
+	// The delivery cadence travels on its own door (send-each-block-as-its-own-message row 4.1), and the
+	// value the reader chose through a tap is the value the delivery path reads back through the same
+	// record - which is the property that makes the menu's promise and the stream's behaviour one fact.
+	if err := b.cadence.SetCadenceMode(4242, string(manager.CadenceWindows)); err != nil {
+		t.Fatalf("SetCadenceMode through the cadence door: %v", err)
+	}
+	if got := b.cadence.CadenceMode(4242); got != manager.CadenceWindows {
+		t.Fatalf("CadenceMode through the cadence door = %q, want the value the tap stored", got)
 	}
 	// The project read now travels on the abstraction's port, so this is the port the
 	// test installs and the route it asserts: the bridge asks agent.ProjectSource, not

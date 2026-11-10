@@ -74,8 +74,12 @@ type Bot struct {
 	projects   agent.ProjectSource
 	verbosity  pi.VerbositySettings
 	statusline pi.StatuslineSettings
-	usage      pi.UsageReader
-	commands   pi.CommandWarmer
+	// cadence is how this chat wants its run delivered: every block as a message of its own, or the
+	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
+	// so the reader's tap takes effect with the next block and never queues behind the run's end.
+	cadence  pi.StreamCadenceSettings
+	usage    pi.UsageReader
+	commands pi.CommandWarmer
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
 	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
 	// once, in the agent adapter's words, never as a chat message.
@@ -600,7 +604,7 @@ func New(cfg *config.Config, records agent.SessionRecords) (*Bot, error) {
 	// Row 14.5 of layered-module-architecture: the reading of the agent's own records is handed
 	// to the centre by the wiring, not derived by the centre and not built by this bridge.
 	pm.SetSessionRecords(records)
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -784,11 +788,24 @@ func (b *Bot) keepTypingAlive(ctx context.Context) {
 		if now.Sub(ds.LastTyping) < interval {
 			continue
 		}
-		ds.LastTyping = now
 		chats = append(chats, chatID)
 	}
 	b.draftMu.Unlock()
 	for _, chatID := range chats {
+		// A run parked on an answer only the reader can give is not working, and a chat shown typing
+		// while its reader is being asked something he owes says the opposite of what the chat holds. The
+		// fact is the centre's - it knows which of its questions are unanswered - and the bridge asks it,
+		// because which tool of the agent's happens to wait on a human is not the bridge's business. The
+		// indicator is left unmarked here, so the next turn of this loop puts it up the moment the answer
+		// arrives rather than waiting out an interval nobody is waiting through.
+		if b.centreHoldsAQuestion(chatID) {
+			continue
+		}
+		b.draftMu.Lock()
+		if ds := b.drafts[chatID]; ds != nil {
+			ds.LastTyping = now
+		}
+		b.draftMu.Unlock()
 		if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
 			// A failed renewal is the indicator lapsing for a few seconds: the next turn of this loop
 			// puts it up again, and the run's own messages say what it produced either way.
@@ -992,27 +1009,14 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	}
 }
 
-// closeAndRestartDraft drops the current draft stream and starts a fresh draft
-// stream with a thinking block so the next buffer interval accumulates into a
-// new draft while the buffer message has already been sent.
+// closeAndRestartDraft is the mid-run close of a live draft for the paths that open the next one with a
+// working marker: the buffer window, just after it sent its window message, and the mid-run answer, just
+// before it sends the answer it released. The closing itself lives in endDraftAndOpenNext, the one place a
+// draft ends mid-run: what the closed draft carried reaches the chat first in per-block cadence, because
+// in that cadence nothing accumulates into the 30-second buffer that carries those blocks in window
+// cadence, where the caller's own sendBufferIfActive has already said so out loud.
 func (b *Bot) closeAndRestartDraft(ctx context.Context, chatID int64) {
-	b.draftMu.Lock()
-	delete(b.drafts, chatID)
-	b.draftMu.Unlock()
-
-	// Start a new draft stream with a fresh thinking block.
-	b.draftMu.Lock()
-	if b.drafts == nil {
-		b.drafts = map[int64]*tui.Draft{}
-	}
-	blocks := statusLineFor(ctx, b, chatID).Compose([]map[string]any{tui.ThinkingBlock()})
-	ns := &tui.Draft{DraftID: b.newDraftID(), Blocks: blocks, LastUpdated: time.Now()}
-	b.drafts[chatID] = ns
-	b.draftMu.Unlock()
-
-	if err := b.saveDraft(ctx, chatID, ns, true); err != nil {
-		log.Printf("bot: saveDraft restart chat %d: %v", chatID, err)
-	}
+	b.endDraftAndOpenNext(ctx, chatID, nil, true, b.chatWantsEachBlock(chatID))
 }
 
 // flushExpiredBatches checks every active batch and flushes those whose 30-second
@@ -2183,6 +2187,11 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 		if n.Screen == tui.ScreenProjects {
 			return b.editToProjectList(ctx, cb, b.projectRoot())
 		}
+		if n.Screen == tui.ScreenDetail {
+			// A submenu's back row names the screen the control sits in; a press that answered with a
+			// different screen would take the reader somewhere he did not ask to go.
+			return b.editToDetailMenu(ctx, cb)
+		}
 		return b.editToStartMenu(ctx, cb)
 	case tui.NavForward:
 		switch n.Screen {
@@ -2290,6 +2299,10 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.handleDetailCallback(ctx, cb, n.ID)
 	case "statusline-menu":
 		return b.SendStatuslineMenu(ctx, cb.Message.Chat.ID)
+	case "cadence-menu":
+		return b.SendCadenceMenu(ctx, cb.Message.Chat.ID)
+	case "cadence-set":
+		return b.handleCadenceSet(ctx, cb, n.ID)
 	case "statusline-option":
 		return b.handleStatuslineOption(ctx, cb, n.ID)
 	case "statusline-submenu":
@@ -2441,6 +2454,20 @@ func splitTrailing(data string) (string, string) {
 }
 
 // editToStartMenu rewrites the current message back to the start menu.
+// editToDetailMenu turns the message the reader pressed in back from a submenu into the chat's detail
+// menu - the screen the submenu's own back row named. It is edited in place rather than sent, the way
+// every back press works: the reader left that message to go one level up, and a second copy of a menu
+// in the chat is spam he did not ask for.
+func (b *Bot) editToDetailMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
+	chatID := cb.Message.Chat.ID
+	levels := b.verbosity.DetailLevels(chatID)
+	enabled := b.statusline.StatusLineEnabled(chatID)
+	cadence := b.cadenceCode(chatID)
+	text := tui.DetailMenuHeader(detailLevelCode(levels.Thinking), detailLevelCode(levels.ToolAction), enabled, cadence)
+	blocks := []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(text))}
+	return b.tg.EditMessageTextRich(ctx, chatID, cb.Message.ID, map[string]any{"blocks": blocks}, b.detailMenuKeyboard(levels, cadence))
+}
+
 func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
 	rows := b.StartScreenRows(cb.Message.Chat.ID)
 	blocks := []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(startMenuText))}
@@ -2581,27 +2608,96 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 // SendDetailMenu shows the top-level detail-levels settings menu with the
 // current thinking and tool-action levels, the statusline submenu, and a row
 // of stream links.
+// SendDetailMenu shows the chat's detail menu: the two stream levels, the statusline, the delivery
+// cadence, and the way back.
 func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
 	levels := b.verbosity.DetailLevels(chatID)
 	enabled := b.statusline.StatusLineEnabled(chatID)
+	cadence := b.cadenceCode(chatID)
 	// The words a reader of this menu reads are the interface's, so they are asked for by code and not
 	// spelled here.
-	text := tui.DetailMenuHeader(detailLevelCode(levels.Thinking), detailLevelCode(levels.ToolAction), enabled)
-	return b.SendMarkup(ctx, chatID, text, b.detailMenuKeyboard(levels))
+	text := tui.DetailMenuHeader(detailLevelCode(levels.Thinking), detailLevelCode(levels.ToolAction), enabled, cadence)
+	return b.SendMarkup(ctx, chatID, text, b.detailMenuKeyboard(levels, cadence))
 }
 
 // detailMenuKeyboard builds the top-level settings keyboard: one link per
-// stream showing its current level, the statusline submenu, plus a back button.
-func (b *Bot) detailMenuKeyboard(levels manager.DetailLevels) map[string]any {
+// stream showing its current level, the statusline submenu, the delivery submenu, plus a back button.
+func (b *Bot) detailMenuKeyboard(levels manager.DetailLevels, cadence tui.Code) map[string]any {
 	rows := []tui.Row{
 		tui.Row{
 			tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamThinking, detailLevelCode(levels.Thinking)), CallbackData: tui.DetailActionCallback(detailStreamThinking), StylePrimary: false},
 			tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamToolsShort, detailLevelCode(levels.ToolAction)), CallbackData: tui.DetailActionCallback(detailStreamToolAction), StylePrimary: false},
 		},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineSubmenu), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.CadenceSubmenu), CallbackData: tui.CadenceActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
 	}
 	return b.keyboard(rows)
+}
+
+// SendCadenceMenu shows the delivery submenu: both cadences, the one this chat holds marked.
+func (b *Bot) SendCadenceMenu(ctx context.Context, chatID int64) error {
+	cadence := b.cadenceCode(chatID)
+	return b.SendMarkup(ctx, chatID, tui.CadenceMenu(cadence), b.cadenceMenuKeyboard(cadence))
+}
+
+// cadenceCode asks the centre which delivery cadence this chat holds and answers it with the word this
+// interface has for that choice. The answer is read from the same place the delivery path reads it, so the
+// menu cannot promise a cadence the stream is not keeping.
+func (b *Bot) cadenceCode(chatID int64) tui.Code {
+	want := manager.CadenceDefault
+	if b.cadence != nil {
+		want = b.cadence.CadenceMode(chatID)
+	}
+	if want == manager.CadenceWindows {
+		return tui.CadenceWindows
+	}
+	return tui.CadenceEachBlock
+}
+
+// cadenceMenuKeyboard is the delivery submenu: one row per cadence, each carrying the cadence the tap
+// puts the chat into, plus a back button to this same submenu.
+func (b *Bot) cadenceMenuKeyboard(current tui.Code) map[string]any {
+	options := []struct {
+		code tui.Code
+		mode string
+	}{
+		{tui.CadenceEachBlock, string(manager.CadenceEachBlock)},
+		{tui.CadenceWindows, string(manager.CadenceWindows)},
+	}
+	rows := make([]tui.Row, 0, len(options)+1)
+	for _, option := range options {
+		text := tui.Sentence(option.code)
+		if option.code == current {
+			text = tui.Marked(option.code)
+		}
+		rows = append(rows, tui.Row{tui.Button{Text: text, CallbackData: tui.CadenceSetActionCallback(option.mode), StylePrimary: true}})
+	}
+	// The way back leaves the submenu for the chat's detail menu, where this control sits - the same row
+	// the statusline submenu carries. A tap is what marks a choice; a back button that re-sent the screen
+	// the reader is standing on would be a button that does nothing.
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}})
+	return b.keyboard(rows)
+}
+
+// handleCadenceSet stores the cadence the reader tapped, and re-shows the submenu so the mark moves to
+// the choice now held. A value naming no cadence is not absorbed into the default: the submenu is sent
+// again - the one place where the two real choices can be seen - and the log keeps what arrived.
+func (b *Bot) handleCadenceSet(ctx context.Context, cb *telegram.TelegramCallbackQuery, mode string) error {
+	chatID := cb.Message.Chat.ID
+	if b.cadence == nil {
+		log.Printf("bot: delivery cadence press chat %d, but this bridge holds no cadence settings to change", chatID)
+		return b.SendCadenceMenu(ctx, chatID)
+	}
+	if _, ok := manager.ParseCadence(mode); !ok {
+		log.Printf("bot: delivery cadence press chat %d named no cadence: %q", chatID, mode)
+		return b.SendCadenceMenu(ctx, chatID)
+	}
+	if err := b.cadence.SetCadenceMode(chatID, mode); err != nil {
+		log.Printf("bot: delivery cadence press chat %d: %v", chatID, err)
+		return b.SendCadenceMenu(ctx, chatID)
+	}
+	return b.SendCadenceMenu(ctx, chatID)
 }
 
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
@@ -3136,6 +3232,12 @@ func (b *Bot) markRunStopped(chatID int64) {
 // was watching nothing must not be told about a draft that never existed.
 func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) (kept bool) {
 	b.sendBufferIfActive(ctx, chatID)
+	// In per-block cadence the 30-second buffer above holds nothing, so the streamed blocks of the run
+	// reach the chat through the draft they were streamed in - which is what the reader's stop owes him:
+	// the content he had already seen, kept.
+	if b.chatWantsEachBlock(chatID) && b.deliverOpenDraft(ctx, chatID) {
+		kept = true
+	}
 	b.draftMu.Lock()
 	held := ""
 	if ds := b.drafts[chatID]; ds != nil {
@@ -3147,7 +3249,7 @@ func (b *Bot) preserveStoppedRun(ctx context.Context, chatID int64) (kept bool) 
 		b.sendAnswerBlocks(ctx, chatID, held, false)
 		return true
 	}
-	return false
+	return kept
 }
 
 // stopRun is the single path every stop request takes, whoever asked for it: the
@@ -3733,6 +3835,10 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 		// Ignore updates after the run already finalised (draft gone).
 		return
 	}
+	// How this chat wants its run delivered is read once, at the door the block arrives at. A tap on the
+	// setting therefore takes effect with the next block, and a run in flight is never renegotiated in
+	// the middle of what it is delivering.
+	eachBlock := b.chatWantsEachBlock(chatID)
 	var stream map[string]any
 	var ok bool
 	// harnessWhole is set when an answer-kind block is nothing but a harness tool call written as
@@ -3837,6 +3943,16 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// the draft incrementally so the user sees the run accumulate in a single
 	// message. The final answer is delivered separately by StreamFinaliseHandler.
 	//
+	// A block boundary in per-block cadence: everything the live draft carried becomes the reader's
+	// message, and this block opens the next one. The two blocks that never make a boundary are the ones
+	// the draft already holds a place for - a call reporting what it returned is that call's one message.
+	if eachBlock && !ds.MergesIntoOpenCall(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
+		if nds := b.closeDraftForNextBlock(ctx, chatID, ds); nds == nil {
+			return
+		} else {
+			ds = nds
+		}
+	}
 	// A tool call is the one block that may arrive twice - once while it is open, once when it
 	// reports what came back - and the second delivery takes the place of the first rather than
 	// joining the message beside it: one call is one line for the reader, and the only handle that
@@ -3844,6 +3960,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	earnedItsOwnBlock := !ds.PlaceToolBlock(block, stream)
 	if earnedItsOwnBlock {
 		ds.Blocks = append(ds.Blocks, stream)
+		ds.NoteBlock(time.Now())
 	}
 	// Re-apply the statusline: strip the statusline structure it placed before
 	// (the leading header run plus every footer block it left behind) and put the
@@ -3863,25 +3980,30 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// together in ONE rich message. Start the 30-second window when the first
 	// buffer message is added.
 	b.deliveryWindows.Set(contract.ConversationIDFromInt64(chatID), true)
-	b.bufferMu.Lock()
-	if bs := b.bufferStates[chatID]; bs != nil {
-		if len(bs.Blocks) == 0 && stream != nil {
-			bs.WindowStart = time.Now()
+	// The two 30-second accumulators run only for the cadence they exist for. In per-block cadence every
+	// block is already delivered as a message of its own, so an accumulator filling beside it would be a
+	// second copy of the same content waiting to be sent.
+	if !eachBlock {
+		b.bufferMu.Lock()
+		if bs := b.bufferStates[chatID]; bs != nil {
+			if len(bs.Blocks) == 0 && stream != nil {
+				bs.WindowStart = time.Now()
+			}
+			if stream != nil && !proseStream && earnedItsOwnBlock {
+				// The buffer collects the interim blocks the draft stream does not deliver
+				// by itself: thinking, tool actions, reports and section anchors. Prose
+				// paragraphs are excluded by their content KIND, which is known before
+				// anything is rendered, so the decision still holds when a paragraph
+				// renders as rich text runs instead of a plain string.
+				bs.Blocks = append(bs.Blocks, stream)
+			}
 		}
-		if stream != nil && !proseStream && earnedItsOwnBlock {
-			// The buffer collects the interim blocks the draft stream does not deliver
-			// by itself: thinking, tool actions, reports and section anchors. Prose
-			// paragraphs are excluded by their content KIND, which is known before
-			// anything is rendered, so the decision still holds when a paragraph
-			// renders as rich text runs instead of a plain string.
-			bs.Blocks = append(bs.Blocks, stream)
-		}
+		b.bufferMu.Unlock()
+		// Background 30-second batch safety net: accumulate the block so a grouped
+		// summary can be sent if the chat is closed and the real-time stream is
+		// hidden from the user. Batches may duplicate the real-time stream.
+		b.addBatchBlock(chatID, block)
 	}
-	b.bufferMu.Unlock()
-	// Background 30-second batch safety net: accumulate the block so a grouped
-	// summary can be sent if the chat is closed and the real-time stream is
-	// hidden from the user. Batches may duplicate the real-time stream.
-	b.addBatchBlock(chatID, block)
 }
 
 // StreamFinaliseHandler finalizes the run: the final answer produced by the
@@ -3895,6 +4017,9 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 // (contract.RunEndingCallNotExecuted, contract.RunEndingWithoutAnswerWords). design.md decision D8 keeps
 // this signature as it is and lets the cause the event carries bring the name across.
 func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, stopReason string) {
+	// The cadence is read before any lock is held: the question goes to the centre, and a lock held while
+	// asking would make this path's lock order depend on the centre never calling back into the bridge.
+	eachBlock := b.chatWantsEachBlock(chatID)
 	b.draftMu.Lock()
 	ds := b.drafts[chatID]
 	if ds == nil {
@@ -3939,8 +4064,20 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	// Send any buffered interim blocks as a final buffer message, then close
 	// the stream (draft) even when the run finalises with the final answer.
 	b.sendBufferIfActive(ctx, chatID)
+	// In per-block cadence the interim blocks are not in the buffer above - they are in the draft, and
+	// the draft is a preview the transport keeps for no longer than the bridge is pushing it. What the
+	// run streamed therefore leaves the chat here, silently, before the run's one notifying message.
+	var streamed []map[string]any
+	if eachBlock {
+		if live := b.drafts[chatID]; live != nil && live.CarriesSomething() {
+			streamed = live.Blocks
+		}
+	}
 	delete(b.drafts, chatID)
 	b.draftMu.Unlock()
+	if len(streamed) > 0 {
+		b.deliverDraftBlocks(ctx, chatID, streamed)
+	}
 	// Held text that is NOT the final answer was interim after all: deliver it
 	// silently before the run's one notifying final message.
 	if HeldAnswer != "" && strings.TrimSpace(HeldAnswer) != strings.TrimSpace(answerText) {
@@ -4316,6 +4453,128 @@ func (b *Bot) saveDraft(ctx context.Context, chatID int64, ds *tui.Draft, canSto
 	}
 	_, err = b.tg.SendRichMessageDraft(ctx, chatID, DraftID, tui.RichMessage(ds.Blocks), canStop)
 	return err
+}
+
+// chatWantsEachBlock answers how this chat wants the stream of its run delivered. A centre that answers
+// no cadence question at all gets the default the centre states for a chat that chose nothing, which is
+// each block as a message of its own: a bridge that answered "windows" to a missing door would be
+// answering a question nobody asked it.
+func (b *Bot) chatWantsEachBlock(chatID int64) bool {
+	want := manager.CadenceDefault
+	if b.cadence != nil {
+		want = b.cadence.CadenceMode(chatID)
+	}
+	return want == manager.CadenceEachBlock
+}
+
+// deliverOpenDraft turns the chat's live draft into a real message, sent without notification, and
+// answers whether there was anything of the run in it to deliver.
+//
+// This is the step that makes a streamed block a message. The transport keeps no draft the bridge stops
+// pushing: a draft dropped without delivery takes its content with it, which is the fact the stop path
+// already states when it promises the reader keeps what he had seen. Every door that closes a draft in
+// per-block cadence goes through here - the block boundary, the mid-run answer, the run's closing, the
+// reader's stop - because in that cadence nothing accumulates in the 30-second buffer that carries these
+// blocks in window cadence. The draft itself is left standing: who ends it is the caller's decision.
+func (b *Bot) deliverOpenDraft(ctx context.Context, chatID int64) bool {
+	b.draftMu.Lock()
+	ds := b.drafts[chatID]
+	if ds == nil || !ds.CarriesSomething() {
+		b.draftMu.Unlock()
+		return false
+	}
+	blocks := ds.Blocks
+	b.draftMu.Unlock()
+	return b.deliverDraftBlocks(ctx, chatID, blocks)
+}
+
+// deliverDraftBlocks sends what a draft held as one silent rich message, with the statusline this chat
+// is configured for laid over it: exactly one header run and one footer, however many times the draft was
+// refreshed before.
+func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map[string]any) bool {
+	if len(blocks) == 0 {
+		return false
+	}
+	message := statusLineFor(ctx, b, chatID).Refresh(blocks)
+	if err := b.finalizeDraft(ctx, chatID, message, true); err != nil {
+		log.Printf("bot: draft delivery chat %d: %v", chatID, err)
+		return false
+	}
+	return true
+}
+
+// endDraftAndOpenNext is the one place a chat's live draft is ended mid-run and the next one opened, and
+// it is one step in one order: what the closed draft carried reaches the chat as a message sent without
+// notification, the closed draft's id is dropped for good, and the next draft is standing before the
+// delivery is in the water.
+//
+// The swap happens under the lock before anything is sent: the chat's messages therefore land in the order
+// the reader saw them, and a run that closes while a delivery is on its way finds a fresh draft rather
+// than the one it would have delivered a second time.
+//
+// withWorkingMarker opens the next draft the way a run's start opens its first one - with a working marker
+// the reader watches while the next block is on its way, pushed at once. Without it the new draft is not
+// pushed until its first block arrives, which is what a block boundary wants: a marker message at every
+// boundary would be a message the run never produced. deliverClosed says whether what the draft carried is
+// delivered here: per-block cadence delivers, because in it nothing accumulates in the 30-second buffer
+// that carries these blocks in window cadence, and in window cadence the caller has already sent them as
+// its window message. The transport keeps no draft the bridge stops pushing: a draft closed without
+// delivery takes its content with it, which is the fact the stop path already states when it promises the
+// reader keeps what he had seen.
+//
+// A draft that never carried a block of the run is kept rather than swapped where no marker is asked for:
+// what it streams is the run's working marker, already a message in the chat, and walking away from it
+// would leave a line saying "thinking" standing there after the run moved past it.
+//
+// A nil answer means the chat's live draft is no longer the one ds was streamed into - a stop, a finalise
+// or a question took the chat while the block was on its way - and the caller streams nothing.
+func (b *Bot) endDraftAndOpenNext(ctx context.Context, chatID int64, ds *tui.Draft, withWorkingMarker, deliverClosed bool) *tui.Draft {
+	now := time.Now()
+	b.draftMu.Lock()
+	cur := b.drafts[chatID]
+	if ds != nil && cur != ds {
+		b.draftMu.Unlock()
+		log.Printf("bot: close draft chat %d: the live draft is no longer the one this block was streamed into", chatID)
+		return nil
+	}
+	if cur == nil && !withWorkingMarker {
+		b.draftMu.Unlock()
+		return nil
+	}
+	var closed []map[string]any
+	if cur != nil && cur.CarriesSomething() {
+		closed = cur.Blocks
+	}
+	if !withWorkingMarker && len(closed) == 0 {
+		b.draftMu.Unlock()
+		return cur
+	}
+	if b.drafts == nil {
+		b.drafts = map[int64]*tui.Draft{}
+	}
+	next := &tui.Draft{DraftID: b.newDraftID(), LastUpdated: now}
+	if withWorkingMarker {
+		next.Blocks = statusLineFor(ctx, b, chatID).Compose([]map[string]any{tui.ThinkingBlock()})
+	}
+	b.drafts[chatID] = next
+	b.draftMu.Unlock()
+
+	if len(closed) > 0 && deliverClosed {
+		b.deliverDraftBlocks(ctx, chatID, closed)
+	}
+	if withWorkingMarker {
+		if err := b.saveDraft(ctx, chatID, next, true); err != nil {
+			log.Printf("bot: saveDraft restart chat %d: %v", chatID, err)
+		}
+	}
+	return next
+}
+
+// closeDraftForNextBlock is a block boundary in per-block cadence: what the live draft carried becomes the
+// reader's message, its id is dropped for good, and the block that made the boundary streams into the
+// draft that follows it.
+func (b *Bot) closeDraftForNextBlock(ctx context.Context, chatID int64, ds *tui.Draft) *tui.Draft {
+	return b.endDraftAndOpenNext(ctx, chatID, ds, false, true)
 }
 
 // finalizeDraft finalises the run's final rich message via sendRichMessage. The

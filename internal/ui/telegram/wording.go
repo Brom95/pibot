@@ -142,6 +142,15 @@ const (
 	StatusLineOff     Code = "status-line-off"
 	StatusLineSubmenu Code = "status-line-submenu"
 	StatusLineLabel   Code = "status-line-label"
+	// CadenceSubmenu is the detail-menu button that opens the delivery settings, CadenceLabel names the
+	// setting without stating a choice, CadenceMenuHeader opens the submenu, and the last two name the
+	// choices themselves. The value a callback carries is the centre's; the word a button carries is
+	// this table's - the same difference the detail levels keep between the two.
+	CadenceSubmenu    Code = "delivery-submenu"
+	CadenceLabel      Code = "delivery-label"
+	CadenceMenuHeader Code = "delivery-header"
+	CadenceEachBlock  Code = "delivery-each-block"
+	CadenceWindows    Code = "delivery-windows"
 	// BackToMenu returns to the menu a reader came from; BackShort returns one screen back. They are
 	// different buttons, so they get different words.
 	BackToMenu Code = "back-to-menu"
@@ -299,6 +308,11 @@ var sentences = map[Code]string{
 	StatusLineOff:              "Status line: off",
 	StatusLineSubmenu:          "Status line ▸",
 	StatusLineLabel:            "Status line",
+	CadenceSubmenu:             "Delivery ▸",
+	CadenceLabel:               "Delivery",
+	CadenceMenuHeader:          "Delivery of a run's stream:",
+	CadenceEachBlock:           "each block as its own message",
+	CadenceWindows:             "blocks gathered into 30-second windows",
 	BackToMenu:                 "◀ Назад",
 	BackShort:                  "◀ Back",
 	StatusLineMenuHeader:       "Status line:",
@@ -736,15 +750,30 @@ func StreamLevelLabel(stream, level Code) string {
 	return Sentence(stream) + ": " + Sentence(level)
 }
 
-// Marked puts the current-level mark next to a level's own word, so the mark is a wording decision
+// Marked puts the current-choice mark next to an option's own word, so the mark is a wording decision
 // and not something each caller appends by hand.
 func Marked(level Code) string {
 	return Sentence(level) + " " + Sentence(DetailLevelMark)
 }
 
+// CadenceMenu is the block a reader reads at the top of the delivery submenu: the menu's own line, then
+// the two cadences in the order this interface lists them, with the one the chat holds marked. The
+// reader chooses between two whole sentences rather than between two words that differ by one letter.
+func CadenceMenu(current Code) string {
+	lines := []string{Sentence(CadenceMenuHeader)}
+	for _, code := range []Code{CadenceEachBlock, CadenceWindows} {
+		if code == current {
+			lines = append(lines, Marked(code))
+			continue
+		}
+		lines = append(lines, Sentence(code))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // DetailMenuHeader is the block a reader reads at the top of the detail-levels menu. It is composed
 // here because lines that belong to one screen are one wording decision, not four.
-func DetailMenuHeader(thinking, tool Code, statusOn bool) string {
+func DetailMenuHeader(thinking, tool Code, statusOn bool, cadence Code) string {
 	status := Sentence(StatusLineOff)
 	if statusOn {
 		status = Sentence(StatusLineOn)
@@ -752,7 +781,8 @@ func DetailMenuHeader(thinking, tool Code, statusOn bool) string {
 	return Sentence(DetailLevelsHeader) + "\n" +
 		StreamLevelLabel(DetailStreamThinking, thinking) + "\n" +
 		StreamLevelLabel(DetailStreamToolActions, tool) + "\n" +
-		status
+		status + "\n" +
+		Labelled(CadenceLabel, Sentence(cadence))
 }
 
 // DetailStreamHeader is the line that says which stream a level submenu belongs to.

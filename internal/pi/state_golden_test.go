@@ -50,7 +50,8 @@ const goldenStateDocument = `{
       "statusLinePositionProject": "footer",
       "statusLinePositionContext": "footer",
       "statusLinePositionTokens": "footer",
-      "statusLinePositionSession": "footer"
+      "statusLinePositionSession": "footer",
+      "cadence": "eachBlock"
     },
     "999999": {
       "dir": "/srv/other",
@@ -65,7 +66,8 @@ const goldenStateDocument = `{
       "statusLinePositionProject": "footer",
       "statusLinePositionContext": "footer",
       "statusLinePositionTokens": "footer",
-      "statusLinePositionSession": "footer"
+      "statusLinePositionSession": "footer",
+      "cadence": "eachBlock"
     }
   }
 }`
@@ -74,6 +76,11 @@ const goldenStateDocument = `{
 // pibot-state.json on 2026-11-01 (research.md §3). The golden has to carry exactly
 // this key set: the document the daemon really writes, not the one the test would
 // like to write.
+//
+// One key joined that reading after the date it was taken, on 2026-11-10 by send-each-block-as-its-own-
+// message: "cadence", how a chat wants the stream of its run delivered. It belongs to the live key set
+// because the daemon that reads the stored document writes the field back on its next persist, so the
+// document on disk gains it from the running daemon and not from this test.
 var liveStateDocumentKeys = []string{
 	"chats",
 	"chats.dir", "chats.session",
@@ -82,6 +89,7 @@ var liveStateDocumentKeys = []string{
 	"chats.statusLineShowTokens", "chats.statusLineShowSession",
 	"chats.statusLinePositionState", "chats.statusLinePositionProject", "chats.statusLinePositionContext",
 	"chats.statusLinePositionTokens", "chats.statusLinePositionSession",
+	"chats.cadence",
 }
 
 // writeStateDocument drives the real writers: the setters persist on their own,

@@ -29,19 +29,57 @@ import "sync"
 type ChatState struct {
 	mu sync.Mutex
 
-	Dir                       string `json:"dir"`
-	Session                   string `json:"session"`
-	StatusLineEnabled         bool   `json:"statusLineEnabled"`
-	StatusLineShowState       bool   `json:"statusLineShowState"`
-	StatusLineShowProject     bool   `json:"statusLineShowProject"`
-	StatusLineShowContext     bool   `json:"statusLineShowContext"`
-	StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
-	StatusLineShowSession     bool   `json:"statusLineShowSession"`
-	StatusLinePositionState   string `json:"statusLinePositionState"`
-	StatusLinePositionProject string `json:"statusLinePositionProject"`
-	StatusLinePositionContext string `json:"statusLinePositionContext"`
-	StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
-	StatusLinePositionSession string `json:"statusLinePositionSession"`
+	Dir                       string  `json:"dir"`
+	Session                   string  `json:"session"`
+	StatusLineEnabled         bool    `json:"statusLineEnabled"`
+	StatusLineShowState       bool    `json:"statusLineShowState"`
+	StatusLineShowProject     bool    `json:"statusLineShowProject"`
+	StatusLineShowContext     bool    `json:"statusLineShowContext"`
+	StatusLineShowTokens      bool    `json:"statusLineShowTokens"`
+	StatusLineShowSession     bool    `json:"statusLineShowSession"`
+	StatusLinePositionState   string  `json:"statusLinePositionState"`
+	StatusLinePositionProject string  `json:"statusLinePositionProject"`
+	StatusLinePositionContext string  `json:"statusLinePositionContext"`
+	StatusLinePositionTokens  string  `json:"statusLinePositionTokens"`
+	StatusLinePositionSession string  `json:"statusLinePositionSession"`
+	Cadence                   Cadence `json:"cadence"`
+}
+
+// Cadence names how the stream of a run reaches a chat: each finalised block as a message of its own,
+// or the blocks gathered into the 30-second windows the bridge grew first. The two names are also what
+// the settings menu sends, so they are a contract with the interface and not a detail of the package
+// that reads them.
+type Cadence string
+
+const (
+	// CadenceEachBlock delivers every finalised block as a message, restarting the live draft onto the
+	// block that follows it. This is what a chat gets when it chose nothing: the reader asked for the
+	// block, not for a window, and asked that a run be visible while it works.
+	CadenceEachBlock Cadence = "eachBlock"
+	// CadenceWindows gathers the interim blocks into 30-second windows, which is how the bridge
+	// delivered before the reader asked for the block to be the delivery unit. It stays reachable
+	// because a long run reads better in windows to some readers, and because it is the way back.
+	CadenceWindows Cadence = "windows"
+)
+
+// CadenceDefault is what a chat that never chose gets, stated once so the state record, the centre and
+// the menu cannot each invent their own answer to "what does a fresh chat do".
+const CadenceDefault Cadence = CadenceEachBlock
+
+// Cadences is the order a menu lists the cadences in.
+func Cadences() []Cadence {
+	return []Cadence{CadenceEachBlock, CadenceWindows}
+}
+
+// ParseCadence resolves a name the menu sent. An unknown name is reported rather than absorbed into the
+// default, because a settings press that names no cadence is a bug worth seeing.
+func ParseCadence(name string) (Cadence, bool) {
+	switch Cadence(name) {
+	case CadenceEachBlock, CadenceWindows:
+		return Cadence(name), true
+	default:
+		return "", false
+	}
 }
 
 // StatusElement names one part of a chat's status line. The names are also what the
@@ -123,6 +161,7 @@ const (
 func NewChatState() *ChatState {
 	c := &ChatState{}
 	c.SetEnabled(StatusLineDefaultEnabled)
+	c.SetCadence(CadenceDefault)
 	for _, el := range StatusElements() {
 		c.SetVisible(el, StatusLineDefaultVisible)
 		c.SetPosition(el, StatusLineDefaultPosition)
@@ -142,6 +181,25 @@ func (c *ChatState) SetEnabled(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.StatusLineEnabled = on
+}
+
+// DeliveryCadence reports how the stream of a run reaches this chat. A record stored before the cadence
+// existed carries an empty field, and an empty field is the default rather than a third cadence: a chat
+// the reader never configured must not read as a chat configured to nothing.
+func (c *ChatState) DeliveryCadence() Cadence {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Cadence == "" {
+		return CadenceDefault
+	}
+	return c.Cadence
+}
+
+// SetCadence chooses how the stream of a run reaches this chat.
+func (c *ChatState) SetCadence(mode Cadence) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Cadence = mode
 }
 
 // BoundDir is the project directory this chat is bound to, or "" when the record holds
