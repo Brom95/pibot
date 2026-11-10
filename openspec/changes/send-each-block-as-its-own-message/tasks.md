@@ -109,11 +109,13 @@ the two windows, add one setting and one typing rule. The Verify lines name the 
 
 ## 7. The whole run
 
-- [ ] 7.1 The battery is spent on the tree that delivers per block: `gofmt -l internal/` empty, `go vet ./...`
+- [x] 7.1 The battery is spent on the tree that delivers per block: `gofmt -l internal/` empty, `go vet ./...`
   clean, `go test ./... -count=1` green on every package, the architecture guard `go test . -count=1` green, and
   `go test -race ./... -count=1` reporting 0 `WARNING: DATA RACE`. Verify: the five commands, run in full, with
   their counts in the note.
-- [ ] 7.2 Order is proven not to matter: shuffled runs of `internal/bot` and `internal/ui/telegram` at three
+  Measured 2026-11-10: Measured 2026-11-10 on commit 57cc444, the tree that delivers per block. gofmt -l internal/ -> empty. go vet ./... -> no output. go test ./... -count=1 -> 13 packages ok, 0 lines matching FAIL. The architecture guard go test . -count=1 -> 4 PASS, ok github.com/brom/pibot. go test -race ./... -count=1 -> 13 packages ok, 0 lines matching FAIL, and grep -c 'WARNING: DATA RACE' over the saved log (/tmp/race-7.1.log) -> 0.
+- [x] 7.2 Order is proven not to matter: shuffled runs of `internal/bot` and `internal/ui/telegram` at three
   seeds with `-count=2`. Verify: six runs named by seed in the note, all green.
+  Measured 2026-11-10: Six runs, named by seed, all green, each with -count=2: seed=11 ./internal/bot -> ok 15.128s; seed=11 ./internal/ui/telegram -> ok 0.032s; seed=22 ./internal/bot -> ok 15.144s; seed=22 ./internal/ui/telegram -> ok 0.035s; seed=33 ./internal/bot -> ok 15.346s; seed=33 ./internal/ui/telegram -> ok 0.032s. Order therefore carries nothing these tests need: the cadence door, the buffer window and the draft map are each set up by the test that uses them.
 - [ ] 7.3 The change validates and every row carries its measurement. Verify: the note quotes the validation
   line the tool returns and the final open/closed row counts it reports.

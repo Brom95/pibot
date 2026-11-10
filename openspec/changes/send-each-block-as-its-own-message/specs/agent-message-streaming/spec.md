@@ -6,9 +6,8 @@
 
 While a chat's delivery cadence is per-block, the system SHALL deliver each finalised stream block of a run as
 a message of its own: the block is streamed in the chat's live draft, and when the block that follows it
-arrives the system delivers what that draft carried as a message sent without notification and streams the
-next block in a new draft. A draft the bridge stops pushing is gone from the chat, so the delivery at the
-boundary is what makes the block a message rather than a preview that evaporated.
+arrives, the system delivers what that draft carried as a message sent without notification and streams the
+next block in a new draft.
 
 #### Scenario: The block that follows closes the message
 
