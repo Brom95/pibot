@@ -213,6 +213,10 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 	if maxSessions <= 0 {
 		maxSessions = 8
 	}
+	// One line, at the moment the agent side is assembled, naming which executable the runs of this
+	// process belong to: the configured value is a command name the environment resolves, and the
+	// resolution is the only way to tell two installs of the same machine apart afterwards.
+	agentpi.LogResolvedCLI(cliPath)
 	return &Manager{
 		sessions:       map[contract.ConversationID]*Session{},
 		detached:       map[contract.ConversationID]*Session{},

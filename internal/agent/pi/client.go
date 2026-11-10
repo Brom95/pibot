@@ -238,16 +238,21 @@ func (s *stderrSink) StderrTail() string {
 	return string(s.tail)
 }
 
-func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *exec.Cmd {
+// piCommand builds the process line for one agent process. A configured `.js` bundle is read by the
+// node the environment names: the adapter used to fall back to one absolute node address written in the
+// source, which is the same defect this change removes for the CLI - a location belonging to one machine
+// compiled into a product meant to run on any. Without a node on the search path the attempt is refused
+// naming both the program and the path it searched, rather than trying an address that cannot exist here.
+func piCommand(ctx context.Context, cliPath string, args []string, cwd string) (*exec.Cmd, error) {
 	if cliPath == "" {
-		cliPath = "pi"
+		cliPath = DefaultCLIName
 	}
 	exe := cliPath
 	argv := append([]string{"--mode", "rpc"}, args...)
 	if strings.HasSuffix(cliPath, ".js") {
-		nodePath := "/home/brom/.nvm/versions/node/v24.22.0/bin/node"
-		if p, err := exec.LookPath("node"); err == nil && p != "" {
-			nodePath = p
+		nodePath, err := exec.LookPath("node")
+		if err != nil || nodePath == "" {
+			return nil, fmt.Errorf("the agent CLI %q is a JavaScript bundle and needs node on the search path; none was found (PATH=%s)", cliPath, os.Getenv("PATH"))
 		}
 		exe = nodePath
 		argv = append([]string{cliPath}, argv...)
@@ -274,7 +279,7 @@ func piCommand(ctx context.Context, cliPath string, args []string, cwd string) *
 	// Bounded on purpose: a child that ignores the shutdown signal is terminated by os.Process.Kill
 	// after this delay rather than holding the process open (os/exec, Cmd.WaitDelay).
 	cmd.WaitDelay = 2 * time.Second
-	return cmd
+	return cmd, nil
 }
 
 func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error) {
@@ -282,7 +287,10 @@ func Start(ctx context.Context, cliPath string, args []string, cwd string) (*Cli
 		pending:   map[string]chan rpcReply{},
 		listeners: []func(map[string]any){},
 	}
-	cmd := piCommand(ctx, cliPath, args, cwd)
+	cmd, err := piCommand(ctx, cliPath, args, cwd)
+	if err != nil {
+		return nil, err
+	}
 	stdinPipe, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

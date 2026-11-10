@@ -27,7 +27,10 @@ func TestRPCTimeoutExceedsLegacyDefault(t *testing.T) {
 // node with the script first, and the working directory is the project the
 // conversation works in.
 func TestPiCommandCarriesModeRpcBeforeCallerArgs(t *testing.T) {
-	cmd := piCommand(context.Background(), "pi", []string{"--no-session"}, "/tmp/project")
+	cmd, err := piCommand(context.Background(), "pi", []string{"--no-session"}, "/tmp/project")
+	if err != nil {
+		t.Fatalf("piCommand for a bare command name failed: %v", err)
+	}
 	if cmd.Args[0] != "pi" {
 		t.Fatalf("argv[0] = %q, want the invoked program name", cmd.Args[0])
 	}
@@ -41,12 +44,25 @@ func TestPiCommandCarriesModeRpcBeforeCallerArgs(t *testing.T) {
 		t.Fatalf("cmd.Dir = %q, want the conversation's project directory", cmd.Dir)
 	}
 
-	js := piCommand(context.Background(), "/opt/pi/cli.js", nil, "/tmp/project")
-	if !strings.HasSuffix(js.Args[0], "/node") {
-		t.Fatalf("argv[0] = %q, want node resolved for a .js cliPath", js.Args[0])
+	js := filepath.Join(t.TempDir(), "cli.js")
+	if err := os.WriteFile(js, []byte("// bundle\n"), 0o644); err != nil {
+		t.Fatalf("write bundle: %v", err)
 	}
-	if js.Args[1] != "/opt/pi/cli.js" || js.Args[2] != "--mode" || js.Args[3] != "rpc" {
-		t.Fatalf("argv = %v, want [node /opt/pi/cli.js --mode rpc]", js.Args)
+	nodeDir := t.TempDir()
+	node := filepath.Join(nodeDir, "node")
+	if err := os.WriteFile(node, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatalf("write node: %v", err)
+	}
+	t.Setenv("PATH", nodeDir)
+	jsCmd, err := piCommand(context.Background(), js, nil, "/tmp/project")
+	if err != nil {
+		t.Fatalf("piCommand for a .js bundle failed: %v", err)
+	}
+	if !strings.HasSuffix(jsCmd.Args[0], "/node") {
+		t.Fatalf("argv[0] = %q, want node resolved for a .js cliPath", jsCmd.Args[0])
+	}
+	if jsCmd.Args[1] != js || jsCmd.Args[2] != "--mode" || jsCmd.Args[3] != "rpc" {
+		t.Fatalf("argv = %v, want [node <bundle> --mode rpc]", jsCmd.Args)
 	}
 }
 

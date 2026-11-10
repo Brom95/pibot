@@ -209,14 +209,20 @@ func defaultConfig() *Config {
 	// The managed pi launcher rather than one copy of pi's dist under one node version: the launcher
 	// resolves the install's current release itself, so updating pi moves the daemon along with it
 	// instead of leaving it aimed at a path the update removed.
-	c.PiCLIPath = getenv("PI_CLI_PATH", "/home/brom/.local/bin/pi")
+	// A command name, not a location: the operating system resolves it against the PATH the process
+	// is given, so a pi update - or a different machine - moves the daemon along with it. The adapter
+	// names the same word as its own protocol default (internal/agent/pi DefaultCLIName); an operator
+	// keeps the choice through PI_CLI_PATH or piCliPath in the runtime file.
+	c.PiCLIPath = getenv("PI_CLI_PATH", "pi")
 	if c.PiCLIPath == "" {
 		c.PiCLIPath = "pi"
 	}
 	c.PiArgs = splitArgsEnv("PI_ARGS")
 	c.PiProvider = getenv("PI_PROVIDER", "")
 	c.PiModel = getenv("PI_MODEL", "")
-	c.WorkingDir = getenv("PI_WORKDIR", "/media/brom/storage/Projects/personal")
+	// The parent directory of the projects this deployment keeps, under the home the environment
+	// names. It was a mounted volume path of the author's machine, which is a location, not a default.
+	c.WorkingDir = getenv("PI_WORKDIR", homeDir())
 	c.MaxSessions = atoiEnv("PI_MAX_SESSIONS", 8)
 	c.StateFile = getenv("PI_STATE_FILE", filepath.Join(homeDir(), ".pi", "agent", "pibot-state.json"))
 	c.TempDir = getenv("PI_TEMP_DIR", filepath.Join(homeDir(), ".pi", "agent", "tmp", "pibot"))
@@ -224,11 +230,20 @@ func defaultConfig() *Config {
 	return c
 }
 
+// homeDir answers the home the environment names. HOME is the first word; os.UserHomeDir reads the
+// account database for the process's uid, which is what a service unit without a typed environment
+// still has. The last resort is the root: this deployment always has a home, and an environment that
+// has none is not answered by guessing a user's directory - a path under the root fails the loader's
+// own usability guard and gets named in the log, which is the fate a wrong guess deserves and is better
+// than a state file quietly written into whoever's working directory the daemon happens to run in.
 func homeDir() string {
 	if h := os.Getenv("HOME"); h != "" {
 		return h
 	}
-	return "/home/brom"
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		return h
+	}
+	return string(os.PathSeparator)
 }
 
 func getenv(key string, fallback string) string {
