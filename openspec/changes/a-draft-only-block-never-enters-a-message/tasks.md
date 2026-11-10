@@ -2,44 +2,54 @@
 
 ## 1. The block vocabulary knows the restriction
 
-- [ ] 1.1 The working marker is taken out of the blocks a message is made of, and nothing else moves.
+- [x] 1.1 The working marker is taken out of the blocks a message is made of, and nothing else moves.
       Verify: a payload of the marker plus a paragraph, a divider and a footer comes back with no `thinking` block
       and with those three in the order they went, as the blocks that went in; it goes red while the marker survives.
-- [ ] 1.2 A block of that type carrying other text keeps what it said, in a shape a message may carry.
+  Measured 2026-11-10: go test ./internal/ui/telegram/ -run "Without|WorkingMarker|Thinking|Empty" -count=1 -v → TestTheWorkingMarkerIsTakenOutOfTheBlocksAMessageIsMadeOf, TestBlocksWithNothingDraftOnlyComeBackAsTheyWent, TestWithoutDraftOnlyBlocksHoldsAnEmptyPayload PASS (ok github.com/brom/pibot/internal/ui/telegram 0.005s). Red measured with the code out of the tree (git stash push -- internal/bot/bot.go internal/ui/telegram/render_blocks.go): the package does not build - draft_only_blocks_test.go:69:30: undefined: WithoutDraftOnlyBlocks, :76:14: undefined: DraftOnlyBlockType. The payload-side measurement: the kept blocks come back as [details divider footer paragraph] for the live shape, and the identity assertions (probes "answer", "divider", "footer") prove the three others are the same blocks, in the order they went.
+- [x] 1.2 A block of that type carrying other text keeps what it said, in a shape a message may carry.
       Verify: a block saying prose comes back as a details block under the heading thinking is read under, carrying
       that prose; a block whose text is already rich travels unchanged; an empty one leaves nothing behind; it goes
       red if the text is dropped or the shape is not one a message may hold.
-- [ ] 1.3 The marker's words are one name, so the door tells marker from content without repeating a string.
+  Measured 2026-11-10: go test ./internal/ui/telegram/ -run "Thinking|Rich|Empty" -count=1 -v → TestThinkingContentTravelsAsADetailsBlock, TestARichThinkingBlockKeepsItsOwnRichText, TestAnEmptyThinkingBlockLeavesNothingBehind, TestTheMarkerIsToldApartFromContentByItsOwnText PASS. The counts the door returns: prose block → dropped=0 rewritten=1, details summary equals ThinkingHeading ("🧠 Thinking") and its inner paragraph carries "the prose the agent thought"; a rich-text block → rewritten=1 and inner[0]["text"] is the same map that went in; a blank block → dropped=1 rewritten=0 and nothing left behind. Red measured with the code out of the tree: the package does not build, so these same assertions cannot run - draft_only_blocks_test.go: undefined: WithoutDraftOnlyBlocks, undefined: DraftOnlyBlockType. The distinction the row asks about is measured too: marker plus prose in, out comes [details] with dropped=1 rewritten=1, so a block that is not the marker survives while the marker does not.
+- [x] 1.3 The marker's words are one name, so the door tells marker from content without repeating a string.
       Verify: the constant is the text the marker builder carries and the text the door drops on; it goes red when
       the two spellings part.
+  Measured 2026-11-10: grep -n "WorkingMarkerText" internal/ui/telegram/render_blocks.go names the three places, and they are the three the row asks for: the constant at 242 (const WorkingMarkerText = "Thinking..."), the marker builder at 255 (ThinkingBlock returns "text": WorkingMarkerText), and the door's comparison at 271 (strings.TrimSpace(text) == WorkingMarkerText). One spelling, no second copy. The behaviour that depends on it: TestTheMarkerIsToldApartFromContentByItsOwnText passes - marker plus a block saying "the prose the agent thought" comes back with dropped=1 rewritten=1 and kinds [details], so the marker fell and the other block did not; the same test fails if the two spellings part, because the marker would then be counted as content (rewritten=2, dropped=0).
 
 ## 2. The door to the transport
 
-- [ ] 2.1 No message the bridge offers carries a block only a draft may carry.
+- [x] 2.1 No message the bridge offers carries a block only a draft may carry.
       Verify: with the transport refusing any payload carrying `thinking`, every message of a whole run is taken at
       its first offer and no refusal is recorded; it goes red while the run's first message carries the marker
       (measured red: `send 0 carried the block type only a draft may carry ([details divider footer paragraph
       thinking])`).
-- [ ] 2.2 The journal names what the door took out.
+  Measured 2026-11-10: go test ./internal/bot/ -run "NoDeliveredMessage|JournalNamesTheBlock|ThinkingContentIsOffered|NothingDraftOnly" -count=1 -v → TestNoDeliveredMessageCarriesTheDraftOnlyBlock, TestTheJournalNamesTheBlockTakenOut, TestThinkingContentIsOfferedAsDetails, TestAPayloadWithNothingDraftOnlyIsOfferedAsItWas PASS (ok github.com/brom/pibot/internal/bot 0.008s). The transport in those tests refuses any payload carrying the draft-only type: with the code in the tree every send is taken at its first offer and strings.Count(logged, "rich delivery refused") == 0. Red measured with internal/bot/bot.go and internal/ui/telegram/render_blocks.go stashed out of the tree: --- FAIL: TestNoDeliveredMessageCarriesTheDraftOnlyBlock, "send 0 carried the block type only a draft may carry ([details divider footer paragraph thinking])", and the journal of that red run is the live shape word for word: kinds_offered=paragraph,divider,thinking,details,footer taken_off=divider,footer, then a second refusal of kinds=thinking,details,paragraph - which is the refusal the change before this one could not get past, because giving up the decoration leaves thinking in the payload.
+- [x] 2.2 The journal names what the door took out.
       Verify: a record `draft-only block taken out of a delivered message chat N: dropped=… rewritten=… kinds=…`,
       whose kinds list holds no `thinking`; it goes red when the payload is changed without a word about it.
-- [ ] 2.3 The two records of one refusal still tell one story.
+  Measured 2026-11-10: TestTheJournalNamesTheBlockTakenOut (internal/bot/draft_only_block_test.go) passes: the run's journal carries "bot: draft-only block taken out of a delivered message chat 83: dropped=1 rewritten=0 kinds=..." and the assertions read all three - dropped=1, rewritten=0, and a kinds= value (journalAttribute) that holds no "thinking". TestThinkingContentIsOfferedAsDetails reads the other count: the same record says rewritten=1 dropped=0 when the block carried prose. Red measured with the two source files stashed: "the journal holds no line carrying [draft-only block taken out of a delivered message chat 83]", the log at that moment naming only the refusals - "rich delivery refused chat 83, offering the same content without its statusline decoration: kinds_offered=paragraph,divider,thinking,details,footer taken_off=divider,footer" and then "rich delivery refused chat 83 after 2 attempts: kinds=thinking,details,paragraph".
+- [x] 2.3 The two records of one refusal still tell one story.
       Verify: the draft closing's kinds and the refusal's kinds differ only by a block only a draft may carry, and
       between them the taking-out record is there; it goes red if a difference is left unexplained.
-- [ ] 2.4 A payload with nothing to change is offered as it was and says nothing about it.
+  Measured 2026-11-10: internal/bot/refused_delivery_test.go, TestARefusedDeliveryNamesTheBlockKindsItCarried, passes (inside go test ./internal/bot/ - 7.694s ok). Red measured the moment the rule landed, before the assertion was rewritten: "the closing does not carry the shapes the refusal carries: refusal: ... kinds=details,paragraph ... closing: bot: draft closed chat 73: \"1\" -> \"2\" outcome=refused blocks=2 marker=false kinds=thinking,details,paragraph" - which is the right red and the wrong rule: the closing names what the draft held, the door offers what a message may carry, and the equality between the two was never the truth. The assertion now reads the chain instead: the kinds may differ only by tui.DraftOnlyBlockType, nothing may be in the refusal that the closing draft did not hold, and the lineWith guard demands "draft-only block taken out of a delivered message chat 73" between them - that record is what closes the difference for a reader of the journal.
+- [x] 2.4 A payload with nothing to change is offered as it was and says nothing about it.
       Verify: one send, the decoration intact, no taking-out record written; it goes red if the door starts telling
       the journal about a payload it did not touch.
-- [ ] 2.5 The reader's live view keeps the marker.
+  Measured 2026-11-10: TestAPayloadWithNothingDraftOnlyIsOfferedAsItWas passes: one rich send (refusalSends length 1), its kinds still carry "divider" - the decoration the rule has no business touching - and strings.Count(logged.String(), "draft-only block taken out") == 0. The counter is not blind: the same string is what TestTheJournalNamesTheBlockTakenOut (chat 83, dropped=1) and TestThinkingContentIsOfferedAsDetails (chat 84, rewritten=1) demand be present, so the silence here is about the payload and not about the assertion. Red shape for the row: a door that recorded untouched payloads would fail this count at 1 instead of 0.
+- [x] 2.5 The reader's live view keeps the marker.
       Verify: the same run's draft pushes carry `thinking` at least once; it goes red if the rule reaches the draft,
       which is the one place the block belongs.
+  Measured 2026-11-10: The last assertion of TestNoDeliveredMessageCarriesTheDraftOnlyBlock reads the reader's live view: draftPushKinds(ft) over every push, counting the pushes that carry "thinking"; the test fails that count at zero with "no draft push carried the working marker, so this test does not measure the shape it claims". It passes with the marker present in the draft pushes of the same run whose delivered messages carry none of it - the run that goes through StreamStartHandler, two thinking blocks, a boundary and a finalise. Same test asserts the other half: not one of the run's rich sends carries "thinking", and notifyingSends(ft) == 1.
 
 ## 3. The battery and the binary
 
-- [ ] 3.1 The battery passes on the tree this change leaves.
+- [x] 3.1 The battery passes on the tree this change leaves.
       Verify: gofmt over `internal/`, `go vet ./...`, `go vet -tags telegram_live ./...`, `go test ./...`, the
       architecture guard, `-race` and shuffled runs, each named with the count it came back as.
-- [ ] 3.2 The binary is built from a clean tree and says which commit it carries.
+  Measured 2026-11-10: Battery on the tree this change leaves (commits 09deafe + 051edca, tree clean): gofmt over internal/ and main.go - 0 files; go vet ./... - 0 findings; go vet -tags telegram_live ./... - 0 findings; go test ./... - 13 packages ok, 0 failed; the architecture guard `go test .` - ok github.com/brom/pibot; go test -race ./internal/bot/ ./internal/ui/telegram/ - 0 WARNING: DATA RACE; shuffled runs at seeds 11, 22 (with -race), 33, 55 and 77 - every package ok (12 ok at seed 77). The eight unit tests in internal/ui/telegram/draft_only_blocks_test.go and the four in internal/bot/draft_only_block_test.go are inside those counts.
+- [x] 3.2 The binary is built from a clean tree and says which commit it carries.
       Verify: `go version -m ~/.local/bin/pibot` reads `vcs.revision=<this change's commit>` and `vcs.modified=false`.
+  Measured 2026-11-10: Tree clean first: git status --porcelain printed 0 lines. go build -o /home/brom/.local/bin/pibot . , then go version -m /home/brom/.local/bin/pibot reads build vcs.revision=051edca36d99d7f7a2b8354a55704a3d64f3db0e, build vcs.modified=false, build vcs.time=2026-11-10T14:41:17Z; the file is 9 707 493 bytes, written 17:42 local. That commit carries this change's code commit 09deafe. For the record, the instance still running - PID 3359447, active since Tue 2026-11-10 16:15:54 - is the build made from a7c08e3 with vcs.modified=true, so it does not carry this rule; row 4.1 is the reading of the journal after the restart that starts the stamped binary.
 
 ## 4. The live run
 
