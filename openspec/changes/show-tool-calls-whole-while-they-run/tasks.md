@@ -98,13 +98,14 @@ say so where they do. The Verify lines name the tests that were actually written
 
 ## 6. What the reader sees
 
-- [ ] 6.1 Rebuild and restart directly (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart
+- [x] 6.1 Rebuild and restart directly (`go build -o ~/.local/bin/pibot .`, `systemctl --user restart
   pibot.service`, journal read afterwards; `./install.sh` only when the unit, the token or the drain
   constants changed), confirm from the running process which revision it carries and that `getUpdates`
   answers, then send one codemode-heavy run in chat and read the delivered blocks in the journal to
   confirm a call's block carries its arguments and what came back. Verify: the revision the process
   reports, and the delivered-block lines of that run quoted in the row's note. The restart of a service
   the reader is watching stays his word.
+  Measured 2026-11-10: Measured live in chat 123456789 on 2026-11-10, one codemode-and-bash-heavy run under the restarted service. Which revision the process carries: the bridge has no version flag, so the identity is the image the process runs on. `systemctl --user show pibot.service -p ExecMainPID --value` → 3106197, up since 10:47:35 (the restart the reader approved, armed as the transient unit pibot-self-restart3.timer at 10:44:59). `sha256sum /proc/3106197/exe` → ee51268d3e69…, and `sha256sum ~/.local/bin/pibot` → ee51268d3e69…, the binary built at 10:45 from commit 53a9425. The old process, 3063231, is gone from the journal's later lines. The proof from behaviour agrees: only this build journals `call=` on a tool line, and it appears below. `getUpdates` answers: 7 lines of `method=getUpdates status=200` for this process in the first minutes; 0 lines matching `call failed|status=4|flood` since the restart, so no block this build renders is refused by the transport. The delivered blocks of the run, from the journal of pid 3106197: `10:47:48 … emit run_block chat=123456789 draft="1" kind=tool_call len=667 first="bash" more=true call=open args_rune=667 result_rune=0 ms=0` `10:47:49 … emit run_block chat=123456789 draft="1" kind=tool_call len=667 first="bash" more=true call=returned args_rune=667 result_rune=2587 ms=276` One call, one block: the arguments the call carried (667 runes) reach the interface side while the call runs and say nothing about a result, and one second later the same block carries what came back - 2 587 runes, 276 ms the agent measured - in the place the open line held. Commit 53a9425.
 
 ## Workflow follow-up
 
