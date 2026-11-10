@@ -88,3 +88,17 @@ a growing draft plus a few windows. That is what the reader asked for and it is 
 Two things keep it survivable: the floor, which folds a burst into one message; and the fact that a tool call
 whose result the reader does not need is not a second message. If the chat becomes unreadable mid-run, the
 setting is two taps away and the next block is delivered in windows.
+
+## D9. A test owns every delivery claim; the machine answers only for itself
+
+This change came with three rows written to be measured in a live run, which meant the reader pressing a stop
+control mid-run, switching his chat's cadence twice, and waiting for a run that happened to ask a question. He
+refused that on 2026-11-10, and the reason generalises further than this change: a manual drill proves a
+delivery claim once, to one person, on one morning, and afterwards nothing keeps it true. Every claim about
+what the chat is shown - the stop keeping what was already delivered and notifying once, the cadence switch
+through the control and back, the indicator quiet behind a question the chat was shown - is held by a test in
+front of the transport stub, where the clock is the test's and the battery re-checks it on every run.
+
+What stays live is what only the installed process can answer: which commit the running binary carries, and
+what its journal said. A stand-in cannot answer for a machine, and a test that pretends to is how a deployment
+fault starts looking like a passing suite.

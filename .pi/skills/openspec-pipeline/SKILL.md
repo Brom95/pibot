@@ -42,6 +42,14 @@ is a proposal, a number, or a question - never an implementation done in advance
   "handled" are not Verify lines; neither is a row without one - that row cannot be closed by anybody.
 - Bounds a test must outrun arrive as arguments; the layer under the test is faked. A test never waits on
   a wall clock, and where a project names its own seams, those seams are the test's.
+- A Verify line never routes the measurement through the reader's hands. "Press the stop control mid-run and
+  quote the journal", "switch the setting twice and watch a run" are drills, not Verify lines: they prove a
+  claim once, to one person, on one morning, and nothing keeps it true afterwards. If a stand-in transport and
+  a clock the test moves can produce the fact, the row is a test - take the press through the callback the
+  control arrives as, not by writing the setting behind the bridge's back, so the row still proves the control.
+  The rows that stay live are the ones only the installed machine answers: which commit the running binary
+  carries, what its journal said. A stand-in cannot answer for a machine, and a test that pretends to makes a
+  deployment fault look like a passing suite.
 - The evidence under a closed row is the measurement in the words you would quote in the report: the test
   named and its result, the command and its number, the commit. A tick with a vague evidence is a row
   that is not closed.
@@ -50,7 +58,8 @@ is a proposal, a number, or a question - never an implementation done in advance
 
 ## What stays the reader's word
 
-- The archive of a change; a secret he holds; a tap in his Telegram; an update of the installed CLI.
+- The archive of a change; a secret he holds; a tap in his Telegram; an update of the installed CLI. None of
+  these is a source of measurements for a row: his taps are his choices, not the test surface.
 - A root for a project he did not name: `init` runs only with the absolute path repeated in `confirm`, and
   never as a side effect of another question that failed.
 - When two active changes touch one capability, the archive order decides whose text survives - say so and

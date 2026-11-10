@@ -90,6 +90,15 @@ the two windows, add one setting and one typing rule. The Verify lines name the 
 
 ## 6. The live bridge
 
+Two of these rows are facts about the installed process and can only be read from the machine that runs it.
+Three were written to be measured in a live run, which would have meant asking the reader to press a stop
+control mid-run, switch his chat's cadence twice, and wait for a run that asks a question. On 2026-11-10 he
+refused that, and on the principle he is right: a fact the bridge can produce in front of a stand-in transport
+belongs to a test, and a manual drill proves it once, to one person, on one morning. Those three rows are now
+worded against tests that hold the same claims, with a clock the test moves. Rows 6.1 and 6.2 keep a live
+measurement for the reason the reader's rule does not reach them: they are facts about the installed process,
+and no stand-in answers for a machine.
+
 - [x] 6.1 The live binary is the commit that carries this change, and that is answered in the form the
   architecture leg established: `go version -m ~/.local/bin/pibot` prints `vcs.revision=` and
   `vcs.modified=false`. Verify: the note quotes the printed revision equal to `git rev-parse --short HEAD` at
@@ -101,13 +110,25 @@ the two windows, add one setting and one typing rule. The Verify lines name the 
   <start> --no-pager` the count of `sendRichMessageDraft` pushes, of drafts minted, of `sendRichMessage`
   deliveries, of buffer flushes and of `status=429` occurrences for that one run.
   Measured 2026-11-10: journalctl --user -u pibot.service --since "2026-11-10 13:26:18" --no-pager, one run, chat 123456789, cadence never chosen by the reader so per-block is the default, instance PID 3240870 on 7e31ad1. Read over 13:26:18 -> 13:29:21, while that run was still streaming, so every figure below is a floor at the moment of reading: sendRichMessageDraft pushes 26; drafts minted 9, each one named by its own journal line - bot: draft closed chat 123456789: "1" -> "2" delivered=true blocks=6 marker=false at 13:27:20, then "2" -> "3" 13:27:29, "3" -> "4" 13:27:55, "4" -> "5" 13:27:57, "5" -> "6" 13:28:09, "6" -> "7" 13:28:32, "7" -> "8" 13:28:49, "8" -> "9" 13:28:51, "9" -> "10" 13:28:57: ten ids 1 through 10 with no gap and no id revisited, which is the one-live-draft-at-a-time claim read directly rather than inferred; sendRichMessage deliveries 9, all "delivered chat 123456789 method=sendRichMessage notify=false" - one silent message per closed draft, and none of them the run's answer, which is still not delivered and so is the run's notifying count of 0 in this window; buffer flushes 0; batch lines 0; status=429 occurrences 0. Each closing carries delivered=true and a block count of 4 to 6, and no line in the window shows a second draft of that chat open beside the current one.
-- [ ] 6.3 The same run stopped by the native control keeps what was already delivered and notifies once. Verify:
-  the note quotes the journal lines of the stop, the acknowledgement count, and the run's notifying count.
-- [ ] 6.4 A chat switched to window cadence delivers windows again. Verify: the note names the chat and quotes
-  that run's interim `sendRichMessage` deliveries with their timestamps spread over more than 30 seconds, and
-  the count of drafts minted in that run.
-- [ ] 6.5 The typing indicator stands while the agent works and stops while the reader holds a question. Verify:
-  the note quotes the `sendChatAction` timestamps around one live question, before the answer and after it.
+- [x] 6.3 A run stopped by the native control keeps what the reader was already shown, and the run notifies
+  once: the block still streaming reaches the chat, nothing he saw arrives a second time, no draft streams on
+  after the stop, and the flushers have nothing left to send. Verify: `go test ./internal/bot -count=1 -run
+  TestTheReadersStopKeepsWhatWasDeliveredAndNotifiesOnce -v` green, asserting through the transport stub the
+  four silent messages, that each block of the run sits in exactly one of them, the notifying count of one
+  carrying the stop notice, the empty draft map, and no delivery added by the window flushers.
+  Measured 2026-11-10: go test ./internal/bot -count=1 -run TestTheReadersStopKeepsWhatWasDeliveredAndNotifiesOnce -v -> 1 PASS. The row was reworded on the reader's word of 2026-11-10: he refused the live drill, and a fact the bridge can produce in front of a stand-in transport belongs to a test, where it is checked on every run of the battery instead of once, by one person, on one morning. The test streams four blocks with the draft aged past the floor between them, presses the native control the way a press arrives (dispatchCallback with nav:action:stop, which the router routes through HandleNavCallback to stopRun), and reads the transport stub. Measured in the log the test writes: 3 silent messages before the press and 4 after it, the fourth carrying 'the block still streaming when he pressed' - the stop keeps what the reader was watching; each of the four blocks sits in exactly one of the four messages, so nothing he had seen arrives a second time; notifying sends over the whole run 1, and it is the stop notice for the outcome the centre answered (the stub was installed with contract.RunStopAcknowledged), not the sentence a stop that stopped nothing says; the draft map is empty after the press and the draft pushes are 5 before and 5 after, so a stopped run streams on nothing; running emitBufferMessages and flushExpiredBatches with the window backdated adds 0 deliveries on top of the 4, so the content does not sit in an accumulator waiting to be sent a third time.
+- [x] 6.4 A chat switched to window cadence delivers windows again, and the way back is a press too. Verify:
+  `go test ./internal/bot -count=1 -run TestATapToWindowsDeliversWindowsAndTheTapBackGivesBlocksBack -v`
+  green, with both presses taken through the callback a control arrives as, the window spanned past 30
+  seconds rather than waited out, the counts of boundary and window-flush closings read off the journal line
+  the bridge writes, and the ids the transport saw agreeing with the swaps the bridge minted.
+  Measured 2026-11-10: go test ./internal/bot -count=1 -run TestATapToWindowsDeliversWindowsAndTheTapBackGivesBlocksBack -v -> 1 PASS, the row reworded on the reader's word of 2026-11-10 for the same reason as row 6.3. One run of one chat, no stop and no restart between the two presses, and both changes taken through the callback a control arrives as (tui.CadenceSetActionCallback through the update router), not by writing the setting behind the bridge's back. Measured: per-block first, 1 silent message carrying the closed block; pressed to windows, 3 further blocks with the draft aged past the floor deliver 0 boundary messages while the buffer window holds them; the flushed window spans 31 seconds - backdateBufferWindow moves WindowStart back 31s, so the test measures the interval the reader waits out instead of waiting it out - and lands as 1 window message carrying all three blocks, notify=false; pressed back, the next block lands in a message of its own (3 messages, the third carrying 'the first block back in per-block cadence'). Drafts are read off the journal line the bridge writes for each swap rather than inferred from deliveries: 3 drafts minted by this run, 2 at block boundaries (marker=false) and 1 behind a window flush (marker=true), and the 4 distinct draft ids the transport saw equal those 3 swaps plus the run's first draft - the two accounts of one run agree.
+- [x] 6.5 The typing indicator stands while the agent works and keeps quiet while the reader holds the
+  question the chat was shown, and the press that answers it puts the indicator back. Verify: `go test
+  ./internal/bot -count=1 -run
+  'TestTheIndicatorGoesQuietBehindTheQuestionTheChatWasShown|TestTypingStopsWhileTheReaderHoldsTheAnswer|TestAQuestionInOneChatLeavesAnotherChatAlone|TestTypingIsRenewedWhileTheDraftLives' -v`
+  green, counting `sendChatAction` on both sides of the answer and naming which chat was renewed.
+  Measured 2026-11-10: go test ./internal/bot -count=1 -run 'TestTheIndicatorGoesQuietBehindTheQuestionTheChatWasShown|TestTypingStopsWhileTheReaderHoldsTheAnswer|TestAQuestionInOneChatLeavesAnotherChatAlone|TestTypingIsRenewedWhileTheDraftLives' -v -> 4 PASS, the row reworded on the reader's word of 2026-11-10 for the same reason as row 6.3; the renewal interval in the new test is widened to a minute so 'fresh' and 'due' cannot flip under a loaded machine, which is the whole reason a clock the test moves beats a live run here. What they measure, all of it counted on sendChatAction: with a question rendered to the chat (renderQuestion under token q-15) and held by the centre under that same token, a turn of keepTypingAlive puts 0 indicators up for that chat while a second chat, not being asked, is renewed by the loop in another test (1 action, and not the parked chat); the press that answers - HandleDialogCallback with tui.QuestionCallback(q-15, 0), the payload the control the reader taps carries - releases the question, and the same loop renews exactly 1 chat, naming that chat; and the pre-existing rule that the indicator is renewed while the draft lives and stops with it still passes beside them, so the pause costs the indicator nothing.
 
 ## 7. The whole run
 
@@ -119,5 +140,6 @@ the two windows, add one setting and one typing rule. The Verify lines name the 
 - [x] 7.2 Order is proven not to matter: shuffled runs of `internal/bot` and `internal/ui/telegram` at three
   seeds with `-count=2`. Verify: six runs named by seed in the note, all green.
   Measured 2026-11-10: Six runs, named by seed, all green, each with -count=2: seed=11 ./internal/bot -> ok 15.128s; seed=11 ./internal/ui/telegram -> ok 0.032s; seed=22 ./internal/bot -> ok 15.144s; seed=22 ./internal/ui/telegram -> ok 0.035s; seed=33 ./internal/bot -> ok 15.346s; seed=33 ./internal/ui/telegram -> ok 0.032s. Order therefore carries nothing these tests need: the cadence door, the buffer window and the draft map are each set up by the test that uses them.
-- [ ] 7.3 The change validates and every row carries its measurement. Verify: the note quotes the validation
+- [x] 7.3 The change validates and every row carries its measurement. Verify: the note quotes the validation
   line the tool returns and the final open/closed row counts it reports.
+  Measured 2026-11-10: Validation, the tool's own answer: openspec_query action=validate args={item: "send-each-block-as-its-own-message"} -> "valid": true, "issues": [], summary totals items 1, passed 1, failed 0 (root /media/brom/storage/Projects/personal/pibot, source nearest). Row counts, the tool's own answer taken straight before this tick: openspec_query action=rows -> "send-each-block-as-its-own-message: 1 open of 22 rows (21 closed)" - the one open row is this one, so no row is left open behind it, and each of the other 21 carries the measurement its Verify line named, quoted in its own note.
