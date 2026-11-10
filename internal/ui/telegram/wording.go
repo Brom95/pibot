@@ -28,6 +28,12 @@ const (
 	// openspec/changes/carry-agent-questions-to-the-interface; the defect the Master reported
 	// 2026-11-05 at 08:15:11, Telegram message 18822).
 	RunClosedCallNotExecuted Code = "run-closed-call-not-executed"
+	// AnswerCarriedCallAsText is the line of a run that delivered its answer and wrote a tool
+	// request into that same answer as text. Unlike the code above, this ending did leave an answer
+	// to read, so it is not told that no answer came: only the request is named as never executed
+	// (openspec/changes/a-tool-call-written-as-text-is-stripped-at-finalise, measured 2026-11-10
+	// 04:51:03 in chat 123456789, where the reader received the block itself).
+	AnswerCarriedCallAsText Code = "answer-carried-call-as-text"
 	// DaemonRestarted is the outcome line of a run the drain ended by asking the manager to
 	// finish it. It names the daemon restart: a chat watching a reinstall is not served by an
 	// unexplained interruption.
@@ -244,6 +250,7 @@ var sentences = map[Code]string{
 	// never been asked at all (18:56:56), and the chain that refills itself makes any fixed number wrong.
 	RunClosedWithoutAnswer:     "🏁 The agent finished its work without writing you an answer. What it did is in the messages above.",
 	RunClosedCallNotExecuted:   "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
+	AnswerCarriedCallAsText:    "🛁 Агент записал вызов инструмента в текст ответа, и мост его не выполнил. Если это был вопрос тебе, он до тебя не дошёл: попроси агента переспросить.",
 	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
 	GenerationStopped:          "Generation stopped",
 	DetailLevelsHeader:         "Detail levels:",
@@ -549,6 +556,18 @@ func Sentence(code Code) string { return sentences[code] }
 //
 // Where the text carried no name, the table sentence comes back unchanged: the bridge never names a tool it
 // did not read.
+// CallWrittenAsAnswerNotice is the silent line beside an answer that carried a tool request in its
+// own text. It names the tool the markup carried and states what the reader cannot see: the bridge
+// executed nothing. Where the markup held no name, the table sentence arrives unchanged - the bridge
+// never names a tool it did not read.
+func CallWrittenAsAnswerNotice(name string) string {
+	tool := strings.TrimSpace(name)
+	if tool == "" {
+		return Sentence(AnswerCarriedCallAsText)
+	}
+	return "🛁 Агент записал вызов инструмента «" + tool + "» в текст ответа, и мост его не выполнил. Если это был вопрос тебе, он до тебя не дошёл: попроси агента переспросить."
+}
+
 func CallNotExecutedNotice(name string) string {
 	tool := strings.TrimSpace(name)
 	if tool == "" {

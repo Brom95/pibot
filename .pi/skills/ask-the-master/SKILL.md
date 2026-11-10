@@ -15,6 +15,15 @@ first, then ask with one question call. The daemon renders that call as its own 
 control per option, holds the question open in the centre, and resumes the run with the option the centre
 stores. Improvised inline questions are not answered by anything.
 
+## Which calling form reaches the bridge
+
+A question becomes a dialog only when the tool is **called**. A run whose harness declares no direct tool
+calls - the codemode-only runs of this project - calls the question tool from inside the script, as
+`tools.ask_user_question({...})`; a run given the tool directly calls it directly. Writing the call as markup
+in the answer text calls nothing: no dialog opens, the bridge strips the block out of the delivered answer and
+adds a silent line saying the request was never executed (measured 2026-11-10 04:51:03, chat 123456789, where
+the reader received a 22889-byte answer ending in the block itself).
+
 ## Rules for the question itself
 
 1. **Ask only what you will act on.** The answer must change what happens next. A question asked to look
@@ -38,6 +47,8 @@ stores. Improvised inline questions are not answered by anything.
 8. **Do not promise a deadline.** A live question stays open until it is answered, refused, or the run of
    the process that asked it ends. Ask when you can wait, and never ask on the last step of work you cannot
    resume.
+9. **Call the question, do not write it.** Markup is not a call: the calling form of this run is the one
+   section above names, and a question that arrives as text never reaches the reader.
 
 ## After the answer
 

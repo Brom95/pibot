@@ -865,7 +865,31 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 // for a common (pure prose) answer, header/footer statusline, and a notifying
 // send. Used notify selects the delivery mode: the run's final answer notifies,
 // every interim answer is sent with disable_notification=true.
+// harnessCallStripFromAnswer is the delivery-side use of the one recognizer this package has for
+// a harness tool call written as text: it strips the markup and names what it removed. Nothing is
+// reported when the text carried markup the recognizer did not cut, so a caller never announces a
+// strip that did not happen.
+func harnessCallStripFromAnswer(text string) (string, []string) {
+	stripped, found := harnessCallStrip(text)
+	if !found {
+		return text, nil
+	}
+	return stripped, harnessCallNames(text)
+}
+
 func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText string, notify bool) {
+	// Answer text is the last place a harness tool call can still be hiding: the streaming path
+	// strips it from the draft, finalize strips it from the run-end text, and every answer this
+	// function delivers - the held interim one, the partial one, the final one - is stripped here
+	// too. An answer the strip leaves without words is not delivered: a notifying message holding
+	// nothing is a worse reader experience than the ending that names the shape.
+	if stripped, names := harnessCallStripFromAnswer(answerText); len(names) > 0 {
+		log.Printf("bot: harness tool call written inside an answer stripped before delivery chat %d: %s", chatID, strings.Join(names, ", "))
+		answerText = stripped
+	}
+	if strings.TrimSpace(answerText) == "" {
+		return
+	}
 	blocks := tui.RichBlocksFromMarkdown(answerText, true, richTextLimit)
 	// The prose marker applies to a common message only: an answer the agent wrote
 	// as a document (heading, list, code, table) keeps its structure.
@@ -3873,6 +3897,17 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		}
 		answerText = ""
 	}
+	// An answer of prose with a request written into it is the same fact as the ending above, in a
+	// different shape: the markup never reaches the reader (sendAnswerBlocks strips it on the way),
+	// and the reader is told that the request never ran. The name is read here, before the strip, so
+	// the line can name the tool the bridge refuses to invent; and the strip is asked of the same
+	// recognizer the streaming path uses, so this package reads one rule and not two.
+	strippedCallNames := []string(nil)
+	if strings.TrimSpace(answerText) != "" {
+		if stripped, names := harnessCallStripFromAnswer(answerText); len(names) > 0 && strings.TrimSpace(stripped) != "" {
+			strippedCallNames = names
+		}
+	}
 	if answerText != "" && !answerAlreadyDelivered(answerText, LiveAnswer) {
 		if outcome == outcomeNormal {
 			b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
@@ -3899,6 +3934,11 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		if err := b.SendNotifying(ctx, chatID, closingNoticeFor(outcome, callAsTextTool)); err != nil {
 			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
 		}
+	}
+	if len(strippedCallNames) > 0 {
+		// The answer above the line is the run's one notifying message, so this line arrives silently
+		// and only says what the answer cannot: a request sat in it, and nothing was executed.
+		b.sendAnswerBlocks(ctx, chatID, tui.CallWrittenAsAnswerNotice(strippedCallNames[0]), false)
 	}
 	if outcome == outcomeInterrupted {
 		// The one message that must interrupt the Master: the answer he waits for is not

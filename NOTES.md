@@ -1056,3 +1056,28 @@ is `codemode` or `deferred` and that are not already active
 routing words bought for the description and the schema (1 415 B, measured 2026-11-10) cannot be matched,
 because those documents are never in the corpus. What a ranking test measures and what a live process decides
 are two different questions - the guard test answers the first and was read as if it answered the second.
+
+### 2026-11-10, morning - an answer that carried its own question as markup
+
+The reader's report was «снова ответ с tool_call». Measured in the journal of chat 123456789: `04:51:00 bot:
+harness tool call written inside prose chat 123456789: tools.ask_user_question`, then `04:51:03 pibot:
+telegram call ok: method=sendRichMessage status=200 answer=22889 bytes`. The 22889-byte message ended with the
+block itself: the whole report, then `<tool_call><function=tools.ask_user_question>`. The question was never
+asked, so the reader answered with prose instead of tapping a control.
+
+Two things were true at once, and only one of them is a bridge bug. The run that wrote the block is a
+codemode-only run: its harness does not execute a direct tool call, so what the model emitted as a call became
+answer text. The bridge bug is that recognition stopped halfway - `StreamUpdateHandler` recognizes this
+markup, hides it from the draft and logs the name, while `StreamFinaliseHandler` asked only
+`harnessCallIsWhole` (`internal/bot/bot.go:3863`), so an answer of prose plus a block was delivered raw.
+Fixed the same morning: the strip lives in `sendAnswerBlocks`, the one function where answer text becomes a
+delivered message, so the final answer, the held interim answer and a partial answer are all stripped
+(`harnessCallStripFromAnswer`); finalise names what it stripped in the journal; and a run whose answer carried
+such a request gets one silent line, `tui.CallWrittenAsAnswerNotice`, saying the bridge executed nothing - and
+that line never steals the answer's one notifying message. Tests: `internal/bot/harness_toolcall_test.go`
+(four, red first; the first red quoted the delivered body the reader actually got). Change
+`openspec/changes/a-tool-call-written-as-text-is-stripped-at-finalise`.
+
+Rule for the next agent: in a codemode-only run a question is asked from inside the script
+(`tools.ask_user_question` through codemode), never as a direct call - the rule sits in
+`.pi/skills/ask-the-master/SKILL.md` under "Which calling form reaches the bridge".
