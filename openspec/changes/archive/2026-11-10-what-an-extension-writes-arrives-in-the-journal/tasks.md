@@ -15,9 +15,10 @@
 
 ## 2. It is seen live, and written down
 
-- [ ] 2.1 The pointer's two lines are visible in the journal of a live process.
+- [x] 2.1 The pointer's two lines are visible in the journal of a live process.
   - Verify: the run and its time, and the `journalctl --user -u pibot.service | grep openspec-pointer` output quoted -
     the block line and the pass line, both from one process, with its MainPID.
+  - Measured 2026-11-10: Live run at 05:51:55 and 05:52:04 on 2026-11-10, in chat 123456789, on the daemon that restarted at 05:47:40 (ExecMainPID 2854661, binary revision 0cea9c2). The shell was asked twice, with a stated reason - this row's Verify line asks for exactly this output: `openspec list --json`. The first attempt the pointer blocked, and its answer to the caller read "openspec list is a question the openspec tools answer, so it did not run. Make this call instead: openspec_query({ action: \"list\" })"; the second attempt ran and printed the change list. `journalctl --user -u pibot.service --since "05:47" --no-pager | grep -E "openspec-pointer|pi stderr"` answers both lines of the pointer, each carrying the error-stream prefix this change added: `Nov 10 05:51:55 linux pibot[2854661]: 2026-11-10 05:51:55 pibot: pi stderr pid=2854689: openspec-pointer: a shell run of openspec list was blocked; the call that asks the same question is openspec_query({ action: "list" })` `Nov 10 05:52:04 linux pibot[2854661]: 2026-11-10 05:52:04 pibot: pi stderr pid=2854689: openspec-pointer: the shell ran "openspec list --json" after the pointer offered openspec_query({ action: "list" })` The pid in the prefix is 2854689, a session child of the daemon's 2854661, which is the point of naming it: the daemon carries several session processes at once. Measured on the same machine before the fix, `journalctl --user -u pibot.service | grep openspec-pointer` answered empty while the pointer had fired twice - which is the absence this change was written to end.
 - [x] 2.2 `NOTES.md` records where the invisible lines were going and what reads them now, and the `log-diagnosis`
       skill is checked against that answer.
   - Verify: the dated line in `NOTES.md` quoted, and the skill's commands named as still correct or corrected.
