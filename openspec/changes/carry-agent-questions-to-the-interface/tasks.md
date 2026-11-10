@@ -822,3 +822,10 @@ unchecked row here has its next step belonging to the agent. Every code row is r
   `67bd09c`; and `pi list` on this machine names no goal package. Nothing in this change builds a goal plugin and no
   open row here waits for one: the recognition shape of design D2 stands on its own, and the goal concept is a
   pointer to cancelled work, not a dependency.
+
+## Archive
+
+- **2026-11-10: every row is closed — 29 of 29 — and the change validates clean under `--strict`. The archive is
+  not performed: it is the Master's word, it was asked for on 2026-11-10 and no answer came.** Nothing here waits
+  on another change; when the word arrives, `openspec_change` action=archive moves the directory and syncs the two
+  deltas (`specs/agent-questions/`, `specs/telegram-bridge/`) into `openspec/specs/`.
