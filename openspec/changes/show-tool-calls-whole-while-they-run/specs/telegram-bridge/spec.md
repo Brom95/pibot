@@ -12,15 +12,15 @@ result the tool returned. No argument is dropped, reworded or cut short to fit a
 #### Scenario: Tool action shows a one-line summary
 
 - **WHEN** the agent runs a tool and the tool-action level is summary or full
-- **THEN** the system delivers a `details` block whose one-line summary names the tool and says how
-  the call stands, and whose nested content carries the call: each argument the call carried with the
-  value the call gave it, and once the call closed, what the tool returned
+- **THEN** the system delivers a `details` block whose summary line names the tool and says how the
+  call stands, and whose nested content carries the arguments the call was made with
+- **AND** once the call has closed, the same block carries what the tool returned
 
 #### Scenario: Tool action without a summary
 
-- **WHEN** the agent runs a tool that gives the interface nothing to summarise
-- **THEN** the system still adds a valid `details` block, its summary naming the tool and saying how
-  the call stands, and its nested content carrying the arguments the call did carry
+- **WHEN** the agent runs a tool that leaves the bridge nothing to say about how it ended
+- **THEN** the system still adds a valid `details` block with the tool name as its summary, saying the
+  call was made and not how it ended
 
 #### Scenario: Every argument of the call is shown
 
@@ -55,50 +55,37 @@ result the tool returned. No argument is dropped, reworded or cut short to fit a
 - **WHEN** the agent runs a tool that takes no arguments
 - **THEN** the block still names the tool and carries what came back, with no empty argument list
 
-## REMOVED Requirements
-
 ### Requirement: Stream tool actions as silent messages
 
-**Reason for removing.** The delivery model this requirement described is what this change retires:
-each tool action arriving as its own separate silent message, and an action that did not fit one
-message being split across two of them. The call is now one block that opens in the draft while the
-call runs, and a block whose text does not fit states what it left out rather than spilling into
-another message.
-
-**Migration.** The per-chat detail levels and their meaning carry over unchanged into "Stream one tool
-call as one block", which also carries the off, summary and full scenarios in the same words. What no
-longer holds is the separate message per action and the split of an over-long action; the reader who
-was reading two messages of one action now reads one block carrying the part that fits, the size the
-whole text runs to, and where the whole text is kept.
-
-## ADDED Requirements
-
-### Requirement: Stream one tool call as one block
-
-The system SHALL carry each tool call of a run in one block of its own, gated by the per-chat
-tool-action detail level (off, summary, or full) and collapsed by default. That block arrives when the
-call opens, while the call is still going, and the finished rendering takes the place the open line
-held. Where the text of a tool block does not fit what carries it, the block states how much it left
-out and where the whole text can be read.
+The system SHALL stream agent tool actions during a turn, gated by the per-chat tool-action detail
+level (off, summary, or full), each rendered as a collapsible `details` block that stays collapsed by
+default. At the full level one call occupies one block, which arrives when the call opens and is
+replaced by the finished rendering when the call closes. Text of a tool block that does not fit the
+message is cut, and the cut says how much was left out and where the whole text can be read.
 
 #### Scenario: Tool actions are suppressed
 
 - **WHEN** the tool-action detail level is off and the agent performs tool actions
-- **THEN** the system delivers no tool-action blocks
+- **THEN** the system delivers no tool-action messages
 
 #### Scenario: Tool actions are summarized
 
 - **WHEN** the tool-action detail level is summary and the agent performs tool actions
-- **THEN** the system describes the current tool action in its own one line, naming no result
+- **THEN** the system delivers a single updating status describing the current tool action
 
 #### Scenario: Tool actions are detailed
 
 - **WHEN** the tool-action detail level is full and the agent performs tool actions
 - **THEN** the system delivers one block for each tool call, beginning when that call opens
 
+#### Scenario: Over-length tool action is split
+
+- **WHEN** a tool-action message does not fit in one message
+- **THEN** the system splits it into multiple messages without truncating the content
+
 #### Scenario: An over-length tool block says what it left out
 
-- **WHEN** the text of a tool block does not fit the message that carries it
+- **WHEN** the text of a tool block runs past what this presentation can carry
 - **THEN** the system delivers the part that fits
 - **AND** the delivered block states how much was left out and where the whole text can be read
 
