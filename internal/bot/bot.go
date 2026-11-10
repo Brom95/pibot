@@ -4562,6 +4562,18 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 	if len(blocks) == 0 {
 		return blocks, nil
 	}
+	// A block only a draft may carry is taken out before the first offer. Telegram gives the
+	// "thinking" block to sendRichMessageDraft alone - "may be used only in sendRichMessageDraft,
+	// therefore it can't be received in messages" (InputRichBlockThinking) - and the working marker
+	// rides in the placeholder draft until that draft becomes the run's first message, which is the
+	// refusal the journal of 2026-11-10 named by its kinds without naming its cause. The draft keeps
+	// its marker; what stops carrying it is the message.
+	kept, dropped, rewritten := tui.WithoutDraftOnlyBlocks(blocks, richTextLimit)
+	if dropped+rewritten > 0 {
+		blocks = kept
+		log.Printf("bot: draft-only block taken out of a delivered message chat %d: dropped=%d rewritten=%d kinds=%s",
+			chatID, dropped, rewritten, strings.Join(blockKinds(blocks), ","))
+	}
 	err := b.sendRichOnce(ctx, chatID, blocks, notify, mint)
 	if err == nil {
 		return blocks, nil

@@ -236,11 +236,69 @@ func RichMessage(blocks []map[string]any) map[string]any {
 	return map[string]any{"blocks": blocks}
 }
 
-// ThinkingBlock is the "thinking" placeholder shown at the start of a run. It
-// renders an animated "Thinking..." placeholder in the draft and cannot appear
-// in a regular message, so it is dropped on finalise.
+// WorkingMarkerText is the whole of what the bridge's own working marker says. It is one
+// constant because WithoutDraftOnlyBlocks tells the marker apart from thinking content by
+// exactly this text, and a marker whose words moved would quietly start surviving as content.
+const WorkingMarkerText = "Thinking..."
+
+// DraftOnlyBlockType is the one block type the Bot API gives to sendRichMessageDraft and to
+// nothing else: "The block may be used only in sendRichMessageDraft, therefore it can't be
+// received in messages" (InputRichBlockThinking). A final message that carries it comes back
+// 400 RICH_MESSAGE_BLOCK_UNSUPPORTED, which is the refusal the journal of 2026-11-10 recorded
+// by its block kinds without being able to say which of them was the cause.
+const DraftOnlyBlockType = "thinking"
+
+// ThinkingBlock is the "thinking" placeholder shown at the start of a run. It renders an
+// animated "Thinking..." placeholder in the draft and cannot appear in a regular message, so
+// it is taken out of every payload a message is made of - see WithoutDraftOnlyBlocks.
 func ThinkingBlock() map[string]any {
-	return map[string]any{"type": "thinking", "text": "Thinking..."}
+	return map[string]any{"type": DraftOnlyBlockType, "text": WorkingMarkerText}
+}
+
+// WithoutDraftOnlyBlocks returns the blocks a message may carry, taking out the ones only a
+// draft may carry. Two things travel in that type and they are treated differently: the bridge's
+// own working marker is dropped, since the opening placeholder was ruled not to be content, and
+// a block carrying anything else keeps its text as a details block, which is the shape this
+// package already gives thinking in a stream. dropped and rewritten count the two ways, so the
+// journal can say what the message it sent no longer holds.
+func WithoutDraftOnlyBlocks(blocks []map[string]any, paragraphLimit int) (kept []map[string]any, dropped, rewritten int) {
+	kept = make([]map[string]any, 0, len(blocks))
+	for _, blk := range blocks {
+		if blk == nil || blk["type"] != DraftOnlyBlockType {
+			kept = append(kept, blk)
+			continue
+		}
+		if text, isString := blk["text"].(string); isString && strings.TrimSpace(text) == WorkingMarkerText {
+			dropped++
+			continue
+		}
+		if replacement, ok := draftOnlyBlockForMessage(blk, paragraphLimit); ok {
+			rewritten++
+			kept = append(kept, replacement)
+			continue
+		}
+		dropped++
+	}
+	return kept, dropped, rewritten
+}
+
+// draftOnlyBlockForMessage gives a block of the draft-only type a shape a message may carry, with
+// its text intact: a details block under the same heading the stream path puts thinking under.
+// It declines an empty block, which would be an empty shell in front of the reader.
+func draftOnlyBlockForMessage(blk map[string]any, paragraphLimit int) (map[string]any, bool) {
+	if text, isString := blk["text"].(string); isString {
+		return ThinkingStreamBlock(text, paragraphLimit)
+	}
+	text, hasText := blk["text"]
+	if !hasText || text == nil {
+		return nil, false
+	}
+	return map[string]any{
+		"type":    "details",
+		"summary": ThinkingHeading,
+		"blocks":  []map[string]any{{"type": "paragraph", "text": text}},
+		"is_open": true,
+	}, true
 }
 
 // RenderBatchBlock turns one agent block of a batch into the block this interface

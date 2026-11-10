@@ -283,11 +283,47 @@ func TestARefusedDeliveryNamesTheBlockKindsItCarried(t *testing.T) {
 		}
 	}
 
-	// The closing reads the same shapes, so the two records of one refusal tell one story.
+	// The closing reads the shapes the draft held; the refusal reads the shapes the door offered. They are
+	// one list for as long as nothing is taken out on the way through the door - and when they differ, the
+	// difference is a block only a draft may carry, and the record of that taking-out is what a reader
+	// chains the two records by (openspec/changes/a-draft-only-block-never-enters-a-message, row 2.3).
 	closing := lineWith(t, logged, "draft closed chat 73: ")
-	if !strings.Contains(closing, "kinds="+strings.Join(recorded, ",")) {
-		t.Fatalf("the closing does not carry the shapes the refusal carries:\nrefusal: %q\nclosing: %q", refusal, closing)
+	heldByDraft := strings.Split(journalAttribute(t, closing, "kinds"), ",")
+	if !sameKinds(heldByDraft, recorded) {
+		for _, kind := range onlyIn(heldByDraft, recorded) {
+			if kind != tui.DraftOnlyBlockType {
+				t.Fatalf("the closing holds a %q block that the refusal does not name, and it is not a block only a draft may carry:\nrefusal: %q\nclosing: %q", kind, refusal, closing)
+			}
+		}
+		if extra := onlyIn(recorded, heldByDraft); len(extra) > 0 {
+			t.Fatalf("the refusal names %v that the closing draft did not hold:\nrefusal: %q\nclosing: %q", extra, refusal, closing)
+		}
+		lineWith(t, logged, "draft-only block taken out of a delivered message chat 73")
 	}
+}
+
+// sameKinds reads two comma-lists of block kinds as sets: the order the bridge lists them in is the
+// order it walked its blocks in, and a test of what two records tell the same story is about membership.
+func sameKinds(a, b []string) bool {
+	return len(onlyIn(a, b)) == 0 && len(onlyIn(b, a)) == 0
+}
+
+// onlyIn names the kinds of the first list the second one does not hold.
+func onlyIn(a, b []string) []string {
+	var out []string
+	for _, kind := range a {
+		found := false
+		for _, other := range b {
+			if kind == other {
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, kind)
+		}
+	}
+	return out
 }
 
 // --- 1.3: one refusal is not yet a lost message --------------------------------------------------
