@@ -169,6 +169,11 @@ func compactionEnding(ev map[string]any) (contract.ReportInfo, bool) {
 // decoding a pi tool event yields, before any layer decides whether a reader sees
 // it or how it is rendered.
 type ToolAction struct {
+	// CallID is pi's id for this call. The bridge pairs a finished call with the call it
+	// closes by this id and by no other means: pi documents the same rule
+	// ("Use toolCallId to correlate the lifecycle", docs/json.md of the installed bundle).
+	// It is empty for an event that carried none.
+	CallID string
 	// Name is the tool name, e.g. "read", "edit", "bash".
 	Name string
 	// Summary is a short human-readable hint about what was acted on, when
@@ -178,6 +183,10 @@ type ToolAction struct {
 	// when the arguments are known. It is surfaced verbatim in the stream so the
 	// chat sees the complete tool call, not just a human-friendly hint.
 	Raw string
+	// Result is the finished call that closed this action, once the run reported one.
+	// It stays nil while the call is open, and it is set only by the pairing in
+	// tool_result.go - never by the tool name.
+	Result *ToolResult
 }
 
 // FormatToolAction renders a tool action as the block text shown during a run.

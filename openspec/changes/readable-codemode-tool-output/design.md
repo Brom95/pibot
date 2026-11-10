@@ -19,3 +19,21 @@ A collapsible block hides what is nested, so a completed and a failed step must 
 ## Open question, settled by task 1 before code
 
 Whether pi reports a tool's result to the daemon at all. `internal/agent/pi/stream.go:205-217` composes a tool action from the tool name and its arguments only, and `tool_execution_start` is the only tool event named in `internal/pi` today. If no result is delivered, this change ships the parser and the summary line for what the daemon already has, and the result-carrying part becomes a separate change.
+
+**Settled 2026-11-10 by task 1, and it lands on the carrying side.** Read out of the bundle the daemon runs
+(pi 1.5.0, `docs/json.md`, "Tool execution events"), the table names the result-carrying event and its fields:
+
+```
+| `tool_execution_start` | `toolCallId`, `toolName`, `args` | Tool execution started. |
+| `tool_execution_end` | `toolCallId`, `toolName`, `result`, `isError`, `durationMs` | Tool execution finished.
+  `durationMs` is how long the tool's `execute()` took, measured with a monotonic clock; absent when the tool
+  did not run. |
+```
+
+followed by "Use `toolCallId` to correlate the lifecycle." So the result does reach the daemon, it carries the
+id the pairing needs, and the fallback branch of this decision is not taken. Row 1a decodes that envelope
+(`ToolResultFromEvent`) and pairs on `toolCallId` alone (`pairToolResultByID`, `RunStream.ToolFinished`): a
+result whose id no open call carries stays unpaired rather than taking a call of the same name, because two
+`bash` calls in one run is the ordinary case. `docs/extensions.md:369` adds why the pairing has to be by id:
+"Each of these still gets `tool_execution_end` with an error result, so use `tool_execution_end` to observe
+every finalized call" - including the calls that never started, which is exactly the unpaired case.

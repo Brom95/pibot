@@ -213,6 +213,9 @@ func ToolActionFromEvent(ev map[string]any) (ToolAction, bool) {
 		return ToolAction{}, false
 	}
 	action := ToolAction{Name: name, Raw: RawToolCallJSON(ev["args"])}
+	if id, ok := ev["toolCallId"].(string); ok {
+		action.CallID = strings.TrimSpace(id)
+	}
 	if summary := ToolActionSummary(ev["args"], toolActionSummaryMaxLen); summary != "" {
 		action.Summary = summary
 	}
