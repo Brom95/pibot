@@ -53,7 +53,8 @@
 
 ## 4. The live run
 
-- [ ] 4.1 After the restart, a run of the chat shows the rule working where it matters.
+- [x] 4.1 After the restart, a run of the chat shows the rule working where it matters.
       Verify: over a new run, `journalctl --user -u pibot.service` carries a `draft-only block taken out` record for
       that chat and no `rich delivery refused` line for it. The number is read from the restarted instance, so this
       row is closed by the process the restart starts, not by this one.
+  Measured 2026-11-10: Read from the instance the restart started, not from this process's build: systemctl --user show pibot.service gives MainPID 3482280 started Tue 2026-11-10 18:42:29 MSK, and the binary it runs reads vcs.revision=9c1e8b5, vcs.modified=false - a tree that carries this change's code. Over the run that began at 18:42:39, journalctl --user -u pibot.service --since "2026-11-10 18:42:29" carries the record the row asks for, once: "18:44:54 bot: draft-only block taken out of a delivered message chat 123456789: dropped=1 rewritten=0 kinds=paragraph,divider,details,footer" - the working marker gone, the decoration and the content kept in the order they went. The line the row forbids is absent over the same window: grep -c "rich delivery refused" answers 0, and no delivery of this run was lost. Every send of the window was taken at its first offer: 36 records with outcome=taken, and grep -oE "outcome=[a-z]+" returns no other value at all.

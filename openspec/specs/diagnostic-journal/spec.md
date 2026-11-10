@@ -59,7 +59,8 @@ gone. An extension's one-line message SHALL be findable in the journal of the pr
 
 The system SHALL state, in a record about its own action, the outcome that action returned rather than the outcome
 it set out to reach. Where an interface refused that action, the record SHALL carry the reason the interface named
-and the shape of what the bridge sent, so that the next refusal names the thing the interface would not take.
+and the shape of what the bridge sent - including what the bridge took off for a second offer and which shape the
+interface took - so that the next refusal names the thing the interface would not take.
 
 #### Scenario: A closing says what its delivery did
 
@@ -81,3 +82,15 @@ and the shape of what the bridge sent, so that the next refusal names the thing 
 
 - **WHEN** a closing's message is taken by the transport
 - **THEN** the journal holds one record of that closing, and no second record about the same send
+
+#### Scenario: The record names what was taken off
+
+- **WHEN** the bridge offers a refused message again with part of its own making removed
+- **THEN** the record names the kinds of block it took off, so the reader of the journal can see which kind the
+  transport would not accept
+
+#### Scenario: The record says which shape was taken
+
+- **WHEN** the transport takes one shape of a message and refused the other
+- **THEN** the journal says which of the two shapes arrived, and a reader of it does not have to infer that the
+  decoration is what is missing from the message

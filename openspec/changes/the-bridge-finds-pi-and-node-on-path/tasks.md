@@ -26,11 +26,12 @@
 
 ## 2. The deployment follows
 
-- [ ] 2.1 Rewrite the recorded `piCliPath` in the runtime file to `pi`, rebuild the binary
+- [x] 2.1 Rewrite the recorded `piCliPath` in the runtime file to `pi`, rebuild the binary
       (`go build -o ~/.local/bin/pibot .`), restart (`systemctl --user restart pibot.service`) and read the
       journal afterwards.
       Verify: the recorded value quoted back from the file, the startup line naming the resolved executable
       quoted from the journal, and one `getUpdates` answer after the restart quoted from the journal.
+  Measured 2026-11-10: The recorded value, quoted back from the runtime file after the rewrite: ~/.pi/agent/pibot.json now holds "piCliPath": "pi" (python read of the file printed was: '/home/brom/.local/bin/pi' -> now recorded: 'pi'; the other ten keys are unchanged, the mode stayed 600, and the old absolute value is kept beside it in pibot.json.bak-before-path-default). The binary was rebuilt from a clean tree - go version -m /home/brom/.local/bin/pibot reads vcs.revision=9c1e8b5, vcs.modified=false. The restart ran on the reader's own command: the journal carries "18:42:26 pibot: telegram update id=988562694 kind=message chat=123456789 text=\"/reboot\"" and systemd shows MainPID 3482280 active since Tue 2026-11-10 18:42:29 MSK. The startup line, quoted from the journal of that instance: "2026-11-10 18:42:29 pibot: the agent CLI \"pi\" resolves to /home/brom/.local/bin/pi" - the bare name in the file, the absolute path the search found. And the transport after the restart: "getUpdates status=200 answer=23 bytes".
 
 ## 3. Integration check
 
