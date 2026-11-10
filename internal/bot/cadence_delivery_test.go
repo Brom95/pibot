@@ -978,8 +978,8 @@ func TestAClosedDraftNamesBothEndsInTheJournal(t *testing.T) {
 	if !strings.Contains(line, "draft closed chat 21:") {
 		t.Fatalf("the boundary wrote no line naming the drafts it moved between: %q", line)
 	}
-	if !strings.Contains(line, "delivered=true") {
-		t.Fatalf("the mint line does not say that content went with the closing: %q", line)
+	if !strings.Contains(line, "outcome=taken") {
+		t.Fatalf("the closing line does not say what its send came back as: %q", line)
 	}
 	// The count names what the closed message carried - rendered blocks, the run's working marker among
 	// them - so a live row can read the message's size off the journal without counting the transport.

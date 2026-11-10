@@ -34,6 +34,15 @@ const (
 	// (openspec/changes/a-tool-call-written-as-text-is-stripped-at-finalise, measured 2026-11-10
 	// 04:51:03 in chat 123456789, where the reader received the block itself).
 	AnswerCarriedCallAsText Code = "answer-carried-call-as-text"
+	// LostOneDelivery and LostSeveralDeliveries are the line a run's own last message carries when its
+	// transport refused a message of that run twice: the chat is owed to know what it never got. Two rows
+	// because the sentence agrees with one thing in one number, and the number arrives as a number rather
+	// than as a word spelled where the loss was noticed. Neither row carries an emoji: this line rides
+	// inside the run's own message, it does not stand beside it as a notice of its own.
+	LostOneDelivery       Code = "lost-one-delivery"
+	LostSeveralDeliveries Code = "lost-several-deliveries"
+	// LostDeliveryKindsLabel names what the refused messages held, read out of the payload the bridge sent.
+	LostDeliveryKindsLabel Code = "lost-delivery-kinds-label"
 	// DaemonRestarted is the outcome line of a run the drain ended by asking the manager to
 	// finish it. It names the daemon restart: a chat watching a reinstall is not served by an
 	// unexplained interruption.
@@ -291,9 +300,14 @@ var sentences = map[Code]string{
 	RunInterrupted:        "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
 	// No count of asks, and no claim that one was made: measured 2026-11-09, the sentence landed on a run that had
 	// never been asked at all (18:56:56), and the chain that refills itself makes any fixed number wrong.
-	RunClosedWithoutAnswer:     "🏁 The agent finished its work without writing you an answer. What it did is in the messages above.",
-	RunClosedCallNotExecuted:   "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
-	AnswerCarriedCallAsText:    "🛁 Агент записал вызов инструмента в текст ответа, и мост его не выполнил. Если это был вопрос тебе, он до тебя не дошёл: попроси агента переспросить.",
+	RunClosedWithoutAnswer:   "🏁 The agent finished its work without writing you an answer. What it did is in the messages above.",
+	RunClosedCallNotExecuted: "🛁 The run wrote its request to you as text and the bridge never sent it, so nothing was asked and no answer came. What it thought and did is in the messages above; send your message again to get the answer.",
+	AnswerCarriedCallAsText:  "🛁 Агент записал вызов инструмента в текст ответа, и мост его не выполнил. Если это был вопрос тебе, он до тебя не дошёл: попроси агента переспросить.",
+	// A delivery the transport refused twice is stated plainly and without decoration: the line arrives
+	// inside a message the reader is already reading, and a decoration would read as a new notice.
+	LostOneDelivery:            "One message of this run was refused by the transport twice and never reached this chat",
+	LostSeveralDeliveries:      "%d messages of this run were refused by the transport twice and never reached this chat",
+	LostDeliveryKindsLabel:     "what they held",
 	DaemonRestarted:            "⚠️ The daemon restarted while this run was working, so its turn was ended. What the run had already written is above; the rest of that answer is not coming. Send your message again to continue.",
 	GenerationStopped:          "Generation stopped",
 	DetailLevelsHeader:         "Detail levels:",
@@ -726,6 +740,30 @@ func CallNotExecutedNotice(name string) string {
 		return Sentence(RunClosedCallNotExecuted)
 	}
 	return fmt.Sprintf("🛁 The run asked for a tool named '%s', and this session declares no tool of that name, so the bridge executed nothing and no answer came. What it thought and did is in the messages above; send your message again, or work where that tool is declared.", tool)
+}
+
+// LostDeliveriesNotice is the line a run's own last message carries about the messages its transport
+// refused twice: the table states the fact, the count and the kinds of block the refused payloads held come
+// from the bridge reading its own payload back. Nothing lost is nothing said, which is why an empty count
+// answers with no sentence at all (rows 2.2 and 3.1 of name-what-a-refused-delivery-lost).
+func LostDeliveriesNotice(messages int, kinds []string) string {
+	if messages <= 0 {
+		return ""
+	}
+	line := Sentence(LostOneDelivery)
+	if messages != 1 {
+		line = fmt.Sprintf(Sentence(LostSeveralDeliveries), messages)
+	}
+	held := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
+		if trimmed := strings.TrimSpace(kind); trimmed != "" {
+			held = append(held, trimmed)
+		}
+	}
+	if len(held) == 0 {
+		return line + "."
+	}
+	return line + ": " + Labelled(LostDeliveryKindsLabel, strings.Join(held, ", ")) + "."
 }
 
 // StatuslineArrival is the footer's word for what became of the reader's last message: the text joined the

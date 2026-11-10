@@ -31,6 +31,12 @@ its own.
 - **THEN** the run's answer carries one line naming how many messages were lost and which kinds of block they
   held
 
+#### Scenario: The count arrives whole
+
+- **WHEN** the run's answer reaches the reader carrying its loss line
+- **THEN** the number the line opens with is there, and a line of prose that opens with a number is not read as
+  the marker of a list
+
 #### Scenario: A stopped run names the loss in its acknowledgement
 
 - **WHEN** the reader stopped a run whose interim messages include one the transport refused twice

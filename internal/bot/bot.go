@@ -116,6 +116,14 @@ type Bot struct {
 	// closing delivery arrives silently and the stop acknowledgement stays the
 	// run's single notifying message. Guarded by draftMu.
 	stoppedChats map[int64]bool
+
+	// lostDeliveries counts, for the run in flight in a chat, the messages its transport refused twice.
+	// The account belongs to the run and not to the draft that noticed the loss: drafts are replaced at
+	// every boundary, while the two messages that owe the reader the loss line - the answer at finalise,
+	// the acknowledgement at stop - arrive after that draft is gone. Row 2.1 of
+	// name-what-a-refused-delivery-lost.
+	lostMu         sync.Mutex
+	lostDeliveries map[int64]*lostTally
 	// typingRenew is how long one chat's typing indicator is left standing before keepTypingAlive puts
 	// it up again. Zero means typingRenewInterval, which is the transport's bound; a test sets it to
 	// milliseconds so the cadence is measured rather than waited for.
@@ -3307,6 +3315,11 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 	}
 	// SendNotifying: the run's one notifying message, so the reader always gets told
 	// what his stop did — including the case where it stopped nothing.
+	if loss := b.takeLossNotice(chatID); loss != "" {
+		// The acknowledgement is this run's notifying message, so the loss line rides it and adds no second
+		// notification (row 2.3 of name-what-a-refused-delivery-lost).
+		notice = strings.TrimRight(notice, "\n") + "\n" + loss
+	}
 	return b.SendNotifying(ctx, chatID, notice)
 }
 
@@ -3780,6 +3793,8 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 	// A fresh run follows the normal notification policy again.
 	delete(b.stoppedChats, chatID)
 	b.draftMu.Unlock()
+	// A new run's account of what its transport refused starts clean, before its first block arrives.
+	b.clearLoss(chatID)
 
 	// A run in flight is a fact the centre holds from the moment the run starts, and the buffer
 	// window is the bridge's own cadence: two different things, stated in two different places.
@@ -4078,6 +4093,26 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	if len(streamed) > 0 {
 		b.deliverDraftBlocks(ctx, chatID, streamed)
 	}
+	// What this run's transport refused twice is told once, and told inside the last message the run sends -
+	// its answer, or the line that closes a run which wrote no answer: rows 2.2 and 2.4 of
+	// name-what-a-refused-delivery-lost. Taking the notice empties the chat's account, so a run speaks about
+	// its losses once and the next run starts clean.
+	loss := b.takeLossNotice(chatID)
+	lossRidden := loss == ""
+	withLoss := func(text string) string {
+		if loss == "" {
+			return text
+		}
+		lossRidden = true
+		return strings.TrimRight(text, "\n") + "\n" + loss
+	}
+	defer func() {
+		if !lossRidden {
+			// A stopped run was already spoken for by its acknowledgement, and a run whose notifying message
+			// was itself refused has no message left to carry the line. Either way the journal keeps the fact.
+			log.Printf("bot: the loss of chat %d had no message to ride this time; it stays in the journal", chatID)
+		}
+	}()
 	// Held text that is NOT the final answer was interim after all: deliver it
 	// silently before the run's one notifying final message.
 	if HeldAnswer != "" && strings.TrimSpace(HeldAnswer) != strings.TrimSpace(answerText) {
@@ -4110,7 +4145,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	}
 	if answerText != "" && !answerAlreadyDelivered(answerText, LiveAnswer) {
 		if outcome == outcomeNormal {
-			b.sendAnswerBlocks(ctx, chatID, answerText, !stopped)
+			b.sendAnswerBlocks(ctx, chatID, withLoss(answerText), !stopped)
 		} else {
 			// A run that was stopped or cut short still gets its accumulated part as visible
 			// content, silently: the notifying message is reserved for the outcome line, so a
@@ -4131,7 +4166,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		// openspec/changes/carry-agent-questions-to-the-interface, scenario "A question arrives while its
 		// run is closing"). The centre already refuses to ask the agent for the words it never wrote in
 		// this shape, and the interface refuses to say it out loud.
-		if err := b.SendNotifying(ctx, chatID, closingNoticeFor(outcome, callAsTextTool)); err != nil {
+		if err := b.SendNotifying(ctx, chatID, withLoss(closingNoticeFor(outcome, callAsTextTool))); err != nil {
 			log.Printf("bot: no-answer closing line chat %d: %v", chatID, err)
 		}
 	}
@@ -4148,7 +4183,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		if b.takeDrainCut(chatID) {
 			notice = drainInterruptionNotice
 		}
-		if err := b.SendNotifying(ctx, chatID, notice); err != nil {
+		if err := b.SendNotifying(ctx, chatID, withLoss(notice)); err != nil {
 			log.Printf("bot: interruption notice chat %d: %v", chatID, err)
 		}
 	}
@@ -4488,19 +4523,140 @@ func (b *Bot) deliverOpenDraft(ctx context.Context, chatID int64) bool {
 	return b.deliverDraftBlocks(ctx, chatID, blocks)
 }
 
+// richDeliveryAttempts is how many times a message of a run is offered to the transport before the bridge
+// calls it lost: one refusal is not yet a lost message, and the transport's own 429 loop has spent its
+// attempts long before an error reaches this door (D2 of name-what-a-refused-delivery-lost).
+const richDeliveryAttempts = 2
+
 // deliverDraftBlocks sends what a draft held as one silent rich message, with the statusline this chat
 // is configured for laid over it: exactly one header run and one footer, however many times the draft was
 // refreshed before.
+//
+// It is also the one door every path that closes a draft goes through - the block boundary, the mid-run
+// answer, the buffer window, the reader's stop and the run's closing all reach the send here - so the
+// retry and the loss account live in the door, and no path carries its own half-built version of them.
+// What the door answers is the transport's own verdict, not its intention to send: true only when the
+// transport took the message (D1 of name-what-a-refused-delivery-lost).
 func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map[string]any) bool {
 	if len(blocks) == 0 {
 		return false
 	}
 	message := statusLineFor(ctx, b, chatID).Refresh(blocks)
-	if err := b.finalizeDraft(ctx, chatID, message, true); err != nil {
-		log.Printf("bot: draft delivery chat %d: %v", chatID, err)
+	if err := b.offerDraftMessage(ctx, chatID, message); err != nil {
+		b.noteLostDelivery(chatID, message, err)
 		return false
 	}
 	return true
+}
+
+// offerDraftMessage sends what a closed draft carried, and sends it once more if the transport refused it
+// the first time. Both attempts carry the same content: the bridge has no way to know which part of a
+// payload a refusal was about, and it does not guess which block to drop (D3 of name-what-a-refused-delivery-lost).
+func (b *Bot) offerDraftMessage(ctx context.Context, chatID int64, blocks []map[string]any) error {
+	err := b.finalizeDraft(ctx, chatID, blocks, true)
+	if err == nil {
+		return nil
+	}
+	log.Printf("bot: rich delivery refused chat %d, offering it once more: %v", chatID, err)
+	return b.finalizeDraft(ctx, chatID, blocks, true)
+}
+
+// lostTally is what one chat's run lost to a transport that refused it: how many messages, and which kinds
+// of block they held between them.
+type lostTally struct {
+	messages int
+	kinds    []string
+}
+
+func (t *lostTally) add(blocks []map[string]any) {
+	t.messages++
+	for _, kind := range blockKinds(blocks) {
+		held := false
+		for _, seen := range t.kinds {
+			if seen == kind {
+				held = true
+				break
+			}
+		}
+		if !held {
+			t.kinds = append(t.kinds, kind)
+		}
+	}
+}
+
+// blockKinds names the kinds of rich block a payload held, top level and nested, in the order the payload
+// shows them. A refusal says that a block is unsupported and never says which one, so the bridge records
+// the shapes it offered: the next refusal reads against something concrete instead of a mystery.
+func blockKinds(blocks []map[string]any) []string {
+	var out []string
+	var walk func([]map[string]any)
+	walk = func(bs []map[string]any) {
+		for _, block := range bs {
+			kind, _ := block["type"].(string)
+			trimmed := strings.TrimSpace(kind)
+			if trimmed != "" {
+				held := false
+				for _, seen := range out {
+					if seen == trimmed {
+						held = true
+						break
+					}
+				}
+				if !held {
+					out = append(out, trimmed)
+				}
+			}
+			for _, key := range []string{"blocks", "items", "content"} {
+				if nested, ok := block[key].([]map[string]any); ok {
+					walk(nested)
+				}
+			}
+		}
+	}
+	walk(blocks)
+	return out
+}
+
+// noteLostDelivery keeps a refused message as a fact of the run and writes the one journal record of it:
+// what the transport refused, which kinds of block the payload held, and the sentence the reader will be
+// given once the run reaches its last message.
+func (b *Bot) noteLostDelivery(chatID int64, blocks []map[string]any, cause error) {
+	b.lostMu.Lock()
+	tally := b.lostDeliveries[chatID]
+	if tally == nil {
+		tally = &lostTally{}
+		if b.lostDeliveries == nil {
+			b.lostDeliveries = map[int64]*lostTally{}
+		}
+		b.lostDeliveries[chatID] = tally
+	}
+	tally.add(blocks)
+	messages, kinds := tally.messages, append([]string(nil), tally.kinds...)
+	b.lostMu.Unlock()
+	log.Printf("bot: rich delivery refused chat %d after %d attempts: kinds=%s error=%v - the reader is told once, in the run's own last message: %s",
+		chatID, richDeliveryAttempts, strings.Join(kinds, ","), cause, tui.LostDeliveriesNotice(messages, kinds))
+}
+
+// takeLossNotice is the line the run's last message carries about what the chat did not get, and empty
+// when the run lost nothing. It empties the account: a run tells its reader about a loss once, and the
+// next run starts with a clean account.
+func (b *Bot) takeLossNotice(chatID int64) string {
+	b.lostMu.Lock()
+	tally := b.lostDeliveries[chatID]
+	delete(b.lostDeliveries, chatID)
+	b.lostMu.Unlock()
+	if tally == nil || tally.messages == 0 {
+		return ""
+	}
+	return tui.LostDeliveriesNotice(tally.messages, tally.kinds)
+}
+
+// clearLoss starts a run's account clean. A draft left over from an earlier run can still be open when a
+// new run begins, and a loss the reader was already told about is not told to him twice.
+func (b *Bot) clearLoss(chatID int64) {
+	b.lostMu.Lock()
+	delete(b.lostDeliveries, chatID)
+	b.lostMu.Unlock()
 }
 
 // endDraftAndOpenNext is the one place a chat's live draft is ended mid-run and the next one opened, and
@@ -4563,13 +4719,26 @@ func (b *Bot) endDraftAndOpenNext(ctx context.Context, chatID int64, ds *tui.Dra
 	b.drafts[chatID] = next
 	b.draftMu.Unlock()
 
-	if len(closed) > 0 && deliverClosed {
-		b.deliverDraftBlocks(ctx, chatID, closed)
-	}
 	// The journal keeps the mint itself, not only the traffic around it: "how many drafts this run went
 	// through" is a fact about the bridge's own decisions, and a live row that had to infer it from the
-	// order of deliveries would be reading the bridge's mind from its footprints.
-	log.Printf("bot: draft closed chat %d: %q -> %q delivered=%t blocks=%d marker=%t", chatID, closedID, next.DraftID, len(closed) > 0 && deliverClosed, len(closed), withWorkingMarker)
+	// order of deliveries would be reading the bridge's mind from its footprints. And the closing answers
+	// with what its one send came back as - the door below is called once, not twice per closing.
+	outcome := "nothing-to-send"
+	if len(closed) > 0 && deliverClosed {
+		if b.deliverDraftBlocks(ctx, chatID, closed) {
+			outcome = "taken"
+		} else {
+			outcome = "refused"
+		}
+	}
+	// The record of a closing answers with what the send came back as, and a refusal names the kinds of
+	// block the payload held: a line claiming delivery over a transport that answered 400 is two records of
+	// one fact disagreeing, which is what this line exists to prevent (D5 of name-what-a-refused-delivery-lost).
+	refused := ""
+	if outcome == "refused" {
+		refused = " kinds=" + strings.Join(blockKinds(closed), ",")
+	}
+	log.Printf("bot: draft closed chat %d: %q -> %q outcome=%s blocks=%d marker=%t%s", chatID, closedID, next.DraftID, outcome, len(closed), withWorkingMarker, refused)
 	if withWorkingMarker {
 		if err := b.saveDraft(ctx, chatID, next, true); err != nil {
 			log.Printf("bot: saveDraft restart chat %d: %v", chatID, err)
@@ -4594,8 +4763,11 @@ func (b *Bot) finalizeDraft(ctx context.Context, chatID int64, blocks []map[stri
 	if len(blocks) == 0 {
 		return nil
 	}
-	logDelivery(chatID, "sendRichMessage", !disableNotification)
-	_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification, nil)
+	err := func() error {
+		_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification, nil)
+		return err
+	}()
+	logRichDelivery(chatID, "sendRichMessage", !disableNotification, err)
 	return err
 }
 
@@ -4610,8 +4782,8 @@ func (b *Bot) Detach(ctx context.Context, chatID int64) error {
 
 // SendRich sends a rich formatted message via the sendRichMessage API.
 func (b *Bot) SendRich(ctx context.Context, chatID int64, richMessage map[string]any, disableNotification bool) error {
-	logDelivery(chatID, "sendRichMessage", !disableNotification)
 	resp, err := b.tg.SendRichMessage(ctx, chatID, richMessage, disableNotification, nil)
+	logRichDelivery(chatID, "sendRichMessage", !disableNotification, err)
 	if err == nil {
 		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
 	}
@@ -4666,14 +4838,32 @@ func (b *Bot) SendRichMenu(ctx context.Context, chatID int64, text string, rows 
 		}
 	}
 
-	logDelivery(chatID, "sendRichMessage", false)
 	_, err := b.tg.SendRichMessage(ctx, chatID, richMessage, true, replyMarkup)
+	logRichDelivery(chatID, "sendRichMessage", false, err)
 	return err
 }
 
-// logDelivery names the chat, the send method and the notification mode of one
-// delivery, so "exactly one notifying message per interaction" is checkable in
-// the logs: Telegram's own response to a send carries no notification field.
+// logRichDelivery names the chat, the send method, the notification mode and the outcome of one rich
+// delivery, so that "exactly one notifying message per interaction" is checkable in the logs and so that no
+// record of a send claims the chat was given what the transport refused. The outcome is the transport's own
+// answer, read after the call: a record written before it states an intention, and that is the lie this
+// change ends (rows 1.1 and 1.2 of name-what-a-refused-delivery-lost).
+func logRichDelivery(chatID int64, method string, notify bool, cause error) {
+	mode := "false"
+	if notify {
+		mode = "true"
+	}
+	outcome := "taken"
+	if cause != nil {
+		outcome = "refused: " + cause.Error()
+	}
+	log.Printf("bot: send chat %d method=%s notify=%s outcome=%s", chatID, method, mode, outcome)
+}
+
+// logDelivery is the record a plain reply leaves: the chat, the method and the notification mode. It is
+// written as the send is made rather than after it, which is the state the record was in before this change
+// and the state it stays in for replies - a plain reply carries no interim content of a run, and the
+// transport's own record answers a refused call (D7 of name-what-a-refused-delivery-lost names this).
 func logDelivery(chatID int64, method string, notify bool) {
 	mode := "false"
 	if notify {

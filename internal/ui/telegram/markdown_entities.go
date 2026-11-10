@@ -149,22 +149,38 @@ func listMarkerLen(s string) int {
 	}
 	c := s[0]
 	if c == '-' || c == '*' || c == '+' {
+		// A bullet is the bullet and the spaces after it - nothing else. The old reading also swallowed
+		// digits and the space after them, so the line of a bulleted list that opened with a number lost
+		// that number on its way to the reader.
 		j := 1
-		for j < len(s) && (s[j] == ' ' || (s[j] >= '0' && s[j] <= '9')) {
+		for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
 			j++
 		}
-		if j > 1 && (j >= 2 || s[1] == ' ') {
+		if j > 1 {
 			return j
 		}
+		return 0
 	}
 	if c >= '0' && c <= '9' {
+		// A number is a list marker only with a delimiter after it - "1. item", "2) item" - which is what
+		// markdown requires of an ordered list. A number and a space is prose: the line of an answer that
+		// opens with a count, "2 messages of this run were refused by the transport twice", or a year, lost
+		// its opening word to the old reading of this rule (row 2.2 of name-what-a-refused-delivery-lost).
 		j := 0
-		for j < len(s) && (s[j] == ' ' || (s[j] >= '0' && s[j] <= '9')) {
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
 			j++
 		}
-		if j > 1 && s[j-1] == ' ' {
+		if j == 0 || j >= len(s) {
+			return 0
+		}
+		if s[j] != '.' && s[j] != ')' {
+			return 0
+		}
+		j++
+		if j == len(s) || s[j] == ' ' || s[j] == '\t' {
 			return j
 		}
+		return 0
 	}
 	return 0
 }

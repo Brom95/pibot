@@ -1557,6 +1557,12 @@ type fakeTransport struct {
 	// that answer has to be able to hand it over honestly. It is one-shot: the answer belongs to one
 	// request.
 	editTextErr error
+	// richSendErrs hands sendRichMessage the answers a test needs it to give. The queue is read one answer
+	// per send, in order, so a test can say "refused once, taken on the offer after it" without counting
+	// anything inside the bridge; an exhausted or empty queue means the transport takes the message. The
+	// answers were read live: Telegram refused a run's message with 400 RICH_MESSAGE_BLOCK_UNSUPPORTED on
+	// 2026-11-10 14:19:43 in chat 123456789.
+	richSendErrs []error
 	// calls records, in the order they happened, what the bridge asked the transport to do.
 	// Separate lists say what was sent; only an ordered trace can say in what order it arrived,
 	// which is what a test about ordering has to read.
@@ -1632,6 +1638,15 @@ func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richM
 	defer f.mu.Unlock()
 	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
 	f.calls = append(f.calls, "rich "+snippetOf(fmt.Sprintf("%v", richMessage)))
+	if len(f.richSendErrs) > 0 {
+		err := f.richSendErrs[0]
+		f.richSendErrs = f.richSendErrs[1:]
+		if err != nil {
+			// The attempt is recorded: a refused send still happened, and a test about a refusal has to be
+			// able to count how many times the bridge knocked.
+			return nil, err
+		}
+	}
 	return nil, nil
 }
 

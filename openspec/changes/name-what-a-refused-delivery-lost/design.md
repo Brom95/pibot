@@ -58,3 +58,17 @@ one line rather than by waiting for a second occurrence.
 A refused **final answer** is a different failure and stays where it is today: there is no later message to carry
 a loss line, so the reader would simply not get the answer, and any fix there needs its own decision about what
 to fall back to. Saying so here keeps this change's claims exactly as wide as what it actually changes.
+
+The plain replies of the bridge - menu, dialog, acknowledgement text - keep the record they had, written as the
+send is made. They carry no interim content of a run, so no message of the reader's depends on what that record
+says, and the transport's own record answers a refused call anyway. Rich deliveries are the ones whose record
+now waits for the answer, because they are the ones that carry the run's content.
+
+## D8. A count that arrives has to survive the renderer
+
+The loss sentence opens with a number, and the interface swallowed it: the rule that takes a list marker off
+the head of a line read "a run of digits and a space" as a marker, so "2 messages of this run were refused by
+the transport twice" arrived as "messages of this run were refused...", and any prose line opening with a year
+or a bulleted item leading with a number lost the same way. Markdown asks for a delimiter between a number and
+its item - "1. item", "2) item" - and the rule now asks for it too, while real markers are still taken. This
+lives inside row 2.2 rather than beside it: a count the reader never sees is not a count he was told.
