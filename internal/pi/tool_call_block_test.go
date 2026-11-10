@@ -138,3 +138,43 @@ func TestOffLevelCarriesNoCallAtAll(t *testing.T) {
 		t.Fatalf("the off level emitted %d blocks", len(blocks))
 	}
 }
+
+// TestTheJournalNamesBothHalvesOfACall is the reader's row 6.1 made checkable without him. The live run
+// of 2026-11-10 journalled `kind=tool_call len=367 first="bash"` for a call whose block carried 4 552
+// bytes of result as well, and there was nothing in that line saying so: the arguments ride on
+// Block.Text and what came back rides beside it on Block.ResultText, so a line measuring Text alone
+// reports half the block and stays silent about the other half.
+func TestTheJournalNamesBothHalvesOfACall(t *testing.T) {
+	logged := captureLog(t)
+	collectToolBlocks(t, DetailFull, func(s *Session) {
+		s.handleEvent(startCallEvent("call_journal", "bash", map[string]any{"command": "echo one"}))
+		s.handleEvent(endCallEvent("call_journal", "bash", "one\n", false, 7))
+	})
+
+	var openLine, closedLine string
+	for _, line := range strings.Split(logged.String(), "\n") {
+		if !strings.Contains(line, "kind=tool_call") {
+			continue
+		}
+		if strings.Contains(line, "call=open") {
+			openLine = line
+		}
+		if strings.Contains(line, "call=returned") {
+			closedLine = line
+		}
+	}
+	if openLine == "" {
+		t.Fatalf("the journal never said a call opened; the journal said:\n%s", logged.String())
+	}
+	if !strings.Contains(openLine, "result_rune=0") || !strings.Contains(openLine, "args_rune=23") {
+		t.Errorf("the open call's line does not name its arguments and the absence of a result: %q", openLine)
+	}
+	if closedLine == "" {
+		t.Fatalf("the journal never said a call came back; the journal said:\n%s", logged.String())
+	}
+	for _, want := range []string{"call=returned", "args_rune=23", "result_rune=4", "ms=7"} {
+		if !strings.Contains(closedLine, want) {
+			t.Errorf("the finished call's journal line does not carry %q: %q", want, closedLine)
+		}
+	}
+}

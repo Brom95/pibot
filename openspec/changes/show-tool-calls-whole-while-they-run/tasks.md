@@ -109,3 +109,25 @@ say so where they do. The Verify lines name the tests that were actually written
 ## Workflow follow-up
 
 - Archive the change once every row above is closed and the reader has read the delivered run.
+
+## 7. What the live run showed (the reader's three corrections, 2026-11-10)
+
+- [ ] 7.1 The collapsed line sets the call's state apart from the tool's name, in brackets, in both the
+  open and the finished rendering. Verify: `go test ./internal/ui/telegram -count=1 -run
+  TestCallLineSetsTheStateApartFromTheName -v` green, asserting the brackets on both states and that no
+  state runs into the name.
+- [ ] 7.2 Nothing is shown escaped: a block carries the tool's text as the tool said it, and a nested
+  argument is named part by part rather than shown as JSON with its line breaks turned into two
+  characters. Verify: `go test ./internal/ui/telegram -count=1 -run
+  'TestCallBlockCarriesTheToolTextExactlyAsTheToolSaidIt|TestCallBlockCarriesTheWholeOutputPointerUnescaped' -v`
+  and `go test ./internal/agent/pi -count=1 -run
+  'TestToolCallCarriesAnArgumentNoAdapterRecognises|TestToolCallCarriesTheProgramInsideANestedArgument|TestToolCallNamesAnEmptyArgumentRatherThanDroppingIt' -v`
+  green, each asserting on the exact characters the reader is shown.
+- [ ] 7.3 The typing indicator stands while the run works and ends with the run. Verify: `go test
+  ./internal/bot -count=1 -run 'TestTypingIsRenewedWhileTheDraftLivesAndStopsWithIt|TestTypingCoversEveryChatWithALiveRun' -v`
+  green, asserting a renewal after a lapse, no renewal while the indicator stands, and no renewal for a
+  chat whose draft is gone.
+- [ ] 7.4 The whole-run verification is spent again on the corrected tree: `go test ./... -count=1`,
+  `go vet ./...`, `go test -race ./... -count=1` reporting 0 `WARNING: DATA RACE`, the architecture
+  guard `go test . -count=1`, and shuffled `-count=2` runs of `internal/bot` and
+  `internal/ui/telegram`. Verify: the five commands, run in full, with their results in the row's note.

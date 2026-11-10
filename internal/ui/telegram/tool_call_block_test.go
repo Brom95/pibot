@@ -320,3 +320,83 @@ func TestUnnamedCallIsStillRefused(t *testing.T) {
 		t.Fatal("a call with no name and only a payload was rendered as content")
 	}
 }
+
+// TestCallLineSetsTheStateApartFromTheName is the reader's first correction after the live run of
+// 2026-11-10: with a bare space between them the collapsed line read as one phrase, the state sounding
+// like part of the tool's name («bash ⏳ выполняется»). He chose brackets from the three forms offered,
+// so the state arrives in brackets on both states of the call.
+func TestCallLineSetsTheStateApartFromTheName(t *testing.T) {
+	open := summaryOf(t, openCallBlock(t, "bash", "bash\ncommand = echo probe", "call_name_open"))
+	done := summaryOf(t, finishedCallBlock(t, "bash", "bash\ncommand = echo probe", liveBashClean, false, 9, "call_name_done"))
+
+	for _, line := range []string{open, done} {
+		if !strings.HasPrefix(line, ToolSummaryPrefix+"bash [") || !strings.HasSuffix(line, "]") {
+			t.Fatalf("the call's state is not set apart from its name by brackets: %q", line)
+		}
+	}
+	if !strings.Contains(open, "выполняется]") {
+		t.Errorf("the running state is not the thing in brackets: %q", open)
+	}
+	if strings.Contains(open, "bash ⏳") {
+		t.Errorf("the state still runs into the name: %q", open)
+	}
+}
+
+// TestCallBlockCarriesTheToolTextExactlyAsTheToolSaidIt is the reader's second correction of the same
+// day («в вывод инструментов падают экранирования, так не читаемо»): the MarkdownV2 escaping this
+// interface applies to prose was being applied to the call's own text before it went into a preformatted
+// block, where nothing reads it back - so the reader saw the backslashes themselves.
+//
+// Unlike blockTextOf above, this test reads the text the block carries with no escaping undone: the
+// whole point is which characters are in it.
+func TestCallBlockCarriesTheToolTextExactlyAsTheToolSaidIt(t *testing.T) {
+	// The characters escapeTelegram touches, plus the two-character sequences a tool prints when it
+	// quotes its own source: a backslash before n is content here, not an encoding.
+	tricky := "path_x[1] (a) ~b~ >c #d +e -f =g {h} |i. 40.000 `j`\nliteral \\n tab\there"
+	blk := openCallBlock(t, "grep", "grep\npattern = "+tricky, "call_verbatim")
+
+	texts := make([]string, 0, 2)
+	for _, nested := range nestedBlocks(t, blk) {
+		if raw, ok := nested["text"].(string); ok {
+			texts = append(texts, raw)
+		}
+	}
+	if len(texts) == 0 {
+		t.Fatal("the call's block carries no text of its own")
+	}
+	joined := strings.Join(texts, "\n")
+	if !strings.Contains(joined, tricky) {
+		t.Fatalf("the call's own text did not reach the block unchanged:\n got %q\nwant it to contain %q", joined, tricky)
+	}
+	for _, unwanted := range []string{`\_`, `\[`, `\]`, `\(`, `\)`, `\~`, `\>`, `\#`, `\+`, `\{`, `\}`, `\|`, `\\`, "\\`", "```"} {
+		if strings.Contains(joined, unwanted) {
+			t.Fatalf("the block carries the escape %q the reader could not read through: %q", unwanted, joined)
+		}
+	}
+}
+
+// TestCallBlockCarriesTheWholeOutputPointerUnescaped covers the same rule for the sentence the block
+// adds itself: the file the result names is shown as a path the reader can copy, not as text he has to
+// unescape first.
+func TestCallBlockCarriesTheWholeOutputPointerUnescaped(t *testing.T) {
+	blk := finishedCallBlock(t, "bash", "bash\ncommand = make check", liveBashTruncated, false, 123, "call_pointer")
+	body := strings.Join(nestedTexts(t, blk), "\n")
+	if !strings.Contains(body, "/tmp/pi-bash-1cdd7363bd0384e9.log") {
+		t.Fatalf("the pointer to the whole text is not the path the result named: %q", body)
+	}
+	if strings.Contains(body, `\.`) || strings.Contains(body, `\_`) {
+		t.Fatalf("the block escapes the text it shows the reader: %q", body)
+	}
+}
+
+// nestedTexts returns the text of each block nested inside a details block, with no escaping undone.
+func nestedTexts(t *testing.T, blk map[string]any) []string {
+	t.Helper()
+	var texts []string
+	for _, nested := range nestedBlocks(t, blk) {
+		if raw, ok := nested["text"].(string); ok {
+			texts = append(texts, raw)
+		}
+	}
+	return texts
+}

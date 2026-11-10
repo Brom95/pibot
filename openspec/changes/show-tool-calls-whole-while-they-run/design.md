@@ -90,3 +90,33 @@ whether it was an error, how long the agent measured, the handle - and the archi
 (`architecture_test.go`) keeps the interface module from importing the agent side. The wording of
 every sentence a tool block speaks lives in the interface's own wording table; the bridge picks which
 sentence to ask for.
+
+## Decision 8 - the state is set apart from the tool's name
+
+The live run of 2026-11-10 put the collapsed line in front of the reader as «🔧 bash ⏳ выполняется», and he
+read the state as part of the tool's name. Three forms were offered and he chose brackets: the name, then
+the state in brackets. The summary of a details block is a plain string in the rich message, so the
+brackets arrive as they are written - there is no markdown layer to read them away, and no styling that
+would survive a collapsed line anyway.
+
+## Decision 9 - a block shows the tool's text exactly as the tool said it
+
+That same live run found two ways the bridge was inventing characters the tool never said. The prose
+escaper was being applied to text going into a preformatted block, where nothing reads the escaping back,
+so the backslashes of MarkdownV2 reached the chat as text. And an argument that was not a string was
+rendered as the JSON that carried it, in which every line break of the agent's program arrives as two
+characters, a backslash and an n. The first is gone: the block carries the text as it was said, and the
+fit against the message is measured on that text rather than on an escaped form that is never sent. A
+nested argument is walked into instead: every part of it gets a line naming it, an empty object or list
+says it is empty, and a value carrying line breaks of its own begins on the line under its name.
+
+## Decision 10 - the typing indicator belongs to the run
+
+The capability telegram-typing-status cleared the indicator when the first stream block arrived. The
+reader asked the same day for it to stand while the agent works, and the transport makes the old rule
+meaningless: a Telegram chat action lapses in about five seconds, so a run that reported once at its start
+stopped looking busy in the middle of the longest calls. The renewal rides on the sweep loop that already
+ticks once a second, and its witness is the draft - a chat whose draft is gone renews nothing - so a run
+ending on any path, by final answer, by error or by the reader's stop, ends the indicator with it. No
+second bookkeeping of live runs is kept, because a second list of the same thing is a second thing to
+forget to update.

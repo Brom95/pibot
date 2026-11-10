@@ -220,9 +220,10 @@ func FormatToolAction(a ToolAction) string {
 // same call shown twice, once open and once finished, does not read as two different calls.
 //
 // A string value is carried as it is, newlines and all: a program the agent wrote has to read as a
-// program. Any other value travels as the JSON that described it, because the bridge has no words of
-// its own for a number or a nested object. Arguments that are not a JSON object at all travel as the
-// text they are: a shape this adapter cannot take apart is still a shape the reader can read.
+// program. A value that is not a string is spoken by walking into it, so an object or a list never
+// reaches the reader as JSON with escaped line breaks inside it - see argumentLines. Arguments that are
+// not a JSON object at all travel as the text they are: a shape this adapter cannot take apart is still
+// a shape the reader can read.
 func ToolCallArguments(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -245,28 +246,74 @@ func ToolCallArguments(raw string) string {
 	sort.Strings(names)
 	lines := make([]string, 0, len(names))
 	for _, name := range names {
-		lines = append(lines, name+" = "+argumentValue(fields[name]))
+		lines = append(lines, argumentLines(name, fields[name])...)
 	}
-	return strings.Join(lines, "\n")
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// argumentValue says one argument's value in the words the call itself used: text stays text, anything
-// else keeps the JSON that carried it. The bridge never substitutes its own description of a value -
-// that is the decision this file reversed on 2026-11-10 and the reason the hint helpers it used to
-// have are gone.
-func argumentValue(v any) string {
+// argumentLines says one argument's value in the words the call itself used, over as many lines as the
+// value needs. Text stays text. An object or a list is spoken by walking into it and naming each part on
+// a line of its own (`edits[1].newText =`, and the text under it), because the JSON that carried such a
+// value cannot be read by a person: inside a JSON string every line break of the agent's program arrives
+// as the two characters `\` and `n` (measured in chat 123456789 on 2026-11-10, on the `edit` call the
+// reader answered about: «падают экранирования, так не читаемо»). The walk leaves nothing out - every
+// leaf of the value gets its own named line, and an empty object or list says it is empty rather than
+// vanishing. Items of a list are counted from 1, which is how a reader counts them, in the order the
+// call carried them.
+//
+// A value carrying line breaks of its own gets the line of its name closed with ` =` and its text begins
+// on the next line, blank line after: the reader sees where the text stops without the bridge inventing a
+// quoting style that the agent's program would then have to be read through.
+func argumentLines(path string, v any) []string {
 	switch t := v.(type) {
-	case string:
-		return t
-	case nil:
-		return "null"
-	default:
-		encoded, err := json.Marshal(t)
-		if err != nil {
-			return fmt.Sprint(t)
+	case map[string]any:
+		if len(t) == 0 {
+			return []string{path + " = {}"}
 		}
-		return string(encoded)
+		keys := make([]string, 0, len(t))
+		for key := range t {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		lines := make([]string, 0, len(keys))
+		for _, key := range keys {
+			lines = append(lines, argumentLines(path+"."+key, t[key])...)
+		}
+		return lines
+	case []any:
+		if len(t) == 0 {
+			return []string{path + " = []"}
+		}
+		lines := make([]string, 0, len(t))
+		for i, item := range t {
+			lines = append(lines, argumentLines(fmt.Sprintf("%s[%d]", path, i+1), item)...)
+		}
+		return lines
+	case string:
+		if t == "" {
+			return []string{path + ` = ""`}
+		}
+		if strings.ContainsAny(t, "\n\r") {
+			return []string{path + " =", t, ""}
+		}
+		return []string{path + " = " + t}
+	default:
+		return []string{path + " = " + scalarValue(t)}
 	}
+}
+
+// scalarValue says a number, a truth value or null in the JSON that described it, which is the words the
+// call itself used for it. The bridge never substitutes its own description of a value - that is the
+// decision this file reversed on 2026-11-10, and the reason the hint helpers it used to have are gone.
+func scalarValue(v any) string {
+	if v == nil {
+		return "null"
+	}
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(encoded)
 }
 
 // RawToolCallJSON renders tool arguments as a compact JSON string carrying the

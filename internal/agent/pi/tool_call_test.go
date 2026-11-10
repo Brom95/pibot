@@ -50,16 +50,51 @@ func TestToolCallCarriesTheProgramTheAgentWrote(t *testing.T) {
 // the agent's own word about the call. The samples recorded the model handing a codemode script to
 // `bash` as its command: a rendering that kept only the argument it recognised was, in the chat,
 // indistinguishable from a rendering that understood the call.
+//
+// What a nested argument is carried as changed on 2026-11-10: it is walked into and every part named, so
+// no part of it reaches the reader as JSON he has to decode with his eyes.
 func TestToolCallCarriesAnArgumentNoAdapterRecognises(t *testing.T) {
 	got := FormatToolAction(ToolAction{Name: "some_mcp_tool", Raw: `{"selector":{"kind":"thread","id":42},"verbose":true}`})
-	if !strings.Contains(got, "selector = {") {
-		t.Fatalf("a nested argument was not carried as the JSON that described it: %q", got)
+	want := "some_mcp_tool\nselector.id = 42\nselector.kind = thread\nverbose = true"
+	if got != want {
+		t.Fatalf("a nested argument was not carried part by part:\n got %q\nwant %q", got, want)
 	}
-	if !strings.Contains(got, `"id":42`) || !strings.Contains(got, `"kind":"thread"`) {
-		t.Fatalf("a nested argument lost part of what it carried: %q", got)
+}
+
+// TestToolCallCarriesTheProgramInsideANestedArgument is the call the reader answered about on 2026-11-10
+// («падают экранирования, так не читаемо»): an `edit` carries its edits as a list of objects, and every
+// line break of the program inside one arrives in JSON as the two characters `\` and `n`. The reader is
+// given the program with its own line breaks, each part of the call named on a line of its own.
+func TestToolCallCarriesTheProgramInsideANestedArgument(t *testing.T) {
+	raw := `{"path":"internal/pi/manager.go","edits":[{"oldText":"a := 1\nb := 2","newText":"a := 1\nb := 3\n// note"}]}`
+	got := FormatToolAction(ToolAction{Name: "edit", Raw: raw})
+	if strings.Contains(got, `\n`) {
+		t.Fatalf("the call reached the reader with escaped line breaks: %q", got)
 	}
-	if !strings.Contains(got, "verbose = true") {
-		t.Fatalf("a flag argument was dropped: %q", got)
+	for _, want := range []string{
+		"edit\n",
+		"edits[1].newText =\na := 1\nb := 3\n// note",
+		"edits[1].oldText =\na := 1\nb := 2",
+		"path = internal/pi/manager.go",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the call does not carry %q:\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "edits[1]") != 2 {
+		t.Errorf("the two parts of the one edit are not each named once: %q", got)
+	}
+}
+
+// TestToolCallNamesAnEmptyArgumentRatherThanDroppingIt keeps the walk honest about the parts of a call
+// that hold nothing: an empty list or object is a fact about the call, and a line that says so is the
+// least the reader can be given.
+func TestToolCallNamesAnEmptyArgumentRatherThanDroppingIt(t *testing.T) {
+	got := FormatToolAction(ToolAction{Name: "run", Raw: `{"args":[],"env":{},"text":""}`})
+	for _, want := range []string{"args = []", "env = {}", `text = ""`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("an empty argument is not named as %q: %q", want, got)
+		}
 	}
 }
 

@@ -340,7 +340,7 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 			return
 		}
 		full += len([]rune(text))
-		kept, dropped := fitTelegram(text, toolBlockTextBudget-shown)
+		kept, dropped := fitBlockText(text, toolBlockTextBudget-shown)
 		if kept == "" {
 			// No room left at all: the note below says so with its numbers, and this piece of
 			// the call is not shown - silently is the one thing this function may not do.
@@ -349,7 +349,14 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		}
 		shown += len([]rune(kept))
 		omitted += dropped
-		nested = append(nested, RichBlockPreformatted("", ToTelegram(kept)))
+		// The text goes in as the tool said it. A preformatted rich block carries its text verbatim - the
+		// rich API reads no markdown inside it - so the MarkdownV2 escaping this interface applies to
+		// prose reached the reader as literal characters: a call carrying an underscore, a bracket, a dot
+		// after a digit or a tab inside a Go string came out with the backslashes still on it (measured in
+		// chat 123456789 on 2026-11-10, where the reader said the escapes made the tool output unreadable).
+		// Prose goes through ToTelegram and then through ProseRichText, which takes the escapes back out;
+		// a code block has no second pass to undo them, so it never gets the first one.
+		nested = append(nested, RichBlockPreformatted("", kept))
 	}
 
 	if call != "" && call != name {
@@ -380,7 +387,7 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 			if slot := strings.Index(line, FileSlot); slot >= 0 {
 				line = line[:slot] + shape.OutputFile + line[slot+len(FileSlot):]
 			}
-			nested = append(nested, RichBlockPreformatted("", ToTelegram(line)))
+			nested = append(nested, RichBlockPreformatted("", line))
 		}
 	}
 	if omitted > 0 {
@@ -392,7 +399,7 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 		line = fill(line, OmittedSlot, countedRunes(omitted))
 		line = fill(line, TotalSlot, strconv.Itoa(full))
 		line = fill(line, CallSlot, strings.TrimSpace(b.CallRef))
-		nested = append(nested, RichBlockPreformatted("", ToTelegram(line)))
+		nested = append(nested, RichBlockPreformatted("", line))
 	}
 	if len(nested) == 0 {
 		nested = []map[string]any{{"type": "paragraph", "text": ProseRichText(ToTelegram(name))}}
@@ -402,44 +409,33 @@ func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
 	if b.ResultKnown {
 		state = ToolStepSummary(shape, shapeRead, b.ResultIsError, b.ResultDurationMS, strings.TrimSpace(b.ResultText) == "")
 	}
+	// The name and the state are kept apart by brackets, at the reader's choice on 2026-11-10: a space
+	// between them let the collapsed line read as one phrase, with the state sounding like part of the
+	// tool's name («bash ⏳ выполняется»). A details summary is a plain string in the rich block, so what
+	// is written here is what the reader sees - no markdown layer reads these brackets away.
 	return map[string]any{
 		"type":    "details",
-		"summary": ToolSummaryPrefix + name + " " + state,
+		"summary": ToolSummaryPrefix + name + " [" + state + "]",
 		"blocks":  nested,
 		"is_open": true,
 	}, true
 }
 
-// fitTelegram keeps as much of one text as Telegram accepts after the escaping this interface applies,
-// and reports the characters of the source text it had to leave out. The escaping adds markup characters
-// of its own, so the fit is measured on the escaped form rather than on the text as the agent said it:
-// a block that fits before escaping and is refused after it would take the whole call's text with it.
-func fitTelegram(text string, budget int) (kept string, omitted int) {
+// fitBlockText keeps as much of one text as one message of this transport carries, and reports the
+// characters of the source text it left out. The text is measured as it stands, because a preformatted
+// block is given nothing that grows it: the characters the reader is shown are the characters that count
+// against the message. (The prose path measures its fit on the escaped form, which is right for prose -
+// that escaping is what the rich API is later asked to render.)
+func fitBlockText(text string, budget int) (kept string, omitted int) {
 	runes := []rune(text)
 	if budget <= 0 {
 		return "", len(runes)
 	}
-	if len(ToTelegram(text)) <= budget {
+	if len(runes) <= budget {
 		return text, 0
 	}
-	cut := min(budget, len(runes))
-	for cut > 0 {
-		candidate := string(runes[:cut])
-		if len(ToTelegram(candidate)) <= budget {
-			return strings.TrimRight(candidate, " \t"), len(runes) - cut
-		}
-		// Every escaped character costs one more than it is worth; backing off by that many is
-		// bounded by the budget itself, and by how long the text is.
-		excess := len(ToTelegram(candidate)) - budget
-		if excess >= cut {
-			excess = cut / 2
-			if excess == 0 {
-				excess = 1
-			}
-		}
-		cut -= excess
-	}
-	return "", len(runes)
+	trimmed := strings.TrimRight(string(runes[:budget]), " \t")
+	return trimmed, len(runes) - len([]rune(trimmed))
 }
 
 // LooksLikeJSONPayload reports that a block carries a tool-call argument payload rather than words the agent chose.

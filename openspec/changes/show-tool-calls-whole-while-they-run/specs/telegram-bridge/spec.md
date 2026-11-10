@@ -55,6 +55,25 @@ result the tool returned. No argument is dropped, reworded or cut short to fit a
 - **WHEN** the agent runs a tool that takes no arguments
 - **THEN** the block still names the tool and carries what came back, with no empty argument list
 
+#### Scenario: The state is set apart from the tool's name
+
+- **WHEN** the line of a tool call is shown, open or finished
+- **THEN** the tool's name comes first and the state the call is in follows it in brackets, so the line
+  cannot be read as one phrase
+
+#### Scenario: The call's own text reaches the reader as it was said
+
+- **WHEN** a call's arguments or result carry characters this interface escapes in prose - an underscore,
+  a bracket, a dot after a digit, a backslash, or a program with line breaks of its own
+- **THEN** the block shows those characters unchanged and adds no escaping of its own
+
+#### Scenario: A part of a nested argument is named, not encoded
+
+- **WHEN** a call carries an argument that is a list or an object rather than a piece of text
+- **THEN** each part of it is shown on a line naming that part, and a value with line breaks of its own
+  begins on the line under its name
+- **AND** a part that holds nothing says it is empty rather than disappearing
+
 ### Requirement: Stream tool actions as silent messages
 
 The system SHALL stream agent tool actions during a turn, gated by the per-chat tool-action detail

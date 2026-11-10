@@ -91,6 +91,11 @@ type Draft struct {
 	// LastUpdated tracks when the draft was last pushed so we can relaunch it
 	// every 30 seconds to re-notify the user if they left the chat.
 	LastUpdated time.Time
+	// LastTyping tracks when the bridge last put the typing indicator up for this chat. The draft is
+	// what tells the bridge that a run of this chat is working - it is opened when the run starts and
+	// closed when the run ends - so the moment the indicator was last renewed belongs to the draft, and
+	// a chat whose draft is gone renews nothing.
+	LastTyping time.Time
 }
 
 // PlaceToolBlock puts one rendered tool-call block into the draft, and answers whether it took the

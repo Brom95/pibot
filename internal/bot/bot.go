@@ -112,6 +112,10 @@ type Bot struct {
 	// closing delivery arrives silently and the stop acknowledgement stays the
 	// run's single notifying message. Guarded by draftMu.
 	stoppedChats map[int64]bool
+	// typingRenew is how long one chat's typing indicator is left standing before keepTypingAlive puts
+	// it up again. Zero means typingRenewInterval, which is the transport's bound; a test sets it to
+	// milliseconds so the cadence is measured rather than waited for.
+	typingRenew time.Duration
 	// runs is the centre's durable run record (manager.RunLedgerStore): the ledger of
 	// open runs, the last message delivered per chat, the resume budgets and the stop
 	// reasons, kept in one document so a process that died mid-run can be reconciled from
@@ -730,6 +734,13 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 // batchFlushInterval is the fixed batch window length in seconds for the safety-net.
 const batchFlushInterval = 30
 
+// typingRenewInterval is how long the typing indicator of a working run is left standing before the
+// bridge puts it up again. The figure is the transport's: a Telegram chat action lapses after five
+// seconds, so the one report sent when a run begins stops showing long before the run does - which is
+// what the reader answered on 2026-11-10 when he asked for the indicator to stand while the agent works.
+// Four seconds leaves a second of slack under that lapse.
+const typingRenewInterval = 4 * time.Second
+
 // startBatchTicker starts a background loop that flushes any 30-second batch
 // accumulator whose window has elapsed and streams buffer messages for active
 // runs that have gone quiet.
@@ -742,8 +753,48 @@ func (b *Bot) startBatchTicker(ctx context.Context) {
 			// A run that has gone quiet still has to keep its draft alive: a reader who came back
 			// into the chat mid-run attaches to the replayed draft.
 			b.replayLiveDrafts(ctx)
+			// A run that is working is shown as working: the typing indicator the run opened its
+			// first message with lapses on Telegram's own clock, and the loop puts it back.
+			b.keepTypingAlive(ctx)
 		}
 	}()
+}
+
+// keepTypingAlive puts the typing indicator back up for every chat whose run still holds a draft, once
+// that chat's indicator has been standing long enough to be close to lapsing.
+//
+// The draft is what says a run of this chat is working: it is opened when the run starts and closed on
+// every path that ends one - the final answer, the error, the reader's stop - so a chat with no draft
+// renews nothing and the bridge cannot be left announcing a run that is over. This is the rule the
+// capability telegram-typing-status used to state the other way round: the indicator was cleared when
+// the first stream block arrived, and a long call or a long thought then left the chat looking idle
+// while the agent was working (the reader asked for the opposite on 2026-11-10).
+func (b *Bot) keepTypingAlive(ctx context.Context) {
+	interval := b.typingRenew
+	if interval <= 0 {
+		interval = typingRenewInterval
+	}
+	var chats []int64
+	b.draftMu.Lock()
+	now := time.Now()
+	for chatID, ds := range b.drafts {
+		if ds == nil {
+			continue
+		}
+		if now.Sub(ds.LastTyping) < interval {
+			continue
+		}
+		ds.LastTyping = now
+		chats = append(chats, chatID)
+	}
+	b.draftMu.Unlock()
+	for _, chatID := range chats {
+		if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
+			// A failed renewal is the indicator lapsing for a few seconds: the next turn of this loop
+			// puts it up again, and the run's own messages say what it produced either way.
+			log.Printf("bot: sendChatAction typing renew chat %d: %v", chatID, err)
+		}
+	}
 }
 
 // replayLiveDrafts re-sends the draft of every run that is still live and has gone quiet

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
@@ -2576,7 +2577,27 @@ func (m *Manager) EmitRunBlock(conv contract.ConversationID, draftID string, blo
 	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunBlock, Run: contract.RunRef(draftID), Block: block, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_block report refused: %v", err)
 	}
-	log.Printf("pibot: emit run_block chat=%s draft=%q kind=%s len=%d first=%q more=%t trace=%q", conv, draftID, block.Kind, len(block.Text), firstLineOf(block.Text, 120), strings.Contains(block.Text, "\n"), traceID)
+	log.Printf("pibot: emit run_block chat=%s draft=%q kind=%s len=%d first=%q more=%t%s trace=%q", conv, draftID, block.Kind, len(block.Text), firstLineOf(block.Text, 120), strings.Contains(block.Text, "\n"), journalOfToolCall(block), traceID)
+}
+
+// journalOfToolCall names, for the tool call this centre just handed to the interface, what the call
+// carries beyond its own first line. The measurement matters because of where the two halves live: the
+// call itself rides on Block.Text, while what came back rides beside it on Block.ResultText - so a line
+// that measured Text alone would report the arguments and fall silent about the answer, which is the one
+// thing a reader reads these lines for. The silence was measured: a live run journalled `kind=tool_call
+// len=367 first="bash"` and nothing of the 4 552 bytes of result the same block carried (chat 123456789,
+// 2026-11-10 10:00:19), and the change that put the answer there (show-tool-calls-whole-while-they-run,
+// row 6.1) had no way to be confirmed from the journal without it. A block of another kind answers "" -
+// the line stays what it was for every other kind.
+func journalOfToolCall(block *contract.Block) string {
+	if block.Kind != contract.BlockToolCall {
+		return ""
+	}
+	standing := "open"
+	if block.ResultKnown {
+		standing = "returned"
+	}
+	return fmt.Sprintf(" call=%s args_rune=%d result_rune=%d ms=%d", standing, utf8.RuneCountInString(block.Text), utf8.RuneCountInString(block.ResultText), block.ResultDurationMS)
 }
 
 // EmitAgentReport publishes a one-way word the agent side said about what it did, on its
