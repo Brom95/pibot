@@ -64,7 +64,7 @@ func notifyingSends(ft *fakeTransport) int {
 		}
 	}
 	for _, f := range ft.finalizes {
-		if !f.disableNotif {
+		if !f.disableNotif && !f.refused {
 			notifies++
 		}
 	}

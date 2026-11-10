@@ -1563,6 +1563,12 @@ type fakeTransport struct {
 	// answers were read live: Telegram refused a run's message with 400 RICH_MESSAGE_BLOCK_UNSUPPORTED on
 	// 2026-11-10 14:19:43 in chat 123456789.
 	richSendErrs []error
+	// richRefuseBlockKinds makes sendRichMessage answer the way Telegram answered live on 2026-11-10
+	// 15:16:11: 400 RICH_MESSAGE_BLOCK_UNSUPPORTED for a payload carrying one of these block kinds, and a
+	// plain send for a payload that carries none of them. A refusal of the decoration is then a fact about
+	// the shape of a payload, not a position in a queue, and a test of "refused decorated, taken bare" reads
+	// as the transport behaved rather than as the test scripted it.
+	richRefuseBlockKinds []string
 	// calls records, in the order they happened, what the bridge asked the transport to do.
 	// Separate lists say what was sent; only an ordered trace can say in what order it arrived,
 	// which is what a test about ordering has to read.
@@ -1574,6 +1580,10 @@ type richCapture struct {
 	canStop      bool
 	rm           map[string]any
 	disableNotif bool
+	// refused says the transport answered this very attempt with a refusal. A notifying attempt that was
+	// refused notified nobody: the count of notifying messages a run owes its reader exactly one of is a
+	// count of what arrived, not of what the bridge attempted.
+	refused bool
 	// markup records the reply markup that went with the rich send, so menu
 	// keyboards delivered through a rich message are still observable.
 	markup map[string]any
@@ -1638,12 +1648,25 @@ func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richM
 	defer f.mu.Unlock()
 	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
 	f.calls = append(f.calls, "rich "+snippetOf(fmt.Sprintf("%v", richMessage)))
+	for _, kind := range payloadKinds(richMessage) {
+		for _, refused := range f.richRefuseBlockKinds {
+			if kind == refused {
+				f.finalizes[len(f.finalizes)-1].refused = true
+				return nil, &telegram.APIError{
+					Method:      "sendRichMessage",
+					Code:        400,
+					Description: "Bad Request: RICH_MESSAGE_BLOCK_UNSUPPORTED",
+				}
+			}
+		}
+	}
 	if len(f.richSendErrs) > 0 {
 		err := f.richSendErrs[0]
 		f.richSendErrs = f.richSendErrs[1:]
 		if err != nil {
-			// The attempt is recorded: a refused send still happened, and a test about a refusal has to be
-			// able to count how many times the bridge knocked.
+			// The attempt is recorded, and so is the answer it got: a refused send still happened, and a
+			// test about a refusal has to be able to count how many times the bridge knocked.
+			f.finalizes[len(f.finalizes)-1].refused = true
 			return nil, err
 		}
 	}

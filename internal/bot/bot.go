@@ -927,7 +927,7 @@ func (b *Bot) emitBufferMessages(ctx context.Context) {
 			content = append(content, tui.CollapseWorkingBlocks(blk))
 		}
 		blocks := statusLineFor(ctx, b, id).Compose(content)
-		if err := b.SendRich(ctx, id, tui.RichMessage(blocks), true); err != nil {
+		if _, err := b.sendRichContent(ctx, id, blocks, false, true); err != nil {
 			log.Printf("bot: emitBufferMessages chat %d: %v", id, err)
 			continue
 		}
@@ -972,7 +972,7 @@ func (b *Bot) sendAnswerBlocks(ctx context.Context, chatID int64, answerText str
 	tui.MarkProseMessage(blocks)
 	if len(blocks) > 0 {
 		blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
-		if err := b.SendRich(ctx, chatID, tui.RichMessage(blocks), !notify); err != nil {
+		if _, err := b.sendRichContent(ctx, chatID, blocks, notify, true); err != nil {
 			log.Printf("bot: sendAnswer chat %d: %v", chatID, err)
 		}
 	}
@@ -1012,7 +1012,7 @@ func (b *Bot) sendBufferIfActive(ctx context.Context, chatID int64) {
 	}
 	blocks := statusLineFor(ctx, b, chatID).Compose(content)
 	// Buffer content is interim: it arrives silently, never as a notification.
-	if err := b.SendRich(ctx, chatID, tui.RichMessage(blocks), true); err != nil {
+	if _, err := b.sendRichContent(ctx, chatID, blocks, false, true); err != nil {
 		log.Printf("bot: sendBufferIfActive chat %d: %v", chatID, err)
 	}
 }
@@ -1093,7 +1093,7 @@ func (b *Bot) closeStreamForQuestion(ctx context.Context, chatID int64) {
 	b.drafts[chatID] = &tui.Draft{DraftID: b.newDraftID(), LastUpdated: time.Now()}
 	b.draftMu.Unlock()
 	if len(blocks) > 0 {
-		if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
+		if _, err := b.sendRichContent(ctx, chatID, blocks, false, false); err != nil {
 			log.Printf("bot: closing the stream of chat %d before a question: %v", chatID, err)
 		}
 	}
@@ -1129,7 +1129,7 @@ func (b *Bot) flushBatch(ctx context.Context, chatID int64) {
 	}
 	// Statusline header run, then the batch stream blocks, then the footer.
 	blocks = statusLineFor(ctx, b, chatID).Compose(blocks)
-	if err := b.finalizeDraft(ctx, chatID, blocks, true); err != nil {
+	if _, err := b.sendRichContent(ctx, chatID, blocks, false, false); err != nil {
 		log.Printf("bot: sendRichMessage batch chat %d: %v", chatID, err)
 	} else {
 		if err := b.tg.SendChatAction(ctx, chatID, "typing"); err != nil {
@@ -4542,23 +4542,72 @@ func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map
 		return false
 	}
 	message := statusLineFor(ctx, b, chatID).Refresh(blocks)
-	if err := b.offerDraftMessage(ctx, chatID, message); err != nil {
-		b.noteLostDelivery(chatID, message, err)
+	offered, err := b.sendRichContent(ctx, chatID, message, false, false)
+	if err != nil {
+		b.noteLostDelivery(chatID, offered, err)
 		return false
 	}
 	return true
 }
 
-// offerDraftMessage sends what a closed draft carried, and sends it once more if the transport refused it
-// the first time. Both attempts carry the same content: the bridge has no way to know which part of a
-// payload a refusal was about, and it does not guess which block to drop (D3 of name-what-a-refused-delivery-lost).
-func (b *Bot) offerDraftMessage(ctx context.Context, chatID int64, blocks []map[string]any) error {
-	err := b.finalizeDraft(ctx, chatID, blocks, true)
-	if err == nil {
-		return nil
+// sendRichContent turns the run's content into a rich message and sends it, and when the transport refuses
+// that message the same content is offered a second time with the statusline structure taken off - the header
+// run up to and including its divider, and every footer block. What the bridge laid over the content is what
+// it is willing to give up; the blocks the run produced are never part of what is given up, because a content
+// block never carries a divider or a footer (D2 of a-refused-message-gives-up-its-decoration).
+//
+// It answers with the payload the transport was shown last, so that a loss speaks of content and not of a
+// decoration the reader has in every other message of the run (D5).
+func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool) ([]map[string]any, error) {
+	if len(blocks) == 0 {
+		return blocks, nil
 	}
+	err := b.sendRichOnce(ctx, chatID, blocks, notify, mint)
+	if err == nil {
+		return blocks, nil
+	}
+	bare := tui.StripStatusLine(blocks)
+	if takenOff := kindsTakenOff(blocks, bare); len(takenOff) > 0 {
+		log.Printf("bot: rich delivery refused chat %d, offering the same content without its statusline decoration: kinds_offered=%s taken_off=%s error=%v",
+			chatID, strings.Join(blockKinds(blocks), ","), strings.Join(takenOff, ","), err)
+		if err := b.sendRichOnce(ctx, chatID, bare, notify, mint); err != nil {
+			return bare, err
+		}
+		log.Printf("bot: undecorated message taken chat %d: the decoration the transport would not take was %s", chatID, strings.Join(takenOff, ","))
+		return bare, nil
+	}
+	// Nothing of the bridge's own making to give up, so the second knock offers the payload unchanged: a
+	// failure that was only temporary still gets its second chance, and the sentence a run tells about a loss
+	// speaks of two offers and must be able to mean it (D4).
 	log.Printf("bot: rich delivery refused chat %d, offering it once more: %v", chatID, err)
-	return b.finalizeDraft(ctx, chatID, blocks, true)
+	return blocks, b.sendRichOnce(ctx, chatID, blocks, notify, mint)
+}
+
+// sendRichOnce is the one transport call a rich message makes, recorded with the outcome it came back as.
+func (b *Bot) sendRichOnce(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool) error {
+	resp, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, !notify, nil)
+	logRichDelivery(chatID, "sendRichMessage", notify, err)
+	if err == nil && mint {
+		b.runs.RecordDelivery(chatRef(chatID), b.delivery.Mint(telegram.MessageIDOf(resp)))
+	}
+	return err
+}
+
+// kindsTakenOff names the block kinds the second offer no longer carries: the decoration the bridge laid over
+// the message of its own accord, which is what a refusal of RICH_MESSAGE_BLOCK_UNSUPPORTED is about. The
+// journal carries them, so the kind the final-message method will not take becomes a read fact.
+func kindsTakenOff(before, after []map[string]any) []string {
+	held := map[string]bool{}
+	for _, kind := range blockKinds(after) {
+		held[kind] = true
+	}
+	var out []string
+	for _, kind := range blockKinds(before) {
+		if !held[kind] {
+			out = append(out, kind)
+		}
+	}
+	return out
 }
 
 // lostTally is what one chat's run lost to a transport that refused it: how many messages, and which kinds
@@ -4752,23 +4801,6 @@ func (b *Bot) endDraftAndOpenNext(ctx context.Context, chatID int64, ds *tui.Dra
 // draft that follows it.
 func (b *Bot) closeDraftForNextBlock(ctx context.Context, chatID int64, ds *tui.Draft) *tui.Draft {
 	return b.endDraftAndOpenNext(ctx, chatID, ds, false, true)
-}
-
-// finalizeDraft finalises the run's final rich message via sendRichMessage. The
-// final answer is delivered as rich blocks built from markdown (rich text:
-// headings / lists / code / paragraphs); an empty block list means there is
-// nothing to persist. disableNotification controls whether the final delivery
-// notifies the user (the final answer notifies; streamed content is delivered silently).
-func (b *Bot) finalizeDraft(ctx context.Context, chatID int64, blocks []map[string]any, disableNotification bool) error {
-	if len(blocks) == 0 {
-		return nil
-	}
-	err := func() error {
-		_, err := b.tg.SendRichMessage(ctx, chatID, map[string]any{"blocks": blocks}, disableNotification, nil)
-		return err
-	}()
-	logRichDelivery(chatID, "sendRichMessage", !disableNotification, err)
-	return err
 }
 
 // Detach clears the chat's session routing while keeping the agent instance
