@@ -1,4 +1,5 @@
-// Probe for row 3a of readable-codemode-tool-output: record what pi actually reports for a finished
+// Probe (taken while openspec/changes/readable-codemode-tool-output was active, a plan the reader
+// replaced the same day): record what pi actually reports for a finished
 // tool call, verbatim, so the presentation parser is written against the shape that arrives and not
 // against the prose that documents it.
 //

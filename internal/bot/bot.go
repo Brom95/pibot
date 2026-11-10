@@ -3781,7 +3781,15 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// Stream all blocks in ONE message: append the block to the draft and update
 	// the draft incrementally so the user sees the run accumulate in a single
 	// message. The final answer is delivered separately by StreamFinaliseHandler.
-	ds.Blocks = append(ds.Blocks, stream)
+	//
+	// A tool call is the one block that may arrive twice - once while it is open, once when it
+	// reports what came back - and the second delivery takes the place of the first rather than
+	// joining the message beside it: one call is one line for the reader, and the only handle that
+	// says which line belongs to which call is the handle the call was reported under.
+	earnedItsOwnBlock := !ds.PlaceToolBlock(block, stream)
+	if earnedItsOwnBlock {
+		ds.Blocks = append(ds.Blocks, stream)
+	}
 	// Re-apply the statusline: strip the statusline structure it placed before
 	// (the leading header run plus every footer block it left behind) and put the
 	// current one back in its place. Blocks the agent authored are kept untouched
@@ -3805,7 +3813,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 		if len(bs.Blocks) == 0 && stream != nil {
 			bs.WindowStart = time.Now()
 		}
-		if stream != nil && !proseStream {
+		if stream != nil && !proseStream && earnedItsOwnBlock {
 			// The buffer collects the interim blocks the draft stream does not deliver
 			// by itself: thinking, tool actions, reports and section anchors. Prose
 			// paragraphs are excluded by their content KIND, which is known before

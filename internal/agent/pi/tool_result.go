@@ -13,7 +13,7 @@ import (
 // docs/json.md "Tool execution events" - `tool_execution_start | toolCallId, toolName, args`
 // and `tool_execution_end | toolCallId, toolName, result, isError, durationMs`, followed by
 // "Use toolCallId to correlate the lifecycle." The open question task 1 of
-// openspec/changes/readable-codemode-tool-output asked is answered yes: the result reaches the
+// openspec change show-tool-calls-whole-while-they-run stands on: the result reaches the
 // daemon, and it reaches it with the id the pairing needs.
 type ToolResult struct {
 	// CallID is pi's id for the call this result closes.

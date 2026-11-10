@@ -2,7 +2,9 @@ package pi
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -189,94 +191,82 @@ type ToolAction struct {
 	Result *ToolResult
 }
 
-// FormatToolAction renders a tool action as the block text shown during a run.
-// A tool action that carries a raw payload (full raw tool-call JSON) uses it
-// verbatim; otherwise it falls back to the human-readable "Name: Summary" line.
-// FormatToolAction renders a tool call as one named line for the reader: the tool's
-// name and, when this adapter can name what the call was pointed at, that hint. The
-// arguments themselves are never carried — a payload is not something the agent said.
+// FormatToolAction renders one tool call the way the reader is owed to see it: the tool's name and,
+// under it, every argument the call carried.
+//
+// This adapter used to speak about a call instead of carrying it: it picked the first argument out of
+// a fixed list of names it recognises, flattened the whitespace inside it, cut it at 120 runes, and
+// for a program the agent had written it put the names of the tools that program mentions in place of
+// the program. Measured on 2026-11-10, that is what a run looked like from the outside: a line about
+// each call, none of it checkable, and a call whose argument was a script indistinguishable in the
+// chat from a call that had merely mentioned scripts. The reader asked for the call itself
+// (openspec change show-tool-calls-whole-while-they-run, Decision 1), and this function is where that
+// ask lands: nothing here chooses what the reader may see of an argument.
 func FormatToolAction(a ToolAction) string {
-	if a.Summary != "" {
-		return a.Name + ": " + a.Summary
+	args := ToolCallArguments(a.Raw)
+	if args == "" {
+		return a.Name
 	}
-	if hint := toolActionHint(a.Raw); hint != "" {
-		return a.Name + ": " + hint
-	}
-	return a.Name
+	return a.Name + "\n" + args
 }
 
-// toolActionHint names, in this adapter's own words, what a tool call was pointed at.
-// Only argument names this adapter recognises are read; a payload it cannot name stays
-// unspoken instead of reaching the reader as JSON.
-func toolActionHint(raw string) string {
+// ToolCallArguments speaks every argument a tool call carried, one named line each, in the one order
+// this adapter always speaks them in.
+//
+// The order is settled by the wire rather than chosen here: handleLine decodes a protocol line into a
+// map (internal/agent/pi/client.go), so the order the agent typed the keys in is gone before anything
+// here sees the call, and RawToolCallJSON writes the arguments back out in the order encoding/json
+// gives a map - sorted by key. That order is stable, which is what the reader can be promised: the
+// same call shown twice, once open and once finished, does not read as two different calls.
+//
+// A string value is carried as it is, newlines and all: a program the agent wrote has to read as a
+// program. Any other value travels as the JSON that described it, because the bridge has no words of
+// its own for a number or a nested object. Arguments that are not a JSON object at all travel as the
+// text they are: a shape this adapter cannot take apart is still a shape the reader can read.
+func ToolCallArguments(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || !json.Valid([]byte(trimmed)) {
+	if trimmed == "" {
 		return ""
+	}
+	if !json.Valid([]byte(trimmed)) {
+		return trimmed
 	}
 	var fields map[string]any
 	if err := json.Unmarshal([]byte(trimmed), &fields); err != nil {
+		return trimmed
+	}
+	if len(fields) == 0 {
 		return ""
 	}
-	for _, key := range []string{"command", "path", "file_path", "pattern", "query", "objective", "prompt"} {
-		text, ok := fields[key].(string)
-		if !ok {
-			continue
-		}
-		text = strings.Join(strings.Fields(text), " ")
-		if text == "" {
-			continue
-		}
-		return clipActionHint(text)
+	names := make([]string, 0, len(fields))
+	for name := range fields {
+		names = append(names, name)
 	}
-	// A script call carries its program under "code", which this reader must not
-	// quote. Naming the tools the script reaches for says what the call did without
-	// handing the reader the program that did it.
-	if code, ok := fields["code"].(string); ok {
-		if names := scriptActionNames(code); names != "" {
-			return clipActionHint(names)
-		}
+	sort.Strings(names)
+	lines := make([]string, 0, len(names))
+	for _, name := range names {
+		lines = append(lines, name+" = "+argumentValue(fields[name]))
 	}
-	return ""
+	return strings.Join(lines, "\n")
 }
 
-// clipActionHint bounds one reader-facing line at the length this adapter publishes.
-func clipActionHint(text string) string {
-	runes := []rune(text)
-	if len(runes) > 120 {
-		return string(runes[:119]) + "…"
+// argumentValue says one argument's value in the words the call itself used: text stays text, anything
+// else keeps the JSON that carried it. The bridge never substitutes its own description of a value -
+// that is the decision this file reversed on 2026-11-10 and the reason the hint helpers it used to
+// have are gone.
+func argumentValue(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case nil:
+		return "null"
+	default:
+		encoded, err := json.Marshal(t)
+		if err != nil {
+			return fmt.Sprint(t)
+		}
+		return string(encoded)
 	}
-	return text
-}
-
-// scriptActionNames lists, in the order a script reaches for them, the tools it
-// calls through tools.<name>. A name is recorded once: a script that read five
-// files did one kind of thing, and this is one line.
-func scriptActionNames(code string) string {
-	seen := map[string]bool{}
-	var names []string
-	for i := 0; i+6 <= len(code); i++ {
-		if code[i:i+6] != "tools." {
-			continue
-		}
-		j := i + 6
-		for j < len(code) && isActionNameByte(code[j]) {
-			j++
-		}
-		name := code[i+6 : j]
-		if name != "" && !seen[name] {
-			seen[name] = true
-			names = append(names, name)
-		}
-		if j > i {
-			i = j - 1
-		}
-	}
-	return strings.Join(names, ", ")
-}
-
-// isActionNameByte reports a byte that can continue a tool name written in a script.
-func isActionNameByte(b byte) bool {
-	return b == '_' || b == '.' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
 // RawToolCallJSON renders tool arguments as a compact JSON string carrying the

@@ -7,7 +7,7 @@ import (
 
 // The envelopes below are copied from the installed bundle's documentation of these events
 // (docs/json.md, "Tool execution events"), which is what task 1 of
-// openspec/changes/readable-codemode-tool-output measured before writing tool_result.go.
+// openspec change show-tool-calls-whole-while-they-run records in probes/README.md.
 
 func TestToolResultFromEventDecodesTheReportedEnvelope(t *testing.T) {
 	ev := map[string]any{

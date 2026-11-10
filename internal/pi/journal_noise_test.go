@@ -10,28 +10,15 @@ package pi
 // What changed has to be findable in the journal without grepping 38 448 lines of progress first.
 
 import (
-	"bytes"
 	"context"
-	"log"
 	"strings"
 	"testing"
 
 	"github.com/brom/pibot/internal/contract"
 )
 
-// captureJournal sends the log elsewhere for the length of a test, since the journal this change is about is the
-// process' own log output.
-func captureJournal(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var logged bytes.Buffer
-	out := log.Writer()
-	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(out) })
-	return &logged
-}
-
 // countJournalLines counts the records naming this session's agent events, the ones the hour was full of.
-func countJournalLines(logged *bytes.Buffer, want string) int {
+func countJournalLines(logged *lockedBuffer, want string) int {
 	n := 0
 	for _, line := range strings.Split(logged.String(), "\n") {
 		if strings.Contains(line, want) {
@@ -49,7 +36,7 @@ func quietSession(conv contract.ConversationID) *Session {
 // TestAStreamedDeltaIsNotAJournalRecord keeps the stream out of the journal: partial output of a message or of a tool
 // argument changes nothing, and the reader is watching it arrive in the chat anyway.
 func TestAStreamedDeltaIsNotAJournalRecord(t *testing.T) {
-	logged := captureJournal(t)
+	logged := captureLog(t)
 	s := quietSession(convOf(71))
 
 	s.handleEvent(map[string]any{"type": "message_update"})
@@ -67,7 +54,7 @@ func TestAStreamedDeltaIsNotAJournalRecord(t *testing.T) {
 // quieting pass that dropped them would silently take away the evidence that a compaction was waited out
 // rather than recycled over.
 func TestACompactionBoundaryIsAJournalRecord(t *testing.T) {
-	logged := captureJournal(t)
+	logged := captureLog(t)
 	s := quietSession(convOf(70))
 
 	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
@@ -87,7 +74,7 @@ func TestACompactionBoundaryIsAJournalRecord(t *testing.T) {
 // TestABusEventEntersTheJournalOnce is the duplicate: the same event reached the journal from the bus fan-out and from
 // the handler, which is half of the 38 448 lines. One record per signal, whichever door it came through.
 func TestABusEventEntersTheJournalOnce(t *testing.T) {
-	logged := captureJournal(t)
+	logged := captureLog(t)
 	s := quietSession(convOf(72))
 
 	events := make(chan AgentEvent, 4)
@@ -104,7 +91,7 @@ func TestABusEventEntersTheJournalOnce(t *testing.T) {
 // TestTheAgentEventSwitchRestoresTheStream keeps the switch honest: an operator who asks for the events gets every one
 // of them, including the deltas this change silences.
 func TestTheAgentEventSwitchRestoresTheStream(t *testing.T) {
-	logged := captureJournal(t)
+	logged := captureLog(t)
 	restored := agentEventsLogged
 	agentEventsLogged = true
 	t.Cleanup(func() { agentEventsLogged = restored })
@@ -120,7 +107,7 @@ func TestTheAgentEventSwitchRestoresTheStream(t *testing.T) {
 // TestARunBlockIsNamedAndNotPrinted keeps the journal out of the reader's own words: the block the chat renders is
 // dumped here in full today, thinking text and all, which is how a 67-line hour cost 30 KB and buried the kind.
 func TestARunBlockIsNamedAndNotPrinted(t *testing.T) {
-	logged := captureJournal(t)
+	logged := captureLog(t)
 	m := NewManager("", nil, "", 2)
 	text := "первая строка размышлений\n" + strings.Repeat("в", 200) + "\nвторая строка размышлений"
 

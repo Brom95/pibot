@@ -2669,8 +2669,10 @@ func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 	}
 }
 
+// TestToolStreamBlockTitleNamesTheToolAndNotTheCall: the collapsed line is the tool and how its call
+// stands - never a summary of the arguments. What the call was made with is inside the block, whole.
 func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
-	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "read", Summary: "read the file"})
+	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "read", Summary: "read the file", Text: "read\npath = /etc/hosts"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
@@ -2678,31 +2680,40 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 		t.Fatalf("block = %v, want details", block)
 	}
 	summary, ok := block["summary"].(string)
-	if !ok || summary != tui.ToolSummaryPrefix+"read" {
-		t.Fatalf("tool details summary = %v, want %q", summary, tui.ToolSummaryPrefix+"read")
+	if !strings.HasPrefix(summary, tui.ToolSummaryPrefix+"read") {
+		t.Fatalf("tool details summary = %v, want it to open with %q", summary, tui.ToolSummaryPrefix+"read")
+	}
+	if strings.Contains(summary, "/etc/hosts") || strings.Contains(summary, "read the file") {
+		t.Fatalf("the collapsed line repeats what the block inside already carries: %q", summary)
 	}
 }
 
-// TestToolStreamBlockCarriesNoRawPayload: a tool call is named for the reader, not
-// dumped. The payload a call carried must never reach the chat as JSON.
+// TestToolStreamBlockCarriesTheCallItWasGiven: the reader asked, on 2026-11-10, to see the whole call
+// with its arguments (openspec change show-tool-calls-whole-while-they-run). This test used to pin the
+// opposite - that a call's arguments never reach the chat - and says now what the reader overruled:
+// what reaches him is the call, every argument of it, in a block of preformatted text.
 func TestToolStreamBlockCarriesNoRawPayload(t *testing.T) {
-	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "codemode", Text: "{\"code\":\"const x = 1\",\"max_output_tokens\":9000}"})
+	block, ok := tui.ToolStreamBlock(&contract.Block{Kind: contract.BlockToolCall, ToolName: "codemode", Text: "codemode\ncode = const x = 1\nmax_output_tokens = 9000"})
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
 	summary, _ := block["summary"].(string)
-	if summary != tui.ToolSummaryPrefix+"codemode" {
-		t.Fatalf("tool details summary = %v, want %q", summary, tui.ToolSummaryPrefix+"codemode")
+	if !strings.HasPrefix(summary, tui.ToolSummaryPrefix+"codemode") {
+		t.Fatalf("tool details summary = %v, want it to open with %q", summary, tui.ToolSummaryPrefix+"codemode")
 	}
 	nested, ok := block["blocks"].([]map[string]any)
 	if !ok || len(nested) != 1 {
 		t.Fatalf("details must wrap content in a nested blocks array: %v", block)
 	}
-	if nested[0]["type"] == "pre" {
-		t.Fatalf("tool arguments must not be shown as a JSON code block: %v", nested[0])
+	if nested[0]["type"] != "pre" {
+		t.Fatalf("a call's arguments are code and must be shown as code: %v", nested[0])
 	}
-	if text, _ := nested[0]["text"].(string); strings.Contains(text, "max_output_tokens") {
-		t.Fatalf("tool body text = %v, want no argument payload", text)
+	text, _ := nested[0]["text"].(string)
+	// The escaping Telegram's entities need is this interface's plumbing, not part of what the reader
+	// recognizes; the assertion below is about the latter.
+	text = strings.ReplaceAll(text, "\\", "")
+	if !strings.Contains(text, "max_output_tokens") || !strings.Contains(text, "const x = 1") {
+		t.Fatalf("tool body text = %v, want both arguments the call was made with", text)
 	}
 }
 

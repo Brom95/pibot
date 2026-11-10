@@ -366,6 +366,20 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"RunStopNothingInFlight": true, "RunStopRefused": true,
 		"RunStopFact.Outcome": true, "RunStopFact.AnswerKept": true,
 		"RunStopFact.ParkedQuestions": true, "RunStopFact.Reason": true,
+		// A finished tool call joins the shared vocabulary as values and never as a type. The result text
+		// travels to the interface unchanged because it is the tool's own saying and this daemon has no
+		// business rewording it (Decision 4 of openspec change show-tool-calls-whole-while-they-run);
+		// the error flag and the measured duration are values the agent side carried rather than facts
+		// this daemon inferred, and ResultKnown is the difference between a call that reported nothing at
+		// all and a call still running - a distinction no interface can make from an empty string, and the
+		// one that lets the open line say it is running. CallRef is the handle naming which call a block
+		// reports: two calls of one tool are the ordinary shape of a run, so without it an interface
+		// cannot tell a finished call from an unrelated one of the same name, and cannot put the finished
+		// block where the call's own open line already sits (Decision 3 of the same change).
+		// (Added 2026-11-10 under the plan this change replaces; the reason they are shared is written
+		// here so the next reader does not have to rediscover it.)
+		"Block.CallRef": true, "Block.ResultKnown": true, "Block.ResultText": true,
+		"Block.ResultIsError": true, "Block.ResultDurationMS": true,
 	}
 	for _, d := range collectDeclaredNames(t) {
 		if !want[d.name] {

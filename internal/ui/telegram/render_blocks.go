@@ -3,6 +3,7 @@ package telegram
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/brom/pibot/internal/contract"
@@ -21,12 +22,14 @@ func StreamTagForBlock(b *contract.Block) (string, string) {
 	}
 	switch b.Kind {
 	case contract.BlockToolCall:
+		// A call is named by its name and carries its arguments in its text. The short hint this path
+		// used to fall back to is not shown here: it is one argument picked out of the call and cut
+		// short, which is the rendering the reader refused on 2026-11-10 (openspec change
+		// show-tool-calls-whole-while-they-run, Decision 1). A call whose text is empty was made with
+		// no arguments, and its name is the whole of it.
 		text := strings.TrimSpace(b.Text)
 		if text == "" {
 			text = b.ToolName
-			if b.Summary != "" {
-				text = b.ToolName + ": " + b.Summary
-			}
 		}
 		return "preformatted", text
 	case contract.BlockThinking:
@@ -290,34 +293,156 @@ func RenderBatchBlock(block *contract.Block, paragraphLimit int) (map[string]any
 // The block is OPEN in the run stream, by the Master's ruling of 2026-11-03: a
 // reader sees what the agent side did without expanding each action, and each
 // action still travels as a block of its own rather than as answer prose.
+// ToolStreamBlock renders one tool call as a collapsible details block: the collapsed line says how the
+// call stands, and inside it is the call itself - the tool and every argument it was carried with -
+// and, once the call came back, what it returned.
+//
+// Two arrivals of one call reach this function: the open one, when the agent side started the call, and
+// the finished one, when it reported the result. They are the same block for the reader - the interface
+// places the finished rendering where the open line sits, by the handle the call was reported under -
+// and this function is where the two states are told apart: Block.ResultKnown is the difference between
+// a call that has not reported and a call that reported nothing.
+//
+// The block is OPEN in the run stream, by the ruling of 2026-11-03 the reader repeated on 2026-11-10 as
+// a request to see work in progress: a reader sees what the agent side is doing without expanding each
+// action, and each action still travels as a block of its own rather than as answer prose.
 func ToolStreamBlock(b *contract.Block) (map[string]any, bool) {
-	summary := strings.TrimSpace(b.ToolName)
-	human := strings.TrimSpace(b.Text)
-	if summary == "" {
-		if LooksLikeJSONPayload(human) {
+	name := strings.TrimSpace(b.ToolName)
+	call := strings.TrimSpace(b.Text)
+	if name == "" {
+		if LooksLikeJSONPayload(call) {
 			// A call this bridge cannot name has nothing to show it: naming it is all
 			// the reader would get, and the payload it carried is not the agent speaking.
 			return nil, false
 		}
-		summary = human
+		name = call
 	}
-	if summary == "" {
+	if name == "" {
 		return nil, false
 	}
-	nested := human
-	if nested == "" || LooksLikeJSONPayload(nested) {
-		nested = summary
+
+	// A chat message holds a bounded amount of text. This is the most of a tool call's own text one
+	// block carries, and it is a number this interface chooses: the transport's own cap of a Telegram
+	// message lives in internal/telegram, which this module may not import (the architecture guard
+	// refuses it), so the figure is written here with the reason for writing it. Text past it is not
+	// hidden - it is stated, by the note below, with the numbers and where the whole text is kept.
+	const toolBlockTextBudget = 3600
+
+	var (
+		nested  []map[string]any
+		shown   int
+		omitted int
+		full    int
+	)
+	add := func(text string) {
+		text = strings.TrimSpace(text)
+		if text == "" {
+			return
+		}
+		full += len([]rune(text))
+		kept, dropped := fitTelegram(text, toolBlockTextBudget-shown)
+		if kept == "" {
+			// No room left at all: the note below says so with its numbers, and this piece of
+			// the call is not shown - silently is the one thing this function may not do.
+			omitted += len([]rune(text))
+			return
+		}
+		shown += len([]rune(kept))
+		omitted += dropped
+		nested = append(nested, RichBlockPreformatted("", ToTelegram(kept)))
+	}
+
+	if call != "" && call != name {
+		add(call)
+	}
+	var shape ToolResultShape
+	shapeRead := false
+	if b.ResultKnown {
+		shape, shapeRead = ReadToolResultShape(b.ToolName, b.ResultText)
+		result := strings.TrimSpace(b.ResultText)
+		if shapeRead && shape.TextFromEnvelope {
+			// The result arrived as an object the agent side reports it with, and that object's content
+			// items are what the tool said. The object is the carrying, the items are the saying: the
+			// reader is given the saying, with nothing dropped from it and nothing added between its
+			// parts - the «==> text 1/2 <==» markers and the console markup are pi's own words about the
+			// step, and they travel rather than being tidied away.
+			result = strings.TrimSpace(shape.Text)
+		}
+		if result != "" && result == call {
+			// A result that repeats the payload adds nothing the block is not showing already.
+			result = ""
+		}
+		add(result)
+		if shapeRead && shape.OutputFileSet && shape.OutputFile != "" {
+			// The result named where it keeps its own whole text. That pointer is the agent
+			// side's, and the block passes it on as the agent side spoke it.
+			line := sentences[ToolStepWholeOutput]
+			if slot := strings.Index(line, FileSlot); slot >= 0 {
+				line = line[:slot] + shape.OutputFile + line[slot+len(FileSlot):]
+			}
+			nested = append(nested, RichBlockPreformatted("", ToTelegram(line)))
+		}
+	}
+	if omitted > 0 {
+		code := ToolTextCut
+		if strings.TrimSpace(b.CallRef) == "" {
+			code = ToolTextCutNoCall
+		}
+		line := sentences[code]
+		line = fill(line, OmittedSlot, countedRunes(omitted))
+		line = fill(line, TotalSlot, strconv.Itoa(full))
+		line = fill(line, CallSlot, strings.TrimSpace(b.CallRef))
+		nested = append(nested, RichBlockPreformatted("", ToTelegram(line)))
+	}
+	if len(nested) == 0 {
+		nested = []map[string]any{{"type": "paragraph", "text": ProseRichText(ToTelegram(name))}}
+	}
+
+	state := sentences[ToolCallRunning]
+	if b.ResultKnown {
+		state = ToolStepSummary(shape, shapeRead, b.ResultIsError, b.ResultDurationMS, strings.TrimSpace(b.ResultText) == "")
 	}
 	return map[string]any{
 		"type":    "details",
-		"summary": ToolSummaryPrefix + summary,
-		"blocks":  []map[string]any{{"type": "paragraph", "text": ProseRichText(ToTelegram(nested))}},
+		"summary": ToolSummaryPrefix + name + " " + state,
+		"blocks":  nested,
 		"is_open": true,
 	}, true
 }
 
-// LooksLikeJSONPayload reports that a block carries a tool-call argument payload
-// rather than words the agent chose.
+// fitTelegram keeps as much of one text as Telegram accepts after the escaping this interface applies,
+// and reports the characters of the source text it had to leave out. The escaping adds markup characters
+// of its own, so the fit is measured on the escaped form rather than on the text as the agent said it:
+// a block that fits before escaping and is refused after it would take the whole call's text with it.
+func fitTelegram(text string, budget int) (kept string, omitted int) {
+	runes := []rune(text)
+	if budget <= 0 {
+		return "", len(runes)
+	}
+	if len(ToTelegram(text)) <= budget {
+		return text, 0
+	}
+	cut := min(budget, len(runes))
+	for cut > 0 {
+		candidate := string(runes[:cut])
+		if len(ToTelegram(candidate)) <= budget {
+			return strings.TrimRight(candidate, " \t"), len(runes) - cut
+		}
+		// Every escaped character costs one more than it is worth; backing off by that many is
+		// bounded by the budget itself, and by how long the text is.
+		excess := len(ToTelegram(candidate)) - budget
+		if excess >= cut {
+			excess = cut / 2
+			if excess == 0 {
+				excess = 1
+			}
+		}
+		cut -= excess
+	}
+	return "", len(runes)
+}
+
+// LooksLikeJSONPayload reports that a block carries a tool-call argument payload rather than words the agent chose.
 func LooksLikeJSONPayload(text string) bool {
 	trimmed := strings.TrimSpace(text)
 	if !strings.HasPrefix(trimmed, "{") {

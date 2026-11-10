@@ -9,10 +9,7 @@ package pi
 // journal afterwards.
 
 import (
-	"bytes"
 	"context"
-	"log"
-	"os"
 	"strings"
 	"testing"
 
@@ -22,9 +19,7 @@ import (
 // TestShutdownNamesThePromptsItsQueuesStillHold is the regression for the silent loss: a queue that holds reader
 // prompts when the manager closes has to name them, because this process is the only place they ever lived.
 func TestShutdownNamesThePromptsItsQueuesStillHold(t *testing.T) {
-	var logged bytes.Buffer
-	log.SetOutput(&logged)
-	defer log.SetOutput(os.Stderr)
+	logged := captureLog(t)
 
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(55), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background()}
@@ -49,9 +44,7 @@ func TestShutdownNamesThePromptsItsQueuesStillHold(t *testing.T) {
 // read, because a send holds the session lock, is named as unread rather than passed over in silence - an
 // unreadable queue at shutdown lost whatever it held just the same.
 func TestShutdownNamesAQueueItCouldNotRead(t *testing.T) {
-	var logged bytes.Buffer
-	log.SetOutput(&logged)
-	defer log.SetOutput(os.Stderr)
+	logged := captureLog(t)
 
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(57), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}

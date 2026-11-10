@@ -52,6 +52,40 @@ const (
 	// so a second interface is free to word the same concept differently instead of inheriting these
 	// sentences. Values - the attempt number, the agent's own reason or error text - are not stored in
 	// the table: ReportLine adds them, because a table keyed by code carries words and never a value.
+	// The codes of a finished tool call. The step either finished or it did not, and a reader of a
+	// collapsed block has to be able to tell which without opening it - the defect openspec
+	// change show-tool-calls-whole-while-they-run is written against, where a reader could not tell a
+	// call that worked from one that did not without opening each block in turn. Each outcome has a
+	// timed and an untimed form, because a step the agent gave no duration for must not be shown a
+	// sentence with an empty place in it.
+	ToolStepDone           Code = "tool-step-done"
+	ToolStepDoneNoTiming   Code = "tool-step-done-no-timing"
+	ToolStepFailed         Code = "tool-step-failed"
+	ToolStepFailedNoTiming Code = "tool-step-failed-no-timing"
+	// ToolCallRunning is what an open call says: the work is going on and the result has not come. It
+	// is the reader's request of 2026-11-10 to see work in progress rather than wait for it, and it is
+	// a sentence of this table because what an unfinished step is called is this interface's word.
+	ToolCallRunning Code = "tool-call-running"
+	// ToolStepCut is the clause a finished call carries when the result itself says the text it
+	// reported is a window onto a longer one. It is short on purpose: where the whole text lives is a
+	// path, and a path is too long for the one line read without opening anything - so the clause says
+	// the cut happened on the agent's side, and ToolStepWholeOutput names the file inside the block.
+	ToolStepCut Code = "tool-step-cut"
+	// ToolStepWholeOutput names the file holding the whole text when what the block shows is a window.
+	// The requirement this serves refuses a shortened block that reads as the whole result.
+	ToolStepWholeOutput Code = "tool-step-whole-output"
+	// ToolStepNoOutput is what a step that reported nothing says, so that an empty step is never read
+	// as an output this interface failed to recognise.
+	ToolStepNoOutput Code = "tool-step-no-output"
+	// ToolTextCut and ToolTextCutNoCall are said when a tool block carries less of the call than the
+	// call is: a chat message holds a bounded amount of text, and a call whose arguments or result run
+	// past that bound is shown with the numbers of what was left out and where the whole text is kept.
+	// The reader chose this on 2026-11-10 over carrying one call across several messages; the second
+	// form is for the call whose handle this bridge never saw, where there is nothing to point at.
+	// A cut this block does not state is the one thing this interface may not do.
+	ToolTextCut       Code = "tool-text-cut"
+	ToolTextCutNoCall Code = "tool-text-cut-no-call"
+
 	ReportContextCompacted Code = "report-context-compacted"
 	// The five codes of one compaction: the wait that is still going, the same wait past the point
 	// where silence stops being normal, the completion, and the two ways a completion does not
@@ -341,9 +375,26 @@ var sentences = map[Code]string{
 	StopRunRefused:                 "🛑 Агент отказался останавливаться: " + ReasonSlot,
 	StopRunAnswerKept:              "То, что ты уже видел в черновике, стало сообщением.",
 	StopRunQuestionsReleased:       "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
-	QuestionHeader:                 "❓ Вопрос:",
-	QuestionClosed:                 "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
-	FolderMarker:                   "📁",
+	// The line of a finished tool call: which way it ended, and how long it took. Two forms each,
+	// because a step the agent gave no timing for must not be shown a sentence with an empty place in
+	// it («готово за »). The words are this table's; the interval is a value the agent side measured.
+	ToolStepDone:           "✅ готово за " + IntervalSlot,
+	ToolStepDoneNoTiming:   "✅ готово",
+	ToolStepFailed:         "❌ не вышло за " + IntervalSlot,
+	ToolStepFailedNoTiming: "❌ не вышло",
+	ToolCallRunning:        "⏳ выполняется",
+	ToolStepCut:            "вывод обрезан",
+	ToolStepNoOutput:       "вывод пуст",
+	// The whole text of a result the agent side itself cut lives in a file the result names; the whole
+	// text of a call this interface cut lives in the run's session record. The two pointers are two
+	// sentences because they point at two different places, and a reader who is told only that
+	// something was left out is told nothing he can act on.
+	ToolStepWholeOutput: "целиком: " + FileSlot,
+	ToolTextCut:         "📄 Показано не всё: опущено " + OmittedSlot + " из " + TotalSlot + "; целиком — в сессии pi, вызов " + CallSlot,
+	ToolTextCutNoCall:   "📄 Показано не всё: опущено " + OmittedSlot + " из " + TotalSlot + "; целиком — в сессии pi этого запуска",
+	QuestionHeader:      "❓ Вопрос:",
+	QuestionClosed:      "Этот вопрос больше не открыт: ран, который его задал, уже закончился, и ответа от тебя никто не ждёт.",
+	FolderMarker:        "📁",
 }
 
 // IntervalSlot marks the place a sentence gives to an interval the centre measured. It is spelled
@@ -351,6 +402,17 @@ var sentences = map[Code]string{
 // in ReportLine rather than in the code that measured the interval, which has no business knowing
 // that «мин» is how this interface says it.
 const IntervalSlot = "{interval}"
+
+// OmittedSlot, TotalSlot and CallSlot mark the places the sentence of a cut tool block gives to the
+// characters this block left out, the characters the text runs to, and the handle of the call it came
+// from. They are separate constants rather than one shared count slot because a sentence about text
+// this interface left out carries three values, and naming which is which is what keeps the wording
+// from being assembled in the bridge.
+const (
+	OmittedSlot = "{omitted}"
+	TotalSlot   = "{total}"
+	CallSlot    = "{call}"
+)
 
 // ReportLine words a report concept for a reader of Telegram and adds the values the agent gave:
 // the attempt number it named, its own compaction reason, the error text it produced. The values are
@@ -426,6 +488,78 @@ func ReportLine(info contract.ReportInfo) string {
 	return line
 }
 
+// ToolStepSummary words one finished tool call for the line a reader sees without opening anything:
+// which way the step ended, how long it took, and that the text inside is only a window when the
+// result itself says the output was cut - or nothing at all, which is its own fact about a step.
+//
+// Either side may call the step a failure: the result itself (a shell exit code, a script's own
+// outcome line) or the flag the agent side put on the finished call. The line says «не вышло» if
+// either does, because a reader shown «готово» by a call the agent marked as an error has been told
+// the opposite of what the run measured.
+//
+// shapeRead says whether the result reported anything about itself at all. It is asked because the
+// two sources of the timing disagree in kind: the duration the agent side measured is a number, and
+// the wall time a result writes into its own header is words the agent wrote - which travel as
+// written, and only when there is no measured number to prefer.
+func ToolStepSummary(shape ToolResultShape, shapeRead bool, isError bool, durationMS int64, resultEmpty bool) string {
+	interval := stepInterval(time.Duration(durationMS) * time.Millisecond)
+	if interval == "" && shapeRead {
+		interval = strings.TrimSpace(shape.WallTime)
+	}
+	failed := isError || (shapeRead && !shape.Completed)
+	code := ToolStepDone
+	switch {
+	case failed && interval != "":
+		code = ToolStepFailed
+	case failed:
+		code = ToolStepFailedNoTiming
+	case interval != "":
+		code = ToolStepDone
+	default:
+		code = ToolStepDoneNoTiming
+	}
+	line := fill(sentences[code], IntervalSlot, interval)
+	if resultEmpty {
+		line += ", " + sentences[ToolStepNoOutput]
+	}
+	if shapeRead && shape.Truncated {
+		line += ", " + sentences[ToolStepCut]
+	}
+	return line
+}
+
+// fill gives one slot of a table sentence the value the centre carried. A sentence that does not carry
+// that slot is handed back untouched: the table, not the caller, decides which of its sentences speak
+// of a value.
+func fill(line, slot, value string) string {
+	at := strings.Index(line, slot)
+	if at < 0 {
+		return line
+	}
+	return line[:at] + value + line[at+len(slot):]
+}
+
+// countedRunes says a number of characters the way a reader of Russian counts them, so that the note of
+// a cut block states an amount in words that fit the amount rather than in one form that fits none.
+func countedRunes(n int) string {
+	return fmt.Sprintf("%d %s", n, humanPlural(n, "символ", "символа", "символов"))
+}
+
+// stepInterval says how long one finished step of the run took. humanInterval rounds anything under a
+// second to «меньше секунды», which is the right thing to say about a wait in the run's life and no
+// thing at all to say about a tool call: telling a 40 ms lookup from a 900 ms one is the whole point of
+// the collapsed line of a finished step, and the agent reports its own steps to a tenth of a second. So
+// a step keeps its milliseconds, and a step of a full second and more is spoken in whole time.
+func stepInterval(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	if d < time.Second {
+		return fmt.Sprintf("%d мс", d.Milliseconds())
+	}
+	return humanInterval(d)
+}
+
 // humanInterval says how long something took in the words a reader of Telegram counts in: «2 мин
 // 39 с», «1 ч 5 мин», «40 с». A zero or negative interval is no interval at all and says nothing, so
 // the caller's sentence keeps its unbuilt form; an interval that rounds below a second is named
@@ -464,6 +598,9 @@ func humanInterval(d time.Duration) string {
 const (
 	ReasonSlot = "{reason}"
 	CountSlot  = "{count}"
+	// FileSlot marks the place a sentence gives to a path the result named. Paths travel through this
+	// package unchanged: what the agent side called the file is the file.
+	FileSlot = "{file}"
 )
 
 // StopNotice words one stop request for its reader: which of the four things the stop turned out to be,

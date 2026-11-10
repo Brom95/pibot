@@ -33,7 +33,7 @@ const (
 	// agentToolResultEvent closes one tool call. pi sends it for every finalized call,
 	// including a call that never started and a call that was blocked or aborted
 	// (docs/extensions.md:369), which is why the pairing it feeds is by the call id and
-	// never by the tool name (row 1a of openspec/changes/readable-codemode-tool-output).
+	// never by the tool name (openspec change show-tool-calls-whole-while-they-run, Decision 3).
 	agentToolResultEvent agentEventKind = "tool_execution_end"
 	agentEndEvent        agentEventKind = "agent_end"
 	agentDoneEvent       agentEventKind = "agent_settled"

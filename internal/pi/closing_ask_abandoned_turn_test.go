@@ -1,8 +1,6 @@
 package pi
 
 import (
-	"bytes"
-	"log"
 	"strings"
 	"testing"
 	"time"
@@ -19,12 +17,9 @@ import (
 // abandonedAsk drives one run into the state this defect lives in: a closing ask sent, the agent settled,
 // and the test's own milliseconds of grace armed around the held ending. The client answers nothing, which is
 // the shape of a turn that will not end by itself.
-func abandonedAsk(t *testing.T, chat int64, compacting bool) *bytes.Buffer {
+func abandonedAsk(t *testing.T, chat int64, compacting bool) *lockedBuffer {
 	t.Helper()
-	var buf bytes.Buffer
-	prev := log.Writer()
-	log.SetOutput(&buf)
-	t.Cleanup(func() { log.SetOutput(prev) })
+	buf := captureLog(t)
 
 	rec := &askRecorder{}
 	m, s, out := askTestSession(t, rec)
@@ -54,11 +49,11 @@ func abandonedAsk(t *testing.T, chat int64, compacting bool) *bytes.Buffer {
 		t.Fatal("the closing ask did not hold the ending, so there is no abandoned turn to judge")
 	}
 	s.handleEvent(map[string]any{"type": "agent_settled"})
-	return &buf
+	return buf
 }
 
 // waitForLog returns the first line carrying the needle, or says none came within the bound.
-func waitForLog(t *testing.T, buf *bytes.Buffer, needle string, within time.Duration) string {
+func waitForLog(t *testing.T, buf *lockedBuffer, needle string, within time.Duration) string {
 	t.Helper()
 	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {

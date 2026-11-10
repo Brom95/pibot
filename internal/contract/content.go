@@ -151,6 +151,33 @@ type Block struct {
 	// kind.
 	ToolName string
 	Summary  string
+	// CallRef names which tool call a tool-call block reports. It is a correlation handle,
+	// chosen by the side that observed the call and never read by another layer: two blocks
+	// carrying the same value are one call seen twice - the call as it began, and the same call
+	// as it finished - and an interface that already shows the call shows the finished block in
+	// the place of the open one rather than a second block beside it. Two calls of one tool are
+	// the ordinary shape of a run, so an interface must not identify a call by its tool name or
+	// by its text; this value is the only handle it has.
+	//
+	// Empty for every block that does not report a tool call, and for a tool-call block whose
+	// call the observing side could not name.
+	CallRef string
+	// The four fields below describe a finished tool call: that it finished, what it reported,
+	// whether it reported that as an error, and how long the agent said it ran. All four are
+	// empty for a block that is not a finished call, and for every kind but a tool call.
+	//
+	// ResultKnown is the fact a finished call reported nothing at all: a block that says the call
+	// ended carries it even when its ResultText is empty, so an interface can tell the call that
+	// finished silently from the call that is still going.
+	// ResultText is the report the agent side handed over, unchanged. Whether it has structure
+	// worth showing is decided by the interface that renders it - the centre never reads it, and
+	// an interface that recognises nothing in it shows the call as it shows it today.
+	// ResultDurationMS is milliseconds the agent side measured for the call itself, zero when it
+	// measured none, which is what a tool that never ran reports.
+	ResultKnown      bool
+	ResultText       string
+	ResultIsError    bool
+	ResultDurationMS int64
 	// Report describes a report block: what happened, which attempt, and the detail the agent
 	// gave. It is empty for every other kind.
 	//

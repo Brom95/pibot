@@ -2103,25 +2103,48 @@ func (s *Session) onToolExecutionStart(ev map[string]any) {
 		return
 	}
 	rs.ToolStarted(action)
-	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: action.Name, Summary: action.Summary})
+	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: action.Name, Summary: action.Summary, CallRef: action.CallID})
 }
 
-// onToolExecutionEnd keeps the finished call the run reported. The event has always arrived -
-// the journal counts `type="tool_execution_end"` lines by the hundred - and until row 1a of
-// openspec/changes/readable-codemode-tool-output nothing opened it, so the result of every call
-// was dropped. What the run keeps now is the result paired onto the call it belongs to; carrying
-// that result to the reader is rows 1b and 4 of the same change, and until they land a reader
-// still sees today's tool line.
+// onToolExecutionEnd keeps the finished call the run reported. The event has always arrived - the
+// journal counts `type="tool_execution_end"` lines by the hundred - and for a long time nothing opened
+// it, so the result of every call was dropped. What the run keeps now is the result paired onto the
+// call it belongs to, and Decision 4 of openspec change show-tool-calls-whole-while-they-run is what
+// carries that result on to the reader: the call the reader is shown is the call, and what came back is
+// part of it.
 func (s *Session) onToolExecutionEnd(ev map[string]any) {
 	res, ok := agentpi.ToolResultFromEvent(ev)
 	if !ok {
 		// An end event naming no tool closes no call this session can speak of.
 		return
 	}
-	// Pairing happens by pi's call id. A result whose id no open call carries - a nested call,
-	// a call whose start this session never saw - stays unpaired rather than being handed to a
-	// call of the same name.
-	s.ensureRunStream().ToolFinished(res)
+	// Pairing happens by pi's call id. A result whose id no open call carries - a call whose
+	// start this session never saw - stays unpaired rather than being handed to a call of the
+	// same name, and is still carried to the reader on its own: a finalized call is a fact about
+	// the run, and a result nobody attached is not a result nobody saw.
+	action, paired := s.ensureRunStream().ToolFinished(res)
+	if s.detailLevel(streamToolAction) != DetailFull {
+		// Summary level keeps its one collapsed line at the run's end; the finished call is
+		// already in the ledger the collapse reads.
+		return
+	}
+	block := &contract.Block{
+		Kind:             contract.BlockToolCall,
+		CallRef:          res.CallID,
+		ToolName:         res.Name,
+		ResultKnown:      true,
+		ResultText:       res.Text,
+		ResultIsError:    res.IsError,
+		ResultDurationMS: res.DurationMS,
+	}
+	if paired {
+		// The same words the open line carried, so the reader's draft does not churn under him:
+		// the finished block replaces the call it belongs to in the place it already had.
+		block.Text = agentpi.FormatToolAction(action)
+		block.ToolName = action.Name
+		block.Summary = action.Summary
+	}
+	s.emitBlock(block)
 }
 
 // ensureRunStream returns the run's reconstruction, starting one if an event

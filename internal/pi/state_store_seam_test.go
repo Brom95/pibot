@@ -1,7 +1,6 @@
 package pi
 
 import (
-	"bytes"
 	"log"
 	"os"
 	"path/filepath"
@@ -9,18 +8,19 @@ import (
 	"testing"
 )
 
-// captureLog points the standard log at a buffer for the length of one test, so a
-// harness-side report can be counted rather than trusted.
-func captureLog(t *testing.T) *bytes.Buffer {
+// captureLog points the standard log at a sink for the length of one test, so a harness-side report can
+// be counted rather than trusted. The sink is the one a daemon writing from a timer cannot race with -
+// see lockedBuffer in log_capture_test.go for why that is not a detail.
+func captureLog(t *testing.T) *lockedBuffer {
 	t.Helper()
-	buf := &bytes.Buffer{}
+	buf := &lockedBuffer{}
 	previous := log.Writer()
 	log.SetOutput(buf)
 	t.Cleanup(func() { log.SetOutput(previous) })
 	return buf
 }
 
-func countLines(buf *bytes.Buffer, phrase string) int {
+func countLines(buf *lockedBuffer, phrase string) int {
 	n := 0
 	for _, line := range strings.Split(buf.String(), "\n") {
 		if strings.Contains(line, phrase) {

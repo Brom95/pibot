@@ -8,8 +8,9 @@ import (
 )
 
 // TestFinishedToolCallLandsOnTheCallItBelongsTo: the run keeps the result pi reported, on the
-// action whose call id it names. Row 1a of openspec/changes/readable-codemode-tool-output; the
-// event arrives (the journal counted 877 of them from 2026-11-01 onward) and reached no code.
+// action whose call id it names. Measured while openspec/changes/readable-codemode-tool-output
+// was active - a plan the reader replaced the same day - that the event arrives (the journal
+// counted 877 of them from 2026-11-01 onward) and reached no code.
 // Two bash calls open and only the second closes - the ordinary shape of a real run - so pairing
 // by tool name would put "go test" output on the "go build" line.
 func TestFinishedToolCallLandsOnTheCallItBelongsTo(t *testing.T) {

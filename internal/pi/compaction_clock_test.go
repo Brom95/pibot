@@ -254,7 +254,7 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 	}
 	s.finalizeRun(agentEndWith(assistantMessage("An answer.", "stop")))
 
-	logged := captureJournal(t)
+	logged := captureLog(t)
 	if err := m.SendPrompt(ctx, 85, "/tmp", "hello again", nil, nil); err != nil {
 		t.Fatalf("the second prompt send was expected to be handled by the queue, not by an error: %v", err)
 	}

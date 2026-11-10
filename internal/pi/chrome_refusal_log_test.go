@@ -1,8 +1,6 @@
 package pi
 
 import (
-	"bytes"
-	"log"
 	"strings"
 	"testing"
 )
@@ -21,10 +19,7 @@ import (
 // that it is counted and named on a bounded cadence with the count it accumulated. Silence is not the fix
 // - 4.11 forbids it - and a per-request line is not a statement about a flood either.
 func TestATerminalChromeRefusalIsNamedOnceAndNotOncePerRequest(t *testing.T) {
-	var buf bytes.Buffer
-	prev := log.Writer()
-	log.SetOutput(&buf)
-	defer log.SetOutput(prev)
+	buf := captureLog(t)
 
 	s := &Session{ConvID: convOf(4242)}
 	for i := 0; i < 250; i++ {
