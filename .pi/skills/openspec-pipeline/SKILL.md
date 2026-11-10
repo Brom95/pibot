@@ -24,7 +24,11 @@ the boundaries between the steps, the quality bar for an artifact, and what belo
 1. **propose** - `openspec_change` action=new, then write proposal, spec delta, design, tasks. This step
    writes artifacts and nothing else: no code, no test, no fix. Before writing, ask the artifact's own
    guidance of the CLI: `openspec_query` action=instructions with kind proposal | specs | design | tasks
-   and the change name. The CLI wrote that text; it is the standard, not this file.
+   and the change name. The CLI wrote that text; it is the standard, not this file. The shape *inside* that
+   standard - what a section has to carry, how a requirement and a row are named, how a Verify line is
+   written so that it can fail, what a MODIFIED requirement repeats - is the skill
+   `openspec-artifact-writing`'s; read it, and do not re-derive the shape from the last change you happened
+   to see.
 2. **apply** - work the rows of one change in order, writing the code the rows ask for. A row closes with
    `openspec_row_close` and its measured evidence; the count of open rows is the change's completion
    criterion, so take it from `openspec_query` action=rows and quote it, never from memory.
@@ -40,6 +44,8 @@ is a proposal, a number, or a question - never an implementation done in advance
 - A Verify line names something that can be measured after the work: a test file and the case inside it,
   a command and the number it must print, a commit, a line quoted from a log. "Works", "is tested",
   "handled" are not Verify lines; neither is a row without one - that row cannot be closed by anybody.
+  How the line is written so that it fails rather than merely points is `openspec-artifact-writing`'s rule,
+  not this file's.
 - Bounds a test must outrun arrive as arguments; the layer under the test is faked. A test never waits on
   a wall clock, and where a project names its own seams, those seams are the test's.
 - A Verify line never routes the measurement through the reader's hands. "Press the stop control mid-run and

@@ -191,6 +191,16 @@ else
   fi
 fi
 
+# The skills of this repository, into the same pi directory: they are the rules a pi process reads, and
+# a rule that lives only in a checkout is read by nobody who works in another directory.
+if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
+  log "Skipping agent skills (--no-agent-extensions)"
+  PIBOT_AGENT_SKILLS=0 "${SCRIPT_DIR}/tools/agent-skills/install.sh"
+else
+  log "Installing agent skills (openspec-artifact-writing) for pi processes"
+  "${SCRIPT_DIR}/tools/agent-skills/install.sh"
+fi
+
 log "Installing / updating daemon"
 systemctl --user daemon-reload
 systemctl --user enable "${SERVICE_NAME}.service"

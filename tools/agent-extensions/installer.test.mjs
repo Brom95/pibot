@@ -17,17 +17,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { jitiEntryOfPi } from "../measure/pi-jiti.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
+const SKILL_INSTALL = join(HERE, "..", "agent-skills", "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
@@ -53,22 +55,10 @@ function topLevelCodeFiles(dir) {
 		.map((e) => e.name);
 }
 
-// pi loads extensions through the jiti it ships; ask the newest installed release for its path, so a
-// pi upgrade does not turn this test red for a reason that has nothing to do with the installer.
-function jitiEntryOfPi() {
-	const releases = join(process.env.HOME, ".pi/agent/install/releases");
-	const found = readdirSync(releases, { withFileTypes: true })
-		.filter((e) => e.isDirectory())
-		.map((e) => e.name)
-		.sort()
-		.reverse()
-		.map((name) => join(releases, name, "node_modules/jiti/lib/jiti.mjs"))
-		.filter((p) => existsSync(p));
-	if (found.length === 0) {
-		throw new Error("no installed pi release carries node_modules/jiti/lib/jiti.mjs");
-	}
-	return found[0];
-}
+// pi loads extensions through the jiti it ships; the lookup lives in tools/measure/pi-jiti.mjs, which the
+// measure script uses for the same purpose, so one file owns the fact that a release directory is not a
+// fact to write down. A pi upgrade therefore cannot turn this test red for a reason that has nothing to do
+// with the installer.
 
 test("both installers are valid shell, and the daemon one advertises the two new switches", () => {
 	for (const script of [EXT_INSTALL, PIBOT_INSTALL]) {
@@ -80,6 +70,12 @@ test("both installers are valid shell, and the daemon one advertises the two new
 	assert.ok(text.includes("--extension="), "install.sh must offer the one-extension switch");
 	assert.ok(text.includes("tools/agent-extensions/install.sh"), "install.sh must call the extensions installer");
 	assert.ok(text.includes("PIBOT_AGENT_EXTENSIONS=0"), "the skip switch must reach the installer as an env decision");
+	// Row 4.3: the rules travel through the same door as the tools, on the same switch, so a machine that
+	// gets the tools cannot miss the rules and a machine told to skip gets neither.
+	assert.ok(text.includes("tools/agent-skills/install.sh"), "install.sh must call the skills installer");
+	assert.ok(text.includes("PIBOT_AGENT_SKILLS=0"), "the same skip must reach the skills installer too");
+	const skillCheck = spawnSync("bash", ["-n", SKILL_INSTALL], { encoding: "utf8" });
+	assert.equal(skillCheck.status, 0, SKILL_INSTALL + " does not parse: " + skillCheck.stderr);
 	// Row 3.2: the activation fact belongs to the file that installs the files.
 	assert.match(text, /new pi process/i);
 	const help = spawnSync("bash", [PIBOT_INSTALL, "--help"], { encoding: "utf8" });
@@ -107,7 +103,7 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 	const before = LAYOUT.map((rel) => readFileSync(join(dest, rel)));
 	const again = runExt(["--dest", dest]);
 	assert.equal(again.status, 0, again.stderr);
-	assert.match(again.stdout, /0 installed, 8 unchanged/);
+	assert.match(again.stdout, /0 installed, 10 unchanged/);
 	assert.deepEqual(LAYOUT.map((rel) => readFileSync(join(dest, rel))), before);
 });
 
@@ -202,6 +198,9 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// The guard registers no tool: it subscribes to pi events. The fake host therefore has to carry
 		// on() as well as registerTool, and the expected tool list of the guard is empty by design.
 		"run-guard": [],
+		// The hints extension is the same shape for the same reason: it attaches a line to a tool result
+		// through the event bus and registers no tool of its own.
+		"artifact-hints": [],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");

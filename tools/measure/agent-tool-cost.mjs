@@ -20,9 +20,10 @@
 //
 // Nothing is written; no model is called.
 
-import { createJiti } from "/home/brom/.pi/agent/install/releases/1.5.0/node_modules/jiti/lib/jiti.mjs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import { agentDir, jitiEntryOfPi } from "./pi-jiti.mjs";
 
 const NEWLINE = 1;
 
@@ -44,6 +45,11 @@ export function toolCost(tool) {
 
 /** Load the extension the way pi's loader loads it and collect what it registers. */
 export async function declaredToolsOf(glue) {
+	// Asked of the machine, and only here: a test that imports toolCost - the pure byte count of one
+	// declaration - must not need an installed pi, and a release path written into this file dies the day
+	// pi updates itself (measured 2026-11-10, when the release named here stopped existing and importing
+	// this module for a byte count was enough to fail a whole wiring test).
+	const { createJiti } = await import(pathToFileURL(jitiEntryOfPi()).href);
 	const jiti = createJiti(fileURLToPath(import.meta.url), { interopDefault: true });
 	const declared = [];
 	const noop = () => undefined;
@@ -57,7 +63,7 @@ export async function declaredToolsOf(glue) {
 		settings: {
 			enumerable: true,
 			get: () => ({
-				mcpJsonPath: process.env.MCP_JSON ?? "/home/brom/.pi/agent/mcp.json",
+				mcpJsonPath: process.env.MCP_JSON ?? join(agentDir(), "mcp.json"),
 				keepRecentTokens: undefined,
 				reserveTokens: undefined,
 				contextWindow: undefined,
@@ -103,6 +109,6 @@ if (invokedDirectly) {
 	const glue =
 		process.argv[2] ??
 		process.env.PIBOT_REPO_INDEX_TS ??
-		"/home/brom/.pi/agent/extensions/repo-index/index.ts";
+		join(agentDir(), "extensions", "repo-index", "index.ts");
 	await report(glue);
 }

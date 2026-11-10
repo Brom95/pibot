@@ -41,7 +41,7 @@ usage() {
                                                 [--force] [--list] [-h|--help]
 
   --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard).
+  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints).
   --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
   -h, --help        Показать эту справку и выйти.
@@ -50,7 +50,7 @@ PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ниче�
 EOF
 }
 
-known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\n"; }
+known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
@@ -71,6 +71,10 @@ files_for() {
     run-guard|run_guard|run-guard.ts)
       printf "run-guard.ts=run-guard/index.ts\n"
       printf "run-guard-core.js=run-guard/run-guard-core.js\n"
+      ;;
+    artifact-hints|artifact_hints|artifact-hints.ts)
+      printf "artifact-hints.ts=artifact-hints/index.ts\n"
+      printf "artifact-hints-core.js=artifact-hints/artifact-hints-core.js\n"
       ;;
     *) return 1 ;;
   esac
