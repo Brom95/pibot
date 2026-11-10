@@ -34,11 +34,12 @@
 
 ## 3. Integration check
 
-- [ ] 3.1 Full verification on the final tree: `go build ./...`, `go vet ./...`, `go test ./... -count=1`
+- [x] 3.1 Full verification on the final tree: `go build ./...`, `go vet ./...`, `go test ./... -count=1`
       with the golden tests untouched, `go test -race ./... -count=1` with 0 `WARNING: DATA RACE`, and
       `go test . -count=1` for the architecture guard.
       Verify: each command's own result quoted — pass counts for the two test runs, no output for vet,
       the race run's warning count, the guard's pass.
+  Measured 2026-11-10: Full battery on the final tree, each command's own output quoted. `go build ./...` - no output, exit 0. `go vet ./...` - 0 lines of output. `go test ./... -count=1` - 13 packages ok, 0 lines starting FAIL, the ok lines naming 13. `go test -race ./... -count=1` - the same 13 packages ok (github.com/brom/pibot 1.143s, internal/agent 1.112s, internal/agent/pi 9.971s, internal/app 1.133s, internal/bot 8.631s, internal/config 1.016s, internal/contract 1.034s, internal/format 1.011s, internal/manager 11.638s, internal/pi 23.090s, internal/telegram 3.535s, internal/ui 1.026s, internal/ui/telegram 1.116s), and the run's own count of WARNING: DATA RACE is 0. Architecture guard `go test . -count=1` - ok github.com/brom/pibot 0.069s. The golden tests ran without being touched: internal/bot/poll_offset_golden_test.go last carries c7e2ba7 2026-11-01, internal/manager/runledger_golden_test.go 3095e29 2026-11-09, internal/pi/state_golden_test.go 389c1b9 2026-11-10 13:02 (the block-by-block streaming commit, not this change); none of this change's commits writes any golden file - the count of paths matching golden in the commits made for this change is 0.
 
 ## Workflow follow-up
 
