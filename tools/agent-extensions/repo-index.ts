@@ -90,7 +90,7 @@ export function makeRunCli(binary: string) {
 			};
 			const timer = setTimeout(() => {
 				killed = true;
-				try { child.kill("SIGKILL"); } catch (e) { /* already gone */ }
+				try { child.kill("SIGKILL"); } catch { /* already gone; a kill of a dead child owes no report */ }
 			}, timeoutMs);
 			child.stdout.on("data", (d) => { out += String(d); });
 			child.stderr.on("data", (d) => { err += String(d); });
@@ -220,7 +220,9 @@ export function makeWarming(deps: Deps, cache: (root: string) => { path: string;
 				// No `detached`, deliberately: an orphaned parser would outlive the drain and compete with
 				// the local model for a core. No `shell` either - argv goes to the binary as built.
 				child = deps.spawnChild(deps.binary, built.argv, { shell: false, stdio: "ignore" });
-			} catch (err) {
+			} catch {
+				// A child that would not even start is a warming that reports nothing; the wait is released on
+				// the same path as a refused start, so the error itself has nowhere to be carried to.
 				return null;
 			}
 			const record: WarmRecord = { pid: child && child.pid ? child.pid : null, cachePath: cached.path, failed: false, done: Promise.resolve({ ok: false, code: null }) };
@@ -470,8 +472,16 @@ export function buildTools(
 	const cache = (shared && shared.cache) || makeCache(deps);
 	const warming = (shared && shared.warming) || makeWarming(deps, cache);
 
+	// Every tool of this extension carries exposure "deferred". pi's discovery search loads only the tools whose
+	// exposure it admits - isSearchable in dist/extensions/tool-search/tool.js - and a "direct" tool is never a
+	// candidate there at all, however well its description is written, while it does occupy the first prompt of
+	// every session. The words the search finds these by are the description and the schema below, guarded by
+	// repo-index.discovery.test.mjs; that "deferred" is still the searchable exposure of the pi installed here
+	// is guarded by repo-index.exposure.test.mjs, which reads the installed implementation rather than trusting
+	// this sentence.
 	const repoRead = {
 		name: "repo_read",
+		exposure: "deferred",
 		label: "Repository read",
 		// The fork lives where the choice is made, the way the built-in read/write pair route between
 		// themselves ("Use read to examine files instead of cat or sed"): the agent decides here, and pays
@@ -488,7 +498,7 @@ export function buildTools(
 			"Every count a repo_read answer reports is a floor, never a total, and an attribute on a row belongs to that row: ripwire's format legend is removed from the structural lookups, the numbers keep the meaning it spelled out.",
 		],
 		parameters: readParameters(readVerbs),
-		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
 			const asked = await resolvePath(deps, params.path);
 			if (asked.reason !== "") {
 				return textResult("repo_read: " + asked.reason, { refused: true });
@@ -547,6 +557,7 @@ export function buildTools(
 
 	const repoEdit = {
 		name: "repo_edit",
+		exposure: "deferred",
 		label: "Repository edit",
 		description: "Change source code by address through the ripwire index: replace the body of one function, method, type or struct definition, or insert around it. The route that keeps every byte outside the addressed definition intact, and returns the post-check and the tests to run with the edit. An address is a definition name, file:name to pick one, or @FILE:LINE from a diff, an error or a stack frame; an ambiguous name lists its candidates and writes nothing. Prefer it over an exact-text edit when the question is which definition to change; an ordinary edit stays the answer for a literal string or a line outside any definition.",
 		promptSnippet: "Replace or insert one whole definition by address (name, file:name, or @FILE:LINE); refusals name the fix and write nothing.",
@@ -558,7 +569,7 @@ export function buildTools(
 			"The post-check and the tests to run ride in the receipt of every edit; set skip_post_check when another repo_edit follows at once.",
 		],
 		parameters: editParameters(editVerbs),
-		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
 			const asked = await resolvePath(deps, params.path);
 			if (asked.reason !== "") {
 				return textResult("repo_edit: " + asked.reason, { refused: true });
@@ -595,6 +606,7 @@ export function buildTools(
 	// version compare would report equality. Nothing here builds, installs or checks anything out.
 	const repoToolState = {
 		name: "ripwire_state",
+		exposure: "deferred",
 		label: "Ripwire state",
 		description: "Say what ripwire is installed and how far it sits from the local clone and the newest release tag, as revision counts: installed version and build revision, clone HEAD, newest tag and its date, ahead/behind between them. Read-only; it can fetch tags and never builds or installs.",
 		promptSnippet: "Report the installed ripwire build revision and its ahead/behind against the clone HEAD and the newest release tag; read-only, never updates anything.",
@@ -612,7 +624,7 @@ export function buildTools(
 				fetch: { type: "boolean", description: "Refresh tags in the clone first (default true). False answers from what the clone already holds - the offline form of the same question." },
 			},
 		},
-		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
 			const clone = typeof params.clone === "string" && params.clone !== "" ? params.clone : deps.clone;
 			const fetch = params.fetch !== false;
 			const got = await gather(deps, clone, fetch, signal);
@@ -648,6 +660,7 @@ export function buildTools(
 	// executes none of the commands it prints; applying a plan is row 4.4 and the reader's to ask for.
 	const ripwireUpdate = {
 		name: "ripwire_update",
+		exposure: "deferred",
 		label: "Ripwire update plan",
 		description: "Print the exact commands that would bring the ripwire binary up to the newest release tag, with the revision it comes from and the tag it goes to, and write nothing. It never builds, never installs and runs no command it prints.",
 		promptSnippet: "Print the commands that would update ripwire to the newest release tag, with the revisions involved; it runs nothing and writes nothing.",
@@ -666,7 +679,7 @@ export function buildTools(
 				fetch: { type: "boolean", description: "Refresh tags before planning (default true). False plans from what the clone already holds." },
 			},
 		},
-		async execute(toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_toolCallId: string, params: Record<string, any>, signal?: AbortSignal) {
 			const clone = typeof params.clone === "string" && params.clone !== "" ? params.clone : deps.clone;
 			const binPath = typeof params.bin_path === "string" && params.bin_path !== "" ? params.bin_path : deps.binPath;
 			const got = await gather(deps, clone, params.fetch !== false, signal);
