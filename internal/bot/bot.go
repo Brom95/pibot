@@ -3242,7 +3242,11 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) tui.StatusLinePart
 		switch element {
 		case "state":
 			if b.statusline.StatusLineOption(chatID, "state") {
-				part = tui.StatusEmoji(state) + " " + state
+				// The icon alone. The reader asked for the word to go on 2026-11-10 («убери ... из статуса
+				// словесный статус. Иконки и времени вполне достаточно»): this line sits under every
+				// message of a run, so a state it spells out is a state read twice. The /status answer
+				// keeps its words - a command the reader asked by name answers in words.
+				part = tui.StatusEmoji(state)
 			}
 		case "project":
 			if b.statusline.StatusLineOption(chatID, "project") && name != "" {

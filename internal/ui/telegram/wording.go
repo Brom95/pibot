@@ -375,14 +375,15 @@ var sentences = map[Code]string{
 	StopRunRefused:                 "🛑 Агент отказался останавливаться: " + ReasonSlot,
 	StopRunAnswerKept:              "То, что ты уже видел в черновике, стало сообщением.",
 	StopRunQuestionsReleased:       "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
-	// The line of a finished tool call: which way it ended, and how long it took. Two forms each,
-	// because a step the agent gave no timing for must not be shown a sentence with an empty place in
-	// it («готово за »). The words are this table's; the interval is a value the agent side measured.
-	ToolStepDone:           "✅ готово за " + IntervalSlot,
-	ToolStepDoneNoTiming:   "✅ готово",
-	ToolStepFailed:         "❌ не вышло за " + IntervalSlot,
-	ToolStepFailedNoTiming: "❌ не вышло",
-	ToolCallRunning:        "⏳ выполняется",
+	// The line of a finished tool call is its icon and the time the agent measured - no word of either,
+	// at the reader's word on 2026-11-10 («убери ... словесный статус. Иконки и времени вполне
+	// достаточно»). Two forms each, because a step the agent gave no timing for must not be shown an icon
+	// with an empty place after it.
+	ToolStepDone:           "✅ " + IntervalSlot,
+	ToolStepDoneNoTiming:   "✅",
+	ToolStepFailed:         "❌ " + IntervalSlot,
+	ToolStepFailedNoTiming: "❌",
+	ToolCallRunning:        "⏳",
 	ToolStepCut:            "вывод обрезан",
 	ToolStepNoOutput:       "вывод пуст",
 	// The whole text of a result the agent side itself cut lives in a file the result names; the whole

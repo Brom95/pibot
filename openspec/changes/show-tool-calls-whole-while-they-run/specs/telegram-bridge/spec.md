@@ -12,15 +12,16 @@ result the tool returned. No argument is dropped, reworded or cut short to fit a
 #### Scenario: Tool action shows a one-line summary
 
 - **WHEN** the agent runs a tool and the tool-action level is summary or full
-- **THEN** the system delivers a `details` block whose summary line names the tool and says how the
-  call stands, and whose nested content carries the arguments the call was made with
+- **THEN** the system delivers a `details` block whose summary line names the tool and carries the icon
+  of how the call stands - and the time the agent measured, once it measured one - and whose nested
+  content carries the arguments the call was made with
 - **AND** once the call has closed, the same block carries what the tool returned
 
 #### Scenario: Tool action without a summary
 
 - **WHEN** the agent runs a tool that leaves the bridge nothing to say about how it ended
-- **THEN** the system still adds a valid `details` block with the tool name as its summary, saying the
-  call was made and not how it ended
+- **THEN** the system still adds a valid `details` block with the tool name as its summary, carrying the
+  icon of a call that was made and no time
 
 #### Scenario: Every argument of the call is shown
 
@@ -39,16 +40,23 @@ result the tool returned. No argument is dropped, reworded or cut short to fit a
 - **WHEN** the agent calls a tool whose argument is a program it wrote, such as a script
 - **THEN** the block carries that program and not a list of the tools the program mentions
 
-#### Scenario: A call still running says it is running
+#### Scenario: A call still running carries the icon of a running call
 
 - **WHEN** the tool call has opened and has not finished
-- **THEN** the summary says the call is running and the block carries its arguments and no result
+- **THEN** the summary carries the icon of a call that is going, and the block carries its arguments and
+  no result
 
-#### Scenario: A finished call says how it ended
+#### Scenario: A finished call carries the icon of how it ended and the time it ran
 
 - **WHEN** a tool call has finished and the tool-action level is full
-- **THEN** the summary says whether it made it and how long it ran, and the nested content carries
-  what the tool returned as it was returned
+- **THEN** the summary carries the icon of how it ended together with the time the agent measured, and
+  the nested content carries what the tool returned as it was returned
+
+#### Scenario: No word spells out the state a line already shows
+
+- **WHEN** the line of a tool call is shown, in either of its states
+- **THEN** it carries no word naming that state: the icon carries it, and the measured time rides with
+  the icon once the call reported
 
 #### Scenario: A tool call without arguments
 

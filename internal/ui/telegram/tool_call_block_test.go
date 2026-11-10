@@ -123,8 +123,8 @@ func TestOpenCallSaysItIsRunningAndCarriesItsArguments(t *testing.T) {
 	if !strings.Contains(summary, "codemode") {
 		t.Fatalf("an open call's line does not name the tool: %q", summary)
 	}
-	if !strings.Contains(summary, "выполняется") {
-		t.Errorf("an open call's line does not say the call is running: %q", summary)
+	if !strings.Contains(summary, "⏳") {
+		t.Errorf("an open call's line does not carry the icon of a call that is running: %q", summary)
 	}
 	if strings.Contains(summary, "✅") || strings.Contains(summary, "❌") || strings.Contains(summary, "готово") {
 		t.Errorf("an open call is reported as a finished step: %q", summary)
@@ -133,7 +133,7 @@ func TestOpenCallSaysItIsRunningAndCarriesItsArguments(t *testing.T) {
 	if !strings.Contains(body, "console.log('probe-console-line')") {
 		t.Errorf("the open block does not carry the program the call was made with: %q", body)
 	}
-	if strings.Contains(body, "call_open_1") && !strings.Contains(body, "выполняется") {
+	if strings.Contains(body, "call_open_1") && !strings.Contains(body, "⏳") {
 		t.Errorf("the handle of the call appeared where its state should be: %q", body)
 	}
 }
@@ -334,7 +334,7 @@ func TestCallLineSetsTheStateApartFromTheName(t *testing.T) {
 			t.Fatalf("the call's state is not set apart from its name by brackets: %q", line)
 		}
 	}
-	if !strings.Contains(open, "выполняется]") {
+	if !strings.Contains(open, "[⏳]") {
 		t.Errorf("the running state is not the thing in brackets: %q", open)
 	}
 	if strings.Contains(open, "bash ⏳") {
@@ -399,4 +399,32 @@ func nestedTexts(t *testing.T, blk map[string]any) []string {
 		}
 	}
 	return texts
+}
+
+// TestCallLineCarriesNoWordOfItsState is the reader's second correction of the same day: «убери и из
+// статуса, и из tool словесный статус. Иконки и времени вполне достаточно». The state used to be spelled
+// out twice over - the icon said it and the Russian word under it said it again - and on a line the
+// reader scans dozens of times a run, the word is the half he skips.
+func TestCallLineCarriesNoWordOfItsState(t *testing.T) {
+	open := summaryOf(t, openCallBlock(t, "bash", "bash\ncommand = sleep 5", "call_noword_open"))
+	done := summaryOf(t, finishedCallBlock(t, "bash", "bash\ncommand = echo probe", liveBashClean, false, 900, "call_noword_done"))
+	bad := summaryOf(t, finishedCallBlock(t, "bash", "bash\ncommand = false", liveBashExited2, true, 26, "call_noword_bad"))
+
+	if open != ToolSummaryPrefix+"bash [\u23f3]" {
+		t.Errorf("an open call's line still words its state: %q", open)
+	}
+	// A finished call keeps the icon and the time the agent measured, and nothing between them.
+	for _, line := range []string{done, bad} {
+		for _, word := range []string{"\u0432\u044b\u043f\u043e\u043b\u043d", "\u0433\u043e\u0442\u043e\u0432", "\u043d\u0435 \u0432\u044b\u0448\u043b", "\u0437\u0430 "} {
+			if strings.Contains(line, word) {
+				t.Errorf("a finished call's line still carries the word %q: %q", word, line)
+			}
+		}
+	}
+	if !strings.Contains(done, "\u2705") || !strings.Contains(done, "900") {
+		t.Errorf("the finished call lost its icon or the time the agent measured: %q", done)
+	}
+	if !strings.Contains(bad, "\u274c") {
+		t.Errorf("the failed call lost its icon: %q", bad)
+	}
 }

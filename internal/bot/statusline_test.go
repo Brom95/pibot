@@ -115,7 +115,7 @@ func TestStatusLineHeaderIsParagraphPlusDivider(t *testing.T) {
 	if n := countBlocksOfType(blocks, "heading"); n != 0 {
 		t.Fatalf("statusline output carries %d heading block(s): %v", n, blocks)
 	}
-	if got := blockText(blocks[0]); got != "\u23f3 running \u00b7 alpha" {
+	if got := blockText(blocks[0]); got != "\u23f3 \u00b7 alpha" {
 		t.Fatalf("header statusline text = %q, want the elements in the fixed order (state, project) joined with %q", got, "\u00b7")
 	}
 }
@@ -143,18 +143,20 @@ func TestStatusLineHeaderAbsentWhenAllElementsInFooter(t *testing.T) {
 	}
 }
 
-// TestStatusLineStateLabelIsSelfDescribing: the state element renders its emoji
-// together with the state word in whichever region carries it, never as a bare
-// emoji. Red today: the rich statusline renders the emoji alone.
-func TestStatusLineStateLabelIsSelfDescribing(t *testing.T) {
+// TestStatusLineStateIsTheIconAlone: the state element is its icon and nothing else, in whichever
+// region carries it. The test asked for the opposite when it was written - a bare emoji read as a
+// mystery then - and the reader overturned it on 2026-11-10: the icons and the time are enough, he
+// said, and the word should leave the status line as it left the tool line. The settings menu still
+// names each element in words, which is where a reader who has not learned the icons can look.
+func TestStatusLineStateIsTheIconAlone(t *testing.T) {
 	cases := []struct {
 		state    string
 		want     string
 		unwanted string
 	}{
-		{"running", "⏳ running", "⏳ ·"},
-		{"idle", "✅ idle", "✅ ·"},
-		{"stopped", "🛑 stopped", "🛑 ·"},
+		{"running", "⏳", "running"},
+		{"idle", "✅", "idle"},
+		{"stopped", "🛑", "stopped"},
 	}
 
 	for _, position := range []string{"header", "footer"} {
@@ -171,11 +173,12 @@ func TestStatusLineStateLabelIsSelfDescribing(t *testing.T) {
 				region = blockText(blocks[len(blocks)-1])
 			}
 			if !strings.Contains(region, tc.want) {
-				t.Fatalf("state element in %s renders %q, want it to contain %q (emoji plus state word): %v",
+				t.Fatalf("state element in %s renders %q, want the icon of the state %q: %v",
 					position, region, tc.want, blocks)
 			}
 			if strings.Contains(region, tc.unwanted) {
-				t.Fatalf("state element in %s renders bare emoji %q in %q: %v", position, tc.unwanted, region, blocks)
+				t.Fatalf("state element in %s still spells the state out (%q in %q): %v",
+					position, tc.unwanted, region, blocks)
 			}
 		}
 	}
@@ -197,7 +200,7 @@ func TestStatusLinePlacementStillUserConfigured(t *testing.T) {
 	if strings.Contains(header, "⏳") {
 		t.Fatalf("state element moved into the header it was not positioned in: %v", blocks)
 	}
-	if !strings.Contains(footer, "⏳ running") {
+	if !strings.Contains(footer, "⏳") {
 		t.Fatalf("state element missing from the footer it was positioned in: %v", blocks)
 	}
 	if strings.Contains(footer, "alpha") {
@@ -418,7 +421,7 @@ func TestFinalAnswerCarriesStatuslineRegions(t *testing.T) {
 	if n := countBlocksOfType(last, "heading"); n != 0 {
 		t.Fatalf("final answer carries %d heading(s) from the statusline: %v", n, last)
 	}
-	if got := blockText(last[0]); got != "\u23f3 running" {
+	if got := blockText(last[0]); got != "\u23f3" {
 		t.Fatalf("final answer opens with %q, want the statusline header run: %v", got, last)
 	}
 	if last[1]["type"] != "divider" {

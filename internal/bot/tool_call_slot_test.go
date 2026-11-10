@@ -76,7 +76,7 @@ func TestOpenCallReachesTheDraftBeforeItCloses(t *testing.T) {
 	if !strings.Contains(lines[0], "journalctl -u pibot.service") {
 		t.Errorf("the open block does not carry the command being run: %q", lines[0])
 	}
-	if !strings.Contains(lines[0], "выполняется") {
+	if !strings.Contains(lines[0], "⏳") {
 		t.Errorf("the open block does not say the call is running: %q", lines[0])
 	}
 }
@@ -103,7 +103,7 @@ func TestFinishedCallTakesTheOpenLinePlace(t *testing.T) {
 	if !strings.Contains(one, "8.831s") {
 		t.Errorf("the finished block does not carry what the tool returned: %q", one)
 	}
-	if strings.Contains(one, "выполняется") {
+	if strings.Contains(one, "⏳") {
 		t.Errorf("the finished block still reads as a running call: %q", one)
 	}
 }
@@ -136,7 +136,7 @@ func TestTwoCallsOfOneToolKeepTwoBlocks(t *testing.T) {
 	if openLine == "" || closedLine == "" {
 		t.Fatalf("the two calls did not keep their own blocks: %q", lines)
 	}
-	if !strings.Contains(openLine, "выполняется") {
+	if !strings.Contains(openLine, "⏳") {
 		t.Errorf("the call that never reported is not shown as running: %q", openLine)
 	}
 	if strings.Contains(openLine, "0.140s") {

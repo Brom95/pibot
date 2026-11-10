@@ -34,7 +34,7 @@ func TestStatusLineFooterSaysTheReadersTextJoinedTheRun(t *testing.T) {
 	if strings.Contains(footer, "ждёт своей очереди") {
 		t.Fatalf("the footer says the reader's message waits while the centre answered that it joined the run: %q", footer)
 	}
-	if !strings.Contains(footer, "running") {
+	if !strings.Contains(footer, "⏳") {
 		t.Fatalf("the word for the reader's message displaced the elements the chat configured for its footer: %q", footer)
 	}
 }
@@ -74,7 +74,7 @@ func TestStatusLineFooterUnchangedWhenTheChatHasNothingInFlight(t *testing.T) {
 	if strings.Contains(footer, "передано в ран") || strings.Contains(footer, "ждёт своей очереди") {
 		t.Fatalf("the footer speaks about a reader message that is not in flight: %q", footer)
 	}
-	if !strings.Contains(footer, "running") {
+	if !strings.Contains(footer, "⏳") {
 		t.Fatalf("a chat with nothing in flight lost its configured footer elements: %q", footer)
 	}
 }

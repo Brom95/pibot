@@ -50,7 +50,7 @@ func TestTheFooterComposesWhatItCanWhenTheAdapterReportsNoUsage(t *testing.T) {
 	}
 
 	// What can be produced without any usage report.
-	for _, want := range []string{"running", "alpha"} {
+	for _, want := range []string{"⏳", "alpha"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("the footer omits a part it can produce (%q): %q", want, text)
 		}
