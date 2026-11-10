@@ -10,28 +10,52 @@ the run completes.
 ## Requirements
 
 ### Requirement: Deliver stream blocks as they finalise
-The system SHALL deliver interim stream blocks to the chat by accumulating them into a single draft message per run: all mid-run content (thinking, tool action, text message, report) accumulates into the draft and updates incrementally; the draft is delivered as one message that grows as the agent works; the final answer SHALL be delivered as the notifying final message. Interim deliveries to the draft SHALL be silent.
+
+The system SHALL deliver interim stream blocks to the chat by accumulating them into a single draft
+message per run: all mid-run content (thinking, tool action, text message, report) accumulates into
+the draft and updates incrementally. A block reaches the draft as soon as it opens - while the
+thinking, the tool call or the answer it reports is still going - and grows there as the agent works;
+the final answer SHALL be delivered as the notifying final message. Interim deliveries to the draft
+SHALL be silent.
 
 #### Scenario: Interim thinking is delivered as its own message when it closes
+
 - **WHEN** the agent produces a thinking block and the thinking level is summary or full
 - **THEN** the system delivers the thinking block as part of the growing draft
 
 #### Scenario: Interim tool action is delivered as its own message when it is emitted
+
 - **WHEN** the agent emits a tool action block
 - **THEN** the system adds it to the draft to be flushed with accumulated blocks
 
+#### Scenario: A tool call is in the draft before it ends
+
+- **WHEN** the agent opens a tool call and the tool-action level is full
+- **THEN** the draft carries the block naming that call and its arguments while the call is still
+  running
+
 #### Scenario: Final answer is delivered as the notifying final message
+
 - **WHEN** the run completes and the final answer is available
 - **THEN** the system delivers the final answer as the final notifying rich message
 
 ### Requirement: Render tool actions in the stream
-The system SHALL render each tool action the agent performs as a `Preformatted`
-(code) block delivered as its own message.
+
+The system SHALL render each tool action the agent performs in the streamed draft as a collapsible
+block naming the tool and, inside it, the tool's arguments as preformatted text and - once the call
+closed - what the tool returned, also as preformatted text.
 
 #### Scenario: Tool action rendered as code
-- **WHEN** the agent runs a tool and the tool-action level is summary or full
-- **THEN** the system delivers a separate message containing a `Preformatted`
-  block naming the tool and its argument
+
+- **WHEN** the agent runs a tool at the full tool-action level
+- **THEN** the streamed draft carries the tool's arguments in a preformatted block, in the order the
+  call carried them
+
+#### Scenario: The finished call carries what it returned
+
+- **WHEN** a tool call the draft already shows closes
+- **THEN** the same block in the draft carries what the tool returned, in a preformatted block of its
+  own
 
 ### Requirement: Render thinking in the stream
 The system SHALL render the agent's thinking as a collapsible details-style
@@ -129,24 +153,46 @@ The system SHALL prefix every common (paragraph) message — interim streamed pa
 - **THEN** it starts with the section marker `🔖` and not with `💬`
 
 ### Requirement: Stream buffer message every ~30 seconds
-**Update (notification policy):** buffer messages are interim deliveries and SHALL be sent with `disable_notification=true`; only the run's final message notifies.
-**Update:** 💬 prose paragraphs SHALL be excluded from buffer accumulation by their content kind, not by scanning the rendered text of a block for a `💬 ` prefix. The draft stream sends 💬 prose messages immediately; the ~30s buffer only collects thinking/tool/report interim blocks and must NOT re-send 💬 prose paragraphs.
+
+**Update (notification policy):** buffer messages are interim deliveries and SHALL be sent with
+`disable_notification=true`; only the run's final message notifies.
+**Update:** 💬 prose paragraphs SHALL be excluded from buffer accumulation by their content kind, not by
+scanning the rendered text of a block for a `💬 ` prefix. The draft stream sends 💬 prose messages immediately;
+the ~30s buffer only collects thinking/tool/report interim blocks and must NOT re-send 💬 prose paragraphs.
+**Update (delivery cadence):** the buffer window runs only for a chat whose delivery cadence is windows. For a
+chat whose cadence is per-block the system accumulates nothing in it, since the blocks are already delivered as
+their own messages and a window would send them a second time.
 
 #### Scenario: Buffer message sent when no blocks arrive
-- **WHEN** a run is streaming and no new block has arrived for approximately 30 seconds
-- **THEN** the system sends a new separated rich message containing the current buffer, and starts a new buffer stream
+
+- **WHEN** a run of a chat in window cadence is streaming and no new block has arrived for approximately 30
+  seconds
+- **THEN** the system sends a new separated rich message containing the current buffer, and starts a new buffer
+  stream
+
+#### Scenario: A chat in per-block cadence accumulates no buffer
+
+- **WHEN** blocks stream to a chat whose cadence is per-block
+- **THEN** the system accumulates nothing for the buffer window and sends no buffer message for that chat, at any
+  point in the run
 
 #### Scenario: 💬 prose excluded from buffer
+
 - **WHEN** a prose paragraph is streamed to the draft
-- **THEN** the ~30-second buffer does not accumulate or re-send it, and this decision does not depend on the block's rendered text
+- **THEN** the ~30-second buffer does not accumulate or re-send it, and this decision does not depend on the
+  block's rendered text
 
 #### Scenario: Buffer message visible for non-private chats
+
 - **WHEN** the run runs for a chat that is not a private chat
-- **THEN** the buffer message is still delivered via `sendRichMessage` (not the Draft API), so it is visible regardless of chat type
+- **THEN** the buffer message is still delivered via `sendRichMessage` (not the Draft API), so it is visible
+  regardless of chat type
 
 #### Scenario: Buffer message prefix
+
 - **WHEN** the system sends a buffer message
-- **THEN** the message is a common (paragraph) message marked with `💬`; thinking, tool, report, and prose paragraphs are never re-sent by the buffer
+- **THEN** the message is a common (paragraph) message marked with `💬`; thinking, tool, report, and prose
+  paragraphs are never re-sent by the buffer
 
 ### Requirement: Report blocks format consistently in draft stream
 Report blocks streamed to the draft via `streamBlock` SHALL be formatted via `proseRichText(format.ToTelegram(t))` so they render consistently with batch-rendered blocks, avoiding raw/unformatted text delivery.
@@ -210,7 +256,10 @@ Interim deliveries of a run — the ~30-second buffer messages, the buffer flush
 
 ### Requirement: Native draft stop button stops the run
 
-The system SHALL treat Telegram's native "stop generation" action on a rich message draft as a stop request for the run that owns the draft: it SHALL parse the `stopped_message_generation` update and stop that run the same way the stop command stops it.
+The system SHALL treat Telegram's native "stop generation" action on a rich message draft as a stop request for
+the run that owns the draft: it SHALL parse the `stopped_message_generation` update and stop that run the same
+way the stop command stops it. A chat has at most one live draft at a time, and the stop request resolves to the
+run that owns it; a message a closed draft left in the chat is content, not a control.
 
 #### Scenario: Stop button press stops the agent run
 
@@ -219,23 +268,32 @@ The system SHALL treat Telegram's native "stop generation" action on a rich mess
 
 #### Scenario: Stop request is resolved through the draft when the reported chat is unusable
 
-- **WHEN** a `stopped_message_generation` update arrives whose reported chat does not identify a chat with a run in flight
-- **THEN** the system resolves the request from the draft it tracks for the run and stops that run instead of ignoring the request
+- **WHEN** a `stopped_message_generation` update arrives whose reported chat does not identify a chat with a run
+  in flight
+- **THEN** the system resolves the request from the draft it tracks for the run and stops that run instead of
+  ignoring the request
 
 #### Scenario: Stopped run keeps the content the user already saw
 
 - **WHEN** a run is stopped while a draft still holds content the user has seen
-- **THEN** the system delivers that content as a real message before the acknowledgement, so nothing already streamed is lost when the draft disappears
+- **THEN** the system delivers that content as a real message before the acknowledgement, so nothing already
+  streamed is lost when the draft disappears
 
 #### Scenario: A stopped run notifies once
 
 - **WHEN** a run ends because the user stopped it
-- **THEN** streamed content and any answer held for delivery arrive without notifications and the stop acknowledgement is the run's single notifying message
+- **THEN** streamed content and any answer held for delivery arrive without notifications and the stop
+  acknowledgement is the run's single notifying message
 
 #### Scenario: Stop request for an unknown chat is ignored
 
 - **WHEN** a stop request cannot be matched to any chat with a run or a tracked draft
 - **THEN** the system leaves every run untouched and records that the request could not be resolved
+
+#### Scenario: The control belongs to the live draft and not to the messages behind it
+
+- **WHEN** a run has closed several drafts and one draft is live
+- **THEN** the system tracks that one draft for the run, and a stop request stops the run that owns it
 
 ### Requirement: Draft carries exactly one statusline header
 The system SHALL keep exactly one statusline header (one statusline `paragraph` block followed by its `divider` block) at the top of an accumulating draft, replacing the previous statusline header on each incremental update instead of accumulating one per update. When no element is positioned in the header, the draft SHALL carry no statusline header and no statusline `divider`.
@@ -335,3 +393,98 @@ The message that delivers a run’s answer to a chat SHALL carry answer text. Co
 
 - **WHEN** a run ends without delivering an answer
 - **THEN** the closing word the `telegram-bridge` capability already specifies is what the chat receives, and this requirement changes nothing about it
+
+### Requirement: One tool call keeps one slot of the draft
+
+The system SHALL keep one slot of the growing draft, and one entry of the interim batch, for one tool
+call: the finished call takes the place the open line of that call held, and a call the interface has
+never seen arrives as a block of its own rather than overwriting another call's block.
+
+#### Scenario: The finished call takes its own line's place
+
+- **WHEN** a draft shows an open tool call and that call finishes
+- **THEN** the draft shows the finished rendering in the position the open line held
+- **AND** the draft carries no second block for that call
+
+#### Scenario: Two calls of one tool stay two blocks
+
+- **WHEN** a run has two calls of one tool open and only the second one closes
+- **THEN** only the block of the second call changes, and the first call keeps its own block
+
+### Requirement: Each finalised block is delivered as its own message
+
+While a chat's delivery cadence is per-block, the system SHALL deliver each finalised stream block of a run as
+a message of its own: the block is streamed in the chat's live draft, and when the block that follows it
+arrives, the system delivers what that draft carried as a message sent without notification and streams the
+next block in a new draft.
+
+#### Scenario: The block that follows closes the message
+
+- **WHEN** a block arrives while the chat's live draft holds a block this arriving block cannot update
+- **THEN** the system delivers what that draft carried as a message of its own, sent without notification,
+  stops pushing that draft id for good, opens a new draft, and streams the arriving block in it
+- **AND** a draft that carried no block of the run, only the placeholder the run opened its stream with, is
+  kept and delivered nothing, and the arriving block streams into it: the placeholder is already a message
+  in the chat, so the block that made this boundary is what that message becomes
+
+#### Scenario: A block closes nothing until its successor arrives
+
+- **WHEN** a block finished and no further block has arrived
+- **THEN** the system leaves the draft holding it open, delivers nothing and pushes no new draft
+
+#### Scenario: A tool call is one message, not two
+
+- **WHEN** a tool call that the live draft shows reports what it returned
+- **THEN** the system renders the finished call in place of the open line in the same draft, and the message is
+  closed by the block that follows the call
+
+#### Scenario: The run's closing delivers what is still streaming
+
+- **WHEN** a run closes while its live draft still holds blocks of the run
+- **THEN** the system delivers what that draft carried as a message sent without notification, delivers the
+  run's final answer as the run's notifying message, and leaves no draft open to push
+
+#### Scenario: Closed content is not sent a second time
+
+- **WHEN** a draft was closed and delivered, and the run later finalises
+- **THEN** the final message carries the run's answer and not the blocks the closed drafts already delivered,
+  and no block of the run arrives twice in the chat
+
+### Requirement: A block arriving inside the boundary floor joins the open message
+
+The system SHALL treat two block boundaries closer together than one second as one boundary: a block arriving
+within one second of the previous boundary joins the message being streamed instead of opening a new one.
+
+#### Scenario: A burst of blocks becomes one message
+
+- **WHEN** three blocks arrive inside one second
+- **THEN** the system streams all three in the draft that was open when the first of them arrived
+
+#### Scenario: A block after the floor opens its own message
+
+- **WHEN** a block arrives after the floor has passed since the previous boundary
+- **THEN** the system delivers the draft being streamed as its message and streams the arriving block in a new
+  draft
+
+#### Scenario: The floor does not hold a block back
+
+- **WHEN** a block arrives inside the floor and joins the open draft
+- **THEN** the system pushes the draft with that block in it at once, rather than waiting for the floor to pass
+
+### Requirement: A closed draft is delivered, not left behind
+
+The transport does not keep a rich draft the bridge stops updating: a draft that is replaced leaves no message
+behind, which is the fact the run-interruption rule already states when it requires a stopped run's streamed
+content to be delivered before the acknowledgement. The system SHALL therefore deliver what a live draft carried
+as a message of its own, sent without notification, at every point where it stops pushing that draft, and SHALL
+NOT push the closed draft id again.
+
+#### Scenario: Nothing is left in a preview the reader cannot reach
+
+- **WHEN** the system stops pushing a draft that carried blocks of the run
+- **THEN** those blocks were delivered as a message before that draft id was dropped
+
+#### Scenario: The opening placeholder is not content
+
+- **WHEN** the draft being dropped holds only the placeholder a run or a new draft opens its stream with
+- **THEN** the system delivers nothing for it
