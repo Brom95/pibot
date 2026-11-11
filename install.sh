@@ -41,6 +41,12 @@ EOF
 }
 
 SKIP_AGENT_EXTENSIONS=0
+# Both flags are read under `set -u` before the loop that would set them, so a run that passes neither -
+# a bare `./install.sh`, or `./install.sh --rehearse` - died on the line that asks whether a check was asked
+# for. The rehearsal of the second machine found this; the check path never did, because passing `--check`
+# is the only way these two variables ever got a value.
+CHECK_ONLY=0
+NON_INTERACTIVE=0
 REHEARSE=0
 AGENT_EXTENSIONS_ONLY=""
 
@@ -72,7 +78,7 @@ BIN="${BIN_DIR}/${SERVICE_NAME}"
 # token, the build and the restart: a run that only wants to know whether this machine is the machine this
 # repository expects gets its answer, and its exit code, without an install happening around it.
 if [[ "${CHECK_ONLY}" == "1" ]]; then
-  "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}" "$@"
+  "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}"
   exit $?
 fi
 
