@@ -351,7 +351,7 @@ const afterTheRefusals = (bucket, mode) =>
  * @returns {{action: string, bucket: string, tool: string, text: string, command?: string, asked?: string,
  *   counted?: number, badMode?: string}}
  */
-export function decide(command, { mode = "escalate", counts = new Map(), ceiling = null } = {}) {
+export function decide(command, { mode = "escalate", counts = new Map(), ceiling } = {}) {
 	const asked = String(command || "");
 	const bucket = questionOf(asked);
 	const route = ROUTE.get(bucket);
