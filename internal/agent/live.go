@@ -171,6 +171,14 @@ type Ending struct {
 	// piece. A centre that recovers it for a run which already streamed it would show the same reasoning
 	// twice.
 	Thinking string
+
+	// WroteAnswerWords says whether any of what the turn wrote is words a reader can read as its answer.
+	// It is carried apart from Answer because the two are asked about for different decisions, and a
+	// centre cannot ask the second one on its own: the words it may deliver are Answer as it stands, and
+	// what counts as an answer rather than as the shape of a request no harness ran is a fact about the
+	// agent that wrote it (row 12.13 measures the two apart — a run whose text was only such a request
+	// must not spend the budget for being asked, and must not be reported as having answered).
+	WroteAnswerWords bool
 }
 
 // PromptPurpose is why a text is being put in front of the agent.

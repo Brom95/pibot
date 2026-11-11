@@ -208,5 +208,9 @@ func endingOf(ev map[string]any) *agent.Ending {
 		Failure:   failure,
 		StoppedOn: LastAssistantText(messages),
 		Thinking:  ExtractThinking(messages),
+		// Whether any of it is an answer is measured on the words a reader would be left with, not on the
+		// raw text: Answer travels as it stands because that is what the run is finalised from, and the
+		// judgement about what those words are is this side's to make.
+		WroteAnswerWords: AnswerWords(answer) != "",
 	}
 }
