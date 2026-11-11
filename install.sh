@@ -8,6 +8,11 @@
 #    so the files land now and take effect when the next pi process begins - a new console pi, or this
 #    daemon after the restart below. --no-agent-extensions skips the step; --extension=NAME installs
 #    one named extension alone.
+# 4. Installs the parts of the agent environment this repository declares but keeps outside itself - the
+#    machine-wide routing table between the shell and the tools - through one code path in
+#    tools/agent-environment/. `install.sh --check` runs that same code read-only and exits non-zero when a
+#    declared part differs or belongs to somebody else, which is how a one-off edit on one machine stops
+#    looking like the way things are.
 
 set -euo pipefail
 
@@ -24,6 +29,8 @@ usage() {
       --no-agent-extensions  Не устанавливать расширения агента (repo_read / repo_edit).
       --extension=NAME       Установить только названные расширения через запятую
                              (известные: repo-index).
+      --check                Только сообщить о состоянии объявленного окружения агента
+                             (installed / differs / missing / unowned) и выйти; ничего не писать.
   -h, --help             Показать эту справку и выйти.
 EOF
 }
@@ -35,6 +42,7 @@ for arg in "$@"; do
   case "${arg}" in
     -n|--non-interactive) NON_INTERACTIVE=1 ;;
     --no-agent-extensions) SKIP_AGENT_EXTENSIONS=1 ;;
+    --check) CHECK_ONLY=1 ;;
     --extension=*) AGENT_EXTENSIONS_ONLY="${arg#--extension=}" ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Неизвестный аргумент: ${arg}" ;;
@@ -52,6 +60,14 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_FILE="${UNIT_DIR}/${SERVICE_NAME}.service"
 BIN_DIR="${PI_BIN_DIR:-$HOME/.local/bin}"
 BIN="${BIN_DIR}/${SERVICE_NAME}"
+
+# The drift answer compares the machine with the repository and touches nothing, so it is asked before the
+# token, the build and the restart: a run that only wants to know whether this machine is the machine this
+# repository expects gets its answer, and its exit code, without an install happening around it.
+if [[ "${CHECK_ONLY}" == "1" ]]; then
+  "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}" "$@"
+  exit $?
+fi
 
 # The drain window the daemon is given, and the stop deadline the unit must give it.
 #
@@ -126,12 +142,19 @@ else
     fail "Cannot prompt for token: stdin is not a terminal. Provide TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})."
   fi
   read -r -p 'Введите токен Telegram-бота: ' TOKEN
-  TOKEN_EXPLICIT=1
-  jq -n \
+  TOKEN_EXPLICIT=1  jq -n \
     --arg token "${TOKEN}" \
     '{telegramBotToken: $token, telegramAllowedUserId: 0, telegramProjectRoot: "", piCliPath: "", piArgs: null, piProvider: "", piModel: "", workingDir: "", maxSessions: 0, stateFile: "", tempDir: "", logFile: ""}' \
     > "${CONFIG_FILE}"
   chmod 600 "${CONFIG_FILE}"
+fi
+
+# Which token the run settled on, and where it came from, is said out loud: the next run of this installer
+# will not ask, and a person reading the log later is reading about this machine's settings file.
+if [[ "${TOKEN_EXPLICIT}" == "1" ]]; then
+  log "Bot token resolved (environment, existing settings file, or this run's prompt): ${CONFIG_FILE}"
+else
+  log "No bot token resolved: the daemon starts without one and cannot reach Telegram."
 fi
 
 if [[ -z "${TOKEN}" ]]; then
@@ -189,6 +212,16 @@ else
   else
     "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
   fi
+fi
+
+# The parts of the agent environment this repository declares but does not own: the machine-wide routing table
+# between the shell and the tools. One code path brings them up and reports drift, so the answer to "is this
+# machine the machine this repository expects" is the same code that answers "make it so".
+if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
+  log "Skipping the machine-wide agent rules (--no-agent-extensions)"
+else
+  log "Installing the machine-wide agent rules (the routing table between the shell and the tools)"
+  "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" install --repo-dir "${SCRIPT_DIR}"
 fi
 
 # The skills of this repository, into the same pi directory: they are the rules a pi process reads, and

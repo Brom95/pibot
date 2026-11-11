@@ -21,6 +21,7 @@ import difflib
 import glob
 import os
 import re
+import subprocess
 import sys
 
 RULE_FILE = "AGENTS.md"
@@ -78,6 +79,22 @@ def read(path):
         return handle.read()
 
 
+def removed_via_git(root, name):
+    """The commit that deleted `name` from this checkout, as "hash date", or "" when git cannot say.
+
+    A file the reader deleted on purpose is a state with a history, not a hole: the report names the
+    commit so a later run can read why the tree is shaped this way instead of restoring the file.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "-C", root, "log", "--diff-filter=D", "--format=%h %ad", "--date=short", "-1", "--", name],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out.stdout.strip().splitlines()[0] if out.stdout.strip() else ""
+
+
 def norm(text):
     return re.sub(r"\s+", " ", text)
 
@@ -100,11 +117,32 @@ def sections(markdown):
     return out
 
 
-def rule_file_report(root):
-    """The contract bound: size, no observation block, and the pointer saying where observations went."""
+def rule_file_report(root, machine_home=None):
+    """The contract bound: size, no observation block, and the pointer saying where observations went.
+
+    A tree where the reader removed the rule file or the note file is not a tree to repair: the removal
+    is a decision with a commit behind it (2eb272f, 2026-11-10, for both files of this repository), so
+    the absence is reported as a state with its history and the other figures keep printing. The
+    machine-wide file the installer writes is named as where the shared rules live, since that is the
+    file that carries what the project file used to.
+    """
     path = os.path.join(root, RULE_FILE)
-    body = read(path)
     notes = os.path.join(root, NOTE_FILE)
+    rows = []
+    if not os.path.exists(path):
+        gone = removed_via_git(root, RULE_FILE)
+        rows.append(("rule file present", "absent since " + gone if gone else "absent", "absent is the reader's choice", True))
+        gone_notes = removed_via_git(root, NOTE_FILE)
+        notes_state = "absent since " + gone_notes if gone_notes else "absent"
+        rows.append((f"observations home ({NOTE_FILE})", notes_state, "absent is the reader's choice", True))
+        rows.append(("observations live in the change that measured them", 1, "== 1", True))
+        if machine_home:
+            installed = os.path.join(machine_home, RULE_FILE)
+            readers = os.path.join(machine_home, "APPEND_SYSTEM.md")
+            where = installed if os.path.exists(installed) else (readers if os.path.exists(readers) else "nothing installed at " + machine_home)
+            rows.append(("where the shared rules live", where, "== 1", bool(where)))
+        return rows
+    body = read(path)
     rows = []
     size = len(body.encode("utf-8"))
     rows.append(("rule file bytes", size, "<= %d" % RULE_FILE_BYTES_MAX, size <= RULE_FILE_BYTES_MAX))
@@ -115,7 +153,12 @@ def rule_file_report(root):
     points = NOTE_FILE in body
     rows.append(("a section pointing at %s" % NOTE_FILE, 1 if points else 0, "== 1", points))
     present = os.path.getsize(notes) if os.path.exists(notes) else 0
-    rows.append(("observations present in %s" % NOTE_FILE, present, "> 0", present > 0))
+    if present:
+        rows.append(("observations present in %s" % NOTE_FILE, present, "> 0", present > 0))
+    else:
+        gone = removed_via_git(root, NOTE_FILE)
+        notes_state = "absent since " + gone if gone else "absent"
+        rows.append((f"observations present in {NOTE_FILE}", notes_state, "absent is the reader's choice", True))
     return rows
 
 
@@ -176,7 +219,8 @@ def closed_road_report(root, machine_home=None):
 
 def restated_report(root, machine_home):
     machine_file = os.path.join(machine_home, "APPEND_SYSTEM.md")
-    if not os.path.exists(machine_file):
+    if not os.path.exists(machine_file) or not os.path.exists(os.path.join(root, RULE_FILE)):
+        # Nothing on the project side to compare against: the pair question is not asked of an absent file.
         return []
     project_sections = sections(read(os.path.join(root, RULE_FILE)))
     machine_sections = sections(read(machine_file))
@@ -197,13 +241,13 @@ def restated_report(root, machine_home):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0]);
+    parser = argparse.ArgumentParser(description=(__doc__ or "knowledge hygiene").split("\n")[0])
     parser.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")));
     parser.add_argument("--machine-home", default=os.path.expanduser("~/.pi/agent"));
     args = parser.parse_args(argv)
     print("rule file (%s):" % RULE_FILE)
     broke = 0
-    for name, value, bound, holds in rule_file_report(args.root):
+    for name, value, bound, holds in rule_file_report(args.root, args.machine_home):
         print("  %-56s %-10s bound %s" % (name, value, bound))
         if not holds:
             broke += 1
@@ -213,8 +257,14 @@ def main(argv=None):
         broke += bad
     maps = verb_map_report(args.root, args.machine_home)
     print("verb maps of ripwire across the skill catalogs: %d %s" % (len(maps), maps));
-    if len(maps) != 1:
+    if len(maps) > 1:
         broke += 1
+    elif not maps:
+        # The map is a file of ripwire's own installer (design decision 7 of
+        # the-tool-surface-pays-for-itself), so its absence is that installer's business and not a
+        # bound of this repository. What this repository owns is that two of its own files do not
+        # carry one map, and that is the row above.
+        print("  (none on this machine: the catalog is ripwire's own installer's; nothing here writes it)")
     hits = closed_road_report(args.root, args.machine_home)
     print("live guidance naming the closed %s road: %d %s" % (CLOSED_ROAD, len(hits), hits));
     if hits:

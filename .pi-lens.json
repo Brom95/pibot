@@ -1,0 +1,12 @@
+{
+  "dispatch": {
+    "disabledRunners": ["eslint", "oxlint", "ruff-lint", "pyright", "mypy", "markdownlint", "yamllint", "hadolint"]
+  },
+  "lsp": {
+    "disabledServers": ["bash", "deno"]
+  },
+  "rules": {
+    "no-console-except-error": { "ignorePaths": ["tools/measure/**"] },
+    "console-leftover-debug": { "ignorePaths": ["tools/measure/**"] }
+  }
+}

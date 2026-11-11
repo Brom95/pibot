@@ -1,0 +1,42 @@
+# Before the shell: which tool answers this question
+
+<!-- pibot:tools/agent-environment - the installer writes the copy of this file into the agent directory and
+     reads this line back to tell ours from a file somebody else wrote. Drop it and the installer calls the
+     installed copy `unowned` and leaves it alone.
+     pibot:backtick-names-are-tools - everything this file puts in backticks is a name a session of this
+     machine can be given, and `node tools/measure/guidance-tool-names.mjs` holds that. -->
+
+Installed at `<agent-dir>/AGENTS.md` by `install.sh`, from `tools/agent-rules/AGENTS.md` in the pibot
+repository. Edit the source and re-run the installer; `install.sh --check` says `differs` when the copy and
+the source have parted, so the two never become four.
+
+`tools/measure/bash-census.mjs` counts every recorded shell call into the bucket named in the first column,
+and a call whose command no row names is counted as `unrouted`. `unrouted` is the number this file is kept
+at zero for: a habit the agent has that is not listed here is a habit nobody has decided anything about.
+
+| The question | Answer it with | The shell keeps |
+| --- | --- | --- |
+| `read-a-file` | `read` for a file, with `offset` and `limit` for a long one; `read_symbol` / `read_enclosing` for the body of a named symbol or of the symbol a diagnostic points into | a file no tool can open (a socket, a device, `/proc`), a stream, a slice by byte range, `jq` over a pipe |
+| `search-symbol-or-literal` | `symbol_search` for one identifier or a pattern of code words; `ast_grep_search` for a code shape; ripwire's `--grep` inside a root it indexes | a phrase in prose, a phrase in another language, a log line, a git diff, anything under a directory no index reads |
+| `list-what-is-there` | `project_report` for what a repository holds and where to start, `module_report` for one file | a directory that is not a project, `du`, `stat`, a walk of `$HOME`, `find` by mtime or size |
+| `count-something` | nothing: this is the shell's | `wc`, `sort`, `uniq`, `cut`, `tr` |
+| `build-or-test` | nothing: this is the shell's. A build or test run expected to outlive a minute goes through `bg_run` so the turn is not spent waiting on it | `go`, `gofmt`, `make`, `npm`, `node`, `python3`, `pytest`, `cargo` |
+| `version-history` | nothing: this is the shell's | `git` in all its verbs |
+| `the-machine-itself` | nothing: this is the shell's | `systemctl`, `journalctl`, `ps`, `kill`, `env`, `which`, and reading one process's own `/proc` |
+| `the-index-tool` | ripwire's own tools (`mcp__ripwire__batch`, `mcp__ripwire__quality_delta`, `mcp__ripwire__edit_check`) or `repo_read` and `repo_edit` for this repository | the ripwire CLI when a shell step must consume its output |
+| `shell-glue` | nothing: this is the shell's | `cd`, `mkdir`, `cp`, `mv`, `rm`, `for`, `if`, redirection, a here-doc |
+| `unrouted` | stop and decide which row it belongs to, then name that row - or record the habit as one the shell keeps on purpose | - |
+
+## The index, and what it reads
+
+ripwire parses C, C++, Objective-C, Metal, CUDA, Python, TypeScript, JavaScript, Java, Ruby, PHP, Lua, Elixir,
+Dart, Kotlin, Clojure, Bash, Go, Rust, Swift, C#, GDScript, JSON, TOML, YAML, Protobuf and Markdown
+(`ripwire --help` names them, and it is the file to read when this line and the machine disagree). A root of
+nothing else - Haskell, Zig, Perl, SQL alone - is refused before anything is parsed, and the answer names the
+route that answers there.
+
+What an index answer costs is stated in its own header, and it is not small: measured 2026-11-11 on this
+repository, one `repo_read verb=orientation` answer was 18,7 s cold, 4,2 s warm, 37 506 bytes - about 14 600
+tokens, four times the whole skill listing - carrying `confidence="low"`, `bodies="0"`. Ask it by the
+identifiers already in hand, one lookup rather than an orientation, and read `confidence` before spending a
+second call on the same root.

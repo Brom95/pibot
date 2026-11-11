@@ -1,0 +1,173 @@
+# Tasks
+
+Written 2026-11-11 against the numbers recorded in `research-surface-2026-11-11.md`, which is the baseline every
+bound below is measured from. Each row's Verify names the instrument that can fail, and no row asks a run to
+stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
+
+## 1. Measure what the agent asks, and what the prompt carries
+
+- [x] 1.1 Land `tools/measure/bash-census.mjs`: outer tool calls, the calls a `codemode` script made from inside
+      itself, and every bash call grouped by the question its pipeline head answers, with searches split by what
+      they searched for (one identifier / identifier with call parens / code words / prose or phrase). Verify:
+      `node --test tools/measure/bash-census.test.mjs` passes on a fixture transcript whose calls and buckets are
+      known in advance — including one search that must come back as `one identifier` and one as `prose or
+      phrase` — and the run of the script over the real transcripts prints the counts
+      `research-surface-2026-11-11.md` records, each with its window and its run time. (The numbers are held in
+      the research file alone, restated here as nothing: restating them in two places is what let the first
+      reading of this row drift from the instrument's own output.)
+  Measured 2026-11-11: node --test tools/measure/bash-census.test.mjs: 6 tests, 6 pass, 0 fail. The fixture transcript holds four bash calls whose buckets are known in advance (search-symbol-or-literal 2, read-a-file >=2, version-history 1, unrouted 1 with `docker ps -q` quoted) and whose shapes are known (identifier with call parens 1, prose or phrase 1); one assertion holds that `grep -rn "worthJournaling"` reads as `one identifier` and `grep -rn "the agent reported a compaction"` as `prose or phrase`; the one-row-per-call table is asserted to sum to the bash count. Real transcripts, one run 2026-11-11T12:04Z: 5-day window, 6 session files, 2 303 outer tool calls, bash 1 332 direct + 54 from inside codemode = 1 386 (60%); per-call rows search-symbol-or-literal 407, read-a-file 305, build-or-test 284, unrouted 58, version-history 108, list-what-is-there 101, the-machine-itself 43, count-something 21, the-index-tool 3, shell-glue 1; search needles prose or phrase 957, one identifier 316, pattern of code words 285, identifier with call parens 22, no pattern read 15 (identifier-shaped 623 of 1 595 segments = 39%). 30-day window: 43 files, 8 728 outer calls, 4 163 + 728 = 4 891 bash (56%), search 1 190, unrouted 470. Every one of these numbers is in research-surface-2026-11-11.md section 1 with its window and run time. Two fixes this row made honest: the `ripcire` bucket key left the table (the binary is `ripwire`, and 0 session files ever spelled it the other way), and the Verify line no longer restates the counts, which is what had let them drift from the instrument.
+- [x] 1.2 Land `tools/measure/prompt-surface.mjs`: the cost of every listed skill entry computed the way pi
+      computes it, the cost of every tool declaration from the newest session's `toolsAdded` record, and the size
+      of the prose files. Verify: `node --test tools/measure/prompt-surface.test.mjs` builds a fixture skill
+      directory and asserts the rendered entry equals what pi's own `formatSkillsForPrompt` in
+      `dist/core/skills.js` produces for the same name, description and path (escaping included), and that a
+      fixture skill with `disable-model-invocation: true` is counted as hidden rather than listed.
+  Measured 2026-11-11: node --test tools/measure/prompt-surface.test.mjs: 5 tests, 5 pass, 0 fail. The section this script costs is byte-compared against pi's own `formatSkillsForPrompt` read out of the installed release (releases/1.5.2/.../dist/core/skills.js, extracted and run in-process) over three fixtures, one with an XML-hostile description; `escapeXml` is byte-compared with pi's own on a needle carrying &, <, >, both quote kinds, a backslash and Cyrillic; a fixture skill with `disable-model-invocation: true` is reported hidden rather than listed, a folded description is read the way pi reads it, a skill with no description is not counted at all; listingCost splits entries (the newline between two blocks counted) from the wrapper - that difference is what the first run of this row caught, 957 against 959 bytes. Reading of this machine, 2026-11-11: pi 1.5.2, 28 skills listed at 13 499 B = 13 194 entries + 305 wrapper, 0 hidden; 23.9% of the 14 172 tokens the model was served with at the start of the newest session; 24 tool declarations at 30 805 B; the prompt as sent 25 190 B in pi's own section map - skills 13 448, rules 5 549, tools 2 239, addendum 2 031, docs 1 317, mcp_servers 417, preamble 126, cwd 56.
+- [x] 1.3 Record the baseline in `openspec/changes/the-tool-surface-pays-for-itself/research-surface-2026-11-11.md`:
+      each number with its date, its instrument and the window it counted, and what the measurement does not
+      cover. Verify: the file names no number without its instrument, the two scripts reproduce every one of
+      them when re-run today, and `python3 tools/measure/knowledge-hygiene.py` reports no rule file holding an
+      observation.
+  Measured 2026-11-11: openspec/changes/the-tool-surface-pays-for-itself/research-surface-2026-11-11.md: section 1 the census, both windows with the run stamped 2026-11-11T12:04Z (6 and 43 session files, 2 303 and 8 728 outer calls, 1 386 and 4 891 bash, the per-call rows and the needle shapes); section 2 the surface reading with the pi release and the session file named, pi's own section boundaries, the skills by location (user 9 963 B / 20, project .pi 1 863 B / 4, package pi-lens 1 341 B / 4), the ten most expensive entries and the 379 B that exceed 320 B per description, plus the three-readings paragraph (13 386 B proposed, 13 448 B recorded in the session, 13 499 B recomputed now - 113 B apart because the instrument reads live files); section 3 what the instruments do not cover, naming the 37 506 B orientation answer (18 726 ms cold, 4 238 ms warm, confidence low) as measured beside these numbers. Re-running `node tools/measure/bash-census.mjs --since-days=5|30` and `node tools/measure/prompt-surface.mjs --json` reproduces every number in its own section; no number in the file lacks its instrument. `python3 tools/measure/knowledge-hygiene.py` exits 0 and reports no rule file holding an observation: this checkout has no project rule file, and the report says `absent since 2eb272f 2026-11-10` (row 5.4).
+
+## 2. The installer brings up the environment a session of this clone needs
+
+- [ ] 2.1 Ship `tools/agent-rules/AGENTS.md` — the machine-wide routing table, one row per kind of question,
+      naming the tool that answers it and the rows that stay the shell's — and have `install.sh` install it at
+      `<agent-dir>/AGENTS.md`, refusing a destination it did not write. Verify: `node --test` over the installer's
+      wiring test reports `installed` on a fixture agent directory, `differs` and a non-zero exit when the
+      destination holds other bytes, and a second run writes nothing; and the checker refuses a row naming a tool
+      that no session of this machine is declared to hold.
+- [ ] 2.2 Add the row that routes a code question to a code-intelligence tool and the rows that keep the shell
+      (a literal string, a build, a test run, git, a service's journal) in the file 2.1 installs, under the byte
+      bound recorded in that row. Verify: `python3 tools/measure/knowledge-hygiene.py` exits 0 with the rules-file
+      bytes under the bound the file names, and a fixture table with one extra 8 KB section is reported as over
+      the bound.
+- [ ] 2.3 Put the language server a Go session needs onto a path both a console and the daemon resolve:
+      `install.sh` links a program the machine has already built into the directory both look in, and says which
+      path it resolved and which version. Verify: `bash tools/agent-environment/test/install-path.sh` on a fixture
+      HOME with a built program off the path leaves that program resolvable and prints `installed`; the same test
+      on a fixture HOME without the program prints `missing` with the consequence named and exits non-zero.
+      The before half is quoted from pi-lens's own log: `spawn failure classified {"kind":"tool-not-found","command":"gopls"}`
+      at 2026-11-11T10:19:13.498Z and 10:19:34.868Z; the after half is the machine's own configuration answer
+      naming the `go` server `selected` for `internal/pi/manager.go`.
+- [ ] 2.4 Add `install.sh --check`, printing one line per declared part with `installed` / `differs` / `missing` /
+      `unowned` and the two paths it compared, exiting non-zero when anything is missing or differs, and writing
+      nothing. Verify: `bash tools/agent-environment/test/drift.sh` shows `differs` plus non-zero exit for a
+      hand-edited fixture copy, `missing` for a part removed from the fixture machine, `unowned` for a file the
+      repository never wrote, and all `installed` plus exit 0 on a fixture that was only ever installed.
+- [ ] 2.5 Carry in that report the parts pibot's environment assumes but does not own — the pi packages a session
+      of this project is given — as `installed` / `missing` with the command the reader would run himself. Verify:
+      the report names `pi-lens` with the settings file it read and the answer, and installs nothing; a fixture
+      settings file without it is reported `missing` with what stops working.
+- [ ] 2.6 Track `.pi-lens.json` for this project: the runners a Go root cannot answer for are off, and the
+      project's own rule-noise exclusions (a CLI report in `tools/measure/` prints through the console by design)
+      name the path and the rule. Verify: `effective_config` on `internal/pi/manager.go` answers each disabled
+      runner not selected with the reason naming the project configuration, `git ls-files` names `.pi-lens.json`,
+      and editing a file under `tools/measure/` that prints a report no longer raises the console advisory.
+
+## 3. The code intelligence the project pays for answers in this language
+
+- [ ] 3.1 Prove the Go language server is wired, from the machine's own answer and from the server itself.
+      Verify: the configuration answer for a Go file of this module lists `go` among the selected servers with
+      `reason=selected` (measured 2026-11-11: 4 servers, `go-vet`/`fact-rules`/`lsp`/`tree-sitter` runners);
+      `gopls check internal/config/config.go` exits with no finding on the clean file and names a real one on a
+      fixture file with a deliberate type error under `tools/agent-environment/test/testdata/`.
+- [ ] 3.2 Switch off the declared tools that answered nothing across the sessions that had them declared, and
+      record the ones this change deliberately keeps. Verify: `node tools/measure/prompt-surface.mjs` prints the
+      declaration bytes before and after side by side with the tool names, the census prints each switched tool's
+      recorded calls (zero for every one switched), and the note under the row names the sessions the zero was
+      read from — `read_enclosing` and `project_report` are named as kept-unmeasured rather than switched.
+- [ ] 3.3 Record the boundary between what this project configures and what the machine owns, so a clone does
+      not acquire a machine-wide rule by accident. Verify: `.pi-lens.json` holds only entries whose truth ends at
+      this repository, the drift report answers `unowned` for `<agent-dir>/APPEND_SYSTEM.md` and for the ripwire
+      skill catalog, and the report writes neither of them.
+
+## 4. The index says what it reads before anything is parsed
+
+- [ ] 4.1 Add the language gate to `tools/agent-extensions/repo-index-core.js`: the languages ripwire parses,
+      read out of `ripwire --help` into the core as a named list, a bounded walk of the root's files by
+      extension, and the answer that a root holds nothing parsable — with the route that answers for such a root
+      named in the tool's own words. Verify:
+      `node --test tools/agent-extensions/repo-index.language.test.mjs` runs three fixture roots with the spawn
+      replaced by a recorder: a root of `.hs` and `.zig` files only is refused with **no call recorded** and
+      names the languages and the file counts; a **Go-only root records exactly one call**, since the gate must
+      not fire on a language the index reads and this repository is the root it must not fire on; a mixed root's
+      answer carries the count of unread files beside its usual content.
+- [ ] 4.4 Lift the answer's own header out of the XML: `confidence`, `margin_pct`, `bodies`, `reason` and the
+      wait the call spent, stated in the first lines of every `repo_read` answer. Verify: the same suite over a
+      fixture answer whose header says `confidence="low"` and `bodies="0"`, with a recorded wait, puts those
+      facts and the milliseconds before the first `<` of the bundle; a fixture answer carrying
+      `confidence="high"` states the confidence without inventing a warning its header did not carry.
+- [ ] 4.2 Keep the refusal's wording inside the bound the tool's own registration is held to, and name no route
+      a session cannot be given. Verify: the registration-size check (`tools/measure/agent-tool-cost.mjs`) prints
+      `repo_read`'s description and guideline bytes within the bound the file names, and the checker over guidance
+      text reports zero undeclared tool names in it.
+- [ ] 4.3 Install the changed extension through its own installer and prove a running process is untouched.
+      Verify: `tools/agent-extensions/install.sh` reports the replaced file and refuses a destination that differs
+      without `--force`; the wiring tests still pass against the installed copy; and the row states in its evidence
+      that the tools a live pi holds are the ones it started with.
+
+## 5. A skill pays for its place in the prompt
+
+- [ ] 5.1 Land the bound check over the skill listing, with its paired test. Verify: the check computes the
+      listing's bytes the way 1.2 does, and `node --test tools/measure/skill-catalog.test.mjs` shows a fixture
+      catalog one byte over the bound failing with the ten most expensive entries named, and the same catalog
+      trimmed by one entry passing.
+- [ ] 5.2 Set the bound from the measurement 5.1 produces (baseline 13 386 bytes listed, 28 skills), with the date
+      and the instrument beside the number, and trim what this repository's own skills carry: descriptions that
+      decide routing without opening the body, and the hidden marker on any skill reached only by its command.
+      Verify: `node tools/measure/prompt-surface.mjs` prints the listed cost before and after the trims this row
+      made, the check exits 0 under the bound it names, and `tools/agent-skills/install.sh` reports the shipped
+      copy identical to the installed one.
+- [ ] 5.3 Write the items that belong to another repository's installer — ripwire's own skill descriptions naming
+      the languages ripwire reads, and pi-lens's skill descriptions — into this change as upstream text with the
+      reason they are not patched here. Verify: the research file quotes the exact description each catalog ships
+      today, the sentence that should replace it, and the command that would overwrite a hand-edit; the drift
+      report answers `unowned` for both catalogs.
+- [x] 5.4 Make `tools/measure/knowledge-hygiene.py` speak of the tree of 2026-11-10: a project rule file and a
+      note file that the reader removed are reported `absent` with the commit that removed them (`2eb272f`,
+      2026-11-10), the machine-wide file the installer writes is named as where the shared rules live, and the
+      rest of the figures keep printing. Verify: `python3 tools/measure/knowledge-hygiene.py` exits 0 on this
+      checkout printing the two absent rows instead of a `FileNotFoundError`, and
+      `python3 tools/measure/test_knowledge_hygiene.py` reports 0 failures and 0 errors, one of its tests
+      holding the scratch tree where the note file was deleted on purpose.
+  Measured 2026-11-11: `python3 tools/measure/knowledge-hygiene.py` on this checkout exits 0 and prints `rule file present absent since 2eb272f 2026-11-10`, `observations home (NOTES.md) absent since 2eb272f 2026-11-10`, `where the shared rules live /home/brom/.pi/agent/APPEND_SYSTEM.md`, then the surviving figures (slash-command wrappers, verb maps, the closed `mcp__ripwire__` road, restatements) with `bounds broken: 0`. The FileNotFoundError traceback is gone: rule_file_report reports an absent rule file and an absent note file as states carrying their commit (git log --diff-filter=D), and restated_report no longer reads a project file that is not there. `python3 tools/measure/test_knowledge_hygiene.py`: 9 tests, 0 failures, 0 errors - among them test_an_absent_rule_file_is_a_state_and_not_a_traceback (a scratch tree with both files removed on purpose, asserting `absent`, that it is not counted broken, that the machine-wide file is named, and that no byte bound is invented for a file that is not there), test_the_size_bound_is_a_real_one_and_not_a_tautology (a rule file grown past RULE_FILE_BYTES_MAX on a scratch tree breaks the bound, so the bound is proven breakable on a checkout that carries no rule file), and test_no_two_files_of_this_machine_carry_one_verb_map (two fixture catalogs carrying one verb map are found as the duplication the bound exists for; this machine carries none, which the report prints with its reason - the catalog belongs to ripwire's own installer, decision 7).
+
+- [ ] 5.5 Make one instrument own the question "what does the fixed prompt cost": `agent-prompt-cost.py` and
+      `prompt-surface.mjs` both find the newest session and read its system message, so one of the two keeps the
+      rule and the other goes. Verify: the surviving script answers the MCP-entry question the retired one was
+      written for (the `<mcp_servers>` block as sent, and the lines naming one server), its paired test holds the
+      rule with a fixture session, `python3 tools/measure/test_knowledge_hygiene.py` and `node --test
+      tools/measure/` are both green afterwards, and the research file names the surviving instrument beside
+      every number that came from the retired one.
+
+## 6. The route table and the shell's remaining share
+
+- [ ] 6.1 Make the census group by the installed table's rows, so a report number and a table row are the same
+      name, and keep an explicit `unrouted` group for calls no row covers. Verify:
+      `node --test tools/measure/bash-census.test.mjs` asserts every bucket the script prints is a row of the
+      installed table fixture, and a fixture call no row covers lands in `unrouted` with the command quoted.
+- [ ] 6.2 Re-read the transcripts after the table has been installed for the sessions that started afterwards, and
+      record the delta of the two groups the table exists to move: whole-file reads printed through the shell, and
+      searches for a program-element name. Verify: the research file carries both windows with their start and end
+      timestamps and the counts in each, states plainly that no run was staged to produce them, and the delta is
+      the row's own number rather than an opinion about habits.
+
+## 7. Integration
+
+- [ ] 7.1 Run the whole green set on the final tree and quote its counts: `go build ./...`, `go vet ./...`,
+      `go test ./...`, `gofmt -l .` empty, `node --test` over `tools/`, and `python3 tools/measure/test_knowledge_hygiene.py`
+      with zero failures. Verify: the row's evidence carries the pass counts and the byte figures the change
+      promised (skill listing, tool declarations, rules file).
+- [ ] 7.2 Rehearse the deploy in a temporary clone with a temporary agent directory as HOME, run `install.sh`
+      there, then `install.sh --check`. Verify: the rehearsal transcript is kept under this change's directory,
+      every declared part answers `installed`, and the exit is 0 — which is the row that proves a second machine
+      gets this environment from the repository rather than from this one.
+
+## Workflow follow-up
+
+- Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`
+  reports it valid and no open row remains.
+- The upstream items of 5.3 stay open outside this repository: the fix belongs to ripwire's and pi-lens's own
+  installers, and no row here may be ticked by editing their files on this machine.
