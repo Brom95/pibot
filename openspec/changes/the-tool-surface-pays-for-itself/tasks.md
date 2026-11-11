@@ -32,18 +32,20 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
 
 ## 2. The installer brings up the environment a session of this clone needs
 
-- [ ] 2.1 Ship `tools/agent-rules/AGENTS.md` — the machine-wide routing table, one row per kind of question,
+- [x] 2.1 Ship `tools/agent-rules/AGENTS.md` — the machine-wide routing table, one row per kind of question,
       naming the tool that answers it and the rows that stay the shell's — and have `install.sh` install it at
       `<agent-dir>/AGENTS.md`, refusing a destination it did not write. Verify: `node --test` over the installer's
       wiring test reports `installed` on a fixture agent directory, `differs` and a non-zero exit when the
       destination holds other bytes, and a second run writes nothing; and the checker refuses a row naming a tool
       that no session of this machine is declared to hold.
-- [ ] 2.2 Add the row that routes a code question to a code-intelligence tool and the rows that keep the shell
+  Measured 2026-11-11: node --test tools/agent-environment/installer.test.mjs - 5 passed on a fixture machine (a HOME of its own): first run `missing agent/AGENTS.md <- tools/agent-rules/AGENTS.md`, second run `installed` with the file's mtime unchanged, a hand-edited copy `differs` then restored byte for byte, a foreign file `unowned` and refused until --force. The checker over the table itself: node tools/measure/guidance-tool-names.mjs - `guidance files read: 8`, `names a session can be given: 175`, `undeclared names in guidance: 0, names close to a declared one: 0`, exit 0.
+- [x] 2.2 Add the row that routes a code question to a code-intelligence tool and the rows that keep the shell
       (a literal string, a build, a test run, git, a service's journal) in the file 2.1 installs, under the byte
       bound recorded in that row. Verify: `python3 tools/measure/knowledge-hygiene.py` exits 0 with the rules-file
       bytes under the bound the file names, and a fixture table with one extra 8 KB section is reported as over
       the bound.
-- [ ] 2.3 Put the language server a Go session needs onto a path both a console and the daemon resolve:
+  Measured 2026-11-11: python3 tools/measure/knowledge-hygiene.py - exit 0, `bounds broken: 0`, reporting the shared rules file `/home/brom/.pi/agent/AGENTS.md bound == 1`. python3 tools/measure/test_knowledge_hygiene.py - Ran 9 tests, OK, among them test_the_size_bound_is_a_real_one_and_not_a_tautology, which grows a rules file past RULE_FILE_BYTES_MAX on a scratch tree and sees the bound break. The repository's copy is 3970 bytes (tools/agent-rules/AGENTS.md): the routing rows, and the rows that leave git, builds, tests, a service's journal and a literal string to the shell.
+- [x] 2.3 Put the language server a Go session needs onto a path both a console and the daemon resolve:
       `install.sh` links a program the machine has already built into the directory both look in, and says which
       path it resolved and which version. Verify: `bash tools/agent-environment/test/install-path.sh` on a fixture
       HOME with a built program off the path leaves that program resolvable and prints `installed`; the same test
@@ -51,35 +53,41 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       The before half is quoted from pi-lens's own log: `spawn failure classified {"kind":"tool-not-found","command":"gopls"}`
       at 2026-11-11T10:19:13.498Z and 10:19:34.868Z; the after half is the machine's own configuration answer
       naming the `go` server `selected` for `internal/pi/manager.go`.
-- [ ] 2.4 Add `install.sh --check`, printing one line per declared part with `installed` / `differs` / `missing` /
+  Measured 2026-11-11: bash tools/agent-environment/test/install-path.sh - `both answers are the answers the installer owes`, exit 0: a fixture HOME holding gopls in go/bin off every path prints `installed .local/bin/gopls <- <path> (gopls version: test-fixture ...)` and leaves it executable at that path; the same install on a HOME without the program prints `missing .local/bin/gopls` with `language server` in the line and exits non-zero. Before half, from pi-lens's log: the gopls spawn failures classified `tool-not-found`, 15 of them. After half: effective_config on internal/pi/manager.go answers the `go` server `selected`.
+- [x] 2.4 Add `install.sh --check`, printing one line per declared part with `installed` / `differs` / `missing` /
       `unowned` and the two paths it compared, exiting non-zero when anything is missing or differs, and writing
       nothing. Verify: `bash tools/agent-environment/test/drift.sh` shows `differs` plus non-zero exit for a
       hand-edited fixture copy, `missing` for a part removed from the fixture machine, `unowned` for a file the
       repository never wrote, and all `installed` plus exit 0 on a fixture that was only ever installed.
-- [ ] 2.5 Carry in that report the parts pibot's environment assumes but does not own — the pi packages a
+  Measured 2026-11-11: bash tools/agent-environment/test/drift.sh - `all four words answer on a fixture machine`, exit 0: only-ever-installed reports every line `installed` and exits 0; a hand-edited copy reports `differs` and exits non-zero; a removed part reports `missing` and exits 0; a file the repository never wrote reports `unowned`, exits non-zero, survives the install refused without --force. install.sh carries the same door (`--check) CHECK_ONLY=1`, install.sh:45) and calls tools/agent-environment/. On this machine ./tools/agent-environment/check.sh prints four `installed` lines and exits 0.
+- [x] 2.5 Carry in that report the parts pibot's environment assumes but does not own — the pi packages a
       session of this project is given — as `installed` with the version, `undeclared` when a copy sits in the
       host's package directory with no declaration behind it, or `missing` with the command the reader would run
       himself; and on the install verb, declare them through the host's own command so a host update keeps
       reconciling them. Verify: `node --test tools/agent-environment/pi-packages.test.mjs` answers `installed`,
       `missing`, `undeclared`, `extra` and the host command absent on a fixture agent directory, the check verb
       declares nothing; the machine's own report names `pi-lens` with the settings file it read and the version.
-- [ ] 2.6 Track `.pi-lens.json` as this project's own voice and nothing else: the rule that a report script in
+  Measured 2026-11-11: node --test tools/agent-environment/pi-packages.test.mjs - 7 passed on a fixture agent directory with a fake `pi` recording its argv: `installed` with the version and the settings file named; `missing` naming the capability and printing `pi install npm:pi-lens`, with check declaring nothing; `undeclared` for a copy present with no declaration, exiting non-zero; a pi extension the repository does not assumed named `extra` at exit 0; no pi CLI on the path names what cannot be brought up, exits non-zero, and edits nothing; a settings file that does not parse is `unreadable`. On this machine: `installed npm:pi-lens 4.4.11 (declared in /home/brom/.pi/agent/settings.json)`, npm:@sting8k/pi-vcc 0.11.2, npm:pi-unsloth-webtools 0.11.0, plus `extra npm:@juicesharp/rpiv-ask-user-question 2.15.0`, exit 0.
+- [x] 2.6 Track `.pi-lens.json` as this project's own voice and nothing else: the rule that a report script in
       `tools/measure/` prints through the console by design, naming the path and the rule — and no machine's
       list of linters, which is false the moment the reader opens another project. Verify: `git ls-files` names
       `.pi-lens.json`, that file holds no runner list, editing a file under `tools/measure/` that prints a
       report no longer raises the console advisory, and `effective_config` names the tier every setting came from.
-- [ ] 2.7 Generate the machine's own settings for a tool this repository does not own — the runners whose
+  Measured 2026-11-11: `git ls-files` names `.pi-lens.json`, and the file holds two rule exemptions with their paths and no runner list: `no-console-except-error` and `console-leftover-debug` for `tools/measure/**`. Editing tools/measure/prompt-surface.mjs, a report script that prints through the console on purpose, answers `JavaScript/TypeScript clean` where the same file earlier raised `console-leftover-debug`. effective_config names the tier each setting came from: provenanceCounts `{global: 18, project: 4}` over the documents `global ~/.pi-lens/config.json` and `project /media/brom/storage/Projects/personal/pibot/.pi-lens.json`.
+- [x] 2.7 Generate the machine's own settings for a tool this repository does not own — the runners whose
       binary this machine does not have, off; the ones it has, left alone — asking the same question the tool
       asks when it resolves a program, writing only the keys it owns and refusing a file it did not write.
       Verify: `node --test tools/agent-environment/lens-config.test.mjs` answers all four states on a fixture
       machine, a binary appearing takes its runner back off the list, and every emitted id is one the installed
       tool accepts; `effective_config` on a file of this repository reads both the machine tier and the project
       tier, and leaves a runner whose binary lives in the tool's own directory selected.
-- [ ] 2.8 Keep the machine's fact out of the project's file, so the same clone works on any project: no
+  Measured 2026-11-11: node --test tools/agent-environment/lens-config.test.mjs - 6 passed on a scratch HOME and PATH: a runner with no binary anywhere is off; a binary placed in the path keeps its runner on; a binary appearing later turns the file to `differs` on check and takes the runner off on install; a reader's own top-level key and a subkey of a key the generator owns are written back; a file without our mark is `unowned`, untouched until --force; a file that does not parse is `unreadable` and untouched. Every emitted id is asserted against the set the installed pi-lens accepted. On this machine the generated file turns off 11 runners and 2 language servers, and effective_config on tools/measure/bash-census.mjs denies eslint, oxlint and biome-check-json while the runners whose binaries sit in ~/.pi-lens/bin and ~/.pi-lens/pip-tools/bin stay selected.
+- [x] 2.8 Keep the machine's fact out of the project's file, so the same clone works on any project: no
       language a repository holds is named in the generated settings, and no machine's binaries in the project's.
       Verify: `git ls-files` plus the two files' contents — the project file names paths of this repository and
       no runner, the generated file names runners and no path of this repository — and the environment layer
       installs the pair on a fixture HOME without asking which language the next project will be.
+  Measured 2026-11-11: The two files read apart, which is what the row asks for. `git ls-files` plus the file's contents: `.pi-lens.json` names two paths of this repository and no runner. The generated `/home/brom/.pi-lens/config.json` names 11 runners and 2 language servers and no path of this repository. Nothing in either path asks which language the next project is: `node --test tools/agent-environment/installer.test.mjs` runs the install with both command steps on a fixture HOME holding no Go, no Python and no JavaScript project, 5 passed, and `bash tools/agent-environment/test/drift.sh` exits 0 on that same machine.
 
 ## 3. The code intelligence the project pays for answers in this language
 
