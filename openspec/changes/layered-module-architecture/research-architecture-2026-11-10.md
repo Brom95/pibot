@@ -194,14 +194,21 @@ speakable (§5). So the dependency the measurements support runs:
    their names.
 5. **9.3** — `internal/pi`, `internal/bot`, `internal/format` are deleted; nothing is left to delete before this
    happens, which is why the row has stayed open through every re-measurement.
-6. **10.1** (with 10.2's live half) — the gate on the final tree.
+6. **10.1** — the gate on the final tree: `go build ./...`, `go vet ./...`, `go test ./...`. The live half this
+   step once carried with 10.2 and 12.4 is settled, not owed: the Master ruled on 2026-11-11 that rows are
+   proven by well-written unit tests, and he opens a change with the bug himself if the installed service
+   misbehaves.
 
 Rows 12.5c and 14.7 sit outside that chain: neither blocks another row, and each now waits on one decision, not on
 a closed row.
 
-If the order in this section is adopted, it re-decides the order the Master gave on 2026-11-04 for the part of it
-that put 5.2 before 7.1. The decision is his; what this page adds is that 5.2 cannot be answered before the
-capabilities it refuses for exist in the centre, and the measurements of where they live are §4's table.
+The order in this section re-decides the part of the order the Master gave on 2026-11-04 that put 5.2 before
+7.1. He answered on 2026-11-11, and his answer is a criterion rather than a choice: «сначала адаптируй все под
+реальность в кодовой базе. суть этого изменения была в том, чтобы развести разные элементы системы по разным
+слоям абстракций» — which is what §4's table and §5's counts say the tree needs. What his word changes first is
+this page's own kind of object: the row headers were rewritten against the tree of 2026-11-11 (tasks.md records
+each rewrite), because a row that describes a tree which no longer exists cannot be the completion criterion of
+anything.
 
 ## 9. The gate on the day this page was written
 
