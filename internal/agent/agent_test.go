@@ -353,7 +353,7 @@ func repoRoot(t *testing.T) string {
 // or removing a method is a visible decision with a task behind it, and so a signature
 // drift is caught at the adapter instead of at a caller's convenience.
 var portShape = map[string][]string{
-	"RunDriver":      {"Abort", "Compact", "CutTurn", "PromptRun"},
+	"RunDriver": {"Abort", "Compact", "CutTurn", "PromptRun"},
 	// SessionCatalog embeds LiveSession rather than repeating it: the three asks of a live process are
 	// declared once, in LiveSession, and the four record reads are what is left over for a centre holding
 	// the agent's records without a live process. The declared set below is the four; a centre holding
