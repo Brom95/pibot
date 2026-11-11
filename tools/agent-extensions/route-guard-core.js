@@ -214,7 +214,14 @@ export const CEILINGS = new Map([
 	["list-what-is-there", 2],
 ]);
 
-/** The number in force for one row: a number the machine set wins over the row's own; anything else is the row's. */
+/**
+ * The number in force for one row: a number the machine set wins over the row's own; anything else is the row's.
+ *
+ * @param {string} bucket the row the call was sorted into
+ * @param {number|null|undefined} given what the machine set - a finite number at or above zero, or null when unset
+ *   for "each row decides" and anything unparseable falling back to the same
+ * @returns {number}
+ */
 export function ceilingFor(bucket, given) {
 	if (typeof given === "number" && Number.isFinite(given) && given >= 0) return given;
 	return CEILINGS.get(bucket) ?? 1;
