@@ -7,14 +7,50 @@ import (
 	"github.com/brom/pibot/internal/contract"
 )
 
-// Prompt is one request to work: what the user said, what came with it, and the trace
-// the whole chain is identified by. Media are references, never bytes: the adapter is
-// the only layer that turns a reference into something an agent can consume, and the
-// centre never holds payload content.
+// Prompt is one request to work: what the reader said, what came with it, why it is being said now, and
+// the trace the whole chain is identified by.
+//
+// The bytes of a reader's own image travel here as a value rather than as a reference, which narrows
+// design.md D5's "media are references, never bytes" for the one case that cannot wait for a file: pi
+// takes an image inline (docs/rpc-commands.md), and the interface already held these bytes today and
+// handed them to the agent side as that agent's own type. What the rule keeps doing is what it was for:
+// no layer other than the two ends reads the bytes, and the centre only carries them.
 type Prompt struct {
-	Text  string
-	Media []contract.MediaRef
+	// Text is the words going in front of the agent. For the purposes whose words the agent side owns —
+	// the ask for a missing answer, the notice about a cut turn — the centre may leave it empty and this
+	// side composes them, because it is the agent being spoken to.
+	Text string
+
+	// Images are the reader's own pictures, as the bytes the interface read from him.
+	Images []Image
+
+	// Files are the local paths of the documents the reader attached, which the agent reads as text
+	// beside his words. The interface saved them there; this side only says where.
+	Files []string
+
+	// Purpose is why this text is going in. It is the centre's reason, never a command name: pi says the
+	// reason a text is sent is a different command each time (docs/rpc-commands.md), and which one is
+	// this side's knowledge.
+	Purpose PromptPurpose
+
+	// Patience is how long this send may wait on the agent's own work before the answer becomes "the
+	// harness has not answered". The number is the centre's decision; what waiting costs is this side's.
+	Patience time.Duration
+
+	// Ending is the ending the ask is about, for the purposes that ask about one: the words of the ask are
+	// composed from what the turn reached, and the centre carries back the Ending it was given rather than
+	// measuring the ending again from the text its draft happens to hold.
+	Ending *Ending
+
+	// Trace correlates the request with the input that caused it.
 	Trace contract.TraceID
+}
+
+// Image is one picture a reader sent: the bytes the interface read, and what kind they are. The agent
+// side decides what its agent wants them encoded as; no other layer encodes them.
+type Image struct {
+	Bytes    []byte
+	MimeType string
 }
 
 // PromptDisposition is what the agent answered about the prompt itself. It is not a
@@ -47,6 +83,16 @@ const (
 type RunResult struct {
 	Disposition PromptDisposition
 	Trace       contract.TraceID
+
+	// Refusal is why the text did not reach the agent, in the names the centre acts on, and RefusalNone
+	// when it reached it. It is a value and not an error because the three facts that let a centre replace
+	// a harness are ordinary answers about one, not failures of the call itself.
+	Refusal PromptRefusal
+
+	// Reason carries the agent's own words about a refusal it gave — content the agent produced, never
+	// wording this daemon chose — so a reader can be told what the agent said rather than only that it
+	// said something.
+	Reason string
 }
 
 // RunOutcome is the settled end of one run: the agent's own account of why it stopped,

@@ -87,6 +87,15 @@ func (d *cutRunDriver) cutCount() int {
 	return len(d.cut)
 }
 
+// CutTurn is the reader's stop, and this fake answers it through the same bookkeeping Abort uses: the
+// drain drives the turn-ending ask, and it does not care which door a stop came in through, only that
+// the turn ended. Row 14.5 of layered-module-architecture grew the method; the fake grows it here so
+// the assertion below keeps proving the drain's door is the port and not a seam of its own.
+func (d *cutRunDriver) CutTurn(ctx context.Context, conv contract.ConversationID, reason string, patience time.Duration, mayEndProcess bool) (agent.CutVerdict, error) {
+	err := d.Abort(ctx, conv)
+	return agent.CutVerdict{Acknowledged: err == nil}, err
+}
+
 var _ agent.RunDriver = (*cutRunDriver)(nil)
 
 // recordingRestartDoor is the door the composition root hands a centre that wants a fresh process:

@@ -1,0 +1,301 @@
+package agent
+
+import (
+	"context"
+	"errors"
+
+	"github.com/brom/pibot/internal/contract"
+)
+
+// What a live agent is, and what the centre may ask of one.
+//
+// Row 14.5 of layered-module-architecture, under Decision 16 (the Master, 2026-11-11): «Менеджер
+// отвечает за управление, а адаптер за запуск одного конкретного харнеса». The manager controls; the
+// adapter launches one specific harness. So the raising, holding and releasing of a live agent
+// belongs to the concrete agent side, and the centre holds no harness of its own — it holds this
+// package's ports and addresses a conversation through them.
+//
+// Before this file the centre did all of it itself: `Session.Client` was a value of the pi adapter's
+// own type, raised by `startClient` (whose default is the adapter's spawn), subscribed to, probed,
+// replaced when it stopped answering, and read as a `map[string]any` of pi's own field names. Measured
+// 2026-11-11: 46 sites naming the adapter in four production files of `internal/pi`. The guard that
+// says when this is done living is `TestTheCentreRaisesNoHarnessOfItsOwn` in internal/pi.
+//
+// What stays out of this file on purpose: every decision. Which conversation works in which project,
+// which run is open, what is parked in a queue, what a reader is owed and what a restart left cut are
+// the centre's, and no port here takes an opinion about them. A port here answers one question about
+// one live agent, in the words this package owns.
+
+// HarnessLauncher is the ability to raise one live agent for one conversation, to let go of it, and to
+// replace the machinery behind it when the centre has decided the old one answers nothing more.
+//
+// It is conversation-keyed for the same reason every other port here is: the centre addresses a
+// conversation, and which process serves it — a pipe to a child, a socket, a remote session — is this
+// side's business and nobody else's. The centre's own registry of live sessions stays the one answer
+// to "is this conversation live"; this side never asks that question back.
+type HarnessLauncher interface {
+	// Raise brings up the live agent for this conversation in dir and starts reporting what that agent
+	// says about its work to the door the centre stands behind. It returns only once the agent can be
+	// asked something: a harness that came up and cannot answer is not reported as a live agent, and the
+	// launcher is free to have raised and released more than one attempt getting to that answer — what a
+	// specific agent needs in order to be sure of itself is that agent's own knowledge.
+	Raise(ctx context.Context, conv contract.ConversationID, dir string, reports RunNotices, asks DialogHost) error
+
+	// Release ends the live agent for this conversation and forgets it. A conversation with no live agent
+	// is not an error: letting go of something already gone is what letting go means.
+	Release(ctx context.Context, conv contract.ConversationID) error
+
+	// Revive replaces the machinery behind a live agent with a fresh one, in the same project directory,
+	// reporting to the same door. The centre asks for it when it has measured that the old one will
+	// answer nothing more; whether that measurement licenses a replacement is the centre's decision and
+	// is never made here.
+	Revive(ctx context.Context, conv contract.ConversationID) error
+}
+
+// RunNotices is the door the centre stands behind while a live agent works. The adapter reads its own
+// agent's event shapes — no other layer in this tree reads them — and hands each thing the agent said
+// about its work through this door, in the order the agent said it.
+//
+// One method, so the order the notices arrive in is the order this side read them. A second method per
+// notice kind would let a centre subscribe to some of a run and miss the rest, and a callback handed to
+// the adapter would be the inversion D3 of design.md refuses.
+type RunNotices interface {
+	// Notice carries one thing a live agent said about its work. It does not block the adapter: a centre
+	// that cannot keep up says so by dropping and counting, which is the rule the bus underneath it
+	// already runs by.
+	Notice(ctx context.Context, conv contract.ConversationID, notice Notice)
+}
+
+// NoticeKind is one thing a live agent said about its work, named in this project's words. Which of the
+// agent's own event names became a notice is the adapter's translation and is never asked about here;
+// Decision 17 of design.md is the reason the concepts are designed from pi's facts and named in these
+// words rather than copied from either side.
+type NoticeKind string
+
+const (
+	// NoticeBegins says the agent started a turn. Whether a turn is a run the reader is watching is the
+	// centre's decision, and it may hold the notice back from its reader while an ending is still owed
+	// an ask.
+	NoticeBegins NoticeKind = "begins"
+
+	// NoticeWords carries one closed piece of the agent's working text or answer, in the Block's own kind.
+	// A piece closes when the agent finished writing it: a centre that showed fragments of a half-written
+	// sentence would be showing the agent's drafts as its answers.
+	NoticeWords NoticeKind = "words"
+
+	// NoticeToolBegins carries one tool call the agent started.
+	NoticeToolBegins NoticeKind = "tool_begins"
+
+	// NoticeToolEnds carries one tool call the agent finished, its result paired onto it. The pairing is
+	// this side's: a tool call's identity belongs to whichever agent spoke it, and a centre that paired
+	// by tool name would attach one call's result to another call of the same tool.
+	NoticeToolEnds NoticeKind = "tool_ends"
+
+	// NoticeReport carries one thing the agent said about what it is doing, which is neither its working
+	// text nor its answer: a context it is narrowing, a retry it scheduled, an attempt that failed.
+	NoticeReport NoticeKind = "report"
+
+	// NoticeShown carries content the agent's own side asked its reader to be shown without waiting for an
+	// answer. Whether the reader is shown it, and on what, is the centre's and the interface's decision.
+	NoticeShown NoticeKind = "shown"
+
+	// NoticeUncarryable names something the agent's own side asked for that this interface cannot carry at
+	// all — a window title, a widget, an editor buffer. The centre states the refusal rather than staying
+	// silent about a thing it decided not to do; `asked_for` names what was asked, in the words of whoever
+	// asked it, and nothing here pretends those words mean something to another agent.
+	NoticeUncarryable NoticeKind = "uncarryable"
+
+	// NoticeEnds carries how the turn reached its end, with the words the agent left behind.
+	NoticeEnds NoticeKind = "ends"
+
+	// NoticeSettled says the agent will continue this turn no further. It is not the end of the run the
+	// centre reports: an ending owed an ask is still owed it when the agent settles, and closing the run
+	// on a settle is what handed a reader their outcome line six seconds before the agent wrote the
+	// answer the ask produced (measured 2026-11-03 22:31:55 and 22:32:01).
+	NoticeSettled NoticeKind = "settled"
+
+	// NoticeExited says the live agent is gone: the process this side was reading stopped. What a centre
+	// owes a run that never reported its end is the centre's, and this notice says only that it never will.
+	NoticeExited NoticeKind = "exited"
+)
+
+// Notice is one thing a live agent said about its work, translated out of the agent's own event shapes.
+//
+// Which fields mean something depends on Kind: the content kinds carry Block (working text, a report,
+// a tool call, a show request), NoticeEnds carries Ending, NoticeUncarryable carries AskedFor, and the
+// rest carry nothing. A notice never carries the agent's own event name: a centre that switched on it
+// would be reading an implementation's vocabulary through a port built to keep it out.
+type Notice struct {
+	Kind NoticeKind
+	// Block is the content, for the kinds that carry content. The adapter has already read the agent's
+	// shapes into this package's block vocabulary: which tool, what it was asked with, what came back.
+	Block *contract.Block
+	// Ending is how the turn ended, for NoticeEnds.
+	Ending *Ending
+	// AskedFor names what the agent's side asked for, for NoticeUncarryable, in that side's words. It is
+	// carried so the refusal can be stated about a real request rather than about nothing at all.
+	AskedFor string
+}
+
+// Ending is what one live turn of an agent reached: the words it wrote as its answer, the failure it
+// reported if it reported one, and the words it stopped on.
+//
+// It is the live twin of TurnEnding, which is the same question asked of a record the agent keeps. They
+// are two types because the answers come from two places and one of them cannot be recovered after the
+// process is gone: a live turn still holds the text it streamed, and a record holds only what the agent
+// chose to persist (docs/message-types.md: a pending assistant message is not written at all).
+type Ending struct {
+	// Reached names what the turn reached, in the ending names internal/contract owns — the two a reader
+	// is left without a report for are contract.RunEndingWithoutAnswerWords and
+	// contract.RunEndingCallNotExecuted. Empty says the turn did not reach an ending this side can name,
+	// which is what a process that died mid-turn leaves behind.
+	Reached string
+
+	// Stop is the agent's own word for why the turn stopped. It is carried for the journal and for a
+	// reader's question about the ending; a layer that must act on an end reads Reached, never this.
+	Stop string
+
+	// Answer is the words the agent wrote as its answer, empty when it wrote none.
+	Answer string
+
+	// Failure is the failure the agent reported, empty when it reported none. A failure ends a run as an
+	// error rather than as an answer, which is why it travels apart from Answer rather than inside it.
+	Failure string
+
+	// StoppedOn is the words the turn ended with, which is not the same as the words it wrote along the
+	// way: a long run's earlier prose is what hid two live endings from both the ask and the cause an
+	// interface reads (openspec/changes/the-call-as-text-ending-is-named-and-asked, D1).
+	StoppedOn string
+
+	// Thinking is the reasoning the turn left, for the runs whose working text never arrived piece by
+	// piece. A centre that recovers it for a run which already streamed it would show the same reasoning
+	// twice.
+	Thinking string
+}
+
+// PromptPurpose is why a text is being put in front of the agent.
+//
+// It is a purpose and not a command name because pi itself says the reason a text is sent is a
+// different command each time (docs/rpc-commands.md: prompt, steer, follow_up, clear_queue) — so the
+// reason belongs to the centre, which knows why it is sending, and the command belongs to the adapter,
+// which knows what its agent calls it. A centre that named the command would be naming pi.
+type PromptPurpose string
+
+const (
+	// PurposeReader is the reader's own words: they start a turn of their own.
+	PurposeReader PromptPurpose = "reader"
+
+	// PurposeJoinsRun is the reader's own words again, this time joining the turn already going rather
+	// than waiting behind it. The distinction is the centre's — it is the one holding the run — and the
+	// agent's own word for the door is not spoken here.
+	PurposeJoinsRun PromptPurpose = "joins_the_run"
+
+	// PurposeAskToEnding asks the agent for the answer its turn finished without writing. The words of
+	// the ask are the adapter's, because it is the agent being spoken to, and they are composed from the
+	// Ending the adapter itself reported.
+	PurposeAskToEnding PromptPurpose = "ask_for_the_missing_answer"
+
+	// PurposeTellCutRun tells the agent that the turn its reader was watching was ended on the far side:
+	// restarted, cut, given up on. It is told because this agent does not keep the cut turn where a
+	// reopened session could read it (docs/message-types.md), so nothing inside the session can say it.
+	PurposeTellCutRun PromptPurpose = "tell_about_the_cut_turn"
+)
+
+// PromptDisposition... values extend the ones run.go declares; see PromptRefusal.
+
+// PromptRefusal is why a text did not reach the agent, in the names the centre acts on. The set is
+// closed and each value is a fact about the harness, never a sentence: the interface words a refusal,
+// and only after the centre has decided what its reader is owed.
+type PromptRefusal string
+
+const (
+	// RefusalNone says the text reached the agent. It is the zero value on purpose: a refusal nobody named
+	// is not a refusal.
+	RefusalNone PromptRefusal = ""
+
+	// RefusalHarnessGone is the harness's process gone while the request waited: it will answer nothing
+	// more, which is what makes it one of the three facts that let the centre replace it.
+	RefusalHarnessGone PromptRefusal = "harness_gone"
+
+	// RefusalHarnessStopped is the harness stopped from this side, which likewise answers nothing more.
+	RefusalHarnessStopped PromptRefusal = "harness_stopped"
+
+	// RefusalGaveUpWaiting is the long wait reaching the backstop the adapter wrote down — again nothing
+	// more to be got from this harness, and the reason the number that bound the wait is the adapter's
+	// rather than a pause anyone can fall into.
+	RefusalGaveUpWaiting PromptRefusal = "gave_up_waiting"
+
+	// RefusalHarnessSilent is a read that gave up at its own short bound: the harness is there and said
+	// nothing. It is kept apart from the three above because a quick read that timed out says nothing
+	// about a long send still inside the agent's work.
+	RefusalHarnessSilent PromptRefusal = "harness_silent"
+
+	// RefusalAgentRefused is the agent taking the request and answering that it would not. Its own words
+	// travel in RunResult.Reason, because "the agent refused" alone is a fact a reader cannot act on.
+	RefusalAgentRefused PromptRefusal = "agent_refused"
+
+	// RefusalInsideWork is the agent still inside something it cannot be pulled out of — a context it is
+	// narrowing, a retry it is working through — so this text is not going in right now, and replacing the
+	// harness over it would throw away work the centre already promised to wait out.
+	RefusalInsideWork PromptRefusal = "inside_the_work"
+)
+
+// CutRefusal and the error identities below.
+
+// ErrCutUnacknowledged is the cut that went out and answered nothing inside the bound the centre stated.
+// The healthy case of a cut is measured in milliseconds — 6 ms for a run parked on the agent's own
+// question, 10 ms inside a tool call, 4 ms inside the code sandbox, measured on the pi this machine
+// carries — so a bound that passes is not slowness: it is the agent standing in a state where its own
+// kernel will not end the run, and the reader is owed that fact rather than another wait on top of it.
+var ErrCutUnacknowledged = errors.New("the agent never acknowledged the cut")
+
+// ErrHarnessStopped is a harness this side stopped.
+var ErrHarnessStopped = errors.New("the harness was stopped")
+
+// ErrHarnessGone is a harness whose process exited while a request was waiting on it.
+var ErrHarnessGone = errors.New("the harness process exited while the request was waiting")
+
+// ErrGaveUpWaiting is the long wait reaching the bound the adapter wrote down for it.
+var ErrGaveUpWaiting = errors.New("the wait for the harness gave up at its bound")
+
+// ErrReadUnanswered is a quick read that gave up at its own short bound: the harness is there and did
+// not answer, which is the fact that lets a centre ask a fresh one about the same conversation.
+var ErrReadUnanswered = errors.New("the harness did not answer the read")
+
+// CutVerdict is what ending a turn reached, with the two facts that make it readable.
+//
+// The verdict is the centre's to interpret and this side's to report: which of the four things a stop
+// turned out to be is decided by the centre from this verdict together with what it holds about the run,
+// and never here.
+type CutVerdict struct {
+	// Acknowledged says the agent said the session is idle.
+	Acknowledged bool
+
+	// ParkedQuestions is how many questions of the agent's stood open in front of the reader when the cut
+	// went out. A stopped question is a fact the reader has a right to hear: he was being asked something,
+	// and the answer he never gave is not an answer he owes.
+	ParkedQuestions int
+
+	// Refusal is the agent's own answer when it answered the cut by saying no, and RefusalNone when it
+	// did not refuse.
+	Refusal PromptRefusal
+
+	// Reason carries the agent's words about a refusal — content the agent produced, never wording this
+	// daemon chose — so the notice can say what the agent said instead of only that it said something.
+	Reason string
+}
+
+// The ask a live turn needs lives on RunDriver rather than on an interface of its own: driving the work
+// in front of the agent is one capability, seen from the two sides of a turn, and D2 of design.md is the
+// reason a capability-sized set beats one wide seam. Why a text is being sent travels as the `Purpose`
+// field of agent.Prompt, and the concrete agent side maps that reason onto whatever its agent calls the
+// door — pi states the reason a text is sent is a different command each time (docs/rpc-commands.md), and
+// a centre that named the command would be naming pi.
+
+// ParkedQuestions is the ability to say how many questions a live agent has parked in front of its
+// reader. It is asked before a turn is ended, so that a stop can tell its reader he was being asked
+// something and that his silence is not an answer.
+type ParkedQuestions interface {
+	// ParkedQuestions reports how many of the agent's own questions stand open for this conversation.
+	ParkedQuestions(ctx context.Context, conv contract.ConversationID) int
+}

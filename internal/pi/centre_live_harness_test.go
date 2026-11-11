@@ -148,6 +148,17 @@ func walkHeld(typ reflect.Type, trail []string, seen map[reflect.Type]bool) []he
 	if typ == nil {
 		return nil
 	}
+	// The ownership check happens before the descent, not only in the struct case. Without it a
+	// `func(context.Context, string) (*Client, error)` field walked into the adapter's own struct and
+	// reported the insides of that struct (`pending`, `dialogs`) instead of the one fact that matters —
+	// that the centre holds a harness of one specific agent.
+	if inner := innerType(typ); inner != nil && inner.PkgPath() == concreteAgentSide {
+		via := "the value itself"
+		if len(trail) > 0 {
+			via = strings.Join(trail, ".")
+		}
+		return []heldValue{{path: describe(typ), via: via}}
+	}
 	if seen[typ] {
 		return nil
 	}

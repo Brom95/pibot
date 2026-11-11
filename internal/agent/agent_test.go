@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -352,7 +353,7 @@ func repoRoot(t *testing.T) string {
 // or removing a method is a visible decision with a task behind it, and so a signature
 // drift is caught at the adapter instead of at a caller's convenience.
 var portShape = map[string][]string{
-	"RunDriver":      {"Abort", "Compact", "PromptRun"},
+	"RunDriver":      {"Abort", "Compact", "CutTurn", "PromptRun"},
 	"SessionCatalog": {"ClearSettled", "CurrentSession", "History", "NameSession", "SessionByRef", "Sessions", "SetSession"},
 	// SessionRecords arrives with change layered-module-architecture, row 14.5. The centre read the
 	// agent's own session records as its own machinery: it built the adapter's store value, named the
@@ -376,6 +377,18 @@ var portShape = map[string][]string{
 	"Resumer":        {"ResumeRun"},
 	"RestartDoor":    {"RequestRestart"},
 	"Reporter":       {"Report"},
+	// HarnessLauncher, RunNotices and ParkedQuestions arrive with row 14.5 of
+	// layered-module-architecture, under Decision 16: «Менеджер отвечает за управление, а адаптер за
+	// запуск одного конкретного харнеса». Raising a live agent, being told what it said while it worked,
+	// and asking how many of its questions stand open in front of a reader are three capabilities, and
+	// they are declared apart from one another because a centre wants them at three different moments:
+	// once when it opens a conversation, continuously while a run goes, and once before it ends a turn.
+	//
+	// RunDriver grows CutTurn in the same step: it is the reader's stop, which answers with more than an
+	// error, sitting beside the Abort the drain asks through, which answers with an error and nothing else.
+	"HarnessLauncher": {"Raise", "Release", "Revive"},
+	"RunNotices":      {"Notice"},
+	"ParkedQuestions": {"ParkedQuestions"},
 	// DialogHost arrives with change telegram-dialog-bridge, row 1.2: the question a worker wants its
 	// reader to answer is carried as a value the centre resolves, and one method is the whole shape - a
 	// port with a second method would be a second way to answer the same question.
@@ -597,18 +610,38 @@ func (fakeAdapter) Report(ctx context.Context, conv contract.ConversationID, ev 
 	return nil
 }
 
+// The row 14.5 ports, proved implementable with nothing a centre may not carry: a raise that answers
+// once the agent can be asked something, a notice handed to the centre's own door, a cut that answers
+// with the facts a stop is owed, and a count of the questions standing open in front of a reader. No
+// process, pipe or clock is needed to satisfy these, which is what this file exists to show.
+func (fakeAdapter) CutTurn(ctx context.Context, conv contract.ConversationID, reason string, patience time.Duration, mayEndProcess bool) (CutVerdict, error) {
+	return CutVerdict{Acknowledged: true}, nil
+}
+func (fakeAdapter) Raise(ctx context.Context, conv contract.ConversationID, dir string, reports RunNotices, asks DialogHost) error {
+	return nil
+}
+func (fakeAdapter) Release(ctx context.Context, conv contract.ConversationID) error         { return nil }
+func (fakeAdapter) Revive(ctx context.Context, conv contract.ConversationID) error          { return nil }
+func (fakeAdapter) Notice(ctx context.Context, conv contract.ConversationID, notice Notice) {}
+func (fakeAdapter) ParkedQuestions(ctx context.Context, conv contract.ConversationID) int {
+	return 0
+}
+
 // Compile-time assertions: one per port. If a method is added to a port and not
 // implemented here, this file stops compiling - which is the point.
 var (
-	_ RunDriver      = fakeAdapter{}
-	_ SessionCatalog = fakeAdapter{}
-	_ ProjectSource  = fakeAdapter{}
-	_ CommandSource  = fakeAdapter{}
-	_ RuntimeFacts   = fakeAdapter{}
-	_ ModelCatalog   = fakeAdapter{}
-	_ Resumer        = fakeAdapter{}
-	_ RestartDoor    = fakeAdapter{}
-	_ Reporter       = fakeAdapter{}
+	_ RunDriver       = fakeAdapter{}
+	_ SessionCatalog  = fakeAdapter{}
+	_ ProjectSource   = fakeAdapter{}
+	_ CommandSource   = fakeAdapter{}
+	_ RuntimeFacts    = fakeAdapter{}
+	_ ModelCatalog    = fakeAdapter{}
+	_ Resumer         = fakeAdapter{}
+	_ RestartDoor     = fakeAdapter{}
+	_ Reporter        = fakeAdapter{}
+	_ HarnessLauncher = fakeAdapter{}
+	_ RunNotices      = fakeAdapter{}
+	_ ParkedQuestions = fakeAdapter{}
 )
 
 // TestOneImplementationSatisfiesEveryPort records the shape fact the design leans on: a
@@ -625,6 +658,9 @@ func TestOneImplementationSatisfiesEveryPort(t *testing.T) {
 		Resumer
 		RestartDoor
 		Reporter
+		HarnessLauncher
+		RunNotices
+		ParkedQuestions
 	} = fakeAdapter{}
 	if all == nil {
 		t.Fatal("unreachable")

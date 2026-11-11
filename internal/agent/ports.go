@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -18,9 +19,10 @@ import (
 // RunDriver is the ability to drive a run: put work in front of the agent, stop the
 // work it is doing, and ask it to compress what it remembers.
 type RunDriver interface {
-	// PromptRun puts one prompt in front of the agent for this conversation and
-	// answers immediately with how it was taken. What comes of it arrives later
-	// through Reporter, never through this call's return value.
+	// PromptRun puts one text in front of the agent for this conversation and answers immediately with how
+	// it was taken. What comes of it arrives later through RunNotices, never through this call's return
+	// value. Why the text is going in is carried inside the Prompt, and the agent's own word for that door
+	// is this side's to know.
 	PromptRun(ctx context.Context, conv contract.ConversationID, prompt Prompt) (RunResult, error)
 
 	// Abort ends the turn the agent is working on and waits until the conversation is
@@ -28,6 +30,18 @@ type RunDriver interface {
 	// killed mid-call: the difference between the two is decided by the caller's
 	// patience, not by a different method.
 	Abort(ctx context.Context, conv contract.ConversationID) error
+
+	// CutTurn is the stop as the centre understands it: it ends the turn this conversation is in and
+	// answers with the facts a reader's stop is owed — whether the agent acknowledged it, how many of its
+	// own questions it had to release, and what it said if it refused. `Abort` is the same mechanism
+	// wearing the drain's face: it answers only with an error, which is all a drain can act on.
+	//
+	// `mayEndProcess` is the centre's answer to the one question about a cut this side cannot ask: if the
+	// agent never acknowledges the end of its turn, may the process be ended anyway? A centre holding work
+	// that cannot be resumed — an agent narrowing its own context, measured at 11 min 10 s of local
+	// summarising on this machine — answers no, and the cut stays unacknowledged instead of buying a
+	// restart with the work.
+	CutTurn(ctx context.Context, conv contract.ConversationID, reason string, patience time.Duration, mayEndProcess bool) (CutVerdict, error)
 
 	// Compact asks the agent to compress its own memory for this conversation, with
 	// optional instructions about what to keep. Empty instructions mean no preference.
