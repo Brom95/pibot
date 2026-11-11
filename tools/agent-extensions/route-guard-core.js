@@ -341,6 +341,16 @@ const afterTheRefusals = (bucket, mode) =>
 		? "once the refusals are spent this row is answered in place, by the index, with the search you wrote kept behind it as the fallback"
 		: "once the refusals are spent your own command runs as you wrote it, and the shell keeps its half of the table";
 
+/**
+ * The one decision, made once, over a command and what the session has already done at that row.
+ *
+ * @param {string} command the shell command as the caller wrote it
+ * @param {{mode?: string, counts?: Map<string, number>, ceiling?: number|null}} [options] `mode` is the stance;
+ *   `counts` is the session's tally of each row and is advanced by this call; `ceiling` is a number the machine
+ *   set over every row, or null and undefined for "each row decides its own" - see `ceilingFor`.
+ * @returns {{action: string, bucket: string, tool: string, text: string, command?: string, asked?: string,
+ *   counted?: number, badMode?: string}}
+ */
 export function decide(command, { mode = "escalate", counts = new Map(), ceiling = null } = {}) {
 	const asked = String(command || "");
 	const bucket = questionOf(asked);
