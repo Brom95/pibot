@@ -145,6 +145,61 @@ instrument beside it, and not as a property of the repository.
 - **A harness reload.** Whether a running chat picks the changed surface up without a daemon restart is
   `the-harness-reloads-alone`, and until that change lands, the answer is a restart of the service.
 
+## 4. The two windows the table asked for (row 6.2)
+
+The routing table was installed at **2026-11-11T12:59:18Z** - the modification time of
+`~/.pi/agent/AGENTS.md`, which is the copy the machine runs. Two readings of the census, one on each side of that
+instant, are the whole of this section's numbers. They are not two experiments. Every call in both readings was
+asked in the course of ordinary work; **no run was staged, resumed or repeated to produce them**, and both
+readings are reproducible from the transcripts pi had already written:
+
+```console
+node tools/measure/bash-census.mjs --until 2026-11-11T12:59:18Z
+node tools/measure/bash-census.mjs --since 2026-11-11T12:59:18Z
+```
+
+The window a reading prints is the first and last **call** it counted, by the stamp pi writes on the transcript
+line that carries the call. That is not how the census cut before this section was written - it used to drop a
+session file whose last write fell outside the window - and the difference matters here, because the session that
+was open when the table landed is still open now. Cutting by the file put it wholly in the after window, with the
+morning's calls in it; cutting by the stamp splits one session at 12:59:18Z and puts each call where it was made.
+
+| | before the table | after the table |
+| --- | ---: | ---: |
+| window covered | 2026-10-14T18:44:42.756Z .. 2026-11-11T12:59:10.864Z | 2026-11-11T12:59:18.326Z .. 2026-11-11T19:32:19.061Z |
+| length | about 27 days | 6 h 33 m |
+| session files read (holding a call inside) | 43 (27) | 1 (1) |
+| outer tool calls | 8 825 | 520 |
+| bash asked, direct + from `codemode` | 4 195 + 729 = 4 924 | 277 + 0 = 277 |
+| **bash as a share of what was asked** | **56%** | **53%** |
+| one row per call: `search-symbol-or-literal` | 1 202 (28.7% of direct bash) | 72 (26.0%) |
+| one row per call: `read-a-file`, whole files printed through the shell | 998 (23.8% of direct bash) | 42 (**15.2%**) |
+| search segments by needle shape: identifier-shaped / all read | 1 235 of 3 527 (35.0%) | 74 of 259 (28.6%) |
+| prose and phrase searches | 2 259 | 179 |
+
+The delta row 6.2 asked for, in the two groups the table exists to move: **whole files printed through the shell
+fell from 23.8% of direct bash calls to 15.2%, and searches for a program-element name from 28.7% to 26.0%**. Bash
+as a whole moved from 56% of what was asked to 53%. Those are the row's number and nothing beyond them is claimed
+by them.
+
+Three things the numbers cannot carry, written here so the table is not read as more than it was measured to do.
+
+- **The after window is one session, and it is the session that installed the table.** Six and a half hours of one
+  session, spent largely in this repository, editing the very instruments that count it, is not a sample of the
+  machine's habits. It is the machine under observation while it works on the observation.
+- **The guard was live for 15 minutes of it.** The process that loaded `route-guard` started at 19:17, and the
+  guard answers each row of the table once per session; the rest of the window measures the table sitting in the
+  prompt, which is the thing that has been measurable for a month and is not the thing this change adds.
+  A reading of `--since 2026-11-11T19:17:00Z` counts 8 bash calls of 11 outer calls (73%), which is a number with
+  no meaning at that size.
+- **The before window is a month of other work.** Its 43 files span 27 days and many projects, and the table was
+  not the only thing different about that period; the two windows differ by length by a factor of a hundred.
+
+What the change can honestly say tonight is that the instrument now cuts a window at an instant, names the instants
+it read, splits a session that spans the cut at the stamp of each call, and reports the table it grouped by. The
+habit is measured by re-reading the same transcripts tomorrow, and the row that reads them is 6.2, open until the
+number means something.
+
 ## Erratum: one commit message promised an instrument the tree does not hold
 
 Commit `b520a42` ("measure: the census can be told which window to look at, and both instruments read the table
