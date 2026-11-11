@@ -142,6 +142,19 @@ if [[ -f "${CONFIG_FILE}" ]]; then
       TOKEN_EXPLICIT=1
     fi
   fi
+elif [[ "${REHEARSE}" == "1" && -z "${TOKEN}" ]]; then
+  # A rehearsal proves that a second machine gets this environment out of the repository, and a bot token belongs
+  # to one machine and its chat, so a rehearsal cannot be asked to have one. The placeholder is written to the
+  # caller's own settings file, is not a secret, and is never used: a rehearsal skips the reachability check
+  # below, so nothing is asked of Telegram with it. It lands here, before the non-interactive failure, because
+  # that failure is exactly what a machine with no token would otherwise be stopped for.
+  TOKEN="0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT"
+  log "Rehearsal: no bot token here and none asked for; a placeholder is written to ${CONFIG_FILE} and the reachability check will be skipped."
+  jq -n \
+    --arg token "${TOKEN}" \
+    '{telegramBotToken: $token, telegramAllowedUserId: 0, telegramProjectRoot: "", piCliPath: "", piArgs: null, piProvider: "", piModel: "", workingDir: "", maxSessions: 0, stateFile: "", tempDir: "", logFile: ""}' \
+    > "${CONFIG_FILE}"
+  chmod 600 "${CONFIG_FILE}"
 elif [[ -n "${TOKEN}" ]]; then
   jq -n \
     --arg token "${TOKEN}" \
@@ -169,14 +182,6 @@ if [[ "${TOKEN_EXPLICIT}" == "1" ]]; then
   log "Bot token resolved (environment, existing settings file, or this run's prompt): ${CONFIG_FILE}"
 else
   log "No bot token resolved: the daemon starts without one and cannot reach Telegram."
-fi
-
-if [[ -z "${TOKEN}" && "${REHEARSE}" == "1" ]]; then
-  # A rehearsal proves that a second machine gets this environment out of the repository, and a bot token
-  # belongs to one machine and its chat. The placeholder is not a secret and is never used: a rehearsal skips
-  # the reachability check below, so nothing is asked of Telegram with it.
-  TOKEN="0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT"
-  log "Rehearsal: no bot token here, and none asked for. A placeholder was written to ${CONFIG_FILE}; the reachability check is skipped."
 fi
 
 if [[ -z "${TOKEN}" ]]; then
