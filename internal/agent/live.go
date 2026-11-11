@@ -199,9 +199,13 @@ const (
 	// restarted, cut, given up on. It is told because this agent does not keep the cut turn where a
 	// reopened session could read it (docs/message-types.md), so nothing inside the session can say it.
 	PurposeTellCutRun PromptPurpose = "tell_about_the_cut_turn"
-)
 
-// PromptDisposition... values extend the ones run.go declares; see PromptRefusal.
+	// PurposeTellReboot tells a process woken for a conversation whose run this bridge's restart cut that
+	// it woke in a new bridge. It is the same fact as the cut-run notice, told at the moment the process
+	// comes up rather than at the reader's next message, and it carries the ask for a missing answer when
+	// this centre's reading of the agent's own record says the cut turn left its reader without a report.
+	PurposeTellReboot PromptPurpose = "tell_about_the_reboot"
+)
 
 // PromptRefusal is why a text did not reach the agent, in the names the centre acts on. The set is
 // closed and each value is a fact about the harness, never a sentence: the interface words a refusal,
@@ -285,12 +289,10 @@ type CutVerdict struct {
 	Reason string
 }
 
-// The ask a live turn needs lives on RunDriver rather than on an interface of its own: driving the work
-// in front of the agent is one capability, seen from the two sides of a turn, and D2 of design.md is the
-// reason a capability-sized set beats one wide seam. Why a text is being sent travels as the `Purpose`
-// field of agent.Prompt, and the concrete agent side maps that reason onto whatever its agent calls the
-// door — pi states the reason a text is sent is a different command each time (docs/rpc-commands.md), and
-// a centre that named the command would be naming pi.
+// The asks a centre makes of a live agent's work — a text put in front of it, a turn ended, a memory
+// narrowed — are `RunDriver`, declared beside the other ports in ports.go, and `ParkedQuestions` below.
+// They are named here because this is the file that says what a live harness is, and a reader who wants
+// the method-by-method contract of a run should read the port, not a second copy of it.
 
 // ParkedQuestions is the ability to say how many questions a live agent has parked in front of its
 // reader. It is asked before a turn is ended, so that a stop can tell its reader he was being asked
@@ -298,4 +300,28 @@ type CutVerdict struct {
 type ParkedQuestions interface {
 	// ParkedQuestions reports how many of the agent's own questions stand open for this conversation.
 	ParkedQuestions(ctx context.Context, conv contract.ConversationID) int
+}
+
+// LiveSession is what a live agent says about the session it is working in, and the two changes a centre
+// can ask it to make to that session: move onto another one of its own sessions, and put a name on the
+// one it is in.
+//
+// It is the live half of SessionCatalog, and SessionCatalog embeds it rather than repeating it, because
+// "which session is this conversation on" has one answer and a centre holding a record store must not be
+// required to also hold a live process. The four members left outside are reads of the records the agent
+// keeps, which a centre answers from the store it was handed; these three are asks of the process, which
+// a centre can answer only while one is standing.
+type LiveSession interface {
+	// CurrentSession reports the session this conversation's live agent is working in. An agent that
+	// answers no session for this conversation is reported as an error, not as a blank: a blank would read
+	// as a session the centre could switch to.
+	CurrentSession(ctx context.Context, conv contract.ConversationID) (SessionMeta, error)
+
+	// SetSession moves this conversation's live agent onto the named session of its own.
+	SetSession(ctx context.Context, conv contract.ConversationID, ref SessionRef) error
+
+	// NameSession puts a name on the named session, or clears it when the name is empty. It is refused
+	// when no live agent is working in that session: naming a session nothing can show a name for is worse
+	// than a refusal that says why, and this centre names only the session a reader can be looking at.
+	NameSession(ctx context.Context, ref SessionRef, name string) error
 }

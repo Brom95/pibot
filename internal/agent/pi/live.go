@@ -1,0 +1,631 @@
+package pi
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
+)
+
+// The live half of this adapter: raising one pi process for one conversation, saying the words that
+// process reads, and translating what it says back into the core's notices.
+//
+// Decision 16 of design.md, the Master's word of 2026-11-11: «Менеджер отвечает за управление, а
+// адаптер за запуск одного конкретного харнеса». Before this file the centre did the raising itself —
+// `internal/pi` spawned the process, held it as `Session.Client`, probed it, replaced it when it
+// stopped answering, subscribed to its events and read those events as `map[string]any` of pi's own
+// field names. Row 14.5 of layered-module-architecture is the row that moves it, and
+// `TestTheCentreRaisesNoHarnessOfItsOwn` in internal/pi is what says when it is done.
+//
+// What is deliberately *not* here: any opinion about conversations. Which conversation works in which
+// project, which run is open, what a reader is owed and what a restart left cut stay with the centre,
+// and this package asks no question back about them. The map below is not a second answer to "which
+// conversations are live" — that fact belongs to the centre's registry and is never asked here. What
+// this map answers is which process this adapter raised for a conversation it was told to serve, which
+// is this side's own bookkeeping and invisible to every other layer.
+
+// defaultTurnWait is the bound this side puts on a send waiting on pi's own work when the centre states
+// no patience of its own. It is the number the centre had been passing on every call since row 12.13
+// measured that a preflight can sit inside an automatic compaction; a centre that passes a patience
+// wins, and the default exists so that a call site which forgot the question waits long rather than
+// briefly.
+const defaultTurnWait = 30 * time.Minute
+
+// quickReadWait bounds a read of a live pi that should answer at once. It is kept apart from the turn
+// bound because a state read that comes back late says something different from a send that is still
+// inside the agent's work: the first means the process is not answering, the second means it is.
+const quickReadWait = 15 * time.Second
+
+// Launcher raises pi processes and answers, by conversation, what a centre may ask of one.
+type Launcher struct {
+	cliPath string
+	args    []string
+
+	// startFn is the spawn, and the seam a test stands something in for. The default is this package's
+	// own raising of a pi rpc process; a test that wants to watch a raise, a probe or a replacement
+	// writes its own and never sits through a real process.
+	startFn func(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error)
+
+	mu   sync.Mutex
+	live map[contract.ConversationID]*live
+}
+
+// NewLauncher starts a launcher that has raised nothing. cliPath and args are what the wiring knows
+// about this machine's pi, and nothing else in this package looks at them.
+func NewLauncher(cliPath string, args []string) *Launcher {
+	return &Launcher{cliPath: cliPath, args: args, live: map[contract.ConversationID]*live{}}
+}
+
+// SetSpawn replaces the spawn. It exists for the tests that measure a raise, a probe or a replacement,
+// and production never calls it: the default is the only way this package knows to raise pi.
+func (l *Launcher) SetSpawn(fn func(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.startFn = fn
+}
+
+// live is one raised pi and the translation standing between its events and the centre's door.
+type live struct {
+	conv    contract.ConversationID
+	dir     string
+	reports agent.RunNotices
+	asks    agent.DialogHost
+
+	mu     sync.Mutex
+	client *Client
+	unsub  func()
+	// reader is this run's reconstruction of what pi produced, and the reader of its one-way records.
+	// Both belong to the side that reads pi's shapes: a centre that reconstructed a run from deltas
+	// would have to know which marker closes which piece.
+	reader *runReader
+}
+
+// Raise brings pi up for one conversation and starts reporting what it says.
+//
+// The return is not ready until pi has answered a state read, and a pi that came up and cannot answer
+// is not reported as a live agent: the process is stopped and raised once more before this gives up,
+// because a wedged child that leaves its rpc call hanging is a measured live failure — a hung process
+// left a session open forever until the whole bridge had to be restarted.
+func (l *Launcher) Raise(ctx context.Context, conv contract.ConversationID, dir string, reports agent.RunNotices, asks agent.DialogHost) error {
+	l.mu.Lock()
+	if _, held := l.live[conv]; held {
+		l.mu.Unlock()
+		return nil
+	}
+	start := l.startFn
+	l.mu.Unlock()
+
+	lv := &live{conv: conv, dir: dir, reports: reports, asks: asks, reader: newRunReader()}
+	cli, err := l.raiseReady(ctx, start, dir)
+	if err != nil {
+		return err
+	}
+	lv.attach(cli)
+
+	l.mu.Lock()
+	if _, held := l.live[conv]; held {
+		// A second raise of the same conversation raced the first. The one that loses stops the process
+		// it raised rather than leaving two pi processes reading one session.
+		l.mu.Unlock()
+		_ = cli.Stop(ctx)
+		return nil
+	}
+	l.live[conv] = lv
+	l.mu.Unlock()
+	return nil
+}
+
+// raiseReady raises pi and probes it, raising once more if the fresh process does not answer.
+func (l *Launcher) raiseReady(ctx context.Context, start func(context.Context, string, []string, string) (*Client, error), dir string) (*Client, error) {
+	if start == nil {
+		start = Start
+	}
+	cli, err := start(ctx, l.cliPath, l.args, dir)
+	if err != nil {
+		return nil, err
+	}
+	if !answersAStateRead(ctx, cli) {
+		_ = cli.Stop(context.WithoutCancel(ctx))
+		cli, err = start(ctx, l.cliPath, l.args, dir)
+		if err != nil {
+			return nil, err
+		}
+		if !answersAStateRead(ctx, cli) {
+			_ = cli.Stop(context.WithoutCancel(ctx))
+			return nil, errNoUsableRead{first: dir}
+		}
+	}
+	return cli, nil
+}
+
+// answersAStateRead asks the raised process which session it is on, which is the cheapest read that
+// proves both that it answers and that its answer can be read: a response arriving with "the command did
+// not work" in it is a process replying, not a process ready, and the old probe that looked only at the
+// error would have called it live.
+func answersAStateRead(ctx context.Context, cli *Client) bool {
+	path, _, err := cli.SessionInfo(probeContext(ctx))
+	return err == nil && path != ""
+}
+
+// errNoUsableRead names the ending of a raise whose second fresh process answered no usable read.
+type errNoUsableRead struct{ first string }
+
+func (e errNoUsableRead) Error() string {
+	return "the harness raised for " + e.first + " answered no usable read of itself, twice"
+}
+
+// probeContext bounds one state read of the readiness probe, so a wedged process cannot hold the raise
+// open past the bound the read itself deserves.
+func probeContext(ctx context.Context) context.Context {
+	got, cancel := context.WithTimeout(ctx, quickReadWait)
+	_ = cancel
+	return got
+}
+
+// attach puts a live client behind this conversation, with its events translated and its exit reported.
+func (lv *live) attach(cli *Client) {
+	lv.unsub = cli.Subscribe(func(ev map[string]any) {
+		ctx := context.Background()
+		for _, notice := range lv.reader.read(ev) {
+			lv.reports.Notice(ctx, lv.conv, notice)
+		}
+	})
+	cli.SetOnExit(func() {
+		lv.reports.Notice(context.Background(), lv.conv, agent.Notice{Kind: agent.NoticeExited})
+	})
+	// A question pi asks its reader is answered by the centre that holds the conversation: this side
+	// carries the ask and waits for nothing it could answer itself.
+	cli.SetDialogHost(lv.asks)
+
+	lv.mu.Lock()
+	lv.client = cli
+	lv.mu.Unlock()
+}
+
+// detach stops reporting and ends the process. The order is the one the centre had: stop the event
+// listener first, so a process that dies mid-stop cannot publish into a subscription nobody drains.
+func (lv *live) detach(ctx context.Context) {
+	lv.mu.Lock()
+	unsub, cli := lv.unsub, lv.client
+	lv.client = nil
+	lv.unsub = nil
+	lv.mu.Unlock()
+	if unsub != nil {
+		unsub()
+	}
+	if cli != nil {
+		_ = cli.Stop(ctx)
+	}
+}
+
+// Release ends this conversation's pi and forgets it.
+func (l *Launcher) Release(ctx context.Context, conv contract.ConversationID) error {
+	l.mu.Lock()
+	lv := l.live[conv]
+	delete(l.live, conv)
+	l.mu.Unlock()
+	if lv == nil {
+		return nil
+	}
+	lv.detach(ctx)
+	return nil
+}
+
+// Revive replaces pi with a fresh process in the same directory, reporting to the same door.
+//
+// Whether the measurement that this one answers nothing more licenses a replacement is the centre's
+// decision and is made before this is asked: a compaction pi announced outranks a death and a backstop,
+// because replacing a process that is inside an eleven-minute local summarisation starts the same
+// summarisation again (measured in chat 123456789: five «Контекст сжат» reports and four summarisations
+// thrown away). That reading is not available here, which is why this method is asked and never implied.
+func (l *Launcher) Revive(ctx context.Context, conv contract.ConversationID) error {
+	l.mu.Lock()
+	lv := l.live[conv]
+	start := l.startFn
+	l.mu.Unlock()
+	if lv == nil {
+		return agent.ErrHarnessGone
+	}
+	lv.detach(ctx)
+
+	cli, err := l.raiseReady(ctx, start, lv.dir)
+	if err != nil {
+		return err
+	}
+	lv.attach(cli)
+	return nil
+}
+
+// lookup answers the live bookkeeping for one conversation.
+func (l *Launcher) lookup(conv contract.ConversationID) *live {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.live[conv]
+}
+
+// hold hands out the conversation's client and the errors that stand in for not having one. The client
+// is copied out under the live lock and used outside it, exactly as the centre copied it out before: a
+// send holds the lock for as long as pi works, and an event loop may replace the client while it does.
+func (l *Launcher) hold(conv contract.ConversationID) (*Client, error) {
+	lv := l.lookup(conv)
+	if lv == nil {
+		return nil, agent.ErrHarnessGone
+	}
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	if lv.client == nil {
+		return nil, agent.ErrHarnessGone
+	}
+	return lv.client, nil
+}
+
+// PromptRun puts one text in front of pi, in the frame the reason for the text calls for.
+//
+// pi says the reason a text is sent is a different command each time (docs/rpc-commands.md: prompt,
+// steer, follow_up, clear_queue), so the centre carries the reason as agent.Prompt.Purpose and this side
+// chooses the frame. The marker that separates a reader's words from pi's own instructions — the prefix
+// that keeps a text beginning with "/" a command pi will run — is written here and nowhere else.
+func (l *Launcher) PromptRun(ctx context.Context, conv contract.ConversationID, prompt agent.Prompt) (agent.RunResult, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return agent.RunResult{Disposition: agent.DispositionUnknown, Refusal: refusalOf(err), Reason: err.Error()}, err
+	}
+	command, noticeCarried, err := l.frame(conv, prompt)
+	if err != nil {
+		return agent.RunResult{Disposition: agent.DispositionUnknown, Refusal: agent.RefusalAgentRefused, Reason: err.Error()}, err
+	}
+	resp, sendErr := cli.SendAwaiting(ctx, command, whySaid(prompt.Purpose), bound(prompt.Patience))
+	if sendErr != nil {
+		return agent.RunResult{Trace: prompt.Trace, Refusal: refusalOf(sendErr), Reason: sendErr.Error(), CutRunNoticeCarried: noticeCarried}, sendErr
+	}
+	if resp == nil || !resp.Success {
+		reason := ""
+		if resp != nil {
+			reason = resp.Error
+		}
+		return agent.RunResult{Disposition: agent.DispositionUnknown, Trace: prompt.Trace, Refusal: agent.RefusalAgentRefused, Reason: reason}, nil
+	}
+	switch {
+	case resp.Handled():
+		// pi's own word for having taken the text into itself: a command the reader installed, or a text
+		// an extension consumed. No run opened, so no terminal event is coming (docs/rpc.md:67).
+		return agent.RunResult{Disposition: agent.DispositionConsumed, Trace: prompt.Trace}, nil
+	case resp.SteerQueued():
+		return agent.RunResult{Disposition: agent.DispositionQueued, Trace: prompt.Trace}, nil
+	default:
+		return agent.RunResult{Disposition: agent.DispositionStarted, Trace: prompt.Trace, CutRunNoticeCarried: noticeCarried}, nil
+	}
+}
+
+// frame builds the command a purpose becomes, composing the text pi is to read. The second answer says
+// whether a cut-run notice was asked to travel in front of the text.
+func (l *Launcher) frame(conv contract.ConversationID, prompt agent.Prompt) (map[string]any, bool, error) {
+	images := imagesOf(prompt.Images)
+	switch prompt.Purpose {
+	case agent.PurposeJoinsRun:
+		return SteerCommand(AgentFacingMessage(prompt.Text, prompt.Files), images), false, nil
+	case agent.PurposeAskToEnding:
+		ending := agent.Ending{}
+		if prompt.Ending != nil {
+			ending = *prompt.Ending
+		}
+		return ClosingAskCommand(ClosingAskWithToolName(ending.Reached, contract.CallAsTextToolName(ending.StoppedOn))), false, nil
+	case agent.PurposeTellReboot:
+		return PromptCommand(rebootSentence(ending(prompt.Ending), prompt.Reason), nil), false, nil
+	case agent.PurposeTellCutRun:
+		return PromptCommand(cutRunSentence(prompt.Reason), nil), false, nil
+	case agent.PurposeReader, "":
+		// The notice about a cut turn travels in front of the reader's words, so the agent reads the cut
+		// before it reads what he asked. Gluing it in front of words pi must read as a command would make
+		// them not a command, so such a text travels without it and the answer says it did — which is how
+		// the centre knows to put the notice back on what that conversation is owed.
+		message := AgentFacingMessage(prompt.Text, prompt.Files)
+		carried := false
+		if prompt.CarryCutRunNotice {
+			if withNotice, ok := CarryRestartNotice(message); ok {
+				message, carried = withNotice, true
+			}
+		}
+		return PromptCommand(message, images), carried, nil
+	default:
+		return nil, false, fmt.Errorf("this adapter was asked to send text for a purpose it does not know: %q", prompt.Purpose)
+	}
+}
+
+// rebootSentence is what a pi that woke up in a new bridge is told. When this adapter's reading of the
+// record says the turn that ended there left its reader without a report, the reboot sentence carries
+// that ask instead: the record outlives the process that wrote it, and the bridge that reads it can say
+// what the woken pi cannot.
+func rebootSentence(ending agent.Ending, reason string) string {
+	text := RebootNotice
+	if ending.Reached != "" {
+		text = ClosingAskAfterRestart(ending.Reached, contract.CallAsTextToolName(ending.StoppedOn))
+	}
+	if named := trimSpace(reason); named != "" {
+		text += " The bridge names the reason it gave up on the run: " + named
+	}
+	return text
+}
+
+// cutRunSentence is what a pi whose turn was cut on the far side is told, and why this side has to say
+// it at all: pi does not keep the cut turn where a reopened session could read it
+// (docs/message-types.md: a pending assistant message is not persisted), so nothing inside the session
+// can tell its own agent that the process reading it is a new one.
+func cutRunSentence(reason string) string {
+	text := RestartNotice
+	if named := trimSpace(reason); named != "" {
+		text += " The bridge names the reason: " + named
+	}
+	return text
+}
+
+func ending(e *agent.Ending) agent.Ending {
+	if e == nil {
+		return agent.Ending{}
+	}
+	return *e
+}
+
+func trimSpace(s string) string {
+	out := []rune{}
+	start, end := 0, len(s)
+	for start < end && (s[start] == ' ' || s[start] == '\n' || s[start] == '\t' || s[start] == '\r') {
+		start++
+	}
+	for end > start && (s[end-1] == ' ' || s[end-1] == '\n' || s[end-1] == '\t' || s[end-1] == '\r') {
+		end--
+	}
+	_ = out
+	return s[start:end]
+}
+
+// imagesOf turns a reader's own pictures into the payload pi reads them in. The base64 is this side's:
+// no other layer encodes them, which is what lets the same reader's image reach a different agent
+// encoded however that agent wants them.
+func imagesOf(images []agent.Image) []ImageContent {
+	if len(images) == 0 {
+		return nil
+	}
+	out := make([]ImageContent, 0, len(images))
+	for _, img := range images {
+		mime := img.MimeType
+		if mime == "" {
+			mime = "image/jpeg"
+		}
+		out = append(out, ImageContent{Type: "image", Data: base64.StdEncoding.EncodeToString(img.Bytes), MimeType: mime})
+	}
+	return out
+}
+
+// whySaid names what a waiting send is waiting for, in the log line this side writes when it has to say
+// why a caller is still sitting there. It is a log sentence about this package's own act, not a sentence
+// any reader or agent is shown.
+func whySaid(purpose agent.PromptPurpose) string {
+	switch purpose {
+	case agent.PurposeJoinsRun:
+		return "text joining the turn in flight"
+	case agent.PurposeAskToEnding:
+		return "the ask for the missing answer"
+	case agent.PurposeTellReboot, agent.PurposeTellCutRun:
+		return "the notice about the cut turn"
+	default:
+		return "prompt preflight"
+	}
+}
+
+// bound turns the patience a centre states into this side's bound, and answers the default when the
+// centre stated none.
+func bound(patience time.Duration) AwaitingBound {
+	if patience <= 0 {
+		patience = defaultTurnWait
+	}
+	return AwaitingBound(patience)
+}
+
+// refusalOf reads what a failed send says about the harness, into the names the centre acts on. The
+// three facts it reports as harness answers are exactly the three that let a centre decide to replace
+// one, and every other ending is left as itself: the caller's own deadline, or a compaction pi is still
+// working through, is not evidence about a harness.
+func refusalOf(err error) agent.PromptRefusal {
+	switch {
+	case err == nil:
+		return agent.RefusalNone
+	case errors.Is(err, ErrProcessGone), errors.Is(err, agent.ErrHarnessGone):
+		return agent.RefusalHarnessGone
+	case errors.Is(err, ErrStopped), errors.Is(err, agent.ErrHarnessStopped):
+		return agent.RefusalHarnessStopped
+	case errors.Is(err, ErrAwaitingCeiling), errors.Is(err, agent.ErrGaveUpWaiting):
+		return agent.RefusalGaveUpWaiting
+	case errors.Is(err, ErrRPCTimeout), errors.Is(err, agent.ErrReadUnanswered):
+		return agent.RefusalHarnessSilent
+	default:
+		return agent.RefusalNone
+	}
+}
+
+// CutTurn ends the turn this conversation is in, and answers with the facts a reader's stop is owed:
+// whether pi acknowledged it, how many of its own questions the cut had to release, and what it said if
+// it said no.
+func (l *Launcher) CutTurn(ctx context.Context, conv contract.ConversationID, reason string, patience time.Duration, mayEndProcess bool) (agent.CutVerdict, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return agent.CutVerdict{Refusal: refusalOf(err), Reason: err.Error()}, err
+	}
+	verdict := agent.CutVerdict{ParkedQuestions: cli.OutstandingDialogs()}
+	err = cli.Cut(ctx, reason, bound(patience), mayEndProcess)
+	verdict.Acknowledged = err == nil
+	if err != nil {
+		verdict.Refusal = refusalOf(err)
+		verdict.Reason = err.Error()
+	}
+	return verdict, err
+}
+
+// Abort is the same mechanism wearing the drain's face: it answers only with an error, which is all a
+// drain can act on, and it leaves the decision about ending the process to the same patience the
+// centre's own stop uses.
+func (l *Launcher) Abort(ctx context.Context, conv contract.ConversationID) error {
+	_, err := l.CutTurn(ctx, conv, "the daemon is ending this conversation's turn", 0, true)
+	return err
+}
+
+// Compact asks pi to narrow its own memory for this conversation.
+//
+// The answer distinguishes a pi that said nothing usable from a pi that refused: an error is the frame
+// failing, and a refusal carries pi's own reason, because "the agent refused" alone is a fact nobody can
+// act on.
+func (l *Launcher) Compact(ctx context.Context, conv contract.ConversationID, instructions string) error {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return err
+	}
+	// The bound is this side's default and not the centre's, because the port states no patience for a
+	// compaction — and it is the same number the centre has been passing since 12.13 measured that a
+	// pi-initiated compaction can sit inside a prompt's own wait: what a compaction costs is the wait of
+	// a whole run of local summarising, measured here at 11 min 10 s.
+	resp, err := cli.Compact(ctx, instructions, bound(0))
+	if err != nil {
+		return err
+	}
+	if resp == nil || !resp.Success {
+		reason := ""
+		if resp != nil {
+			reason = resp.Error
+		}
+		return fmt.Errorf("the agent refused to narrow its context: %s", reason)
+	}
+	return nil
+}
+
+// ParkedQuestions reports how many of pi's own questions stand open in front of this conversation's
+// reader, which is asked before a turn is ended so a stop can say that its reader was being asked
+// something and that his silence is not an answer.
+func (l *Launcher) ParkedQuestions(ctx context.Context, conv contract.ConversationID) int {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return 0
+	}
+	return cli.OutstandingDialogs()
+}
+
+// Commands reports the commands pi says it can do for this conversation's project. The classification
+// and the description are pi's answer; this side re-cuts nothing.
+func (l *Launcher) Commands(ctx context.Context, conv contract.ConversationID) ([]agent.CommandSpec, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return nil, err
+	}
+	return cli.AgentCommandSpecs(ctx)
+}
+
+// RefreshCommands asks pi to read its own commands again. The answer is the same read: this agent has
+// no separate verb for "forget what you offered and look again", and inventing one would be inventing a
+// command its documentation does not carry.
+func (l *Launcher) RefreshCommands(ctx context.Context, conv contract.ConversationID) error {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return err
+	}
+	_, err = cli.GetCommands(ctx)
+	return err
+}
+
+// CurrentSession reports the session this conversation's live pi is on, as this side reads it: pi
+// addresses its own live session by the record path it was given (docs and client.go's switch_session
+// frame), which is the one place in this tree where that fact is read.
+func (l *Launcher) CurrentSession(ctx context.Context, conv contract.ConversationID) (agent.SessionMeta, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return agent.SessionMeta{}, err
+	}
+	path, id, err := cli.SessionInfo(ctx)
+	if err != nil {
+		return agent.SessionMeta{}, err
+	}
+	_ = id
+	return agent.SessionMeta{Ref: agent.SessionRef(path), Current: true}, nil
+}
+
+// SetSession moves this conversation's live pi onto another session record.
+func (l *Launcher) SetSession(ctx context.Context, conv contract.ConversationID, ref agent.SessionRef) error {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return err
+	}
+	resp, err := cli.SwitchSession(ctx, string(ref))
+	if err != nil {
+		return err
+	}
+	if resp != nil && !resp.Success {
+		return fmt.Errorf("the agent did not move this conversation onto that session: %s", resp.Error)
+	}
+	return nil
+}
+
+// NameSession names the session this side is working in, or clears the name.
+//
+// It is refused when no live process of this adapter works in that session: a name nothing can be shown
+// for is worse than a refusal that says why, and this side names only the session a reader can be looking
+// at. The record on disk is not edited here — naming is what the live agent says about itself, and only
+// it can say it.
+func (l *Launcher) NameSession(ctx context.Context, ref agent.SessionRef, name string) error {
+	l.mu.Lock()
+	var candidates []*live
+	for _, candidate := range l.live {
+		candidates = append(candidates, candidate)
+	}
+	l.mu.Unlock()
+
+	// Which process works in that session is read from the processes themselves rather than guessed from
+	// this side's bookkeeping: pi addresses its own live session by the record path it was given, and a
+	// name written on the wrong one would be a name a reader could never find again.
+	for _, candidate := range candidates {
+		if !candidate.worksIn(ctx, string(ref)) {
+			continue
+		}
+		cli, err := l.hold(candidate.conv)
+		if err != nil {
+			return err
+		}
+		resp, err := cli.SetSessionName(ctx, name)
+		if err != nil {
+			return err
+		}
+		if resp != nil && !resp.Success {
+			return fmt.Errorf("the agent refused the name: %s", resp.Error)
+		}
+		return nil
+	}
+	return fmt.Errorf("no live agent of this adapter works in that session")
+}
+
+// worksIn reports whether this conversation's live pi is on the named session record. A process that does
+// not answer the read is not taken for a process that works there — naming a session on the strength of a
+// read that failed would edit a name onto a guess.
+func (lv *live) worksIn(ctx context.Context, ref string) bool {
+	lv.mu.Lock()
+	cli := lv.client
+	lv.mu.Unlock()
+	if cli == nil {
+		return false
+	}
+	path, _, err := cli.SessionInfo(probeContext(ctx))
+	return err == nil && path != "" && path == ref
+}
+
+// The compile-time half. The launcher answers the asks a centre holds a live agent for; it is
+// deliberately not asserted as agent.SessionCatalog, whose four remaining members read the records a
+// centre holds rather than the live process, and which a centre answers by combining this side's live
+// half with the records it was handed.
+var (
+	_ agent.HarnessLauncher = (*Launcher)(nil)
+	_ agent.RunDriver       = (*Launcher)(nil)
+	_ agent.ParkedQuestions = (*Launcher)(nil)
+	_ agent.LiveSession     = (*Launcher)(nil)
+	_ agent.CommandSource   = (*Launcher)(nil)
+)

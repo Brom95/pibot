@@ -56,20 +56,16 @@ type RunDriver interface {
 // replacing the machinery behind a conversation, and only the adapter can do that
 // without losing the run that was in flight.
 type SessionCatalog interface {
+	// The three asks of a live process sit in LiveSession, which this port embeds rather than repeats:
+	// "which session is this conversation on" has one answer, and a centre holding the agent's records
+	// must not be required to hold a live process as well to answer the rest.
+	LiveSession
+
 	// Sessions lists the sessions the agent holds for one directory.
 	Sessions(ctx context.Context, dir string) ([]SessionMeta, error)
 
-	// CurrentSession reports the session this conversation is on.
-	CurrentSession(ctx context.Context, conv contract.ConversationID) (SessionMeta, error)
-
 	// SessionByRef reports one session by its identity.
 	SessionByRef(ctx context.Context, ref SessionRef) (SessionMeta, error)
-
-	// SetSession switches this conversation onto the named session.
-	SetSession(ctx context.Context, conv contract.ConversationID, ref SessionRef) error
-
-	// NameSession gives a session a name, or clears one when name is empty.
-	NameSession(ctx context.Context, ref SessionRef, name string) error
 
 	// ClearSettled deletes the sessions for this conversation that are finished, and
 	// reports how many went. A session a conversation is still on is never one of them.

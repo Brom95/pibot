@@ -42,6 +42,17 @@ type Prompt struct {
 	// measuring the ending again from the text its draft happens to hold.
 	Ending *Ending
 
+	// Reason is why this text is going in, in the centre's own words: the sentence an agent is shown about
+	// its cut turn or its new bridge names the reason beside the standing words, and the reason is a fact
+	// about the bridge, not about an agent. Empty means the centre named none, and the standing sentence
+	// is what the agent reads.
+	Reason string
+
+	// CarryCutRunNotice asks for the notice about a cut turn to travel in front of this text rather than
+	// behind it, so the agent reads the cut before it reads the reader's words. The answer says whether it
+	// travelled: RunResult.CutRunNoticeCarried.
+	CarryCutRunNotice bool
+
 	// Trace correlates the request with the input that caused it.
 	Trace contract.TraceID
 }
@@ -93,6 +104,13 @@ type RunResult struct {
 	// wording this daemon chose — so a reader can be told what the agent said rather than only that it
 	// said something.
 	Reason string
+
+	// CutRunNoticeCarried reports, for a request that asked for the notice about a cut turn to travel in
+	// front of its text, whether it did. Gluing a notice in front of words an agent must read as a command
+	// would make them not a command, so such a text travels without the notice and the answer says so —
+	// which is how the centre knows to put the notice back on what that conversation is owed, the one
+	// notice per cut run rather than one per message.
+	CutRunNoticeCarried bool
 }
 
 // RunOutcome is the settled end of one run: the agent's own account of why it stopped,

@@ -354,7 +354,12 @@ func repoRoot(t *testing.T) string {
 // drift is caught at the adapter instead of at a caller's convenience.
 var portShape = map[string][]string{
 	"RunDriver":      {"Abort", "Compact", "CutTurn", "PromptRun"},
-	"SessionCatalog": {"ClearSettled", "CurrentSession", "History", "NameSession", "SessionByRef", "Sessions", "SetSession"},
+	// SessionCatalog embeds LiveSession rather than repeating it: the three asks of a live process are
+	// declared once, in LiveSession, and the four record reads are what is left over for a centre holding
+	// the agent's records without a live process. The declared set below is the four; a centre holding
+	// SessionCatalog still hears all seven, because an embedded interface is part of the method set.
+	"SessionCatalog": {"ClearSettled", "History", "SessionByRef", "Sessions"},
+	"LiveSession":    {"CurrentSession", "NameSession", "SetSession"},
 	// SessionRecords arrives with change layered-module-architecture, row 14.5. The centre read the
 	// agent's own session records as its own machinery: it built the adapter's store value, named the
 	// store's record type and derived the directory that store walks. Five reads, none of them a question
