@@ -1,0 +1,185 @@
+# rehearsal of the deploy, run 2026-11-11 in 20:07:27Z
+# clone of this repository at c48af04, HOME and every path below pointed at /tmp/pibot-rehearsal-338069/home
+$ git clone /media/brom/storage/Projects/personal/pibot /tmp/pibot-rehearsal-338069/clone
+cloned at c48af04
+
+# second attempt, after the executable bits were recorded in the index (commit 5a0d3d8)
+$ git clone /media/brom/storage/Projects/personal/pibot /tmp/pibot-rehearsal2-344760/clone
+$ HOME=/tmp/pibot-rehearsal2-344760/home PI_CONFIG_DIR=/tmp/pibot-rehearsal2-344760/home/.pi/agent PI_BIN_DIR=/tmp/pibot-rehearsal2-344760/home/.local/bin XDG_CONFIG_HOME=/tmp/pibot-rehearsal2-344760/home/.config ./install.sh --rehearse
+
+# third attempt, after the two unbound-variable and forwarded-argument stops were fixed (commit e13a508)
+$ HOME=/tmp/pibot-rehearsal3-346794/home PI_CONFIG_DIR=/tmp/pibot-rehearsal3-346794/home/.pi/agent PI_BIN_DIR=/tmp/pibot-rehearsal3-346794/home/.local/bin XDG_CONFIG_HOME=/tmp/pibot-rehearsal3-346794/home/.config ./install.sh --rehearse
+
+# fourth attempt, after the rehearsal token was moved in front of the failure it was hitting (commit d60d873)
+$ HOME=/tmp/pibot-rehearsal4-349823/home PI_CONFIG_DIR=/tmp/pibot-rehearsal4-349823/home/.pi/agent PI_BIN_DIR=/tmp/pibot-rehearsal4-349823/home/.local/bin XDG_CONFIG_HOME=/tmp/pibot-rehearsal4-349823/home/.config ./install.sh --rehearse
+
+# ---- the bodies of the four attempts, kept in the order they were run ----
+# NOTE: the redirects below were written with a relative path after the run had changed directory into
+# the clone, so each body landed in the clone's own copy of this file. They are gathered here in the
+# order they happened, from the four temporary clones under /tmp, and the clone of the fourth attempt
+# is the one that carries the long body: the first three died early.
+
+##### body of pibot-rehearsal-338069 #####
+/bin/bash: line 11: ./install.sh: Permission denied
+install exit=126
+
+##### body of pibot-rehearsal2-344760 #####
+5a0d3d8 install, tools: the scripts are recorded executable, so a clone can run what it is handed
+./install.sh: line 74: CHECK_ONLY: unbound variable
+install exit=1
+
+##### body of pibot-rehearsal3-346794 #####
+e13a508 install: two stops the second machine found on the way in, and neither was visible from the first
+
+==> Building pibot binary
+ERROR: Non-interactive mode: provide the token via TELEGRAM_BOT_TOKEN or an existing config (/tmp/pibot-rehearsal3-346794/home/.pi/agent/pibot.json)
+install exit=1
+
+##### body of pibot-rehearsal4-349823 #####
+
+==> Building pibot binary
+
+==> Rehearsal: no bot token here and none asked for; a placeholder is written to /tmp/pibot-rehearsal4-349823/home/.pi/agent/pibot.json and the reachability check will be skipped.
+
+==> No bot token resolved: the daemon starts without one and cannot reach Telegram.
+
+==> Writing systemd user unit /tmp/pibot-rehearsal4-349823/home/.config/systemd/user/pibot.service
+
+==> Installing agent extensions (repo_read / repo_edit) for pi processes
+/tmp/pibot-rehearsal4-349823/clone/tools/agent-extensions/install.sh: line 154: /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/.pibot-installed: No such file or directory
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/repo-index/index.ts
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/repo-index/repo-index-core.js
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/openspec/index.ts
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/openspec/openspec-core.js
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/user-ask/index.ts
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/user-ask/user-ask-core.js
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/run-guard/index.ts
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/run-guard/run-guard-core.js
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/artifact-hints/index.ts
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/artifact-hints/artifact-hints-core.js
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/route-guard/index.ts
+  installed /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions/route-guard/route-guard-core.js
+agent extensions: 12 installed, 0 updated, 0 unchanged -> /tmp/pibot-rehearsal4-349823/home/.pi/agent/extensions
+layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that
+        directory is read by pi as an extension of its own, so a module must not sit there.
+activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.
+
+==> Installing the machine-wide agent rules (the routing table between the shell and the tools)
+missing   .pi/agent/AGENTS.md  <- tools/agent-rules/AGENTS.md  (the machine-wide routing table between the shell and the tools)
+missing   .local/bin/gopls  (the Go language server: without it a session of this repository reads no Go types, and pi-lens says tool-not-found; nothing was built by this machine to link - the consequence is named in the line)
+installed /tmp/pibot-rehearsal4-349823/home/.pi-lens/config.json  (0 runner(s) the tool itself named as failed within 7 day(s); 2 language server(s) off for want of their binary)
+servers off, because their process is not on this machine: bash deno
+missing   /tmp/pibot-rehearsal4-349823/home/.pi/agent/settings.json  (pi has not written its personal settings yet; run pi once)
+ERROR: 2 declared part(s) could not be installed
+install exit=1
+
+then, in the same temporary machine, the read-only drift answer:
+$ HOME=/tmp/pibot-rehearsal4-349823/home PI_CONFIG_DIR=/tmp/pibot-rehearsal4-349823/home/.pi/agent PI_BIN_DIR=/tmp/pibot-rehearsal4-349823/home/.local/bin XDG_CONFIG_HOME=/tmp/pibot-rehearsal4-349823/home/.config ./install.sh --check
+installed .pi/agent/AGENTS.md  (the machine-wide routing table between the shell and the tools)
+missing   .local/bin/gopls  (the Go language server: without it a session of this repository reads no Go types, and pi-lens says tool-not-found; nothing was built by this machine to link - the consequence is named in the line)
+installed /tmp/pibot-rehearsal4-349823/home/.pi-lens/config.json  (0 runner(s) the tool itself named as failed within 7 day(s); 2 language server(s) off for want of their binary)
+missing   /tmp/pibot-rehearsal4-349823/home/.pi/agent/settings.json  (pi has not written its personal settings yet; run pi once)
+checked: 2 declared part(s) differ or are unowned
+check exit=1
+
+# ---- what the fourth attempt wrote into the temporary machine, above the caches it also filled ----
+$ find ~ -maxdepth 3 -not -path './.cache/*' -not -path './.config/*'
+.
+~.cache
+~.config
+~.local
+~.local/bin
+~.local/bin/pibot
+~.pi
+~.pi/agent
+~.pi/agent/AGENTS.md
+~.pi/agent/extensions
+~.pi/agent/pibot.json
+# ---- what the fourth attempt wrote into the temporary machine, above the caches it also filled ----
+$ (cd /tmp/pibot-rehearsal4-349823/home && find . -maxdepth 3 -not -path './.cache/*' -not -path './.config/*')
+.
+~.cache
+~.config
+~.local
+~.local/bin
+~.local/bin/pibot
+~.pi
+~.pi/agent
+~.pi/agent/AGENTS.md
+~.pi/agent/extensions
+~.pi/agent/pibot.json
+~.pi-lens
+~.pi-lens/config.json
+
+# ---- and the daemon that the unit names, from the temporary unit file ----
+ExecStart=/tmp/pibot-rehearsal4-349823/home/.local/bin/pibot
+Environment=PIBOT_DRAIN_WINDOW_SECONDS="120"
+Environment=PIBOT_RESTART_PROJECT_DIR="/tmp/pibot-rehearsal4-349823/clone"
+
+# fifth attempt: the clone's scripts were made NON-executable on purpose, so the run answers whether
+# the deploy needs the bit at all. It names the interpreter, so the bit is a courtesy, not a promise.
+$ git clone /media/brom/storage/Projects/personal/pibot /tmp/pibot-rehearsal5-365536/clone && chmod -x $T/clone/**/*.sh
+/tmp/pibot-rehearsal5-365536/clone/tools/agent-extensions/install.sh
+/tmp/pibot-rehearsal5-365536/clone/tools/agent-environment/test/gopls-check.sh
+/tmp/pibot-rehearsal5-365536/clone/tools/agent-environment/test/drift.sh
+
+==> Building pibot binary
+
+==> Rehearsal: no bot token here and none asked for; a placeholder is written to /tmp/pibot-rehearsal5-365536/home/.pi/agent/pibot.json and the reachability check will be skipped.
+
+==> No bot token resolved: the daemon starts without one and cannot reach Telegram.
+
+==> Writing systemd user unit /tmp/pibot-rehearsal5-365536/home/.config/systemd/user/pibot.service
+
+==> Installing agent extensions (repo_read / repo_edit) for pi processes
+./install.sh: line 240: /tmp/pibot-rehearsal5-365536/clone/tools/agent-extensions/install.sh: Permission denied
+install exit=126
+
+# sixth attempt, at commit 743ec81: the same tree, every .sh in the clone still made non-executable,
+# with the deploy naming the interpreter. The exit is no longer about the bit.
+$ git clone /media/brom/storage/Projects/personal/pibot /tmp/pibot-rehearsal6-368191/clone && find /tmp/pibot-rehearsal6-368191/clone -name '*.sh' -exec chmod -x {} +
+stripped 12 scripts of their bit
+
+==> Building pibot binary
+
+==> Rehearsal: no bot token here and none asked for; a placeholder is written to /tmp/pibot-rehearsal6-368191/home/.pi/agent/pibot.json and the reachability check will be skipped.
+
+==> No bot token resolved: the daemon starts without one and cannot reach Telegram.
+
+==> Writing systemd user unit /tmp/pibot-rehearsal6-368191/home/.config/systemd/user/pibot.service
+
+==> Installing agent extensions (repo_read / repo_edit) for pi processes
+/tmp/pibot-rehearsal6-368191/clone/tools/agent-extensions/install.sh: line 154: /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/.pibot-installed: No such file or directory
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/repo-index/index.ts
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/repo-index/repo-index-core.js
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/openspec/index.ts
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/openspec/openspec-core.js
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/user-ask/index.ts
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/user-ask/user-ask-core.js
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/run-guard/index.ts
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/run-guard/run-guard-core.js
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/artifact-hints/index.ts
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/artifact-hints/artifact-hints-core.js
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/route-guard/index.ts
+  installed /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions/route-guard/route-guard-core.js
+agent extensions: 12 installed, 0 updated, 0 unchanged -> /tmp/pibot-rehearsal6-368191/home/.pi/agent/extensions
+layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that
+        directory is read by pi as an extension of its own, so a module must not sit there.
+activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.
+
+==> Installing the machine-wide agent rules (the routing table between the shell and the tools)
+missing   .pi/agent/AGENTS.md  <- tools/agent-rules/AGENTS.md  (the machine-wide routing table between the shell and the tools)
+missing   .local/bin/gopls  (the Go language server: without it a session of this repository reads no Go types, and pi-lens says tool-not-found; nothing was built by this machine to link - the consequence is named in the line)
+installed /tmp/pibot-rehearsal6-368191/home/.pi-lens/config.json  (0 runner(s) the tool itself named as failed within 7 day(s); 2 language server(s) off for want of their binary)
+servers off, because their process is not on this machine: bash deno
+missing   /tmp/pibot-rehearsal6-368191/home/.pi/agent/settings.json  (pi has not written its personal settings yet; run pi once)
+ERROR: 2 declared part(s) could not be installed
+install exit=1
+
+# and the read-only answer in that same temporary machine, with every script still non-executable:
+installed .pi/agent/AGENTS.md  (the machine-wide routing table between the shell and the tools)
+missing   .local/bin/gopls  (the Go language server: without it a session of this repository reads no Go types, and pi-lens says tool-not-found; nothing was built by this machine to link - the consequence is named in the line)
+installed /tmp/pibot-rehearsal6-368191/home/.pi-lens/config.json  (0 runner(s) the tool itself named as failed within 7 day(s); 2 language server(s) off for want of their binary)
+missing   /tmp/pibot-rehearsal6-368191/home/.pi/agent/settings.json  (pi has not written its personal settings yet; run pi once)
+checked: 2 declared part(s) differ or are unowned
+check exit=1

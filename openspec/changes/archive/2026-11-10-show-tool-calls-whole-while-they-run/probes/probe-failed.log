@@ -1,0 +1,8 @@
+DONE
+
+Две проверки прошли как ожидалось, обе упали:
+
+1. `throw new Error('probe-failure')` — ответа нет, только `Script error: Error: probe-failure at codemode.js:1:39`, плюс строка `No tool calls were made.`
+2. `console.log('before-failure'); throw …` — вывод до падения сохранился в блоке `<console_output>before-failure</console_output>`, а сверху легла ошибка `probe-failure-after-output at codemode.js:1:70`, тоже с `No tool calls were made.`
+
+Заметное отличие: код, выполненный до `throw`, возвращается и при неудаче — песочница не выбрасывает накопленный вывод. Больше ничего не вызывал, ничего не чинил.

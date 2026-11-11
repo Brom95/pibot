@@ -1,6 +1,13 @@
 reference/
 tmp/
 *.log
+# A change's evidence is not a run log. `*.log` above is about the logs a program writes as it runs; the
+# transcript of a rehearsal, of a measurement run, of anything a task row cites as its number, is an artifact
+# a later reader goes to read, and it lives inside openspec/. Without this negation such a file sits in one
+# working tree while the commit message and the task row both claim it is in the repository - which is what
+# happened on 2026-11-11 to the rehearsal transcript of `the-tool-surface-pays-for-itself`, and the guard
+# against it happening to the next one is tools/measure/openspec-evidence-tracked.test.mjs.
+!openspec/**/*.log
 pibot
 .pi/*
 !.pi/skills/
