@@ -74,7 +74,10 @@ func (h *harness) answerFor(id, command string, auto func(string, string) string
 		if failed {
 			return `{"type":"response","id":"` + id + `","command":"get_state","success":false,"error":"the agent declined"}`
 		}
-		return `{"type":"response","id":"` + id + `","command":"get_state","success":true,"data":{"sessionId":"sess-1","sessionFile":"` + h.session + `"}}`
+		return `{"type":"response","id":"` + id + `","command":"get_state","success":true,"data":{"sessionId":"sess-1","sessionFile":"` + h.session + `","model":{"provider":"anthropic","id":"claude-sonnet-4-5","name":"Sonnet 4.5","reasoning":false,"contextWindow":200000}}}`
+	}
+	if command == "get_session_stats" {
+		return `{"type":"response","id":"` + id + `","command":"get_session_stats","success":true,"data":{"contextUsage":{"tokens":1234,"contextWindow":200000,"percent":0.6},"tokens":{"input":10,"output":4}}}`
 	}
 	if auto != nil {
 		return auto(id, command)
@@ -499,6 +502,43 @@ func TestTheWordsTheAgentIsGivenAreTheWordsThisSideComposed(t *testing.T) {
 	want := RebootNotice + " The bridge names the reason it gave up on the run: " + reason
 	if message := (*got)[0].promptText(); message != want {
 		t.Fatalf("the agent was given %q, want %q", message, want)
+	}
+}
+
+// TestTheFiguresAndTheModelComeFromThisConversationsOwnHarness is the read behind a status line: what the
+// agent says about itself, and which model is saying it. Both are asked of the process standing for that
+// conversation, and a conversation with no process is answered with the fact rather than with zeros — a
+// status line that shows 0% for a session nobody raised is a lie about a figure it never read.
+func TestTheFiguresAndTheModelComeFromThisConversationsOwnHarness(t *testing.T) {
+	ctx := context.Background()
+	l, _ := raising()
+	conv := contract.ConversationIDFromInt64(61)
+	if err := l.Raise(ctx, conv, "/project", newNotices(), nil); err != nil {
+		t.Fatalf("raise: %v", err)
+	}
+
+	stats, err := l.Stats(ctx, conv)
+	if err != nil {
+		t.Fatalf("the figures could not be read: %v", err)
+	}
+	if stats.ContextUsed != 1234 || stats.ContextWindow != 200000 || stats.Input != 10 || stats.Output != 4 || stats.Total != 14 {
+		t.Fatalf("the agent's figures arrived as %+v", stats)
+	}
+
+	ref, err := l.AnsweringModel(ctx, conv)
+	if err != nil {
+		t.Fatalf("the model could not be read: %v", err)
+	}
+	if ref.Provider != "anthropic" || ref.ID != "claude-sonnet-4-5" {
+		t.Fatalf("the model arrived as %+v: the identifiers are the agent's own words, not this side's", ref)
+	}
+
+	absent := contract.ConversationIDFromInt64(62)
+	if _, err := l.Stats(ctx, absent); err != agent.ErrHarnessGone {
+		t.Fatalf("figures for a conversation with no harness errored %v", err)
+	}
+	if _, err := l.AnsweringModel(ctx, absent); err != agent.ErrHarnessGone {
+		t.Fatalf("the model for a conversation with no harness errored %v", err)
 	}
 }
 

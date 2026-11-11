@@ -377,7 +377,11 @@ var portShape = map[string][]string{
 	"SessionRecords": {"ClearUnheld", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
 	"ProjectSource":  {"MergedProjects", "Projects"},
 	"CommandSource":  {"Commands", "RefreshCommands"},
-	"RuntimeFacts":   {"Stats", "Status"},
+	// RuntimeFacts embeds LiveFigures: the figures are declared once, in LiveFigures, which a centre can
+	// hold without being handed a claim about runs. The declared set below is the one left outside.
+	"RuntimeFacts":   {"Status"},
+	"LiveFigures":    {"Stats"},
+	"AnsweringModel": {"AnsweringModel"},
 	"ModelCatalog":   {"AvailableLevels", "AvailableModels", "CurrentModel", "SetLevel", "SetModel"},
 	"Resumer":        {"ResumeRun"},
 	"RestartDoor":    {"RequestRestart"},

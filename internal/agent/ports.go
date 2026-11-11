@@ -171,14 +171,40 @@ type CommandSource interface {
 	RefreshCommands(ctx context.Context, conv contract.ConversationID) error
 }
 
+// LiveFigures is what a live agent says about itself while it stands: how much of its context it has
+// filled and what it has spent. It is the half of RuntimeFacts a centre can ask without deciding
+// anything about runs — the figures arrive as the agent reported them, and a centre that got no answer
+// shows "nothing to say" rather than a zero.
+//
+// It is declared apart from RuntimeFacts for the same reason LiveSession is declared apart from
+// SessionCatalog: a centre holding one of these capabilities should not be required to hold the other.
+// Asking a live process for its figures is a read of a process that is standing; a centre which only
+// displays figures has no business being handed a claim about whether a run is in flight, which is the
+// centre's own fact and not the agent's.
+type LiveFigures interface {
+	// Stats reports the figures the agent gives for its context and its totals.
+	Stats(ctx context.Context, conv contract.ConversationID) (TokenStats, error)
+}
+
 // RuntimeFacts is the ability to report what is true right now about one conversation:
 // whether a run is in flight, and the figures the agent reports about itself.
 type RuntimeFacts interface {
+	LiveFigures
+
 	// Status reports whether this conversation's agent is working or waiting.
 	Status(ctx context.Context, conv contract.ConversationID) (AgentStatus, error)
+}
 
-	// Stats reports the figures the agent gives for its context and its totals.
-	Stats(ctx context.Context, conv contract.ConversationID) (TokenStats, error)
+// AnsweringModel is the ability to say which model this conversation's live agent is answering with.
+//
+// It is a capability of its own rather than a use of ModelCatalog because the catalogue is the ability to
+// *offer* a choice — list models, list the levels a model accepts, put a conversation on one — and row
+// 14.7 records that no interface offers that choice yet, so an adapter implementing the catalogue would
+// implement four methods nobody asks. This is the one model question a reader is answered today.
+type AnsweringModel interface {
+	// AnsweringModel reports the model this conversation's live agent is answering with, as the agent
+	// named it. An agent that names no model is reported nameless, not given one.
+	AnsweringModel(ctx context.Context, conv contract.ConversationID) (ModelRef, error)
 }
 
 // ModelCatalog is the ability to report and change which model an agent runs and how

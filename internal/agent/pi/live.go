@@ -618,6 +618,28 @@ func (lv *live) worksIn(ctx context.Context, ref string) bool {
 	return err == nil && path != "" && path == ref
 }
 
+// Stats reports what this conversation's live pi says about itself. A conversation with no live process
+// is answered with the same error every other ask gives, so a centre that displays figures shows "nothing
+// to say" rather than the zeros of a figure that was never read.
+func (l *Launcher) Stats(ctx context.Context, conv contract.ConversationID) (agent.TokenStats, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return agent.TokenStats{}, err
+	}
+	return cli.SessionStats(ctx)
+}
+
+// AnsweringModel reports which model this conversation's live pi is answering with. The identifiers are
+// pi's own words for its provider and model, and this side composes nothing out of them: an agent that
+// named no model stays nameless rather than being handed the model this adapter happens to prefer.
+func (l *Launcher) AnsweringModel(ctx context.Context, conv contract.ConversationID) (agent.ModelRef, error) {
+	cli, err := l.hold(conv)
+	if err != nil {
+		return agent.ModelRef{}, err
+	}
+	return cli.ModelState(ctx)
+}
+
 // The compile-time half. The launcher answers the asks a centre holds a live agent for; it is
 // deliberately not asserted as agent.SessionCatalog, whose four remaining members read the records a
 // centre holds rather than the live process, and which a centre answers by combining this side's live
@@ -628,4 +650,6 @@ var (
 	_ agent.ParkedQuestions = (*Launcher)(nil)
 	_ agent.LiveSession     = (*Launcher)(nil)
 	_ agent.CommandSource   = (*Launcher)(nil)
+	_ agent.LiveFigures     = (*Launcher)(nil)
+	_ agent.AnsweringModel  = (*Launcher)(nil)
 )

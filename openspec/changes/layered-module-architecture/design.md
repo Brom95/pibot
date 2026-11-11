@@ -574,3 +574,75 @@ three production files) disappears with its own package, its functions going to 
 that impossible in the tree, and after the merge the guard would only be recording the impossibility. Not
 `internal/ui/telegram` growing behaviour that is not translating: the merge gives it roughly 10.8k production
 lines against 4 666 today, which is a reason to hold that line, not a reason to relax it.
+
+## Decision 19: the centre's way off the concrete adapter, measured site by site (2026-11-11)
+
+Decision 16 named the split; row 14.5 is the split; D17 is the vocabulary it speaks. What was missing was
+the map: a centre with 46 reads of one implementation cannot be moved in one motion, and a plan that says
+"migrate the centre" without naming each read is a plan that gets re-derived from scratch by whoever
+resumes it. This decision is that map, measured on 2026-11-11 with the comments stripped (a comment naming
+`agentpi.` inflates a raw grep).
+
+Already in place, measured green at commit b7fd29c: `internal/agent/pi/live.go` raises one pi per
+conversation and answers the asks of a live one — `Raise`, `Release`, `Revive`, `PromptRun`, `CutTurn`,
+`Abort`, `Compact`, `ParkedQuestions`, `Commands`, `RefreshCommands`, `CurrentSession`, `SetSession`,
+`NameSession`, `Stats`, `AnsweringModel` — and `internal/agent/pi/report.go` reads pi's events into the
+core's notices, in the order pi spoke them. Nine tests hold that launcher with two conversations and no
+pi process anywhere, which is D4's requirement and the reason the raising is reached through a pipe the
+test writes into rather than through a process the test waits on.
+
+The debt, `agentpi.` in production `internal/pi`: 31 in `manager.go`, 12 in `protocol_bindings.go`, 2 in
+`steer.go`, 1 in `emergency_stop.go`. Six groups, and what each becomes:
+
+1. **Events read into presentation blocks** (17 of `manager.go`'s reads: `RunStream` ×2,
+   `NewRunStream` ×2, `ShowOnlyReader`, `NewShowOnlyReader`, `ReportBlock`, `ToolActionFromEvent`,
+   `ToolResultFromEvent`, `FormatToolAction` ×2, `ExtractThinking`, `ExtractAssistantText` ×2,
+   `LastAssistantText` ×2, `EndingKind` ×2, `AnswerWords`) → the session's switch on `ev["type"]` becomes a
+   switch on `agent.NoticeKind`. The four facts the session used to ask a `RunStream` about — did the
+   answer arrive piece by piece, what did it stream, did reasoning stream, how many actions did the run
+   perform — become the session's own counters, because each is now a thing the session *saw arrive*
+   rather than a structure it rebuilds. What does not move: the detail levels (a rule about readers), the
+   compaction clock (a rule about replacing), the held ending and its bounded grace (a rule about what a
+   reader is promised).
+2. **The prompt path, with the closing and reboot notices** (`PromptCommand`, `AgentFacingMessage`,
+   `ClosingAskCommand`, `ClosingAskWithToolName`, `ClosingAskAfterRestart`, `RebootNotice`,
+   `RestartNotice`, `CarryRestartNotice`, and `steer.go`'s `SteerCommand` + `AgentFacingMessage`) →
+   `agent.RunDriver.PromptRun`, with the reason a text goes in carried as `agent.Prompt.Purpose`. Whether a
+   cut-run notice could travel in front of the words is answered by `RunResult.CutRunNoticeCarried`, and
+   the centre puts an undelivered notice back on what that conversation is owed — which is the rule
+   unchanged, now stated instead of inferred.
+3. **The harness's own endings** (`ErrStopped`, `ErrProcessGone`, `ErrAwaitingCeiling`,
+   `ErrCutUnacknowledged`) → the core's identities `agent.ErrHarnessStopped`, `ErrHarnessGone`,
+   `ErrGaveUpWaiting`, `ErrCutUnacknowledged`, plus the refusal names on `RunResult` and `CutVerdict`,
+   which is what lets the centre decide about replacing without matching an implementation's error text.
+4. **The figures and the model** (`SessionStats`, `ModelState`) → `agent.LiveFigures.Stats` and
+   `agent.AnsweringModel`. Both declared apart from the wide port they sit inside, because a centre holding
+   one of them should not be handed the other: figures belong to a process that is standing, and "is a run
+   in flight" is the centre's own fact.
+5. **The twelve aliases of `protocol_bindings.go`** (`Client`, `RpcResponse`, `ImageContent`,
+   `AwaitingBound`, `Minutes`, `Milliseconds`, `ToolAction`, `Start`, `NewSilentClient`, and three error
+   identities) — this file is how the centre hands one implementation's types to the bridge, so it cannot
+   go by editing `internal/pi` alone: it goes with the slices of row 14.3, in the order that row measured.
+   Image content first (`agent.Image`, which exists and is what the bridge should build from what Telegram
+   delivered), then the errors the bridge matches on, then the duration spellings.
+6. **`LogResolvedCLI`** (1) → the wiring, not the centre. Which pi this machine resolved is a fact about
+   this machine; a centre that logs it has read the command line it was never given.
+
+Two consequences the map forces, rather than allows:
+
+- **The centre's tests mock the ports, not the adapter.** They drive the centre today through
+  `s.handleEvent(map[string]any)` and `s.Client = newSilentClient()` — a client with no pi behind it, which
+  is the adapter's own test shape. Re-pointed, they hand the centre a fake of `agent.RunDriver`,
+  `agent.HarnessLauncher`, `agent.LiveSession` and the notice door, and they hold two of them at once the
+  way the adapter's tests do. The mock harness in `internal/agent/pi/live_test.go` stays where it is: it
+  mocks *being* pi, and only a test of the adapter has any business wanting that.
+- **`AgentEvent` stops carrying a map.** It is the centre's own bus, and once its payload is
+  `agent.Notice`, the third assertion of `TestTheCentreRaisesNoHarnessOfItsOwn` has something to bite on
+  rather than a field it cannot see.
+
+The guard closes the row in this order: while any production file of `internal/pi` imports the concrete
+agent side, the guard counts them and states the number in its skip reason — the debt measured, not hidden.
+When the last import goes, the guard asserts its three properties and the self-check that proves its reader
+is not blind turns onto fixture values that hold an adapter value on purpose. A row closed without that
+inversion has a self-check asserting a debt that no longer exists, which is a test that passes by being
+out of date.
