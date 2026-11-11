@@ -1289,6 +1289,30 @@ Two things the Master said, recorded as standing constraints rather than as a re
     question at all. The row stays open, and stays a map-entry row rather than an authorisation to invent a model
     ask.
 
+- [x] 14.9 One conversation's agent work is read as another conversation's run. Found while row 14.5 was being
+  measured, not while it was being run: the agent bus is a broadcast — every session subscribes to the one hub, so
+  every session is handed every session's events — and `Session.drainAgentBus` read all of them. The address rode on
+  the event (`AgentEvent.Session`) and was ignored. Measured on the tree at `114ebe7` (the commit the fix landed on top of): two conversations raised on one
+  centre, the second one silent throughout, and the silent one was carried `run_start` — a run opened on a draft its
+  own agent never earned, journalled as `emit run_start chat=12 draft="1"` for words spoken to `chat=11`. Why this
+  had never been seen: the daemon the Master runs holds one conversation, and a broadcast with one reader is a wire.
+  A second chat, or one session parked in the detached pool while another chat works, is where it speaks.
+  Verify: `TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun` in `internal/pi/bus_fanout_isolation_test.go` names the
+  silent chat's event count and fails with `a chat whose agent never spoke was carried 1 event(s) of a run` on the
+  tree before the fix, answers `0 events` for the silent chat and a non-zero count for the speaking one after it, and
+  `go test ./internal/pi -count=1` is green over the package's 53 test files.
+  - **No requirement is added for this, and the reason is written rather than left to be inferred.** The routing is
+    already required: `agent.RunNotices` has one method and its first argument is the conversation the notice belongs
+    to, and the spec states the centre addresses conversations, not processes. This is an implementation fault against
+    a requirement the delta already carries, not a gap in the delta — so it gets a row and a test, and no new scenario
+    that would read as a rule the tree had never had.
+  - **The fix that landed is the address the event already carried** (`ev.Session != s` skips an event this session
+    is not the owner of), because the proper removal of the shape is row 14.5's own move: once the door is
+    `agent.RunNotices`, the conversation is a parameter of the call and there is no event on this bus for a session to
+    misread. The filter is stated as a filter, with this row named in the comment at the site, so it cannot quietly
+    become the permanent design.
+  Measured 2026-11-11: Red measured first on the tree at 114ebe7, then fixed at 3b31fe0. `TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun` (internal/pi/bus_fanout_isolation_test.go) failed before the fix with exactly the shape the row names — `a chat whose agent never spoke was carried 1 event(s) of a run: [run_start run_start]`, journalled as `emit run_start chat=12 draft="1"` for words spoken to `chat=11` — and passes after it, in 0.80s: the silent chat is carried 0 events, the speaking chat still reaches the bus. Gate: `go test ./internal/pi -count=1` ok (22.5s) with the package's 53 test files, and `go test ./internal/bot -count=1` ok (7.6s).
+
 ---
 
 ## 15. Reconciliation with `pi-kernel-and-own-extension-set` - rows removed 2026-11-06
