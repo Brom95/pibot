@@ -513,3 +513,29 @@ the project refuses. The event stream is the part of this seam with no core voca
 are pi's own event and message shapes read into presentation blocks (groups 3 and 4), and a concept for what the
 agent says while it works joins the core only after the four named implementations are compared (row 14.5,
 slice 2 records the method).
+
+## Decision 17: only pi is integrated now, so the concepts this change needs are designed from pi's own surface (the Master, 2026-11-11)
+
+Row 14.5's step 2c holds two groups - the agent's event stream read into presentation blocks (9 uses) and an
+agent reply read (5 uses) - behind "a concept decision of its own, with its own comparison", because the
+practice since row 14.5 slice 2 was that a concept joins the core vocabulary only after four named agent
+implementations are compared (pi, opencode, dsh, qwen-code). Asked nothing, and interrupting that research as
+it started, the Master said: «Тебе сейчас не нужно интегрировать ничего кроме pi».
+
+**What that changes.** The comparison is not a gate for the concepts this row needs, and the research done
+before the word arrived is not carried as a blocker: what the four surfaces were measured for was whether a
+"what the agent says while it works" shape transfers at all, and pi's own documented stream answers the design
+question better than a survey would (`docs/json.md`: `agent_start` / `agent_end` / `agent_settled`,
+`turn_start` / `turn_end`, `message_start` / `message_update` / `message_end`, `tool_execution_start` /
+`_update` / `_end`, `queue_update`, `compaction_start` / `_end`, the retry family, `session_info_changed`,
+`thinking_level_changed`; `docs/rpc-commands.md`: `prompt`, `steer`, `follow_up`, `abort`, `clear_queue` - which
+is pi stating that the *reason a text is sent* is a different command each time, not a field of one).
+
+**What it does not change.** The core still names no engine word. `internal/agent/agent_test.go` keeps
+`agentProtocolVocabulary` (the pi spellings above, plus `prompt`, `steer`, `follow_up`, `stopReason`,
+`toolName`, `thinkingLevel`, `assistantMessageEvent`) and `transportWords` (`message`, `chat`, `draft`,
+`update`, `poll`, `callback`, `keyboard`, `inline`, `markup`) as names a shared-vocabulary package may not
+carry, and the only exemption is a port member the plan named. So the concepts are designed *from* pi's facts
+and *named* in this project's own words, which is what makes an adapter an adapter: pi's `message_update` and
+whatever a second harness would say both become the same core thing, and only the side that knows pi reads a
+pi spelling. Rows 14.4, 14.6 and the 2026-11-04 re-scope at the head of section 14 stand unchanged.

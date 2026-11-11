@@ -1216,6 +1216,29 @@ Two things the Master said, recorded as standing constraints rather than as a re
     can be answered through `agent.RunDriver`, and the number then stops at `internal/bot`, the adapter that named it.
     Step 2c (groups 3 to 6) still waits on a concept decision of its own.
 
+  - **The order these slices take, written 2026-11-11 after two rulings arrived (Decision 16 and Decision 17 in
+    design.md).** Decision 16 put a live harness in the concrete agent side's hands; Decision 17 took the
+    four-implementation comparison out of the path of the concepts these groups need. One part of the order this
+    row had recorded turns out to run the other way, and the fact is small: the closing ask is worded from *how
+    the run ended* (`ClosingAskWithToolName` and `ClosingAskAfterRestart`, both fed from `agentpi.EndingKind`),
+    and that ending is group 4's reading. Asking the harness for the closing ask before the core can say what an
+    ending is would carry a pi-shaped value across the boundary wearing a core parameter list - the move this row
+    refuses in its own header. Measured with the comments stripped (the method this row's count now uses, since a
+    comment naming `agentpi.` inflates a raw grep): production `internal/pi` speaks to the concrete agent side at
+    **46 sites** - 12 of them the alias declarations of `protocol_bindings.go`, leaving 34 reads and calls - and
+    the three groups that matter are **8** sites reading an agent reply (`ExtractAssistantText` 2,
+    `LastAssistantText` 2, `EndingKind` 2, `ExtractThinking` 1, `AnswerWords` 1), **10** sites putting a text in
+    front of the agent (`AgentFacingMessage` 2, `PromptCommand` 1, `SteerCommand` 1, `CarryRestartNotice` 1,
+    `ClosingAskCommand` 1, `ClosingAskWithToolName` 1, `ClosingAskAfterRestart` 1, `RebootNotice` 1,
+    `RestartNotice` 1) and **12** sites reading the stream a run speaks while it works (`RunStream` 2 +
+    `NewRunStream` 2, `FormatToolAction` 2, `ToolActionFromEvent`, `ToolResultFromEvent`, `ToolAction`,
+    `ReportBlock`, `ShowOnlyReader`, `NewShowOnlyReader`). So the slices go: **(1)** what the agent's last turn
+    contains - answer words, thinking words, how it ended; **(2)** the reason a text is put in front of the
+    agent, which needs (1) to word the ask; **(3)** the stream a run speaks while it works; **(4)** the harness
+    itself raised and released by the concrete side, which is Decision 16's seam of 15 methods over 25 sites.
+    Each slice is written red first, keeps `go test ./...` green at 13 packages, and is recorded here as it
+    lands.
+
 - [x] 14.6 A transport name travels upward inside a value the agent reads, not only inside a sentence. Measured while 10.3 mapped scenario 21 and 14.2 watched transport facts stay in the bridge. Two instances. (1) The prompt prefix `[telegram] ` (`internal/agent/pi/protocol.go:17`, `TelegramPrefix`) is prepended to every text the bridge hands pi, and the agent side strips it again to label sessions (`internal/agent/pi/sessions.go:369`) - so the transport is named in text the agent reads and in text the agent stores. (2) The value of `contract.DeliveryRef` is a raw Telegram message id today (`internal/bot/bot.go:4733` builds it from `telegram.MessageIDOf`, `:4814` stores it, `internal/pi/resume.go:20` quotes it back in a sentence), although `internal/contract/identity.go:115` states a DeliveryRef replaces a transport message id. Row 6.5 closed the *type* boundary and never moved the value. Why the import guard cannot see either: no package crosses a boundary here - a name written in a string and a number carried in an alias both pass every check the tree has. What this row must decide, and must not decide twice: whether a transport marker in a prompt is a fact the agent is allowed to know about how its reader arrived, or a fact only the interface may know; and whether a delivery identity becomes a token the bridge alone can interpret, which is what 12.2 already does for the key that comes back on a press. Where an answer belongs in pi vocabulary: pi names a message identity `string` and never explains it; the transport-naming decision is this project 's, not pi 's.
   - **Decided by the Master on 2026-11-04 at 19:18:33 (dialog token 7, option 1: «Транспорт знает только интерфейс»).** A transport fact stays with the concrete interface side: the agent is never told which interface its reader arrived on, and a delivery identity is a value only the bridge can interpret. Both instances this row measured were live when the answer arrived, and both close on his answer rather than on a rule invented here.
   - **Instance (1), the marker, closed by renaming what the adapter stamps into agent-facing text.** `internal/agent/pi/protocol.go:17` held `const TelegramPrefix = "[telegram]"`, and `AgentFacingMessage` prefixed it to every non-command text, so pi read a transport word and stored it in its own session record, which `internal/agent/pi/sessions.go:369` then stripped again to build a label. The constant is now `ReaderPrefix = "[reader]"`: the marker still separates a reader’s words from pi’s own instructions, still stays off a text that starts with `/` so pi keeps its command detection, and names the reader instead of the transport. `TestTextTheAgentSideHandsPiNamesNoTransport` is the new check, written on the text that leaves the package rather than on a constant name.
