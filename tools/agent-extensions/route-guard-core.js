@@ -318,6 +318,22 @@ const refusalStanding = (ceiling, soFar) =>
 		? "a row is refused once per session"
 		: `a row is refused ${ceiling} times per session and this is refusal ${soFar} of ${ceiling}`;
 
+/**
+ * What the caller is told will happen when it sends the command again, which differs by row and by stance.
+ *
+ * The first version of this sentence promised the same future to every row: that the guard would answer the call
+ * itself "by the index, in place". That is true of one row under one stance - `search-symbol-or-literal` under
+ * `escalate`, where the index search is substituted with the caller's own search kept behind it - and false of the
+ * whole-file read, where the guard has nothing to put in the caller's place and the command simply runs once the
+ * refusals are spent. A promise of an answer that will not come is the kind of sentence a caller organises its next
+ * move around, and it was read live off this machine on 2026-11-11 when a refused `cat` was told the index would
+ * answer it in place.
+ */
+const afterTheRefusals = (bucket, mode) =>
+	mode === "escalate" && bucket === "search-symbol-or-literal"
+		? "once the refusals are spent this row is answered in place, by the index, with the search you wrote kept behind it as the fallback"
+		: "once the refusals are spent your own command runs as you wrote it, and the shell keeps its half of the table";
+
 export function decide(command, { mode = "escalate", counts = new Map(), ceiling = null } = {}) {
 	const asked = String(command || "");
 	const bucket = questionOf(asked);
@@ -339,7 +355,7 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 			tool: route.tool,
 			text:
 				`the routing table of this machine puts "${bucket}" in another tool: ${route.tool} answers it (${route.alt}). ` +
-				`Ask that instead. Send the same command again and it will be answered where it can be - by the index, in place - because ${refusalStanding(cap, already + 1)} and the shell keeps its half of the table.`,
+				`Ask that instead. ${afterTheRefusals(bucket, mode)} - ${refusalStanding(cap, already + 1)}.`,
 		};
 	}
 	if (refuseNow) {
@@ -350,7 +366,8 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 			tool: route.tool,
 			text:
 				`the routing table of this machine puts "${bucket}" in another tool: ${route.tool} answers it (${route.alt}). ` +
-				`Ask that instead. If the tool is wrong here, send the same command again - ${refusalStanding(cap, already + 1)}, and the shell keeps its half of the table.` +
+				`Ask that instead. If the tool is wrong here, send the same command again: ${afterTheRefusals(bucket, mode)}. ` +
+				refusalStanding(cap, already + 1) + "." +
 				(one.why ? ` (${one.why})` : ""),
 		};
 	}

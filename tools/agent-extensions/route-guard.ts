@@ -179,5 +179,14 @@ export default function activate(pi: any, injected?: Partial<GuardDeps>) {
 	// One line at load, naming the mode: this is the only place the machine admits which policy it booted under,
 	// and a reader who suspects the guard is doing something to his commands should not have to read the source to
 	// find out. `off` says nothing, because a guard that is off is not a thing worth announcing on every stderr.
-	if (deps.mode() !== "off") deps.log(`route-guard: watching the shell under mode "${deps.mode()}" - the rows of the machine's table, refused once each`);
+	// The line a machine prints about the policy it booted under has to state the policy it actually runs, and
+	// this one used to say "refused once each" after the rows began deciding their own ceilings: a reader of the
+	// journal was told the stance was one thing while the process did another. The numbers below are the ones
+	// `decide` will use, read through the same function the decisions read them through, so the banner and the
+	// refusals cannot part.
+	if (deps.mode() !== "off") {
+		const ceilings = [...core.ROUTE.keys()].map((bucket) => `${bucket} ${core.ceilingFor(bucket, deps.ceiling ?? undefined)}`).join(", ");
+		const fromMachine = typeof deps.ceiling === "number" ? ", every row set by the machine" : ", each row's own";
+		deps.log(`route-guard: watching the shell under mode "${deps.mode()}" - the rows of the machine's table, ceilings: ${ceilings}${fromMachine}`);
+	}
 }

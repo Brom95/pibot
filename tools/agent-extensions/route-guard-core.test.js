@@ -42,6 +42,10 @@ test("a search for a name is refused six times and named, and answered in place 
 	// on a row configured for six is a sentence the caller acts on, sends the command again expecting it through,
 	// and meets a wall it was not told about.
 	assert.match(first.text, /refused 6 times per session and this is refusal 1 of 6/, first.text);
+	// The future the refusal promises must be the future this row and this stance will really have. The first
+	// version promised every row that the guard would answer it in place by the index - true of this row under
+	// escalate, false of a whole-file read - and a caller organises its next move around a sentence like this.
+	assert.match(first.text, /once the refusals are spent this row is answered in place, by the index/, first.text);
 	const second = core.decide("rg -n otherName .", { counts });
 	assert.equal(second.action, "block", "the row's own ceiling is six, so the second attempt is refused too");
 	assert.match(second.text, /this is refusal 2 of 6/, second.text);
@@ -58,6 +62,13 @@ test("a search for a name is refused six times and named, and answered in place 
 	assert.match(third.command, /^ripwire '\.' --grep='somethingElse' \|\| /, third.command);
 	assert.match(third.command, /rg -n somethingElse \.$/, "the caller's own command is the fallback, whole");
 	assert.match(third.text, /symbol_search/, "the answer still says the name of the tool it came from");
+});
+
+test("a refused read says what will really happen to it, which is not an answer from the index", () => {
+	const refused = core.decide("cat internal/pi/manager.go", { counts: fresh() });
+	assert.equal(refused.action, "block");
+	assert.match(refused.text, /once the refusals are spent your own command runs as you wrote it/, refused.text);
+	assert.doesNotMatch(refused.text, /by the index/, "this row has no substitution, and the refusal must not imply one: " + refused.text);
 });
 
 test("each row is refused as often as its own answer is worth, and a number the machine sets outranks that", () => {
