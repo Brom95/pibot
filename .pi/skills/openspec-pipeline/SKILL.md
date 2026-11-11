@@ -53,9 +53,13 @@ is a proposal, a number, or a question - never an implementation done in advance
   claim once, to one person, on one morning, and nothing keeps it true afterwards. If a stand-in transport and
   a clock the test moves can produce the fact, the row is a test - take the press through the callback the
   control arrives as, not by writing the setting behind the bridge's back, so the row still proves the control.
-  The rows that stay live are the ones only the installed machine answers: which commit the running binary
-  carries, what its journal said. A stand-in cannot answer for a machine, and a test that pretends to makes a
-  deployment fault look like a passing suite.
+  The rows that stay with the machine are the ones only the installed machine answers: which commit the
+  running binary carries, what its journal said. Reading what the machine already printed is measurement.
+- The agent does not drive the installed daemon to prove a row. The Master's word of 2026-11-11: instead of
+  live runs, well-written unit tests - and if something turns out wrong on the machine, he opens a change
+  with the bug himself. So a live run is never a step of a plan, and a row whose only proof would be one is
+  written as a test instead. Driving the daemon to produce a journal line is a live run; it is his road, not
+  the agent's.
 - The evidence under a closed row is the measurement in the words you would quote in the report: the test
   named and its result, the command and its number, the commit. A tick with a vague evidence is a row
   that is not closed.
