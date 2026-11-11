@@ -185,10 +185,11 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
 
 ## 7. Integration
 
-- [ ] 7.1 Run the whole green set on the final tree and quote its counts: `go build ./...`, `go vet ./...`,
+- [x] 7.1 Run the whole green set on the final tree and quote its counts: `go build ./...`, `go vet ./...`,
       `go test ./...`, `gofmt -l .` empty, `node --test` over `tools/`, and `python3 tools/measure/test_knowledge_hygiene.py`
       with zero failures. Verify: the row's evidence carries the pass counts and the byte figures the change
       promised (skill listing, tool declarations, rules file).
+  Measured 2026-11-11 on the final tree at 45ec05d. `go build ./...` exit 0; `go vet ./...` exit 0; `gofmt -l .` prints nothing (empty list); `go test ./...` = 13 packages `ok`, no FAIL line and no `---` failure line in the whole output. `node --test tools/` = 294 tests, 294 pass, 0 fail, 0 cancelled, 0 skipped. `python3 tools/measure/test_knowledge_hygiene.py` = OK, zero failures (it prints one standing note, that no ripwire verb map exists on this machine because that catalog is ripwire's own installer's and no row of this repository writes it). The byte figures the change promised, from `node tools/measure/prompt-surface.mjs` on pi 1.5.2: skills 28 listed at 13 499 bytes (13 194 entries + 305 wrapper), 0 hidden by their own frontmatter, 23.9% of the tokens the model was served with at the start of the newest session; tool declarations 24 tools, 30 805 bytes; the prompt as sent 25 190 bytes, about 6 308 tokens, of which skills are 13 448 B (3 371 tokens, rebuilt per request), rules 5 549 B, tools 2 239 B. The rules file the machine runs with is 3 970 bytes and byte-identical to the repository's source `tools/agent-rules/AGENTS.md`, so the installed table and the committed table are the same file on this machine today.
 - [ ] 7.2 Rehearse the deploy in a temporary clone with a temporary agent directory as HOME, run `install.sh`
       there, then `install.sh --check`. Verify: the rehearsal transcript is kept under this change's directory,
       every declared part answers `installed`, and the exit is 0 — which is the row that proves a second machine
@@ -233,6 +234,32 @@ call itself, and keep the refusal aimed at what a wrong guess can cost.
   Measured live 2026-11-11 in the process pibot's restart started after commit 1db1612 was installed (the guard's load line names the mode it booted under). Four calls of that session, quoted as they came back. (1) `grep -rn sendTyping . | head -5` - a pipeline, which can be neither refused nor improved: it ran and carried the one sentence `this call answers "search-symbol-or-literal", which the machine's table puts in symbol_search.` with NO count after it, because it was the row's first call. (2) `cat tools/agent-extensions/route-guard-core.js` - the read-a-file row's first call: refused, and the file's bytes never came back; the reason reads `the routing table of this machine puts "read-a-file" in another tool: read answers it (read_symbol / read_enclosing for the body of a named symbol). Ask that instead. Send the same command again and it will be answered where it can be - by the index, in place - because a row is refused once per session and the shell keeps its half of the table.` (3) the same row asked again: the file printed and carried NO sentence at all - silence after the lesson, which is the half that was broken in the previous process, where every later call at a row was annotated forever. (4) `grep -rn sendTyping internal/pi/manager.go` - the search row's second call: answered in place, label above the bytes (`[route] this row belongs to symbol_search, so the search was answered by the index instead (ripwire 'internal/pi/manager.go' --grep='sendTyping') - the command behind it is the one you asked for.`), the index answering `files="0" hits="0" complete="1"` with the pasteable follow-up `next="--for=sendTyping"` - a complete answer that says the name is not in that file at all, which is the thing a bare grep's empty output cannot say. No further sentence after the lesson in any of them.
 
 ## Workflow follow-up
+
+## 9. What the rehearsal of a second machine found missing
+
+The rehearsal (row 7.2, transcript in `rehearsal-deploy-2026-11-11.log`) cloned this repository four times into
+temporary directories with a temporary `HOME` as their own and ran `install.sh --rehearse` there. Three stops it
+found are already fixed and committed (the executable bits that `core.fileMode=false` kept out of the repository,
+the two flags `set -u` read before the argument loop set them, and the arguments the check path forwarded to a
+script that does not know them). Two declared parts are not fixed, and they are recorded here rather than smoothed
+over, because both are the kind that only a second machine shows: this machine has had them since before the
+repository knew it declared them.
+
+- [ ] 9.1 `.local/bin/gopls` is declared and nothing in this repository produces it, so a second machine can never
+      answer `installed`. Verify: in a fresh temporary `HOME`, `install.sh` either produces the binary - a pinned
+      `go install golang.org/x/tools/gopls@<version>` into the caller's own `PI_BIN_DIR`, the version named in the
+      declaration - and the rehearsal's line reads `installed`, or the declaration is withdrawn and the row that
+      wants a Go language server says in its own words what a session loses without one. Today the fourth attempt
+      printed `missing   .local/bin/gopls  (the Go language server: ... nothing was built by this machine to link)`
+      and the run exited 1 on it, while on this machine the same line answers `installed` through a symlink into
+      `~/go/bin/gopls` that was put there by hand and is not reproducible from the repository.
+- [ ] 9.2 `~/.pi/agent/settings.json` is declared, and pi writes it on first run, so a machine where pi has never
+      run answers `missing` and the drift answer exits 1 before pi exists. Verify: the check separates "pi has
+      never written this file here" from "this file was expected and is gone" - the first answers `deferred` with
+      the one command that produces it and keeps the exit at 0 for a rehearsal, the second still fails - and a test
+      over a fixture machine shows the two answers differing while the file's presence makes them agree. Today the
+      fourth attempt printed `missing  .../settings.json  (pi has not written its personal settings yet; run pi
+      once)` and the run exited 1 on it, in a temporary machine that had never been given the chance to run pi.
 
 - Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`
   reports it valid and no open row remains.
