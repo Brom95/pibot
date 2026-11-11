@@ -539,3 +539,38 @@ carry, and the only exemption is a port member the plan named. So the concepts a
 and *named* in this project's own words, which is what makes an adapter an adapter: pi's `message_update` and
 whatever a second harness would say both become the same core thing, and only the side that knows pi reads a
 pi spelling. Rows 14.4, 14.6 and the 2026-11-04 re-scope at the head of section 14 stand unchanged.
+
+## Decision 18: the whole bridge is the interface adapter's, and the composition root keeps only the wiring (the Master, 2026-11-11)
+
+Row 9.3 deletes `internal/pi`, `internal/bot` and `internal/format` — measured 2026-11-11: 10 570 production
+lines and 24 849 test lines, 159 files, 1 002 functions and methods — and no row of this change had said where
+that code goes. D1 draws the target package set (`contract`, `agent` + `agent/pi`, `ui` + `ui/telegram`,
+`manager`, `app`) and never says which of them inherits the bridge's 6 125 production lines. That is a choice the
+tree cannot measure, so it was put to the Master with three shapes on the table: the whole bridge into
+`internal/ui/telegram`; the update loop and reconcile into `internal/app` with only the rendering in the adapter;
+or closing every row but the deletion and leaving the deletion to its own run. He took the first.
+
+**What that settles.** `internal/ui/telegram` becomes the one concrete interface side, holding what the bridge
+holds today: the update loop and its dispatch, the screens and the keyboards, the draft and batch cadence,
+delivery, the drain's chat half, reconcile, the restart and reboot sentences as they reach a reader, the delivery
+handles. `internal/app` keeps the wiring and nothing else — `telegram.New`, the construction of the orchestration
+and of the interface side, the `manager.Centre` the daemon has never built, the signal handling, the drain window,
+the restart door — and gains no behaviour of its own, which is what keeps 14.1's clause ("the wiring names the
+adapters") a fact about the tree rather than a name for a second god-package. `internal/pi` goes into
+`internal/manager`: one centre, as D1 draws it.
+
+**What the guard has to say at 9.3, decided now rather than discovered on the day.** `internal/ui/telegram` gains
+an import row for `internal/telegram`, the transport client: `TestTheCoreSpeaksOnlyGeneralizedEntities` already
+classifies `internal/telegram`, `internal/ui/telegram` and `internal/bot` as one group whose members may reach each
+other, so the edge is the same side of the boundary on both ends. The ceiling `{internal/ui, internal/contract}` in
+`finalArrows` is rewritten to name the packages the merged adapter really reaches, with each reason written beside
+it — that is 8.1's rule ("an edge carries its reason"), applied to a final row rather than only to a transitional
+one. Two edges do *not* survive the merge and are closed by the work before it rather than exempted by it:
+`internal/config` (measured 2026-11-11: three names in the bridge — `config.Config` three sites, `config.Save`,
+`config.ErrNoConfigFile`) is handed in by the wiring, and `internal/format` (two truncation functions, reached from
+three production files) disappears with its own package, its functions going to the side that reads them.
+
+**What it does not license.** Not the interface side naming a concrete agent side: 14.3 and 14.5 are what make
+that impossible in the tree, and after the merge the guard would only be recording the impossibility. Not
+`internal/ui/telegram` growing behaviour that is not translating: the merge gives it roughly 10.8k production
+lines against 4 666 today, which is a reason to hold that line, not a reason to relax it.

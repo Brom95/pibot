@@ -1,0 +1,280 @@
+package pi
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// TestTheCentreRaisesNoHarnessOfItsOwn is the red-first guard row 14.5 of
+// layered-module-architecture asks for, and it is the row's own gate.
+//
+// The rule it holds the centre to is Decision 16 of design.md, the Master's word of 2026-11-11:
+// «Менеджер отвечает за управление, а адаптер за запуск одного конкретного харнеса». The manager
+// controls; the adapter launches one specific harness. So the package that holds the control may
+// ask for what a harness can do in the generalized agent's words, and may not hold a harness, name
+// one, or read the event map one speaks.
+//
+// Today it does all three. `Session.Client` is a value of the concrete agent side's own type, the
+// centre raises it (`startClient`, whose default is the adapter's own spawn), releases it, subscribes
+// to its events, and reads `AgentEvent.Raw`, a `map[string]any` carrying that agent's own field names,
+// into its run machinery — 46 sites naming the adapter across four production files, measured
+// 2026-11-11 with the comments stripped, because a comment naming `agentpi.` inflates a raw grep.
+//
+// The three assertions below are the three shapes that entanglement takes, and they are written as
+// the properties they are, not as a list of names to keep away from: an import edge, a concrete value
+// reachable from the centre's own types, and an implementation's event payload on the centre's bus.
+
+const concreteAgentSide = "github.com/brom/pibot/internal/agent/pi"
+
+func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
+	t.Run("the centre's own package does not import the concrete agent side", func(t *testing.T) {
+		for _, site := range productionImportsOfThisPackage(t) {
+			t.Errorf("%s imports the concrete agent side: the centre reaches an implementation instead of asking the generalized agent (%s)",
+				site.file, site.reason)
+		}
+	})
+
+	t.Run("the centre holds no harness of a specific agent", func(t *testing.T) {
+		for _, held := range valuesHeldBy(Session{}, Manager{}) {
+			t.Errorf("%s is held by the centre and belongs to the concrete agent side (%s): the wiring holds the concrete adapter, not the centre",
+				held.path, held.via)
+		}
+	})
+
+	t.Run("the centre's agent bus carries no raw payload of one implementation", func(t *testing.T) {
+		for _, held := range valuesHeldBy(AgentEvent{}) {
+			if held.path == concreteAgentSide {
+				t.Errorf("%s is carried on the centre's agent bus and belongs to the concrete agent side (%s)", held.path, held.via)
+			}
+		}
+		if raw := rawEventPayloads(AgentEvent{}); len(raw) > 0 {
+			for _, via := range raw {
+				t.Errorf("AgentEvent carries a raw event map (%s): a centre that reads an implementation's own field names is the entanglement this row removes", via)
+			}
+		}
+	})
+}
+
+// importedSite is one production file of this package that imports the concrete agent side, with the
+// name the file binds it under — the alias is what makes `agentpi.` in a grep a count of the import
+// rather than a count of the calls.
+type importedSite struct {
+	file   string
+	reason string
+}
+
+// productionImportsOfThisPackage reads this package's own non-test sources for the import edge, the
+// same way the module guard does: a test of this package may build the adapter, and that is not debt.
+func productionImportsOfThisPackage(t *testing.T) []importedSite {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("cannot read this package's own directory: %v", err)
+	}
+	var out []importedSite
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("cannot parse %s: %v", name, err)
+		}
+		for _, imp := range file.Imports {
+			path, err := parseImportPath(imp.Path.Value)
+			if err != nil {
+				t.Fatalf("cannot read the import in %s: %v", name, err)
+			}
+			if path != concreteAgentSide {
+				continue
+			}
+			bound := "the adapter"
+			if imp.Name != nil {
+				bound = imp.Name.Name
+			}
+			out = append(out, importedSite{
+				file:   name,
+				reason: fmt.Sprintf("imported as %q", bound),
+			})
+		}
+	}
+	return out
+}
+
+func parseImportPath(quoted string) (string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), "import.go", "package p\nimport "+quoted+"\n", parser.ImportsOnly)
+	if err != nil {
+		return "", err
+	}
+	if len(file.Imports) != 1 {
+		return "", fmt.Errorf("expected one import in %q", quoted)
+	}
+	return strings.Trim(file.Imports[0].Path.Value, `"`), nil
+}
+
+// heldValue is one type belonging to the concrete agent side, with the path of field names the centre
+// reaches it through — because "the centre holds no concrete value" is a claim about reachability, and
+// a report that cannot say where the value sits cannot be acted on.
+type heldValue struct {
+	path string
+	via  string
+}
+
+// valuesHeldBy walks the fields of the centre's own types, one hop through pointers, slices, maps,
+// channels and function signatures, and reports every type it reaches that the concrete agent side
+// declares. The walk is deliberately shallow about cycles: a struct that reaches itself by a pointer
+// is the centre holding itself, which is not this assertion's business.
+func valuesHeldBy(vals ...any) []heldValue {
+	var out []heldValue
+	for _, v := range vals {
+		out = append(out, walkHeld(reflect.TypeOf(v), nil, map[reflect.Type]bool{})...)
+	}
+	return out
+}
+
+// walkHeld visits each type once. The centre's types reach each other — Session points at Manager and
+// Manager's pools hold Sessions — so a walk keyed by the trail of field names instead of by the type
+// walks the same ring forever: the first version of this helper grew its trail on every lap and was
+// killed by the kernel at 103 seconds instead of answering. One path to a type is enough to report it.
+func walkHeld(typ reflect.Type, trail []string, seen map[reflect.Type]bool) []heldValue {
+	if typ == nil {
+		return nil
+	}
+	if seen[typ] {
+		return nil
+	}
+	seen[typ] = true
+	switch typ.Kind() {
+	case reflect.Pointer:
+		return walkHeld(typ.Elem(), trail, seen)
+	case reflect.Slice, reflect.Array:
+		return walkHeld(typ.Elem(), trail, seen)
+	case reflect.Map:
+		out := walkHeld(typ.Key(), trail, seen)
+		return append(out, walkHeld(typ.Elem(), trail, seen)...)
+	case reflect.Chan:
+		return walkHeld(typ.Elem(), trail, seen)
+	case reflect.Func:
+		var out []heldValue
+		for i := 0; i < typ.NumIn(); i++ {
+			out = append(out, walkHeld(typ.In(i), trail, seen)...)
+		}
+		for i := 0; i < typ.NumOut(); i++ {
+			out = append(out, walkHeld(typ.Out(i), trail, seen)...)
+		}
+		return out
+	case reflect.Struct:
+		var out []heldValue
+		for i := 0; i < typ.NumField(); i++ {
+			field := typ.Field(i)
+			via := field.Name
+			if len(trail) > 0 {
+				via = strings.Join(trail, ".") + "." + field.Name
+			}
+			if field.PkgPath != "" && !field.IsExported() {
+				// An unexported field is still a field the centre holds; reflect reports its type
+				// whether or not its value is reachable.
+				via = field.Name
+			}
+			if pkg := fieldPkg(field.Type); pkg == concreteAgentSide {
+				out = append(out, heldValue{path: describe(field.Type), via: via})
+				continue
+			}
+			out = append(out, walkHeld(innerType(field.Type), append(append([]string{}, trail...), via), seen)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// fieldPkg reports the package a type belongs to, seeing through the wrappers a field type usually
+// arrives behind, so a `*pi.Client` and a `[]pi.ImageContent` are both the adapter's.
+func fieldPkg(typ reflect.Type) string {
+	inner := innerType(typ)
+	if inner == nil {
+		return ""
+	}
+	return inner.PkgPath()
+}
+
+// describe names a type by the full path of the package that declares it. This matters here for a
+// reason the first run of this guard showed: the centre's own package is named `pi` and so is the
+// concrete agent side's, so `pi.RunStream` printed by reflect says nothing about which of the two
+// declares it — and the two are exactly what this assertion tells apart.
+func describe(typ reflect.Type) string {
+	if typ == nil {
+		return "<nil>"
+	}
+	switch typ.Kind() {
+	case reflect.Pointer:
+		return "*" + describe(typ.Elem())
+	case reflect.Slice:
+		return "[]" + describe(typ.Elem())
+	case reflect.Array:
+		return fmt.Sprintf("[%d]%s", typ.Len(), describe(typ.Elem()))
+	case reflect.Map:
+		return "map[" + describe(typ.Key()) + "]" + describe(typ.Elem())
+	case reflect.Chan:
+		return "chan " + describe(typ.Elem())
+	}
+	if typ.PkgPath() != "" {
+		return typ.PkgPath() + "." + typ.Name()
+	}
+	return typ.Name()
+}
+
+// innerType unwraps the wrappers a field type arrives behind, so the walk descends through them once
+// rather than carrying a longer trail for every pointer on the way.
+func innerType(typ reflect.Type) reflect.Type {
+	for typ != nil {
+		switch typ.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map, reflect.Chan:
+			typ = typ.Elem()
+			continue
+		}
+		break
+	}
+	return typ
+}
+
+// rawEventPayloads reports the fields of a value that are maps of string to empty interface: the shape
+// a decoded wire message arrives in, and therefore the shape of an implementation's own field names.
+func rawEventPayloads(val any) []string {
+	var out []string
+	typ := reflect.TypeOf(val)
+	if typ == nil || typ.Kind() != reflect.Struct {
+		return nil
+	}
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if field.Type.Kind() == reflect.Map && field.Type.Key().Kind() == reflect.String &&
+			field.Type.Elem().Kind() == reflect.Interface && field.Type.Elem().NumMethod() == 0 {
+			out = append(out, field.Name)
+		}
+	}
+	return out
+}
+
+// The assertion is written against the tree the row describes, so a helper that could not see the
+// present shape would read green while the row stayed open. These two tests prove the walk and the
+// import reader see what is there today, and they are the reason the guard above can be trusted as
+// red rather than as a test that matches nothing.
+func TestTheCentreHarnessGuardSeesTheEntanglementItNames(t *testing.T) {
+	if got := productionImportsOfThisPackage(t); len(got) == 0 {
+		t.Fatal("the import reader found no edge to the concrete agent side, so the guard it feeds proves nothing: check the reader against the tree before believing the guard")
+	}
+	if got := valuesHeldBy(Session{}); len(got) == 0 {
+		t.Fatal("the reachability walk found no concrete value in Session, so the guard it feeds proves nothing")
+	}
+	if got := rawEventPayloads(AgentEvent{}); len(got) == 0 {
+		t.Fatal("the raw-payload reader found no map on AgentEvent, so the guard it feeds proves nothing")
+	}
+}
