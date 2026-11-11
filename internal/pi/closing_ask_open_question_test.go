@@ -36,7 +36,7 @@ func TestARunThatEndedWithItsQuestionOpenIsNotAskedForAnAnswer(t *testing.T) {
 	if m.dialogLedger().OpenCount(s.ConvID) != 1 {
 		t.Fatal("no question is open in the centre for this chat, so this test proves nothing about an ending that leaves one open")
 	}
-	if s.holdForClosingAsk(assistantEnd("stop", "")) {
+	if s.holdForClosingAsk(endingOfHarnessEvent(assistantEnd("stop", ""))) {
 		t.Fatalf("the bridge took the closing ask for a run whose question the reader has not answered yet: asks=%v", asks.all())
 	}
 	time.Sleep(200 * time.Millisecond)
@@ -56,7 +56,7 @@ func TestARunThatEndedWithItsQuestionOpenIsNotAskedForAnAnswer(t *testing.T) {
 func TestARunThatAskedNothingStillTakesItsOwnEnding(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, _ := askTestSession(t, asks)
-	if !s.holdForClosingAsk(assistantEnd("stop", "")) {
+	if !s.holdForClosingAsk(endingOfHarnessEvent(assistantEnd("stop", ""))) {
 		t.Fatal("a run that wrote no words and asked nothing was not held for the closing ask row 12.6 established")
 	}
 	waitForAsks(t, asks, 1)
@@ -70,7 +70,7 @@ func TestARunThatAskedNothingStillTakesItsOwnEnding(t *testing.T) {
 func TestARunThatClosedOnItsUnexecutedCallIsAskedAboutThatCall(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, _ := askTestSession(t, asks)
-	end := assistantEnd("stop", "<tool_call>\n<function=read>\n<parameter=path>\n/path/to/SKILL.md\n</parameter>\n</function>\n</tool_call>")
+	end := endingOfHarnessEvent(assistantEnd("stop", "<tool_call>\n<function=read>\n<parameter=path>\n/path/to/SKILL.md\n</parameter>\n</function>\n</tool_call>"))
 	if !s.holdForClosingAsk(end) {
 		t.Fatalf("an ending whose tool call was never executed was not held for an ask: %v", asks.all())
 	}

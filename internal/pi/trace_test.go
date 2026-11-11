@@ -31,7 +31,7 @@ func TestRunEndCarriesTraceID(t *testing.T) {
 	defer m.OutputBus().Unsubscribe(out)
 
 	s := &Session{ConvID: convOf(42), Dir: "/tmp", Status: "idle", Manager: m, ctx: contract.WithTraceID(context.Background(), "555"), draftID: "7"}
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{

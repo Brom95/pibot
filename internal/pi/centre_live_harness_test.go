@@ -37,29 +37,47 @@ const concreteAgentSide = "github.com/brom/pibot/internal/agent/pi"
 // moves, and it turns into a real assertion the moment the last of them stops. The self-check below keeps
 // running either way, because a guard that skips itself without proving its own reader is a test that went
 // green on nothing.
+//
+// Since row 16.1 landed, the three assertions no longer share one state, so each carries its own:
+//   - the import edge is still open, and the skip names the files and the row that closes it;
+//   - the concrete harness held by the centre is still open (Session.Client), and the skip names it;
+//   - the raw event payload on the centre's bus is closed — row 16.1 — so that one asserts, with no skip.
 func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
-	if still := productionImportsOfThisPackage(t); len(still) > 0 {
-		names := make([]string, 0, len(still))
-		for _, site := range still {
-			names = append(names, site.file)
-		}
-		t.Skipf("row 14.5 is open: %d production file(s) of this package still import the concrete agent side (%v); this guard is that row's gate", len(still), names)
-	}
 	t.Run("the centre's own package does not import the concrete agent side", func(t *testing.T) {
-		for _, site := range productionImportsOfThisPackage(t) {
+		still := productionImportsOfThisPackage(t)
+		if len(still) > 0 {
+			names := make([]string, 0, len(still))
+			for _, site := range still {
+				names = append(names, site.file)
+			}
+			t.Skipf("rows 16.1 to 16.5 of layered-module-architecture are the ones that move this: %d production file(s) of this package still import the concrete agent side (%v); this guard is that row's gate", len(still), names)
+		}
+		for _, site := range still {
 			t.Errorf("%s imports the concrete agent side: the centre reaches an implementation instead of asking the generalized agent (%s)",
 				site.file, site.reason)
 		}
 	})
 
 	t.Run("the centre holds no harness of a specific agent", func(t *testing.T) {
-		for _, held := range valuesHeldBy(Session{}, Manager{}) {
+		held := valuesHeldBy(Session{}, Manager{})
+		if len(held) > 0 {
+			paths := make([]string, 0, len(held))
+			for _, value := range held {
+				paths = append(paths, value.via+": "+value.path)
+			}
+			t.Skipf("row 16.2 of layered-module-architecture is the one that removes this: the centre still holds %d value(s) of the concrete agent side (%v)", len(held), paths)
+		}
+		for _, value := range held {
 			t.Errorf("%s is held by the centre and belongs to the concrete agent side (%s): the wiring holds the concrete adapter, not the centre",
-				held.path, held.via)
+				value.path, value.via)
 		}
 	})
 
 	t.Run("the centre's agent bus carries no raw payload of one implementation", func(t *testing.T) {
+		// Row 16.1 of layered-module-architecture closed this one on 2026-11-11, so it asserts: an agent
+		// event carries what the reading of one agent said, in the generalized agent's words, and nothing
+		// else. A centre that switched on the agent's own field names would be reading an implementation's
+		// vocabulary through the port built to keep that vocabulary out.
 		for _, held := range valuesHeldBy(AgentEvent{}) {
 			if held.path == concreteAgentSide {
 				t.Errorf("%s is carried on the centre's agent bus and belongs to the concrete agent side (%s)", held.path, held.via)
@@ -67,7 +85,7 @@ func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
 		}
 		if raw := rawEventPayloads(AgentEvent{}); len(raw) > 0 {
 			for _, via := range raw {
-				t.Errorf("AgentEvent carries a raw event map (%s): a centre that reads an implementation's own field names is the entanglement this row removes", via)
+				t.Errorf("AgentEvent carries a raw event map (%s): the centre reads an implementation's own field names, which row 16.1 said it stopped doing", via)
 			}
 		}
 	})
@@ -291,10 +309,19 @@ func rawEventPayloads(val any) []string {
 // import reader see what is there today, and they are the reason the guard above can be trusted as
 // red rather than as a test that matches nothing.
 //
-// They are written against the debt, so they are the ones that stop passing when the row closes: at that
-// point the three probes below are pointed at fixture values of this package that hold an adapter value on
-// purpose, and the guard above loses its skip and starts asserting. That inversion belongs to closing row
-// 14.5, not to a cleanup left for later.
+// They are written against the debt, so they are the ones that stop passing when their own row closes: the
+// import edge goes with 16.5 and the harness the centre holds goes with 16.2. The third probe had that
+// inversion arrive early — row 16.1 took the raw event map off the centre's bus on 2026-11-11 — so it is
+// pointed at the fixture below, a value of this package that holds a map on purpose, which is the inversion
+// this file's own comment predicted for the moment a probe stopped being able to prove itself against
+// production.
+//
+// And because the bus really did change shape, one more probe asserts the other direction: a value that
+// carries a raw map is found by the reader, and the centre's own AgentEvent is not.
+type rawMapFixture struct {
+	Raw map[string]any
+}
+
 func TestTheCentreHarnessGuardSeesTheEntanglementItNames(t *testing.T) {
 	if got := productionImportsOfThisPackage(t); len(got) == 0 {
 		t.Fatal("the import reader found no edge to the concrete agent side, so the guard it feeds proves nothing: check the reader against the tree before believing the guard")
@@ -302,7 +329,10 @@ func TestTheCentreHarnessGuardSeesTheEntanglementItNames(t *testing.T) {
 	if got := valuesHeldBy(Session{}); len(got) == 0 {
 		t.Fatal("the reachability walk found no concrete value in Session, so the guard it feeds proves nothing")
 	}
-	if got := rawEventPayloads(AgentEvent{}); len(got) == 0 {
-		t.Fatal("the raw-payload reader found no map on AgentEvent, so the guard it feeds proves nothing")
+	if got := rawEventPayloads(rawMapFixture{}); len(got) == 0 {
+		t.Fatal("the raw-payload reader finds no map even on a value built to carry one, so the assertion it feeds proves nothing")
+	}
+	if got := rawEventPayloads(AgentEvent{}); len(got) != 0 {
+		t.Fatalf("the centre's agent bus carries a raw event map again (%v): row 16.1 said this package stopped reading an implementation's event maps", got)
 	}
 }

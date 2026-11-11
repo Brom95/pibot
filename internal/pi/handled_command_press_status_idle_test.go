@@ -50,7 +50,7 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	}
 
 	// The run ends, and the park hands the command over.
-	s.handleEvent(runEndEvent("The report is written."))
+	s.feedHarnessEvent(runEndEvent("The report is written."))
 	if waited := waitForQueueToEmpty(s); waited != 0 {
 		t.Fatalf("the park never handed the tapped command over: it still holds %d prompt(s) after the run ended", waited)
 	}

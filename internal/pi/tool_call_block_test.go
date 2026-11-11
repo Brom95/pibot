@@ -39,7 +39,7 @@ func collectToolBlocks(t *testing.T, level DetailLevel, feed func(s *Session)) [
 	// A block travels on a draft, and a draft opens with the run: without the run the centre has
 	// nothing to carry a call on, and a test that asserted "no blocks" would pass for the wrong
 	// reason. Every level below is asked with a run in flight.
-	s.handleEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	feed(s)
 
 	var blocks []*contract.Block
@@ -61,7 +61,7 @@ func collectToolBlocks(t *testing.T, level DetailLevel, feed func(s *Session)) [
 // apart.
 func TestToolCallBlockCarriesEveryArgumentOfTheCall(t *testing.T) {
 	blocks := collectToolBlocks(t, DetailFull, func(s *Session) {
-		s.handleEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./...", "timeout": 90}))
+		s.feedHarnessEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./...", "timeout": 90}))
 	})
 	if len(blocks) != 1 {
 		t.Fatalf("one open call produced %d blocks at the full level", len(blocks))
@@ -84,9 +84,9 @@ func TestToolCallBlockCarriesEveryArgumentOfTheCall(t *testing.T) {
 // two calls of one tool, and each block speaks of its own call.
 func TestTwoCallsOfOneToolArriveAsTwoCallsWithTheirOwnArguments(t *testing.T) {
 	blocks := collectToolBlocks(t, DetailFull, func(s *Session) {
-		s.handleEvent(startCallEvent("call_build", "bash", map[string]any{"command": "go build ./..."}))
-		s.handleEvent(startCallEvent("call_test", "bash", map[string]any{"command": "go test ./..."}))
-		s.handleEvent(endCallEvent("call_test", "bash", "ok  github.com/brom/pibot", false, 140))
+		s.feedHarnessEvent(startCallEvent("call_build", "bash", map[string]any{"command": "go build ./..."}))
+		s.feedHarnessEvent(startCallEvent("call_test", "bash", map[string]any{"command": "go test ./..."}))
+		s.feedHarnessEvent(endCallEvent("call_test", "bash", "ok  github.com/brom/pibot", false, 140))
 	})
 	if len(blocks) != 3 {
 		t.Fatalf("two open calls and one finished one produced %d blocks, want three", len(blocks))
@@ -121,8 +121,8 @@ func TestTwoCallsOfOneToolArriveAsTwoCallsWithTheirOwnArguments(t *testing.T) {
 // the full level is what one call's block carries, not whether the summary level lists calls at all.
 func TestSummaryLevelStillCollapsesTheCalls(t *testing.T) {
 	blocks := collectToolBlocks(t, DetailSummary, func(s *Session) {
-		s.handleEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./..."}))
-		s.handleEvent(endCallEvent("call_a", "bash", "ok", false, 7))
+		s.feedHarnessEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./..."}))
+		s.feedHarnessEvent(endCallEvent("call_a", "bash", "ok", false, 7))
 	})
 	if len(blocks) != 0 {
 		t.Fatalf("the summary level began emitting one block per call: %+v", blocks)
@@ -132,7 +132,7 @@ func TestSummaryLevelStillCollapsesTheCalls(t *testing.T) {
 // TestOffLevelCarriesNoCallAtAll: the same rule from the other side.
 func TestOffLevelCarriesNoCallAtAll(t *testing.T) {
 	blocks := collectToolBlocks(t, DetailOff, func(s *Session) {
-		s.handleEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./..."}))
+		s.feedHarnessEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./..."}))
 	})
 	if len(blocks) != 0 {
 		t.Fatalf("the off level emitted %d blocks", len(blocks))
@@ -147,8 +147,8 @@ func TestOffLevelCarriesNoCallAtAll(t *testing.T) {
 func TestTheJournalNamesBothHalvesOfACall(t *testing.T) {
 	logged := captureLog(t)
 	collectToolBlocks(t, DetailFull, func(s *Session) {
-		s.handleEvent(startCallEvent("call_journal", "bash", map[string]any{"command": "echo one"}))
-		s.handleEvent(endCallEvent("call_journal", "bash", "one\n", false, 7))
+		s.feedHarnessEvent(startCallEvent("call_journal", "bash", map[string]any{"command": "echo one"}))
+		s.feedHarnessEvent(endCallEvent("call_journal", "bash", "one\n", false, 7))
 	})
 
 	var openLine, closedLine string

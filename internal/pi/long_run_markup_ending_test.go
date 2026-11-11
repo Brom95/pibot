@@ -38,7 +38,7 @@ func multiTurnMarkupEnd(stop, prose, markup string) map[string]any {
 func TestALongRunsUnexecutedCallIsStillMeasuredAsOne(t *testing.T) {
 	s, out := closingSpentSession(t)
 
-	s.handleEvent(multiTurnMarkupEnd("stop", "Now I know the shape of the surface: six calls, 4 746 ms.\n", liveMarkupEndingText))
+	s.feedHarnessEvent(multiTurnMarkupEnd("stop", "Now I know the shape of the surface: six calls, 4 746 ms.\n", liveMarkupEndingText))
 
 	ev := waitRunClosing(t, out, true, "the run_end that carries the measured ending")
 	if want := contract.StopCause(contract.RunEndingCallNotExecuted); ev.Cause != want {
@@ -53,8 +53,8 @@ func TestALongRunsUnexecutedCallIsAskedFor(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, _ := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(multiTurnMarkupEnd("stop", "Reading the change's open rows now.\n", liveMarkupEndingText))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(multiTurnMarkupEnd("stop", "Reading the change's open rows now.\n", liveMarkupEndingText))
 	waitForAsks(t, asks, 1)
 
 	if countLines(logs, "run closed with no answer") != 1 {

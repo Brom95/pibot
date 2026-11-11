@@ -117,8 +117,8 @@ func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, out := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
 	// The property this asserts is the Master's own wording (2026-11-03): the ask names the final message
 	// the reader never got and asks whether the run really finished. The old ask forbade a tool call; the
@@ -137,7 +137,7 @@ func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {
 	// agent_settled in the same second while the continuation the ask produced opened thirteen seconds
 	// later; the run still closes with the interface outcome line when its deadline passes with nothing.
 	s.closingAskGrace = 200 * time.Millisecond
-	s.handleEvent(map[string]any{"type": "agent_settled"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_settled"})
 	ev := waitRunClosing(t, out, true, "the held run_end")
 	if strings.TrimSpace(ev.Text) != "" {
 		t.Fatalf("the held ending invented text %q", ev.Text)
@@ -150,12 +150,12 @@ func TestTheAnswerTheAgentWritesAfterTheAskClosesTheRun(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, out := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", "Here is what I did, and what is still open."))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", "Here is what I did, and what is still open."))
 
 	ev := waitRunClosing(t, out, true, "the continuation run_end")
 	if !strings.Contains(ev.Text, "Here is what I did") {
@@ -172,10 +172,10 @@ func TestTheAskIsMadeOnceForOneRun(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, out := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	if asks.count() != 1 {
 		t.Fatalf("the agent was asked %d times (%v); one ask per run is the rule", asks.count(), asks.all())
 	}
@@ -188,8 +188,8 @@ func TestAUserStoppedRunIsNotAskedToContinue(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, out := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("aborted", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("aborted", ""))
 	waitRunClosing(t, out, true, "run_end for the stopped run")
 	time.Sleep(20 * time.Millisecond) // the ask is not supposed to happen at all, so give it the chance it must not take
 	if asks.count() != 0 {

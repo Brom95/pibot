@@ -1,8 +1,6 @@
 package pi
 
 import (
-	"log"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
@@ -22,18 +20,6 @@ import (
 // readers, not about pi), how many refusals of terminal chrome are worth naming in the journal (a rule
 // about the journal's size), whether a run is a run the reader is watching, and what a reader is owed
 // when a run ends without a report. This side reports; that side decides.
-
-// noticeEventTypes are the events this translation turns into notices, and the only ones it logs. A
-// loaded pi package emits thousands of events a day, and the ones worth a journal line are the ones that
-// say something happened to a run; the rest are deltas.
-var noticeEventTypes = map[string]bool{
-	"agent_start":          true,
-	"agent_end":            true,
-	"agent_settled":        true,
-	"tool_execution_start": true,
-	"tool_execution_end":   true,
-	"extension_ui_request": true,
-}
 
 // reportEventTypes are the events that say what the agent is doing about its own work rather than what it
 // is writing: the two ends of narrowing a context, and the ends of the retries pi runs by itself. Their
@@ -66,15 +52,37 @@ func newRunReader() *runReader {
 	return &runReader{shown: NewShowOnlyReader()}
 }
 
+// RunReader is the exported face of the same reading, for the one caller that is not this package: the
+// centre, while it still raises the live agent itself (row 16.1 of layered-module-architecture).
+//
+// It is a value rather than a package function for the reason runReader is conversation-scoped: the
+// reconstruction of a run belongs to one conversation, and a reader shared between two chats would
+// interleave two runs' text into one block. The centre raises one per session, hands it the events its
+// own subscription receives, and puts the notices it gets back on its bus — which is the same path
+// `Launcher` drives through agent.RunNotices, and row 16.2 replaces this one with that.
+type RunReader struct {
+	inner *runReader
+}
+
+// NewRunReader starts the reading of one conversation's live agent.
+func NewRunReader() *RunReader {
+	return &RunReader{inner: newRunReader()}
+}
+
+// Read turns one of this agent's events into the notices it says, in the order it says them. Events this
+// reading says nothing about - a delta inside an unfinished block, an event this agent has no notice for -
+// answer no notices at all, and the caller is asked to decide nothing about them.
+func (r *RunReader) Read(ev map[string]any) []agent.Notice {
+	return r.inner.read(ev)
+}
+
 // read turns one of the agent's events into the notices it says, in the order it says them. The order is
 // the reason this is one method taking one event rather than a channel of decoded pieces: a reader reads
 // a run in the order its agent wrote it, and a translation that reordered the pieces would show a
 // conclusion before the reasoning that reached it.
 func (r *runReader) read(ev map[string]any) []agent.Notice {
 	t, _ := ev["type"].(string)
-	if noticeEventTypes[t] || reportEventTypes[t] {
-		log.Printf("pibot: the live agent of this conversation said something: type=%q", t)
-	}
+	logRawEvent(t)
 	switch {
 	case t == "agent_start":
 		// A new turn is a new reconstruction, whoever wrote the turn before it.

@@ -1079,18 +1079,25 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 	}
 	s.Client = cli
 	if s.Client != nil {
+		s.reader = agentpi.NewRunReader()
 		s.agentCh = make(chan AgentEvent, 32)
 		// The session channel must be a subscriber of the agent bus, otherwise the
-		// bus fans the agent events out to nobody and the dispatcher below never
-		// receives them: the run would never reach agent_end -> finish -> emit
+		// bus fans the notices out to nobody and the dispatcher below never
+		// receives them: the run would never reach its end -> finish -> emit
 		// run_end, and the answer the engine produced would never be delivered.
 		m.agentBus.Subscribe(s.agentCh)
 		s.unsub = func() { m.agentBus.Unsubscribe(s.agentCh) }
 		go func() {
 			s.drainAgentBus(s.agentCh)
 		}()
+		// The reading of this agent's events is the adapter's; the bus underneath this centre carries only
+		// what that reading said, in the generalized agent's words. Row 16.2 of layered-module-architecture
+		// moves the last raw event map out of this package by handing the notices to the centre through
+		// agent.RunNotices instead of through a subscription this centre opened on a harness it raised.
 		s.clientUnsub = s.Client.Subscribe(func(ev map[string]any) {
-			m.agentBus.Publish(AgentEvent{Kind: agentBusEventKind(ev), Session: s, Raw: ev})
+			for _, notice := range s.reader.Read(ev) {
+				m.agentBus.Publish(AgentEvent{Notice: notice, Session: s})
+			}
 		})
 		s.Client.SetOnExit(func() { m.onProcessExit(s) })
 		// A question the agent asks its reader is answered by the centre on this chat behalf: the host is
@@ -1729,19 +1736,24 @@ type Session struct {
 	// bus; unsub stops the bus subscription itself.
 	clientUnsub func()
 
-	// showOnly carries what the agent side asked a host to show without waiting for an answer, and
-	// remembers the status lines it already carried so a restated one is not sent as a second message.
-	// Cadence sits here until rows 4.4 and 5.x put that decision on the interface that owns the reader.
-	showOnly *agentpi.ShowOnlyReader
 	// chromeRefused counts the terminal-chrome refusals per method, so the refusal row 4.11 requires the
 	// daemon to state stays a decision it named instead of becoming one line per request.
 	chromeRefused map[string]int
-	// runStream is this run's reconstruction of what the agent produced — its text
-	// as it streamed in, and the tool actions it performed — carried by
-	// internal/agent/pi. This side decides from it what a reader may see and what
-	// the run's outcome carries; the reconstruction itself is not this bridge's
-	// business, and a new run starts a new one.
-	runStream *agentpi.RunStream
+	// reader is this conversation's reading of what its live agent produced: the agent's own events in,
+	// the generalized agent's notices out. Row 16.1 of layered-module-architecture put it here, because the
+	// reconstruction of a run — which incremental pieces belong to one block, when a block is finished,
+	// which result pairs onto which call — is a fact about how *that* agent speaks and not about how a
+	// centre runs. A centre holds one per conversation, because a reconstruction that mixed two of them
+	// would interleave two runs' text.
+	reader *agentpi.RunReader
+	// The four facts below are this session's account of the run in flight, counted from the notices it
+	// received — and they are decisions, not readings: whether the reasoning of this run reached a reader,
+	// and with which words to finalise the answer, are asked about at the run's end by the side that owes
+	// the reader an outcome. A new run starts a new account (see startStream).
+	runThoughtLive bool
+	runAnswerLive  bool
+	runLiveAnswer  string
+	runToolCount   int
 
 	// heldEnd is the ending of a run that left the reader no answer text, held open while the agent is
 	// asked for the answer it did not write (row 12.6). pi own reference says a run's follow-up work can
@@ -1773,10 +1785,10 @@ type Session struct {
 	compactionRounds int
 }
 
-// drainAgentBus reads agent events off the stream until the harness stops handing them out, and writes no journal
-// record of its own: the record for a signal belongs to handleEvent below, the one place that knows what the signal
-// did. Writing one here as well is how every signal came to fill two lines, one of them with an empty kind= that read
-// as a field the adapter never fills.
+// drainAgentBus reads the notices one live agent produced until the harness stops handing them out, and writes
+// no journal record of its own: the record for a signal belongs to handleNotice below, the one place that knows
+// what the signal did. Writing one here as well is how every signal came to fill two lines, one of them with an
+// empty kind= that read as a field the adapter never fills.
 //
 // The `ev.Session != s` line is an address check, and it is here because the agent bus is a broadcast: every
 // session subscribes to the one hub, so every session is handed every session's events. Read them all and each
@@ -1785,26 +1797,28 @@ type Session struct {
 // runs holds one conversation: with a second chat, or with one session sitting in the detached pool while another
 // chat works, the fan-out speaks.
 //
-// It is stated as a filter rather than routed properly because routing is the thing row 14.5 of
+// It is stated as a filter rather than routed properly because routing is the thing row 16.2 of
 // layered-module-architecture moves: once the door a live agent speaks through is agent.RunNotices, the
-// conversation is a parameter of the call and there is no event on this bus for a session to misread. Until that
-// row lands, the address that already rides on the event is used rather than ignored.
+// conversation is a parameter of the call and there is no notice on this bus for a session to misread. Until that
+// row lands, the address that already rides on the notice is used rather than ignored.
 func (s *Session) drainAgentBus(events <-chan AgentEvent) {
 	for ev := range events {
 		if ev.Session != nil && ev.Session != s {
 			continue
 		}
-		s.handleEvent(ev.Raw)
+		s.handleNotice(ev.Notice)
 	}
 }
 
-func (s *Session) handleEvent(ev map[string]any) {
-	t, _ := ev["type"].(string)
-	if worthJournaling(t) {
-		log.Printf("pibot: agent event chat=%s type=%q", s.ConvID, t)
+// handleNotice is the one place this package learns what a live agent said about its work, and the one
+// place that writes the journal record of it: the record for a signal belongs to the side that knows what
+// the signal did for the run.
+func (s *Session) handleNotice(n agent.Notice) {
+	if worthJournalingNotice(n) {
+		log.Printf("pibot: agent notice chat=%s kind=%s%s", s.ConvID, n.Kind, noticeJournalDetail(n))
 	}
-	switch t {
-	case "agent_start":
+	switch n.Kind {
+	case agent.NoticeBegins:
 		s.mu.Lock()
 		s.Status = "running"
 		held := s.heldEnd != nil
@@ -1820,15 +1834,15 @@ func (s *Session) handleEvent(ev map[string]any) {
 			break
 		}
 		s.startStream()
-	case "tool_execution_start":
-		s.onToolExecutionStart(ev)
-	case "tool_execution_end":
-		s.onToolExecutionEnd(ev)
-	case "message_update":
-		s.messageUpdate(ev)
-	case "agent_end":
-		s.finish(ev)
-	case "agent_settled":
+	case agent.NoticeToolBegins:
+		s.onToolBegins(n.Block)
+	case agent.NoticeToolEnds:
+		s.onToolEnds(n.Block)
+	case agent.NoticeWords:
+		s.applyWords(n.Block)
+	case agent.NoticeEnds:
+		s.finish(n.Ending)
+	case agent.NoticeSettled:
 		// An ending held for a closing ask is not final just because pi settled. Measured on this daemon on
 		// 2026-11-03 at 22:31:55: agent_end and agent_settled arrived in the same second, and the
 		// continuation that the same closing ask produced opened thirteen seconds later — closing on the
@@ -1846,46 +1860,36 @@ func (s *Session) handleEvent(ev map[string]any) {
 		if s.Manager != nil {
 			s.Manager.OnSessionSettled(s)
 		}
-	case "extension_ui_request":
-		s.handleShowOnlyEvent(ev)
-	case "compaction_start":
-		s.handleReportEvent(ev)
-	case "compaction_end":
-		s.handleReportEvent(ev)
-	case "auto_retry_start":
-		s.handleReportEvent(ev)
-	case "auto_retry_end":
-		s.handleReportEvent(ev)
-	case "summarization_retry_scheduled":
-		s.handleReportEvent(ev)
-	case "summarization_retry_attempt_start":
-		s.handleReportEvent(ev)
-	case "summarization_retry_finished":
-		s.handleReportEvent(ev)
+	case agent.NoticeShown:
+		s.applyShown(n.Block)
+	case agent.NoticeUncarryable:
+		// The refusal of a thing this interface cannot carry is stated by noteChromeRefusal below, which
+		// counts them: the agent side asked, this side says what it could not do, and the number rides the
+		// line so the journal shows a decision rather than a flood.
+		s.noteChromeRefusal(n.AskedFor)
+	case agent.NoticeReport:
+		s.applyReport(n.Block)
+	case agent.NoticeExited:
+		// A process that stopped reaches this centre through the harness's own exit callback today, and row
+		// 16.2 of layered-module-architecture moves that door to this one — which is why the fact is written
+		// down here rather than left for a reader to wonder whether the exit was forgotten.
+		if s.Manager != nil {
+			s.Manager.onProcessExit(s)
+		}
 	}
 }
 
-// handleShowOnlyEvent carries a one-way show request from the agent side into the content a reader is
-// told about, which is what row 4.11 asked for: a plugin that says something is not a plugin whose
-// reader is told nothing. A chat with a run in flight carries the record on that run's draft; a chat
-// with none gets a draft of its own. Two things are named instead of smoothed over. A widget, a window
-// title and an editor buffer stay unshown because RPC has no other form for them, and the daemon says
-// so in its own log rather than staying silent about a thing it decided not to do.
-func (s *Session) handleShowOnlyEvent(ev map[string]any) {
-	if s.showOnly == nil {
-		s.showOnly = agentpi.NewShowOnlyReader()
-	}
-	block := s.showOnly.Block(ev)
-	if block != nil {
-		if !s.emitBlock(block) {
-			s.carryAsItsOwnReport(block)
-		}
+// applyShown carries a one-way show request from the agent side into the content a reader is told about,
+// which is what row 4.11 asked for: a plugin that says something is not a plugin whose reader is told
+// nothing. A chat with a run in flight carries the record on that run's draft; a chat with none gets a
+// report of its own. A restated status line is not carried twice, and that remembering sits with the side
+// that reads the agent that restated it.
+func (s *Session) applyShown(block *contract.Block) {
+	if block == nil {
 		return
 	}
-	method, _ := ev["method"].(string)
-	switch method {
-	case "setWidget", "setTitle", "set_editor_text":
-		s.noteChromeRefusal(method)
+	if !s.emitBlock(block) {
+		s.carryAsItsOwnReport(block)
 	}
 }
 
@@ -1921,20 +1925,14 @@ func (s *Session) noteChromeRefusal(method string) {
 // clock is written from an event: the start report arms the clock, the end report stops it and carries
 // the interval the clock measured. The clock is armed before the start report is delivered so that a
 // send released a moment later cannot mistake an agent at work for a client that answers no more.
-// handleReportEvent converts a pi CLI mid-run status event into a manager-domain
-// contract.BlockReport and emits it through the output bus.
-//
-// The two ends of a compaction pass through here, and this is the one place the session's compaction
-// clock is written from an event: the start report arms the clock, the end report stops it and carries
-// the interval the clock measured. The clock is armed before the start report is delivered so that a
-// send released a moment later cannot mistake an agent at work for a client that answers no more.
 //
 // The clock keeps the one copy of what the reader has been told about this compaction, and it is the
 // reason one announcement reaches the reader when the agent made two of them: a report the clock has
 // already answered with is dropped here, before it can become a second identical line in the reader's
 // message.
-func (s *Session) handleReportEvent(ev map[string]any) {
-	block := agentpi.ReportBlock(ev)
+// applyReport carries one report the agent gave about its own work — a context it is narrowing, a retry it
+// scheduled, an attempt that failed — into a contract.BlockReport on the output bus.
+func (s *Session) applyReport(block *contract.Block) {
 	if block == nil {
 		return
 	}
@@ -2118,7 +2116,10 @@ func (s *Session) startStream() {
 	}
 	s.mu.Lock()
 	s.draftID = s.Manager.nextDraftID()
-	s.runStream = agentpi.NewRunStream()
+	// A new run starts a new account of what it streamed. The reasoning that reached this run's reader is
+	// this run's; an answer counted here is the answer this run finalises with; the actions counted here are
+	// the actions this run's reader may be shown the count of.
+	s.runThoughtLive, s.runAnswerLive, s.runLiveAnswer, s.runToolCount = false, false, "", 0
 	s.mu.Unlock()
 	s.Manager.EmitRunStart(s.ConvID, s.draftID, s.promptText, contract.TraceIDFrom(s.ctx))
 }
@@ -2128,86 +2129,60 @@ func (s *Session) startStream() {
 //   - off:      never surfaced.
 //   - full:     one preformatted block per action.
 //   - summary:  buffered and collapsed into a single status at agent_end.
-func (s *Session) onToolExecutionStart(ev map[string]any) {
-	action, ok := agentpi.ToolActionFromEvent(ev)
-	if !ok {
+//
+// onToolBegins surfaces one tool call the agent started as a stream block, gated by the global
+// tool-action level:
+//   - off:      never surfaced, and not counted either: a reader shown nothing of the actions is not shown
+//     a count of them.
+//   - full:     one preformatted block per action.
+//   - summary:  counted, so the run's end can phrase the whole ledger as one status line.
+func (s *Session) onToolBegins(block *contract.Block) {
+	if block == nil {
 		return
 	}
 	level := s.detailLevel(streamToolAction)
 	if level == DetailOff {
 		return
 	}
-	rs := s.ensureRunStream()
+	s.mu.Lock()
+	s.runToolCount++
+	s.mu.Unlock()
 	if level == DetailSummary {
-		// Summary level keeps the ledger but not its detail: the run's actions are
+		// Summary level keeps the count and not its detail: the run's actions are
 		// counted and phrased as one line at the run's end.
-		rs.ToolStarted(ToolAction{Name: action.Name, CallID: action.CallID})
 		return
-	}
-	rs.ToolStarted(action)
-	s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: agentpi.FormatToolAction(action), ToolName: action.Name, Summary: action.Summary, CallRef: action.CallID})
-}
-
-// onToolExecutionEnd keeps the finished call the run reported. The event has always arrived - the
-// journal counts `type="tool_execution_end"` lines by the hundred - and for a long time nothing opened
-// it, so the result of every call was dropped. What the run keeps now is the result paired onto the
-// call it belongs to, and Decision 4 of openspec change show-tool-calls-whole-while-they-run is what
-// carries that result on to the reader: the call the reader is shown is the call, and what came back is
-// part of it.
-func (s *Session) onToolExecutionEnd(ev map[string]any) {
-	res, ok := agentpi.ToolResultFromEvent(ev)
-	if !ok {
-		// An end event naming no tool closes no call this session can speak of.
-		return
-	}
-	// Pairing happens by pi's call id. A result whose id no open call carries - a call whose
-	// start this session never saw - stays unpaired rather than being handed to a call of the
-	// same name, and is still carried to the reader on its own: a finalized call is a fact about
-	// the run, and a result nobody attached is not a result nobody saw.
-	action, paired := s.ensureRunStream().ToolFinished(res)
-	if s.detailLevel(streamToolAction) != DetailFull {
-		// Summary level keeps its one collapsed line at the run's end; the finished call is
-		// already in the ledger the collapse reads.
-		return
-	}
-	block := &contract.Block{
-		Kind:             contract.BlockToolCall,
-		CallRef:          res.CallID,
-		ToolName:         res.Name,
-		ResultKnown:      true,
-		ResultText:       res.Text,
-		ResultIsError:    res.IsError,
-		ResultDurationMS: res.DurationMS,
-	}
-	if paired {
-		// The same words the open line carried, so the reader's draft does not churn under him:
-		// the finished block replaces the call it belongs to in the place it already had.
-		block.Text = agentpi.FormatToolAction(action)
-		block.ToolName = action.Name
-		block.Summary = action.Summary
 	}
 	s.emitBlock(block)
 }
 
-// ensureRunStream returns the run's reconstruction, starting one if an event
-// reached the session before agent_start did.
-func (s *Session) ensureRunStream() *agentpi.RunStream {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.runStream == nil {
-		s.runStream = agentpi.NewRunStream()
+// onToolEnds carries the finished call the run reported. The event has always arrived - the
+// journal counts the calls this daemon's agents finish by the hundred - and for a long time nothing opened
+// it, so the result of every call was dropped. What the reader is shown now is the call with its result
+// attached, in the place the open line of that same call already had. The pairing that decides which result
+// belongs to which call is done by the side that reads this agent, because a call's identity belongs to
+// whichever agent spoke it, and Decision 4 of openspec change show-tool-calls-whole-while-they-run is what
+// carries that result on to the reader: the call the reader is shown is the call, and what came back is
+// part of it.
+func (s *Session) onToolEnds(block *contract.Block) {
+	if block == nil {
+		return
 	}
-	return s.runStream
+	if s.detailLevel(streamToolAction) != DetailFull {
+		// Summary level keeps its one collapsed line at the run's end; the finished call is
+		// already in the count the collapse reads.
+		return
+	}
+	s.emitBlock(block)
 }
 
-// finish finalises a run. Reasoning and the answer are streamed live via
-// message_update (see messageUpdate/flushBlob) and interleave with tool
-// actions; finish() only handles the fallbacks (reasoning whose deltas never
-// arrived) and summary-level tool actions, then finalises the draft.
-// heldRunEnd is an agent_end the session is holding while it waits to see whether the closing ask it
+// finish finalises a run. Reasoning and the answer are streamed live as the agent closes them (see
+// applyWords) and interleave with tool actions; finish() only handles the fallbacks (reasoning whose pieces
+// never arrived) and summary-level tool actions, then finalises the draft.
+//
+// heldRunEnd is an ending the session is holding while it waits to see whether the closing ask it
 // sent produced an answer.
 type heldRunEnd struct {
-	ev map[string]any
+	ending *agent.Ending
 }
 
 // closingAskGraceDefault is how long a held ending outlives an agent_settled while it waits for the
@@ -2250,11 +2225,18 @@ func closingAskToolClause(name string) string {
 // finish decides whether this ending is final. An ending that left the reader no answer text is given
 // back to the agent once, through the follow-up queue, and the run stays open until the continuation has
 // its own ending or pi says it will continue no further; every other ending finalises as it always did.
-func (s *Session) finish(ev map[string]any) {
-	if s.holdForClosingAsk(ev) {
+func (s *Session) finish(ending *agent.Ending) {
+	if ending == nil {
+		// An end notice that says nothing about what the turn reached cannot be finalised and cannot be
+		// held: there is no ending to hold. A reader owed an outcome for this run is owed the one the settle
+		// or the exit writes, and neither of those doors is closed by an ending that never arrived.
+		log.Printf("pibot: run ended with an ending this side cannot read chat=%s: nothing is held and nothing is finalised", s.ConvID)
 		return
 	}
-	s.finalizeRun(ev)
+	if s.holdForClosingAsk(ending) {
+		return
+	}
+	s.finalizeRun(ending)
 }
 
 // holdForClosingAsk is row 12.6: the run the agent finished with no answer text is asked, once, for the
@@ -2269,7 +2251,7 @@ func (s *Session) finish(ev map[string]any) {
 // (the Master, 2026-11-03, after the live journal showed a run closing with text="<what the draft had
 // streamed>" and its agent never asked). The reader still gets what the stream carried: that is a
 // different decision, made in finaliseRun, and this change does not touch it.
-func (s *Session) holdForClosingAsk(ev map[string]any) bool {
+func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 	s.mu.Lock()
 	if s.heldEnd != nil {
 		// The ending was held for an ask, and this is the ending of the work the ask produced: it closes
@@ -2283,17 +2265,16 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 		s.mu.Unlock()
 		return false
 	}
-	messages, _ := ev["messages"].([]any)
-	_, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
-	// The ending is measured on the words the run ended with, never on the words it wrote along the way:
-	// a long run's earlier prose is what hid the 18:56:56 and 19:24:05 endings from both this ask and the
-	// cause the interface reads (openspec/changes/the-call-as-text-ending-is-named-and-asked, D1).
-	ending := agentpi.LastAssistantText(messages)
-	kind := agentpi.EndingKind(stopReason, errMsg, ending)
+	stopReason := ending.Stop
+	// The ending is measured on the words the run ended with, never on the words it wrote along the way: a
+	// long run's earlier prose is what hid the 18:56:56 and 19:24:05 endings from both this ask and the
+	// cause the interface reads (openspec/changes/the-call-as-text-ending-is-named-and-asked, D1). The
+	// measurement itself belongs to the side that read the turn, and what is carried here is its answer.
+	kind := ending.Reached
 	// The name the run wrote inside its request text is the fact both the ask and the journal line are about:
 	// a request the harness could not take named a tool this session does not declare (measured 2026-11-08,
 	// openspec/changes/the-run-reached-for-a-tool-it-was-not-given).
-	callTool := contract.CallAsTextToolName(ending)
+	callTool := contract.CallAsTextToolName(ending.StoppedOn)
 	centre := s.Manager
 	conv := s.ConvID
 	s.mu.Unlock()
@@ -2314,7 +2295,7 @@ func (s *Session) holdForClosingAsk(ev map[string]any) bool {
 	ask := agentpi.ClosingAskWithToolName(kind, callTool)
 	s.mu.Lock()
 	s.closingAskUsed++
-	s.heldEnd = &heldRunEnd{ev: ev}
+	s.heldEnd = &heldRunEnd{ending: ending}
 	askCloser := s.askCloser
 	client := s.Client
 	ctx := s.ctx
@@ -2358,7 +2339,7 @@ func (s *Session) closeHeldEnd() {
 	s.stopAskGraceLocked()
 	s.mu.Unlock()
 	if held != nil {
-		s.finalizeRun(held.ev)
+		s.finalizeRun(held.ending)
 	}
 }
 
@@ -2438,7 +2419,7 @@ func (s *Session) endAbandonedAskTurn(grace time.Duration, compacting bool) {
 
 // takeHeldEnd hands a held ending to the caller and clears it so the caller can finalise the run outside
 // the session lock. It returns nil when nothing is held.
-func (s *Session) takeHeldEnd() map[string]any {
+func (s *Session) takeHeldEnd() *agent.Ending {
 	s.mu.Lock()
 	held := s.heldEnd
 	if held != nil {
@@ -2449,7 +2430,7 @@ func (s *Session) takeHeldEnd() map[string]any {
 	if held == nil {
 		return nil
 	}
-	return held.ev
+	return held.ending
 }
 
 // stopAskGraceLocked cancels an armed closing-ask deadline. The session lock is held.
@@ -2461,7 +2442,13 @@ func (s *Session) stopAskGraceLocked() {
 }
 
 // finalizeRun closes a run and delivers what it produced.
-func (s *Session) finalizeRun(ev map[string]any) {
+func (s *Session) finalizeRun(ending *agent.Ending) {
+	if ending == nil {
+		// The two callers that could reach here with no ending - an end notice that carried none, and the
+		// give-up on a held ending that was never written - are both stated where they happen, so this one
+		// line is the last word rather than a mystery.
+		return
+	}
 	// A run that ended is not still inside its agent's compaction, whatever the clock was told: the end
 	// report of an operation whose process moved on may never come, and a clock left running would both
 	// repeat an announcement that stopped being true and hold the recycle the next wedged client needs.
@@ -2476,28 +2463,19 @@ func (s *Session) finalizeRun(ev map[string]any) {
 	// a text that was waiting has been handed over by drainQueueLocked below, and a text that joined was
 	// read inside the run. An interface showing the footer for a chat with nothing in flight shows nothing.
 	s.promptArrival = ArrivalNone
-	messages, _ := ev["messages"].([]any)
-	text, stopReason, errMsg := agentpi.ExtractAssistantText(messages)
+	text, stopReason, errMsg := ending.Answer, ending.Stop, ending.Failure
 	draftID := s.draftID
-	rs := s.runStream
+	streamThinkingLive := s.runThoughtLive
+	streamAnswerLive := s.runAnswerLive
+	liveAnswer := s.runLiveAnswer
+	toolCount := s.runToolCount
 	s.mu.Unlock()
-
-	streamThinkingLive := false
-	streamAnswerLive := false
-	liveAnswer := ""
-	toolCount := 0
-	if rs != nil {
-		streamThinkingLive = rs.ThoughtLive()
-		streamAnswerLive = rs.AnsweredLive()
-		liveAnswer = rs.LiveAnswer()
-		toolCount = rs.ToolCount()
-	}
 
 	// Reasoning is streamed live via thinking_end. Emit it here only as a
 	// fallback for runs whose deltas never arrived, so no reasoning is
 	// silently lost.
 	if !streamThinkingLive && s.detailLevel(streamThinking) != DetailOff {
-		if thinking := agentpi.ExtractThinking(messages); thinking != "" {
+		if thinking := ending.Thinking; thinking != "" {
 			switch s.detailLevel(streamThinking) {
 			case DetailSummary:
 				s.emitBlock(&contract.Block{Kind: contract.BlockThinking, Text: truncateThinking(thinking)})
@@ -2521,7 +2499,7 @@ func (s *Session) finalizeRun(ev map[string]any) {
 	// block closed by a marker that carried nothing — the answer extracted from the
 	// run's messages is used instead of being dropped.
 	finaliseText := text
-	if agentpi.AnswerWords(finaliseText) != "" {
+	if ending.WroteAnswerWords {
 		// Row 12.13: a run that did write the answer its reader was waiting for ends the chain of closing
 		// asks. The budget is spent only by runs that left a reader without an answer, and a run the ask
 		// itself opened is a new run that owes an answer of its own.
@@ -2553,7 +2531,7 @@ func (s *Session) finalizeRun(ev map[string]any) {
 			// interface's rule for it stays "an unrecognised reason is an interruption".
 			kind := ""
 			if stopReason != "" {
-				kind = agentpi.EndingKind(stopReason, errMsg, agentpi.LastAssistantText(messages))
+				kind = ending.Reached
 			}
 			s.Manager.EmitRunEnd(s.ConvID, draftID, finaliseText, stopReason, kind, traceID)
 		}
@@ -2578,27 +2556,6 @@ func (s *Session) drainQueueLocked() {
 		_ = s.Manager.SendPrompt(deliverCtx, chatIDNumber(s.ConvID), s.Dir, next.Text, nil, nil)
 		Trace(deliverCtx, chatIDNumber(s.ConvID), "handoff", next.Text)
 	}()
-}
-
-// agentBusEventKind maps a raw pi agent event type onto the agent-bus event
-// kind. Unknown types map to the empty kind and are ignored by the dispatcher.
-func agentBusEventKind(ev map[string]any) agentEventKind {
-	t, _ := ev["type"].(string)
-	switch t {
-	case "agent_start":
-		return agentStartEvent
-	case "tool_execution_start":
-		return agentToolEvent
-	case "tool_execution_end":
-		return agentToolResultEvent
-	case "agent_end":
-		return agentEndEvent
-	case "agent_settled":
-		return agentDoneEvent
-	case "agent_exit":
-		return agentExitEvent
-	}
-	return ""
 }
 
 // EmitRunStart reports a run_start to the centre for the chat: the run's
@@ -2723,31 +2680,40 @@ func (s *Session) carryAsItsOwnReport(block *contract.Block) {
 	s.Manager.EmitAgentReport(s.ConvID, block, contract.TraceIDFrom(s.ctx))
 }
 
-// messageUpdate folds one of pi's incremental message events into the run's
-// reconstruction and emits the block it completed. Which deltas belong to which
-// block, and when a block is finished, is internal/agent/pi's business; this side
-// decides whether a block may reach a reader and how much of it they may see.
-// Blocks reach the reader in the order their pieces finished, which is what lets
-// them interleave with tool actions. Tool-call deltas are not part of the
-// reconstruction at all — a tool action is announced by its own event.
-func (s *Session) messageUpdate(ev map[string]any) {
-	rs := s.runStream
-	if rs == nil {
+// applyWords carries one closed piece of the agent's working text or answer to the reader, and keeps the
+// two facts this side needs from it: whether reasoning reached the draft, and with which words the answer
+// was written. Which deltas belong to which block, and when a block is finished, is decided by the side
+// that reads this agent; blocks reach the reader in the order their pieces finished, which is what lets
+// them interleave with tool actions.
+func (s *Session) applyWords(block *contract.Block) {
+	if block == nil {
 		return
 	}
-	block, ok := rs.MessageUpdate(ev)
-	if !ok {
-		return
-	}
-	if block.Kind == contract.BlockThinking {
+	switch block.Kind {
+	case contract.BlockThinking:
+		// The mark is kept for reasoning that closed, whichever level this chat reads reasoning at: the
+		// fallback at the run's end recovers reasoning only for runs whose reasoning never arrived, and
+		// reasoning a detail level hid is not reasoning that was lost.
+		s.mu.Lock()
+		s.runThoughtLive = true
+		s.mu.Unlock()
 		switch s.detailLevel(streamThinking) {
 		case DetailOff:
 			return
 		case DetailSummary:
 			block.Text = truncateThinking(block.Text)
 		}
+	case contract.BlockAnswer:
+		s.mu.Lock()
+		s.runAnswerLive = true
+		// Only a block that carried words is the answer this run is finalised with: a marker that arrived
+		// with nothing must not erase the answer an earlier block streamed.
+		if trimmed := strings.TrimSpace(block.Text); trimmed != "" {
+			s.runLiveAnswer = trimmed
+		}
+		s.mu.Unlock()
 	}
-	s.emitBlock(&block)
+	s.emitBlock(block)
 }
 
 // detailLevel returns the global detail level for a stream, defaulting to off.

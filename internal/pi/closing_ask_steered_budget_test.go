@@ -46,8 +46,8 @@ func TestASteeredReadersMessageRefillsTheAskBudget(t *testing.T) {
 		t.Fatalf("the reader's text did not join the run in flight (%d steer frames): the test is not driving the door it names", len(*frames))
 	}
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
 
 	if countLines(logs, "run closed with no answer") != 1 {
@@ -68,8 +68,8 @@ func TestAParkedReadersMessageRefillsTheAskBudget(t *testing.T) {
 		t.Fatalf("the steer was not attempted (%d frames): the test is not driving the door it names", len(*frames))
 	}
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
 
 	if countLines(logs, "run closed with no answer") != 1 {

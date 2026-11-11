@@ -41,17 +41,17 @@ func TestAnAgentThatSettlesInTheSameSecondDoesNotHoldTheReadersAnswerHostage(t *
 	asks := newAskRecorder()
 	_, s, out := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
 
-	s.handleEvent(map[string]any{"type": "agent_settled"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_settled"})
 	// The settle said nothing further is coming, and yet the held ending must stand: on the live daemon
 	// the continuation the same ask produced opened thirteen seconds later.
 	waitRunClosing(t, out, false, "")
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", "Here is the answer the run did not write."))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", "Here is the answer the run did not write."))
 	ev := waitRunClosing(t, out, true, "the run_end carrying the answer the ask produced")
 	if !strings.Contains(ev.Text, "Here is the answer the run did not write") {
 		t.Fatalf("the run closed as %+v; the answer the ask produced never reached the run the reader watched", ev)
@@ -66,10 +66,10 @@ func TestAWaitedAskThatBringsNoContinuationStillClosesTheRunOnItsDeadline(t *tes
 	_, s, out := askTestSession(t, asks)
 	s.closingAskGrace = 300 * time.Millisecond
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
-	s.handleEvent(map[string]any{"type": "agent_settled"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_settled"})
 
 	// Not closed by the settle...
 	noRunClosingWithin(t, out, 100*time.Millisecond)
@@ -89,21 +89,21 @@ func TestASecondRunWithNoAnswerIsAskedTooUpToTheNamedBound(t *testing.T) {
 	_, s, out := askTestSession(t, asks)
 
 	// Run one: no answer, asked once; its continuation closes it with no words either.
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitRunClosing(t, out, true, "the run_end of the first run whose ask brought nothing")
 
 	// Run two: no answer either. It is a different run, so it gets its own ask.
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 2)
 
 	// Run three: the bound is reached, and the interface line closes it instead of a third ask.
-	s.handleEvent(assistantEnd("stop", ""))
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	time.Sleep(50 * time.Millisecond)
 	if asks.count() != closingAskChainLimit {
 		t.Fatalf("the agent was asked %d times (%v); the bound this change names is %d", asks.count(), asks.all(), closingAskChainLimit)

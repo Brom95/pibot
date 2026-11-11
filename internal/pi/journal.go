@@ -1,8 +1,8 @@
 package pi
 
 import (
-	"os"
-	"strings"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // What this file decides is what the journal gets. The measured reason it needs deciding: one ordinary hour on
@@ -14,46 +14,54 @@ import (
 // The rule the tests around this file pin: a signal that changes the state of a run is a journal record; progress
 // inside a state is not.
 
-// agentEventsLogged is the operator's switch, read once at start. An operator who wants the stream — reproducing a
-// delta the wrapper mishandled, or answering what the agent streamed at a given moment — sets PIBOT_LOG_AGENT_EVENTS=1
-// in the systemd unit, and every event is recorded as it was before this file existed.
-var agentEventsLogged = agentEventsLoggedFromEnv()
+// The operator's way back to the raw event stream lives with the side that still receives the stream,
+// which since row 16.1 of layered-module-architecture is internal/agent/pi: this package sees closed
+// notices, and no switch here could bring a delta back. What stays here is the rule about which of the
+// notices the journal gets, and that rule was always about decisions rather than about one agent's wire.
 
-// agentEventsLoggedFromEnv reads the switch. Anything but a yes in the usual spellings keeps the journal quiet.
-func agentEventsLoggedFromEnv() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("PIBOT_LOG_AGENT_EVENTS"))) {
-	case "1", "true", "yes", "on":
+// journalNoticeKinds are the notices that change what a run is: it opened, a tool call opened, a tool call
+// closed, it ended, the agent will go no further, the live agent is gone.
+var journalNoticeKinds = map[agent.NoticeKind]bool{
+	agent.NoticeBegins:     true,
+	agent.NoticeToolBegins: true,
+	agent.NoticeToolEnds:   true,
+	agent.NoticeEnds:       true,
+	agent.NoticeSettled:    true,
+	agent.NoticeExited:     true,
+}
+
+// journalReportKinds are the reports that change what a run is. The two ends of one compaction are here for
+// the reason the raw event types were here before: the reader is told the context is being narrowed, and
+// told how it ended, and the closing field observation of `the-bridge-waits-out-a-compaction` reads exactly
+// these two records out of the journal to show a wait was waited out rather than recycled over.
+var journalReportKinds = map[contract.ReportKind]bool{
+	contract.ReportContextCompacting:          true,
+	contract.ReportContextCompacted:           true,
+	contract.ReportContextCompactionCancelled: true,
+	contract.ReportContextCompactionFailed:    true,
+}
+
+// worthJournalingNotice answers whether one notice earns a record right now. A piece of the agent's working
+// text is progress inside a state, not a change of it — the reader is watching it arrive in the chat — and a
+// one-way record or a refused piece of terminal chrome is stated by the door that handles it, never twice.
+func worthJournalingNotice(n agent.Notice) bool {
+	if journalNoticeKinds[n.Kind] {
 		return true
-	default:
+	}
+	if n.Kind != agent.NoticeReport || n.Block == nil {
 		return false
 	}
+	return journalReportKinds[n.Block.Report.Kind]
 }
 
-// journalEventTypes are the events that change what a run is: opened, closed, settled, started a turn, opened a
-// message, ran a tool, moved the queue, went wrong. The names are the harness protocol's own, and the set excludes
-// what the harness marks as partial output of an in-progress item — message_update and tool_execution_update — plus
-// the model's thinking deltas, which reach the wrapper as message_update too.
-var journalEventTypes = map[string]bool{
-	"agent_start":          true,
-	"agent_end":            true,
-	"agent_settled":        true,
-	"turn_start":           true,
-	"turn_end":             true,
-	"message_start":        true,
-	"message_end":          true,
-	"tool_execution_start": true,
-	"tool_execution_end":   true,
-	// The two ends of one compaction change what a run is — the reader is told the context is being
-	// narrowed, and told how it ended — so both belong to the record of decisions, not to the stream.
-	"compaction_start": true,
-	"compaction_end":   true,
-	"queue_update":     true,
-	"server_error":     true,
-	"auto_retry_end":   true,
-	"done":             true,
-}
-
-// worthJournaling answers whether one event type earns a record right now.
-func worthJournaling(eventType string) bool {
-	return agentEventsLogged || journalEventTypes[eventType]
+// noticeJournalDetail carries the one fact a report record needs beyond its kind to be findable: which
+// report this was. A reader tracing a compaction waits for `report=context_compacting` and reads its end in
+// `report=context_compacted`, which is the same pair of records the raw event types named before this
+// package stopped seeing them — named now in the vocabulary this project owns, so the record still reads
+// after a second agent is wired in beside pi.
+func noticeJournalDetail(n agent.Notice) string {
+	if n.Kind == agent.NoticeReport && n.Block != nil && n.Block.Report.Kind != "" {
+		return " report=" + string(n.Block.Report.Kind)
+	}
+	return ""
 }

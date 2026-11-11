@@ -53,7 +53,7 @@ func TestAOneWayNoticeReachesAChatWithNoRunInFlight(t *testing.T) {
 	s := &Session{ConvID: convOf(73), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 	m.sessions[convOf(73)] = s
 
-	s.handleEvent(noticeEvent("notify"))
+	s.feedHarnessEvent(noticeEvent("notify"))
 	evs := drainReports(t, out)
 
 	if len(evs) != 1 {
@@ -105,9 +105,9 @@ func TestARestatedStatusIsCarriedOnceToAQuietChat(t *testing.T) {
 	status := func(text string) map[string]any {
 		return map[string]any{"type": "extension_ui_request", "method": "setStatus", "statusKey": "goal", "statusText": text}
 	}
-	s.handleEvent(status("working toward the objective"))
-	s.handleEvent(status("working toward the objective"))
-	s.handleEvent(status(""))
+	s.feedHarnessEvent(status("working toward the objective"))
+	s.feedHarnessEvent(status("working toward the objective"))
+	s.feedHarnessEvent(status(""))
 	evs := drainReports(t, out)
 
 	if len(evs) != 1 {
@@ -137,7 +137,7 @@ func TestAOneWayNoticeRidesTheDraftOfTheRunInFlight(t *testing.T) {
 	runDraft := s.draftID
 	s.mu.Unlock()
 
-	s.handleEvent(noticeEvent("notify"))
+	s.feedHarnessEvent(noticeEvent("notify"))
 	evs := drainReports(t, out)
 
 	starts := 0
@@ -174,7 +174,7 @@ func TestAReportEventIsNotDeliveredAsARun(t *testing.T) {
 
 	s := &Session{ConvID: convOf(76), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 	m.sessions[convOf(76)] = s
-	s.handleEvent(map[string]any{"type": "extension_ui_request", "method": "notify", "message": "a word said outside a run"})
+	s.feedHarnessEvent(map[string]any{"type": "extension_ui_request", "method": "notify", "message": "a word said outside a run"})
 
 	for _, ev := range drainReports(t, out) {
 		if ev.Kind == contract.RunStart || ev.Kind == contract.RunEnd || ev.Kind == contract.RunError {

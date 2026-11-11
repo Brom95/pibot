@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/contract"
-
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // streamEvent builds one of pi's streaming message events for a test that must
@@ -64,12 +62,15 @@ func TestMessageUpdateEndMarkerWithoutDeltasKeepsTheConversationAlive(t *testing
 
 	s := &Session{ConvID: convOf(71), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 	m.sessions[convOf(71)] = s
-	s.startStream()
+	// The run is opened the way a live agent opens it, because the reading of a conversation starts its
+	// reconstruction of a run when the turn announces itself: text that arrived before any turn began
+	// belongs to no run, and a reconstruction of nothing would attribute another turn's pieces to this one.
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 
-	s.handleEvent(streamEvent(3, "text_end", ""))
-	s.handleEvent(streamEvent(4, "thinking_end", ""))
-	s.handleEvent(streamEvent(5, "text_delta", "still streaming"))
-	s.handleEvent(streamEvent(5, "text_end", ""))
+	s.feedHarnessEvent(streamEvent(3, "text_end", ""))
+	s.feedHarnessEvent(streamEvent(4, "thinking_end", ""))
+	s.feedHarnessEvent(streamEvent(5, "text_delta", "still streaming"))
+	s.feedHarnessEvent(streamEvent(5, "text_end", ""))
 
 	for i := 0; i < 4; i++ {
 		var ev contract.Event
@@ -97,12 +98,12 @@ func TestFinishCarriesTheAnswerWhenTheLiveStreamProducedNone(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ConvID: convOf(72), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
+	s := &Session{ConvID: convOf(72), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 	m.sessions[convOf(72)] = s
 	s.draftID = "1"
 
-	s.handleEvent(streamEvent(0, "text_end", ""))
-	s.finish(agentEndWith(assistantMessage("Recovered answer.", "stop")))
+	s.feedHarnessEvent(streamEvent(0, "text_end", ""))
+	s.feedHarnessEvent(agentEndWith(assistantMessage("Recovered answer.", "stop")))
 
 	if ev := runEndOn(t, out); ev.Text != "Recovered answer." {
 		t.Fatalf("run_end text = %q, want the answer the run produced", ev.Text)
@@ -119,28 +120,31 @@ func TestFinishDoesNotRepeatAnAnswerThatStreamedLive(t *testing.T) {
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
 
-	s := &Session{ConvID: convOf(73), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), runStream: agentpi.NewRunStream()}
+	s := &Session{ConvID: convOf(73), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 	m.sessions[convOf(73)] = s
 	s.draftID = "1"
 
-	s.handleEvent(streamEvent(0, "text_delta", "The answer "))
-	s.handleEvent(streamEvent(0, "text_end", ""))
-	s.finish(agentEndWith(assistantMessage("The answer is here.", "stop")))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(streamEvent(0, "text_delta", "The answer "))
+	s.feedHarnessEvent(streamEvent(0, "text_end", ""))
+	s.feedHarnessEvent(agentEndWith(assistantMessage("The answer is here.", "stop")))
 
 	var block *contract.Block
 	var ev contract.Event
-	for i := 0; i < 2; i++ {
+	// The run's opening reaches the bus before its answer does, so this waits for the two things the test
+	// is about rather than counting events: a block carrying the answer, and the run's outcome.
+	deadline := time.After(2 * time.Second)
+	for block == nil || ev.Kind != contract.RunEnd {
 		select {
 		case got := <-out:
-			if got.Kind == contract.RunBlock {
+			switch {
+			case got.Kind == contract.RunBlock && got.Block != nil:
 				block = got.Block
-				continue
-			}
-			if got.Kind == contract.RunEnd {
+			case got.Kind == contract.RunEnd:
 				ev = got
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("the streamed answer and the run outcome never both reached the output bus")
+		case <-deadline:
+			t.Fatalf("the streamed answer and the run outcome never both reached the output bus: block=%+v event=%+v", block, ev)
 		}
 	}
 	if block == nil || block.Kind != contract.BlockAnswer || block.Text != "The answer" {
@@ -166,9 +170,9 @@ func TestSummaryLevelRunCollapsesItsOwnToolLedger(t *testing.T) {
 	s.startStream()
 
 	for _, tool := range []string{"bash", "read"} {
-		s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": tool, "args": map[string]any{}})
+		s.feedHarnessEvent(map[string]any{"type": "tool_execution_start", "toolName": tool, "args": map[string]any{}})
 	}
-	s.finish(agentEndWith(assistantMessage("done", "stop")))
+	s.feedHarnessEvent(agentEndWith(assistantMessage("done", "stop")))
 
 	var found bool
 	deadline := time.After(2 * time.Second)
@@ -186,11 +190,11 @@ func TestSummaryLevelRunCollapsesItsOwnToolLedger(t *testing.T) {
 		t.Fatal("no collapsed tool-action line for the run's two actions")
 	}
 
-	if count := s.runStream.ToolCount(); count != 2 {
-		t.Fatalf("run tool count = %d, want the run keeping its own ledger", count)
+	if count := s.runToolCount; count != 2 {
+		t.Fatalf("run tool count = %d, want the run keeping its own account of its actions", count)
 	}
 	s.startStream()
-	if count := s.runStream.ToolCount(); count != 0 {
-		t.Fatalf("new run tool count = %d, want a fresh run to start with an empty ledger", count)
+	if count := s.runToolCount; count != 0 {
+		t.Fatalf("new run tool count = %d, want a fresh run to start with nothing counted", count)
 	}
 }

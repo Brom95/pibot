@@ -1374,31 +1374,48 @@ count that matters is kept honest: a step lands green or not at all, so the tree
 that loses its own context finds the plan in this section rather than in its memory. The order below is the order
 to take them in, and it is the order the notes of 14.5, 14.3, 14.1 and 9.3 already argued for.
 
-- [ ] **16.1 belongs to 14.5: the centre reads notices, not event maps.** The adapter exposes the reading of a run
+The Verify lines below were repaired the same day they were written, and the repair is recorded rather than
+quiet: the first draft of this section named four tests that do not exist in this tree
+(`TestASteerToAChatWithNoRunIsDeliveredToTheReader`, `TestTheCentreDoesNotSpeakTheAdapterVocabulary`,
+`TestAResumedSessionAnswersTheAskThatClosesIt`, `TestTheCoreDoesNotNameTheBridgeOrTheAdapter`) and two paths it
+does not have (`cmd/pibot`, and `cmd` inside `gofmt` and `rg` — this module's composition root is `main.go` at the
+repository root). A Verify line that cannot be run is not a gate, so each one now names a command or a test
+found in the tree, measured with `rg -n "func <name>"` before it was written.
+
+- [x] **16.1 belongs to 14.5: the centre reads notices, not event maps.** The adapter exposes the reading of a run
+  - Measured 2026-11-11: `go test ./...` reports 13 packages ok (internal/pi 22.655s, internal/agent/pi 8.870s); `go build ./...`, `go vet ./...` clean; `gofmt -l .` empty. `rg 'map\[string\]any' internal/pi/vocabulary.go` answers empty: AgentEvent is {Notice agent.Notice; Session *Session}. The named tests run and pass: TestTheCentreRaisesNoHarnessOfItsOwn — its subtest "the centre's agent bus carries no raw payload of one implementation" is now an assertion and PASSES, while the other two still skip with what they counted (4 production files import the concrete agent side: emergency_stop.go, manager.go, protocol_bindings.go, steer.go; 14 values of it held by Session/Manager); TestTheCentreHarnessGuardSeesTheEntanglementItNames — its raw-map probe was pointed at a fixture (rawMapFixture) and asserts AgentEvent carries none, PASS; TestACompactionBoundaryIsAJournalRecord, TestAStreamedDeltaIsNotAJournalRecord, TestABusNoticeEntersTheJournalOnce, TestARunBlockIsNamedAndNotPrinted, TestFinishCarriesTheAnswerWhenTheLiveStreamProducedNone, TestFinishDoesNotRepeatAnAnswerThatStreamedLive, TestSummaryLevelRunCollapsesItsOwnToolLedger, TestFinishedToolCallLandsOnTheCallItBelongsTo (internal/pi); TestTheJournalNoiseSwitchIsReadFromTheEnvironment, TestTheAgentEventSwitchRestoresTheStream, TestAStreamedDeltaWritesNoRecordWhileTheJournalStaysQuiet (moved to internal/agent/pi with the raw-event switch). Two changes an operator sees, recorded here rather than discovered in the journal: (1) a signal record now reads `agent notice chat=<id> kind=<kind>` and the two ends of a compaction read `report=context_compacting` / `report=context_compacted`, where they used to read `agent event chat=<id> type="compaction_start|compaction_end"` — the centre no longer knows pi's event names, so the record names the report in contract's words; (2) PIBOT_LOG_AGENT_EVENTS=1 now opens the raw stream in internal/agent/pi, the side that still receives raw events — the centre sees closed pieces, so no switch there could bring a per-delta stream back.
 as a value the centre hands its own bus door to, `AgentEvent` carries an `agent.Notice` where it carried a raw
 payload, the session keeps read-only counters where it held the `RunStream` field, and the finish of a run, the
 ask that closes it and the two notices come out of `Ending`. The centre still raises the client itself, and the
 guard keeps its first assertion (the import line) as a measured debt. Verify: `go test ./internal/pi
-./internal/agent/pi -count=1` with `TestTheCentreRaisesNoHarnessOfItsOwn` and
-`TestASteerToAChatWithNoRunIsDeliveredToTheReader` still named, and the skip line that excuses a raw payload on
-the centre's bus replaced by a real assertion.
+./internal/agent/pi -count=1` green with `TestTheCentreRaisesNoHarnessOfItsOwn`,
+`TestTheCentreHarnessGuardSeesTheEntanglementItNames`, `TestACompactionBoundaryIsAJournalRecord`,
+`TestAStreamedDeltaIsNotAJournalRecord`, `TestTheAgentEventSwitchRestoresTheStream`,
+`TestFinishCarriesTheAnswerWhenTheLiveStreamProducedNone`, `TestSummaryLevelRunCollapsesItsOwnToolLedger` and
+`TestFinishedToolCallLandsOnTheCallItBelongsTo` still named; the assertion of that first guard about a raw
+payload on the centre's bus runs as an assertion while the other two still skip with what they counted; and
+`rg 'map\[string\]any' internal/pi/vocabulary.go` answers empty.
 - [ ] **16.2 belongs to 14.5: the centre stops raising a harness of its own.** `Session.Client` is gone,
 `pi.NewClient` is called nowhere under `internal/pi`, and raising, releasing and reviving a process go through the
 launcher, while the adapter's own readiness probe stays where it lives. Verify: `go test ./internal/pi
-./internal/agent/pi ./internal/app -count=1` with the tests of 14.5's note still named, and the guard's assertion
-about the centre's own types turned real.
+./internal/agent/pi ./internal/app -count=1` with `TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun`,
+`TestAChatWithNoRunGoingStillStartsItsRun` and `TestStartClientRetriesAfterHungInstance` still named, and the
+second assertion of `TestTheCentreRaisesNoHarnessOfItsOwn` turned from a counted skip into an assertion.
 - [ ] **16.3 belongs to 14.5: the prompt path, the steer path and the ask that closes a run go through the
 driver.** The frame is built once, in the adapter, and `agent.Prompt.Purpose` says what the answer is for.
 Verify: `rg 's\.client\.(Prompt|PromptText|SendAwaiting|SendUserSteer|BuildPromptContent)' internal/pi/*.go`
-answers empty, and `TestAResumedSessionAnswersTheAskThatClosesIt` still names the requirement it measures.
+answers empty outside the test files, and `TestAReadersTextReachesTheRunThatIsAlreadyGoing`,
+`TestASteerTheKernelDidNotQueueStandsInThePark`, `TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses`
+and `TestTheAnswerTheAgentWritesAfterTheAskClosesTheRun` still measure what their names say.
 - [ ] **16.4 belongs to 14.5: the reads.** The commands, the stats, the answering model, the current, switched and
 named session, the parked questions, the compaction and the cut go through the ports that already answer them.  
 Verify: `rg 'session\.Client\(\)|s\.client\.' internal/pi/*.go` answers empty outside the test files, and the tests
 named in 14.5's note still run.
 - [ ] **16.5 closes 14.5: the aliases die and the import line goes.** `protocol_bindings.go` keeps no alias,  
-`internal/pi` imports no adapter, and the three assertions of `TestTheCentreDoesNotSpeakTheAdapterVocabulary` are
-all real with their skip line deleted. Verify: `go build ./... && go vet ./... && go test ./... && gofmt -l cmd  
-internal` green with the old test names still found, plus `TestTheCoreDoesNotNameTheAdapter`.
+`internal/pi` imports no adapter, and the three assertions of `TestTheCentreRaisesNoHarnessOfItsOwn` are all
+assertions with their counted skips deleted. Verify: `go build ./... && go vet ./... && go test ./... &&  
+gofmt -l .` green with the old test names still found, plus `TestOnlyTheCompositionRootNamesAConcreteAdapter`
+and `TestPackageDependencyArrows` at the repository root.
 - [ ] **16.6 belongs to 14.3: the settings move.** The detail level, the verbosity, the statusline cadence and what
 the statusline prints are asked of the core and answered by the adapter. Verify: the settings tests named in 14.3's
 note still run, and the bridge asks the core, not the adapter.
@@ -1412,25 +1429,27 @@ internal/pi` answers empty.
 core, so the adapter declares no alias for anything the bridge's interface vocabulary names. Verify: the import
 line 14.3 names is empty for the bridge and the centre, and the image-path tests still run.
 - [ ] **16.10 belongs to 7.1 and 14.1: the root builds the five things the bridge took over.** The transport
-client, the interface side, the orchestration, the harness launcher and the notice door are raised in `cmd/pibot`,  
-and `NewManager` constructs none of them. Verify: `go test ./cmd/pibot ./internal/app ./internal/pi -count=1`, and
-the bridge's constructor takes what the root built.
+client, the interface side, the orchestration, the harness launcher and the notice door are raised in the
+composition root — `main.go` at this repository's root — and `NewManager` constructs none of them. Verify:  
+`go test . ./internal/app ./internal/pi -count=1` green, `TestOnlyTheCompositionRootNamesAConcreteAdapter` still
+passing, and the bridge's constructor taking what the root built.
 - [ ] **16.11 closes 7.1 and 14.1: the wiring is the only place that names an adapter.** No package under `  
 internal/manager` and no interface-side package imports an adapter; where the wiring answers one of the bridge's
 asks on its own, either the ask moves behind an interface or the bridge's own double carries the shape it already
-answers, and the choice is written into 14.1's note. Verify: the import line of Decision 17 and
-`TestTheCoreDoesNotNameTheBridgeOrTheAdapter`.
+answers, and the choice is written into 14.1's note. Verify: `TestPackageDependencyArrows`,
+`TestTransitionalEdgesAreStillTheOnesSignedFor` and `TestOnlyTheCompositionRootNamesAConcreteAdapter` at the
+repository root.
 - [ ] **16.12 belongs to 9.3: `internal/format` dies.** Its two truncation functions move to the side that reads
-them. Verify: `rg 'internal/format' cmd internal` answers empty and the truncation tests still run where they now
-live.
+them. Verify: `rg "internal/format" --glob '*.go' .` answers empty and the truncation tests still run where they
+now live.
 - [ ] **16.13 belongs to 9.3: the centre's run machinery joins the centre.** `internal/pi` moves into
 `internal/manager` as Decision 18 says, and the arrow row of `internal/manager/imports.go` is rewritten for it.  
 Verify: `go test ./internal/manager ./internal/app -count=1` with the old test names still found.
 - [ ] **16.14 belongs to 9.3: the bridge moves under the interface side.** The move, the transport edge and the
-reason are the ones Decision 18 names. Verify: `rg 'internal/bot' cmd internal` answers empty and
-`TestTheCoreDoesNotNameTheBridgeOrTheAdapter` still measures what its name says.
-- [ ] **16.15 closes 9.3.** Verify: `go build ./... && go vet ./... && go test ./... && gofmt -l cmd internal`  
-green, and no import of `internal/pi`, `internal/bot` or `internal/format` left anywhere.
+reason are the ones Decision 18 names. Verify: `rg "internal/bot" --glob '*.go' .` answers empty and the bridge's
+own tests still run from where they now live.
+- [ ] **16.15 closes 9.3.** Verify: `go build ./... && go vet ./... && go test ./... && gofmt -l .` green, and  
+no import of `internal/pi`, `internal/bot` or `internal/format` left anywhere.
 - [ ] **16.16 the two decisions the notes say are owed.** Where the project-plus-session key lives and whether it
 survives a restart (12.5c), and whether a record stays in the verification map as it is (14.7). Both are asked, not
 guessed, and the row closes on the Master's word written into the note. Verify: the notes of 12.5c and 14.7 carry

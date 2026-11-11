@@ -34,8 +34,8 @@ func abandonedAsk(t *testing.T, chat int64, compacting bool) *lockedBuffer {
 		for range out {
 		}
 	}()
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", ""))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, rec, 1)
 	// The compaction clock is armed after the run's end event, because that end is what clears it:
 	// the state the valve reads has to be the state the give-up finds, not one the run already erased.
@@ -48,7 +48,7 @@ func abandonedAsk(t *testing.T, chat int64, compacting bool) *lockedBuffer {
 	if !held {
 		t.Fatal("the closing ask did not hold the ending, so there is no abandoned turn to judge")
 	}
-	s.handleEvent(map[string]any{"type": "agent_settled"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_settled"})
 	return buf
 }
 

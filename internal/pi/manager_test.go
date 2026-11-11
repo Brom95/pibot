@@ -515,7 +515,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
 	// agent_start -> run_start on the output bus with a non-zero draft id.
-	s.handleEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	var startEv contract.Event
 	select {
 	case startEv = <-out:
@@ -528,7 +528,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	startDraftID := string(startEv.Run)
 
 	// tool_execution_start -> one preformatted tool block reusing the draft id.
-	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
 	var updates []streamCall
 	for i := 0; i < 1; i++ {
 		var ev contract.Event
@@ -551,7 +551,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 
 	// agent_end -> finalise reusing the same draft id with the answer (no answer
 	// heading is emitted anymore).
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
@@ -595,7 +595,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 
 	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	var startEv contract.Event
 	select {
 	case startEv = <-out:
@@ -608,7 +608,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	var updates []streamCall
 
 	// Reasoning streams live: a delta then its end marker.
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "message_update",
 		"assistantMessageEvent": map[string]any{
 			"type":         "thinking_delta",
@@ -616,7 +616,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 			"delta":        "Let me think this through.",
 		},
 	})
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "message_update",
 		"assistantMessageEvent": map[string]any{
 			"type":         "thinking_end",
@@ -625,10 +625,10 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	})
 
 	// A tool action arrives between reasoning and the answer.
-	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "grep", "args": []any{}})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_start", "toolName": "grep", "args": []any{}})
 
 	// The answer streams live: a delta then its end marker.
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "message_update",
 		"assistantMessageEvent": map[string]any{
 			"type":         "text_delta",
@@ -636,7 +636,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 			"delta":        "The answer is 42.",
 		},
 	})
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "message_update",
 		"assistantMessageEvent": map[string]any{
 			"type":         "text_end",
@@ -663,7 +663,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	// still carry the streamed answer text for the delivery stage (the bridge
 	// finalises from the draft answer when one exists, and from this text
 	// otherwise, so the final answer is never dropped).
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
@@ -710,14 +710,14 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 
 	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	select {
 	case <-out:
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for run_start event")
 	}
 
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "message_update",
 		"assistantMessageEvent": map[string]any{
 			"type":         "text_delta",
@@ -725,7 +725,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 			"delta":        "The answer is 42.",
 		},
 	})
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "message_update",
 		"assistantMessageEvent": map[string]any{
 			"type":         "text_end",
@@ -733,7 +733,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 		},
 	})
 
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
@@ -784,7 +784,7 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 
 	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	var startEv contract.Event
 	select {
 	case startEv = <-out:
@@ -796,7 +796,7 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	}
 	var updates []streamCall
 
-	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_start", "toolName": "read", "args": []any{}})
 	for i := 0; i < 1; i++ {
 		var ev contract.Event
 		select {
@@ -810,7 +810,7 @@ func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 		updates = append(updates, streamCall{draftID: string(ev.Run), block: ev.Block})
 	}
 
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{
@@ -877,7 +877,7 @@ func TestFinishPublishesRunError(t *testing.T) {
 	defer m.OutputBus().Unsubscribe(out)
 	s := &Session{ConvID: convOf(5), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "7"}
 	m.sessions[convOf(5)] = s
-	s.finish(map[string]any{"messages": []any{map[string]any{"role": "assistant", "stopReason": "error", "errorMessage": "boom"}}})
+	s.feedHarnessEvent(map[string]any{"type": "agent_end", "messages": []any{map[string]any{"role": "assistant", "stopReason": "error", "errorMessage": "boom"}}})
 	select {
 	case ev := <-out:
 		if ev.Kind != contract.RunError || chatIDOf(ev) != 5 || ev.Text != "boom" {
@@ -1021,7 +1021,7 @@ func TestAgentEndAfterAbortStillFinalisesRun(t *testing.T) {
 	// settled before the terminal event was delivered, so finalise must still treat agent_end as
 	// terminal and hand the answer to the reader.
 	s := &Session{ConvID: convOf(42), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "7"}
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{

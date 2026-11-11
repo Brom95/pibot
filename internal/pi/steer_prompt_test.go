@@ -224,7 +224,7 @@ func TestARunEndingLetsGoOfTheClaimThatTheTextJoined(t *testing.T) {
 	s.promptArrival = ArrivalJoined
 	s.mu.Unlock()
 
-	s.handleEvent(runEndEvent("Готово."))
+	s.feedHarnessEvent(runEndEvent("Готово."))
 
 	if got := m.LastPromptArrival(56); got != ArrivalNone {
 		t.Fatalf("the chat answers %v about its reader's last text after its run ended, want ArrivalNone", got)

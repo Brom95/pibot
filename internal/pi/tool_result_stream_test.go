@@ -3,6 +3,7 @@ package pi
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -23,31 +24,39 @@ func TestFinishedToolCallLandsOnTheCallItBelongsTo(t *testing.T) {
 
 	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolCallId": "call_1", "toolName": "bash", "args": map[string]any{"command": "go build"}})
-	s.handleEvent(map[string]any{"type": "tool_execution_start", "toolCallId": "call_2", "toolName": "bash", "args": map[string]any{"command": "go test"}})
-	s.handleEvent(map[string]any{"type": "tool_execution_end", "toolCallId": "call_2", "toolName": "bash", "result": "ok github.com/brom/pibot", "isError": false, "durationMs": float64(7)})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_start", "toolCallId": "call_1", "toolName": "bash", "args": map[string]any{"command": "go build"}})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_start", "toolCallId": "call_2", "toolName": "bash", "args": map[string]any{"command": "go test"}})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_end", "toolCallId": "call_2", "toolName": "bash", "result": "ok github.com/brom/pibot", "isError": false, "durationMs": float64(7)})
 
-	s.mu.Lock()
-	rs := s.runStream
-	s.mu.Unlock()
-	if rs == nil {
-		t.Fatal("the session carried no run stream")
+	// What the reader is shown is what the pairing is for, so this is measured on the output bus: the
+	// finished call arrives carrying its own result, on the line that same call opened, and not on the
+	// parallel call of the same tool that is still standing.
+	blocks := make([]*contract.Block, 0, 3)
+	for len(blocks) < 3 {
+		select {
+		case ev := <-out:
+			if ev.Kind == contract.RunBlock && ev.Block != nil {
+				blocks = append(blocks, ev.Block)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("only %d of the two calls and their result reached the output bus", len(blocks))
+		}
 	}
-	actions := rs.ToolActions()
-	if len(actions) != 2 {
-		t.Fatalf("the run kept %d tool actions, want the two calls that opened", len(actions))
+	openFirst, openSecond, finished := blocks[0], blocks[1], blocks[2]
+	if finished.CallRef != "call_2" {
+		t.Fatalf("the finished call was carried as %q: a result is never handed to another call of the same tool", finished.CallRef)
 	}
-	if actions[0].Result != nil {
-		t.Fatalf("the first bash call inherited a parallel call's result: %+v", actions[0].Result)
+	if !finished.ResultKnown || finished.ResultText != "ok github.com/brom/pibot" {
+		t.Fatalf("the finished call reached the reader without its result: %+v", finished)
 	}
-	if actions[1].Result == nil {
-		t.Fatal("the finished call pi reported landed on nothing: the result was dropped again")
+	if finished.ResultDurationMS != 7 || finished.ResultIsError {
+		t.Fatalf("result envelope = %+v, want durationMs 7 and isError false", finished)
 	}
-	if actions[1].Result.Text != "ok github.com/brom/pibot" {
-		t.Fatalf("result text = %q, want the result as the event carried it", actions[1].Result.Text)
+	if finished.Text != openSecond.Text {
+		t.Fatalf("the finished block did not carry the words its own open line carried, so the reader's draft churns: %q against %q", finished.Text, openSecond.Text)
 	}
-	if actions[1].Result.DurationMS != 7 || actions[1].Result.IsError {
-		t.Fatalf("result envelope = %+v, want durationMs 7 and isError false", actions[1].Result)
+	if openFirst.ResultKnown || openFirst.CallRef != "call_1" {
+		t.Fatalf("the first bash call inherited a parallel call's result: %+v", openFirst)
 	}
 }

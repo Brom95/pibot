@@ -16,8 +16,8 @@ func TestTheJournalNamesTheToolTheRunReachedFor(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, _ := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", "<tool_call>\n<function=read>\n<parameter=path>\n/x/SKILL.md\n</parameter>\n</function>\n</tool_call>"))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", "<tool_call>\n<function=read>\n<parameter=path>\n/x/SKILL.md\n</parameter>\n</function>\n</tool_call>"))
 	waitForAsks(t, asks, 1)
 
 	if countLines(logs, "run closed with no answer") != 1 {
@@ -35,8 +35,8 @@ func TestTheJournalSpeaksNoToolItDidNotRead(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, _ := askTestSession(t, asks)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", "<tool_call>\n<parameter=code>\nreturn 1;\n</parameter>\n</tool_call>"))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", "<tool_call>\n<parameter=code>\nreturn 1;\n</parameter>\n</tool_call>"))
 	waitForAsks(t, asks, 1)
 
 	if countLines(logs, "run closed with no answer") != 1 {
@@ -55,17 +55,17 @@ func TestANamedToolDoesNotWidenTheChainOfAsks(t *testing.T) {
 	_, s, _ := askTestSession(t, asks)
 	markup := "<tool_call>\n<function=read>\n<parameter=path>\n/x\n</parameter>\n</function>\n</tool_call>"
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", markup))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", markup))
 	waitForAsks(t, asks, 1)
-	s.handleEvent(assistantEnd("stop", markup))
+	s.feedHarnessEvent(assistantEnd("stop", markup))
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", markup))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", markup))
 	waitForAsks(t, asks, closingAskChainLimit)
 
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("stop", markup))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("stop", markup))
 	waitForAsks(t, asks, closingAskChainLimit)
 
 	if asks.count() != closingAskChainLimit {

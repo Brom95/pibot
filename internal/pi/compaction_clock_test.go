@@ -62,7 +62,7 @@ func compactionRunningSession(t *testing.T, chat int64) (*Manager, chan contract
 func TestACompactionIsReportedAtBothEndsAndTheEndCarriesWhatTheBridgeMeasured(t *testing.T) {
 	_, out, s := compactionRunningSession(t, 81)
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	started, ok := nextReport(t, out, 2*time.Second)
 	if !ok {
 		t.Fatal("the agent said it was narrowing its context and no report reached the reader at all")
@@ -74,7 +74,7 @@ func TestACompactionIsReportedAtBothEndsAndTheEndCarriesWhatTheBridgeMeasured(t 
 		t.Fatalf("the announcement carries an interval of %v, measured before anything was measured", started.Elapsed)
 	}
 
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false,
 		"result": map[string]any{"summary": "the summary pi wrote", "tokensBefore": float64(172512)},
 	})
@@ -100,18 +100,18 @@ func TestOneCompactionIsAnnouncedOnceEvenWhenTheAgentAnnouncesItTwice(t *testing
 	m, out, s := compactionRunningSession(t, 89)
 	m.setCompactionFollowUp(time.Hour)
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	if first, ok := nextReport(t, out, 2*time.Second); !ok || first.Kind != contract.ReportContextCompacting {
 		t.Fatalf("the announcement did not reach the reader: %+v ok=%v", first, ok)
 	}
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	if again, ok := nextReport(t, out, 50*time.Millisecond); ok {
 		t.Fatalf("the reader was told about one compaction twice, and the second announcement of the same operation is the duplicate this change exists to stop: %+v", again)
 	}
 
 	// The operation still has to end in the reader's eyes, and the end is a different sentence.
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false,
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false,
 		"result": map[string]any{"summary": "s"}})
 	end, ok := nextReport(t, out, 2*time.Second)
 	if !ok || end.Kind != contract.ReportContextCompacted {
@@ -128,7 +128,7 @@ func TestACompactionThatOutlastsItsIntervalSaysAgainThatItIsStillWaiting(t *test
 	interval := 20 * time.Millisecond
 	m.setCompactionFollowUp(interval)
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	if first, ok := nextReport(t, out, 2*time.Second); !ok || first.Elapsed != 0 {
 		t.Fatalf("the announcement of the compaction did not arrive as the first report: %+v ok=%v", first, ok)
 	}
@@ -144,7 +144,7 @@ func TestACompactionThatOutlastsItsIntervalSaysAgainThatItIsStillWaiting(t *test
 		t.Fatalf("the repeat claims an interval of %v, shorter than the %v that had to pass before it was honest", repeat.Elapsed, interval)
 	}
 
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "result": map[string]any{"summary": "s"}})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "result": map[string]any{"summary": "s"}})
 	if _, ok := nextReport(t, out, 2*time.Second); !ok {
 		t.Fatal("the end of the compaction was never reported, so nothing ended the clock either")
 	}
@@ -160,12 +160,12 @@ func TestACancelledCompactionIsReportedAsCancelledAndNeverAsCompleted(t *testing
 	m, out, s := compactionRunningSession(t, 83)
 	m.setCompactionFollowUp(time.Hour)
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "manual"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "manual"})
 	if first, ok := nextReport(t, out, 2*time.Second); !ok || first.Kind != contract.ReportContextCompacting {
 		t.Fatalf("the announcement did not arrive: %+v ok=%v", first, ok)
 	}
 
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "manual", "aborted": true, "willRetry": false})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "manual", "aborted": true, "willRetry": false})
 	end, ok := nextReport(t, out, 2*time.Second)
 	if !ok {
 		t.Fatal("a cancelled compaction reached the reader as silence")
@@ -187,7 +187,7 @@ func TestACancelledCompactionIsReportedAsCancelledAndNeverAsCompleted(t *testing
 func TestAFailedCompactionCarriesTheAgentsOwnReason(t *testing.T) {
 	_, out, s := compactionRunningSession(t, 84)
 
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "auto", "aborted": false, "willRetry": false,
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "auto", "aborted": false, "willRetry": false,
 		"errorMessage": "Auto-compaction failed: upstream said no"})
 	end, ok := nextReport(t, out, 2*time.Second)
 	if !ok {
@@ -222,7 +222,7 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 	s.Client = alive
 	m.sessions[convOf(85)] = s
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	if !s.compacting() {
 		t.Fatal("the compaction the agent announced did not arm the session's clock, so nothing stands between a working process and the recycle")
 	}
@@ -247,12 +247,12 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 
 	// The agent says its compaction failed; the clock comes down; the run pi had opened closes the way a
 	// terminal event would close it. Only now is a released wait evidence about a client again.
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false,
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "willRetry": false,
 		"errorMessage": "Auto-compaction failed: the summarization stopped making progress"})
 	if s.compacting() {
 		t.Fatal("the end report left the clock armed")
 	}
-	s.finalizeRun(agentEndWith(assistantMessage("An answer.", "stop")))
+	s.feedHarnessEvent(agentEndWith(assistantMessage("An answer.", "stop")))
 
 	logged := captureLog(t)
 	if err := m.SendPrompt(ctx, 85, "/tmp", "hello again", nil, nil); err != nil {
@@ -276,11 +276,11 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 // next wedged client genuinely needs.
 func TestARunEndAndAGoneProcessBothClearTheClock(t *testing.T) {
 	_, _, running := compactionRunningSession(t, 86)
-	running.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	running.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	if !running.compacting() {
 		t.Fatal("the clock did not arm")
 	}
-	running.finalizeRun(agentEndWith(assistantMessage("An answer.", "stop")))
+	running.feedHarnessEvent(agentEndWith(assistantMessage("An answer.", "stop")))
 	if running.compacting() {
 		t.Fatal("a run that ended left a compaction clock running")
 	}
@@ -288,7 +288,7 @@ func TestARunEndAndAGoneProcessBothClearTheClock(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	dead := &Session{ConvID: convOf(87), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 	m.sessions[convOf(87)] = dead
-	dead.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	dead.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	if !dead.compacting() {
 		t.Fatal("the clock did not arm for the session whose process is about to go")
 	}
@@ -307,7 +307,7 @@ func TestTheFollowUpOfOneCompactionDoesNotStumbleOntoTheNext(t *testing.T) {
 	m, _, s := compactionRunningSession(t, 88)
 	m.setCompactionFollowUp(time.Hour)
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "auto"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "auto"})
 	s.mu.Lock()
 	firstArmed, firstRound, firstStarted := s.compactionTimer, s.compactionRound, s.compactionStarted
 	s.mu.Unlock()
@@ -317,7 +317,7 @@ func TestTheFollowUpOfOneCompactionDoesNotStumbleOntoTheNext(t *testing.T) {
 
 	// A second announcement of a compaction while the first runs must not reset the elapsed time the
 	// reader is being measured against.
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "auto"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "auto"})
 	s.mu.Lock()
 	sameTimer, sameRound, sameStarted := s.compactionTimer, s.compactionRound, s.compactionStarted
 	s.mu.Unlock()
@@ -327,13 +327,13 @@ func TestTheFollowUpOfOneCompactionDoesNotStumbleOntoTheNext(t *testing.T) {
 
 	// The first clock ends; a second compaction begins; and only then does a timer of the first clock
 	// reach the lock. It has to leave the second clock standing.
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "auto", "aborted": true, "willRetry": false})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "auto", "aborted": true, "willRetry": false})
 	if s.compacting() {
 		t.Fatal("the cancelled end left the clock armed")
 	}
 	firstArmed.Stop()
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
 	s.mu.Lock()
 	secondTimer, secondRound, secondStarted := s.compactionTimer, s.compactionRound, s.compactionStarted
 	s.mu.Unlock()

@@ -23,10 +23,10 @@ func TestATerminalChromeRefusalIsNamedOnceAndNotOncePerRequest(t *testing.T) {
 
 	s := &Session{ConvID: convOf(4242)}
 	for i := 0; i < 250; i++ {
-		s.handleShowOnlyEvent(map[string]any{"method": "setWidget", "id": "goal-x", "lines": []string{"a"}})
+		s.feedHarnessEvent(map[string]any{"type": "extension_ui_request", "method": "setWidget", "id": "goal-x", "lines": []string{"a"}})
 	}
 	for i := 0; i < 150; i++ {
-		s.handleShowOnlyEvent(map[string]any{"method": "setTitle", "title": "pibot"})
+		s.feedHarnessEvent(map[string]any{"type": "extension_ui_request", "method": "setTitle", "title": "pibot"})
 	}
 
 	written := buf.String()

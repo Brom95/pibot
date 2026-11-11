@@ -49,7 +49,7 @@ func TestAHandledPromptNeverOpensARun(t *testing.T) {
 	}
 
 	// That run ends with its answer, and the queue hands the tapped command over to the agent.
-	s.handleEvent(runEndEvent("The report is written."))
+	s.feedHarnessEvent(runEndEvent("The report is written."))
 	if waited := waitForQueueToEmpty(s); waited != 0 {
 		t.Fatalf("the queue never handed the tapped command over: it still holds %d prompt(s) after the run ended", waited)
 	}

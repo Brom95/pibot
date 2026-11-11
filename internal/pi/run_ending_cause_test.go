@@ -23,14 +23,14 @@ func closingSpentSession(t *testing.T) (*Session, chan contract.Event) {
 	t.Helper()
 	_, s, out := askTestSession(t, newAskRecorder())
 	s.closingAskUsed = closingAskChainLimit
-	s.handleEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	return s, out
 }
 
 func TestTheRunEndCarriesTheUnexecutedCallKindToTheInterface(t *testing.T) {
 	s, out := closingSpentSession(t)
 
-	s.handleEvent(assistantEnd("stop", piMarkupFixture))
+	s.feedHarnessEvent(assistantEnd("stop", piMarkupFixture))
 
 	ev := waitRunClosing(t, out, true, "the run_end that carries the measured ending")
 	if want := contract.StopCause(contract.RunEndingCallNotExecuted); ev.Cause != want {
@@ -41,7 +41,7 @@ func TestTheRunEndCarriesTheUnexecutedCallKindToTheInterface(t *testing.T) {
 func TestTheRunEndCarriesTheNoWordsKindToTheInterface(t *testing.T) {
 	s, out := closingSpentSession(t)
 
-	s.handleEvent(assistantEnd("end_turn", ""))
+	s.feedHarnessEvent(assistantEnd("end_turn", ""))
 
 	ev := waitRunClosing(t, out, true, "the run_end that carries the measured ending")
 	if want := contract.StopCause(contract.RunEndingWithoutAnswerWords); ev.Cause != want {
@@ -66,7 +66,7 @@ func TestAnEndingTheAdapterDidNotNameKeepsItsOwnCause(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, out := closingSpentSession(t)
 
-			s.handleEvent(assistantEnd(c.stopReason, ""))
+			s.feedHarnessEvent(assistantEnd(c.stopReason, ""))
 
 			ev := waitRunClosing(t, out, true, "the run_end of "+c.name)
 			if ev.Cause != c.want {

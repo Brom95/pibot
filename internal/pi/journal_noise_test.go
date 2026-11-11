@@ -3,21 +3,28 @@ package pi
 // The journal had become the stream.
 //
 // Measured over 12:00-13:00 on 2026-11-06: 38 448 lines, 3.1 MB, one hour of ordinary work. Two of them belong to
-// every event the agent sends, because the bus fan-out and the handler each wrote a record - the fan-out one with an
-// empty kind=, which is how it reads as a field the adapter never fills. And 18 614 of the 18 912 events in that hour
-// are message_update: a record for every streamed delta, twice, naming nothing a reader could act on.
+// every signal the agent sent, because the bus fan-out and the handler each wrote a record - the fan-out one with an
+// empty kind=, which is how it reads as a field the adapter never fills. And 18 614 of the 18 912 signals in that hour
+// were streamed deltas: a record for every fragment of a block, twice, naming nothing a reader could act on.
 //
 // What changed has to be findable in the journal without grepping 38 448 lines of progress first.
+//
+// Since row 16.1 of layered-module-architecture the centre is handed notices rather than the harness's own event
+// names, so the record names a notice in this project's words and, for a report, which report it was. The pair of
+// records an operator reads to show a compaction was waited out is `report=context_compacting` and
+// `report=context_compacted` - the same two moments the raw event names pointed at, named in the vocabulary that
+// survives a second harness wired in beside pi.
 
 import (
 	"context"
 	"strings"
 	"testing"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
-// countJournalLines counts the records naming this session's agent events, the ones the hour was full of.
+// countJournalLines counts the records naming this session's agent notices, the ones the hour was full of.
 func countJournalLines(logged *lockedBuffer, want string) int {
 	n := 0
 	for _, line := range strings.Split(logged.String(), "\n") {
@@ -33,17 +40,19 @@ func quietSession(conv contract.ConversationID) *Session {
 	return &Session{ConvID: conv, Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background()}
 }
 
-// TestAStreamedDeltaIsNotAJournalRecord keeps the stream out of the journal: partial output of a message or of a tool
-// argument changes nothing, and the reader is watching it arrive in the chat anyway.
+// TestAStreamedDeltaIsNotAJournalRecord keeps the stream out of the journal: a block still being written changes
+// nothing, and the reader is watching it arrive in the chat anyway. A closed piece of working text is a notice, and
+// even that is progress inside a run rather than a change of it.
 func TestAStreamedDeltaIsNotAJournalRecord(t *testing.T) {
 	logged := captureLog(t)
 	s := quietSession(convOf(71))
 
-	s.handleEvent(map[string]any{"type": "message_update"})
-	s.handleEvent(map[string]any{"type": "tool_execution_update"})
+	s.feedHarnessEvent(map[string]any{"type": "message_update"})
+	s.feedHarnessEvent(map[string]any{"type": "tool_execution_update"})
+	s.feedNotice(agent.Notice{Kind: agent.NoticeWords, Block: &contract.Block{Kind: contract.BlockAnswer, Text: "a closed piece"}})
 
-	if n := countJournalLines(logged, "agent event chat=71"); n != 0 {
-		t.Fatalf("a streamed delta wrote %d journal record(s); progress is not a signal and the reader sees it in the chat.\nlogged: %s", n, logged.String())
+	if n := countJournalLines(logged, "agent notice chat=71"); n != 0 {
+		t.Fatalf("a streamed piece of the agent's text wrote %d journal record(s); progress is not a signal and the reader sees it in the chat.\nlogged: %s", n, logged.String())
 	}
 }
 
@@ -57,50 +66,34 @@ func TestACompactionBoundaryIsAJournalRecord(t *testing.T) {
 	logged := captureLog(t)
 	s := quietSession(convOf(70))
 
-	s.handleEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
-	s.handleEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "result": map[string]any{"summary": "s"}})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
+	s.feedHarnessEvent(map[string]any{"type": "compaction_end", "reason": "threshold", "aborted": false, "result": map[string]any{"summary": "s"}})
 
-	if n := countJournalLines(logged, "agent event chat=70"); n != 2 {
+	if n := countJournalLines(logged, "agent notice chat=70"); n != 2 {
 		t.Fatalf("the two ends of one compaction wrote %d journal record(s), want two: an operator tracing a wait needs both boundaries.\nlogged: %s", n, logged.String())
 	}
 	out := logged.String()
-	for _, want := range []string{`type="compaction_start"`, `type="compaction_end"`} {
+	for _, want := range []string{"report=context_compacting", "report=context_compacted"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the journal does not name %s, so the record cannot say where the wait began and ended.\nlogged: %s", want, out)
 		}
 	}
 }
 
-// TestABusEventEntersTheJournalOnce is the duplicate: the same event reached the journal from the bus fan-out and from
+// TestABusNoticeEntersTheJournalOnce is the duplicate: the same signal reached the journal from the bus fan-out and from
 // the handler, which is half of the 38 448 lines. One record per signal, whichever door it came through.
-func TestABusEventEntersTheJournalOnce(t *testing.T) {
+func TestABusNoticeEntersTheJournalOnce(t *testing.T) {
 	logged := captureLog(t)
 	s := quietSession(convOf(72))
 
 	events := make(chan AgentEvent, 4)
-	events <- AgentEvent{Raw: map[string]any{"type": "agent_settled"}}
-	events <- AgentEvent{Raw: map[string]any{"type": "message_update"}}
+	events <- AgentEvent{Notice: agent.Notice{Kind: agent.NoticeSettled}}
+	events <- AgentEvent{Notice: agent.Notice{Kind: agent.NoticeWords, Block: &contract.Block{Kind: contract.BlockAnswer, Text: "a closed piece"}}}
 	close(events)
 	s.drainAgentBus(events)
 
-	if n := countJournalLines(logged, "agent event chat=72"); n != 1 {
+	if n := countJournalLines(logged, "agent notice chat=72"); n != 1 {
 		t.Fatalf("one signal entering through the bus wrote %d journal records; a signal gets one.\nlogged: %s", n, logged.String())
-	}
-}
-
-// TestTheAgentEventSwitchRestoresTheStream keeps the switch honest: an operator who asks for the events gets every one
-// of them, including the deltas this change silences.
-func TestTheAgentEventSwitchRestoresTheStream(t *testing.T) {
-	logged := captureLog(t)
-	restored := agentEventsLogged
-	agentEventsLogged = true
-	t.Cleanup(func() { agentEventsLogged = restored })
-
-	s := quietSession(convOf(73))
-	s.handleEvent(map[string]any{"type": "message_update"})
-
-	if n := countJournalLines(logged, "agent event chat=73"); n != 1 {
-		t.Fatalf("with the agent-event switch on, a streamed delta wrote %d records; the switch is the operator's way back to the stream.\nlogged: %s", n, logged.String())
 	}
 }
 
@@ -124,17 +117,5 @@ func TestARunBlockIsNamedAndNotPrinted(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the run_block record did not name %q, so the journal cannot say what the block was.\nlogged: %s", want, out)
 		}
-	}
-}
-
-// TestTheJournalNoiseSwitchIsReadFromTheEnvironment keeps the switch a real switch: one environment name, read once.
-func TestTheJournalNoiseSwitchIsReadFromTheEnvironment(t *testing.T) {
-	t.Setenv("PIBOT_LOG_AGENT_EVENTS", "1")
-	if !agentEventsLoggedFromEnv() {
-		t.Fatalf("PIBOT_LOG_AGENT_EVENTS=1 did not ask for the stream, so the operator has no way back to it")
-	}
-	t.Setenv("PIBOT_LOG_AGENT_EVENTS", "")
-	if agentEventsLoggedFromEnv() {
-		t.Fatalf("an empty switch asked for the stream, so the stream is back by default")
 	}
 }

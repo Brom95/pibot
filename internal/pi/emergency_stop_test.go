@@ -157,7 +157,7 @@ func TestACutLeavesTheRunningLabelToTheRunsOwnEnd(t *testing.T) {
 
 	// And the ending the bridge is allowed to believe in is the agent's own. Delivered, it clears the
 	// label and the run closes — which is the promise the old Abort made directly and could not keep.
-	s.handleEvent(map[string]any{
+	s.feedHarnessEvent(map[string]any{
 		"type": "agent_end",
 		"messages": []any{
 			map[string]any{

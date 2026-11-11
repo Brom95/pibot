@@ -17,9 +17,9 @@ import (
 // that ends the block.
 func streamOneAnswerParagraph(s *Session) {
 	for _, d := range []string{"готово: ", "слои разобраны"} {
-		s.runStream.MessageUpdate(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_delta", "contentIndex": float64(0), "delta": d}})
+		s.feedHarnessEvent(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_delta", "contentIndex": float64(0), "delta": d}})
 	}
-	s.runStream.MessageUpdate(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_end", "contentIndex": float64(0)}})
+	s.feedHarnessEvent(map[string]any{"type": "message_update", "assistantMessageEvent": map[string]any{"type": "text_end", "contentIndex": float64(0)}})
 }
 
 // TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutOne is red against the
@@ -32,17 +32,17 @@ func TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutO
 	// written, and only then does the ending arrive. Priming the stream before agent_start would
 	// measure nothing, because agent_start builds the run's stream - which an earlier version of
 	// this test did, and it passed for the wrong reason.
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	if s.runStream == nil {
-		t.Fatalf("agent_start left no run stream to stream an answer through")
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	if s.reader == nil {
+		t.Fatalf("agent_start left no reading of this conversation to stream an answer through")
 	}
 	streamOneAnswerParagraph(s)
-	if s.runStream.LiveAnswer() == "" {
-		t.Fatalf("the test itself failed to stream an answer downstream: LiveAnswer came back empty")
+	if s.runLiveAnswer == "" {
+		t.Fatalf("the test itself failed to stream an answer downstream: this run accounted no answer words")
 	}
 
 	// The ending carries a tool action and no report text: the shape the Master read in the chat.
-	s.handleEvent(map[string]any{"type": "agent_end", "messages": []any{map[string]any{"role": "assistant", "stopReason": "end_turn", "content": []any{map[string]any{"type": "toolCall", "name": "bash"}}}}})
+	s.feedHarnessEvent(map[string]any{"type": "agent_end", "messages": []any{map[string]any{"role": "assistant", "stopReason": "end_turn", "content": []any{map[string]any{"type": "toolCall", "name": "bash"}}}}})
 
 	waitForAsks(t, asks, 1)
 	if asks.count() != 1 || asks.all()[0] != agentpi.ClosingAsk {
@@ -56,8 +56,8 @@ func TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne(t *testing.T) {
 	asks := newAskRecorder()
 	_, s, out := askTestSession(t, asks)
 	s.Status = "running"
-	s.handleEvent(map[string]any{"type": "agent_start"})
-	s.handleEvent(assistantEnd("end_turn", "отчёт: ран доведён до конца"))
+	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
+	s.feedHarnessEvent(assistantEnd("end_turn", "отчёт: ран доведён до конца"))
 	waitRunClosing(t, out, true, "a run that brought its report must close itself")
 	if asks.count() != 0 {
 		t.Fatalf("an agent that wrote its report was told it ended without one: %q", asks.all())
