@@ -199,27 +199,32 @@ A table in a prompt is a rule the model may or may not be attending to; the tran
 with 4 891 shell calls in thirty days at the time of writing. These rows put the same table in the path of the
 call itself, and keep the refusal aimed at what a wrong guess can cost.
 
-- [ ] 8.1 State the policy once, in a core the guard and the census both read, so a report number and a refusal
+- [x] 8.1 State the policy once, in a core the guard and the census both read, so a report number and a refusal
       cannot disagree. Verify: `node --test tools/agent-extensions/route-guard-core.test.js` green, and its last
       test imports the census and fails the moment the two carry different bucket maps or different classifiers.
-- [ ] 8.2 Meet the call at both seams the host offers: the first call at a row refused and named, the same row
+  Measured 2026-11-11: node --test tools/agent-extensions/route-guard-core.test.js = 8 tests, 8 pass, 0 fail (measured 2026-11-11). Its last test imports ../measure/bash-census.mjs and asserts census.BUCKET === core.BUCKET, census.bucketOf === core.bucketOf, and questionOf agreeing on five commands - so the number the census prints and the row the guard refuses are one object, and a policy stated twice in the tree fails it. Commits d922824 and 1db1612.
+- [x] 8.2 Meet the call at both seams the host offers: the first call at a row refused and named, the same row
       after that answered in place by the program the row points at, the caller's own command kept behind it.
       Verify: `node --test tools/agent-extensions/route-guard.wiring.test.mjs` green over a host whose handlers
       are fired by hand, asserting the block's words, the rewritten command with the fallback chained, the label
       above the answer rather than under it, and that a phrase, a write, and a pipeline are never rewritten.
-- [ ] 8.3 Decide once per call, and have nothing further to say once the row has been taught. Verify: the same
+  Measured 2026-11-11: node --test tools/agent-extensions/route-guard.wiring.test.mjs = 15 tests, 15 pass, 0 fail (measured 2026-11-11) over a host whose two handlers the test fires by hand: the block's reason names symbol_search and the way out; a second call at the row comes back rewritten to ripwire '.' --grep='otherName' with the caller's own `rg -n otherName .` chained behind; the label is content[0] and the tool's own bytes are content[1]; and cat, sed -n, wc -l, git diff, find -name and a quoted phrase are never rewritten. Commit d922824.
+- [x] 8.3 Decide once per call, and have nothing further to say once the row has been taught. Verify: the same
       suite green, with the run through both seams naming "2 such calls this session" at the second call and no
       count at the first, a result the gate never met carrying no sentence, and the call that can be neither
       refused nor improved answering with silence after its row's one lesson.
-- [ ] 8.4 Hold the stance in the environment rather than in the file: the policy and the number of refusals a row
+  Measured 2026-11-11: Same suite, 15 pass 0 fail (measured 2026-11-11): the run through both seams states no count at the first call of a row and exactly '2 such calls this session' at the second, a result the gate never met carries no sentence, and route-guard-core.test.js (8 pass, 0 fail) asserts that the same pipeline call, decided after the row's lesson, answers 'run'. Before this fix the same session reached '12 such calls' while it had met the row six times, and the sentence came back on every call for the rest of the run. Commit 1db1612.
+- [x] 8.4 Hold the stance in the environment rather than in the file: the policy and the number of refusals a row
       may buy, both read at the call. Verify: the same suite's mode table (four policies, a policy typed in any
       case, an unknown one reported not obeyed) and ceiling table (unset as one, `0`, spaces, a word falling back
       to the default, a negative not obeyed), plus the ceiling of zero answering the row from its first call.
-- [ ] 8.5 Let an installed machine be brought up to date by the command that installed it, and keep the refusal
+  Measured 2026-11-11: Same suite (measured 2026-11-11): the mode table passes - unset means escalate, 'off' is off, 'NoTe' is note; the ceiling table passes - unset 1, '0' 0, ' 3 ' 3, 'hundred' falls back to 1, '-2' is not obeyed; and with ceiling 0 the first call at the row is answered in place, rewritten to ripwire '.' --grep='firstName' || rg -n firstName . rather than refused. Commits 1db1612 and ec348eb.
+- [x] 8.5 Let an installed machine be brought up to date by the command that installed it, and keep the refusal
       aimed at a file the installer did not write. Verify: `node --test tools/agent-extensions/installer.test.mjs`
       green with the update that needs no force, the refusal that names both hashes and keeps the bytes, the force
       that replaces and rewrites the record, and the record holding one row per installed file whose hash equals
       the bytes on disk.
+  Measured 2026-11-11: node --test tools/agent-extensions/installer.test.mjs = 12 tests, 12 pass, 0 fail (measured 2026-11-11), three of them new: a mirror of the installer run over its own copy of the sources prints '0 installed, 1 updated, 11 unchanged' with no --force after one shipped file gains a line; a hand-edited installed file stops the run naming both hashes ('the record says it left <12 hex> here, and the file now reads <12 hex>') and keeps the edit; --force replaces it, the record follows the new bytes, and the next plain run reports every file unchanged; the record holds one row per installed file and each row's sha256 equals sha256sum of the file. On this machine ./tools/agent-extensions/install.sh printed 'agent extensions: 0 installed, 2 updated, 10 unchanged' after the guard was fixed. Commit d922824.
 - [ ] 8.6 Watch the installed guard inside a process that started after it was written, and quote what it did to
       the calls of that session. Verify: this change carries the fresh session's first name search refused once,
       the second answered in place with the label above the bytes, and no further sentence after the lesson — a
