@@ -40,11 +40,78 @@ function say(text) {
  * the names bash-census.test.mjs holds them by, because a measurement's API is its test's claim on it.
  */
 import { BUCKET, SEARCH_TOOLS, bucketOf, heads, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
+import { UNROUTED, loadGuidanceTable, installedTablePath } from "./tool-guidance.mjs";
 
 // Both halves, because the census needs these names as bindings of its own to count with, and its test holds
 // them as the module's public names: `export ... from` would hand the names to the test while leaving the
 // counting code below without them.
 export { BUCKET, SEARCH_TOOLS, bucketOf, heads, needleOf, questionOf, segments, shapeOf, words };
+export { UNROUTED, installedTablePath, loadGuidanceTable, parseGuidanceTable, tableDrift } from "./tool-guidance.mjs";
+
+/**
+ * What the counting groups by, and the table that says so.
+ *
+ * A run of the census groups by the rows of the installed table - the file the machine actually runs with, read
+ * by `loadGuidanceTable` - so a number in the report and a row of the table are one name and not two names that
+ * happen to match. Two things come out of that choice, and both are stated in the report rather than assumed:
+ * the table's own `The shell keeps` column routes by command word, so a row added there routes on the machine
+ * without a line of code changing; and a head the code routes to a name the installed table does not carry lands
+ * in `unrouted` with the disagreement printed, because a bucket the machine's rules do not name is not something
+ * the report may print as though it did.
+ *
+ * `table: null` is the grouper of the map written in code alone. It exists for a machine with no installed table
+ * and for a test that wants the counting without the file; the report says which of the two it used.
+ */
+export function makeGrouper({ table = null, coreMap = BUCKET } = {}) {
+	const parsed = table && table.parsed ? table.parsed : null;
+	const keeps = parsed ? parsed.keeps : null;
+	const rows = parsed ? parsed.buckets : null;
+	const drift = parsed ? { codeOnly: [], tableOnly: [] } : null;
+	if (parsed) {
+		for (const [head, name] of coreMap) if (!rows.has(name)) drift.codeOnly.push(`${head} -> ${name}`);
+		const reached = new Set(coreMap.values());
+		for (const name of rows) if (name !== UNROUTED && !reached.has(name)) drift.tableOnly.push(name);
+		drift.codeOnly = [...new Set(drift.codeOnly)].sort();
+		drift.tableOnly.sort();
+	}
+	const bare = (head) => String(head || "").replace(/^.*\//, "").toLowerCase();
+	const groupBucket = (head) => {
+		const word = bare(head);
+		if (!word) return UNROUTED;
+		const fromTable = keeps ? keeps.get(word) : undefined;
+		if (fromTable !== undefined) return fromTable;
+		const fromCode = coreMap.get(word);
+		if (fromCode === undefined) return UNROUTED;
+		if (rows && !rows.has(fromCode)) return UNROUTED;
+		return fromCode;
+	};
+	// A command with no head at all is a call nothing in the table can be about, which is what the table's own
+	// last row is for. Without a table read, the older label stays, because that is the honest description of what
+	// the counting did rather than a claim about a row.
+	const noHead = parsed ? UNROUTED : "nothing a head names";
+	const groupQuestion = (command) => {
+		const asked = segments(command)
+			.map((s) => heads(s)[0])
+			.filter(Boolean)
+			.map(groupBucket);
+		if (asked.length === 0) return noHead;
+		return asked.find((b) => b !== "shell-glue") || "shell-glue";
+	};
+	return {
+		bucketOf: groupBucket,
+		questionOf: groupQuestion,
+		table: parsed ? table.path : "",
+		source: parsed
+			? `the routing table at ${table.path} (${table.parsed.rows.length} rows read) and the guard's map beside it`
+			: `the guard's own map - the table was not read${table ? ` (${table.why} at ${table.path})` : " (none asked for)"}`,
+		drift,
+	};
+}
+
+/** The grouper a run uses when nobody handed it one: the installed table if the machine has one. */
+export function defaultGrouper({ tablePath = null, env = process.env } = {}) {
+	return makeGrouper({ table: loadGuidanceTable({ path: tablePath || installedTablePath(env), env }) });
+}
 
 /** The tool calls one transcript line carries, in the order the model asked them. */
 export function callsInLine(line) {
@@ -75,29 +142,31 @@ export function callsInLine(line) {
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [], window: null };
+	return { files: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [], window: null, table: null };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 
 
 /** Fill a tally from the transcript lines of one session file. */
-export function countLines(lines, t = tally()) {
+export function countLines(lines, t = tally(), group = makeGrouper({})) {
 	t.files++;
+	if (!t.table) t.table = { source: group.source, path: group.table, drift: group.drift, calls: 0 };
 	for (const line of lines) {
 		for (const call of callsInLine(line)) {
 			bump(t.outer, call.tool);
 			if (call.tool === "bash" && typeof call.input.command === "string") {
-				bump(t.callBuckets, questionOf(call.input.command));
+				t.table.calls++;
+				bump(t.callBuckets, group.questionOf(call.input.command));
 				const segs = segments(call.input.command);
 				for (const seg of segs) {
 					const h = heads(seg)[0];
 					if (!h) continue;
 					bump(t.heads, h);
-					bump(t.buckets, bucketOf(h));
+					bump(t.buckets, group.bucketOf(h));
 					if (SEARCH_TOOLS.has(h)) bump(t.shapes, shapeOf(needleOf(seg)));
 				}
-				const un = segs.map((s) => heads(s)[0]).filter((h) => h && bucketOf(h) === "unrouted");
+				const un = segs.map((s) => heads(s)[0]).filter((h) => h && group.bucketOf(h) === "unrouted");
 				if (un.length && t.unrouted.length < 20) t.unrouted.push(`${un.join(",")} :: ${call.input.command.replace(/\s+/g, " ").slice(0, 100)}`);
 			}
 			if (call.tool === "codemode" && typeof call.input.code === "string") {
@@ -115,19 +184,53 @@ export function countLines(lines, t = tally()) {
  * two readings of the same machine, and a reading without its timestamps is an opinion about habits.
  * `sinceDays` stays as the shorthand a person types when the window's near end is now.
  */
-export function countSessions({ filter = "", perProject = 40, sinceDays = 0, since = "", until = "", root = SESSIONS } = {}) {
+/**
+ * Turn what a person typed into an instant.
+ *
+ * A bare number is days back from the clock, which is what `--since 2` means in the mouth of anyone who is not
+ * quoting a timestamp, and it is the form the before/after windows of row 6.2 are cut with. Anything the clock can
+ * read is read as it stands. Anything else is NaN and the caller says so by name.
+ */
+export function resolveInstant(raw, now = Date.now()) {
+	const text = String(raw === undefined || raw === null ? "" : raw).trim();
+	if (text === "") return NaN;
+	if (/^\d+(\.\d+)?$/.test(text)) return now - Number(text) * 86400000;
+	return Date.parse(text);
+}
+
+/** Fill a tally over the transcripts pi stores, newest `perProject` sessions per project directory.
+ *
+ * `since` and `until` are an instant the clock can read or a number of days back from now, and they exist because
+ * a window a report quotes has to name the two ends it was cut at: the delta row 6.2 of
+ * the-tool-surface-pays-for-itself reports is the difference between two readings of the same machine, and a
+ * reading without its timestamps is an opinion about habits.
+ * `sinceDays` stays as the shorthand a person types when the window's near end is now.
+ */
+export function countSessions({ filter = "", perProject = 40, sinceDays = 0, since = "", until = "", root = SESSIONS, group = null } = {}) {
+	const grouper = group || defaultGrouper({});
 	const t = tally();
 	const window = { from: null, to: null };
-	const from = since ? Date.parse(since) : sinceDays ? Date.now() - sinceDays * 86400000 : NaN;
-	const to = until ? Date.parse(until) : NaN;
-	if (since && Number.isNaN(from)) throw new Error(`countSessions: --since is not an instant the clock can read: ${since}`);
-	if (until && Number.isNaN(to)) throw new Error(`countSessions: --until is not an instant the clock can read: ${until}`);
+	const from = since ? resolveInstant(since) : sinceDays ? resolveInstant(sinceDays) : NaN;
+	const to = until ? resolveInstant(until) : NaN;
+	if (since && Number.isNaN(from)) throw new Error(`countSessions: --since is neither an instant the clock can read nor a number of days: ${since}`);
+	if (until && Number.isNaN(to)) throw new Error(`countSessions: --until is neither an instant the clock can read nor a number of days: ${until}`);
+	// What was asked for, in the two forms it can be asked in, next to what the transcripts actually covered. A
+	// window quoted in a report is a claim about a period, and the period is not the same thing as the filter a
+	// mistyped flag turned into - which is the mistake this line exists to make visible.
+	t.windowAsked = {
+		since: since || (sinceDays ? `${sinceDays} days back from the clock` : ""),
+		until: until || "",
+		from: Number.isNaN(from) ? null : new Date(from).toISOString(),
+		to: Number.isNaN(to) ? null : new Date(to).toISOString(),
+	};
 	let dirs;
 	try {
 		dirs = readdirSync(root).sort();
 	} catch {
 		return t;
 	}
+	t.filter = filter;
+	t.perProject = perProject;
 	for (const slug of dirs) {
 		if (filter && !slug.includes(filter)) continue;
 		const dir = join(root, slug);
@@ -144,7 +247,7 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, sin
 				return (!Number.isNaN(from) ? at >= from : true) && (!Number.isNaN(to) ? at <= to : true);
 			});
 		}
-		if (perProject > 0) names = names.slice(-perProject);
+	if (perProject > 0) names = names.slice(-perProject);
 		for (const name of names) {
 			const at = statSync(join(dir, name)).mtimeMs;
 			if (window.from === null || at < window.from) window.from = at;
@@ -155,7 +258,7 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, sin
 			} catch {
 				continue;
 			}
-			countLines(raw.split("\n"), t);
+			countLines(raw.split("\n"), t, grouper);
 		}
 	}
 	// The window the reading actually covers: the two instants the oldest and newest session read were last
@@ -170,12 +273,28 @@ const printMap = (title, m, n = 40) => {
 	for (const [k, v] of [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n)) say(`${String(v).padStart(6)}  ${k}`);
 };
 
-/** The report a person reads. Kept separate from the counting so a test can count without printing. */
-export function report(t, argv = []) {
-	const filter = argv.find((a) => !a.startsWith("--")) || "";
-	const days = argv.find((a) => a.startsWith("--since-days"));
-	const bounds = argv.filter((a) => a.startsWith("--since=") || a.startsWith("--until=")).join(" ");
-	say(`session files read: ${t.files}${filter ? `  (filter: ${filter})` : ""}${days ? `  (window: the last ${days.slice(13)} days)` : ""}${bounds ? `  (window: ${bounds})` : ""}`);
+/** The report a person reads. Kept separate from the counting so a test can count without printing.
+ *
+ * `_argv` is the caller's command line. It used to be where the header read its filter and its window back out
+ * of the flags; both are recorded on the tally now, because a header rebuilt from argv is a header that can name
+ * a filter the counting never applied.
+ */
+export function report(t, _argv = []) {
+	const filter = t.filter || "";
+	const limit = t.perProject ? `  (newest ${t.perProject} sessions per project)` : "";
+	say(`session files read: ${t.files}${filter ? `  (filter: ${filter})` : ""}${limit}`);
+	say(`grouped by ${t.table ? t.table.source : "a table nobody read"}`);
+	if (t.table && t.table.drift && (t.table.drift.codeOnly.length || t.table.drift.tableOnly.length)) {
+		if (t.table.drift.codeOnly.length) {
+			say(`  counts that fell to ${UNROUTED} because the installed table names no such row: ${t.table.drift.codeOnly.join(", ")}`);
+		}
+		if (t.table.drift.tableOnly.length) {
+			say(`  rows the table has that no command head in the guard's map leads to: ${t.table.drift.tableOnly.join(", ")}`);
+		}
+	}
+	if (t.windowAsked && (t.windowAsked.since || t.windowAsked.until)) {
+		say(`window asked for: since ${t.windowAsked.since}${t.windowAsked.from ? ` (${t.windowAsked.from})` : ""}${t.windowAsked.until ? `, until ${t.windowAsked.until}${t.windowAsked.to ? ` (${t.windowAsked.to})` : ""}` : ""}`);
+	}
 	if (t.window) say(`the reading covers ${t.window.from} .. ${t.window.to} - the last write of the oldest and newest session read`);
 	printMap("outer tool calls", t.outer);
 	printMap("inside codemode scripts", t.inner);
@@ -197,17 +316,31 @@ export function report(t, argv = []) {
 /* c8 ignore start - the CLI entry a person runs; the counting above is what the tests exercise. */
 if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 	const argv = process.argv.slice(2);
-	const limitArg = argv.find((a) => a.startsWith("--limit="));
-	const daysArg = argv.find((a) => a.startsWith("--since-days="));
-	const sinceArg = argv.find((a) => a.startsWith("--since="));
-	const untilArg = argv.find((a) => a.startsWith("--until="));
+	// A flag's value may be written attached (`--since=2`) or apart (`--since 2`), and the apart form means the
+	// next token is not the project filter. Reading them without that rule is how `--since 2` became a filter for
+	// the directory named 2 and still exited 0: the census printed a one-day window it had never been given.
+	const needsValue = new Set(["limit", "since-days", "since", "until", "table"]);
+	const read = {};
+	const positional = [];
+	for (let i = 0; i < argv.length; i++) {
+		const a = argv[i];
+		if (!a.startsWith("--")) {
+			positional.push(a);
+			continue;
+		}
+		const name = a.slice(2).split("=")[0];
+		let value = a.includes("=") ? a.slice(a.indexOf("=") + 1) : "";
+		if (!a.includes("=") && needsValue.has(name) && i + 1 < argv.length && !argv[i + 1].startsWith("--")) value = argv[++i];
+		read[name] = value === "" ? true : value;
+	}
 	report(
 		countSessions({
-			filter: argv.find((a) => !a.startsWith("--")) || "",
-			perProject: limitArg === undefined ? 40 : Number(limitArg.slice(8)),
-			sinceDays: daysArg ? Number(daysArg.slice(13)) : 0,
-			since: sinceArg ? sinceArg.slice(8) : "",
-			until: untilArg ? untilArg.slice(8) : "",
+			filter: positional[0] || "",
+			perProject: read.limit === undefined ? 40 : Number(read.limit),
+			sinceDays: read["since-days"] ? Number(read["since-days"]) : 0,
+			since: read.since === true || read.since === undefined ? "" : String(read.since),
+			until: read.until === true || read.until === undefined ? "" : String(read.until),
+			group: defaultGrouper({ tablePath: read.table === true || read.table === undefined ? null : String(read.table) }),
 		}),
 		argv,
 	);

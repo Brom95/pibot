@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report } from "./bash-census.mjs";
+import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it. */
 function callRecord(tool, input) {
@@ -93,10 +93,10 @@ test("countSessions walks a machine's own transcript layout", () => {
 		mkdirSync(join(root, "--repo--"), { recursive: true });
 		writeFileSync(
 			join(root, "--repo--", "2026-11-11T00-00-00-000Z_a.jsonl"),
-			[callRecord("bash", { command: "grep -rn OneName ." }), callRecord("bash", { command: "cat x.go" })].join("\n") + "\n",
+			`${[callRecord("bash", { command: "grep -rn OneName ." }), callRecord("bash", { command: "cat x.go" })].join("\n")}\n`,
 		);
 		mkdirSync(join(root, "--other--"), { recursive: true });
-		writeFileSync(join(root, "--other--", "2026-11-11T00-00-00-000Z_b.jsonl"), callRecord("bash", { command: "git status" }) + "\n");
+		writeFileSync(join(root, "--other--", "2026-11-11T00-00-00-000Z_b.jsonl"), `${callRecord("bash", { command: "git status" })}\n`);
 
 		const all = countSessions({ root, perProject: 0 });
 		assert.equal(all.files, 2);
@@ -124,6 +124,85 @@ test("every bucket the census prints is a row of the routing table it claims to 
 	assert.equal(bucketOf("docker"), "unrouted", "an unknown command is a measurement, not a bucket someone invented");
 });
 
+// Row 6.1's claim is that a number in the report and a row of the table are the same name - and the sentence above
+// it, held for months by a comparison against the table's source copy, did not say that. The machine runs the
+// installed copy, and grouping that reads neither copy is grouping by a map somebody typed.
+const FIXTURE_TABLE = `# A machine's table, cut to three rows
+
+| The question | Answer it with | The shell keeps |
+| --- | --- | --- |
+| \`read-a-file\` | \`read\` for a file | a socket, a stream |
+| \`count-something\` | nothing: this is the shell's | \`wc\`, \`sort\`, \`uniq\` |
+| \`unrouted\` | stop and decide which row it belongs to | - |
+`;
+
+test("the table the machine runs with is read, and its own words route", () => {
+	const parsed = parseGuidanceTable(FIXTURE_TABLE);
+	assert.deepEqual(parsed.rows.map((r) => r.bucket), ["read-a-file", "count-something", "unrouted"], "the header row and the `---` row are not rows");
+	assert.deepEqual(parsed.keeps.get("wc"), "count-something", "a command word the table puts in a row routes by itself, with no line of code about it");
+	assert.equal(parsed.keeps.has("a socket"), false, "prose in the column is prose, not a head to route by");
+	assert.equal(parsed.keeps.has("for"), false, "a row whose last column is a dash contributes no command word");
+
+	// The table's rows are the only names the grouping may print. A head the code routes to a row the installed
+	// table does not carry is not quietly grouped under that name: it falls to `unrouted` and the disagreement is
+	// printed, because a bucket the machine's rules do not name is a bucket the report may not claim.
+	const group = makeGrouper({ table: { path: "fixture", parsed, read: true }, coreMap: new Map([["rg", "search-symbol-or-literal"], ["wc", "count-something"]]) });
+	assert.equal(group.bucketOf("wc"), "count-something");
+	assert.equal(group.bucketOf("rg"), UNROUTED, "a name the table does not carry is not printable");
+	assert.deepEqual(group.drift.codeOnly, ["rg -> search-symbol-or-literal"], "and the disagreement is named, not swallowed");
+	assert.deepEqual(group.drift.tableOnly, ["read-a-file"], "a row no command head leads to is the quiet half of the same drift");
+	assert.match(group.source, /fixture \(3 rows read\)/, group.source);
+});
+
+test("counting with a table in hand prints no bucket the table does not have", () => {
+	const parsed = parseGuidanceTable(FIXTURE_TABLE);
+	const group = makeGrouper({ table: { path: "fixture", parsed, read: true }, coreMap: new Map([["cat", "read-a-file"], ["wc", "count-something"]]) });
+	const lines = [
+		callRecord("bash", { command: "cat one.go" }),
+		callRecord("bash", { command: "wc -l one.go" }),
+		callRecord("bash", { command: "docker ps -q" }),
+		callRecord("bash", { command: "> /tmp/x" }),
+	];
+	const t = countLines(lines, undefined, group);
+	for (const name of [...t.buckets.keys(), ...t.callBuckets.keys()]) {
+		assert.ok(parsed.buckets.has(name), `the report would print "${name}", which is no row of the table it read: ${[...parsed.buckets]}`);
+	}
+	assert.equal(t.callBuckets.get("unrouted"), 2, "a command no head names and a head no row covers both land in the table's own last row");
+	// The segment tally counts heads, and `> /tmp/x` has no head the table or the code knows: the token the shell
+	// was handed as a target is the thing that ends up unnamed. Counting it is the honest reading of a segment whose
+	// head nothing routes, and the number is written here so the reading cannot drift unnoticed.
+	assert.equal(t.buckets.get("unrouted"), 2, "the same name the call tally uses, for the same two reasons");
+	assert.match(t.unrouted[0], /docker :: docker ps -q/, "the call that made it is quoted beside the row");
+	assert.match(t.table.source, /fixture \(3 rows read\)/, "the tally carries the table it was counted with, so the report can say so");
+});
+
+test("the installed table is what a run groups by, and it has no drift on this machine", (t) => {
+	const where = installedTablePath();
+	if (!existsSync(where)) {
+		t.skip(`no routing table at ${where}; the run falls back to the guard's map and says so in its own header`);
+		return;
+	}
+	const group = defaultGrouper({});
+	assert.equal(group.table, where);
+	assert.deepEqual(group.drift, { codeOnly: [], tableOnly: [] }, `the map in the guard's core and the table the machine runs have parted: ${JSON.stringify(group.drift)}`);
+	// A word the table itself assigns is enough to route by, with no help from the code map. `du` is in the
+	// `list-what-is-there` row's shell column of this repository's table today.
+	const parsed = parseGuidanceTable(readFileSync(where, "utf8"));
+	assert.ok(parsed.rows.length >= 9, `the installed table read as a table holds ${parsed.rows.length} rows, which is fewer than the source copy carries`);
+	for (const row of parsed.rows) {
+		if (row.bucket === UNROUTED) continue;
+		assert.ok(row.answer.length > 0, `the row ${row.bucket} answers with nothing at all`);
+	}
+});
+
+test("a window is an instant or a number of days, and a bare number means days back from the clock", () => {
+	const now = Date.parse("2026-11-11T12:00:00.000Z");
+	assert.equal(resolveInstant("2", now), now - 2 * 86400000, "`--since 2` means the last two days, which is what a person typing it means");
+	assert.equal(resolveInstant("2.5", now), now - 2.5 * 86400000, "half a day is a day like any other");
+	assert.equal(resolveInstant("2026-11-01T00:00:00Z", now), Date.parse("2026-11-01T00:00:00Z"), "an instant the clock can read is read as it stands");
+	assert.ok(Number.isNaN(resolveInstant("the day the table landed", now)), "and a phrase is not an instant");
+});
+
 // Row 6.1's other half: a call no row covers is not dropped. It is printed with the command that made it, so
 // the decision - gain a row, or keep the shell on purpose - is made on a call a person can read.
 test("a call no row of the table covers is kept as unrouted, with the command that made it", () => {
@@ -132,7 +211,7 @@ test("a call no row of the table covers is kept as unrouted, with the command th
 		mkdirSync(join(root, "--repo--"), { recursive: true });
 		writeFileSync(
 			join(root, "--repo--", "2026-11-11T00-00-00-000Z_u.jsonl"),
-			[callRecord("bash", { command: "docker ps -q" }), callRecord("bash", { command: "grep -rn OneName ." })].join("\n") + "\n",
+			`${[callRecord("bash", { command: "docker ps -q" }), callRecord("bash", { command: "grep -rn OneName ." })].join("\n")}\n`,
 		);
 		const t = countSessions({ root, perProject: 0 });
 		assert.equal(t.callBuckets.get("unrouted"), 1, `one of the two calls answers a question no row names: ${[...t.callBuckets]}`);
@@ -172,8 +251,8 @@ test("a window cut at two instants reads the sessions between them and names wha
 		mkdirSync(join(root, "--repo--"), { recursive: true });
 		const before = join(root, "--repo--", "2026-11-01T00-00-00-000Z_before.jsonl");
 		const after = join(root, "--repo--", "2026-11-10T00-00-00-000Z_after.jsonl");
-		writeFileSync(before, callRecord("bash", { command: "cat old.go" }) + "\n");
-		writeFileSync(after, callRecord("bash", { command: "cat new.go" }) + "\n");
+		writeFileSync(before, `${callRecord("bash", { command: "cat old.go" })}\n`);
+		writeFileSync(after, `${callRecord("bash", { command: "cat new.go" })}\n`);
 		for (const [file, when] of [[before, at("2026-11-01T00:00:00Z")], [after, at("2026-11-10T00:00:00Z")]]) {
 			utimesSync(file, when.at, when.mtime);
 		}
@@ -190,7 +269,7 @@ test("a window cut at two instants reads the sessions between them and names wha
 		assert.equal(whole.files, 2);
 		assert.deepEqual([whole.window.from, whole.window.to], ["2026-11-01T00:00:00.000Z", "2026-11-10T00:00:00.000Z"], "the window a reading covers is printed even when nothing was asked for");
 
-		assert.throws(() => countSessions({ root, perProject: 0, since: "the day the table landed" }), /not an instant/);
+		assert.throws(() => countSessions({ root, perProject: 0, since: "the day the table landed" }), /neither an instant the clock can read nor a number of days/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
