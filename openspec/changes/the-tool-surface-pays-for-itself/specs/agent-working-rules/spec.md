@@ -57,3 +57,43 @@ the table name the same thing.
 - **WHEN** a tool the table names stops being declared to sessions
 - **THEN** the same run either replaces the row or deletes it, and the table is never left pointing at a road
   that closed
+
+### Requirement: The route table meets the shell call it routes
+
+The system SHALL apply the routing table at the moment a shell call is made, rather than only stating it where
+a session may or may not read it: at most one refusal per row per session, and that row's question answered
+better in place afterwards, by the program the row points at. The guard SHALL invent nothing: it runs a program
+and keeps the caller's own command as the fallback.
+
+#### Scenario: A row is asked of the shell for the first time in a session
+
+- **WHEN** a session asks the shell a question the table assigns to another tool, and the row has not been
+  spoken about this session
+- **THEN** the call is refused, the refusal names the tool that answers the row, and it says the row is refused
+  once so that sending the command again is a way through rather than a wall
+
+#### Scenario: The same row comes back after the refusal
+
+- **WHEN** the row is asked again in the same session and a better answer to the same question exists
+- **THEN** the call runs the program the row points at, the answer carries the sentence naming what was
+  substituted and why, and the command the caller asked for stands behind it and answers if the better one finds
+  nothing
+
+#### Scenario: The call is the shell's own, or the guard would only make it worse
+
+- **WHEN** the search is for a literal phrase the table gives to the shell, or the command changes something on
+  disk, or the call is more than one question at once, or the row's answer is the index program the shell runs
+- **THEN** the command runs unchanged, in every policy the guard can be set to
+
+#### Scenario: A sentence the guard states is a claim about the session
+
+- **WHEN** the guard annotates a call, or states how many calls of a row the session has seen
+- **THEN** the tally moved once for that call, not once per half of the mechanism that meets it, and a result
+  the guard never saw asked is not annotated at all
+
+#### Scenario: The stance is the machine's to set, not the file's
+
+- **WHEN** a session is started with the policy or the ceiling on refusals set in its environment
+- **THEN** both are read at the call, a policy the file does not name is reported rather than obeyed, a ceiling
+  of zero refuses nothing and answers the row from its first call, and a number that is not a number falls back
+  to the default of one

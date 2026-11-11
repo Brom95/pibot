@@ -193,6 +193,38 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       every declared part answers `installed`, and the exit is 0 — which is the row that proves a second machine
       gets this environment from the repository rather than from this one.
 
+## 8. The table meets the call it routes
+
+A table in a prompt is a rule the model may or may not be attending to; the transcripts say it is not always,
+with 4 891 shell calls in thirty days at the time of writing. These rows put the same table in the path of the
+call itself, and keep the refusal aimed at what a wrong guess can cost.
+
+- [ ] 8.1 State the policy once, in a core the guard and the census both read, so a report number and a refusal
+      cannot disagree. Verify: `node --test tools/agent-extensions/route-guard-core.test.js` green, and its last
+      test imports the census and fails the moment the two carry different bucket maps or different classifiers.
+- [ ] 8.2 Meet the call at both seams the host offers: the first call at a row refused and named, the same row
+      after that answered in place by the program the row points at, the caller's own command kept behind it.
+      Verify: `node --test tools/agent-extensions/route-guard.wiring.test.mjs` green over a host whose handlers
+      are fired by hand, asserting the block's words, the rewritten command with the fallback chained, the label
+      above the answer rather than under it, and that a phrase, a write, and a pipeline are never rewritten.
+- [ ] 8.3 Decide once per call, and have nothing further to say once the row has been taught. Verify: the same
+      suite green, with the run through both seams naming "2 such calls this session" at the second call and no
+      count at the first, a result the gate never met carrying no sentence, and the call that can be neither
+      refused nor improved answering with silence after its row's one lesson.
+- [ ] 8.4 Hold the stance in the environment rather than in the file: the policy and the number of refusals a row
+      may buy, both read at the call. Verify: the same suite's mode table (four policies, a policy typed in any
+      case, an unknown one reported not obeyed) and ceiling table (unset as one, `0`, spaces, a word falling back
+      to the default, a negative not obeyed), plus the ceiling of zero answering the row from its first call.
+- [ ] 8.5 Let an installed machine be brought up to date by the command that installed it, and keep the refusal
+      aimed at a file the installer did not write. Verify: `node --test tools/agent-extensions/installer.test.mjs`
+      green with the update that needs no force, the refusal that names both hashes and keeps the bytes, the force
+      that replaces and rewrites the record, and the record holding one row per installed file whose hash equals
+      the bytes on disk.
+- [ ] 8.6 Watch the installed guard inside a process that started after it was written, and quote what it did to
+      the calls of that session. Verify: this change carries the fresh session's first name search refused once,
+      the second answered in place with the label above the bytes, and no further sentence after the lesson — a
+      thing no running process can be made to show, since it holds the copy it booted with.
+
 ## Workflow follow-up
 
 - Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`

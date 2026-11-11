@@ -176,3 +176,32 @@ package no session of this repository calls, and the reporting verb SHALL instal
 
 - **WHEN** the step cannot ask the host to declare anything
 - **THEN** it says what cannot be brought up and exits non-zero, having written nothing
+
+### Requirement: The installer tells its own bytes from a file it did not write
+
+The system SHALL keep, beside what it installs, a record of the bytes it wrote, and use that record to tell an
+update from a foreign file: a copy that still matches the record is replaced on a plain re-run, and a copy that
+does not match stops the run and keeps its bytes.
+
+#### Scenario: The repository has moved on since the machine was installed
+
+- **WHEN** the sources changed and the installed bytes are still the bytes the record says were left there
+- **THEN** the re-run installs the new bytes, says the file was updated, and asks for no force switch
+
+#### Scenario: Someone else wrote into the installed copy
+
+- **WHEN** the bytes at a destination differ from what the record says was left there, and no force is given
+- **THEN** the run stops, names the hash it left and the hash it found, prints the difference, and the file
+  keeps what it holds
+
+#### Scenario: Force means replaced, and the record follows
+
+- **WHEN** the same refusal is met with the force switch
+- **THEN** the file is replaced, the record is rewritten to the new bytes, and the next plain re-run reports the
+  tree unchanged rather than refusing it again
+
+#### Scenario: The record describes the tree it wrote
+
+- **WHEN** an install finished
+- **THEN** the record carries one row per installed file, naming the destination, the source it came from and a
+  hash equal to the bytes on disk, and no file in the installed tree is missing from it

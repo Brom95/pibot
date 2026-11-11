@@ -135,6 +135,36 @@ test("the mode a session runs under is the environment's, and nothing else decid
 	}
 });
 
+// The ceiling is the second half of the same knob, and it is what makes `block` a hard gate rather than a synonym
+// of escalate: at one a row is taught and left alone, at a hundred every call the table routes is refused, which
+// is the stance a measurement run may want to hold a session to, and at zero the guard asks for nothing and only
+// answers. A number the environment cannot set is a stance written into a file and argued about forever.
+test("how many refusals a row may buy is the environment's too, and a number that is not one falls back", () => {
+	const was = process.env.PIBOT_ROUTE_GUARD_CEILING;
+	try {
+		delete process.env.PIBOT_ROUTE_GUARD_CEILING;
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, 1, "no setting means one refusal per row");
+		process.env.PIBOT_ROUTE_GUARD_CEILING = "0";
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, 0, "zero is asked for and means refuse nothing");
+		process.env.PIBOT_ROUTE_GUARD_CEILING = " 3 ";
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, 3, "a number with spaces around it is the number asked for");
+		process.env.PIBOT_ROUTE_GUARD_CEILING = "hundred";
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, 1, "a word where a number was typed is the default, not a surprise");
+		process.env.PIBOT_ROUTE_GUARD_CEILING = "-2";
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, 1, "a negative refusal count is not a thing, and is not obeyed");
+	} finally {
+		if (was === undefined) delete process.env.PIBOT_ROUTE_GUARD_CEILING;
+		else process.env.PIBOT_ROUTE_GUARD_CEILING = was;
+	}
+});
+
+test("a ceiling of zero refuses nothing and answers the row in place from the first call", async () => {
+	const h = host({ mode: () => "escalate", ceiling: 0 });
+	const event = bash("rg -n firstName .");
+	assert.equal(await h.pi.fire("tool_call", event), undefined, "no refusal is asked for, so none is made");
+	assert.match(event.input.command, /^ripwire '\.' --grep='firstName' \|\| rg -n firstName \.$/, `answered from the first call: ${event.input.command}`);
+});
+
 test("every tool the guard names is a name a session of this machine is actually given", () => {
 	// The refusal sends a caller to a tool by name. A name no session can be given is the defect this repository
 	// already has a checker for in guidance text; here the same claim is held over the guard's own table.
