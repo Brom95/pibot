@@ -31,11 +31,17 @@ usage() {
                              (известные: repo-index).
       --check                Только сообщить о состоянии объявленного окружения агента
                              (installed / differs / missing / unowned) и выйти; ничего не писать.
+      --rehearse             Репетиция развёртывания: собрать бинарник, записать юнит, расширения,
+                             правила и скилы в каталоги вызывающего (HOME, PI_CONFIG_DIR, PI_BIN_DIR,
+                             XDG_CONFIG_HOME), но ничего не делать с systemd живущей машины и не проверять
+                             токен бота сетью. Так вторая машина или контейнер без systemd и без токена
+                             проверяют, что окружение берётся из репозитория, а не с этой машины.
   -h, --help             Показать эту справку и выйти.
 EOF
 }
 
 SKIP_AGENT_EXTENSIONS=0
+REHEARSE=0
 AGENT_EXTENSIONS_ONLY=""
 
 for arg in "$@"; do
@@ -43,6 +49,7 @@ for arg in "$@"; do
     -n|--non-interactive) NON_INTERACTIVE=1 ;;
     --no-agent-extensions) SKIP_AGENT_EXTENSIONS=1 ;;
     --check) CHECK_ONLY=1 ;;
+    --rehearse) REHEARSE=1; NON_INTERACTIVE=1 ;;
     --extension=*) AGENT_EXTENSIONS_ONLY="${arg#--extension=}" ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Неизвестный аргумент: ${arg}" ;;
@@ -142,7 +149,8 @@ else
     fail "Cannot prompt for token: stdin is not a terminal. Provide TELEGRAM_BOT_TOKEN or an existing config (${CONFIG_FILE})."
   fi
   read -r -p 'Введите токен Telegram-бота: ' TOKEN
-  TOKEN_EXPLICIT=1  jq -n \
+  TOKEN_EXPLICIT=1
+  jq -n \
     --arg token "${TOKEN}" \
     '{telegramBotToken: $token, telegramAllowedUserId: 0, telegramProjectRoot: "", piCliPath: "", piArgs: null, piProvider: "", piModel: "", workingDir: "", maxSessions: 0, stateFile: "", tempDir: "", logFile: ""}' \
     > "${CONFIG_FILE}"
@@ -155,6 +163,14 @@ if [[ "${TOKEN_EXPLICIT}" == "1" ]]; then
   log "Bot token resolved (environment, existing settings file, or this run's prompt): ${CONFIG_FILE}"
 else
   log "No bot token resolved: the daemon starts without one and cannot reach Telegram."
+fi
+
+if [[ -z "${TOKEN}" && "${REHEARSE}" == "1" ]]; then
+  # A rehearsal proves that a second machine gets this environment out of the repository, and a bot token
+  # belongs to one machine and its chat. The placeholder is not a secret and is never used: a rehearsal skips
+  # the reachability check below, so nothing is asked of Telegram with it.
+  TOKEN="0000000000:REHEARSAL-PLACEHOLDER-NOT-A-BOT"
+  log "Rehearsal: no bot token here, and none asked for. A placeholder was written to ${CONFIG_FILE}; the reachability check is skipped."
 fi
 
 if [[ -z "${TOKEN}" ]]; then
@@ -235,9 +251,31 @@ else
 fi
 
 log "Installing / updating daemon"
-systemctl --user daemon-reload
-systemctl --user enable "${SERVICE_NAME}.service"
-systemctl --user restart "${SERVICE_NAME}.service"
+if [[ "${REHEARSE}" == "1" ]]; then
+  # A rehearsal writes the unit into the caller's own XDG_CONFIG_HOME and asks nothing of the service
+  # manager that is running. `systemctl --user` does not look at XDG_CONFIG_HOME the way the paths above
+  # do - it talks to the user manager of the machine - so a rehearsal that called it would restart the
+  # daemon the reader is talking through in order to test a copy of it somewhere else. The commands a
+  # real deploy would run are printed instead, in the form they can be pasted.
+  log "Rehearsal: not calling systemctl. The unit was written to ${UNIT_FILE}."
+  log "Rehearsal: a real deploy would run: systemctl --user daemon-reload && systemctl --user enable ${SERVICE_NAME}.service && systemctl --user restart ${SERVICE_NAME}.service"
+else
+  systemctl --user daemon-reload
+  systemctl --user enable "${SERVICE_NAME}.service"
+  systemctl --user restart "${SERVICE_NAME}.service"
+
+  if systemctl --user is-active "${SERVICE_NAME}.service" >/dev/null 2>&1; then
+    log "Daemon installed and running: systemctl --user status ${SERVICE_NAME}.service"
+  else
+    log "Daemon was installed but is not active. Check: systemctl --user status ${SERVICE_NAME}.service"
+  fi
+fi
+
+if [[ "${REHEARSE}" == "1" ]]; then
+  log "Rehearsal: not asking Telegram whether the token works. The token used is not real, and a rehearsal of a second machine should not need one."
+  printf '\nOK: pibot rehearsed into %s as "%s"; nothing was asked of systemd and nobody was messaged.\n' "${CONFIG_DIR}" "${SERVICE_NAME}"
+  exit 0
+fi
 
 if systemctl --user is-active "${SERVICE_NAME}.service" >/dev/null 2>&1; then
   log "Daemon installed and running: systemctl --user status ${SERVICE_NAME}.service"
