@@ -20,20 +20,37 @@ import (
 	"github.com/brom/pibot/internal/agent"
 )
 
-var ErrStopped = errors.New("pi client stopped")
-var ErrRPCTimeout = errors.New("pi rpc timeout")
+// The five facts a wait on one harness can reach are declared once, in internal/agent, in the words
+// the centre acts on. What sits below are bindings over those declarations, not a second set of
+// them: an adapter raising one spelling and a centre matching another is two dialects of one fact,
+// and Decision 19 group 3 of layered-module-architecture is what closes the hole ("the core's
+// identities, plus the refusal names on RunResult and CutVerdict, which is what lets the centre
+// decide about replacing without matching an implementation's error text").
+//
+// Each binding wraps rather than names the core value bare, and the reason is the journal: a line
+// about a pi says "pi", so the sentence a reader of the journal finds stays what it was, while
+// errors.Is answers through the wrapper to the identity the core matches on. That is the whole of
+// it — no policy lives in these five lines, and a call that raises one of them cannot answer a
+// question the core did not ask.
+var ErrStopped = fmt.Errorf("pi client stopped: %w", agent.ErrHarnessStopped)
+
+// ErrRPCTimeout ends a read of a live pi that answered nothing inside its own short bound. It is
+// kept apart from the three causes above for the reason Manager raises it: a quick read that came
+// back late says the process is not answering, which is not evidence about a long send still
+// inside the agent's work.
+var ErrRPCTimeout = fmt.Errorf("pi rpc timeout: %w", agent.ErrReadUnanswered)
 
 // ErrProcessGone ends a request that was waiting on a pi process which has exited. The
 // response it awaited can never arrive, so nothing may keep the caller waiting for it:
 // telegram-bridge promises «a process-exited error to the caller instead of blocking
 // until the request timeout» ("Detect agent process death").
-var ErrProcessGone = errors.New("pi process exited while the request was waiting")
+var ErrProcessGone = fmt.Errorf("pi process exited while the request was waiting: %w", agent.ErrHarnessGone)
 
 // ErrAwaitingCeiling ends a wait that was classified as ending only when the work ends
 // (SendAwaiting) after awaitingCeiling passed without the work ending. It is the backstop
 // against a model request that never answers, not a statement that the agent took too long:
 // the error carries what was being awaited, so the reason survives to whoever logs it.
-var ErrAwaitingCeiling = errors.New("pi long wait gave up")
+var ErrAwaitingCeiling = fmt.Errorf("pi long wait gave up: %w", agent.ErrGaveUpWaiting)
 
 // ErrCutUnacknowledged ends a cut that went out and never came back: the bridge asked the agent to
 // end the run it was running, and the agent never said the session had gone idle. It is not a read
@@ -42,7 +59,11 @@ var ErrAwaitingCeiling = errors.New("pi long wait gave up")
 // end (research.md of `emergency-stop-for-runs`, case E: 93 s of silence after the cut frame, the
 // session still `isStreaming: true`). The caller who named the bound decides what to do with the
 // fact; this error only refuses to let the silence pass for a stop.
-var ErrCutUnacknowledged = errors.New("the agent never acknowledged the cut")
+//
+// It is the core's own identity named here, because this cut is that fact and nothing else: the
+// centre reads `agent.ErrCutUnacknowledged` off `RunDriver.CutTurn`, and an adapter that raised a
+// private twin of it would have the centre matching a word instead of a fact.
+var ErrCutUnacknowledged = agent.ErrCutUnacknowledged
 
 // loopReplyCeiling bounds a command pi answers from its event loop — a read of state, a
 // model or thinking selection, a command list — where the answer is due between two events
