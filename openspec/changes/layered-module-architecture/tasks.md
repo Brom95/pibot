@@ -1192,6 +1192,24 @@ Two things the Master said, recorded as standing constraints rather than as a re
     packages `ok`, and `go test -race -count=1` answers `ok` for `internal/pi`, `internal/bot`, `internal/agent` and
     `internal/agent/pi`. The recorded edge `internal/pi` -> `internal/agent/pi`, its `adapterExceptions` exemption and
     the block on 14.3 and 14.1 all stay.
+  - **The shape of the split is the Master's, given 2026-11-11 when the choice was put to him.** Asked who owns
+    a live agent process - the centre, which spawns it today (`startLocked` at `internal/pi/manager.go:1073`,
+    `startClientFresh` at `:1051`, the process held as `Session.Client`), or the concrete agent side - he
+    answered: «Менеджер отвечает за управление, а адаптер за запуск одного конкретного харнеса». The manager
+    controls; the adapter launches one specific harness. So `internal/agent/pi` is the side that raises a
+    harness in a project directory, holds its process, and says the words that harness reads, while
+    `internal/pi` - and after 9.3, `internal/manager` - holds the control: which conversation, which run, what
+    is queued, what is owed, what the reader is shown. That is the condition this row's own header asks for
+    («the wiring - not the centre - holding the concrete adapter»), and it settles the blocker step 2b ran
+    into: the centre stops building the text a pi process reads because the side that knows pi is the side that
+    sends it. The seam this puts a boundary around is measured, not guessed: production `internal/pi` reaches a
+    live harness at the raise (`startClient`, a field whose default is the adapter's own spawn) and through
+    **15 methods over 25 call sites in 5 files** - `Stop` 6, `SendAwaiting` 4 (manager.go, steer.go,
+    askCloserCall), `AgentCommandSpecs` 2, `GetState` 2 (the readiness probe inside `startClientFresh`), and one
+    site each for `Subscribe`, `SetOnExit`, `SetDialogHost`, `Cut`, `Compact`, `SwitchSession`, `SetSessionName`,
+    `SessionInfo`, `SessionStats`, `ModelState`, `OutstandingDialogs`. Each of them has to be asked for in core
+    words before the import edge can go.
+
   - **What step 2b takes, and the fact that put 2a first.** `Abort` (`manager.go:1429`) and `Compact`
     (`manager.go:1452`) are still keyed by a chat number, while `agent.RunDriver.PromptRun` and `agent.RunDriver.Abort`
     are keyed by a conversation. With the registry keyed by the conversation, group 1 (3 uses) and group 2 (2 uses)

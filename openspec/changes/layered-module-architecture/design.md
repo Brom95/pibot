@@ -477,3 +477,39 @@ reader, not whether the reader may see it at all.
 Measured again the same day, on this daemon's own live draft, and the question was put to the Master a second time with the numbers in front of him: one run's draft carried three separate `🧠 Thinking` expanders (17, 4 and 5 nested paragraphs) interleaved with `🔧` tool expanders, and the ~30-second buffer re-sent that whole list as its own message mid-run. Asked whether the working text should be coalesced into one collapsed stream per run, left as separate expanders, or moved out of the message into a status line, he answered: leave the blocks as they are - but in the streaming, the thoughts and the tool actions are **open**.
 
 So the ruling lands on the open/closed default and on what a block may never become, not on how many blocks a run has. Reasoning and tool blocks are minted open in the live run stream (`thinkingStreamBlock`, `toolStreamBlock`), a report block stays collapsed because `agent-stream-reports` says a notice about the run is collapsed, and no reasoning or tool text may be carried into the prose of an answer or marked with the prose marker. The held-answer rule is untouched: an interim `💬` answer release is the agent speaking as an answer by protocol, and the row about private working text does not reach it.
+
+## Decision 16: the manager controls, the adapter launches one specific harness (the Master, 2026-11-11)
+
+The last fork row 14.5 ran into was not about names. Something has to own the live agent process, and today the
+same package that holds the control decisions also raises the process and speaks its wire words:
+`internal/pi/manager.go` spawns the client (`startLocked` :1073, `startClientFresh` :1051), holds it as
+`Session.Client`, composes the prompt text the harness reads (`AgentFacingMessage` :1272, `PromptCommand`
+:1288) and glues its notices onto it (`CarryRestartNotice` :1277) - 46 uses of the concrete agent package in
+production, measured 2026-11-11.
+
+The choice was put to the Master with three shapes on the table (the harness into the adapter; the small groups
+first; the live session set into `internal/manager`). He answered with the rule rather than the shape:
+«Менеджер отвечает за управление, а адаптер за запуск одного конкретного харнеса». The manager answers control;
+the adapter answers launching one specific harness.
+
+**What that settles.** `internal/agent/pi` raises a harness in a project directory, holds its process, ends it,
+and says the words that harness reads. `internal/pi` - and after 9.3 `internal/manager` - holds the control:
+which conversation works in which project, which run is open, what is parked in a queue, what a reader is owed,
+what a restart left cut. The boundary is not a rename of one package into two: the control side stops naming a
+harness at all, and the harness side grows no opinion about which conversation it serves.
+
+**The seam, measured rather than designed from hope.** Production `internal/pi` reaches a live harness at the
+raise (`startClient`, a field whose default is the adapter's own spawn) and through 15 methods over 25 call
+sites in 5 files: `Stop` 6, `SendAwaiting` 4, `AgentCommandSpecs` 2, `GetState` 2 (the readiness probe inside
+`startClientFresh`), and one site each for `Subscribe`, `SetOnExit`, `SetDialogHost`, `Cut`, `Compact`,
+`SwitchSession`, `SetSessionName`, `SessionInfo`, `SessionStats`, `ModelState`, `OutstandingDialogs`. Those 25
+sites are the inventory: each becomes an ask in the generalized agent's words, answered by the concrete agent
+side, before `internal/pi` can stop importing it.
+
+**What it does not license.** It does not move the run state machine into `internal/agent/pi` (a harness with
+an opinion about runs would be the same entanglement, mirrored), and it does not let the control side keep a
+concrete client value beside a port that answers the same asks - which is the two-answers-to-one-question shape
+the project refuses. The event stream is the part of this seam with no core vocabulary yet: 14 of the 46 uses
+are pi's own event and message shapes read into presentation blocks (groups 3 and 4), and a concept for what the
+agent says while it works joins the core only after the four named implementations are compared (row 14.5,
+slice 2 records the method).
