@@ -307,26 +307,37 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 	}
 	const n = already + 1;
 	counts.set(bucket, n);
-	if (mode === "escalate" && bucket === "search-symbol-or-literal") {
-		const moved = substituteFor(asked, route);
-		if (moved) {
-			return {
-				action: "substitute",
-				bucket,
-				tool: route.tool,
-				command: moved.command,
-				asked: moved.asked,
-				text:
-					`[route] this row belongs to ${route.tool}, so the search was answered by the index instead (${moved.asked}) - ` +
-					`the command behind it is the one you asked for. Ask ${route.tool} directly next time; the row is refused once per session and this is the second time.`,
-			};
+	if (mode === "escalate") {
+		if (bucket === "search-symbol-or-literal") {
+			const moved = substituteFor(asked, route);
+			if (moved) {
+				return {
+					action: "substitute",
+					bucket,
+					tool: route.tool,
+					command: moved.command,
+					asked: moved.asked,
+					text:
+						`[route] this row belongs to ${route.tool}, so the search was answered by the index instead (${moved.asked}) - ` +
+						`the command behind it is the one you asked for. Ask ${route.tool} directly next time; the row is refused once per session and this is the second time.`,
+					counted: n,
+				};
+			}
 		}
+		// Escalate has given what it has to give: one refusal where a refusal is safe, one note where it is not, and
+		// after that a better answer in place where one exists. Anything else is noise, and measured noise is not
+		// free: live on this machine the evening this file was installed (2026-11-11), the guard appended a sentence
+		// to every later call at a row it had already spoken about, so a pipeline it could neither refuse nor
+		// rewrite - and whose answer it had never improved - carried the same line on its fortieth call as on its
+		// first, and each line was bytes the model read again for nothing.
+		if (already >= ceiling) return { action: "run", bucket, tool: route.tool, text: "", counted: n };
 	}
 	return {
 		action: "note",
 		bucket,
 		tool: route.tool,
 		text: `[route] this call answers "${bucket}", which the machine's table puts in ${route.tool}${n > 1 ? ` (${n} such calls this session)` : ""}.`,
+		counted: n,
 	};
 }
 

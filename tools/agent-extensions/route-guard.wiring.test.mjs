@@ -156,8 +156,32 @@ test("the decision made over an event and the decision made over a bare command 
 	const b = core.decide("grep -rn Thing .", { counts, mode: "escalate" });
 	assert.equal(b.action, "substitute", "the gate and the core share one tally, so a session is refused once and then answered");
 	const event = bash("grep -rn Other .");
-	gateFor(event, deps, counts, waiting);
+	gateFor(event, deps, counts, waiting, new Map());
 	assert.notEqual(event.input.command, "grep -rn Other .", "the gate rewrote the call it let through");
-	const patched = noteFor(event, deps, counts, waiting);
+	const patched = noteFor(event, deps, new Map(), waiting);
 	assert.match(patched.content[0].text, /^\[route\][\s\S]*symbol_search/, "the answer is labelled with the tool it came from, in front of the bytes");
+});
+
+// The number a note states is a claim about the session, and it was wrong: both halves of the seam asked the core
+// to decide, and every decision advances the tally of its row. Measured live on this machine the evening the
+// guard went in (2026-11-11): a row the session had met twice announced itself as met four times, and by the end
+// of the same run the same row was reporting itself at six. So the gate decides once, and the result half only
+// says what the gate left for it to say - which is also what keeps a note off a call the guard never read.
+test("one call, one count: the tally a note states is the number of calls the gate met", async () => {
+	const h = host({ mode: () => "note" });
+	const first = bash("cat one.go", { toolCallId: "n1" });
+	assert.equal(await h.pi.fire("tool_call", first), undefined, "note mode never interferes");
+	const one = await h.pi.fire("tool_result", first);
+	assert.match(one.content.at(-1).text, /read-a-file/, "the call at the row is annotated");
+	assert.doesNotMatch(one.content.at(-1).text, /\(\d+ such calls/, `the first call of the row is the first: ${one.content.at(-1).text}`);
+
+	const second = bash("cat two.go", { toolCallId: "n2" });
+	await h.pi.fire("tool_call", second);
+	const two = await h.pi.fire("tool_result", second);
+	assert.match(two.content.at(-1).text, /\(2 such calls this session\)/, `two calls met, and the note says two: ${two.content.at(-1).text}`);
+
+	// A result nobody gated is not the guard's to annotate: it has no decision of its own, and inventing one would
+	// be the second reading the tally was wrong for.
+	const ungated = bash("cat three.go", { toolCallId: "n3" });
+	assert.equal(await h.pi.fire("tool_result", ungated), undefined, "a call the gate never met gets no sentence");
 });

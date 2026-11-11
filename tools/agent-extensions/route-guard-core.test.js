@@ -55,9 +55,15 @@ test("a phrase is the shell's own answer, and the guard does not improve it into
 	const counts = fresh();
 	core.decide("grep -rn firstName .", { counts }); // burn the row's one refusal on a name search
 	const phrase = core.decide(`grep -rn "the exact phrase we want" .`, { counts });
-	assert.equal(phrase.action, "note", "the table itself says a literal string is the ordinary grep's job");
+	assert.equal(phrase.action, "run", "escalate has refused this row once and has no better answer for a phrase, so it says nothing");
 	assert.equal(phrase.command, undefined, `no substituted command for a phrase: ${phrase.command}`);
 	assert.equal(core.shapeOf("the exact phrase we want"), "prose or phrase");
+	// The note mode is the stance that says a sentence about every call at a row, and it keeps doing that for a
+	// phrase: the table itself says a literal string in a source file is the ordinary grep's job, so the sentence
+	// is the most this row deserves and the substitution never happens.
+	const spoken = core.decide(`grep -rn "the exact phrase we want" .`, { counts: fresh(), mode: "note" });
+	assert.equal(spoken.action, "note");
+	assert.equal(spoken.command, undefined, spoken.command);
 });
 
 test("a command that edits the tree is not a read, whatever its first word looks like", () => {
@@ -78,6 +84,15 @@ test("a whole file read is refused, and a pipeline that reads in order to count 
 	assert.equal(core.decide("sed -n '10,20p' main.go", { counts: fresh() }).action, "block");
 	const counted = core.decide("rg resolveCachePath . | wc -l", { counts: fresh() });
 	assert.equal(counted.action, "note", "two questions in one call, and the count is the shell's row");
+	// The same call after the row's one lesson: escalate cannot refuse a pipeline (its first answer is not its
+	// purpose) and cannot substitute it (the shell's half of the table), and a sentence it has already said once
+	// is noise the caller pays for in bytes. Measured live on this machine the evening the guard was installed:
+	// the note came back on every call of this shape for the rest of the session, which is what this line holds.
+	const spent = fresh();
+	core.decide("rg resolveCachePath . | wc -l", { counts: spent });
+	core.decide("rg resolveCachePath . | wc -l", { counts: spent });
+	const again = core.decide("rg resolveCachePath . | wc -l", { counts: spent });
+	assert.equal(again.action, "run", "the row was spoken about once; after that the pipeline is the shell's");
 	assert.equal(core.solo("rg x | wc -l").solo, false);
 	assert.match(core.solo("echo hi > out.txt").why, /moves bytes/);
 	assert.match(core.solo("echo $(date)").why, /moves bytes|builds a string/);

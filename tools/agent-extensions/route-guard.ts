@@ -36,23 +36,58 @@ export type GuardDeps = {
  */
 export type Waiting = Map<string, string>;
 
-/** How many replaced calls can be waiting at once; if a result never arrives, the oldest is dropped so the map
- * cannot grow for the life of a session, and what a dropped entry costs is one missing line of explanation. */
+/**
+ * The calls the guard meant to annotate afterwards, by the same id. The note is remembered rather than re-decided
+ * at the result for one reason that is easy to miss and expensive to keep: the guard reads the command, the
+ * result carries no command at all (measured 2026-11-11 against the installed pi: `pi.on("tool_result")` fires
+ * with `{toolName, toolCallId, input? absent, content, ...}`), and a second reading of the gate's own tally in
+ * the result half of the seam counts the same call twice. Measured live on this machine the same evening: a row
+ * the session had met twice reported itself as met four times, and a ceiling of one is a ceiling of two when
+ * every call counts as two. So the gate decides once, remembers what it decided, and the result half only says
+ * what it was told to say.
+ */
+export type Remembered = Map<string, string>;
+
+/** How many replaced or annotated calls can be waiting at once; if a result never arrives, the oldest is dropped
+ * so neither map can grow for the life of a session, and what a dropped entry costs is one missing line. */
 const WAITING_MAX = 256;
+
+/** Keep one thing for one call, without letting the map outlive the calls it remembers. */
+function keep(store: Map<string, string>, id: string, text: string): void {
+	if (store.size >= WAITING_MAX) store.delete(store.keys().next().value as string);
+	store.set(id, text);
+}
 
 type ContentBlock = { type: string; text?: string; [key: string]: unknown };
 
-/** The mode of the moment, read at the call: a session can be switched over without a restart of the machine. */
+/**
+ * The mode of the moment, read at the call: a session can be switched over without a restart of the machine.
+ */
 function modeFromEnv(): string {
 	const fromEnv = typeof process !== "undefined" && process.env ? process.env.PIBOT_ROUTE_GUARD : undefined;
 	return String(fromEnv === undefined || fromEnv.trim() === "" ? "escalate" : fromEnv).trim().toLowerCase();
+}
+
+/**
+ * How many refusals one row may buy in a session, read at the call for the same reason the mode is.
+ *
+ * The default of one is the anti-deadlock the whole design rests on. The number is also what makes `block` a
+ * hard gate rather than a synonym of `escalate`: `PIBOT_ROUTE_GUARD=block` with the ceiling raised refuses every
+ * routed call there is, which is the stance a measurement run may want to hold a model to, and the same knob
+ * turned to zero asks of the guard nothing but what it sees.
+ */
+function ceilingFromEnv(): number {
+	const raw = typeof process !== "undefined" && process.env ? process.env.PIBOT_ROUTE_GUARD_CEILING : undefined;
+	if (raw === undefined || String(raw).trim() === "") return 1;
+	const parsed = Number.parseInt(String(raw).trim(), 10);
+	return Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
 }
 
 export function makeDeps(injected?: Partial<GuardDeps>): GuardDeps {
 	const given: Partial<GuardDeps> = injected || {};
 	return {
 		mode: given.mode || modeFromEnv,
-		ceiling: typeof given.ceiling === "number" && given.ceiling >= 0 ? given.ceiling : 1,
+		ceiling: typeof given.ceiling === "number" && given.ceiling >= 0 ? given.ceiling : ceilingFromEnv(),
 		log: given.log || ((line: string) => { console.error(line); }),
 	};
 }
@@ -75,7 +110,7 @@ const commandOf = (event: any): string => {
  *
  * Returns pi's blocking shape for the first call at a row, undefined for everything it lets through.
  */
-export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>, waiting: Map<string, string>) {
+export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>, waiting: Waiting, remembered: Remembered) {
 	if (!event || event.toolName !== "bash") return undefined;
 	const decision = core.decide(commandOf(event), { mode: deps.mode(), counts, ceiling: deps.ceiling });
 	if (decision.action === "block") {
@@ -83,10 +118,17 @@ export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>
 		return { block: true, reason: decision.text };
 	}
 	if (decision.action === "substitute" && event.input && typeof event.input.command === "string") {
-		if (waiting.size >= WAITING_MAX) waiting.delete(waiting.keys().next().value as string);
-		waiting.set(String(event.toolCallId), decision.text);
+		keep(waiting, String(event.toolCallId), decision.text);
 		event.input.command = decision.command;
 		deps.log(`route-guard: answered one ${decision.bucket} call through ${decision.asked}`);
+		return undefined;
+	}
+	if (decision.action === "note") {
+		// The sentence belongs to this call, so it is set aside here and written there, where the answer is. Deciding
+		// twice - once to gate the call, once to describe its result - is how a row's tally ran ahead of the calls
+		// that row had seen, and how the guard came to annotate a call whose command it had never read.
+		keep(remembered, String(event.toolCallId), decision.text);
+		deps.log(`route-guard: will annotate one ${decision.bucket} call`);
 	}
 	return undefined;
 }
@@ -96,28 +138,28 @@ export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>
  * front of the answer rather than after it, because a sentence about what happened is read better before the
  * bytes it describes than under them.
  */
-export function noteFor(event: any, deps: GuardDeps, counts: Map<string, number>, waiting: Map<string, string>): { content: ContentBlock[] } | undefined {
+export function noteFor(event: any, deps: GuardDeps, remembered: Remembered, waiting: Waiting): { content: ContentBlock[] } | undefined {
 	if (!event || event.toolName !== "bash") return undefined;
 	const original: ContentBlock[] = Array.isArray(event.content) ? event.content.slice() : [];
-	const patchedFor = (text: string) => {
-		const patched: { content: ContentBlock[]; structuredContent?: unknown } = { content: [{ type: "text", text: `${text}\n\n` }, ...original] };
+	const withStructured = (content: ContentBlock[]) => {
+		const patched: { content: ContentBlock[]; structuredContent?: unknown } = { content };
 		if (event.structuredContent !== undefined) patched.structuredContent = event.structuredContent;
 		return patched;
 	};
-	const label = waiting.get(String(event.toolCallId));
+	const id = String(event.toolCallId);
+	const label = waiting.get(id);
 	if (label !== undefined) {
-		waiting.delete(String(event.toolCallId));
+		waiting.delete(id);
 		deps.log("route-guard: labelled one replaced call");
-		return patchedFor(label);
+		return withStructured([{ type: "text", text: `${label}\n\n` }, ...original]);
 	}
-	const decision = core.decide(commandOf(event), { mode: deps.mode() === "off" ? "off" : "note", counts, ceiling: deps.ceiling });
-	if (decision.action !== "note") return undefined;
-	deps.log(`route-guard: noted ${decision.bucket}`);
-	const patched: { content: ContentBlock[]; structuredContent?: unknown } = {
-		content: original.concat([{ type: "text", text: `\n\n${decision.text}` }]),
-	};
-	if (event.structuredContent !== undefined) patched.structuredContent = event.structuredContent;
-	return patched;
+	const note = remembered.get(id);
+	if (note !== undefined) {
+		remembered.delete(id);
+		deps.log("route-guard: annotated one call the table routes elsewhere");
+		return withStructured(original.concat([{ type: "text", text: `\n\n${note}` }]));
+	}
+	return undefined;
 }
 
 export default function activate(pi: any, injected?: Partial<GuardDeps>) {
@@ -128,8 +170,9 @@ export default function activate(pi: any, injected?: Partial<GuardDeps>) {
 	}
 	const counts = new Map<string, number>();
 	const waiting: Waiting = new Map();
-	pi.on("tool_call", async (event: any) => gateFor(event, deps, counts, waiting));
-	pi.on("tool_result", async (event: any) => noteFor(event, deps, counts, waiting));
+	const remembered: Remembered = new Map();
+	pi.on("tool_call", async (event: any) => gateFor(event, deps, counts, waiting, remembered));
+	pi.on("tool_result", async (event: any) => noteFor(event, deps, remembered, waiting));
 	// One line at load, naming the mode: this is the only place the machine admits which policy it booted under,
 	// and a reader who suspects the guard is doing something to his commands should not have to read the source to
 	// find out. `off` says nothing, because a guard that is off is not a thing worth announcing on every stderr.
