@@ -172,10 +172,11 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
 
 ## 6. The route table and the shell's remaining share
 
-- [ ] 6.1 Make the census group by the installed table's rows, so a report number and a table row are the same
+- [x] 6.1 Make the census group by the installed table's rows, so a report number and a table row are the same
       name, and keep an explicit `unrouted` group for calls no row covers. Verify:
       `node --test tools/measure/bash-census.test.mjs` asserts every bucket the script prints is a row of the
       installed table fixture, and a fixture call no row covers lands in `unrouted` with the command quoted.
+  Measured 2026-11-11: node --test tools/measure/bash-census.test.mjs = 12 tests, 12 pass, 0 fail, no skips. The installed table is what a run groups by: `tools/measure/tool-guidance.mjs` reads `~/.pi/agent/AGENTS.md` (10 rows parsed on this machine) and the census prints `grouped by the routing table at /home/brom/.pi/agent/AGENTS.md (10 rows read) and the guard's map beside it` in its own header; the test `the installed table is what a run groups by, and it has no drift on this machine` asserts `defaultGrouper({}).drift` equals `{codeOnly: [], tableOnly: []}` against that file, and it ran rather than skipped. A three-row fixture table is parsed to rows `read-a-file`, `count-something`, `unrouted`, with `wc` routing from the table's own column and the prose in that column (`a socket`) not routing; grouping under that fixture prints no bucket outside the fixture's rows, and the call it cannot cover lands as `docker ps -q` in `unrouted`, quoted in `t.unrouted[0]` as `docker :: docker ps -q`. The disagreement case is held too: a head the code routes to `search-symbol-or-literal` under a table that has no such row falls to `unrouted` while `drift.codeOnly` names `rg -> search-symbol-or-literal` and `drift.tableOnly` names `read-a-file`. Commit a49ce7b; the guard suite still passes beside it (node --test tools/agent-extensions/ = 238 tests, 238 pass, 0 fail), so the census and the guard still read one classifier.
 - [ ] 6.2 Re-read the transcripts after the table has been installed for the sessions that started afterwards, and
       record the delta of the two groups the table exists to move: whole-file reads printed through the shell, and
       searches for a program-element name. Verify: the research file carries both windows with their start and end
