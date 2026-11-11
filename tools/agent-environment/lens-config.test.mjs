@@ -14,13 +14,17 @@ import { join } from "node:path";
 const HERE = import.meta.dirname;
 const GEN = join(HERE, "lens-config.sh");
 
-// The ids pi-lens accepted, measured on pi-lens 4.4.11 on 2026-11-11: each answered `selected` or
-// `disabled-by-config`, never `config-ignored` (PILENS_CFG_0005). A generator that emits an id outside this
-// set writes a line pi-lens will drop, and the cost of that line is paid on every project the machine opens.
+// The ids the installed pi-lens accepted, measured on pi-lens 4.4.11 on 2026-11-11: each survived a probe of
+// `dispatch.disabledRunners` without being itemised `config-ignored` (PILENS_CFG_0005) in the tool's ledger, or
+// answered `disabled-by-config` through effective_config. A generator that emits an id outside this set writes a
+// line pi-lens drops, and the cost of that line is paid on every project the machine opens.
+//
+// Measured NOT accepted, and so never to be added here: ruff, ruff-lint, deno, prettier, shellcheck, fallow,
+// pyright - each was itemised as dropped.
 const KNOWN_RUNNERS = new Set([
-	"eslint", "oxlint", "biome", "biome-check-json", "ruff-lint", "pyright", "basedpyright", "mypy",
-	"markdownlint", "yamllint", "hadolint", "golangci-lint", "rust-clippy", "rubocop", "zizmor", "gitleaks",
-	"govulncheck", "trivy-config", "jscpd", "knip", "madge", "fallow",
+	"eslint", "oxlint", "biome", "biome-check-json", "basedpyright", "mypy",
+	"markdownlint", "yamllint", "hadolint", "golangci-lint", "rust-clippy", "rubocop",
+	"zizmor", "gitleaks", "govulncheck", "trivy-config", "jscpd", "knip", "madge",
 ]);
 
 function fixture() {

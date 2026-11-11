@@ -56,15 +56,30 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       nothing. Verify: `bash tools/agent-environment/test/drift.sh` shows `differs` plus non-zero exit for a
       hand-edited fixture copy, `missing` for a part removed from the fixture machine, `unowned` for a file the
       repository never wrote, and all `installed` plus exit 0 on a fixture that was only ever installed.
-- [ ] 2.5 Carry in that report the parts pibot's environment assumes but does not own — the pi packages a session
-      of this project is given — as `installed` / `missing` with the command the reader would run himself. Verify:
-      the report names `pi-lens` with the settings file it read and the answer, and installs nothing; a fixture
-      settings file without it is reported `missing` with what stops working.
-- [ ] 2.6 Track `.pi-lens.json` for this project: the runners a Go root cannot answer for are off, and the
-      project's own rule-noise exclusions (a CLI report in `tools/measure/` prints through the console by design)
-      name the path and the rule. Verify: `effective_config` on `internal/pi/manager.go` answers each disabled
-      runner not selected with the reason naming the project configuration, `git ls-files` names `.pi-lens.json`,
-      and editing a file under `tools/measure/` that prints a report no longer raises the console advisory.
+- [ ] 2.5 Carry in that report the parts pibot's environment assumes but does not own — the pi packages a
+      session of this project is given — as `installed` with the version, `undeclared` when a copy sits in the
+      host's package directory with no declaration behind it, or `missing` with the command the reader would run
+      himself; and on the install verb, declare them through the host's own command so a host update keeps
+      reconciling them. Verify: `node --test tools/agent-environment/pi-packages.test.mjs` answers `installed`,
+      `missing`, `undeclared`, `extra` and the host command absent on a fixture agent directory, the check verb
+      declares nothing; the machine's own report names `pi-lens` with the settings file it read and the version.
+- [ ] 2.6 Track `.pi-lens.json` as this project's own voice and nothing else: the rule that a report script in
+      `tools/measure/` prints through the console by design, naming the path and the rule — and no machine's
+      list of linters, which is false the moment the reader opens another project. Verify: `git ls-files` names
+      `.pi-lens.json`, that file holds no runner list, editing a file under `tools/measure/` that prints a
+      report no longer raises the console advisory, and `effective_config` names the tier every setting came from.
+- [ ] 2.7 Generate the machine's own settings for a tool this repository does not own — the runners whose
+      binary this machine does not have, off; the ones it has, left alone — asking the same question the tool
+      asks when it resolves a program, writing only the keys it owns and refusing a file it did not write.
+      Verify: `node --test tools/agent-environment/lens-config.test.mjs` answers all four states on a fixture
+      machine, a binary appearing takes its runner back off the list, and every emitted id is one the installed
+      tool accepts; `effective_config` on a file of this repository reads both the machine tier and the project
+      tier, and leaves a runner whose binary lives in the tool's own directory selected.
+- [ ] 2.8 Keep the machine's fact out of the project's file, so the same clone works on any project: no
+      language a repository holds is named in the generated settings, and no machine's binaries in the project's.
+      Verify: `git ls-files` plus the two files' contents — the project file names paths of this repository and
+      no runner, the generated file names runners and no path of this repository — and the environment layer
+      installs the pair on a fixture HOME without asking which language the next project will be.
 
 ## 3. The code intelligence the project pays for answers in this language
 

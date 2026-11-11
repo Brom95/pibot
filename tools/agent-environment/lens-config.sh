@@ -51,9 +51,16 @@ done
 # pip tools), and what it resolves there works: ruff and yamllint live in the venv and run, so this generator
 # must not disable them - a PATH-only probe would have disabled three working linters on this machine.
 #
-# An id pi-lens does not know is dropped by its own schema check (PILENS_CFG_0005, counted by effective_config),
-# so this list holds only ids measured on the installed pi-lens 4.4.11 on 2026-11-11: each answered `selected`
-# or `disabled-by-config`, never `config-ignored`.
+# An id pi-lens does not know is dropped by its own schema check (PILENS_CFG_0005, counted by effective_config,
+# itemised per tier in its ledger), so this list holds only ids measured accepted: each one appeared in a
+# `disabled-by-config` answer of effective_config, or survived a probe of the installed pi-lens 4.4.11 on
+# 2026-11-11 without being itemised as config-ignored.
+#
+# Not in this list, with the measurement that keeps it out: the Python linter. Both `ruff-lint` and `ruff` were
+# itemised `config-ignored` (PILENS_CFG_0005) by the installed pi-lens, so naming either would write a line the
+# tool drops and leave the reader believing a runner is off when nothing turned it off. ruff is installed in
+# this machine's pi-lens venv and runs; a machine without it would dispatch it, and the id to turn it off is
+# still unnamed here - re-measure it against `effective_config` before adding a line.
 #
 # Deliberately absent: the security and project-wide passes (gitleaks, govulncheck, zizmor, trivy-config,
 # jscpd, knip, madge, fallow) - those are asked for rather than dispatched per file type, and switching them
@@ -63,8 +70,6 @@ MANIFEST=(
   "oxlint|oxlint"
   "biome|biome"
   "biome-check-json|biome"
-  "ruff-lint|ruff"
-  "pyright|pyright"
   "basedpyright|basedpyright"
   "mypy|mypy"
   "markdownlint|markdownlint"
