@@ -101,8 +101,9 @@ const TOP_K_REFUSED = new Set([
 	"check_claim", "quality_baseline",
 ]);
 
-/** A knob this verb does not read, said in one line instead of paid for with a failed call. */
-function droppedKnob(name, verb, flag) {
+/** A knob this verb does not read, said in one line instead of paid for with a failed call. The verb needs no
+ * argument of its own: the flag it carries is the verb's name on the wire, and that is what the line names. */
+function droppedKnob(name, flag) {
 	if (name === "rank_top") {
 		return `rank_top: --top-k is refused by ${flag} on this ripwire - bound the answer with limit, offset or token_budget instead`;
 	}
@@ -132,8 +133,6 @@ const SHAPE_FLAGS = {
 	machine: { flag: "--json", kind: "bool" },
 	no_post_check: { flag: "--no-post-check", kind: "bool" },
 };
-
-const VERB_KIND = { read: READ_VERBS, edit: EDIT_VERBS };
 
 function verbNames(kind) {
 	return Object.keys(kind === "edit" ? EDIT_VERBS : READ_VERBS);
@@ -253,15 +252,15 @@ function buildArgv(request) {
 		// verbs that do not read them the CLI either exits 1 (the answer is lost) or answers in a
 		// shape the caller did not ask for. Which verbs read which is measured, not guessed.
 		if (name === "machine" && !JSON_ANSWERED.has(verb)) {
-			dropped.push(droppedKnob(name, verb, spec.flag));
+			dropped.push(droppedKnob(name, spec.flag));
 			continue;
 		}
 		if (name === "rank_top" && TOP_K_REFUSED.has(verb)) {
-			dropped.push(droppedKnob(name, verb, spec.flag));
+			dropped.push(droppedKnob(name, spec.flag));
 			continue;
 		}
 		if ((name === "limit" || name === "offset") && !PAGED.has(verb)) {
-			dropped.push(droppedKnob(name, verb, spec.flag));
+			dropped.push(droppedKnob(name, spec.flag));
 			continue;
 		}
 		if (knob.kind === "bool") argv.push(knob.flag);
@@ -592,6 +591,11 @@ function formatState(state) {
 	lines.push("newest tag " + shown(state.latestTag, "the clone holds no tags") + (state.latestTagDate ? " dated " + state.latestTagDate : ""));
 	lines.push(gapLine("installed vs clone HEAD", state.gapToHead));
 	lines.push(gapLine("installed vs " + shown(state.latestTag, "no tag"), state.gapToTag));
+	// Row 4.2: the languages ripwire parses, in the one place a session goes to ask what the index is. The
+	// alternative was a sentence in every tool description - paid once per prompt forever; a state answer is
+	// paid by the call that asked. What a refusal counted for one root is already in the refusal itself.
+	const families = new Set(PARSABLE_LANGUAGES.map((entry) => entry.language)).size;
+	lines.push(`parses ${families} languages over ${PARSABLE_BY_EXTENSION.size} file extensions; a root holding none of them is refused by repo_read and repo_edit before the spawn`);
 	if (state.unreachable && state.unreachable.length) {
 		lines.push("not reached: " + state.unreachable.map((part) => part.id + " (" + part.error + ")").join("; "));
 	}
@@ -718,6 +722,137 @@ function floorNotice(text) {
 	return String(text).includes('counts_floor="1"') ? FLOOR_NOTE : "";
 }
 
+/**
+ * What ripwire reads, as a named list of extensions, copied from the sentence `ripwire --help` prints
+ * beginning "Languages:" on this machine on 2026-11-11. It lives in code rather than being asked of the CLI
+ * per call, because asking costs a spawn every call, and it is re-read on the day the reader updates ripwire
+ * - which repo-index.language.test.mjs says out loud, by comparing this list against the installed CLI when
+ * one is present and skipping when none is.
+ *
+ * This is a gate, and the cost it removes is measured, not imagined: one `repo_read verb orientation` answer
+ * on this repository came back at 37 506 bytes - about 14 600 tokens - carrying confidence="low" and
+ * bodies="0". For a root holding nothing ripwire parses, that is the price of finding out.
+ */
+const PARSABLE_LANGUAGES = [
+	{ language: "C++", extensions: [".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"] },
+	{ language: "C", extensions: [".c", ".h"] },
+	{ language: "Objective-C", extensions: [".m", ".mm"] },
+	{ language: "Metal", extensions: [".metal"] },
+	{ language: "CUDA", extensions: [".cu", ".cuh"] },
+	{ language: "Python", extensions: [".py", ".pyi"] },
+	{ language: "TypeScript", extensions: [".ts", ".tsx", ".mts", ".cts", ".astro"] },
+	{ language: "JavaScript", extensions: [".js", ".jsx", ".mjs", ".cjs"] },
+	{ language: "Java", extensions: [".java"] },
+	{ language: "Ruby", extensions: [".rb"] },
+	{ language: "PHP", extensions: [".php", ".phtml"] },
+	{ language: "Lua", extensions: [".lua"] },
+	{ language: "Elixir", extensions: [".ex", ".exs"] },
+	{ language: "Dart", extensions: [".dart"] },
+	{ language: "Kotlin", extensions: [".kt"] },
+	{ language: "Clojure", extensions: [".clj", ".cljs", ".cljc", ".bb"] },
+	{ language: "Bash", extensions: [".sh", ".bash"] },
+	{ language: "Go", extensions: [".go"] },
+	{ language: "Rust", extensions: [".rs"] },
+	{ language: "Swift", extensions: [".swift"] },
+	{ language: "C#", extensions: [".cs"] },
+	{ language: "GDScript", extensions: [".gd"] },
+	{ language: "JSON", extensions: [".json"] },
+	{ language: "TOML", extensions: [".toml"] },
+	{ language: "YAML", extensions: [".yaml", ".yml"] },
+	{ language: "Protocol Buffers", extensions: [".proto"] },
+	{ language: "Markdown", extensions: [".md", ".markdown"] },
+];
+
+const PARSABLE_BY_EXTENSION = new Map();
+for (const entry of PARSABLE_LANGUAGES) {
+	for (const ext of entry.extensions) PARSABLE_BY_EXTENSION.set(ext, entry.language);
+}
+
+// How many files one gate looks at. The walk is bounded because a refusal costs less than a directory walk
+// of a monorepo, and a root that reaches the bound without showing a single parsable file is refused on what
+// it showed - the answer says so, and says the walk stopped.
+const GATE_SCAN_LIMIT = 4000;
+
+/**
+ * What a root holds that ripwire can read, from a list of its file paths. Pure on purpose: the walk belongs
+ * to the extension, the counting belongs here, and a test can hand in any list it likes.
+ *
+ * Every count is a floor, like every other count this tool reports: a walk that stopped at the bound says so.
+ */
+function languageGate(files) {
+	let scanned = 0;
+	let parsable = 0;
+	const byExtension = new Map();
+	for (const one of files) {
+		if (scanned >= GATE_SCAN_LIMIT) break;
+		scanned += 1;
+		const base = String(one).slice(String(one).lastIndexOf("/") + 1);
+		const dot = base.lastIndexOf(".");
+		const ext = dot > 0 ? base.slice(dot).toLowerCase() : "";
+		if (PARSABLE_BY_EXTENSION.has(ext)) {
+			parsable += 1;
+			continue;
+		}
+		const label = ext === "" ? "(no extension)" : ext;
+		byExtension.set(label, (byExtension.get(label) || 0) + 1);
+	}
+	const top = [...byExtension.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 6);
+	return {
+		scanned,
+		parsable,
+		unparsable: scanned - parsable,
+		topUnparsable: top.map(([ext, n]) => `${ext} x${n}`).join(", "),
+		walkStopped: scanned >= GATE_SCAN_LIMIT && files.length > GATE_SCAN_LIMIT,
+	};
+}
+
+/**
+ * A root ripwire cannot read, said before anything is spawned. The route named in it is a route a session of
+ * this machine can actually be given - reading the file, and searching a literal string - because a refusal
+ * that sends the agent to a tool it does not hold costs it a second turn to find that out.
+ */
+function gateRefusal(scan) {
+	const shown = scan.topUnparsable === "" ? "no files" : scan.topUnparsable;
+	const stopped = scan.walkStopped ? ` (the walk stopped at ${GATE_SCAN_LIMIT} files, so the counts are a floor)` : "";
+	return `REFUSED: this root holds no file ripwire parses - it looked at ${scan.scanned} file(s), all unreadable by the index: ${shown}. ripwire reads ${PARSABLE_LANGUAGES.length} languages (C, Go, TypeScript, Python, Markdown among them); a symbol tool has nothing to rank in a tree it cannot parse.` +
+		" Read the files and search the literal strings instead." +
+		" Ask `ripwire_state` for the installed build, and re-read `ripwire --help` if this root should be supported." + stopped;
+}
+
+/**
+ * The answer's own header, lifted out of the XML so it arrives where a reader looks first. ripwire states
+ * confidence, bodies, reason and margin inside the root element's attributes; the legend that explained them
+ * is stripped from structural answers by stripLegend, so without this the numbers ride along unexplained.
+ */
+function answerHeader(xml) {
+	const open = String(xml).match(new RegExp("<[a-zA-Z][\\w:.-]*[^>]*>"));
+	if (!open) return {};
+	const attrs = {};
+	for (const one of open[0].matchAll(/([a-zA-Z_][\w:.-]*)="([^"]*)"/g)) attrs[one[1]] = one[2];
+	return attrs;
+}
+
+/**
+ * The header as one line, in front of the bundle. Only what the answer's own header carried is stated: a
+ * `confidence="high"` gets its confidence and no warning, and a `bodies="0"` is read as the fact, not as an
+ * editorial about it.
+ */
+function answerNotice(xml, elapsedMs) {
+	const attrs = answerHeader(xml);
+	const parts = [];
+	if (attrs.confidence) parts.push(`confidence=${attrs.confidence}`);
+	if (attrs.bodies !== undefined) parts.push(`bodies=${attrs.bodies}`);
+	if (attrs.reason) parts.push(`reason=${attrs.reason}`);
+	if (attrs.margin_pct !== undefined) parts.push(`margin_pct=${attrs.margin_pct}`);
+	if (attrs.tokens !== undefined) parts.push(`tokens=${attrs.tokens}`);
+	if (elapsedMs !== undefined && elapsedMs !== null) parts.push(`this call took ${elapsedMs} ms`);
+	if (parts.length === 0) return "";
+	const caution = attrs.confidence && attrs.confidence !== "high"
+		? " - read this before spending a second call on the same root"
+		: "";
+	return "header: " + parts.join(", ") + caution;
+}
+
 module.exports = {
 	updatePlan,
 	formatPlan,
@@ -750,4 +885,11 @@ module.exports = {
 	stateCommands,
 	formatState,
 	gapLine,
+	PARSABLE_LANGUAGES,
+	PARSABLE_BY_EXTENSION,
+	GATE_SCAN_LIMIT,
+	languageGate,
+	gateRefusal,
+	answerHeader,
+	answerNotice,
 };

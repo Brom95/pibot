@@ -1,7 +1,9 @@
 // What the repo-index extension adds to the agent's fixed prompt, measured on the
 // activation path the extension actually takes: the glue is loaded the way pi's own
 // extension loader loads it (jiti), and the tool definitions it hands to
-// ctx.registerTool are the bytes that land in the prompt.
+// ctx.registerTool are the tokens that land in the prompt - counted at four characters to a token,
+// the rule of thumb every number in this repository uses (AGENTS.md, "Every token number in this
+// repository is an estimate").
 //
 //   node tools/measure/agent-tool-cost.mjs [path-to-repo-index.ts]
 // Default path: the installed entry point, extensions/repo-index/index.ts (the installer
@@ -88,7 +90,7 @@ export async function report(glue) {
 			`  ${String(c.total).padStart(6)}  ${tool.name}  (desc ${c.description}, snippet ${c.snippet}, schema ${c.schema}, guidelines ${c.guidelines} in ${c.bullets} bullets)`,
 		);
 	}
-	console.log(`extension tools total: ${sum} bytes over ${declared.length} tools, of which guidelines ${guideSum}`);
+	console.log(`extension tools total: ${sum} tokens over ${declared.length} tools, of which guidelines ${guideSum}`);
 	return sum;
 }
 

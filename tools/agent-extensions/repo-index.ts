@@ -7,7 +7,7 @@
 // pibot's install.sh copies it to ~/.pi/agent/extensions/ ; a new pi process is what picks it up.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import core from "./repo-index-core.js";
 
 export type RunResult = {
@@ -45,6 +45,11 @@ export type Deps = {
 	warmWaitMs: number;
 	/** The timer that wait runs on: a test hands in a promise it resolves itself, never a wall clock. */
 	after: (ms: number) => Promise<string>;
+	/**
+	 * What a root holds, asked before the index is: a bounded walk returning file paths relative to the root.
+	 * The bound is the core's, because the gate that reads the result states it as a floor (row 4.1).
+	 */
+	listRootFiles: (root: string, limit: number) => string[];
 };
 
 // The ceiling D8 asks for: measured answers in this repository ran up to 47 806 bytes (row 1.3),
@@ -133,6 +138,41 @@ export function defaultDeps(): Deps {
 		}),
 		warm: process.env.PIBOT_RIPWIRE_WARM !== "0",
 		spawnChild: (binary: string, argv: string[], opts: object) => spawn(binary, argv, opts),
+		listRootFiles: makeListRootFiles(),
+	};
+}
+
+/**
+ * A bounded walk of one root, for the gate of row 4.1: it returns paths relative to the root and stops at the
+ * limit, so a refusal on a big tree costs a directory read rather than a walk of it.
+ *
+ * What it skips is stated because it changes an answer: `.git` (no source there, millions of objects here),
+ * `node_modules` (a dependency's code is not this root's code), and symbolic links, which would otherwise
+ * follow a tree back onto itself. Every count the gate reports is a floor, and a walk that stopped says so.
+ */
+function makeListRootFiles() {
+	return function listRootFiles(root: string, limit: number): string[] {
+		const found: string[] = [];
+		const stack: string[] = [root];
+		while (stack.length > 0 && found.length < limit) {
+			const dir = stack.pop() as string;
+			let entries;
+			try {
+				entries = readdirSync(dir, { withFileTypes: true });
+			} catch {
+				continue; // a directory the walk may not read shows up as files the counts never saw
+			}
+			for (const entry of entries) {
+				const name = entry.name;
+				if (name === ".git" || name === "node_modules") continue;
+				if (entry.isSymbolicLink()) continue;
+				if (entry.isDirectory()) { stack.push(dir + "/" + name); continue; }
+				if (!entry.isFile()) continue;
+				found.push(dir === root ? name : dir.slice(root.length + 1) + "/" + name);
+				if (found.length >= limit) break;
+			}
+		}
+		return found;
 	};
 }
 
@@ -399,7 +439,12 @@ async function runOne(deps: Deps, path: string, request: { verb: string; args: R
 	// The legend was also the place that explained what counts_floor="1" means. Where it was removed,
 	// that one fact comes back, so a caller list is never read as the whole list of callers.
 	const note = stripped === raw ? "" : core.floorNotice(stripped);
-	const annotated = note ? note + "\n" + stripped : stripped;
+	// Row 4.4: the answer's own header, lifted out of the XML and placed before the first tag. ripwire writes
+	// confidence, bodies, reason and margin inside the root element - and the legend that explained them is
+	// stripped from structural answers - so without this line those numbers arrive unexplained.
+	const header = core.answerNotice(stripped, elapsedMs);
+	const front = [header, note].filter((line) => line !== "");
+	const annotated = front.length ? front.join("\n") + "\n" + stripped : stripped;
 	const cut = core.truncateAnswer({ text: annotated, ceilingBytes });
 	// Notes go up to the top of the whole answer rather than into one part of it: a five-lookup sweep
 	// must not say the same thing five times, and the first line is where a caller learns that the
@@ -507,6 +552,13 @@ export function buildTools(
 			if (!existsSync(path) || !statSync(path).isDirectory()) {
 				return textResult("repo_read: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
 			}
+			// Row 4.1: what this root holds is asked before anything is spawned. A root of nothing ripwire
+			// parses used to cost a whole cold parse to find out - measured here: one orientation answer of
+			// 37 506 B, about 14 600 tokens, carrying confidence="low" and bodies="0".
+			const scan = core.languageGate(deps.listRootFiles(path, core.GATE_SCAN_LIMIT));
+			if (scan.scanned > 0 && scan.parsable === 0) {
+				return textResult("repo_read: " + core.gateRefusal(scan), { refused: true, gate: { scanned: scan.scanned, parsable: 0, unparsable: scan.unparsable, walkStopped: scan.walkStopped } });
+			}
 			// Row 1.1: nothing of this call reaches the machine while the same root is already being
 			// parsed by the warming this process started. The action is named now, because the refusal of
 			// row 1.3 has to say which call gave up.
@@ -544,6 +596,11 @@ export function buildTools(
 				parts.push("--- " + head + ": " + ran.text);
 			}
 			const summary = requests.length > 1 ? "\n" + requests.length + " lookups: " + answered + " answered, " + failed + " refused or failed." : "";
+			// A mixed root answers, but says what it did not read: the files the index never looked at belong
+			// to the answer's own reliability, the same way a dropped knob does.
+			if (scan.scanned > 0 && scan.unparsable > 0) {
+				notes.unshift(`note: of the ${scan.scanned} file(s) looked at in this root, ${scan.unparsable} hold nothing ripwire parses (${scan.topUnparsable}); the answer covers the ${scan.parsable} it does${scan.walkStopped ? ` - the walk stopped at ${core.GATE_SCAN_LIMIT} files, so these counts are a floor` : ""}`);
+			}
 			// details.refused means only "this call was refused whole"; a part that failed is
 			// counted in failed, so the two never mean different things in the same field.
 			const warm = warming.noteOnce();
@@ -577,6 +634,12 @@ export function buildTools(
 			const path = asked.path;
 			if (!existsSync(path) || !statSync(path).isDirectory()) {
 				return textResult("repo_edit: path must be a repository directory, got " + JSON.stringify(path), { refused: true });
+			}
+			// The same gate as a read: an edit addressed through an index that cannot read this tree would
+			// fail later and more expensively, so the refusal arrives before the spawn instead.
+			const gateScan = core.languageGate(deps.listRootFiles(path, core.GATE_SCAN_LIMIT));
+			if (gateScan.scanned > 0 && gateScan.parsable === 0) {
+				return textResult("repo_edit: " + core.gateRefusal(gateScan), { refused: true, verb: String(params.verb), gate: { scanned: gateScan.scanned, parsable: 0, unparsable: gateScan.unparsable, walkStopped: gateScan.walkStopped } });
 			}
 			// The edit waits for the same warming as a read does: a parse is a parse, and an edit that
 			// started its own would compete with it for the same cache file.
