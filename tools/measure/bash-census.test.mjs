@@ -6,11 +6,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions } from "./bash-census.mjs";
+import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it. */
 function callRecord(tool, input) {
@@ -122,4 +122,76 @@ test("every bucket the census prints is a row of the routing table it claims to 
 		assert.ok(text.includes(bucket), `the census groups calls by "${bucket}", which the installed table does not name`);
 	}
 	assert.equal(bucketOf("docker"), "unrouted", "an unknown command is a measurement, not a bucket someone invented");
+});
+
+// Row 6.1's other half: a call no row covers is not dropped. It is printed with the command that made it, so
+// the decision - gain a row, or keep the shell on purpose - is made on a call a person can read.
+test("a call no row of the table covers is kept as unrouted, with the command that made it", () => {
+	const root = mkdtempSync(join(tmpdir(), "census-unrouted-"));
+	try {
+		mkdirSync(join(root, "--repo--"), { recursive: true });
+		writeFileSync(
+			join(root, "--repo--", "2026-11-11T00-00-00-000Z_u.jsonl"),
+			[callRecord("bash", { command: "docker ps -q" }), callRecord("bash", { command: "grep -rn OneName ." })].join("\n") + "\n",
+		);
+		const t = countSessions({ root, perProject: 0 });
+		assert.equal(t.callBuckets.get("unrouted"), 1, `one of the two calls answers a question no row names: ${[...t.callBuckets]}`);
+		assert.equal(t.unrouted.length, 1, JSON.stringify(t.unrouted));
+		assert.match(t.unrouted[0], /docker :: docker ps -q/, t.unrouted[0]);
+
+		const printed = [];
+		// The report is written to stdout directly (that is what makes the report the product), so this is the
+		// stream a person reads and the stream the assertion has to watch - not console.log, which the script
+		// does not use.
+		const original = process.stdout.write.bind(process.stdout);
+		process.stdout.write = (chunk) => {
+			printed.push(String(chunk));
+			return true;
+		};
+		try {
+			report(t, []);
+		} finally {
+			process.stdout.write = original;
+		}
+		assert.ok(
+			printed.some((line) => line.includes("docker ps -q")),
+			`the printed report carries the command itself, not only the bucket: ${printed.join(" | ")}`,
+		);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// Row 6.2: a delta between two readings of one machine is only a number if each reading names the two instants
+// it was cut at. The window the report prints is what the transcripts show, so a quoted window never claims
+// more than the machine holds.
+test("a window cut at two instants reads the sessions between them and names what it read", () => {
+	const root = mkdtempSync(join(tmpdir(), "census-window-"));
+	const at = (iso) => ({ at: new Date(iso), mtime: new Date(iso) });
+	try {
+		mkdirSync(join(root, "--repo--"), { recursive: true });
+		const before = join(root, "--repo--", "2026-11-01T00-00-00-000Z_before.jsonl");
+		const after = join(root, "--repo--", "2026-11-10T00-00-00-000Z_after.jsonl");
+		writeFileSync(before, callRecord("bash", { command: "cat old.go" }) + "\n");
+		writeFileSync(after, callRecord("bash", { command: "cat new.go" }) + "\n");
+		for (const [file, when] of [[before, at("2026-11-01T00:00:00Z")], [after, at("2026-11-10T00:00:00Z")]]) {
+			utimesSync(file, when.at, when.mtime);
+		}
+
+		const later = countSessions({ root, perProject: 0, since: "2026-11-05T00:00:00Z" });
+		assert.equal(later.files, 1, "the window named by --since holds the session written after it");
+		assert.deepEqual([later.window.from, later.window.to], ["2026-11-10T00:00:00.000Z", "2026-11-10T00:00:00.000Z"]);
+
+		const earlier = countSessions({ root, perProject: 0, until: "2026-11-05T00:00:00Z" });
+		assert.equal(earlier.files, 1, "--until cuts the other way over the same fixture");
+		assert.deepEqual([earlier.window.from, earlier.window.to], ["2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z"]);
+
+		const whole = countSessions({ root, perProject: 0 });
+		assert.equal(whole.files, 2);
+		assert.deepEqual([whole.window.from, whole.window.to], ["2026-11-01T00:00:00.000Z", "2026-11-10T00:00:00.000Z"], "the window a reading covers is printed even when nothing was asked for");
+
+		assert.throws(() => countSessions({ root, perProject: 0, since: "the day the table landed" }), /not an instant/);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

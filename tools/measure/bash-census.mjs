@@ -34,149 +34,17 @@ function say(text) {
 }
 
 /**
- * Which question a command answers. The names are the rows of the routing table this repository installs
- * (`tools/agent-rules/AGENTS.md`), so a number in this report and a row in that table name one thing;
- * bash-census.test.mjs refuses a bucket the table does not name.
+ * The classifier lives in the extension that guards the same calls, not here: the rows that count a habit at
+ * the end of a run are the rows that meet the call at the moment the call is made, and two copies of them would
+ * be allowed to disagree exactly as often as this report would be allowed to lie. The names go back out under
+ * the names bash-census.test.mjs holds them by, because a measurement's API is its test's claim on it.
  */
-export const BUCKET = new Map([
-	["grep", "search-symbol-or-literal"],
-	["rg", "search-symbol-or-literal"],
-	["fgrep", "search-symbol-or-literal"],
-	["ag", "search-symbol-or-literal"],
-	["ack", "search-symbol-or-literal"],
-	["cat", "read-a-file"],
-	["head", "read-a-file"],
-	["tail", "read-a-file"],
-	["less", "read-a-file"],
-	["more", "read-a-file"],
-	["sed", "read-a-file"],
-	["awk", "read-a-file"],
-	["jq", "read-a-file"],
-	["ls", "list-what-is-there"],
-	["find", "list-what-is-there"],
-	["tree", "list-what-is-there"],
-	["du", "list-what-is-there"],
-	["stat", "list-what-is-there"],
-	["realpath", "list-what-is-there"],
-	["wc", "count-something"],
-	["sort", "count-something"],
-	["uniq", "count-something"],
-	["cut", "count-something"],
-	["tr", "count-something"],
-	["go", "build-or-test"],
-	["gofmt", "build-or-test"],
-	["golangci-lint", "build-or-test"],
-	["make", "build-or-test"],
-	["npm", "build-or-test"],
-	["node", "build-or-test"],
-	["python3", "build-or-test"],
-	["pytest", "build-or-test"],
-	["cargo", "build-or-test"],
-	["git", "version-history"],
-	["systemctl", "the-machine-itself"],
-	["journalctl", "the-machine-itself"],
-	["ps", "the-machine-itself"],
-	["kill", "the-machine-itself"],
-	["pgrep", "the-machine-itself"],
-	["sleep", "the-machine-itself"],
-	["env", "the-machine-itself"],
-	["which", "the-machine-itself"],
-	["command", "the-machine-itself"],
-	["type", "the-machine-itself"],
-	["ripwire", "the-index-tool"],
-	["echo", "shell-glue"],
-	["printf", "shell-glue"],
-	["cd", "shell-glue"],
-	["mkdir", "shell-glue"],
-	["touch", "shell-glue"],
-	["cp", "shell-glue"],
-	["mv", "shell-glue"],
-	["rm", "shell-glue"],
-	["true", "shell-glue"],
-	["false", "shell-glue"],
-	["for", "shell-glue"],
-	["while", "shell-glue"],
-	["if", "shell-glue"],
-	["then", "shell-glue"],
-	["else", "shell-glue"],
-	["fi", "shell-glue"],
-	["do", "shell-glue"],
-	["done", "shell-glue"],
-	["case", "shell-glue"],
-	["esac", "shell-glue"],
-	["}", "shell-glue"],
-	["export", "shell-glue"],
-	["set", "shell-glue"],
-	["read", "shell-glue"],
-	["source", "shell-glue"],
-]);
+import { BUCKET, SEARCH_TOOLS, bucketOf, heads, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
 
-export const SEARCH_TOOLS = new Set(["grep", "rg", "fgrep", "ag", "ack"]);
-
-export const bucketOf = (head) => BUCKET.get(head) || "unrouted";
-
-/** Split a shell string into segments the way a pipeline is run, one question per segment. */
-export function segments(command) {
-	return command
-		.split(/\||&&|;|\n|\|\|/)
-		.map((s) => s.trim())
-		.filter(Boolean);
-}
-
-/** Rough shell words: quotes are honoured, escapes are not, which is enough to read a habit off a call. */
-export function words(segment) {
-	const out = [];
-	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-	let m;
-	while ((m = re.exec(segment))) out.push(m[1] ?? m[2] ?? m[3]);
-	return out;
-}
-
-/**
- * The needle a search segment was given: the first word after the search command that is not a flag.
- * Returns "" when the segment holds no search command or nothing after it.
- */
-export function needleOf(segment) {
-	const ws = words(segment);
-	const i = ws.findIndex((w) => SEARCH_TOOLS.has(w.replace(/^.*\//, "").toLowerCase()));
-	if (i === -1) return "";
-	for (let j = i + 1; j < ws.length; j++) {
-		const w = ws[j];
-		if (w.startsWith("-")) continue;
-		if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) continue;
-		return w;
-	}
-	return "";
-}
-
-/** What the needle looks like: an identifier a symbol tool resolves, code words, or prose. */
-export function shapeOf(needle) {
-	if (!needle) return "no pattern read";
-	if (/^[A-Za-z_][A-Za-z0-9_]*\(\)?$/.test(needle)) return "identifier with call parens";
-	if (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(needle)) return "one identifier";
-	// A needle of code words: only code-ish characters, and carrying a piece of regex or separator syntax.
-	// Without the second half of the test a plain phrase would land here too, and the phrase is the case the
-	// shell keeps.
-	if (/^[A-Za-z0-9_.,()|&*^${}[\]#+\\/ -]+$/.test(needle) && /[\\()[\]{}*+|^$]/.test(needle)) return "pattern of code words";
-	return "prose or phrase";
-}
-
-/** Command heads of a shell string: the first word of every segment, quotes and paths stripped. */
-export function heads(command) {
-	const out = [];
-	for (const seg of segments(command)) {
-		for (const w of words(seg)) {
-			if (/^[A-Za-z_][A-Za-z0-9_]*=.*/.test(w)) continue; // a FOO=bar prefix is not a command
-			if (/^[("'`]/.test(w)) continue;
-			const head = w.replace(/^.*\//, "").replace(/[()"'`]/g, "").toLowerCase();
-			if (head) {
-				out.push(head);
-				break;
-			}
-		}
-	}
-	return out;
-}
+// Both halves, because the census needs these names as bindings of its own to count with, and its test holds
+// them as the module's public names: `export ... from` would hand the names to the test while leaving the
+// counting code below without them.
+export { BUCKET, SEARCH_TOOLS, bucketOf, heads, needleOf, questionOf, segments, shapeOf, words };
 
 /** The tool calls one transcript line carries, in the order the model asked them. */
 export function callsInLine(line) {
@@ -207,24 +75,11 @@ export function callsInLine(line) {
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [] };
+	return { files: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [], window: null };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 
-/**
- * The one question a bash call answers: the first thing in it that is not glue the shell had to do on the
- * way. A call is counted once here, so these rows add up to the number of bash calls; the segment table
- * below counts the work inside them instead.
- */
-export function questionOf(command) {
-	const asked = segments(command)
-		.map((s) => heads(s)[0])
-		.filter(Boolean)
-		.map(bucketOf);
-	if (asked.length === 0) return "nothing a head names";
-	return asked.find((b) => b !== "shell-glue") || "shell-glue";
-}
 
 /** Fill a tally from the transcript lines of one session file. */
 export function countLines(lines, t = tally()) {
@@ -253,9 +108,20 @@ export function countLines(lines, t = tally()) {
 	return t;
 }
 
-/** Fill a tally over the transcripts pi stores, newest `perProject` sessions per project directory. */
-export function countSessions({ filter = "", perProject = 40, sinceDays = 0, root = SESSIONS } = {}) {
+/** Fill a tally over the transcripts pi stores, newest `perProject` sessions per project directory.
+ *
+ * `since` and `until` are ISO instants, and they exist because a window a report quotes has to name the two
+ * ends it was cut at: the delta row 6.2 of the-tool-surface-pays-for-itself reports is the difference between
+ * two readings of the same machine, and a reading without its timestamps is an opinion about habits.
+ * `sinceDays` stays as the shorthand a person types when the window's near end is now.
+ */
+export function countSessions({ filter = "", perProject = 40, sinceDays = 0, since = "", until = "", root = SESSIONS } = {}) {
 	const t = tally();
+	const window = { from: null, to: null };
+	const from = since ? Date.parse(since) : sinceDays ? Date.now() - sinceDays * 86400000 : NaN;
+	const to = until ? Date.parse(until) : NaN;
+	if (since && Number.isNaN(from)) throw new Error(`countSessions: --since is not an instant the clock can read: ${since}`);
+	if (until && Number.isNaN(to)) throw new Error(`countSessions: --until is not an instant the clock can read: ${until}`);
 	let dirs;
 	try {
 		dirs = readdirSync(root).sort();
@@ -272,12 +138,17 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, roo
 			continue;
 		}
 		names.sort();
-		if (sinceDays) {
-			const cutoff = Date.now() - sinceDays * 86400000;
-			names = names.filter((n) => statSync(join(dir, n)).mtimeMs >= cutoff);
+		if (!Number.isNaN(from) || !Number.isNaN(to)) {
+			names = names.filter((n) => {
+				const at = statSync(join(dir, n)).mtimeMs;
+				return (!Number.isNaN(from) ? at >= from : true) && (!Number.isNaN(to) ? at <= to : true);
+			});
 		}
 		if (perProject > 0) names = names.slice(-perProject);
 		for (const name of names) {
+			const at = statSync(join(dir, name)).mtimeMs;
+			if (window.from === null || at < window.from) window.from = at;
+			if (window.to === null || at > window.to) window.to = at;
 			let raw;
 			try {
 				raw = readFileSync(join(dir, name), "utf8");
@@ -287,6 +158,10 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, roo
 			countLines(raw.split("\n"), t);
 		}
 	}
+	// The window the reading actually covers: the two instants the oldest and newest session read were last
+	// written at, not the two the caller asked for. A window asked for beyond what the machine holds is
+	// reported by what it holds, so a quoted window never claims more than the transcripts show.
+	if (window.from !== null) t.window = { from: new Date(window.from).toISOString(), to: new Date(window.to).toISOString() };
 	return t;
 }
 
@@ -299,7 +174,9 @@ const printMap = (title, m, n = 40) => {
 export function report(t, argv = []) {
 	const filter = argv.find((a) => !a.startsWith("--")) || "";
 	const days = argv.find((a) => a.startsWith("--since-days"));
-	say(`session files read: ${t.files}${filter ? `  (filter: ${filter})` : ""}${days ? `  (window: ${days.slice(13)} days)` : ""}`);
+	const bounds = argv.filter((a) => a.startsWith("--since=") || a.startsWith("--until=")).join(" ");
+	say(`session files read: ${t.files}${filter ? `  (filter: ${filter})` : ""}${days ? `  (window: the last ${days.slice(13)} days)` : ""}${bounds ? `  (window: ${bounds})` : ""}`);
+	if (t.window) say(`the reading covers ${t.window.from} .. ${t.window.to} - the last write of the oldest and newest session read`);
 	printMap("outer tool calls", t.outer);
 	printMap("inside codemode scripts", t.inner);
 	printMap("bash calls, one row per call, by the first thing in them that is not shell glue", t.callBuckets);
@@ -322,11 +199,15 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 	const argv = process.argv.slice(2);
 	const limitArg = argv.find((a) => a.startsWith("--limit="));
 	const daysArg = argv.find((a) => a.startsWith("--since-days="));
+	const sinceArg = argv.find((a) => a.startsWith("--since="));
+	const untilArg = argv.find((a) => a.startsWith("--until="));
 	report(
 		countSessions({
 			filter: argv.find((a) => !a.startsWith("--")) || "",
 			perProject: limitArg === undefined ? 40 : Number(limitArg.slice(8)),
 			sinceDays: daysArg ? Number(daysArg.slice(13)) : 0,
+			since: sinceArg ? sinceArg.slice(8) : "",
+			until: untilArg ? untilArg.slice(8) : "",
 		}),
 		argv,
 	);
