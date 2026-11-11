@@ -91,11 +91,12 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
 
 ## 3. The code intelligence the project pays for answers in this language
 
-- [ ] 3.1 Prove the Go language server is wired, from the machine's own answer and from the server itself.
+- [x] 3.1 Prove the Go language server is wired, from the machine's own answer and from the server itself.
       Verify: the configuration answer for a Go file of this module lists `go` among the selected servers with
       `reason=selected` (measured 2026-11-11: 4 servers, `go-vet`/`fact-rules`/`lsp`/`tree-sitter` runners);
       `gopls check internal/config/config.go` exits with no finding on the clean file and names a real one on a
       fixture file with a deliberate type error under `tools/agent-environment/test/testdata/`.
+  Measured 2026-11-11: bash tools/agent-environment/test/gopls-check.sh - `types are read before the compiler is asked`, exit 0. The clean half: `gopls check internal/config/config.go` prints nothing, exit 0. The broken half, on the fixture that now lives in the repository at tools/agent-environment/test/testdata/gotypes/types.go (it carries its own go.mod so the module's `go build ./...` skips it while gopls loads it): `types.go:10:18-49: cannot use "a string where an int belongs" (untyped string constant) as int value in variable declaration` and `types.go:11:13-30: undefined: notAThingAnywhere`. The machine's own answer, unchanged: effective_config on internal/pi/manager.go lists the `go` server `selected` among four selected servers, with runners go-vet, fact-rules, lsp, tree-sitter - and the script re-checks that `go build ./...` stays clean with the fixture in place.
 - [ ] 3.2 Switch off the declared tools that answered nothing across the sessions that had them declared, and
       record the ones this change deliberately keeps. Verify: `node tools/measure/prompt-surface.mjs` prints the
       declaration bytes before and after side by side with the tool names, the census prints each switched tool's
@@ -108,7 +109,7 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
 
 ## 4. The index says what it reads before anything is parsed
 
-- [ ] 4.1 Add the language gate to `tools/agent-extensions/repo-index-core.js`: the languages ripwire parses,
+- [x] 4.1 Add the language gate to `tools/agent-extensions/repo-index-core.js`: the languages ripwire parses,
       read out of `ripwire --help` into the core as a named list, a bounded walk of the root's files by
       extension, and the answer that a root holds nothing parsable — with the route that answers for such a root
       named in the tool's own words. Verify:
@@ -117,19 +118,23 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       names the languages and the file counts; a **Go-only root records exactly one call**, since the gate must
       not fire on a language the index reads and this repository is the root it must not fire on; a mixed root's
       answer carries the count of unread files beside its usual content.
-- [ ] 4.4 Lift the answer's own header out of the XML: `confidence`, `margin_pct`, `bodies`, `reason` and the
+  Measured 2026-11-11: node --test tools/agent-extensions/repo-index.language.test.mjs: 10 tests, 10 pass, 0 fail (the whole group: node --test tools/agent-extensions/ = 210 tests, 210 pass, 0 fail). The three fixture roots, spawn replaced by a recorder: a root of .hs and .zig files only is refused with pair.calls.length === 0 - no call recorded - and its answer names what was counted, "looked at 4 file(s), all unreadable by the index: .hs x3, .zig x1", then the route ("Read the files and search the literal strings instead"); a Go-only root records exactly one call; this repository at its own path records exactly one call, so the gate does not fire where the index reads; a mixed root answers and carries "of the 4 file(s) looked at in this root, 3 hold nothing ripwire parses (.txt x2, .png x1)" above the bundle it still returns. The named list is in the core: PARSABLE_LANGUAGES (31 entries, 27 distinct languages) and PARSABLE_BY_EXTENSION (51 extensions), and the drift test "the language list in the core is the list the installed ripwire prints" compares each name against `ripwire --help` on the machine - 0 absent here. The gate is core.languageGate plus gateRefusal; the bounded walk is makeListRootFiles in repo-index.ts at core.GATE_SCAN_LIMIT files, skipping .git, node_modules and symlinks. Commit b906bb7.
+- [x] 4.4 Lift the answer's own header out of the XML: `confidence`, `margin_pct`, `bodies`, `reason` and the
       wait the call spent, stated in the first lines of every `repo_read` answer. Verify: the same suite over a
       fixture answer whose header says `confidence="low"` and `bodies="0"`, with a recorded wait, puts those
       facts and the milliseconds before the first `<` of the bundle; a fixture answer carrying
       `confidence="high"` states the confidence without inventing a warning its header did not carry.
-- [ ] 4.2 Keep the refusal's wording inside the bound the tool's own registration is held to, and name no route
+  Measured 2026-11-11: Same suite, two fixtures. An answer whose header says confidence="low" bodies="0" reason="compact-route" margin_pct="7" comes back behind "header: confidence=low, bodies=0, reason=compact-route, margin_pct=7, this call took N ms - read this before spending a second call on the same root", and the test slices the answer at its first "<" and asserts each of the five facts lies in that head. An answer whose header says confidence="high" states "confidence=high" and the same test asserts the warning sentence is not present - a high confidence invents nothing. An answer with no attributes grows only "header: this call took 12 ms"; an empty answer grows nothing. The wait is measured by runOne around the CLI call (Date.now delta), so the milliseconds are the call's own. floorNotice stays gated on stripped !== raw, so a bundle whose legend was never stripped is not annotated twice.
+- [x] 4.2 Keep the refusal's wording inside the bound the tool's own registration is held to, and name no route
       a session cannot be given. Verify: the registration-size check (`tools/measure/agent-tool-cost.mjs`) prints
       `repo_read`'s description and guideline bytes within the bound the file names, and the checker over guidance
       text reports zero undeclared tool names in it.
-- [ ] 4.3 Install the changed extension through its own installer and prove a running process is untouched.
+  Measured 2026-11-11: node tools/measure/agent-tool-cost.mjs over the installed copies (the paths install.sh writes): repo_read 5239 B (desc 706, snippet 137, schema 3160, guidelines 1227 in 7 bullets) against the bound the paired test names - repo-index.wiring.test.mjs MAX_PROMPT_BYTES.repo_read = 5240; repo_edit 2497 B against 2500; ripwire_state 1395 against 1395; ripwire_update 1334 against 1334; the four together 10465 B against the file's 10470. The test holding those ceilings passes inside node --test tools/agent-extensions/ = 210 pass, 0 fail. No route a session cannot be given: node tools/measure/guidance-tool-names.mjs reads 8 guidance files, the set of names a session of this machine can be given is 175 (97 declared in transcripts, 11 of this repository, 86 shipped by the declared pi packages), undeclared names in guidance: 0, names close to a declared one: 0 - and the gate test asserts every name the refusal puts in backticks is one of the four tools this extension registers. The refusal itself adds no backticked name the machine does not already carry (mcp__ripwire__ is asserted absent).
+- [x] 4.3 Install the changed extension through its own installer and prove a running process is untouched.
       Verify: `tools/agent-extensions/install.sh` reports the replaced file and refuses a destination that differs
       without `--force`; the wiring tests still pass against the installed copy; and the row states in its evidence
       that the tools a live pi holds are the ones it started with.
+  Measured 2026-11-11: ./tools/agent-extensions/install.sh reported the file it replaced - "agent extensions: 1 installed, 9 unchanged -> /home/brom/.pi/agent/extensions", with the unified diff of repo-index/repo-index-core.js printed above it - and refused a destination it had not written twice before --force: "ERROR: /home/brom/.pi/agent/extensions/repo-index/repo-index-core.js exists and differs from /media/brom/storage/Projects/personal/pibot/tools/agent-extensions/repo-index-core.js - this installer did not write it"; after --force, cmp reports both installed files byte-identical to the repository. Against the installed copy: tools/agent-extensions/repo-index.installed.test.mjs activates ~/.pi/agent/extensions/repo-index/index.ts through jiti exactly as pi's loader does, 2 tests pass - the Haskell root returns the gate's words (".hs x2") with no mention of a failed spawn even while PIBOT_RIPWIRE_BIN points at a path that does not exist, and the Go root is not gated and reaches the spawn it would make. A live pi holds the tools it started with, and this run is the observation: the session that was already running carries a repo_read registration without the gate and was refused nothing on /tmp/pibot-gate-fixture (3 .hs files, an answer came back), while the installed copy on disk refuses that same root in the test above - so nothing this row did reached a running process.
 
 ## 5. A skill pays for its place in the prompt
 
