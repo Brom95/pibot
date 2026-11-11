@@ -1,13 +1,14 @@
-// Holds tools/agent-environment/agent-env.sh: what it brings up in an agent directory, what it refuses to
-// touch, and what the two verbs answer for the same machine. The scratch agent directory is the test's own;
-// nothing here reads or writes this machine's ~/.pi/agent.
+// Holds tools/agent-environment/agent-env.sh: what it brings up in a machine, what it refuses to touch, and
+// what the two verbs answer for the same machine. Every run here is a fixture machine - a HOME of its own with
+// a program it built and an agent directory of its own - so nothing in this file reads or writes this machine's
+// real ~/.pi/agent or ~/.pi-lens.
 //
 //   node --test tools/agent-environment/installer.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, rmSync, mkdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,104 +17,140 @@ const ENV_SH = join(HERE, "agent-env.sh");
 const CHECK_SH = join(HERE, "check.sh");
 const REPO = join(HERE, "..", "..");
 const SOURCE = join(REPO, "tools/agent-rules/AGENTS.md");
-const DEST = "AGENTS.md";
 
-function run(script, args) {
-	return spawnSync("bash", [script].concat(args), { encoding: "utf8" });
+function machine() {
+	const home = mkdtempSync(join(tmpdir(), "pibot-agent-env-"));
+	const dir = join(home, "agent");
+	mkdirSync(dir, { recursive: true });
+	// A program this fixture machine built by hand, off every path - the state a fresh clone's reader is in.
+	const built = join(home, "go/bin");
+	mkdirSync(built, { recursive: true });
+	const program = join(built, "gopls");
+	writeFileSync(program, "#!/bin/sh\necho 'gopls version: fixture machine'\n");
+	chmodSync(program, 0o755);
+
+	// The rest of the fixture machine is the one install.sh leaves behind: pi on the path, and a pi that has
+	// already declared the packages a session of this repository is built on. Without them the environment
+	// layer's own pi-package step would report a machine that is not the one under test.
+	const bin = join(home, "bin");
+	mkdirSync(bin, { recursive: true });
+	writeFileSync(join(bin, "pi"), "#!/bin/sh\nexit 0\n");
+	chmodSync(join(bin, "pi"), 0o755);
+	writeFileSync(join(dir, "settings.json"), JSON.stringify({ packages: ASSUMED.map((n) => `npm:${n}`) }, null, 2) + "\n");
+	for (const name of ASSUMED) {
+		const at = join(dir, "npm/node_modules", name);
+		mkdirSync(at, { recursive: true });
+		writeFileSync(join(at, "package.json"), JSON.stringify({ name, version: "1.0.0", pi: { extensions: ["./i.js"] } }) + "\n");
+	}
+	return { home, dir };
 }
 
-const install = (dir, extra = []) => run(ENV_SH, ["install", "--agent-dir", dir, "--repo-dir", REPO].concat(extra));
-const check = (dir, extra = []) => run(ENV_SH, ["check", "--agent-dir", dir, "--repo-dir", REPO].concat(extra));
-const at = (dir) => join(dir, DEST);
+const ASSUMED = ["pi-lens", "@sting8k/pi-vcc", "pi-unsloth-webtools"];
 
-function scratch() {
-	return mkdtempSync(join(tmpdir(), "pibot-agent-env-"));
+function run(script, where, args) {
+	return spawnSync("bash", [script, ...args, "--agent-dir", where.dir, "--repo-dir", REPO], {
+		encoding: "utf8",
+		env: { ...process.env, HOME: where.home, PI_CODING_AGENT_DIR: where.dir, PATH: `${where.home}/bin:/usr/bin:/bin` },
+	});
 }
+
+const install = (where, extra = []) => run(ENV_SH, where, ["install", ...extra]);
+const check = (where, extra = []) => run(ENV_SH, where, ["check", ...extra]);
+const rulesAt = (where) => join(where.dir, "AGENTS.md");
+const goplsAt = (where) => join(where.home, ".local/bin/gopls");
+const SOURCE_BYTES = readFileSync(SOURCE, "utf8");
 
 test("install writes what the repository declares, and a second run writes nothing", () => {
-	const dir = scratch();
+	const where = machine();
 	try {
-		const first = install(dir);
+		const first = install(where);
 		assert.equal(first.status, 0, first.stderr + first.stdout);
 		assert.match(first.stdout, /missing .*AGENTS\.md\s+<- tools\/agent-rules\/AGENTS\.md/, `the first run says what it brought up: ${first.stdout}`);
-		assert.equal(readFileSync(at(dir), "utf8"), readFileSync(SOURCE, "utf8"), "the installed copy is the repository's byte for byte");
+		assert.match(first.stdout, /^installed .*\.local\/bin\/gopls\s+<- /m, `the program off the path is put where a session resolves it: ${first.stdout}`);
+		assert.equal(readFileSync(rulesAt(where), "utf8"), SOURCE_BYTES, "the installed copy is the repository's byte for byte");
+		assert.equal(readFileSync(goplsAt(where), "utf8"), readFileSync(join(where.home, "go/bin/gopls"), "utf8"), "the same program, resolvable");
 
-		const before = statSync(at(dir)).mtimeMs;
-		const second = install(dir);
+		const before = statSync(rulesAt(where)).mtimeMs;
+		const second = install(where);
 		assert.equal(second.status, 0, second.stderr + second.stdout);
-		assert.match(second.stdout, /^installed /m, `a machine that already has it is told so: ${second.stdout}`);
-		assert.equal(statSync(at(dir)).mtimeMs, before, "nothing was rewritten for a file that already matches");
-		assert.equal(check(dir).status, 0);
-		assert.match(check(dir).stdout, /installed/);
+		assert.match(second.stdout, /^installed .*AGENTS\.md/m, `a machine that already has it is told so: ${second.stdout}`);
+		assert.equal(statSync(rulesAt(where)).mtimeMs, before, "nothing was rewritten for a file that already matches");
+		assert.equal(check(where).status, 0);
+		assert.match(check(where).stdout, /installed/);
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(where.home, { recursive: true, force: true });
 	}
 });
 
 test("a hand-edited copy is differs, and install brings the declared bytes back", () => {
-	const dir = scratch();
+	const where = machine();
 	try {
-		install(dir);
-		writeFileSync(at(dir), `${readFileSync(at(dir), "utf8")}\n## A rule somebody wrote on this machine\n`);
+		install(where);
+		writeFileSync(rulesAt(where), `${readFileSync(rulesAt(where), "utf8")}\n## A rule somebody wrote on this machine\n`);
 
-		const report = check(dir);
+		const report = check(where);
 		assert.match(report.stdout, /differs .*AGENTS\.md/, `the drift is named: ${report.stdout}`);
-		assert.notEqual(report.status, 0, "a check that sees drift does not exit 0");
+		assert.notEqual(report.status, 0, `a check that sees drift does not exit 0: ${report.stdout}${report.stderr}`);
 
-		const fixed = install(dir);
+		const fixed = install(where);
 		assert.equal(fixed.status, 0, fixed.stderr + fixed.stdout);
 		assert.match(fixed.stdout, /^differs /m, `install says what it replaced: ${fixed.stdout}`);
-		assert.equal(readFileSync(at(dir), "utf8"), readFileSync(SOURCE, "utf8"));
-		assert.equal(check(dir).status, 0, "after the install the drift report goes quiet");
+		assert.equal(readFileSync(rulesAt(where), "utf8"), SOURCE_BYTES);
+		assert.equal(check(where).status, 0, "after the install the drift report goes quiet");
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(where.home, { recursive: true, force: true });
 	}
 });
 
 test("a file the repository never wrote is unowned, and nothing overwrites it without the word", () => {
-	const dir = scratch();
+	const where = machine();
 	try {
-		writeFileSync(at(dir), "# Somebody else's rules\n\nThis file was written here by hand, on one machine.\n");
+		writeFileSync(rulesAt(where), "# Somebody else's rules\n\nThis file was written here by hand, on one machine.\n");
 
-		const report = check(dir);
+		const report = check(where);
 		assert.match(report.stdout, /unowned .*AGENTS\.md/, `a stranger is named as one: ${report.stdout}`);
 		assert.notEqual(report.status, 0);
 
-		const refused = install(dir);
+		const refused = install(where);
 		assert.notEqual(refused.status, 0, "install does not quietly win an argument with a file it did not write");
 		assert.match(refused.stdout, /unowned/, refused.stdout);
-		assert.match(readFileSync(at(dir), "utf8"), /Somebody else's rules/, "the stranger is still there");
+		assert.match(readFileSync(rulesAt(where), "utf8"), /Somebody else's rules/, "the stranger is still there");
 
-		const forced = install(dir, ["--force"]);
+		const forced = install(where, ["--force"]);
 		assert.equal(forced.status, 0, forced.stderr + forced.stdout);
-		assert.match(readFileSync(at(dir), "utf8"), /Before the shell/, "--force is the word that says the file was his to give");
+		assert.match(readFileSync(rulesAt(where), "utf8"), /Before the shell/, "--force is the word that says the file was his to give");
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(where.home, { recursive: true, force: true });
 	}
 });
 
-test("a declared part the machine does not have is missing, and a check does not call that a failure", () => {
-	const dir = scratch();
+test("a machine that has not built the program is told which capability stops working, and exits non-zero", () => {
+	const where = machine();
+	rmSync(join(where.home, "go/bin/gopls"));
 	try {
-		const report = check(dir);
-		assert.match(report.stdout, /^missing /m, `an empty machine is described, not accused: ${report.stdout}`);
-		assert.equal(report.status, 0, "missing is what install is for");
-		assert.ok(!existsSync(at(dir)), "a check writes nothing");
+		const first = install(where);
+		assert.notEqual(first.status, 0, "a part that cannot be installed is not reported as a success");
+		assert.match(first.stdout, /missing .*\.local\/bin\/gopls/, `the absent program is named: ${first.stdout}`);
+		assert.match(first.stdout, /language server/, "the consequence is named in the same line, not left to a reader who has to guess");
+		assert.ok(!existsSync(goplsAt(where)), "nothing is written where there is nothing to link");
+
+		const report = check(where);
+		assert.notEqual(report.status, 0, "a check of the same machine agrees that something is missing, not merely absent");
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(where.home, { recursive: true, force: true });
 	}
 });
 
 test("check.sh is the same code with the check verb written down", () => {
-	const dir = scratch();
+	const where = machine();
 	try {
-		install(dir);
-		writeFileSync(at(dir), "not ours\n");
-		const viaWrapper = run(CHECK_SH, ["--agent-dir", dir, "--repo-dir", REPO]);
-		assert.match(viaWrapper.stdout, /unowned/);
+		install(where);
+		writeFileSync(rulesAt(where), "not ours\n");
+		const viaWrapper = run(CHECK_SH, where, []);
+		assert.match(viaWrapper.stdout, /unowned/, `the wrapper answered: ${viaWrapper.stdout}${viaWrapper.stderr}`);
 		assert.notEqual(viaWrapper.status, 0);
-		assert.equal(viaWrapper.stdout, check(dir).stdout, "the two doors answer identically, because they are one code path");
+		assert.equal(viaWrapper.stdout, check(where).stdout, "the two doors answer identically, because they are one code path");
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(where.home, { recursive: true, force: true });
 	}
 });

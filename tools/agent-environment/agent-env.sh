@@ -74,9 +74,18 @@ fi
 #
 #   file  a copy of something the repository holds
 #   link  a program this machine already built, put where a session can resolve it
+#   command a step that reads the machine and writes what the machine implies - a settings file no repository
+#           can hold, because it is true on one machine and false on the next, or a declaration list pi itself
+#           reconciles
+#
+# A command part is called with the verb and nothing else: each step finds its own place to work through the
+# environment pi and pi-lens already agree on (PI_CODING_AGENT_DIR, PILENS_CONFIG_PATH, PI_LENS_HOME), so a
+# reader who moved one of those directories moves the whole layer with it.
 declare -a PARTS=(
   "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide routing table between the shell and the tools"
   "link|gopls|gopls|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server: without it a session of this repository reads no Go types, and pi-lens says tool-not-found"
+  "command|lens-settings|tools/agent-environment/lens-config.sh||the machine's own pi-lens settings: runners off for want of a binary here, and back on the day a binary appears"
+  "command|pi-packages|tools/agent-environment/pi-packages.sh||the pi packages a session of this project is built on, declared through the pi CLI so a pi update does not quietly lose them"
 )
 
 # Where a program the machine built by hand is looked for, in the order a person would look.
@@ -122,6 +131,22 @@ broken=0
 
 for part in "${PARTS[@]}"; do
   IFS='|' read -r kind name rel dest purpose <<<"${part}"
+
+  if [[ "${kind}" == "command" ]]; then
+    step="${REPO_DIR}/${rel}"
+    if [[ ! -x "${step}" ]]; then
+      echo "ERROR: the repository declares ${rel} and does not hold it executable" >&2
+      broken=$((broken + 1))
+      continue
+    fi
+    if output="$("${step}" "${VERB}" 2>&1)"; then rc=0; else rc=$?; fi
+    printf '%s\n' "${output}"
+    if [[ ${rc} -ne 0 ]]; then
+      broken=$((broken + 1))
+    fi
+    continue
+  fi
+
   if [[ "${kind}" == "file" ]]; then
     src="${REPO_DIR}/${rel}"
     if [[ ! -f "${src}" ]]; then
@@ -130,7 +155,11 @@ for part in "${PARTS[@]}"; do
       continue
     fi
   else
-    src="$(program_candidates "${rel}" | head -1)"
+    # No `| head -1` here. The candidates are read whole and the first one taken: a pipe closed early kills the
+    # writer with SIGPIPE, and under `set -o pipefail` that number becomes this script's exit - which is what a
+    # fixture machine hit at random until this line said so. A race is not a flake; it is a bug with a scheduler.
+    candidates="$(program_candidates "${rel}")"
+    src="${candidates%%$'\n'*}"
     if [[ -z "${src}" && ! -L "${dest}" ]]; then
       printf '%-9s %s  (%s; nothing was built by this machine to link - the consequence is named in the line)\n' "missing" "${dest#"${HOME}/"}" "${purpose}"
       broken=$((broken + 1))
@@ -158,7 +187,8 @@ for part in "${PARTS[@]}"; do
       mkdir -p "$(dirname "${dest}")"
       if [[ "${kind}" == "link" ]]; then
         ln -sfn "${src}" "${dest}"
-        printf '%-9s %s  <- %s  (%s)\n' "${state}" "${dest#"${HOME}/"}" "${src}" "$("${dest}" version 2>&1 | head -1)"
+        version_out="$("${dest}" version 2>&1 || true)"
+        printf '%-9s %s  <- %s  (%s)\n' "installed" "${dest#"${HOME}/"}" "${src}" "${version_out%%$'\n'*}"
       else
         install -m 0644 "${src}" "${dest}"
         printf '%-9s %s  <- %s  (%s)\n' "${state}" "${dest#"${HOME}/"}" "${rel}" "${purpose}"
