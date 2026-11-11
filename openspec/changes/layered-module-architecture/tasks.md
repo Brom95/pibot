@@ -1364,3 +1364,81 @@ Two things the Master said, recorded as standing constraints rather than as a re
 ## Pointers from later changes
 
 - `carry-agent-questions-to-the-interface` narrows a rule this change carries. The narrowed requirement is "A run that carried no answer is given to the agent to close before the interface closes it" (its `specs/telegram-bridge/spec.md:40`, rows 12.6, 12.9 and 12.13): a run that ends with its own question outstanding is no longer sent the closing ask, and an ending whose tool call was written as text is no longer reported to the reader as a run that wrote no answer. Written 2026-11-05. Written as prose rows so the checkbox count of this change is not changed by a pointer.
+
+## 16. The open rows, cut into the steps they are actually taken in
+
+Written 2026-11-11 by the Master's word: «делай всё необходимое, работай, пока не завершится весь change; если
+боишься потери контекста — декомпозируй задачу на большее число шагов и внеси их в tasks.md». So every remaining
+move is one row here, with the row it belongs to named in its title and its gate named in its Verify line. The
+count that matters is kept honest: a step lands green or not at all, so the tree runs between steps; and a run
+that loses its own context finds the plan in this section rather than in its memory. The order below is the order
+to take them in, and it is the order the notes of 14.5, 14.3, 14.1 and 9.3 already argued for.
+
+- [ ] **16.1 belongs to 14.5: the centre reads notices, not event maps.** The adapter exposes the reading of a run
+as a value the centre hands its own bus door to, `AgentEvent` carries an `agent.Notice` where it carried a raw
+payload, the session keeps read-only counters where it held the `RunStream` field, and the finish of a run, the
+ask that closes it and the two notices come out of `Ending`. The centre still raises the client itself, and the
+guard keeps its first assertion (the import line) as a measured debt. Verify: `go test ./internal/pi
+./internal/agent/pi -count=1` with `TestTheCentreRaisesNoHarnessOfItsOwn` and
+`TestASteerToAChatWithNoRunIsDeliveredToTheReader` still named, and the skip line that excuses a raw payload on
+the centre's bus replaced by a real assertion.
+- [ ] **16.2 belongs to 14.5: the centre stops raising a harness of its own.** `Session.Client` is gone,
+`pi.NewClient` is called nowhere under `internal/pi`, and raising, releasing and reviving a process go through the
+launcher, while the adapter's own readiness probe stays where it lives. Verify: `go test ./internal/pi
+./internal/agent/pi ./internal/app -count=1` with the tests of 14.5's note still named, and the guard's assertion
+about the centre's own types turned real.
+- [ ] **16.3 belongs to 14.5: the prompt path, the steer path and the ask that closes a run go through the
+driver.** The frame is built once, in the adapter, and `agent.Prompt.Purpose` says what the answer is for.
+Verify: `rg 's\.client\.(Prompt|PromptText|SendAwaiting|SendUserSteer|BuildPromptContent)' internal/pi/*.go`
+answers empty, and `TestAResumedSessionAnswersTheAskThatClosesIt` still names the requirement it measures.
+- [ ] **16.4 belongs to 14.5: the reads.** The commands, the stats, the answering model, the current, switched and
+named session, the parked questions, the compaction and the cut go through the ports that already answer them.  
+Verify: `rg 'session\.Client\(\)|s\.client\.' internal/pi/*.go` answers empty outside the test files, and the tests
+named in 14.5's note still run.
+- [ ] **16.5 closes 14.5: the aliases die and the import line goes.** `protocol_bindings.go` keeps no alias,  
+`internal/pi` imports no adapter, and the three assertions of `TestTheCentreDoesNotSpeakTheAdapterVocabulary` are
+all real with their skip line deleted. Verify: `go build ./... && go vet ./... && go test ./... && gofmt -l cmd  
+internal` green with the old test names still found, plus `TestTheCoreDoesNotNameTheAdapter`.
+- [ ] **16.6 belongs to 14.3: the settings move.** The detail level, the verbosity, the statusline cadence and what
+the statusline prints are asked of the core and answered by the adapter. Verify: the settings tests named in 14.3's
+note still run, and the bridge asks the core, not the adapter.
+- [ ] **16.7 belongs to 14.3: the readers move.** The session catalog, the usage records and the trace of a turn are
+asked of the core. Verify: the tests named in 14.3's note still run, and no read of a records shape reaches  
+`internal/agent/pi` from `internal/pi`.
+- [ ] **16.8 belongs to 14.3: the command vocabulary moves.** The four kinds the core names stay four and are filled
+by the adapters. Verify: the bridge's command tests named in 14.3's note still run, and `rg 'pi\.AgentCommand'  
+internal/pi` answers empty.
+- [ ] **16.9 closes 14.3: the shapes move.** The image a prompt carries and the detail level are declared in the
+core, so the adapter declares no alias for anything the bridge's interface vocabulary names. Verify: the import
+line 14.3 names is empty for the bridge and the centre, and the image-path tests still run.
+- [ ] **16.10 belongs to 7.1 and 14.1: the root builds the five things the bridge took over.** The transport
+client, the interface side, the orchestration, the harness launcher and the notice door are raised in `cmd/pibot`,  
+and `NewManager` constructs none of them. Verify: `go test ./cmd/pibot ./internal/app ./internal/pi -count=1`, and
+the bridge's constructor takes what the root built.
+- [ ] **16.11 closes 7.1 and 14.1: the wiring is the only place that names an adapter.** No package under `  
+internal/manager` and no interface-side package imports an adapter; where the wiring answers one of the bridge's
+asks on its own, either the ask moves behind an interface or the bridge's own double carries the shape it already
+answers, and the choice is written into 14.1's note. Verify: the import line of Decision 17 and
+`TestTheCoreDoesNotNameTheBridgeOrTheAdapter`.
+- [ ] **16.12 belongs to 9.3: `internal/format` dies.** Its two truncation functions move to the side that reads
+them. Verify: `rg 'internal/format' cmd internal` answers empty and the truncation tests still run where they now
+live.
+- [ ] **16.13 belongs to 9.3: the centre's run machinery joins the centre.** `internal/pi` moves into
+`internal/manager` as Decision 18 says, and the arrow row of `internal/manager/imports.go` is rewritten for it.  
+Verify: `go test ./internal/manager ./internal/app -count=1` with the old test names still found.
+- [ ] **16.14 belongs to 9.3: the bridge moves under the interface side.** The move, the transport edge and the
+reason are the ones Decision 18 names. Verify: `rg 'internal/bot' cmd internal` answers empty and
+`TestTheCoreDoesNotNameTheBridgeOrTheAdapter` still measures what its name says.
+- [ ] **16.15 closes 9.3.** Verify: `go build ./... && go vet ./... && go test ./... && gofmt -l cmd internal`  
+green, and no import of `internal/pi`, `internal/bot` or `internal/format` left anywhere.
+- [ ] **16.16 the two decisions the notes say are owed.** Where the project-plus-session key lives and whether it
+survives a restart (12.5c), and whether a record stays in the verification map as it is (14.7). Both are asked, not
+guessed, and the row closes on the Master's word written into the note. Verify: the notes of 12.5c and 14.7 carry
+the decision and both rows are ticked.
+- [ ] **16.17 before the archive: the woken-session collision is settled.** This delta's «A session woken after a
+restart is told its run was ended» and the main spec's «A session woken after a restart tells its agent» speak of
+one notice. The Master decides which way it is merged, and a MODIFIED is copied whole. Verify:
+`openspec validate layered-module-architecture --strict` reports the change valid, and the main spec is left with
+one requirement about that notice.
+- [ ] **16.18 the archive.** Verify: `openspec/specs/layer-boundaries/spec.md` exists and
+`openspec/specs/telegram-bridge/spec.md` carries the five modified requirements.
