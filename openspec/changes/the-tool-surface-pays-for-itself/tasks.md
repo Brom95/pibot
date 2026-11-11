@@ -192,7 +192,11 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
   Measured 2026-11-11 on the final tree at 45ec05d. `go build ./...` exit 0; `go vet ./...` exit 0; `gofmt -l .` prints nothing (empty list); `go test ./...` = 13 packages `ok`, no FAIL line and no `---` failure line in the whole output. `node --test tools/` = 294 tests, 294 pass, 0 fail, 0 cancelled, 0 skipped. `python3 tools/measure/test_knowledge_hygiene.py` = OK, zero failures (it prints one standing note, that no ripwire verb map exists on this machine because that catalog is ripwire's own installer's and no row of this repository writes it). The byte figures the change promised, from `node tools/measure/prompt-surface.mjs` on pi 1.5.2: skills 28 listed at 13 499 bytes (13 194 entries + 305 wrapper), 0 hidden by their own frontmatter, 23.9% of the tokens the model was served with at the start of the newest session; tool declarations 24 tools, 30 805 bytes; the prompt as sent 25 190 bytes, about 6 308 tokens, of which skills are 13 448 B (3 371 tokens, rebuilt per request), rules 5 549 B, tools 2 239 B. The rules file the machine runs with is 3 970 bytes and byte-identical to the repository's source `tools/agent-rules/AGENTS.md`, so the installed table and the committed table are the same file on this machine today.
 - [ ] 7.2 Rehearse the deploy in a temporary clone with a temporary agent directory as HOME, run `install.sh`
       there, then `install.sh --check`. Verify: the rehearsal transcript is kept under this change's directory,
-      every declared part answers `installed`, and the exit is 0 — which is the row that proves a second machine
+      every declared part answers `installed`, and the exit is 0
+  The rehearsal ran four times on 2026-11-11 and its transcript is in `rehearsal-deploy-2026-11-11.log` beside
+  this file; three stops it found are fixed in `c48af04`, `5a0d3d8`, `e13a508`, `d60d873`. The row stays open on
+  its own terms: the fourth attempt reached the end of the install and exited 1 on two declared parts a clean
+  machine cannot be given, which are rows 9.1 and 9.2. — which is the row that proves a second machine
       gets this environment from the repository rather than from this one.
 
 ## 8. The table meets the call it routes
