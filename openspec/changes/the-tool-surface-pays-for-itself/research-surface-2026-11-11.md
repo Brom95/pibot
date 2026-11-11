@@ -144,3 +144,32 @@ instrument beside it, and not as a property of the repository.
   between two machines.
 - **A harness reload.** Whether a running chat picks the changed surface up without a daemon restart is
   `the-harness-reloads-alone`, and until that change lands, the answer is a restart of the service.
+
+## Erratum: one commit message promised an instrument the tree does not hold
+
+Commit `b520a42` ("measure: the census can be told which window to look at, and both instruments read the table
+once") says the routing table's classifier "now lives in `tools/measure/tool-guidance.mjs`" and names
+`parseGuidanceTable`, `RATINGS` and `classifyShellCall` in it, with a test over the installed table answering
+"10 rows, 9 named buckets". None of that is in the tree. Measured 2026-11-11: the file is not there, and
+`rg -ln "parseGuidanceTable|classifyShellCall|RATINGS" tools/` returns nothing. Read from its own diff, that
+commit holds this instead:
+
+- `tools/measure/bash-census.mjs` stopped carrying its own copy of the classifier and imports it from
+  `tools/agent-extensions/route-guard-core.js` - `BUCKET`, `SEARCH_TOOLS`, `bucketOf`, `heads`, `needleOf`,
+  `questionOf`, `segments`, `shapeOf`, `words` - deleting 167 lines of the duplicate, so the number the census
+  prints and the row the guard refuses became one object.
+- `--since` and `--until` were added as instants the clock can read, refused by name when they are not; the
+  report prints the window the reading actually covered, which is the oldest and newest session stamp it read
+  rather than the two instants asked for. `--since-days` stayed as the shorthand.
+- Two tests came in, named by their own titles: "a call no row of the table covers is kept as unrouted, with the
+  command that made it" and "a window cut at two instants reads the sessions between them and names what it
+  read". The suite count quoted beside them (37 over `tools/measure` and `tools/agent-environment`) is right; what
+  the second test holds is the window, not a reading of the table.
+- `tools/measure/agent-tool-cost.mjs` began printing its totals in bytes instead of tokens, and moved the
+  four-characters-a-token estimate out of the instrument and to whoever reads the number.
+
+The claim that matters for the rows is the false one. Nothing in this repository reads the **installed** table's
+rows today: the classifier is a map written in the guard's core, and `bash-census.test.mjs:114` compares that
+map with the table's source copy under `tools/agent-rules/`, not with `~/.pi/agent/AGENTS.md` the machine
+actually runs. Row 6.1 is open, and it stays open until a run reads the installed file; the sentence that a report
+number and a table row are the same name is held today by that comparison alone.
