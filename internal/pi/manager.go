@@ -1777,8 +1777,23 @@ type Session struct {
 // record of its own: the record for a signal belongs to handleEvent below, the one place that knows what the signal
 // did. Writing one here as well is how every signal came to fill two lines, one of them with an empty kind= that read
 // as a field the adapter never fills.
+//
+// The `ev.Session != s` line is an address check, and it is here because the agent bus is a broadcast: every
+// session subscribes to the one hub, so every session is handed every session's events. Read them all and each
+// chat opens a run on another chat's agent words — a run_start on a draft its own agent never earned. Measured
+// by TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun, and invisible until now only because the daemon the Master
+// runs holds one conversation: with a second chat, or with one session sitting in the detached pool while another
+// chat works, the fan-out speaks.
+//
+// It is stated as a filter rather than routed properly because routing is the thing row 14.5 of
+// layered-module-architecture moves: once the door a live agent speaks through is agent.RunNotices, the
+// conversation is a parameter of the call and there is no event on this bus for a session to misread. Until that
+// row lands, the address that already rides on the event is used rather than ignored.
 func (s *Session) drainAgentBus(events <-chan AgentEvent) {
 	for ev := range events {
+		if ev.Session != nil && ev.Session != s {
+			continue
+		}
 		s.handleEvent(ev.Raw)
 	}
 }
