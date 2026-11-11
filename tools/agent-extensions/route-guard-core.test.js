@@ -32,30 +32,54 @@ test("the rows the shell keeps are never spoken about, however they are written"
 	}
 });
 
-test("a search for a name is refused once and named, and answered in place the second time", () => {
+test("a search for a name is refused six times and named, and answered in place after that", () => {
 	const counts = fresh();
 	const first = core.decide("rg -n resolveCachePath .", { counts });
 	assert.equal(first.action, "block");
 	assert.equal(first.bucket, "search-symbol-or-literal");
 	assert.match(first.text, /symbol_search/);
-	assert.match(first.text, /refused once per session/, "the way back is in the refusal, not in a manual");
+	// The way back is in the refusal, and so is the number really in force: a sentence promising "once per session"
+	// on a row configured for six is a sentence the caller acts on, sends the command again expecting it through,
+	// and meets a wall it was not told about.
+	assert.match(first.text, /refused 6 times per session and this is refusal 1 of 6/, first.text);
+	const second = core.decide("rg -n otherName .", { counts });
+	assert.equal(second.action, "block", "the row's own ceiling is six, so the second attempt is refused too");
+	assert.match(second.text, /this is refusal 2 of 6/, second.text);
 
-	// The same row, asked again after the lesson: answering it is now worth more than refusing it again, because a
-	// second refusal costs a whole turn of the model and answers nothing (measured 2026-11-11: rg over this root
-	// is 395 B of lines that do not say where they sit; the index answer of the same question is 1 935 B carrying
-	// tier="string" and the enclosing file, in 0.43 s against rg's 0.12 s and its 12.75 s with a cold cache).
-	const second = core.decide("rg -n somethingElse .", { counts });
-	assert.equal(second.action, "substitute", "a caller that came back to the shell is answered, not refused twice");
-	assert.match(second.command, /^ripwire '\.' --grep='somethingElse' \|\| /, second.command);
-	assert.match(second.command, /rg -n somethingElse \.$/, "the caller's own command is the fallback, whole");
-	assert.match(second.text, /symbol_search/, "the answer still says the name of the tool it came from");
+	// The row has now been refused as often as its own ceiling allows. Answering it is worth more than refusing it
+	// again, because a refusal costs a whole turn of the model and answers nothing (measured 2026-11-11: rg over this
+	// root is 395 B of lines that do not say where they sit; the index answer of the same question is 1 935 B
+	// carrying tier="string" and the enclosing file, in 0.43 s against rg's 0.12 s and its 12.75 s with a cold cache).
+	for (let i = 3; i <= 6; i++) {
+		assert.equal(core.decide(`rg -n name${i} .`, { counts }).action, "block", `refusal ${i} of 6 on the search row`);
+	}
+	const third = core.decide("rg -n somethingElse .", { counts });
+	assert.equal(third.action, "substitute", "a caller that came back six times is answered, not refused for the seventh time");
+	assert.match(third.command, /^ripwire '\.' --grep='somethingElse' \|\| /, third.command);
+	assert.match(third.command, /rg -n somethingElse \.$/, "the caller's own command is the fallback, whole");
+	assert.match(third.text, /symbol_search/, "the answer still says the name of the tool it came from");
+});
+
+test("each row is refused as often as its own answer is worth, and a number the machine sets outranks that", () => {
+	// The rows are not alike in what the tool costs to answer, and the ceilings are written from the measurements:
+	// a whole file printed through the shell is the dearest habit in the transcripts, and `project_report`'s answer
+	// is the dearest replacement on this machine (37 506 bytes, about 14 600 tokens, confidence="low", bodies="0").
+	assert.equal(core.ceilingFor("read-a-file"), 12, "the whole-file read is the dearest habit in the transcripts and is refused hardest and longest");
+	assert.equal(core.ceilingFor("search-symbol-or-literal"), 6, "a habit of 1 202 calls in thirty days does not turn in two refusals");
+	assert.equal(core.ceilingFor("list-what-is-there"), 2, "the row whose better answer can cost 14 600 tokens is pointed twice and left alone");
+	assert.equal(core.ceilingFor("the-machine-itself"), 1, "a row with no ceiling of its own is refused once");
+	assert.equal(core.ceilingFor("read-a-file", 0), 0, "the machine may ask the guard to refuse nothing at all");
+	assert.equal(core.ceilingFor("read-a-file", 9), 9, "or to refuse everything");
+	assert.equal(core.ceilingFor("read-a-file", null), 12, "null is not a number: it is the row deciding");
+	assert.deepEqual([...core.CEILINGS.keys()].sort(), ["list-what-is-there", "read-a-file", "search-symbol-or-literal"], "every row of ROUTE has a ceiling of its own, or it is refused by the default of one");
+	assert.deepEqual([...core.CEILINGS.keys()].sort(), [...core.ROUTE.keys()].sort());
 });
 
 test("a phrase is the shell's own answer, and the guard does not improve it into a bigger one", () => {
 	const counts = fresh();
-	core.decide("grep -rn firstName .", { counts }); // burn the row's one refusal on a name search
+	for (let i = 0; i < 6; i++) core.decide(`grep -rn name${i} .`, { counts }); // the search row's six refusals, spent
 	const phrase = core.decide(`grep -rn "the exact phrase we want" .`, { counts });
-	assert.equal(phrase.action, "run", "escalate has refused this row once and has no better answer for a phrase, so it says nothing");
+	assert.equal(phrase.action, "run", "escalate has spent this row's refusals and has no better answer for a phrase, so it says nothing");
 	assert.equal(phrase.command, undefined, `no substituted command for a phrase: ${phrase.command}`);
 	assert.equal(core.shapeOf("the exact phrase we want"), "prose or phrase");
 	// The note mode is the stance that says a sentence about every call at a row, and it keeps doing that for a
@@ -84,15 +108,15 @@ test("a whole file read is refused, and a pipeline that reads in order to count 
 	assert.equal(core.decide("sed -n '10,20p' main.go", { counts: fresh() }).action, "block");
 	const counted = core.decide("rg resolveCachePath . | wc -l", { counts: fresh() });
 	assert.equal(counted.action, "note", "two questions in one call, and the count is the shell's row");
-	// The same call after the row's one lesson: escalate cannot refuse a pipeline (its first answer is not its
-	// purpose) and cannot substitute it (the shell's half of the table), and a sentence it has already said once
-	// is noise the caller pays for in bytes. Measured live on this machine the evening the guard was installed:
-	// the note came back on every call of this shape for the rest of the session, which is what this line holds.
+	// The same call after the row's refusals are spent (the search row's own ceiling is two): escalate cannot refuse
+	// a pipeline (its first answer is not its purpose) and cannot substitute it (the shell's half of the table), and
+	// a sentence it has already said twice is noise the caller pays for in bytes. Measured live on this machine the
+	// evening the guard was installed: the note came back on every call of this shape for the rest of the session,
+	// which is what this line holds.
 	const spent = fresh();
-	core.decide("rg resolveCachePath . | wc -l", { counts: spent });
-	core.decide("rg resolveCachePath . | wc -l", { counts: spent });
+	for (let i = 0; i < 6; i++) core.decide("rg resolveCachePath . | wc -l", { counts: spent });
 	const again = core.decide("rg resolveCachePath . | wc -l", { counts: spent });
-	assert.equal(again.action, "run", "the row was spoken about once; after that the pipeline is the shell's");
+	assert.equal(again.action, "run", "the row was spoken about twice; after that the pipeline is the shell's");
 	assert.equal(core.solo("rg x | wc -l").solo, false);
 	assert.match(core.solo("echo hi > out.txt").why, /moves bytes/);
 	assert.match(core.solo("echo $(date)").why, /moves bytes|builds a string/);

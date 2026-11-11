@@ -25,7 +25,8 @@ import core from "./route-guard-core.js";
 
 export type GuardDeps = {
 	mode: () => string;
-	ceiling: number;
+	/** A number the machine set, or null for "ask each row's own ceiling" - `CEILINGS` in the core. */
+	ceiling: number | null;
 	log: (line: string) => void;
 };
 
@@ -71,23 +72,25 @@ function modeFromEnv(): string {
 /**
  * How many refusals one row may buy in a session, read at the call for the same reason the mode is.
  *
- * The default of one is the anti-deadlock the whole design rests on. The number is also what makes `block` a
- * hard gate rather than a synonym of `escalate`: `PIBOT_ROUTE_GUARD=block` with the ceiling raised refuses every
- * routed call there is, which is the stance a measurement run may want to hold a model to, and the same knob
- * turned to zero asks of the guard nothing but what it sees.
+ * The default is null, which is not a number: it means "each row of the table decides its own", and the rows
+ * decide differently, from what the tool on the other side of the row costs to answer - see `CEILINGS` in the
+ * core. A number here is the machine overriding that, which is what makes `block` a hard gate rather than a
+ * synonym of escalate: a ceiling of a hundred refuses every routed call there is, the stance a measurement run may
+ * want to hold a session to, and zero asks the guard nothing but what it sees. A word typed where a number was
+ * meant falls back to the rows rather than to a surprise.
  */
-function ceilingFromEnv(): number {
+function ceilingFromEnv(): number | null {
 	const raw = typeof process !== "undefined" && process.env ? process.env.PIBOT_ROUTE_GUARD_CEILING : undefined;
-	if (raw === undefined || String(raw).trim() === "") return 1;
+	if (raw === undefined || String(raw).trim() === "") return null;
 	const parsed = Number.parseInt(String(raw).trim(), 10);
-	return Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
+	return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
 export function makeDeps(injected?: Partial<GuardDeps>): GuardDeps {
 	const given: Partial<GuardDeps> = injected || {};
 	return {
 		mode: given.mode || modeFromEnv,
-		ceiling: typeof given.ceiling === "number" && given.ceiling >= 0 ? given.ceiling : ceilingFromEnv(),
+		ceiling: given.ceiling !== undefined ? given.ceiling : ceilingFromEnv(),
 		log: given.log || ((line: string) => { console.error(line); }),
 	};
 }
@@ -112,7 +115,7 @@ const commandOf = (event: any): string => {
  */
 export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>, waiting: Waiting, remembered: Remembered) {
 	if (!event || event.toolName !== "bash") return undefined;
-	const decision = core.decide(commandOf(event), { mode: deps.mode(), counts, ceiling: deps.ceiling });
+	const decision = core.decide(commandOf(event), { mode: deps.mode(), counts, ceiling: deps.ceiling ?? undefined });
 	if (decision.action === "block") {
 		deps.log(`route-guard: refused one ${decision.bucket} call and named ${decision.tool}`);
 		return { block: true, reason: decision.text };

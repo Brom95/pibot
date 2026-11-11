@@ -30,7 +30,10 @@ function fakePi() {
 function host(over) {
 	const logged = [];
 	const pi = fakePi();
-	activate(pi, Object.assign({ mode: () => "block", log: (line) => logged.push(line) }, over || {}));
+	// The ceiling is pinned to one here because most of this file is about the seams and the sequence, and a test
+	// of the sequence should not move when a row's ceiling moves. The ceilings the machine actually runs with are
+	// held by their own test below, which passes `ceiling: null` and lets the rows speak.
+	activate(pi, Object.assign({ mode: () => "block", ceiling: 1, log: (line) => logged.push(line) }, over || {}));
 	return { pi, logged };
 }
 
@@ -136,26 +139,59 @@ test("the mode a session runs under is the environment's, and nothing else decid
 });
 
 // The ceiling is the second half of the same knob, and it is what makes `block` a hard gate rather than a synonym
-// of escalate: at one a row is taught and left alone, at a hundred every call the table routes is refused, which
-// is the stance a measurement run may want to hold a session to, and at zero the guard asks for nothing and only
-// answers. A number the environment cannot set is a stance written into a file and argued about forever.
-test("how many refusals a row may buy is the environment's too, and a number that is not one falls back", () => {
+// of escalate: at a big number every call the table routes is refused, which is the stance a measurement run may
+// want to hold a session to, and at zero the guard asks for nothing and only answers. A number the environment
+// cannot set is a stance written into a file and argued about forever.
+test("how many refusals a row may buy: the machine's number wins, and its absence means the row decides", () => {
 	const was = process.env.PIBOT_ROUTE_GUARD_CEILING;
 	try {
 		delete process.env.PIBOT_ROUTE_GUARD_CEILING;
-		assert.equal(makeDeps({ log: () => undefined }).ceiling, 1, "no setting means one refusal per row");
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, null, "no setting means the rows decide, which is not the same as one");
 		process.env.PIBOT_ROUTE_GUARD_CEILING = "0";
 		assert.equal(makeDeps({ log: () => undefined }).ceiling, 0, "zero is asked for and means refuse nothing");
 		process.env.PIBOT_ROUTE_GUARD_CEILING = " 3 ";
 		assert.equal(makeDeps({ log: () => undefined }).ceiling, 3, "a number with spaces around it is the number asked for");
 		process.env.PIBOT_ROUTE_GUARD_CEILING = "hundred";
-		assert.equal(makeDeps({ log: () => undefined }).ceiling, 1, "a word where a number was typed is the default, not a surprise");
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, null, "a word where a number was typed falls back to the rows, not to a surprise");
 		process.env.PIBOT_ROUTE_GUARD_CEILING = "-2";
-		assert.equal(makeDeps({ log: () => undefined }).ceiling, 1, "a negative refusal count is not a thing, and is not obeyed");
+		assert.equal(makeDeps({ log: () => undefined }).ceiling, null, "a negative refusal count is not a thing, and is not obeyed");
 	} finally {
 		if (was === undefined) delete process.env.PIBOT_ROUTE_GUARD_CEILING;
 		else process.env.PIBOT_ROUTE_GUARD_CEILING = was;
 	}
+});
+
+// The ceilings the machine ships with, called one by one through the host that runs with them. These are not
+// figures of speech: `read-a-file` is the dearest habit in the transcripts of thirty days and is refused the most,
+// and `list-what-is-there` is refused least because the tool on its far side was measured answering in 37 506
+// bytes, which is more than the caller spent - see `CEILINGS` in the core for the numbers behind each row.
+test("the ceilings the machine ships with: the whole-file read twelve times, the name six, the listing twice", async () => {
+	const h = host({ mode: () => "escalate", ceiling: null });
+	for (let n = 1; n <= 12; n++) {
+		const blocked = await h.pi.fire("tool_call", bash(`cat part${n}.go`, { toolCallId: `r${n}` }));
+		assert.equal(blocked.block, true, `the read row is refused hardest and longest: refusal ${n} of 12`);
+		assert.match(blocked.reason, new RegExp(`this is refusal ${n} of 12`), blocked.reason);
+	}
+	assert.equal(
+		await h.pi.fire("tool_call", bash("cat part13.go", { toolCallId: "r13" })),
+		undefined,
+		"a thirteenth refusal of a row in one session is the guard repeating itself, which is what the ceiling is for",
+	);
+
+	for (let n = 1; n <= 6; n++) {
+		assert.equal((await h.pi.fire("tool_call", bash(`rg -n name${n} .`, { toolCallId: `s${n}` }))).block, true, `the search row is refused ${n} of 6 times`);
+	}
+	const answered = bash("rg -n sevenName .", { toolCallId: "s7" });
+	assert.equal(await h.pi.fire("tool_call", answered), undefined, "and answered in place after the sixth refusal");
+	assert.match(answered.input.command, /^ripwire '\.' --grep='sevenName' \|\| /, `the row was answered by the index: ${answered.input.command}`);
+
+	assert.equal((await h.pi.fire("tool_call", bash("ls", { toolCallId: "l1" }))).block, true, "the listing row is pointed, because the tool on its far side costs 14 600 tokens");
+	assert.equal((await h.pi.fire("tool_call", bash("ls src", { toolCallId: "l2" }))).block, true, "twice");
+	assert.equal(
+		await h.pi.fire("tool_call", bash("ls src/cmd", { toolCallId: "l3" })),
+		undefined,
+		"and then left alone, because pushing this row further would spend tokens in order to save them",
+	);
 });
 
 test("a ceiling of zero refuses nothing and answers the row in place from the first call", async () => {
@@ -180,11 +216,11 @@ test("every tool the guard names is a name a session of this machine is actually
 test("the decision made over an event and the decision made over a bare command are the same function", () => {
 	const counts = new Map();
 	const waiting = new Map();
-	const deps = makeDeps({ mode: () => "escalate", log: () => undefined });
+	const deps = makeDeps({ mode: () => "escalate", ceiling: 1, log: () => undefined });
 	const a = gateFor(bash("grep -rn Thing ."), deps, counts, waiting);
 	assert.equal(a.block, true);
-	const b = core.decide("grep -rn Thing .", { counts, mode: "escalate" });
-	assert.equal(b.action, "substitute", "the gate and the core share one tally, so a session is refused once and then answered");
+	const b = core.decide("grep -rn Thing .", { counts, mode: deps.mode(), ceiling: deps.ceiling });
+	assert.equal(b.action, "substitute", "the gate and the core share one tally and one ceiling, so a row refused once at ceiling 1 is answered the next time");
 	const event = bash("grep -rn Other .");
 	gateFor(event, deps, counts, waiting, new Map());
 	assert.notEqual(event.input.command, "grep -rn Other .", "the gate rewrote the call it let through");

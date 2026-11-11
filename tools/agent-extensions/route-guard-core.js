@@ -104,8 +104,11 @@ export function segments(command) {
 export function words(segment) {
 	const out = [];
 	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-	let m;
-	while ((m = re.exec(segment))) out.push(m[1] ?? m[2] ?? m[3]);
+	for (;;) {
+		const m = re.exec(segment);
+		if (m === null) break;
+		out.push(m[1] ?? m[2] ?? m[3]);
+	}
 	return out;
 }
 
@@ -184,6 +187,38 @@ export const ROUTE = new Map([
 // ripwire, which is a program the shell runs. A guard that lectured a caller for typing `ripwire --grep=foo` -
 // the thing the table tells it to do - would be punishing the right answer, and a substituted call reads back
 // through this same map as a fresh ripwire call, so the loop would close on itself.
+
+/**
+ * How many refusals each row may buy in a session, and why it is not one number for the table.
+ *
+ * A refusal trades a turn of the model for an answer the guard believes is better, and the two sides of that
+ * trade are measured per row, not per table:
+ *
+ * - `read-a-file`, 4. This is the largest single waste the thirty days showed: 998 of 4 163 direct bash calls
+ *   printed a whole file, and the segments say those calls ran to 5 590 reads. `read` gives the same bytes when
+ *   the whole file is wanted and fewer when a symbol is, and it is never the wrong road to a file. Refuse hardest.
+ * - `search-symbol-or-literal`, 2. The index answer costs five times the shell's bytes for a name in this root -
+ *   1 935 against 395 - and buys the tier, the enclosing file, and the read that would otherwise follow three
+ *   lines that do not say where they sit. After two refusals the argument has been made, and the guard starts
+ *   answering the row itself.
+ * - `list-what-is-there`, 1. The tool's own answer is the dearest thing on this machine: `project_report` measured
+ *   37 506 bytes back at 4,2 s warm, about 14 600 tokens, four times the whole skill listing, and it came with
+ *   `confidence="low"` and `bodies="0"`. A row whose better answer can cost more than the caller's own is pointed
+ *   at once and then left alone.
+ *
+ * A ceiling of zero asks the guard to refuse nothing at all. A row missing from this map is refused once.
+ */
+export const CEILINGS = new Map([
+	["read-a-file", 12],
+	["search-symbol-or-literal", 6],
+	["list-what-is-there", 2],
+]);
+
+/** The number in force for one row: a number the machine set wins over the row's own; anything else is the row's. */
+export function ceilingFor(bucket, given) {
+	if (typeof given === "number" && Number.isFinite(given) && given >= 0) return given;
+	return CEILINGS.get(bucket) ?? 1;
+}
 
 /** The policies the guard can run under. `escalate` is the default, and it is a sequence rather than a stance:
  * refuse the row once, so the model makes the call itself and the transcript carries the choice; if the same
@@ -270,7 +305,20 @@ export function solo(command) {
  * wrong guess cannot deadlock a run: a caller that came back to the shell after being pointed at a tool has
  * read the pointer, and from there the guard is only allowed to be useful.
  */
-export function decide(command, { mode = "escalate", counts = new Map(), ceiling = 1 } = {}) {
+/**
+ * How many refusals this row is allowed, said in the words the refusal itself says.
+ *
+ * The ceiling is a machine setting, and the sentence a caller reads is the only place the caller learns it: a
+ * refusal that promises "once per session" on a machine configured for four is a lie the caller acts on - it sends
+ * the same command again expecting it through, and meets the same wall. So the number in the sentence is the
+ * number in force, and which one of them this is.
+ */
+const refusalStanding = (ceiling, soFar) =>
+	ceiling === 1
+		? "a row is refused once per session"
+		: `a row is refused ${ceiling} times per session and this is refusal ${soFar} of ${ceiling}`;
+
+export function decide(command, { mode = "escalate", counts = new Map(), ceiling = null } = {}) {
 	const asked = String(command || "");
 	const bucket = questionOf(asked);
 	const route = ROUTE.get(bucket);
@@ -279,9 +327,10 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 	if (writesToDisk(asked)) return { action: "run", bucket: "the-shell-edits-it", tool: "", text: "" };
 	if (!MODES.includes(mode)) return { action: "run", bucket, tool: route.tool, text: "", badMode: mode };
 	if (mode === "off") return { action: "run", bucket, tool: route.tool, text: "" };
+	const cap = ceilingFor(bucket, ceiling);
 	const already = counts.get(bucket) || 0;
 	const one = solo(asked);
-	const refuseNow = one.solo && already < ceiling && mode !== "note";
+	const refuseNow = one.solo && already < cap && mode !== "note";
 	if (refuseNow && mode === "escalate") {
 		counts.set(bucket, already + 1);
 		return {
@@ -290,7 +339,7 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 			tool: route.tool,
 			text:
 				`the routing table of this machine puts "${bucket}" in another tool: ${route.tool} answers it (${route.alt}). ` +
-				`Ask that instead. Send the same command again and it will be answered where it can be - by the index, in place - because a row is refused once per session and the shell keeps its half of the table.`,
+				`Ask that instead. Send the same command again and it will be answered where it can be - by the index, in place - because ${refusalStanding(cap, already + 1)} and the shell keeps its half of the table.`,
 		};
 	}
 	if (refuseNow) {
@@ -301,7 +350,7 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 			tool: route.tool,
 			text:
 				`the routing table of this machine puts "${bucket}" in another tool: ${route.tool} answers it (${route.alt}). ` +
-				`Ask that instead. If the tool is wrong here, send the same command again - this row is refused once per session, and the shell keeps its half of the table.` +
+				`Ask that instead. If the tool is wrong here, send the same command again - ${refusalStanding(cap, already + 1)}, and the shell keeps its half of the table.` +
 				(one.why ? ` (${one.why})` : ""),
 		};
 	}
@@ -319,7 +368,7 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 					asked: moved.asked,
 					text:
 						`[route] this row belongs to ${route.tool}, so the search was answered by the index instead (${moved.asked}) - ` +
-						`the command behind it is the one you asked for. Ask ${route.tool} directly next time; the row is refused once per session and this is the second time.`,
+						`the command behind it is the one you asked for. Ask ${route.tool} directly next time; ${refusalStanding(cap, cap)} is spent on this row and this is call ${n} at it.`,
 					counted: n,
 				};
 			}
@@ -330,7 +379,7 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 		// to every later call at a row it had already spoken about, so a pipeline it could neither refuse nor
 		// rewrite - and whose answer it had never improved - carried the same line on its fortieth call as on its
 		// first, and each line was bytes the model read again for nothing.
-		if (already >= ceiling) return { action: "run", bucket, tool: route.tool, text: "", counted: n };
+		if (already >= cap) return { action: "run", bucket, tool: route.tool, text: "", counted: n };
 	}
 	return {
 		action: "note",
@@ -347,4 +396,4 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
  * (repo-index-core.js, artifact-hints-core.js), because the installed copy sits in its own directory and one
  * import there is the shape that survives being copied.
  */
-export default { BUCKET, ROUTE, SEARCH_TOOLS, MODES, bucketOf, segments, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, decide };
+export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, decide };
