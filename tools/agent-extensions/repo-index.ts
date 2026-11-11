@@ -40,7 +40,7 @@ export type Deps = {
 	/** Warming on or off, read from PIBOT_RIPWIRE_WARM (D2). */
 	warm: boolean;
 	/** The background warming process: no shell, no detached, unref'd, nobody awaits it (D2). */
-	spawnChild: (binary: string, argv: string[], opts: object) => any;
+	spawnChild: (binary: string, argv: string[], opts: Parameters<typeof spawn>[2]) => ReturnType<typeof spawn>;
 	/** How long a call waits for the warming this process started before it gives up (row 1.2). */
 	warmWaitMs: number;
 	/** The timer that wait runs on: a test hands in a promise it resolves itself, never a wall clock. */
@@ -137,7 +137,7 @@ export function defaultDeps(): Deps {
 			if (t && typeof t.unref === "function") t.unref();
 		}),
 		warm: process.env.PIBOT_RIPWIRE_WARM !== "0",
-		spawnChild: (binary: string, argv: string[], opts: object) => spawn(binary, argv, opts),
+		spawnChild: (binary: string, argv: string[], opts: Parameters<typeof spawn>[2]) => spawn(binary, argv, opts),
 		listRootFiles: makeListRootFiles(),
 	};
 }
