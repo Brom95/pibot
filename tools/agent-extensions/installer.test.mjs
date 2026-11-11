@@ -17,7 +17,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,8 +28,8 @@ const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const SKILL_INSTALL = join(HERE, "..", "agent-skills", "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
@@ -43,8 +43,13 @@ function scratch() {
 
 // Files under `dir`, relative, sorted. readdirSync({recursive: true}) names directories too on some
 // node versions, so the file test is explicit rather than left to the version in use.
+//
+// Dot-prefixed entries are left out: the one the installer keeps is `.pibot-installed`, its own bookkeeping of
+// the bytes it wrote, and pi's rule - the one this suite exists to hold - is about the `.ts` and `.js` a top
+// level module looks like to it, which `topLevelCodeFiles` below asserts on its own, without the filter.
 function tree(dir) {
 	return readdirSync(dir, { recursive: true })
+		.filter((rel) => !String(rel).split("/").some((part) => part.startsWith(".")))
 		.filter((rel) => statSync(join(dir, rel)).isFile())
 		.sort();
 }
@@ -103,8 +108,75 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 	const before = LAYOUT.map((rel) => readFileSync(join(dest, rel)));
 	const again = runExt(["--dest", dest]);
 	assert.equal(again.status, 0, again.stderr);
-	assert.match(again.stdout, /0 installed, 10 unchanged/);
+	assert.match(again.stdout, new RegExp(`0 installed, 0 updated, ${LAYOUT.length} unchanged`), again.stdout);
 	assert.deepEqual(LAYOUT.map((rel) => readFileSync(join(dest, rel))), before);
+});
+
+// An update is an install. The installer keeps a record of the bytes it wrote precisely so that a machine which
+// is behind its repository can be brought up to date with the same command it was installed with - no --force,
+// no guessing which of the twelve files are its own. Measured before this existed: every re-run after any change
+// to the sources answered "refusing to overwrite a file it did not install", which is the same sentence a
+// hand-edited file deserves and the opposite of the one an installed machine deserves.
+test("a source that moved on is installed over the copy the installer wrote, with no --force", () => {
+	const where = scratch();
+	const mirror = join(where, "tools", "agent-extensions");
+	const dest = join(where, "extensions");
+	mkdirSync(mirror, { recursive: true });
+	for (const one of SOURCES.concat(["install.sh"])) {
+		copyFileSync(join(HERE, one), join(mirror, one));
+	}
+	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
+
+	// The repository moves on: one line added to one shipped file.
+	const target = join(mirror, "repo-index-core.js");
+	writeFileSync(target, readFileSync(target, "utf8") + "\n// a line the repository added later\n");
+	const again = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.equal(again.status, 0, `a re-run over an installed machine must succeed: ${again.stderr}`);
+	assert.match(again.stdout, new RegExp(`0 installed, 1 updated, ${LAYOUT.length - 1} unchanged`), again.stdout);
+	assert.match(again.stdout, /updated .*repo-index\/repo-index-core\.js - the bytes here were the ones this installer left/, again.stdout);
+	assert.equal(readFileSync(join(dest, "repo-index/repo-index-core.js"), "utf8"), readFileSync(target, "utf8"));
+});
+
+test("bytes that are not the installer's are refused without --force, named by both hashes, and kept", () => {
+	const where = scratch();
+	const mirror = join(where, "tools", "agent-extensions");
+	const dest = join(where, "extensions");
+	mkdirSync(mirror, { recursive: true });
+	for (const one of SOURCES.concat(["install.sh"])) {
+		copyFileSync(join(HERE, one), join(mirror, one));
+	}
+	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
+
+	const installed = join(dest, "user-ask/user-ask-core.js");
+	writeFileSync(installed, readFileSync(installed, "utf8") + "\n// somebody else wrote this\n");
+	const refused = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.notEqual(refused.status, 0, "a file whose bytes are not the record's must still stop the run");
+	assert.match(refused.stderr, /its bytes are not the bytes this installer wrote/, refused.stderr);
+	assert.match(refused.stderr, /the record says it left [0-9a-f]{12} here, and the file now reads [0-9a-f]{12}/, refused.stderr);
+	assert.match(readFileSync(installed, "utf8"), /somebody else wrote this/, "refused means kept, in this repository");
+
+	const forced = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest, "--force"], { encoding: "utf8" });
+	assert.equal(forced.status, 0, forced.stderr);
+	assert.match(readFileSync(installed, "utf8"), /^(?!.*somebody else wrote this)[\s\S]*$/s, "--force means replaced");
+	// The record follows the new bytes, so the next re-run is an ordinary update and not a fresh refusal.
+	const again = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.match(again.stdout, new RegExp(`0 installed, 0 updated, ${LAYOUT.length} unchanged`), again.stdout);
+});
+
+test("the record names every file the installer wrote, and every line of it matches the bytes on disk", () => {
+	const dest = join(scratch(), "extensions");
+	assert.equal(runExt(["--dest", dest]).status, 0);
+	const record = readFileSync(join(dest, ".pibot-installed"), "utf8").trim().split("\n");
+	const rows = record.map((line) => line.split("\t"));
+	assert.equal(rows.length, LAYOUT.length, `one line per installed file: ${rows.length}`);
+	for (const [where, sha, src] of rows) {
+		assert.ok(where.startsWith(dest + "/"), `the record names a destination under the one it was told about: ${where}`);
+		assert.ok(/[0-9a-f]{64}/.test(sha), `the record's hash is a sha256: ${sha}`);
+		assert.ok(src.includes("/tools/agent-extensions/"), `the record names the source it came from: ${src}`);
+		const here = spawnSync("sha256sum", [where], { encoding: "utf8" }).stdout.split(" ")[0];
+		assert.equal(here, sha, `the bytes at ${where} are not the bytes the record says were left there`);
+	}
+	assert.deepEqual(rows.map(([where]) => where.replace(dest + "/", "")).sort(), LAYOUT.slice().sort());
 });
 
 test("one named extension alone installs that extension and nothing else in the directory", () => {

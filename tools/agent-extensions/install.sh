@@ -50,7 +50,7 @@ PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ниче�
 EOF
 }
 
-known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\n"; }
+known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\nroute-guard\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
@@ -76,6 +76,10 @@ files_for() {
       printf "artifact-hints.ts=artifact-hints/index.ts\n"
       printf "artifact-hints-core.js=artifact-hints/artifact-hints-core.js\n"
       ;;
+    route-guard|route_guard|route-guard.ts)
+      printf "route-guard.ts=route-guard/index.ts\n"
+      printf "route-guard-core.js=route-guard/route-guard-core.js\n"
+      ;;
     *) return 1 ;;
   esac
 }
@@ -92,6 +96,11 @@ while [[ $# -gt 0 ]]; do
     *) fail "Неизвестный аргумент: $1" ;;
   esac
 done
+
+# The record belongs to the destination, so it is named after the arguments are read: `--dest` moves the whole
+# installation, and a record that stayed behind at the default path would describe a directory it never wrote.
+RECORD="${DEST_DIR}/.pibot-installed"
+sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 if [[ "${PIBOT_AGENT_EXTENSIONS:-1}" == "0" ]]; then
   printf "agent extensions: skipped (PIBOT_AGENT_EXTENSIONS=0), %s untouched\n" "${DEST_DIR}"
@@ -133,6 +142,61 @@ done
 
 installed=0
 unchanged=0
+updated=0
+
+# What this installer wrote, and the bytes it wrote: one line per destination, tab-separated
+# `destination<TAB>sha256<TAB>source`. The record exists because a plain re-run of the installer is an UPDATE,
+# not an act of violence: without it, every file this tool installed months ago looks like somebody else's file
+# the day the repository changes, and every update of an installed machine degenerates into `--force` over
+# everything - which is the same as having no check at all. With it, the refusal keeps the precision it was
+# written for: this installer refuses a file whose bytes are not the bytes it left there, and replaces its own.
+record_touch() {
+  [[ -f "${RECORD}" ]] || : > "${RECORD}" || return 0
+}
+
+record_get() {
+  [[ -f "${RECORD}" ]] || return 0
+  awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${RECORD}" || true
+}
+
+record_put() {
+  local tmp
+  tmp="${RECORD}.tmp.$$"
+  { [[ -f "${RECORD}" ]] && awk -F'\t' -v want="$1" '$1 != want' "${RECORD}"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } > "${tmp}" || return 1
+  mv "${tmp}" "${RECORD}"
+}
+
+record_drop() {
+  [[ -f "${RECORD}" ]] || return 0
+  local tmp
+  tmp="${RECORD}.tmp.$$"
+  awk -F'\t' -v want="$1" '$1 != want' "${RECORD}" > "${tmp}" && mv "${tmp}" "${RECORD}"
+}
+
+record_touch
+
+for entry in ${entries}; do
+  src="${entry%%=*}"
+  rel="${entry#*=}"
+  dst="${DEST_DIR}/${rel}"
+  stale="${DEST_DIR}/${src}"
+  [[ -f "${stale}" && "${stale}" != "${dst}" ]] || continue
+  recorded="$(record_get "${stale}")"
+  if cmp -s "${SOURCE_DIR}/${src}" "${stale}" || { [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${stale}")" ]]; }; then
+    rm -f "${stale}"
+    record_drop "${stale}"
+    log "removed stale flat install ${stale}"
+  elif [[ "${FORCE}" == "1" ]]; then
+    rm -f "${stale}"
+    record_drop "${stale}"
+    log "moved out of the way, it differed and was not this installer's (--force) ${stale}"
+  else
+    printf "ERROR: %s is left over from an older flat layout and differs from %s.\n" "${stale}" "${SOURCE_DIR}/${src}" >&2
+    diff -u "${stale}" "${SOURCE_DIR}/${src}" >&2 || true
+    fail "pi would read it as an extension; move it away yourself, or run with --force"
+  fi
+done
+
 for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
@@ -140,26 +204,40 @@ for entry in ${entries}; do
   dst="${DEST_DIR}/${rel}"
   [[ -f "${src_file}" ]] || fail "this installer is missing its source: ${src_file}"
   if [[ -f "${dst}" ]] && ! cmp -s "${src_file}" "${dst}"; then
-    if [[ "${FORCE}" == "1" ]]; then
+    recorded="$(record_get "${dst}")"
+    if [[ -n "${recorded}" && "${recorded}" == "$(sha_of "${dst}")" ]]; then
       install -D -m 644 "${src_file}" "${dst}"
-      log "replaced ${dst} (it differed; --force)"
+      record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
+      log "updated ${dst} - the bytes here were the ones this installer left, and ${src} has moved on"
+      updated=$((updated + 1))
+    elif [[ "${FORCE}" == "1" ]]; then
+      install -D -m 644 "${src_file}" "${dst}"
+      record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
+      log "replaced ${dst} (the bytes here are not the ones this installer wrote; --force)"
       installed=$((installed + 1))
     else
-      printf "ERROR: %s exists and differs from %s - this installer did not write it.\n" "${dst}" "${src_file}" >&2
+      printf "ERROR: %s exists and differs from %s, and its bytes are not the bytes this installer wrote" "${dst}" "${src_file}" >&2
+      if [[ -z "${recorded}" ]]; then
+        printf "; there is no record of this file in %s at all.\n" "${RECORD}" >&2
+      else
+        printf "; the record says it left %s here, and the file now reads %s.\n" "${recorded:0:12}" "$(sha_of "${dst}" | cut -c1-12)" >&2
+      fi
       diff -u "${dst}" "${src_file}" >&2 || true
       fail "refusing to overwrite a file it did not install; rerun with --force to replace it"
     fi
   elif [[ -f "${dst}" ]]; then
+    record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
     log "unchanged ${dst}"
     unchanged=$((unchanged + 1))
   else
     install -D -m 644 "${src_file}" "${dst}"
+    record_put "${dst}" "$(sha_of "${dst}")" "${src_file}"
     log "installed ${dst}"
     installed=$((installed + 1))
   fi
 done
 
-printf "agent extensions: %d installed, %d unchanged -> %s\n" "${installed}" "${unchanged}" "${DEST_DIR}"
+printf "agent extensions: %d installed, %d updated, %d unchanged -> %s\n" "${installed}" "${updated}" "${unchanged}" "${DEST_DIR}"
 printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
 printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"
 printf "activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.\n"

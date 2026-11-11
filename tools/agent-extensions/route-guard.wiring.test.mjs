@@ -1,0 +1,163 @@
+// Holds route-guard.ts: the two seams it subscribes to, what each returns, and what neither touches. A fake pi
+// records the handlers and fires them by hand, so the block is a value and no call is ever run.
+//   node --test tools/agent-extensions/route-guard.wiring.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { default as activate, gateFor, noteFor, makeDeps } from "./route-guard.ts";
+import core from "./route-guard-core.js";
+
+function fakePi() {
+	const handlers = {};
+	return {
+		handlers,
+		on(event, fn) {
+			const list = handlers[event] || [];
+			list.push(fn);
+			handlers[event] = list;
+		},
+		async fire(event, arg) {
+			let out;
+			for (const fn of handlers[event] || []) out = await fn(arg, {});
+			return out;
+		},
+	};
+}
+
+function host(over) {
+	const logged = [];
+	const pi = fakePi();
+	activate(pi, Object.assign({ mode: () => "block", log: (line) => logged.push(line) }, over || {}));
+	return { pi, logged };
+}
+
+const bash = (command, over) => Object.assign({ toolName: "bash", toolCallId: "c1", input: { command }, content: [{ type: "text", text: "the file, printed" }] }, over || {});
+
+/** Everything the guard said about calls, with the line it says once at load taken out. */
+const spoken = (logged) => logged.filter((line) => !line.startsWith("route-guard: watching the shell"));
+
+test("the extension stands at both seams of a tool call and nowhere else", () => {
+	const h = host();
+	assert.deepEqual(Object.keys(h.pi.handlers).sort(), ["tool_call", "tool_result"]);
+});
+
+test("a search for a name is blocked before it runs, and the reason names the tool and the way out", async () => {
+	const h = host();
+	const blocked = await h.pi.fire("tool_call", bash("rg -n resolveCachePath ."));
+	assert.equal(blocked.block, true);
+	assert.match(blocked.reason, /symbol_search/);
+	assert.match(blocked.reason, /send the same command again/);
+	assert.equal(h.logged.at(-1), "route-guard: refused one search-symbol-or-literal call and named symbol_search");
+	assert.equal(h.logged.length, 2, `the load line and the refusal, and nothing else between them: ${h.logged.join(" | ")}`);
+	assert.match(h.logged[0], /^route-guard: watching the shell under mode "block"/, "a machine should say which policy it booted under");
+});
+
+test("the same row is refused once per session, and the second attempt through is annotated instead", async () => {
+	const h = host();
+	assert.equal((await h.pi.fire("tool_call", bash("cat main.go"))).block, true);
+	assert.equal(await h.pi.fire("tool_call", bash("sed -n '1,5p' main.go")), undefined, "read-a-file was refused once already");
+	const patched = await h.pi.fire("tool_result", bash("sed -n '1,5p' main.go"));
+	assert.match(patched.content.at(-1).text, /read-a-file/);
+	assert.equal(patched.content[0].text, "the file, printed", "the tool's own text is first and untouched");
+});
+
+test("a call the table leaves to the shell passes both seams without a word", async () => {
+	const h = host();
+	for (const command of ["git status", "go test ./...", "node tools/measure/bash-census.mjs"]) {
+		assert.equal(await h.pi.fire("tool_call", bash(command)), undefined, command);
+		assert.equal(await h.pi.fire("tool_result", bash(command)), undefined, command);
+	}
+	assert.deepEqual(spoken(h.logged), [], "the shell's own rows cost no words at all");
+});
+
+test("a tool other than the shell is not the guard's business at all", async () => {
+	const h = host();
+	assert.equal(await h.pi.fire("tool_call", { toolName: "grep", input: { pattern: "x" } }), undefined);
+	assert.equal(await h.pi.fire("tool_result", { toolName: "read", input: { path: "x.go" }, content: [] }), undefined);
+});
+
+test("PIBOT_ROUTE_GUARD=note leaves the call alone and speaks afterwards; =off says nothing at all", async () => {
+	const noted = host({ mode: () => "note" });
+	assert.equal(await noted.pi.fire("tool_call", bash("cat main.go")), undefined, "note mode never blocks");
+	assert.match((await noted.pi.fire("tool_result", bash("cat main.go"))).content.at(-1).text, /read-a-file/);
+
+	const off = host({ mode: () => "off" });
+	assert.equal(await off.pi.fire("tool_call", bash("cat main.go")), undefined);
+	assert.equal(await off.pi.fire("tool_result", bash("cat main.go")), undefined);
+	assert.deepEqual(off.logged, [], "off is silent at load and at the call, not merely unblocking");
+});
+
+test("a host without an event bus is told, in its own log, that nothing will be met", () => {
+	const logged = [];
+	activate({ settings: {} }, { log: (line) => logged.push(line), mode: () => "block" });
+	assert.match(logged.join(" | "), /no event bus/);
+});
+
+test("escalate - the default - refuses once and answers the same row in place the second time", async () => {
+	const h = host({ mode: () => "escalate" });
+	assert.equal((await h.pi.fire("tool_call", bash("rg -n resolveCachePath ."))).block, true, "the first call at the row is refused, so the model makes the choice itself");
+
+	const event = bash("rg -n otherName .");
+	assert.equal(await h.pi.fire("tool_call", event), undefined, "the second call is not refused");
+	assert.match(event.input.command, /^ripwire '\.' --grep='otherName' \|\| rg -n otherName \.$/, `the call was answered in place: ${event.input.command}`);
+
+	const patched = await h.pi.fire("tool_result", { ...event, content: [{ type: "text", text: "<grep pattern=... />" }] });
+	assert.match(patched.content[0].text, /^\[route\].*symbol_search/, "the label of a replaced call comes before the answer, not under it");
+	assert.equal(patched.content[1].text, "<grep pattern=... />", "the answer itself is untouched");
+});
+
+test("a replaced call is labelled once: the waiting entry is spent, not kept", async () => {
+	const h = host({ mode: () => "escalate" });
+	assert.equal((await h.pi.fire("tool_call", bash("rg -n first ."))).block, true, "the row's refusal is spent before anything is answered in place");
+	const event = bash("rg -n oneName .");
+	await h.pi.fire("tool_call", event);
+	const first = await h.pi.fire("tool_result", event);
+	assert.match(first.content[0].text, /^\[route\]/);
+	const again = await h.pi.fire("tool_result", { ...event, content: [{ type: "text", text: "the same bytes, asked again" }] });
+	assert.equal(again, undefined, "a spent label is not attached to a second result: nothing waits for a call that already answered");
+});
+
+test("the mode a session runs under is the environment's, and nothing else decides it", () => {
+	const was = process.env.PIBOT_ROUTE_GUARD;
+	try {
+		process.env.PIBOT_ROUTE_GUARD = "";
+		assert.equal(makeDeps({ log: () => undefined }).mode(), "escalate", "no setting means the sequence, not a stance");
+		process.env.PIBOT_ROUTE_GUARD = "off";
+		assert.equal(makeDeps({ log: () => undefined }).mode(), "off");
+		process.env.PIBOT_ROUTE_GUARD = "NoTe";
+		assert.equal(makeDeps({ log: () => undefined }).mode(), "note", "a mode typed in any case is the mode asked for");
+	} finally {
+		if (was === undefined) delete process.env.PIBOT_ROUTE_GUARD;
+		else process.env.PIBOT_ROUTE_GUARD = was;
+	}
+});
+
+test("every tool the guard names is a name a session of this machine is actually given", () => {
+	// The refusal sends a caller to a tool by name. A name no session can be given is the defect this repository
+	// already has a checker for in guidance text; here the same claim is held over the guard's own table.
+	const table = readFileSync(join(import.meta.dirname, "..", "agent-rules", "AGENTS.md"), "utf8");
+	for (const [bucket, route] of core.ROUTE) {
+		assert.ok(table.includes(route.tool), `${route.tool} (${bucket}) is not named by the table the guard cites`);
+	}
+	for (const row of [...core.ROUTE.keys(), "count-something", "build-or-test", "version-history", "the-machine-itself", "shell-glue", "unrouted"]) {
+		assert.ok(table.includes(row), `the table lost the row "${row}" the guard and the census both group by`);
+	}
+});
+
+test("the decision made over an event and the decision made over a bare command are the same function", () => {
+	const counts = new Map();
+	const waiting = new Map();
+	const deps = makeDeps({ mode: () => "escalate", log: () => undefined });
+	const a = gateFor(bash("grep -rn Thing ."), deps, counts, waiting);
+	assert.equal(a.block, true);
+	const b = core.decide("grep -rn Thing .", { counts, mode: "escalate" });
+	assert.equal(b.action, "substitute", "the gate and the core share one tally, so a session is refused once and then answered");
+	const event = bash("grep -rn Other .");
+	gateFor(event, deps, counts, waiting);
+	assert.notEqual(event.input.command, "grep -rn Other .", "the gate rewrote the call it let through");
+	const patched = noteFor(event, deps, counts, waiting);
+	assert.match(patched.content[0].text, /^\[route\][\s\S]*symbol_search/, "the answer is labelled with the tool it came from, in front of the bytes");
+});
