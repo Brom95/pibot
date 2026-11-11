@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
-# The machine's own pi-lens settings, generated from what this machine has installed.
+# The machine's own pi-lens settings, generated from what this machine's pi-lens actually did.
 #
 # pi-lens is a third-party extension: MIT, its sources are not in this repository, so everything pibot does
 # with it is a settings file. Two kinds of fact reach that file, and they belong in different places:
 #
-#   what THIS machine has installed   a runner whose binary is absent here costs a dispatch and a failure
-#                                     every time one is tried, and the answer changes the moment the reader
-#                                     installs a binary - so it is generated, never hand-edited
+#   what this machine's pi-lens failed at   a runner that times out or cannot spawn costs the turn it was
+#                                     called on, and the tool's own log says which one, and when
 #   what THIS PROJECT's voice is      a report script that prints by design is not a leftover console.log -
 #                                     that rule belongs to the repository and lives in the repository's own
 #                                     .pi-lens.json
 #
 # Which is why a settings file under a project root that lists Python runners is wrong the moment the reader
-# opens a Python project: the first kind of fact follows the machine, not the checkout. Re-run this after
-# installing a linter and its runner comes back on its own, on every project this machine opens.
+# opens a Python project: the first kind of fact follows the machine, not the checkout.
+#
+# Why the log, and not "is the binary on the path". An earlier version of this file asked the shell whether a
+# binary existed, and turned off eleven runners on the answer. That was wrong twice over, and a write of one
+# deliberately broken file proved it: with that file in place, `frozen = 2` on a `const` and two other defects
+# in the same file passed without a word, because the checker that reports them - biome - has no binary either,
+# and pi-lens reaches it another way and it works. Turned back on, the same write raised three blockers again.
+# So the only honest source for "this runner cannot do its work" is the tool saying so itself:
+#
+#   {"message":"Runner markdownlint failed: Error: Runner markdownlint timed out after 30000ms",...}
+#
+# One such line is worth thirty seconds of a turn, which is why one line is enough to act on. The setting lifts
+# itself: the log is read over a window (PIBOT_LENS_WINDOW_DAYS, seven days by default), so a runner the reader
+# fixed by installing its binary comes back when the old lines fall out of the window, without anyone editing
+# a settings file.
 #
 # The generator owns two keys of the file and nothing else: dispatch.disabledRunners and
 # lsp.disabledServers. Every other key, and every other subkey of those two, is the reader's and is written
@@ -34,61 +46,38 @@ for ((i = 1; i <= $#; i++)); do
     --config) i=$((i + 1)); CONFIG="${!i}" ;;
     --config=*) CONFIG="${arg#--config=}" ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ERROR: unknown argument: ${arg}" >&2; exit 2 ;;
   esac
 done
 
-# The runners pi-lens tries by itself because of a file's type - a write or an edit of one file, not a scan of
-# the tree - and the binary each one needs. Why it is worth naming them: measured in this machine's log, one
-# write of one markdown file under openspec/ cost `Runner markdownlint failed: Error: Runner markdownlint timed
-# out after 30000ms` - thirty seconds of a turn spent on a linter this machine does not have, and pibot's work
-# is mostly markdown. The same log counts the spawn failures it could not even time out: gopls 15,
-# yaml-language-server 10, bash-language-server 9, vscode-json-language-server 8, pyright-langserver 4.
+PI_LENS_HOME="${PI_LENS_HOME:-${HOME}/.pi-lens}"
+WINDOW_DAYS="${PIBOT_LENS_WINDOW_DAYS:-7}"
+
+# Every id the installed pi-lens accepts in dispatch.disabledRunners: each one survived a probe of the
+# installed pi-lens 4.4.11 on 2026-11-11 without being itemised `config-ignored` (PILENS_CFG_0005), or answered
+# `disabled-by-config` in effective_config. The log decides which of them to turn off; this list decides which
+# of them can be named at all, because an id pi-lens does not know is dropped, silently for the reader and
+# expensively for the next reader who believes the line.
 #
-# So the probe asks the question pi-lens asks, not the question a shell asks. pi-lens resolves a tool from PATH
-# and from the directories it fills itself (~/.pi-lens/bin for release binaries, ~/.pi-lens/pip-tools/bin for
-# pip tools), and what it resolves there works: ruff and yamllint live in the venv and run, so this generator
-# must not disable them - a PATH-only probe would have disabled three working linters on this machine.
-#
-# An id pi-lens does not know is dropped by its own schema check (PILENS_CFG_0005, counted by effective_config,
-# itemised per tier in its ledger), so this list holds only ids measured accepted: each one appeared in a
-# `disabled-by-config` answer of effective_config, or survived a probe of the installed pi-lens 4.4.11 on
-# 2026-11-11 without being itemised as config-ignored.
-#
-# Not in this list, with the measurement that keeps it out: the Python linter. Both `ruff-lint` and `ruff` were
-# itemised `config-ignored` (PILENS_CFG_0005) by the installed pi-lens, so naming either would write a line the
-# tool drops and leave the reader believing a runner is off when nothing turned it off. ruff is installed in
-# this machine's pi-lens venv and runs; a machine without it would dispatch it, and the id to turn it off is
-# still unnamed here - re-measure it against `effective_config` before adding a line.
-#
-# Deliberately absent: the security and project-wide passes (gitleaks, govulncheck, zizmor, trivy-config,
-# jscpd, knip, madge, fallow) - those are asked for rather than dispatched per file type, and switching them
-# off would cost the reader a capability on projects where he does want it.
-MANIFEST=(
-  "eslint|eslint"
-  "oxlint|oxlint"
-  "biome|biome"
-  "biome-check-json|biome"
-  "basedpyright|basedpyright"
-  "mypy|mypy"
-  "markdownlint|markdownlint"
-  "yamllint|yamllint"
-  "hadolint|hadolint"
-  "golangci-lint|golangci-lint"
-  "rust-clippy|cargo-clippy"
-  "rubocop|rubocop"
+# Measured NOT accepted, and so never to be added here: ruff, ruff-lint, deno, prettier, shellcheck, fallow,
+# pyright - each was itemised as dropped.
+ACCEPTED=(
+  eslint oxlint biome biome-check-json basedpyright mypy markdownlint yamllint hadolint
+  golangci-lint rust-clippy rubocop zizmor gitleaks govulncheck trivy-config jscpd knip madge
 )
 
-# Language servers whose process pi-lens spawns from PATH. Only the two measured on this machine's log: `bash`
-# announced itself with a spawn failure for every shell file, and `deno` is the second server chosen for a
-# .mjs file. A server whose binary is present is never named here.
+# Language servers whose process pi-lens spawns from PATH, and the binary it spawns. Only the two this
+# machine's log named with a spawn failure classified `tool-not-found` - `bash-language-server` nine times,
+# `deno` beside it. The log also names yaml-language-server (10), vscode-json-language-server (8) and
+# pyright-langserver (4), and no id is written for them here, because a server id that does not match what
+# pi-lens calls its server would turn off a working thing; mapping those three is a measurement still owed.
+#
+# A server is asked of the path, not of the log, and the difference is real: pi-lens reaches a runner through
+# package managers as well, but a server only spawns. gopls is the proof - fifteen `tool-not-found` lines while
+# it sat in ~/go/bin, and the answer names the `go` server `selected` after it was put on the path.
 SERVERS=("bash|bash-language-server" "deno|deno")
 
-disabled_runners=()
-
-# The question pi-lens asks. PATH first, then the directories pi-lens fills for itself.
-PI_LENS_HOME="${PI_LENS_HOME:-${HOME}/.pi-lens}"
 have() {
   local name="$1" dir
   command -v "${name}" >/dev/null 2>&1 && return 0
@@ -98,14 +87,65 @@ have() {
   return 1
 }
 
-for entry in "${MANIFEST[@]}"; do
-  have "${entry##*|}" || disabled_runners+=("${entry%%|*}")
-done
-
 disabled_servers=()
 for entry in "${SERVERS[@]}"; do
   have "${entry##*|}" || disabled_servers+=("${entry%%|*}")
 done
+
+disabled_runners=()
+while IFS= read -r id; do
+  [[ -z "${id}" ]] && continue
+  for accepted in "${ACCEPTED[@]}"; do
+    [[ "${id}" == "${accepted}" ]] && disabled_runners+=("${id}") && break
+  done
+done < <(
+  python3 - "${PI_LENS_HOME}" "${WINDOW_DAYS}" <<'PY'
+import glob, json, os, re, sys
+from datetime import datetime, timedelta, timezone
+
+home, days = sys.argv[1], int(sys.argv[2])
+cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+pattern = re.compile(r"Runner ([a-z][a-z0-9._-]*) (?:failed|timed out)")
+
+files = sorted(glob.glob(os.path.join(home, "*.log"))) + sorted(glob.glob(os.path.join(home, "logs", "*.jsonl")))
+newest = {}
+for path in files:
+    try:
+        handle = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        continue
+    with handle:
+        for line in handle:
+            if '"Runner ' not in line and "Runner " not in line:
+                continue
+            ts = None
+            try:
+                record = json.loads(line)
+                message = record.get("message") or ""
+                ts = record.get("ts")
+            except ValueError:
+                message = line
+                found = re.search(r'"ts":"([^"]+)"', line)
+                ts = found.group(1) if found else None
+            match = pattern.search(str(message))
+            if not match:
+                continue
+            try:
+                when = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                continue
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            if when < cutoff:
+                continue
+            runner = match.group(1)
+            if runner not in newest or when > newest[runner]:
+                newest[runner] = when
+
+for runner in sorted(newest):
+    print(runner)
+PY
+)
 
 state="$(
   python3 - "${CONFIG}" "${FORCE}" "${VERB}" "${disabled_runners[@]:-}" -- "${disabled_servers[@]:-}" <<'PY'
@@ -178,8 +218,8 @@ detail="${state#*$'\t'}"
 
 case "${word}" in
   installed)
-    printf '%-9s %s  (%d runner(s), %d language server(s) off for want of their binary)\n' \
-      "installed" "${CONFIG}" "${#disabled_runners[@]}" "${#disabled_servers[@]}"
+    printf '%-9s %s  (%d runner(s) the tool itself named as failed within %s day(s); %d language server(s) off for want of their binary)\n' \
+      "installed" "${CONFIG}" "${#disabled_runners[@]}" "${WINDOW_DAYS}" "${#disabled_servers[@]}"
     ;;
   differs)
     printf '%-9s %s  (not what this machine would generate today: %d runner(s), %d language server(s) belong off)\n' \
@@ -187,8 +227,8 @@ case "${word}" in
     if [[ "${VERB}" == "check" ]]; then exit 1; fi
     ;;
   replaced)
-    printf '%-9s %s  (%d runner(s), %d language server(s) off for want of their binary)\n' \
-      "replaced" "${CONFIG}" "${#disabled_runners[@]}" "${#disabled_servers[@]}"
+    printf '%-9s %s  (%d runner(s) the tool itself named as failed within %s day(s); %d language server(s) off for want of their binary)\n' \
+      "replaced" "${CONFIG}" "${#disabled_runners[@]}" "${WINDOW_DAYS}" "${#disabled_servers[@]}"
     ;;
   unowned)
     printf '%-9s %s  (%s; --force says the file is yours to give)\n' \
@@ -206,6 +246,9 @@ case "${word}" in
 esac
 
 if [[ "${VERB}" == "install" && "${#disabled_runners[@]}" -gt 0 ]]; then
-  printf 'off: %s\n' "${disabled_runners[*]}"
-  printf 'servers off: %s\n' "${disabled_servers[*]:-none}"
+  printf 'off, because pi-lens itself said so: %s\n' "${disabled_runners[*]}"
+fi
+
+if [[ "${VERB}" == "install" && "${#disabled_servers[@]}" -gt 0 ]]; then
+  printf 'servers off, because their process is not on this machine: %s\n' "${disabled_servers[*]}"
 fi
