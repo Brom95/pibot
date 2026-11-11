@@ -30,7 +30,7 @@ export const SESSIONS = join(homedir(), ".pi/agent/sessions");
 
 /** A report is printed, not returned; stdout is written directly so the report itself is the product. */
 function say(text) {
-	process.stdout.write(text + "\n");
+	process.stdout.write(`${text}\n`);
 }
 
 /**
@@ -113,7 +113,13 @@ export function defaultGrouper({ tablePath = null, env = process.env } = {}) {
 	return makeGrouper({ table: loadGuidanceTable({ path: tablePath || installedTablePath(env), env }) });
 }
 
-/** The tool calls one transcript line carries, in the order the model asked them. */
+/** The tool calls one transcript line carries, in the order the model asked them.
+ *
+ * `at` is the instant the transcript stamped the line that carries the call, in milliseconds, or null when the
+ * record has no stamp. It belongs to the call and not to the file: a session is a long-lived thing, and the last
+ * write of a file says nothing about when the call inside it was made - which is what a window asked of a session
+ * that spans the boundary needs to know.
+ */
 export function callsInLine(line) {
 	let rec;
 	try {
@@ -124,6 +130,8 @@ export function callsInLine(line) {
 	if (rec.type !== "message") return [];
 	const content = rec.message?.content;
 	if (!Array.isArray(content)) return [];
+	const stamp = typeof rec.timestamp === "string" ? Date.parse(rec.timestamp) : NaN;
+	const at = Number.isNaN(stamp) ? null : stamp;
 	const out = [];
 	for (const block of content) {
 		if (block.type !== "toolCall" && block.type !== "tool_use") continue;
@@ -135,25 +143,48 @@ export function callsInLine(line) {
 				input = {};
 			}
 		}
-		out.push({ tool: block.name || "?", input });
+		out.push({ tool: block.name || "?", input, at });
 	}
 	return out;
 }
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [], window: null, table: null };
+	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [], window: null, windowAsked: null, table: null, undated: 0 };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 
 
-/** Fill a tally from the transcript lines of one session file. */
-export function countLines(lines, t = tally(), group = makeGrouper({})) {
+/** Fill a tally from the transcript lines of one session file.
+ *
+ * `bounds` is a window in the instant form `resolveInstant` answers, `{ from, to }` with either end null. When one
+ * is set, a call is kept by its own stamp: a call outside the window is not counted, and a call with no stamp is
+ * not counted either - it cannot be placed - but it is tallied in `undated` so a window can say what it left out.
+ * Without a window every call counts, stamped or not, and the covered instants come from the stamps that exist.
+ */
+export function countLines(lines, t = tally(), group = makeGrouper({}), bounds = null) {
 	t.files++;
 	if (!t.table) t.table = { source: group.source, path: group.table, drift: group.drift, calls: 0 };
+	const cut = bounds && (bounds.from !== null || bounds.to !== null) ? bounds : null;
+	let keptHere = 0;
+	const stamp = (at) => {
+		if (at === null) return;
+		if (t.window === null) t.window = { from: at, to: at };
+		else t.window = { from: Math.min(t.window.from, at), to: Math.max(t.window.to, at) };
+	};
 	for (const line of lines) {
 		for (const call of callsInLine(line)) {
+			if (cut) {
+				if (call.at === null) {
+					t.undated++;
+					continue;
+				}
+				if (cut.from !== null && call.at < cut.from) continue;
+				if (cut.to !== null && call.at > cut.to) continue;
+			}
+			keptHere++;
+			stamp(call.at);
 			bump(t.outer, call.tool);
 			if (call.tool === "bash" && typeof call.input.command === "string") {
 				t.table.calls++;
@@ -174,6 +205,7 @@ export function countLines(lines, t = tally(), group = makeGrouper({})) {
 			}
 		}
 	}
+	if (keptHere > 0) t.filesWithCalls++;
 	return t;
 }
 
@@ -209,20 +241,23 @@ export function resolveInstant(raw, now = Date.now()) {
 export function countSessions({ filter = "", perProject = 40, sinceDays = 0, since = "", until = "", root = SESSIONS, group = null } = {}) {
 	const grouper = group || defaultGrouper({});
 	const t = tally();
-	const window = { from: null, to: null };
-	const from = since ? resolveInstant(since) : sinceDays ? resolveInstant(sinceDays) : NaN;
-	const to = until ? resolveInstant(until) : NaN;
+	let from = NaN;
+	if (since !== "") from = resolveInstant(since);
+	else if (sinceDays) from = resolveInstant(sinceDays);
+	const to = until === "" ? NaN : resolveInstant(until);
 	if (since && Number.isNaN(from)) throw new Error(`countSessions: --since is neither an instant the clock can read nor a number of days: ${since}`);
 	if (until && Number.isNaN(to)) throw new Error(`countSessions: --until is neither an instant the clock can read nor a number of days: ${until}`);
+	const bounds = { from: Number.isNaN(from) ? null : from, to: Number.isNaN(to) ? null : to };
 	// What was asked for, in the two forms it can be asked in, next to what the transcripts actually covered. A
 	// window quoted in a report is a claim about a period, and the period is not the same thing as the filter a
 	// mistyped flag turned into - which is the mistake this line exists to make visible.
 	t.windowAsked = {
 		since: since || (sinceDays ? `${sinceDays} days back from the clock` : ""),
 		until: until || "",
-		from: Number.isNaN(from) ? null : new Date(from).toISOString(),
-		to: Number.isNaN(to) ? null : new Date(to).toISOString(),
+		from: bounds.from === null ? null : new Date(bounds.from).toISOString(),
+		to: bounds.to === null ? null : new Date(bounds.to).toISOString(),
 	};
+	t.undatedAsk = bounds.from !== null || bounds.to !== null;
 	let dirs;
 	try {
 		dirs = readdirSync(root).sort();
@@ -241,30 +276,28 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, sin
 			continue;
 		}
 		names.sort();
-		if (!Number.isNaN(from) || !Number.isNaN(to)) {
-			names = names.filter((n) => {
-				const at = statSync(join(dir, n)).mtimeMs;
-				return (!Number.isNaN(from) ? at >= from : true) && (!Number.isNaN(to) ? at <= to : true);
-			});
+		// A file whose last write lies before the window's start cannot hold a call inside it, and reading it is
+		// the one cut that is safe to make by mtime. There is no matching cut at the far end: a session still being
+		// written this minute holds the calls of every hour before that minute, and cutting it away by its last
+		// write is how a window asking for "before the install" lost the very session that spans the install.
+		if (bounds.from !== null) {
+			names = names.filter((n) => statSync(join(dir, n)).mtimeMs >= bounds.from);
 		}
-	if (perProject > 0) names = names.slice(-perProject);
+		if (perProject > 0) names = names.slice(-perProject);
 		for (const name of names) {
-			const at = statSync(join(dir, name)).mtimeMs;
-			if (window.from === null || at < window.from) window.from = at;
-			if (window.to === null || at > window.to) window.to = at;
 			let raw;
 			try {
 				raw = readFileSync(join(dir, name), "utf8");
 			} catch {
 				continue;
 			}
-			countLines(raw.split("\n"), t, grouper);
+			countLines(raw.split("\n"), t, grouper, bounds);
 		}
 	}
-	// The window the reading actually covers: the two instants the oldest and newest session read were last
-	// written at, not the two the caller asked for. A window asked for beyond what the machine holds is
-	// reported by what it holds, so a quoted window never claims more than the transcripts show.
-	if (window.from !== null) t.window = { from: new Date(window.from).toISOString(), to: new Date(window.to).toISOString() };
+	// The two instants the reading covers, stated once at the end and in the form a report quotes. Inside the
+	// counting they are milliseconds, because a window is compared against milliseconds; a caller who wants to read
+	// them should not have to know that.
+	if (t.window) t.window = { from: new Date(t.window.from).toISOString(), to: new Date(t.window.to).toISOString() };
 	return t;
 }
 
@@ -282,7 +315,8 @@ const printMap = (title, m, n = 40) => {
 export function report(t, _argv = []) {
 	const filter = t.filter || "";
 	const limit = t.perProject ? `  (newest ${t.perProject} sessions per project)` : "";
-	say(`session files read: ${t.files}${filter ? `  (filter: ${filter})` : ""}${limit}`);
+	const held = t.filesWithCalls === t.files ? "" : `, of which ${t.filesWithCalls} hold a call inside the window`;
+	say(`session files read: ${t.files}${filter ? `  (filter: ${filter})` : ""}${limit}${held}`);
 	say(`grouped by ${t.table ? t.table.source : "a table nobody read"}`);
 	if (t.table && t.table.drift && (t.table.drift.codeOnly.length || t.table.drift.tableOnly.length)) {
 		if (t.table.drift.codeOnly.length) {
@@ -295,7 +329,8 @@ export function report(t, _argv = []) {
 	if (t.windowAsked && (t.windowAsked.since || t.windowAsked.until)) {
 		say(`window asked for: since ${t.windowAsked.since}${t.windowAsked.from ? ` (${t.windowAsked.from})` : ""}${t.windowAsked.until ? `, until ${t.windowAsked.until}${t.windowAsked.to ? ` (${t.windowAsked.to})` : ""}` : ""}`);
 	}
-	if (t.window) say(`the reading covers ${t.window.from} .. ${t.window.to} - the last write of the oldest and newest session read`);
+	if (t.window) say(`the reading covers ${t.window.from} .. ${t.window.to} - the first and last call counted, by the stamp the transcript gave it`);
+	if (t.undatedAsk && t.undated) say(`  ${t.undated} calls carried no stamp and a window cannot place them, so they are not counted here`);
 	printMap("outer tool calls", t.outer);
 	printMap("inside codemode scripts", t.inner);
 	printMap("bash calls, one row per call, by the first thing in them that is not shell glue", t.callBuckets);

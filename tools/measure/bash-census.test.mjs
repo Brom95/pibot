@@ -12,9 +12,16 @@ import { join } from "node:path";
 
 import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED } from "./bash-census.mjs";
 
-/** One pi transcript record holding a single tool call, in the shape pi writes it. */
-function callRecord(tool, input) {
-	return JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", name: tool, input }] } });
+/** One pi transcript record holding a single tool call, in the shape pi writes it.
+ *
+ * `at` is the stamp pi gives the record. A window is asked of calls, not of files, and pi writes the stamp on every
+ * message - so a fixture without one is not a transcript, it is a shape that only the census's own shortcut would
+ * read.
+ */
+function callRecord(tool, input, at = "") {
+	const rec = { type: "message", message: { role: "assistant", content: [{ type: "toolCall", name: tool, input }] } };
+	if (at) rec.timestamp = at;
+	return JSON.stringify(rec);
 }
 
 test("a pipeline is counted as the questions it answers, not as one bash call", () => {
@@ -195,6 +202,41 @@ test("the installed table is what a run groups by, and it has no drift on this m
 	}
 });
 
+// A session is long-lived, and pi writes the call's own instant into every message line. A file's last write says
+// nothing about when the calls inside it were asked, and the old cut by last write therefore put a session that
+// spans the instant wholly on one side: the window "before the routing table landed" lost the calls that afternoon
+// had already made after it, and "after" inherited the morning's. The stamp on the line is the only honest cut.
+test("a session that spans the window is cut by the stamp on each call, not by the file's last write", () => {
+	const root = mkdtempSync(join(tmpdir(), "census-span-"));
+	try {
+		mkdirSync(join(root, "--repo--"), { recursive: true });
+		const one = join(root, "--repo--", "2026-11-11T10-00-00-000Z_span.jsonl");
+		const stamped = [
+			callRecord("bash", { command: "cat morning.go" }, "2026-11-11T10:00:00.000Z"),
+			callRecord("bash", { command: "cat afternoon.go" }, "2026-11-11T14:00:00.000Z"),
+		].join("\n");
+		// One call the transcript never stamped, which a window cannot place anywhere.
+		writeFileSync(one, `${stamped}\n${callRecord("bash", { command: "cat undated.go" })}\n`);
+		utimesSync(one, new Date("2026-11-11T18:00:00Z"), new Date("2026-11-11T18:00:00Z"));
+
+		const before = countSessions({ root, perProject: 0, until: "2026-11-11T12:00:00Z" });
+		assert.equal(before.outer.get("bash"), 1, `the morning call is before the cut and belongs to this window alone: ${before.outer.get("bash")}`);
+		assert.deepEqual([before.window.from, before.window.to], ["2026-11-11T10:00:00.000Z", "2026-11-11T10:00:00.000Z"], "the window a reading covers is the first and last call counted, not the file's write");
+
+		const after = countSessions({ root, perProject: 0, since: "2026-11-11T12:00:00Z" });
+		assert.equal(after.outer.get("bash"), 1, "the afternoon half of the same session is the other window's");
+		assert.deepEqual([after.window.from, after.window.to], ["2026-11-11T14:00:00.000Z", "2026-11-11T14:00:00.000Z"]);
+
+		// A call with no stamp is neither window's, and the reading says how many it could not place.
+		assert.equal(after.undated, 1, "unstamped calls are counted as unstamped, not dropped in silence");
+		const whole = countSessions({ root, perProject: 0 });
+		assert.equal(whole.outer.get("bash"), 3, "with no window asked, everything counts");
+		assert.equal(whole.filesWithCalls, 1, "the report names the files that actually held a counted call");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("a window is an instant or a number of days, and a bare number means days back from the clock", () => {
 	const now = Date.parse("2026-11-11T12:00:00.000Z");
 	assert.equal(resolveInstant("2", now), now - 2 * 86400000, "`--since 2` means the last two days, which is what a person typing it means");
@@ -251,8 +293,8 @@ test("a window cut at two instants reads the sessions between them and names wha
 		mkdirSync(join(root, "--repo--"), { recursive: true });
 		const before = join(root, "--repo--", "2026-11-01T00-00-00-000Z_before.jsonl");
 		const after = join(root, "--repo--", "2026-11-10T00-00-00-000Z_after.jsonl");
-		writeFileSync(before, `${callRecord("bash", { command: "cat old.go" })}\n`);
-		writeFileSync(after, `${callRecord("bash", { command: "cat new.go" })}\n`);
+		writeFileSync(before, `${callRecord("bash", { command: "cat old.go" }, "2026-11-01T00:00:00.000Z")}\n`);
+		writeFileSync(after, `${callRecord("bash", { command: "cat new.go" }, "2026-11-10T00:00:00.000Z")}\n`);
 		for (const [file, when] of [[before, at("2026-11-01T00:00:00Z")], [after, at("2026-11-10T00:00:00Z")]]) {
 			utimesSync(file, when.at, when.mtime);
 		}
@@ -262,7 +304,11 @@ test("a window cut at two instants reads the sessions between them and names wha
 		assert.deepEqual([later.window.from, later.window.to], ["2026-11-10T00:00:00.000Z", "2026-11-10T00:00:00.000Z"]);
 
 		const earlier = countSessions({ root, perProject: 0, until: "2026-11-05T00:00:00Z" });
-		assert.equal(earlier.files, 1, "--until cuts the other way over the same fixture");
+		// Both files are read, because a file whose last write is after the cut can still hold calls made before
+		// it; what the cut removes is the calls, not the file. The old claim here was `files === 1`, which was the
+		// mtime shortcut talking, and the shortcut is what lost the spanning session.
+		assert.equal(earlier.files, 2, "--until reads both sessions, because only a last write before the start is safe to skip");
+		assert.equal(earlier.filesWithCalls, 1, "and the report says how many of them held a call inside the window");
 		assert.deepEqual([earlier.window.from, earlier.window.to], ["2026-11-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z"]);
 
 		const whole = countSessions({ root, perProject: 0 });
@@ -274,3 +320,4 @@ test("a window cut at two instants reads the sessions between them and names wha
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
