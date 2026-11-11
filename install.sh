@@ -78,7 +78,7 @@ BIN="${BIN_DIR}/${SERVICE_NAME}"
 # token, the build and the restart: a run that only wants to know whether this machine is the machine this
 # repository expects gets its answer, and its exit code, without an install happening around it.
 if [[ "${CHECK_ONLY}" == "1" ]]; then
-  "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}"
+  bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}"
   exit $?
 fi
 
@@ -231,13 +231,13 @@ chmod 644 "${UNIT_FILE}"
 # restart below: the bridge that comes back is a new pi process, and it is what loads the tools.
 if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping agent extensions (--no-agent-extensions)"
-  PIBOT_AGENT_EXTENSIONS=0 "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
+  PIBOT_AGENT_EXTENSIONS=0 bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
 else
   log "Installing agent extensions (repo_read / repo_edit) for pi processes"
   if [[ -n "${AGENT_EXTENSIONS_ONLY}" ]]; then
-    "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --extension="${AGENT_EXTENSIONS_ONLY}"
+    bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --extension="${AGENT_EXTENSIONS_ONLY}"
   else
-    "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
+    bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
   fi
 fi
 
@@ -248,17 +248,17 @@ if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping the machine-wide agent rules (--no-agent-extensions)"
 else
   log "Installing the machine-wide agent rules (the routing table between the shell and the tools)"
-  "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" install --repo-dir "${SCRIPT_DIR}"
+  bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" install --repo-dir "${SCRIPT_DIR}"
 fi
 
 # The skills of this repository, into the same pi directory: they are the rules a pi process reads, and
 # a rule that lives only in a checkout is read by nobody who works in another directory.
 if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping agent skills (--no-agent-extensions)"
-  PIBOT_AGENT_SKILLS=0 "${SCRIPT_DIR}/tools/agent-skills/install.sh"
+  PIBOT_AGENT_SKILLS=0 bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
 else
   log "Installing agent skills (openspec-artifact-writing) for pi processes"
-  "${SCRIPT_DIR}/tools/agent-skills/install.sh"
+  bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
 fi
 
 log "Installing / updating daemon"

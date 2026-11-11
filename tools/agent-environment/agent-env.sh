@@ -134,12 +134,17 @@ for part in "${PARTS[@]}"; do
 
   if [[ "${kind}" == "command" ]]; then
     step="${REPO_DIR}/${rel}"
-    if [[ ! -x "${step}" ]]; then
-      echo "ERROR: the repository declares ${rel} and does not hold it executable" >&2
+    if [[ ! -f "${step}" ]]; then
+      echo "ERROR: the repository declares ${rel} and does not hold it" >&2
       broken=$((broken + 1))
       continue
     fi
-    if output="$("${step}" "${VERB}" 2>&1)"; then rc=0; else rc=$?; fi
+    # Run through the interpreter the shebang names rather than through the bit. A clone checks a file out at
+    # whatever mode the repository recorded, and a working tree on a FUSE mount - which is what this repository
+    # sits on - reports every file executable whatever the index says. Both of those make the bit a thing to
+    # work around rather than a thing to trust, and the failure was measured: the rehearsal of a second machine
+    # died on `permission denied` because the tree it cloned carried no bit at all.
+    if output="$(bash "${step}" "${VERB}" 2>&1)"; then rc=0; else rc=$?; fi
     printf '%s\n' "${output}"
     if [[ ${rc} -ne 0 ]]; then
       broken=$((broken + 1))
