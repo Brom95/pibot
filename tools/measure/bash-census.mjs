@@ -632,7 +632,7 @@ export function readLedger(path, fs = { readFileSync }) {
 const shareOf = (n, all) => (all ? Math.round((n / all) * 100) : 0);
 
 /** The lines that say whether the last change worked, in the same shape the next one will be judged by. */
-export function ledgerDelta(prev, next) {
+export function ledgerDelta(prev, next, lead) {
 	const out = [];
 	const rate = (row) => ({
 		bash: shareOf(row.bash, row.asked),
@@ -652,7 +652,7 @@ export function ledgerDelta(prev, next) {
 		const verdict = gained ? "better" : "worse";
 		out.push(`  ${name}: ${x}% -> ${y}% (${sign}${y - x} pp, ${verdict})`);
 	};
-	out.push(`compared with the reading of ${prev.at || prev.from || "an earlier window"}, which saw ${prev.asked} asks; this one saw ${next.asked}:`);
+	out.push(lead || `compared with the reading of ${prev.at || prev.from || "an earlier window"}, which saw ${prev.asked} asks; this one saw ${next.asked}:`);
 	move("shell as a share of everything asked", a.bash, b.bash, true);
 	move("this installer's tools as a share", a.ours, b.ours, false);
 	move("pibot's own extensions as a share", a.own, b.own, false);
@@ -740,7 +740,8 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 				return Math.round((1000 * hit) / all) / 10;
 			};
 			const line = (label, x) =>
-				`  ${label}: ${String(x.filesWithCalls).padStart(3)} session(s), ${String(asked(x)).padStart(5)} calls - shell ${share(x, "outer", "bash")}%, pibot's own tools ${share(x, "origin", "pibot's own")}%, the installer's ${share(x, "origin", "what the installer brings")}%`;
+				`  ${label}: ${String(x.filesWithCalls).padStart(3)} session(s), ${String(asked(x)).padStart(5)} direct calls - shell ${share(x, "outer", "bash")}%, pibot's own tools ${share(x, "origin", "pibot's own")}%, the installer's ${share(x, "origin", "what the installer brings")}%`;
+			const denominators = "  (the two lines above are shares of the calls made directly to the harness; the verdicts below count everything asked, the calls made inside codemode scripts included - the same windows, two honest denominators, each named where it is used)";
 			say(`\ncut at ${effectRow.id}, live from ${effectRow.live_from}: "${effectRow.what}" [${effectRow.effect}]`);
 			say(`  ${effectRow.meaning}`);
 			say(line("before the cut", beforeWindow));
@@ -750,6 +751,14 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 				say(`  ${String((tallyNow.birthUnknown || 0) + (beforeWindow.birthUnknown || 0)).padStart(4)}  transcript(s) with no readable instant on the first line, kept out of the birthday line only`);
 			}
 			if (!asked(tallyNow)) say("  nothing was asked after the cut: no session has carried this change yet, so it has not been measured and no report should claim it was.");
+			// The judgment a cut exists for: the same row read twice, on either side of the moment it names. The
+			// comparison against the previous entry of the book is a different question - that one is "how does this
+			// window compare with the last window we looked at", and it answers nothing about this change.
+			if (asked(beforeWindow) && asked(tallyNow)) {
+				say(denominators);
+				say(`\n${ledgerDelta(ledgerRow(beforeWindow), ledgerRow(tallyNow), `the same cut read on both sides of it - ${effectRow.id}, live from ${effectRow.live_from}: ${[...beforeWindow.outer.values()].reduce((a, b) => a + b, 0)} direct calls before, ${[...tallyNow.outer.values()].reduce((a, b) => a + b, 0)} after`).join("\n")}`);
+				say(`  a window is only as wide as the sessions that ran in it: ${tallyNow.filesWithCalls} session(s) after the cut, of which ${fresh.filesWithCalls} ${fresh.filesWithCalls === 1 ? "started" : "started"} after it and ${resumed.filesWithCalls} resumed onto it${tallyNow.filesWithCalls < 3 ? " - thin, so the words below are a direction, not a verdict" : ""}`);
+			}
 		}
 	// The ledger is the part that turns a reading into a comparison, and a comparison is the only thing a change
 	// can be judged by. It is opt-in by flag because the default census is something a person runs to look, and

@@ -614,3 +614,15 @@ test("the reading separates the shell's calls a tool could answer from the ones 
 	assert.equal(countRoutable(blind).known, false, "without a table read, the reading does not claim a reachability it cannot know");
 	assert.doesNotMatch(printedBy(blind), /answers with a tool/);
 });
+
+test("a cut read on both sides of itself is judged in the same words the book of readings uses", () => {
+	const before = { asked: 100, bash: 48, own: 3, installed: 9, at: "2026-11-12T06:34:15.351Z" };
+	const after = { asked: 60, bash: 30, own: 6, installed: 4, at: "2026-11-12T08:00:00Z" };
+	const led = ledgerDelta(before, after).join("\n");
+	const cut = ledgerDelta(before, after, "the same cut read on both sides of it - E8, live from 2026-11-12T06:34:15.351Z").join("\n");
+	assert.match(cut, /^the same cut read on both sides of it/, "the lead line says whose window this is, so the arrows cannot be read as a verdict about another change");
+	assert.match(cut, /shell as a share of everything asked: 48% -> 50% \(\+2 pp, worse\)/);
+	assert.match(cut, /pibot's own extensions as a share: 3% -> 10% \(\+7 pp, better\)/);
+	assert.match(cut, /this installer's tools as a share: 12% -> 17% \(\+5 pp, better\)/);
+	assert.equal(cut.split("\n").length, led.split("\n").length, "the same three numbers, whichever lead they are read under");
+});
