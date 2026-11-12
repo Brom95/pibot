@@ -26,6 +26,7 @@ import { pathToFileURL } from "node:url";
 // The guard's own counting rule, imported rather than copied: two implementations of the checkbox arithmetic
 // are two truths, and the day they part, the guard and this reading disagree about how much work is left.
 import core from "../agent-extensions/finish-guard-core.js";
+import { pinStdout } from "./cli-io.mjs";
 import { parseLine } from "./settle-account.mjs";
 
 export const LAST = 6;
@@ -34,10 +35,10 @@ function say(line) {
 	process.stdout.write(line + "\n");
 }
 
-// A woken agent reads this through a pipe, and `head` closes the pipe the moment it has its lines. An EPIPE on
-// stdout is the reader leaving, not the reading failing: answer the ones still listening, say nothing to the
-// ones who left, and keep the exit 0 a cold start deserves.
-process.stdout.on("error", () => {});
+// A woken agent reads this through a pipe, and `head` closes the pipe the moment it has its lines. The house
+// answer is one call, not a handler of one's own: a program whose output was closed early has finished its job,
+// and anything else about a closed stdout still throws.
+pinStdout();
 
 /** The repository's own account: what landed, and whether the tree stands changed after it. */
 export function repoState(root) {

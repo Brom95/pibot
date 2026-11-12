@@ -1,9 +1,13 @@
 // What a deploy is allowed to claim it left behind, and the two ways it is not.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, existsSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 import { commitShort, parseJournalStart, rowsFor } from "./record-deploy-core.mjs";
 import { collect } from "./record-deploy.mjs";
@@ -127,4 +131,30 @@ test("the tail of the journal is bounded by the deploy, so a unit started eight 
 	const journal = seen.find(([cmd]) => cmd === "journalctl");
 	assert.ok(journal, "the unit's journal is read");
 	assert.ok(journal[1].includes("--since 2026-11-12T07:42:35Z"), `the tail is bounded by the deploy, and it was: ${journal[1]}`);
+});
+
+// The recorder of moments is only as good as the flags it reads. Measured 2026-11-12: a rehearsal asked for as
+// `--dry-run` parsed as a flag named "dry-run", matched nothing in the file, and wrote a row for a deploy that had
+// not happened (the journal kept it as E25); the same shape swallowed `--what=`, `--effect=`, `--meaning=`, which
+// belong to `effect-journal.mjs record` and not here at all. A silent unread flag in an instrument is the defect,
+// not the typo - so an unknown flag now stops the run and names itself.
+test("a rehearsal rehearses, and a flag this recorder does not read stops it by name", () => {
+	const dir = mkdtempSync(join(tmpdir(), "record-deploy-flags-"));
+	const journal = join(dir, "effectiveness.jsonl");
+	const script = join(HERE, "record-deploy.mjs");
+	const run = (extra) => spawnSync(process.execPath, [script, "--repo", dir, "--service", "no-such-unit.service", "--journal", journal, ...extra], { encoding: "utf8", timeout: 30000 });
+
+	const rehearsal = run(["--dry-run"]);
+	assert.match(rehearsal.stdout, /would record/, `a rehearsal says what it would do: ${rehearsal.stdout}`);
+	assert.ok(!existsSync(journal), "and a rehearsal writes no row");
+
+	const stranger = run(["--what=some change", "--effect=new-process"]);
+	assert.equal(stranger.status, 2, `an unread flag is not swallowed: ${stranger.stdout}${stranger.stderr}`);
+	assert.match(stranger.stderr, /--what .*--effect .* not a flag this recorder reads|--what, --effect are not a flag/, stranger.stderr);
+	assert.match(stranger.stderr, /--repo, --service, --applied, --journal, --since, --dry, --quiet/, "and the vocabulary is named where the caller reads it");
+	assert.ok(!existsSync(journal), "nothing was written by the run that was refused");
+
+	const empty = spawnSync(process.execPath, [script], { encoding: "utf8", timeout: 30000 });
+	assert.equal(empty.status, 2, "and being asked for nothing is also refused rather than guessed");
+	rmSync(dir, { recursive: true, force: true });
 });

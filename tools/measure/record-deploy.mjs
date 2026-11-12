@@ -43,6 +43,8 @@ if (process.argv[1] && process.argv[1].endsWith("record-deploy.mjs")) {
 	pinStdout();
 	const argv = process.argv.slice(2);
 	const flags = {};
+	const DECLARED = ["repo", "service", "applied", "journal", "dry", "quiet", "since"];
+	const unknown = [];
 	for (const a of argv) {
 		if (!a.startsWith("--")) continue;
 		const eq = a.indexOf("=");
@@ -54,7 +56,24 @@ if (process.argv[1] && process.argv[1].endsWith("record-deploy.mjs")) {
 		}
 		flags[a.slice(2, eq)] = a.slice(eq + 1);
 	}
+	// The same hole, one spelling away, measured 2026-11-12: `--dry-run` - the form a person reaches for by habit -
+	// parsed as a flag named "dry-run", matched nothing, and the rehearsal wrote a row into the journal for a deploy
+	// that had not happened. A recorder of moments that silently accepts a flag it does not read cannot be trusted
+	// with the moments; and `--dry-run` is not a typo to be punished, it is the other name of the same request.
+	if (flags["dry-run"] !== undefined) {
+		if (flags.dry === undefined) flags.dry = flags["dry-run"];
+		delete flags["dry-run"];
+	}
+	for (const name of Object.keys(flags)) if (DECLARED.indexOf(name) === -1) unknown.push(`--${name}`);
+	if (unknown.length > 0) {
+		console.error(`record-deploy: ${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not a flag this recorder reads. It asks for --repo, --service, --applied, --journal, --since, --dry, --quiet. Nothing was written.`);
+		process.exitCode = 2;
+	} else if (Object.keys(flags).length === 0) {
+		console.error("record-deploy: nothing asked of it. It asks for --repo, --service, --applied, --journal, --since, --dry, --quiet. Nothing was written.");
+		process.exitCode = 2;
+	}
 	const { journalPath, record } = await import("./effect-journal.mjs");
+	if (process.exitCode === 2) process.exit(2);
 	const { commit, active, note = "" } = collect({ repo: flags.repo || process.cwd(), service: flags.service || "pibot.service", since: typeof flags.since === "string" ? flags.since : "" });
 	const applied = flags.applied || new Date().toISOString();
 	const path = flags.journal || journalPath();
