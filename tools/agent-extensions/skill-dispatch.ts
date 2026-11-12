@@ -67,7 +67,7 @@ type BeforeAgentEvent = { prompt?: string };
 type TurnEndEvent = { toolResults?: unknown[]; assistantText?: string };
 type ContextEvent = { messages?: unknown[] };
 type StartEvent = Record<string, never>;
-type PiContext = { sessionId?: string };
+type PiContext = { sessionId?: string; cwd?: string };
 type PiHost = { on: (event: string, handler: (payload: never, ctx: PiContext) => unknown) => void };
 
 /** One read that notices a change. The mtime is kept with the text so a decision can say which bytes it was taken
@@ -285,8 +285,13 @@ export function attach(pi: PiHost, deps: Deps) {
 
 		/** The call itself. A hint cannot be appended to a call that has not happened yet, so the wanted skills are
 		 * remembered by the call's id and written into the answer at tool_result - the same seam route-guard labels
-		 * an answer in, and the reason is the same: the call is the moment the habit is visible. */
-		onToolCall(payload: ToolCallEvent, session: string) {
+		 * an answer in, and the reason is the same: the call is the moment the habit is visible.
+		 *
+		 * `cwd` is the session's own working directory, and it is the root the product is weighed against - not the
+		 * process's. Measured 2026-11-13: the daemon sits in /home/brom while the session it started sits in the
+		 * repository it works on, so a moment that asked the process would call every product file of every chat
+		 * outside the project, and would never fire anywhere. */
+		onToolCall(payload: ToolCallEvent, session: string, cwd?: string) {
 			const run = state(session);
 			const call = payload?.toolCall ?? {};
 			const input = payload?.input ?? call.arguments ?? {};
@@ -296,7 +301,8 @@ export function attach(pi: PiHost, deps: Deps) {
 			const facts: Facts = { kind: "tool-call", paths, tool, detail: `${tool} ${command.slice(0, 80)}`.trim() };
 			// The first file of the project a call changes is where the pipeline is wanted. What counts as the project's
 			// own ground is the machine's declaration, so this line says the same thing in every repository.
-			facts.touched = core.firstProductTouch({ tool, paths, root: deps.projectRoot(), owned: deps.machineAreas() });
+			facts.touched = core.firstProductTouch({ tool, paths, root: cwd || deps.projectRoot(), owned: deps.machineAreas() });
+			if (facts.touched) facts.detail = `${tool} → ${facts.touched}`; // the journal names the file that made the moment
 			if (facts.touched) facts.detail = `${tool} → ${facts.touched}`; // the journal names the file that made the moment
 			if (tool === "bash" && command) {
 				const route = deps.classify(command);
@@ -379,7 +385,7 @@ export function attach(pi: PiHost, deps: Deps) {
 
 	pi.on("session_start", (p, c) => handlers.onSessionStart(p as StartEvent, c?.sessionId ?? "session"));
 	pi.on("before_agent_start", (p, c) => handlers.onBeforeAgentStart(p as BeforeAgentEvent, c?.sessionId ?? "session"));
-	pi.on("tool_call", (p, c) => handlers.onToolCall(p as ToolCallEvent, c?.sessionId ?? "session"));
+	pi.on("tool_call", (p, c) => handlers.onToolCall(p as ToolCallEvent, c?.sessionId ?? "session", typeof c?.cwd === "string" ? c.cwd : undefined));
 	pi.on("tool_result", (p, c) => handlers.onToolResult(p as ToolResultEvent, c?.sessionId ?? "session"));
 	pi.on("turn_end", (p, c) => handlers.onTurnEnd(p as TurnEndEvent, c?.sessionId ?? "session"));
 	pi.on("context", (p, c) => handlers.onContext(p as ContextEvent, c?.sessionId ?? "session"));

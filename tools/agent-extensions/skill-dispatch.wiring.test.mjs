@@ -315,6 +315,29 @@ test("1.1 source-touch fires in a repository whose layout was never named", () =
 	assert.equal(h.journal().length, before, "a read of a product file does not ask for the plan");
 });
 
+/** Row 1.4: the root the product is weighed against belongs to the session. Measured 2026-11-13 by reading the
+ * machine's own /proc: the daemon sits in /home/brom, the pi process it started for this chat sits in the repository
+ * the chat works on. A moment that asked the process would call every product file of every chat outside the project
+ * and would never fire anywhere - the kind of bug a unit test with one fake filesystem cannot meet by itself. */
+test("1.4 the session's own directory is the root, not the process's", () => {
+	const h = host({ skills: { ...SKILLS, "pipeline-probe": PROBES["pipeline-probe"] } });
+	h.pi.fire("session_start", {});
+
+	// The session says it works in /weird-root; the process says something else entirely.
+	h.pi.fire("tool_call", { toolName: "write", toolCall: { id: "d1" }, input: { path: "/proj/src/app.ts" } }, { sessionId: "s1", cwd: "/weird-root" });
+	h.pi.fire("tool_result", { toolCallId: "d1", content: [{ type: "text", text: "записано" }] });
+	assert.deepEqual(h.journal().filter((j) => j.skill === "pipeline-probe"), [], "a file of the process's directory is not the product of this session");
+
+	h.pi.fire("tool_call", { toolName: "write", toolCall: { id: "d2" }, input: { path: "/weird-root/src/app.ts" } }, { sessionId: "s1", cwd: "/weird-root" });
+	const answer = h.pi.fire("tool_result", { toolCallId: "d2", content: [{ type: "text", text: "записано" }] });
+	assert.match((answer?.content || []).map((c) => String(c.text || "")).join("\n"), /pipeline-probe/, "the file of the repository the session works in is the product, wherever the process happened to start");
+	assert.deepEqual(
+		h.journal().filter((j) => j.skill === "pipeline-probe").map((j) => [j.decision, j.detail]),
+		[["delivered", "write → src/app.ts"]],
+		"and the path the journal prints is relative to the session's root",
+	);
+});
+
 test("1.2 the areas the machine owns are declared, and the skill holds none of them", () => {
 	// A different declaration, the same skill file: what counts as the machine's ground is decided by the machine.
 	const h = host({
