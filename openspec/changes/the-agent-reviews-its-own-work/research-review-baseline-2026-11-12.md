@@ -63,3 +63,83 @@ the reader's word; none of them has been applied to anything beyond the instrume
 3. **The shell as a share of everything asked**: 56% now, target **50% or less**. If this fails while 1 and 2
    succeed, the shell's remaining share is genuinely the shell's own rows - builds, tests, `git`, journals - and
    the target was the wrong target, which is a result worth writing down rather than chasing.
+
+## What the instrument learned about itself, later the same day
+
+The three predictions above were written at 09:26 MSK. Between then and 11:55 the instrument was used the way it
+will be used from now on - to cut windows at recorded deploys and to compare them - and it turned out to be wrong
+in four places. Each of the four was found by reading a real number out of a real transcript, not by a fixture, and
+each is fixed with a test named for the failure:
+
+1. **A tail of the journal is not a record.** `record-deploy` read the last 200 lines of `pibot.service`'s journal
+   to find when the unit came up. This unit logs whole assistant messages, so two hundred lines cover about a
+   minute, and a daemon that had restarted eight minutes earlier was "unknown". The tail is now bounded by the
+   deploy's own start instant instead of by a line count (1 312 lines, measured, held the start).
+2. **The read that found nothing was not empty, it was truncated.** `spawnSync` allows one megabyte of output by
+   default; 1 312 journal lines are more than that, the read came back with no status and no stdout, and the row
+   wrote "the instant is unknown" instead of "the read failed". A failed read is now written as a failed read.
+3. **Prose was taken for a service.** The start line was matched by its words, `Started .*pibot`. The bridge logs
+   assistant messages into the same journal, and one of them quoted a plan containing the words "Started
+   pibot.service" - so the instant of a conversation, 2026-11-12T08:10:10Z, was about to be recorded as the instant
+   a daemon started at 07:42:55Z. The line is now matched by who wrote it (`_COMM=systemd`) and by systemd's own
+   wording, with the unit read out of the message: in a user journal the field `_SYSTEMD_UNIT` on that line says
+   `user@1000.service`, which is the unit that logged it, not the unit it is about.
+4. **A deploy's own restart arrived before the record of it.** The installer restarts the unit and only then writes
+   the row, so the unit's instant is always a little earlier than the moment of writing - 73 ms on the deploy of
+   `068ea39`. Measured against the moment of writing, that reads as "a process that predates this deploy", and the
+   ladder said "the running daemon does not carry it" about the very restart that installed it. A deploy now passes
+   the instant it began, and that is the floor both `rowsFor` and `record` check against.
+
+One more, ordinary and telling: `bash-census | head -12` died with an EPIPE stack after printing its numbers, so
+the reading ended as a crash report. `tools/measure/cli-io.mjs` now says what the shell has always said - a reader
+who stops reading is a normal finish, a full disk is not.
+
+The withdrawn rows are in the ladder with their reasons: E9 was a dry run that wrote a deploy that never happened
+(the `--dry` flag parsed as a flag carrying a value), E10-E13 are the same deploy read by each stage of the fix, and
+E14 plus E15 are that deploy read right: `068ea39` installed, and the unit came back at 2026-11-12T07:42:55.242Z
+carrying it.
+
+## Two denominators, and the number the row had wrong
+
+The cut block printed before/after shares divided by the **direct** calls, and verdicts divided by **everything
+asked** - the direct calls plus the calls made inside `codemode` scripts - without saying either. That is how row
+6.6 came to quote "48,2% of everything asked" for a number that was a share of the direct calls; the same window,
+read as everything asked, is 56%. Both denominators are kept because both are useful, and each is now named where
+it is used. The E8 cut, read on both sides of itself, says:
+
+    the same cut read on both sides of it - E8, live from 2026-11-12T06:34:15.351Z: 9771 direct calls before, 241 after
+      shell as a share of everything asked: 56% -> 57% (+1 pp, worse)
+      this installer's tools as a share: 11% -> 6% (-5 pp, worse)
+      pibot's own extensions as a share: no change
+
+against an after-window of one session resumed across the cut. That is not a verdict and the reading prints its own
+caveat; it is what there was to print at 11:52 MSK on the day the deploys happened.
+
+## The number the mechanism is meant to move
+
+Share of bash answers nothing by itself, because a session spent building, running suites and reading the machine's
+state is shell-heavy by the table's own column. So the reachable part is now named separately, from the table
+rather than from a list of row names kept beside the counting: `parseGuidanceTable` returns `routable`, the rows
+whose answer cell carries a backticked name - the convention this machine's rules record in words. For the day
+read as a whole:
+
+| the shell's calls | in rows a tool answers | in rows the shell keeps on purpose | in a row nobody decided |
+| --- | --- | --- | --- |
+| 766 | 667 (87%) | 99 (13%) | 79 |
+
+That is the ceiling of what the guard could in principle reach. It is not a promise: the guard substitutes only the
+searches whose needle is identifier-shaped, and the measured reason is in `route-guard-core.js` - `ripwire
+<where> --grep=<name>` answered in 0,76 s and 1 935 B where the shell took 12,75 s and 395 B, and added
+`tier="string"`, which is the fact that saves the next read. For a phrase the same answer is five times the bytes
+to say what three lines said, so the phrase stays with the shell, which is also what the table's own column says.
+Widening the substitution to make the share move would trade a better answer for a bigger one, and the number would
+go up while the work got worse.
+
+## What was not done, and why the row stays open
+
+Row 6.2 asks for the delta between sessions **born** after the table and sessions born before it. The instrument
+for that exists (`--born-since`, `--born-before`, and the birthday is the stamp on the transcript's first line),
+and the population does not: in the windows read today, one session was made after any recorded cut and the rest
+resumed across it. A delta computed on one session is the "opinion about habits" the row's Verify line forbids, so
+6.2 is left open deliberately, with the instrument named as ready and the population named as what is missing. It
+closes the morning after a day of ordinary chats, and its number will be `bash-census --born-since=<E15 instant>`.
