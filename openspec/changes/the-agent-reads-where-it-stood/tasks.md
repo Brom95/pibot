@@ -1,0 +1,54 @@
+# Tasks - `the-agent-reads-where-it-stood`
+
+New: `tools/measure/where-i-stood.mjs`, tested by `where-i-stood.test.mjs`. The rule goes into
+`tools/agent-rules/AGENTS.md`.
+
+## 1. The reading
+
+- [x] 1.1 Open rows are counted from the files, with the guard's own counting rule.
+      Verify: over a fixture `openspec/changes/` with two active changes - one with open rows and one all
+      ticked - the reading prints the count the files hold and prints no open count for the finished one; the
+      counting is imported from `tools/agent-extensions/finish-guard-core.js`, and a test names the import so a
+      second copy of the arithmetic fails it; an unreadable `tasks.md` is named as unread.
+  Measured 2026-11-12: `node --test tools/measure/where-i-stood.test.mjs` - 5 tests, 5 pass, 0 fail (and 388 pass, 0 fail across tools/). Over the fixture of four change directories the reading prints `unfinished: 2 open row(s) - 1.1, 1.2`, `finished: every row closed` for the all-ticked one, names `no-tasks` as `tasks.md no tasks.md there - not counted, not called finished`, and never prints the archived change (asserted by the absence of its row 9.9 and of its directory name). The counting is the guard's own: the source imports `openRowsOf` from ../agent-extensions/finish-guard-core.js and calls `core.openRowsOf`, and the test asserts this file carries no checkbox arithmetic of its own - a second copy is what would fail it.
+- [x] 1.2 The repository's account: the last commits, and whether anything is uncommitted.
+      Verify: in a temporary git repository built by the test - two commits and one modified file - the reading
+      prints both hashes and says one file stands changed after the last commit; with a clean tree it says the
+      tree is clean; without a repository it says so and exits 0.
+  Measured 2026-11-12: Same run: the test builds a temporary git repository (git -c, an empty global config, two commits with Russian subjects, then two changed files left after the last commit) and the reading prints both subjects - `второй шаг: поправил`, `первый шаг: подложил файл` - and `after the last commit: 2 file(s) stand changed`. After a third commit the same reading says `after the last commit: the tree is clean`. Over a fresh temporary directory that is not a repository it says `git says it is not a repository here` and exits 0, because a cold start is not an error.
+- [x] 1.3 The deploy book and the settle account, last rows only.
+      Verify: over fixture journals it prints the last row's id, effect and meaning, and the settle tail with the
+      reason of the last ask and its count of open rows; when a journal is absent it says which file it looked
+      for and stays at exit 0; a malformed trailing line does not stop the reading and is counted.
+  Measured 2026-11-12: Over fixture journals the reading prints the last deploy row whole - `E22 [new-session] охрана границы - живёт с момента, когда новый процесс pi загрузил surface (live from 2026-11-12T11:33:50.101Z)` - and asserts E21 is not printed, so only the last row is the subject; the settle tail prints `asked for a continuation (open-rows:check-the-run-before-it-settles; 3 open row(s); completed)` and the malformed trailing line becomes `1 line(s) of it were not read as JSON` rather than silence. With the journals absent it prints `the effect book ... is not there - no deploy recorded on this machine` and `the account ... is not there - the guard has seen no settle yet`, exit 0. One honest word about the red before the green: the first run failed, because I read the deploy book with the settle line's parser - it refused every deploy row and the reading reported the good rows as unread. The fix is a parse of the book's own shape (`parseEffect`, a row names itself by its id) in tools/measure/where-i-stood.mjs.
+- [x] 1.4 The session half stays behind the harness's door.
+      Verify: given a fixture transcripts directory holding a planted marker string, the reading names the newest
+      session and its size and prints the `vcc_recall` call to make - and the marker is absent from the output,
+      which is the assertion that fails if it ever starts reading transcripts itself.
+  Measured 2026-11-12: Test '1.4': a fixture transcripts directory holding two sessions whose text carries a planted marker; the output names the newest one (`newest transcript: 2026-11-12T10-00-00-000Z_new.jsonl - N KB, 2 on this machine`), prints the door - `vcc_recall mode='touched'` - and asserts the marker is absent, which is the assertion that fails the day this script starts reading transcripts itself. An absent directory answers `no session directory at ...`, exit 0. Second honest word: my first run picked the older transcript - sorting on mtime alone ties when two files are written in the same heartbeat - so the sort now breaks the tie on the timestamped name the harness gives its own transcripts, and the newest is named.
+
+## 2. The rule where the machine reads it
+
+- [x] 2.1 The reading order is in the machine's own file, source and copy one text.
+      Verify: the section exists in `tools/agent-rules/AGENTS.md`; the installed copy
+      `~/.pi/agent/AGENTS.md` carries the same bytes (a byte-level comparison in the test or the command and its
+      output quoted); `bash install.sh --check` reports no `differs` for that part.
+  Measured 2026-11-12: The section `Когда прогон просыпается: сначала прочти, где стоял` is in tools/agent-rules/AGENTS.md, above the section that tells the reviewer when to speak. `cmp tools/agent-rules/AGENTS.md ~/.pi/agent/AGENTS.md` returns nothing and the shell reports `copy = source: byte-identical`. `bash install.sh --check` (read-only, nothing restarted) prints one line and it is the pre-existing `.pi/agent/pibot/install.json (where the review phase finds the pibot checkout ...)` - no line names AGENTS.md, so the rules file and its machine copy are one text.
+- [x] 2.2 The rule says what not to repeat, and names the borrowed number.
+      Verify: the section carries the sentence that a step proven by a commit and a closed row is not redone, the
+      sentence that a compaction is a folded page read back with `vcc_recall`, and the sentence naming a
+      diagnostic reference window as not the agent's budget; `node tools/measure/guidance-tool-names.mjs` says
+      no unknown name was introduced by the file it was given.
+  Measured 2026-11-12: The section carries the three sentences the row asked for: `Шаг, у которого есть коммит и закрытая строка с доказательством, не делается второй раз`; the sentence that a folded page is not amnesia and that what folded is read back with `vcc_recall`; and the sentence naming `outside the reference window: 262k tokens (ref 200k)` as the diagnostics reference of the lens and not the agent's budget - the figure I mistook for my own end in this very run. `node tools/measure/guidance-tool-names.mjs --files=tools/agent-rules/AGENTS.md` answers: `names a session can be given: 175 ... undeclared names in guidance: 0, names close to a declared one: 0`.
+
+## 3. It answers in this repository, and later in a live cold start
+
+- [x] 3.1 The reading answers here and its numbers match the instruments that already answer the same questions.
+      Verify: `node tools/measure/where-i-stood.mjs` run in this repository, and its open-row counts quoted
+      beside `openspec_query action=changes`, its commits beside `git log --oneline -3`, its deploy id beside
+      the last line of `~/.pibot/journal/effectiveness.jsonl` - the pairs agree, and the run is quoted.
+  Measured 2026-11-12: `node tools/measure/where-i-stood.mjs --last=3` in this repository prints commits `b7d62c4`, `67edc44`, `5a4ff5d` and `after the last commit: 3 file(s) stand changed` - the same three subjects as `git log --oneline -3` and the real dirty state of this very change. The open-row counts are check-the-run-before-it-settles 1 (4.2), layered-module-architecture 26, the-agent-reads-where-it-stood 8, the-agent-reviews-its-own-work every row closed, the-harness-reloads-alone 9, the-tool-surface-pays-for-itself 7 - and `openspec_query action=changes` taken in the same call says open rows across active changes 51, the same five numbers on the five older changes. It prints `E22 [new-session] pibot 8a2f4f6 installed: extensions, skills, the agent environment, the routing table ... (live from 2026-11-12T11:33:50.101Z)` - the last line of ~/.pibot/journal/effectiveness.jsonl - and the newest transcript by name and size only: 11881 KB, 44 on this machine.
+- [ ] 3.2 A cold start reads it first, and the reading is what saved the rework.
+      Verify: after the next restart of this session, the first three calls of the run are the reading, the
+      recall and nothing else; the research file carries the window, what the reading found and what was not
+      redone because of it, with the date.
