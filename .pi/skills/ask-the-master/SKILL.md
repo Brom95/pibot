@@ -49,6 +49,14 @@ the reader received a 22889-byte answer ending in the block itself).
    resume.
 9. **Call the question, do not write it.** Markup is not a call: the calling form of this run is the one
    section above names, and a question that arrives as text never reaches the reader.
+10. **One sentence, one thought - in the question and in every option.** The reader reads a question once, in
+    Telegram, without re-reading it. Three thoughts in one sentence is a question he does not answer, he
+    answers the loudest one - or writes back that he did not understand it, which costs both. So: the question
+    says one thing and ends with a mark of interrogation; each sentence carries one verb and no subordinate
+    clause; the option's description is two short sentences at most, each starting with what happens if he taps
+    it. Draft it, read it out loud, cut every word the ear stumbles on, and only then call. Measured
+    2026-11-12, chat of this project: the reader's answer to a question phrased in one long sentence was
+    "I just did not understand your question" - and the run lost its turn to the wording, not to the work.
 
 ## After the answer
 
