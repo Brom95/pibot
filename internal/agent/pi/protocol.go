@@ -498,7 +498,13 @@ const ClosingAsk = "You finished the run without a final message for the reader.
 // rebooted. Now you can continue your work if you needed"»): the new process says who it is and hands the
 // choice of continuing back to the agent, which is the only party that knows whether the work was left
 // unfinished. Nothing of it is written to the chat.
-const RebootNotice = "You were rebooted: a new process of the bridge is reading this session. You can continue your work now if you had work left; if the work was finished, write the final message the reader is waiting for."
+//
+// The second half, added 2026-11-12 at the reader's word, sends the woken agent to the one reading that says where
+// the work stood - the machine's rules file names it, and the bridge stays project-agnostic - and bans the failure
+// a woken run commits most often: doing again a step some commit already proves. The turns are not mentioned here,
+// because at a reboot they are not lost: the new process reads the same session file whole. Where they are lost is
+// a compaction, and that boundary has its own pointer (change after-a-compaction-names-where-the-turns-are).
+const RebootNotice = "You were rebooted: a new process of the bridge is reading this session. You can continue your work now if you had work left; if the work was finished, write the final message the reader is waiting for. Before taking any of it back up, read where you stood: the machine's rules file names the one reading that says it. A step that a commit and a closed task already prove is not done a second time."
 
 // ClosingAskCommand carries the closing ask to the agent process as a prompt, and naming that choice here
 // is the point. docs/rpc-commands.md says a follow_up is "processed after the agent finishes", so an ask

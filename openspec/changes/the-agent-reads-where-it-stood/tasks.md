@@ -58,3 +58,10 @@ New: `tools/measure/where-i-stood.mjs`, tested by `where-i-stood.test.mjs`. The 
       Verify: after the next restart of this session, the first three calls of the run are the reading, the
       recall and nothing else; the research file carries the window, what the reading found and what was not
       redone because of it, with the date.
+
+- [ ] 3.3 The bridge sends a woken session to the reading, and says nothing about its turns.
+      Verify: `go build ./...` and `go vet ./...` are clean, and `go test ./internal/agent/pi/ -run TestRebootNotice`
+      passes with the two tests it names - one holding that the notice carries "read where you stood", the rules file
+      and "not done a second time", the other holding that it carries no word of a recall, a compaction or a summary;
+      the numbers of that run (packages built, tests passed, failed) land in this row's note.
+

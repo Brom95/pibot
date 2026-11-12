@@ -46,3 +46,22 @@ a lost one.
   compares them reports no difference
 - **AND** the section says that a compaction is a folded page and names the token figure that belongs to a
   diagnostic reference window as not the agent's budget
+
+### Requirement: A woken session is sent to the reading, and is told nothing about its turns
+
+The bridge tells a session it has woken up in a new process. That sentence sends the run to the machine's own
+reading of where the work stood, and bans re-doing a step a commit and a closed task already prove. It says
+nothing about the run's turns, because at a reboot no turn is lost: the new process reads the session file whole.
+
+#### Scenario: the notice points at the reading
+
+- **WHEN** the bridge wakes a session in a new process
+- **THEN** the text it hands the agent tells it to read where it stood, names the rules file as the place that
+  names the reading, and says a proven step is not done a second time
+
+#### Scenario: the notice does not send a woken run to look for what it has
+
+- **WHEN** that same text is read
+- **THEN** it carries no word about a recall, a compaction or a summary, because the turns of the session are in
+  the file the new process just opened, and a pointer there would send the run hunting what it already holds
+
