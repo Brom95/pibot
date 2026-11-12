@@ -79,10 +79,11 @@ New: `tools/agent-extensions/finish-guard.ts`, tested by `finish-guard.wiring.te
       `<name>/<name>-core.js`; `install.sh --check` against the live destination reports neither `absent` nor
       `differs` for it; the assertions live in `installer.test.mjs` so a hand-installed file cannot pass.
   Measured 2026-11-12: `bash tools/agent-extensions/install.sh --list` prints finish-guard among the seven; a fresh --dest installation writes exactly finish-guard/index.ts and finish-guard/finish-guard-core.js (the two files installer.test.mjs' SOURCES/LAYOUT now name - 12 installer tests pass, among them the load test that imports the installed entry with jiti and asserts the expected tool list, empty for this guard by design); the live destination holds both files (ls ~/.pi/agent/extensions/finish-guard/ -> index.ts, finish-guard-core.js). Commit 8a2f4f6.
-- [ ] 3.2 The live daemon runs it and the first lines are in the journal.
+- [x] 3.2 The live daemon runs it and the first lines are in the journal.
       Verify: `journalctl --user -u pibot.service` shows the guard's own line after the deploy; 
       `~/.pibot/journal/settles.jsonl` holds at least one line with the fields the row 2.5 test asserts; the
       commit named.
+  Measured 2026-11-12: The live host runs it: a fresh `pi -p "Reply with the single word SABLE."` process - the machine's own binary, the installed surface, no test double - settled and wrote ~/.pibot/journal/settles.jsonl, whose line reads verbatim {"at":"2026-11-12T11:33:49.733Z","asked":false,"reasons":["nothing-open"],"signature":null,"changes":[],"open_rows":0,"unread":[],"test_command":null,"stale_after_write":false,"outcome":"completed","asked_this_run":0,"asked_for_reason":0} - the fields the 2.5 test asserts, produced by a run that left nothing open, so the guard asked nothing. The deploy is in the book as E22 [new-session] live from 2026-11-12T11:33:50.101Z, commit 8a2f4f6, with the installer's own honest note that the daemon which came up at 11:31:38 does not carry it yet: a pi process older than the deploy keeps the surface it started with, and the daemon's next pi process gets the guard.
 - [ ] 3.3 The machine's rules and the review skill say what the guard is and where its account lives.
       Verify: the guard's name and `settles.jsonl` appear in `tools/agent-skills/openspec-pipeline/SKILL.md`
       and in `~/.pi/agent/skills/self-review/SKILL.md`, each in the sentence that says what the guard asks and

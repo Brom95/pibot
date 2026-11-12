@@ -48,6 +48,15 @@ export function makeDeps(injected?: Partial<GuardDeps>): GuardDeps {
 	};
 }
 
+/** The project the settle belongs to, and never a throw: an unreadable cwd must not cost the reader his run. */
+function safeCwd(deps: GuardDeps): string {
+	try {
+		return deps.cwd();
+	} catch {
+		return "";
+	}
+}
+
 function textOf(message: any): string {
 	const content = message && message.content;
 	if (typeof content === "string") return content;
@@ -164,6 +173,8 @@ export function makeGuard(deps: GuardDeps) {
 			}
 			const line = {
 				at: deps.now(),
+				pid: process.pid,
+				cwd: safeCwd(deps),
 				asked: decision.ask,
 				reasons: decision.reasons,
 				signature: decision.signature || (evidence && evidence.signature) || null,
