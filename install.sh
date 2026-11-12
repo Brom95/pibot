@@ -306,21 +306,15 @@ else
     log "Daemon was installed but is not active. Check: systemctl --user status ${SERVICE_NAME}.service"
   fi
 
-  # The journal of what this machine became able to do and when a session can first feel it. It is written here
-  # rather than remembered, because tomorrow's measurement is cut at these rows: an improvement whose moment was
-  # never written down can only be compared with a calendar, and a calendar is not a window a change lived in.
-  # An empty ActiveEnterTimestamp falls back to the instant of writing, which is the conservative reading - the
-  # change was live no earlier than that.
-  if command -v node >/dev/null 2>&1 && [[ -f "${SCRIPT_DIR}/tools/measure/effect-journal.mjs" ]]; then
-    ACTIVE_AT="$(systemctl --user show -p ActiveEnterTimestamp --value "${SERVICE_NAME}.service" 2>/dev/null)"
-    ACTIVE_ISO="$(date -u -d "${ACTIVE_AT}" --iso-8601=seconds 2>/dev/null || true)"
-    node "${SCRIPT_DIR}/tools/measure/effect-journal.mjs" record \
-      --what="pibot ${COMMIT_SHORT} installed: extensions, skills, the agent environment, the routing table" \
-      --effect=new-session --commit="${COMMIT_SHORT}" --quiet || true
-    node "${SCRIPT_DIR}/tools/measure/effect-journal.mjs" record \
-      --what="the pibot daemon came back running ${COMMIT_SHORT}" \
-      --effect=restart --commit="${COMMIT_SHORT}" ${ACTIVE_ISO:+--restart-iso="${ACTIVE_ISO}"} --quiet || true
-    log "The moment this deploy became live is written to the journal of effects."
+  # The journal of what this machine became able to do, and when a session can first feel it. The deploy writes
+  # this itself rather than leaving it to memory, because a measurement is cut at these rows: an improvement whose
+  # moment was never written down can only be compared with a calendar, and a calendar is not a window a change
+  # lived in. The reading of the unit's instant lives in a node file with tests of its own - this very block was
+  # written in shell first, died on an unset variable under `set -u`, and left the ladder silent while the deploy
+  # it followed succeeded.
+  if command -v node >/dev/null 2>&1 && [[ -f "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" ]]; then
+    node "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" --repo="${SCRIPT_DIR}" --service="${SERVICE_NAME}.service" \
+      || log "The journal of effects was not written by this deploy; a later measurement will be missing its moment."
   fi
 fi
 

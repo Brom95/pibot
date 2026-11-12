@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EFFECTS, journalPath, read, record, resolve, show } from "./effect-journal.mjs";
+import { EFFECTS, journalPath, read, record, resolve, show, voidRow } from "./effect-journal.mjs";
 
 const where = () => join(mkdtempSync(join(tmpdir(), "effect-journal-")), "effectiveness.jsonl");
 
@@ -92,4 +92,32 @@ test("the ladder a person reads carries the instant, the rule and the words of e
 	assert.match(text, /route guard answers the second search/);
 	assert.match(text, /с момента старта следующей сессии/);
 	assert.equal(readFileSync(path, "utf8").split("\n").filter(Boolean).length, 1);
+});
+
+// A row written wrongly is withdrawn with a reason, not deleted: the ladder is the machine's memory, and a
+// memory that can be edited backwards is not a memory.
+test("a withdrawn row stops counting everywhere and stays visible with the reason it was withdrawn", () => {
+	const path = where();
+	record({ what: "a deploy that did not happen", effect: "new-session", at: "2026-11-12T06:00:00Z", path });
+	record({ what: "the change that did happen", effect: "immediate", at: "2026-11-12T07:00:00Z", path });
+	voidRow("E1", "recorded by a dry run whose flag was read as carrying a value", path);
+
+	const ladder = read(path);
+	assert.deepEqual(ladder.map((r) => r.id), ["E2", "E1!"], "the withdrawn row is gone from the ladder, the correction stays");
+	assert.equal(resolve(ladder).id, "E2", "and `latest` is the newest row that happened, not the newest line written");
+	assert.throws(() => voidRow("E1", "twice is an edit to history", path), /already withdrawn by E1/);
+	assert.throws(() => voidRow("E42", "no such row", path), /no row "E42"/);
+	assert.throws(() => voidRow("E2", "  ", path), /without a reason/);
+
+	const text = show(read(path, { includeVoided: true })).join("\n");
+	assert.match(text, /E1!  withdrew E1 at /);
+	assert.match(text, /dry run whose flag was read/);
+	assert.match(text, /\[new-session\]  \[WITHDRAWN\]/, "a ladder read whole prints the row and marks it, rather than hiding it");
+});
+
+test("a withdrawn row does not steal the next row's id, and the ids stay names rather than line numbers", () => {
+	const path = where();
+	record({ what: "first", effect: "immediate", at: "2026-11-12T06:00:00Z", path });
+	voidRow("E1", "wrong", path);
+	assert.equal(record({ what: "second", effect: "immediate", at: "2026-11-12T07:00:00Z", path }).id, "E2");
 });
