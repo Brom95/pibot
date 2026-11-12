@@ -42,6 +42,8 @@ function say(text) {
 import { BUCKET, SEARCH_TOOLS, bucketOf, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
 import { UNROUTED, loadGuidanceTable, installedTablePath } from "./tool-guidance.mjs";
 import { classifyTool } from "./tool-surface.mjs";
+// The journal of applied changes, so a window can be cut at one of them instead of at a date someone remembers.
+import { journalPath, read as readJournal, resolve as resolveEffect } from "./effect-journal.mjs";
 
 // Both halves, because the census needs these names as bindings of its own to count with, and its test holds
 // them as the module's public names: `export ... from` would hand the names to the test while leaving the
@@ -254,7 +256,26 @@ export function resolveInstant(raw, now = Date.now()) {
  * reading without its timestamps is an opinion about habits.
  * `sinceDays` stays as the shorthand a person types when the window's near end is now.
  */
-export function countSessions({ filter = "", perProject = 40, sinceDays = 0, since = "", until = "", root = SESSIONS, group = null } = {}) {
+/** When a transcript was born, from the instant written on its first readable line. Null when the file has no
+ *  such instant at all: the birthday is then unknown, and an unknown birthday is not a late one. */
+export function birthOf(raw) {
+	for (const line of raw.split("\n")) {
+		if (!line.trim().startsWith("{")) continue;
+		let entry;
+		try {
+			entry = JSON.parse(line);
+		} catch {
+			continue;
+		}
+		if (entry && entry.timestamp) {
+			const at = new Date(entry.timestamp).getTime();
+			if (!Number.isNaN(at)) return at;
+		}
+	}
+	return null;
+}
+
+export function countSessions({ filter = "", perProject = 40, sinceDays = 0, since = "", until = "", bornSince = "", bornBefore = "", effect = null, root = SESSIONS, group = null } = {}) {
 	const grouper = group || defaultGrouper({});
 	const t = tally();
 	let from = NaN;
@@ -264,6 +285,13 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, sin
 	if (since && Number.isNaN(from)) throw new Error(`countSessions: --since is neither an instant the clock can read nor a number of days: ${since}`);
 	if (until && Number.isNaN(to)) throw new Error(`countSessions: --until is neither an instant the clock can read nor a number of days: ${until}`);
 	const bounds = { from: Number.isNaN(from) ? null : from, to: Number.isNaN(to) ? null : to };
+	// Which cohort of sessions to count, by the instant each was born. A change to an extension or to the rule
+	// file does not reach a session that is already running, so "calls after the change" and "calls by sessions
+	// that know about the change" are not the same set - and only the second one says anything about the change.
+	const born = { since: bornSince === "" ? null : resolveInstant(bornSince), before: bornBefore === "" ? null : resolveInstant(bornBefore) };
+	if (born.since !== null && Number.isNaN(born.since)) throw new Error(`countSessions: --born-since is not an instant the clock can read: ${bornSince}`);
+	if (born.before !== null && Number.isNaN(born.before)) throw new Error(`countSessions: --born-before is not an instant the clock can read: ${bornBefore}`);
+	if (effect) t.effect = effect;
 	// What was asked for, in the two forms it can be asked in, next to what the transcripts actually covered. A
 	// window quoted in a report is a claim about a period, and the period is not the same thing as the filter a
 	// mistyped flag turned into - which is the mistake this line exists to make visible.
@@ -306,6 +334,18 @@ export function countSessions({ filter = "", perProject = 40, sinceDays = 0, sin
 				raw = readFileSync(join(dir, name), "utf8");
 			} catch {
 				continue;
+			}
+			if (born.since !== null || born.before !== null) {
+				const at = birthOf(raw);
+				if (at === null) {
+					// A transcript with no readable instant on its first line has no known birthday. It goes into
+					// neither cohort and is counted out loud, because a cohort that quietly lost files is a cohort
+					// whose share is a guess with a decimal point.
+					t.birthUnknown = (t.birthUnknown || 0) + 1;
+					continue;
+				}
+				if (born.since !== null && at < born.since) continue;
+				if (born.before !== null && at >= born.before) continue;
 			}
 			countLines(raw.split("\n"), t, grouper, bounds);
 		}
@@ -407,13 +447,14 @@ export function ledgerRow(t, at = new Date().toISOString()) {
 	const all = [...t.outer.values()].reduce((a, b) => a + b, 0);
 	const atOrigin = (name) => [...t.origin.entries()].reduce((a, [k, v]) => (k === name ? a + v : a), 0);
 	const direct = t.outer.get("bash") || 0;
+	// Milliseconds inside the counting, an instant in words on the way out: a tally closes its window while a
+	// tally filled straight from lines still holds the raw stamps, and a ledger row is read by a person and by
+	// the next reading.
+	const stamp = (v) => (typeof v === "number" ? new Date(v).toISOString() : v);
 	return {
 		at,
-		// Both producers of a tally are allowed here: `countSessions` closes its window into the instants a report
-		// prints, while a tally filled straight from lines still holds the raw stamps. A ledger row is read by a
-		// person and by the next reading, so whatever comes in goes out as an instant in words.
-		from: t.window ? (typeof t.window.from === "number" ? new Date(t.window.from).toISOString() : t.window.from) : null,
-		to: t.window ? (typeof t.window.to === "number" ? new Date(t.window.to).toISOString() : t.window.to) : null,
+		from: t.window ? stamp(t.window.from) : null,
+		to: t.window ? stamp(t.window.to) : null,
 		files: t.filesWithCalls,
 		asked: all,
 		bash: direct + (t.inner.get("bash") || 0),
@@ -427,6 +468,10 @@ export function ledgerRow(t, at = new Date().toISOString()) {
 			"search-symbol-or-literal": t.callBuckets.get("search-symbol-or-literal") || 0,
 		},
 		bashDirect: direct,
+		// Which recorded change this window was cut at, and nothing else. Without it a ledger cannot tell a
+		// before-and-after of one change from two unrelated windows, and the arrows it prints would be a verdict
+		// about a change neither window measured.
+		effect: t.effect ? { id: t.effect.id, what: t.effect.what, live_from: t.effect.live_from, effect: t.effect.effect } : null,
 	};
 }
 
@@ -465,8 +510,13 @@ export function ledgerDelta(prev, next) {
 	const a = rate(prev);
 	const b = rate(next);
 	const move = (name, x, y, betterWhenLower = true) => {
-		const arrow = x === y ? "no change" : `${x}% -> ${y}% (${y > x ? "+" : ""}${y - x} pp, ${betterWhenLower ? (y < x ? "better" : "worse") : y > x ? "better" : "worse"})`;
-		out.push(`  ${name}: ${arrow}`);
+		if (x === y) {
+			out.push(`  ${name}: no change`);
+			return;
+		}
+		const movedUp = y > x;
+		const gained = betterWhenLower ? (movedUp ? "worse" : "better") : movedUp ? "better" : "worse";
+		out.push(`  ${name}: ${x}% -> ${y}% (${movedUp ? "+" : ""}${y - x} pp, ${gained})`);
 	};
 	out.push(`compared with the reading of ${prev.at || prev.from || "an earlier window"}, which saw ${prev.asked} asks; this one saw ${next.asked}:`);
 	move("shell as a share of everything asked", a.bash, b.bash, true);
@@ -489,7 +539,7 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 	// A flag's value may be written attached (`--since=2`) or apart (`--since 2`), and the apart form means the
 	// next token is not the project filter. Reading them without that rule is how `--since 2` became a filter for
 	// the directory named 2 and still exited 0: the census printed a one-day window it had never been given.
-	const needsValue = new Set(["limit", "since-days", "since", "until", "table", "ledger"]);
+	const needsValue = new Set(["limit", "since-days", "since", "until", "table", "ledger", "effect", "born-since", "born-before"]);
 	const read = {};
 	const positional = [];
 	for (let i = 0; i < argv.length; i++) {
@@ -503,15 +553,51 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 		if (!a.includes("=") && needsValue.has(name) && i + 1 < argv.length && !argv[i + 1].startsWith("--")) value = argv[++i];
 		read[name] = value === "" ? true : value;
 	}
-	const tallyNow = countSessions({
+	const opts = {
 			filter: positional[0] || "",
 			perProject: read.limit === undefined ? 40 : Number(read.limit),
 			sinceDays: read["since-days"] ? Number(read["since-days"]) : 0,
 			since: read.since === true || read.since === undefined ? "" : String(read.since),
 			until: read.until === true || read.until === undefined ? "" : String(read.until),
+			// `--effect=<selector>` cuts the window at a recorded change instead of at a date, and counts the two
+			// cohorts apart: the sessions that were born before it (they hold the surface they booted with, so they
+			// measure nothing of it) and the ones born after (which is the only set the change reached). The default
+			// selector is the newest row in the journal, because "what has the machine done lately" is what anyone
+			// who asks this wants numbers about.
+			bornSince: read["born-since"] === true || read["born-since"] === undefined ? "" : String(read["born-since"]),
+			bornBefore: read["born-before"] === true || read["born-before"] === undefined ? "" : String(read["born-before"]),
 			group: defaultGrouper({ tablePath: read.table === true || read.table === undefined ? null : String(read.table) }),
-		});
-	report(tallyNow, argv);
+		};
+		// The cut, if one was asked for. Two sessions of the same day are not the same experiment: the one that
+		// booted before a change still runs the surface it booted with, and its calls belong to the window before
+		// it however late in the day they happen. The journal says when each change became live; the birthday of a
+		// transcript says which side of that instant the session is on.
+		let effectRow = null;
+		if (read.effect !== undefined) {
+			const journal = readJournal();
+			effectRow = resolveEffect(journal, read.effect === true ? "latest" : String(read.effect));
+			if (!effectRow) {
+				console.error(`--effect: nothing in ${journalPath()} matches "${read.effect === true ? "latest" : read.effect}"${journal.length ? "" : " - the journal is empty, so nothing has been recorded as applied yet; record it with tools/measure/effect-journal.mjs record, and install.sh does that by itself on a deploy"}.`);
+				process.exitCode = 2;
+				process.exit(2);
+			}
+			opts.bornSince = effectRow.live_from;
+			opts.effect = effectRow;
+		}
+		const tallyNow = countSessions(opts);
+		report(tallyNow, argv);
+		if (effectRow) {
+			const before = countSessions({ ...opts, bornSince: "", bornBefore: effectRow.live_from, effect: null });
+			const pct = (t, key) => (t.asked ? Math.round((1000 * (t.groups[key] || 0)) / t.asked) / 10 : 0);
+			say(`\ncut at ${effectRow.id} "${effectRow.what}" - ${effectRow.effect}, live from ${effectRow.live_from}`);
+			say(`  ${effectRow.meaning}`);
+			say(`  born before the cut: ${before.filesWithCalls} session(s), ${before.asked} asks, shell ${pct(before, "bash")}% of everything asked`);
+			say(`  born after the cut:  ${tallyNow.filesWithCalls} session(s), ${tallyNow.asked} asks, shell ${pct(tallyNow, "bash")}% of everything asked`);
+			if (tallyNow.birthUnknown || before.birthUnknown) {
+				say(`  ${String((tallyNow.birthUnknown || 0) + (before.birthUnknown || 0)).padStart(4)}  transcript(s) with no readable instant on the first line, counted in neither cohort`);
+			}
+			if (!tallyNow.asked) say("  the cohort after the cut is empty: no session has booted knowing this change, so it has not been measured yet and no report should claim it was.");
+		}
 	// The ledger is the part that turns a reading into a comparison, and a comparison is the only thing a change
 	// can be judged by. It is opt-in by flag because the default census is something a person runs to look, and
 	// looking should not write.
@@ -520,6 +606,12 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 		const t = tallyNow;
 		const rows = readLedger(where);
 		const row = ledgerRow(t);
+		// A reading of a different change is not the previous reading of this one. The ledger keeps both, and the
+		// line below says so before the arrows are read as a verdict: an improvement is measured against the
+		// window in which it was live, and two windows cut at two different effects are two different questions.
+		if (row.effect && rows[rows.length - 1]?.effect?.id && rows[rows.length - 1].effect.id !== row.effect.id) {
+			console.log(`\nthis reading is cut at ${row.effect.id} ("${row.effect.what}"), the last one at ${rows[rows.length - 1].effect.id} ("${rows[rows.length - 1].effect.what}"): the arrows below compare two windows of two different changes, not the effect of one.`);
+		}
 		if (rows.length) console.log(`\n${ledgerDelta(rows[rows.length - 1], row).join("\n")}`);
 		else console.log(`\nthe ledger at ${where} holds no earlier reading, so this one is the baseline: every later change is measured against these numbers.`);
 		appendFileSync(where, `${JSON.stringify(row)}\n`);

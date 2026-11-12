@@ -379,3 +379,73 @@ test("a window cut at two instants reads the sessions between them and names wha
 	}
 });
 
+
+// --------------------------------------------------------------------------- the cohort a change actually reached
+
+/** The first line of a transcript, with a stamp and nothing else: the session's birthday. */
+const bornRecord = (iso) => JSON.stringify({ type: "session_info", timestamp: iso, name: "a session" });
+
+test("a transcript's birthday is the stamp on its first line, and no stamp at all is not a late birthday", async () => {
+	const { birthOf } = await import("./bash-census.mjs");
+	assert.equal(birthOf(`${bornRecord("2026-11-11T07:00:00Z")}\n`), Date.parse("2026-11-11T07:00:00Z"));
+	assert.equal(
+		birthOf(`{ not json at all\n${bornRecord("2026-11-11T09:00:00Z")}\n`),
+		Date.parse("2026-11-11T09:00:00Z"),
+		"a first line the parser cannot read is skipped, not taken as an unknown birthday",
+	);
+	assert.equal(birthOf(`${JSON.stringify({ type: "session_info", name: "no stamp anywhere" })}\n`), null);
+});
+
+test("a change reaches the sessions that booted after it, and not the ones that booted before it", () => {
+	// The cut is 08:30. The old session keeps writing after the cut; those calls still belong to the surface the
+	// session booted with, so counting them as "after the change" measures a change in a window it never touched.
+	const root = mkdtempSync(join(tmpdir(), "census-cohort-"));
+	try {
+		mkdirSync(join(root, "--repo--"), { recursive: true });
+		writeFileSync(
+			join(root, "--repo--", "old.jsonl"),
+			[
+				bornRecord("2026-11-11T07:00:00Z"),
+				callRecord("bash", { command: "cat morning.go" }, "2026-11-11T07:30:00Z"),
+				callRecord("read", { path: "x.go" }, "2026-11-11T09:00:00Z"),
+				callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-11T09:30:00Z"),
+			].join("\n") + "\n",
+		);
+		writeFileSync(
+			join(root, "--repo--", "new.jsonl"),
+			[bornRecord("2026-11-11T08:40:00Z"), callRecord("read", { path: "y.go" }, "2026-11-11T08:50:00Z"), callRecord("read", { path: "z.go" }, "2026-11-11T09:10:00Z")].join("\n") + "\n",
+		);
+		writeFileSync(join(root, "--repo--", "undated.jsonl"), `${callRecord("bash", { command: "ls" })}\n`);
+
+		const effect = { id: "E9", what: "the guard answers the second search instead of refusing", live_from: "2026-11-11T08:30:00.000Z", effect: "new-session" };
+		const after = countSessions({ root, perProject: 0, bornSince: effect.live_from, effect });
+		assert.equal(after.filesWithCalls, 1, "only the session born after the cut");
+		assert.equal(after.outer.get("read"), 2, "its own two reads - the old session's late read is not this cohort's");
+		assert.deepEqual(ledgerRow(after).effect, effect, "a reading says which change its window was cut at, or the next reading cannot call itself its after");
+
+		const before = countSessions({ root, perProject: 0, bornBefore: effect.live_from });
+		assert.equal(before.filesWithCalls, 1);
+		assert.equal(before.outer.get("bash"), 2, "the old session's calls, whenever they happened");
+
+		// The transcript with no birthday belongs to neither cohort, and the reading says how many were lost that
+		// way: a cohort that quietly dropped files is a cohort whose share is a guess with a decimal point.
+		assert.equal(after.birthUnknown, 1);
+		assert.equal(before.birthUnknown, 1);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a ledger row cut at no change says so, and one cut at a change carries it whole", () => {
+	const lines = [callRecord("bash", { command: "ls" }, "2026-11-11T08:00:00Z"), callRecord("read", { path: "a.go" }, "2026-11-11T08:01:00Z")];
+	const plain = ledgerRow(countLines(lines, undefined, makeGrouper({})), "2026-11-11T09:00:00Z");
+	assert.equal(plain.effect, null, "a window cut at no change is attached to none, and the row says so rather than guessing");
+
+	// Two windows cut at two different changes are two different questions; the census prints that before the
+	// arrows, which it can only do if the field survives the trip through the ledger file.
+	const t = countLines(lines, undefined, makeGrouper({}));
+	t.effect = { id: "E4", what: "the guard answers the second search", live_from: "2026-11-11T08:20:00.000Z", effect: "new-session", meaning: "" };
+	const cut = ledgerRow(t, "2026-11-11T09:00:00Z");
+	assert.deepEqual(cut.effect, { id: "E4", what: "the guard answers the second search", live_from: "2026-11-11T08:20:00.000Z", effect: "new-session" });
+	assert.equal(JSON.parse(JSON.stringify(cut)).effect.id, "E4", "and a row read back from the ledger still knows its own cut");
+});
