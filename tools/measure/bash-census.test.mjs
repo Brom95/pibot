@@ -7,9 +7,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, utimesSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { record } from "./effect-journal.mjs";
 import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger, countRoutable } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it.
@@ -625,4 +627,38 @@ test("a cut read on both sides of itself is judged in the same words the book of
 	assert.match(cut, /pibot's own extensions as a share: 3% -> 10% \(\+7 pp, better\)/);
 	assert.match(cut, /this installer's tools as a share: 12% -> 17% \(\+5 pp, better\)/);
 	assert.equal(cut.split("\n").length, led.split("\n").length, "the same three numbers, whichever lead they are read under");
+});
+
+// The cut block - the part that says what a change did - is only reachable through the command line, and it got
+// written tonight without a test on it because the only sessions it could read were the machine's own. `--sessions`
+// exists so this file can hand it a transcript written by hand.
+test("the command line, given a transcript and a journal of its own, judges a change end to end", () => {
+	const root = mkdtempSync(join(tmpdir(), "pibot-census-cli-"));
+	const sessions = join(root, "sessions", "--media-fake-project--");
+	mkdirSync(sessions, { recursive: true });
+	const before = [
+		callRecord("bash", { command: "cat internal/pi/manager.go" }, "2026-11-12T03:59:00.000Z"),
+		callRecord("bash", { command: "go test ./..." }, "2026-11-12T04:30:00.000Z"),
+		callRecord("symbol_search", { query: "manager reload" }, "2026-11-12T04:31:00.000Z"),
+	].join("\n") + "\n";
+	writeFileSync(join(sessions, "2026-11-12T03-00-00-000Z_session-a.jsonl"), before);
+	const journal = join(root, "journal.jsonl");
+	const ledger = join(root, "readings.jsonl");
+	record({ what: "the guard that answers prose searches by silence", effect: "restart", commit: "abc1234", at: "2026-11-12T04:00:00Z", restartIso: "2026-11-12T04:00:00.000Z", note: "written by the deploy itself", path: journal });
+
+	const cli = join(import.meta.dirname, "bash-census.mjs");
+	const ran = spawnSync(process.execPath, [cli, "--sessions", join(root, "sessions"), "--effect=E1", `--ledger=${ledger}`], {
+		encoding: "utf8",
+		env: { ...process.env, PIBOT_JOURNAL: journal },
+	});
+	const out = `${ran.stdout}\n${ran.stderr}`;
+	assert.equal(ran.status, 0, `the reading should end quietly, and it did not:\n${out}`);
+	assert.match(out, /cut at E1, live from 2026-11-12T04:00:00\.000Z/, "the cut names the moment it was made at");
+	assert.match(out, /before the cut:\s+\d+ session\(s\),\s+\d+ direct calls - shell \d+(\.\d)?%/);
+	assert.match(out, /the same cut read on both sides of it - E1/);
+	assert.match(out, /shell as a share of everything asked: \d+% -> \d+% \([+-]?\d+ pp, (better|worse)\)/);
+	assert.match(out, /a window is only as wide as the sessions that ran in it/);
+	assert.ok(existsSync(ledger), "a run asked to write the book writes it, and the reading survives its own process");
+	assert.equal(JSON.parse(readFileSync(ledger, "utf8").trim()).effect.id, "E1", "and the row says which change it is a reading of");
+	rmSync(root, { recursive: true, force: true });
 });

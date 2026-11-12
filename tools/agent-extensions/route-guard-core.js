@@ -345,6 +345,27 @@ const quote = (word) => `'${String(word).replace(/'/g, `'"'"'`)}'`;
  */
 const SUBSTITUTABLE_SHAPES = new Set(["one identifier", "identifier with call parens", "pattern of code words"]);
 
+/**
+ * The one question inside a search call, and the shape of what it looks for.
+ *
+ * Both the advice and the substitution ask this one question, so it is asked once: a second place that decides
+ * what counts as a name would be free to disagree with the first, and the disagreement would arrive as a refusal
+ * the table does not support. The front pieces of the command (`cd x && grep ...`) are kept, because where the
+ * caller looked is a fact about the answer, not a second question.
+ */
+export function searchQuestion(command) {
+	const segs = segments(command);
+	const front = [];
+	const rest = segs.slice();
+	while (rest.length && bucketOf(heads(rest[0])[0]) === "shell-glue") front.push(rest.shift());
+	const question = rest.join(" && ") || String(command || "").trim();
+	const ws = words(question);
+	const i = ws.findIndex((w) => SEARCH_TOOLS.has(w.replace(/^.*\//, "").toLowerCase()));
+	if (i === -1) return null;
+	const needle = needleOf(question);
+	return { front, question, words: ws, at: i, needle, shape: shapeOf(needle) };
+}
+
 export function substituteFor(command, route) {
 	if (!solo(command).solo) return null;
 	// The one question of the call, and whatever the caller put in front of it to get somewhere. `cd` is not a
@@ -352,16 +373,10 @@ export function substituteFor(command, route) {
 	// has to keep it: an index search of the process's own directory when the caller asked inside another one is
 	// a confident wrong answer, and the fallback behind it would be bound wrong besides (`a || cd x && rg` groups
 	// as `(a || cd x) && rg`, which runs the caller's own search in a directory it never chose).
-	const segs = segments(command);
-	const front = [];
-	const rest = segs.slice();
-	while (rest.length && bucketOf(heads(rest[0])[0]) === "shell-glue") front.push(rest.shift());
-	const question = rest.join(" && ") || String(command).trim();
-	const ws = words(question);
-	const i = ws.findIndex((w) => SEARCH_TOOLS.has(w.replace(/^.*\//, "").toLowerCase()));
-	if (i === -1) return null;
-	const needle = needleOf(question);
-	if (!SUBSTITUTABLE_SHAPES.has(shapeOf(needle))) return null;
+	const q = searchQuestion(command);
+	if (!q) return null;
+	const { front, question, words: ws, at: i, needle } = q;
+	if (!SUBSTITUTABLE_SHAPES.has(q.shape)) return null;
 	// Everything after the needle that is not a flag is a place to look; the default is the surrounding directory.
 	const paths = ws.slice(i + 1).filter((w) => !w.startsWith("-") && w !== needle);
 	const where = paths.length ? paths.map(quote).join(" ") : ".";
@@ -527,6 +542,22 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 		};
 	}
 	const one = solo(asked);
+	// A search for a phrase is the shell's own question, and the table says so in the same row that names the tool:
+	// "a phrase in prose, a phrase in another language, a log line, a git diff" are listed under what the shell
+	// keeps. Measured on this machine on 2026-11-12: of the searches the shell answered that day, the report names
+	// 20 that looked for prose or a phrase, and the guard had been putting a sentence in front of each one telling
+	// the caller to reach for a tool the row does not name for that question - bytes read again for nothing, and
+	// refusals spent on a call the table gives to the shell. Shape decides, and `shapeOf` is the classifier the
+	// census already reports by, so the advice and the count cannot drift apart. This spends none of the row's
+	// ceiling: a day of prose must not eat the two refusals reserved for a call the tool really answers. The
+	// observation stance `note` is exempt: its whole point is to say a sentence about every call at a row, and a
+	// reading that silently drops prose from its notes is a reading that under-reads its own subject.
+	if (bucket === "search-symbol-or-literal" && mode !== "note") {
+		const q = searchQuestion(asked);
+		if (q && !SUBSTITUTABLE_SHAPES.has(q.shape)) {
+			return { action: "run", bucket, tool: route.tool, text: "", shape: q.shape };
+		}
+	}
 	const refuseNow = one.solo && already < cap && mode !== "note";
 	if (refuseNow && mode === "escalate") {
 		counts.set(bucket, already + 1);
@@ -596,4 +627,4 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
  * (repo-index-core.js, artifact-hints-core.js), because the installed copy sits in its own directory and one
  * import there is the shape that survives being copied.
  */
-export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, ignoreNote, decide };
+export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, searchQuestion, substituteFor, ignoreNote, decide };

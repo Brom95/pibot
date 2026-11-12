@@ -674,7 +674,7 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 	// A flag's value may be written attached (`--since=2`) or apart (`--since 2`), and the apart form means the
 	// next token is not the project filter. Reading them without that rule is how `--since 2` became a filter for
 	// the directory named 2 and still exited 0: the census printed a one-day window it had never been given.
-	const needsValue = new Set(["limit", "since-days", "since", "until", "table", "ledger", "effect", "born-since", "born-before"]);
+	const needsValue = new Set(["limit", "since-days", "since", "until", "table", "ledger", "effect", "born-since", "born-before", "sessions"]);
 	const read = {};
 	const positional = [];
 	for (let i = 0; i < argv.length; i++) {
@@ -702,6 +702,11 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 			bornSince: read["born-since"] === true || read["born-since"] === undefined ? "" : String(read["born-since"]),
 			bornBefore: read["born-before"] === true || read["born-before"] === undefined ? "" : String(read["born-before"]),
 			group: defaultGrouper({ tablePath: read.table === true || read.table === undefined ? null : String(read.table) }),
+			// The transcripts of another machine, or of a fixture. `--effect=` asks a question about a change, and a
+			// question about a change deserves to be testable against a transcript written by hand; without this flag
+			// the only way to try the cut is to wait for a real session to grow across it, which is how the block that
+			// prints the verdicts got written tonight without a test on it.
+			root: read.sessions === true || read.sessions === undefined ? SESSIONS : String(read.sessions),
 		};
 		// The cut, if one was asked for. Two sessions of the same day are not the same experiment: the one that
 		// booted before a change still runs the surface it booted with, and its calls belong to the window before

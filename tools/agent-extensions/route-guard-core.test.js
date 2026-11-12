@@ -86,19 +86,40 @@ test("each row is refused as often as its own answer is worth, and a number the 
 	assert.deepEqual([...core.CEILINGS.keys()].sort(), [...core.ROUTE.keys()].sort());
 });
 
-test("a phrase is the shell's own answer, and the guard does not improve it into a bigger one", () => {
+test("a phrase is the shell's own answer, and the guard neither refuses it nor improves it", () => {
+	// The row that names `symbol_search` also keeps, in its own last column, "a phrase in prose, a phrase in
+	// another language, a log line, a git diff". Measured on this machine on 2026-11-12, the census names 20
+	// searches that day looking for prose or a phrase, and the guard was putting a sentence in front of each one -
+	// bytes the caller read again for an answer the table does not give a tool.
 	const counts = fresh();
-	for (let i = 0; i < 6; i++) core.decide(`grep -rn name${i} .`, { counts }); // the search row's six refusals, spent
-	const phrase = core.decide(`grep -rn "the exact phrase we want" .`, { counts });
-	assert.equal(phrase.action, "run", "escalate has spent this row's refusals and has no better answer for a phrase, so it says nothing");
-	assert.equal(phrase.command, undefined, `no substituted command for a phrase: ${phrase.command}`);
+	const first = core.decide(`grep -rn "the exact phrase we want" .`, { counts });
+	assert.equal(first.action, "run", "the first prose search is already the shell's, without a refusal first");
+	assert.equal(first.text, "", "and it costs the caller no sentence either");
+	assert.equal(first.command, undefined, `no substituted command for a phrase: ${first.command}`);
 	assert.equal(core.shapeOf("the exact phrase we want"), "prose or phrase");
-	// The note mode is the stance that says a sentence about every call at a row, and it keeps doing that for a
-	// phrase: the table itself says a literal string in a source file is the ordinary grep's job, so the sentence
-	// is the most this row deserves and the substitution never happens.
+	// A day of prose must not eat the refusals reserved for the call the tool really answers.
+	const named = core.decide("grep -rn resolveCachePath .", { counts });
+	assert.equal(named.action, "block", "the row's ceiling is whole: prose spent none of it");
+	// The observation stance is the exception, and stays honest: it says a sentence about every call at a row,
+	// phrase included, because a reading that hides prose from its own notes under-reads its subject.
 	const spoken = core.decide(`grep -rn "the exact phrase we want" .`, { counts: fresh(), mode: "note" });
 	assert.equal(spoken.action, "note");
 	assert.equal(spoken.command, undefined, spoken.command);
+});
+
+test("the one question of a search, and what it is looking for, are read in one place", () => {
+	// The advice and the substitution ask the same question, so the answer is asked once: two places that decide
+	// what counts as a name would be free to disagree, and the disagreement would arrive as a refusal.
+	const named = core.searchQuestion("cd tools/measure && grep -rn resolveCachePath .");
+	assert.deepEqual(
+		{ shape: named.shape, needle: named.needle, front: named.front },
+		{ shape: "one identifier", needle: "resolveCachePath", front: ["cd tools/measure"] },
+		JSON.stringify(named),
+	);
+	assert.equal(core.searchQuestion("grep -rn \"одним предложением по-русски\" .").shape, "prose or phrase");
+	assert.equal(core.searchQuestion("wc -l tasks.md"), null, "a command that does not search asks no search question");
+	const guard = core.decide(`grep -rn "одним предложением по-русски" .`, { counts: fresh() });
+	assert.equal(guard.action, "run", "and the guard's pass and the substitution read the same classifier");
 });
 
 test("a command that edits the tree is not a read, whatever its first word looks like", () => {
