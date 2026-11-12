@@ -315,6 +315,17 @@ because it was asked by hand; these rows make it count what it owns.
       `openspec_query` for this change carries no WARNING line; the bodies that move are moved into scenarios of
       the same requirement, whole, and the requirement still states one behavior.
 
+- [x] 10.7 The recorder of moments refuses a flag it does not read, and a rehearsal rehearses.
+      Verify: `--dry-run` writes no row and prints what it would have done; a flag outside the recorder's own
+      vocabulary stops the run with exit 2 and names both the unknown flag and the seven it does read; asked
+      with nothing at all it is refused the same way; the three cases are held by a test that runs the recorder
+      as a child against a journal in a temporary directory.
+  Measured 2026-11-12: The row was written after the row it produced: `node tools/measure/record-deploy.mjs --dry-run ...` parsed as a flag named `dry-run`, matched nothing in the file, and wrote a real deploy row - E25 in `~/.pibot/journal/effectiveness.jsonl`, live_from 2026-11-12T13:31:55.630Z - for a deploy that had not happened. The same swallow took `--what=`, `--effect=` and `--meaning=` (flags of `effect-journal.mjs record`, not of this recorder), so the four rows E22-E25 carry the auto-derived `what` and `new-session` rather than what the caller typed. The fix is in the flag loop of `tools/measure/record-deploy.mjs`: `--dry-run` is honored as the other spelling of `--dry`, and a flag outside `repo, service, applied, journal, since, dry, quiet` stops the run with exit 2 before `collect()` is reached, printing both the unknown name and the vocabulary. Held by the test "a rehearsal rehearses, and a flag this recorder does not read stops it by name" in tools/measure/record-deploy.test.mjs, which runs the recorder as a child against a journal in a temporary directory and asserts the rehearsal prints `would record` and creates no file, that the stranger run exits 2 naming `--what, --effect` and the seven it reads, that nothing was written, and that an argument-less run is refused the same way. `node --test tools/measure/record-deploy.test.mjs` → 10 tests, 10 pass, 0 fail; `node --test tools/` → 393 pass, 0 fail; commit a88ee23.
+- [ ] 10.8 The phantom row E25 is withdrawn, or kept and explained, on the reader's word.
+      Verify: `node tools/measure/effect-journal.mjs show --all` reads E25 either `voided` with the reason named
+      there, or carrying a note that says it was written by a rehearsal request of 2026-11-12 and describes no
+      deploy; no report quotes it as a deploy moment either way.
+
 - Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`
   reports it valid and no open row remains.
 - The upstream items of 5.3 stay open outside this repository: the fix belongs to ripwire's and pi-lens's own
