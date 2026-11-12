@@ -228,3 +228,46 @@ rows today: the classifier is a map written in the guard's core, and `bash-censu
 map with the table's source copy under `tools/agent-rules/`, not with `~/.pi/agent/AGENTS.md` the machine
 actually runs. Row 6.1 is open, and it stays open until a run reads the installed file; the sentence that a report
 number and a table row are the same name is held today by that comparison alone.
+
+## 5. A second reading, after the classifier was found to be wrong in three places
+
+The table in §4 was drawn by a classifier that misread three shapes, and the misreading was found the morning of
+2026-11-12 by using the guard and reading its own output:
+
+- **`cd /somewhere && rg -n name .` was not one question.** The split counted segments, so a call that walked to a
+  directory and then asked one thing looked like two questions - and the guard refuses only calls that ask one. Read
+  off the transcripts: in the six hours after the guard was reloaded, 15 bash calls went through and two were
+  refused, and the searches that walked past the refusal were the ones with `cd` in front of them. Shell glue is
+  not a question; the ceiling is per row per session, and the row was never being met.
+- **A pipe inside quotes is not a pipe.** `rg -n "a|b" .` - what a session writes when it looks for two spellings of
+  one thing - was cut in half, and the half beginning `b" .` has a head no row of the table recognises, so the call
+  fell out of the count and out of the guard together.
+- **A here-document's body is data, not commands.** `python3 - <<PY` plus forty lines of Python became forty
+  segments headed by `import`, `const`, `assert`; in a window of 15 bash calls that produced 105 segments the table
+  covers none of, and they were the handwriting of the session doing the counting.
+
+All three were fixed in the classifier the census and the guard read as one object (`c1e…`-era work, committed
+2026-11-12 with 302 passing tests in `node --test tools/`), so the numbers below are what the instrument produces
+now, and the ones in §4 are what it produced when it could not read quotes. The two groups §4 exists to move are
+restated here rather than patched there, so a reader can see which instrument wrote which figure.
+
+| | before the table | after the table |
+| --- | ---: | ---: |
+| window covered | 2026-10-14T18:44:42.756Z .. 2026-11-11T12:59:10.864Z | 2026-11-11T12:59:18.326Z .. 2026-11-12T03:17:14.251Z |
+| session files read (holding a call inside) | 43 (27) | 1 (1) |
+| outer tool calls | 8 825 | 698 |
+| bash asked, direct + from `codemode` | 4 195 + 729 = 4 924 | 392 + 0 = 392 |
+| **bash as a share of what was asked** | **56%** | **56%** |
+| one row per call: whole files printed through the shell | 1 000 (23.8% of direct bash) | 52 (**13.3%**) |
+| one row per call: searches for a program-element name | 1 200 (28.6%) | 87 (**22.2%**) |
+| one row per call: listing what is there | 291 | 22 |
+| segments by question: read / search / listing | 5 534 / 3 462 / 692 | 466 / 352 / 51 |
+| segments no row of the table covers | 1 045 | 146 |
+
+What moved, and what did not. Whole files printed through the shell fell from 23.8% of direct bash calls to 13.3%,
+and searches for a name from 28.6% to 22.2% - both are the two groups this change exists to move, and both moved in
+the direction the table was written to push them. Bash as a share of everything asked did **not** move: 56% before,
+56% after. The after window is one session, the one that installed the table, the guard and the rehearsal - and the
+majority of its bash is `go test`, `git`, and the installers of a repository being repaired, which the routing
+table assigns to the shell on purpose. The first reading of a habit needs a day of ordinary conversations, and as
+of this morning there has been exactly one session since the table landed.

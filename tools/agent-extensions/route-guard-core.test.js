@@ -133,6 +133,63 @@ test("a whole file read is refused, and a pipeline that reads in order to count 
 	assert.match(core.solo("echo $(date)").why, /moves bytes|builds a string/);
 });
 
+// The commonest shape a caller writes when it wants to be somewhere else while it asks: a `cd` and then the
+// question. Counting segments counted that as two questions, so the guard - which refuses one-question calls and
+// annotates the rest - never refused any of them. Measured live on this machine on 2026-11-12: in the window after
+// the guard was reloaded, 15 bash calls went through and exactly two were refused, and the searches that walked
+// past the wall were the ones with `cd` in front of them (`cd /media/.../pibot && rg -n "watching the shell" tools`,
+// for a plain example from the same hour). Glue is not a question.
+test("a question written behind a cd is still one question, and the cd is kept where the answer needs it", () => {
+	const counts = fresh();
+	const cdSearch = "cd /media/brom/storage/Projects/personal/pibot && rg -n resolveCachePath .";
+	const refused = core.decide(cdSearch, { counts });
+	assert.equal(refused.action, "block", "the guarded shape is the one the caller actually writes: " + JSON.stringify(refused));
+	assert.equal(refused.bucket, "search-symbol-or-literal");
+
+	// The substitution that comes after the refusals are spent has to keep the caller's directory in front of both
+	// halves. An index search of whatever directory the process happens to stand in, answering a question asked
+	// about another one, is a wrong answer with a confident shape - and `a || cd x && rg` groups as `(a || cd x) && rg`,
+	// which runs the fallback search in a directory its author never chose.
+	for (let i = 1; i < 6; i++) core.decide(`cd /repo && rg -n name${i} .`, { counts });
+	const moved = core.decide("cd /repo && rg -n resolveCachePath .", { counts });
+	assert.equal(moved.action, "substitute", moved.text);
+	assert.match(moved.command, /^cd \/repo && \( ripwire '\.' --grep='resolveCachePath' \|\| /, moved.command);
+	assert.match(moved.command, /\|\| rg -n resolveCachePath \. \)$/, `the caller's own search, whole and grouped, is the fallback: ${moved.command}`);
+
+	// The same holds for the read row, and for the cases that are genuinely more than one question.
+	assert.equal(core.decide("cd /repo && cat internal/pi/manager.go", { counts: fresh() }).action, "block");
+	assert.equal(core.solo("cd /repo && rg x | wc -l").solo, false, "a count beside a search is two questions whoever wrote it");
+	assert.equal(core.decide("cd .. && cd ..", { counts: fresh() }).action, "run", "nothing but glue is the shell's own");
+	assert.match(core.solo("cd /repo && cd elsewhere").why, /shell glue/, "walking the tree is not a question a tool answers");
+});
+
+// Two shapes the split used to get wrong, both read off this machine's own transcripts on 2026-11-12 morning.
+// A pipe inside quotes is not a pipe: `rg -n "a|b" .` was cut in half, and the half beginning `b" .` has a head no
+// row recognises, so the whole call fell out of the table - invisible to the count and to the refusal alike. A
+// here-document's body is not a sequence of commands: forty lines of Python became forty segments headed by
+// `import`, `const`, `assert`, and a window of 15 bash calls reported 105 segments no row of the table covers.
+test("a pipe inside quotes belongs to the search, and the body of a here-document belongs to no question at all", () => {
+	const alternation = `rg -n "a|b" .`;
+	assert.deepEqual(core.segments(alternation), [alternation], "one segment, because the pipe is inside the quotes");
+	assert.equal(core.questionOf(alternation), "search-symbol-or-literal");
+	assert.equal(core.solo(alternation).solo, true, "and it is the one question of the call, so the guard may speak about it");
+	const counts = fresh();
+	assert.equal(core.decide(alternation, { counts }).action, "block", "this shape was walking past the wall entirely before the split was fixed");
+
+	// A pipe written outside the quotes is still a second question, and the call is a pipeline.
+	assert.equal(core.segments(`grep -E "x|y" f.go | head`).length, 2, "the real operator still separates the two");
+	assert.equal(core.solo(`grep -E "x|y" f.go | head`).solo, false);
+
+	const here = "python3 - <<PY\nimport os\nconst x = 1\nassert x\nprint(os.getcwd())\nPY";
+	assert.deepEqual(core.segments(here), ["python3 -"], "the program is asked one thing; its body is data");
+	assert.equal(core.questionOf(here), "build-or-test", "which is the row the shell keeps for running a program");
+	assert.equal(core.solo(here).solo, false, "it moves bytes, so the guard does not refuse it either");
+
+	// Quoting is honoured both ways, and a semicolon inside a quoted string is not a command separator.
+	assert.equal(core.segments(`echo "a; b" && cat f.go`).length, 2);
+	assert.equal(core.questionOf(`echo "a; b" && cat f.go`), "read-a-file", "glue is not a question, so the read is");
+});
+
 test("off is off, and a mode the file does not name runs the call and says so", () => {
 	assert.equal(core.decide("cat x.go", { mode: "off", counts: fresh() }).action, "run");
 	const quiet = core.decide("cat x.go", { mode: "nonsense", counts: fresh() });

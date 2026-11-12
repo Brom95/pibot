@@ -92,12 +92,84 @@ export const SEARCH_TOOLS = new Set(["grep", "rg", "fgrep", "ag", "ack"]);
 
 export const bucketOf = (head) => BUCKET.get(head) || "unrouted";
 
-/** Split a shell string into segments the way a pipeline is run, one question per segment. */
+/**
+ * The questions one call asks, as the shell separates them.
+ *
+ * Two things the naive split got wrong, both measured on this machine rather than argued about.
+ *
+ * A here-document's body is data, not a sequence of commands: `python3 - <<PY` followed by forty lines of Python
+ * is one question asked of one program, while splitting on newlines made forty segments whose first words -
+ * `import`, `const`, `assert` - are the heads of nothing, and they were counted as calls no row of the table
+ * covers. Measured 2026-11-12: in a window of 15 bash calls, 105 `unrouted` segments appeared, and almost all of
+ * them were the bodies of here-documents written by the very session doing the counting. The instrument was
+ * measuring its own handwriting. So the body is dropped first, from the line after a `<<WORD` marker up to the
+ * line that is that marker again; whatever the caller wrote after the marker on its own line stays part of the
+ * question, because that is where the caller wrote it.
+ *
+ * A pipe inside quotes is not a pipe. `rg -n "a|b" .` is one search with an alternation in it; the split cut it in
+ * half, the second half began with the word `b" .`, and the call fell out of the table's rows altogether. Measured
+ * on the same morning: every search of the shape `rg "this|that"` - the shape a session writes when it looks for
+ * two spellings of one thing - was invisible both to the count and to the guard, because after the cut its head
+ * was no longer a command anyone recognises.
+ *
+ * So the split walks the text and cuts only where an operator sits outside every quote, with the double-quoted
+ * backslash honoured and the two-character operators tried before their one-character prefixes, since `||` and
+ * `&&` mean something else than two of the same character. An unbalanced quote makes the rest of the text part of
+ * one question, which is the safe direction: over-merging costs the guard a chance to speak, over-splitting makes
+ * it speak about a call that was never written.
+ */
+const SHELL_OPERATORS = ["||", "&&", "\n", ";", "|"];
+
 export function segments(command) {
-	return command
-		.split(/\||&&|;|\n|\|\|/)
-		.map((s) => s.trim())
-		.filter(Boolean);
+	const withoutBodies = String(command || "")
+		.split("\n")
+		.reduce((state, line) => {
+			if (state.delimiter !== null) {
+				if (line.trim() === state.delimiter) state.delimiter = null;
+				return state;
+			}
+			const opener = line.match(/<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_-]*)['"]?/);
+			if (opener) {
+				state.delimiter = opener[1];
+				state.lines.push(line.slice(0, opener.index));
+				return state;
+			}
+			state.lines.push(line);
+			return state;
+		}, { lines: [], delimiter: null })
+		.lines.join("\n");
+
+	const out = [];
+	let current = "";
+	let quote = null;
+	for (let i = 0; i < withoutBodies.length; i++) {
+		const ch = withoutBodies[i];
+		if (quote !== null) {
+			current += ch;
+			if (quote === '"' && ch === "\\") {
+				current += withoutBodies[i + 1] ?? "";
+				i += 1;
+				continue;
+			}
+			if (ch === quote) quote = null;
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			quote = ch;
+			current += ch;
+			continue;
+		}
+		const operator = SHELL_OPERATORS.find((candidate) => withoutBodies.startsWith(candidate, i));
+		if (operator !== undefined) {
+			out.push(current);
+			current = "";
+			i += operator.length - 1;
+			continue;
+		}
+		current += ch;
+	}
+	out.push(current);
+	return out.map((s) => s.trim()).filter(Boolean);
 }
 
 /** Rough shell words: quotes are honoured, escapes are not, which is enough to read a habit off a call. */
@@ -257,16 +329,28 @@ const SUBSTITUTABLE_SHAPES = new Set(["one identifier", "identifier with call pa
 
 export function substituteFor(command, route) {
 	if (!solo(command).solo) return null;
-	const ws = words(command);
+	// The one question of the call, and whatever the caller put in front of it to get somewhere. `cd` is not a
+	// second question - see `solo` - and it is a fact about where the answer is to be found, so the substitution
+	// has to keep it: an index search of the process's own directory when the caller asked inside another one is
+	// a confident wrong answer, and the fallback behind it would be bound wrong besides (`a || cd x && rg` groups
+	// as `(a || cd x) && rg`, which runs the caller's own search in a directory it never chose).
+	const segs = segments(command);
+	const front = [];
+	const rest = segs.slice();
+	while (rest.length && bucketOf(heads(rest[0])[0]) === "shell-glue") front.push(rest.shift());
+	const question = rest.join(" && ") || String(command).trim();
+	const ws = words(question);
 	const i = ws.findIndex((w) => SEARCH_TOOLS.has(w.replace(/^.*\//, "").toLowerCase()));
 	if (i === -1) return null;
-	const needle = needleOf(command);
+	const needle = needleOf(question);
 	if (!SUBSTITUTABLE_SHAPES.has(shapeOf(needle))) return null;
 	// Everything after the needle that is not a flag is a place to look; the default is the surrounding directory.
 	const paths = ws.slice(i + 1).filter((w) => !w.startsWith("-") && w !== needle);
 	const where = paths.length ? paths.map(quote).join(" ") : ".";
 	const asked = `ripwire ${where} --grep=${quote(needle)}`;
-	return { command: `${asked} || ${String(command).trim()}`, asked, tool: route.tool };
+	const body = `${asked} || ${question.trim()}`;
+	const grouped = front.length ? `${front.join(" && ")} && ( ${body} )` : body;
+	return { command: grouped, asked, tool: route.tool };
 }
 
 /**
@@ -300,8 +384,17 @@ export function writesToDisk(command) {
  */
 export function solo(command) {
 	const text = String(command || "");
-	if (segments(text).length !== 1) return { solo: false, why: "more than one question in it" };
+	// One question, not one segment. `cd /media/.../pibot && rg -n needle .` is the shape a caller writes when it
+	// wants to be somewhere else while it searches, and counting it as two questions - which is what counting
+	// segments did - hid the commonest calls of all from the guard: read live off this machine on 2026-11-12, a
+	// night spent routing and measuring produced 15 bash calls after the guard was reloaded, of which exactly two
+	// were refused, and the calls that walked past the refusal were the ones with a `cd` in front of them.
+	// Glue is not a question. Neither is a redirect or a command substitution on its own - that is the next test.
+	// The shape test comes first on purpose: a redirect or a command substitution can sit on a call whose segments
+	// are all shell glue, and "it moves bytes" is the reason that matters more than "there is no question in it".
 	if (/[<>]|\$\(|`/.test(text)) return { solo: false, why: "it moves bytes or builds a string from the shell" };
+	const questions = segments(text).filter((seg) => bucketOf(heads(seg)[0]) !== "shell-glue");
+	if (questions.length !== 1) return { solo: false, why: questions.length === 0 ? "nothing but shell glue in it" : "more than one question in it" };
 	return { solo: true, why: "" };
 }
 
