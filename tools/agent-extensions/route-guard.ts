@@ -35,7 +35,14 @@ export type GuardDeps = {
  * which is the only handle that ties a `tool_call` to the `tool_result` of the same call, and dropped as soon as
  * the label is written - a label kept is a label that could land on the wrong answer.
  */
-export type Waiting = Map<string, string>;
+export type Waiting = Map<string, WaitingEntry>;
+
+/**
+ * What the guard owes a call it answered in place: the sentence to put in front of the answer, and the row the
+ * call belonged to. The row travels because the count has to be kept somewhere a machine can read: the sentence
+ * is prose written for the model, and a number taken out of prose moves every time the sentence is rewritten.
+ */
+export type WaitingEntry = { text: string; row: string };
 
 /**
  * The calls the guard meant to annotate afterwards, by the same id. The note is remembered rather than re-decided
@@ -54,9 +61,20 @@ export type Remembered = Map<string, string>;
 const WAITING_MAX = 256;
 
 /** Keep one thing for one call, without letting the map outlive the calls it remembers. */
-function keep(store: Map<string, string>, id: string, text: string): void {
+function keep<T>(store: Map<string, T>, id: string, value: T): void {
 	if (store.size >= WAITING_MAX) store.delete(store.keys().next().value as string);
-	store.set(id, text);
+	store.set(id, value);
+}
+
+/**
+ * The line that makes an answered call countable. Everything else the guard writes is meant to be read; this one
+ * is meant to be counted, so it is an HTML comment the model can skim and the census can match byte for byte.
+ * It carries the call's id so that a transcript repeating the same text - a compaction summary quoting an earlier
+ * answer - is counted once, and it carries the row so the tally can move the call out of the shell's column and
+ * into ours without guessing which question it answered.
+ */
+export function stampFor(row: string, callId: string): string {
+	return `<!-- pibot:route-guard action=substitute row=${row} call=${callId} -->`;
 }
 
 type ContentBlock = { type: string; text?: string; [key: string]: unknown };
@@ -131,7 +149,7 @@ export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>
 		return undefined;
 	}
 	if (decision.action === "substitute" && event.input && typeof event.input.command === "string") {
-		keep(waiting, String(event.toolCallId), decision.text);
+		keep(waiting, String(event.toolCallId), { text: decision.text, row: decision.bucket });
 		event.input.command = decision.command;
 		deps.log(`route-guard: answered one ${decision.bucket} call through ${decision.asked}`);
 		return undefined;
@@ -160,11 +178,11 @@ export function noteFor(event: any, deps: GuardDeps, remembered: Remembered, wai
 		return patched;
 	};
 	const id = String(event.toolCallId);
-	const label = waiting.get(id);
-	if (label !== undefined) {
+	const entry = waiting.get(id);
+	if (entry !== undefined) {
 		waiting.delete(id);
 		deps.log("route-guard: labelled one replaced call");
-		return withStructured([{ type: "text", text: `${label}\n\n` }, ...original]);
+		return withStructured([{ type: "text", text: `${entry.text}\n\n${stampFor(entry.row, id)}\n` }, ...original]);
 	}
 	const note = remembered.get(id);
 	if (note !== undefined) {

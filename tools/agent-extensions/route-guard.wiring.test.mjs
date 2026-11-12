@@ -282,3 +282,31 @@ test("a declared pass runs exactly as the caller wrote it, and the caller's word
 	await quiet.pi.fire("tool_call", bash("# pibot-ignore: symbol_search\nrg -n name ."));
 	assert.match(spoken(quiet.logged).join("\n"), /no reason given/);
 });
+
+// Every other sentence the guard writes is meant to be read by the model. This one is meant to be counted, and a
+// number taken out of prose moves each time the prose is rewritten: the morning the stamp went in, the reading
+// charged to the shell the calls its own index had answered, because nothing in the transcript said otherwise.
+test("an answered call carries the line that makes it countable, naming its row and its own id", () => {
+	const counts = new Map();
+	const waiting = new Map();
+	const deps = makeDeps({ mode: () => "escalate", ceiling: 1, log: () => undefined });
+	gateFor(bash("grep -rn Thing ."), deps, counts, waiting);
+	const event = bash("grep -rn Other .", { toolCallId: "call-42" });
+	gateFor(event, deps, counts, waiting, new Map());
+	const patched = noteFor(event, deps, new Map(), waiting);
+	const text = patched.content[0].text;
+	assert.match(text, /^\[route\]/, "the sentence the caller reads still comes first");
+	assert.match(text, /<!-- pibot:route-guard action=substitute row=search-symbol-or-literal call=call-42 -->/);
+});
+
+test("a call the guard only annotates carries no such line, because the shell did answer it", () => {
+	const counts = new Map();
+	const remembered = new Map();
+	const deps = makeDeps({ mode: () => "note", ceiling: 9, log: () => undefined });
+	const event = bash("grep -rn Thing .", { toolCallId: "call-7" });
+	gateFor(event, deps, counts, new Map(), remembered);
+	const patched = noteFor(event, deps, remembered, new Map());
+	const text = patched.content.map((b) => b.text).join("");
+	assert.match(text, /\[route\] this call answers "search-symbol-or-literal"/, "the note is still written");
+	assert.doesNotMatch(text, /action=substitute/, "and it is not counted as an answer the guard produced");
+});

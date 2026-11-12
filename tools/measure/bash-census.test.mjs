@@ -449,3 +449,66 @@ test("a ledger row cut at no change says so, and one cut at a change carries it 
 	assert.deepEqual(cut.effect, { id: "E4", what: "the guard answers the second search", live_from: "2026-11-11T08:20:00.000Z", effect: "new-session" });
 	assert.equal(JSON.parse(JSON.stringify(cut)).effect.id, "E4", "and a row read back from the ledger still knows its own cut");
 });
+
+// ------------------------------------------------------------- a call the guard answered through the index
+
+// Measured on this machine the morning the stamp went in: the reading counted 320 shell calls and said the
+// installer's tools answered 8,7%. The transcripts of the same window held the stamp of calls the guard had
+// answered with the index in place of the shell - answers the reading was charging to the shell because the
+// transcript keeps the call the caller asked for, not the tool that produced the bytes.
+const guardedSearch = (id) =>
+	JSON.stringify({
+		type: "message",
+		timestamp: "2026-11-12T04:00:06.000Z",
+		message: {
+			role: "toolResult",
+			toolCallId: id,
+			toolName: "bash",
+			content: [{ type: "text", text: `the index answered\n\n<!-- pibot:route-guard action=substitute row=search-symbol-or-literal call=${id} -->` }],
+		},
+	});
+
+test("a call the guard answered in place is counted as our tool and stops being the shell's", () => {
+	const lines = [
+		callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"),
+		guardedSearch("c1"),
+		callRecord("bash", { command: "grep -rn TwoName ." }, "2026-11-12T04:00:10.000Z"),
+	];
+	const t = countLines(lines, undefined, makeGrouper({}));
+	const total = [...t.outer.values()].reduce((a, b) => a + b, 0);
+	assert.equal(t.outer.get("bash"), 1, `two searches were asked and one was answered by the index: ${t.outer.get("bash")}`);
+	assert.equal(total, 2, "the answered call is not dropped: the reading still knows two calls were asked for");
+	assert.equal(t.outer.get("route-guard"), 1, "and it names what answered the other one");
+	assert.equal(t.origin.get("pi's own"), 1, "one call answered by pi's own tool");
+	assert.equal(t.origin.get("pibot's own"), 1, "and one answered by the tool this repository installs");
+	assert.equal(t.substituted, 1);
+	assert.deepEqual([...t.guardAnswered.entries()], [["search-symbol-or-literal", 1]], "the row the call belonged to is named by the stamp, not guessed");
+	assert.equal(t.callBuckets.get("search-symbol-or-literal"), 1, "one search call still stands in the shell's column");
+});
+
+test("the same answer quoted again by a compaction is one call, not two", () => {
+	const quoted = JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "the summary repeats: <!-- pibot:route-guard action=substitute row=search-symbol-or-literal call=c1 -->" }] } });
+	const t = countLines([callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"), guardedSearch("c1"), quoted], undefined, makeGrouper({}));
+	assert.equal(t.substituted, 1, "the call's id is in the stamp precisely so a repeated text is not a second answer");
+});
+
+test("an answer whose call is outside the window moves nothing, because the window never counted it", () => {
+	const stampLine = guardedSearch("c1");
+	const inside = countLines([callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"), stampLine], undefined, makeGrouper({}));
+	assert.equal(inside.substituted, 1, "the same pair read with no window counts it, and the stamp's own instant is what places it");
+	assert.equal(inside.outer.get("bash"), 0);
+
+	const outside = countLines([callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"), stampLine], undefined, makeGrouper({}), { from: null, to: Date.parse("2026-11-12T04:00:01.000Z") });
+	assert.equal(outside.substituted, 0, "the answer is stamped 04:00:06, past the cut, so this window cannot know what answered the call");
+	assert.equal(outside.outer.get("bash"), 1, "and the call stands as the shell's: a window that cannot see the answer does not guess one");
+});
+
+// A reading that does not say how it got its numbers is a number with a story attached, so the ledger row keeps
+// the substitution whole: the count, and the rows the guard's index answered instead of the shell.
+test("the ledger row says how many of the shell's calls the guard answered, and at which rows", () => {
+	const counted = countLines([callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"), guardedSearch("c1")], undefined, makeGrouper({}));
+	const row = ledgerRow(counted);
+	assert.equal(row.substituted, 1, "a reading says how many of its shell calls were answered by our tool");
+	assert.deepEqual(row.guardRow, { "search-symbol-or-literal": 1 }, "and it says at which rows");
+	assert.equal(ledgerRow(countLines([callRecord("read", { path: "a.go" }, "2026-11-12T04:00:00.000Z")], undefined, makeGrouper({}))).substituted, 0, "a reading with nothing answered in place says zero, not nothing");
+});

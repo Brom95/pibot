@@ -153,10 +153,78 @@ export function callsInLine(line) {
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0 };
+	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0, substituted: 0, guardAnswered: new Map(), stampSeen: new Set() };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+
+// The line the route guard puts on an answer it produced in place of the shell call the caller asked for. Every
+// other sentence the guard writes is meant to be read; this one is meant to be counted, which is why it is an
+// HTML comment carrying the row and the call's own id.
+const GUARD_STAMP = "pibot:route-guard action=substitute";
+const GUARD_STAMP_RE = /<!-- pibot:route-guard action=substitute row=([a-z0-9-]+) call=(\S+) -->/g;
+
+/**
+ * Move a call the guard answered in place out of the shell's column and into ours.
+ *
+ * Without this the share the whole change exists to move is reported wrong, and wrong in the direction that
+ * hides the change: the transcript records a `bash` call whose answer came from the index, so the reading counted
+ * as shell the very calls our own tool answered. The call id is kept so a transcript repeating the text - a
+ * compaction quoting an earlier answer - is the same call, not a second one.
+ */
+/**
+ * The instant written on one transcript line, or null when the line carries none. Read off the entry's own field
+ * rather than searched for in the bytes: a tool's answer can contain the word `timestamp` in whatever shape the
+ * program it ran chose to print, and an answer placed at the wrong instant moves a call in or out of a window.
+ */
+export function stampOfLine(line) {
+	if (!line.trimStart().startsWith("{")) return null;
+	let entry;
+	try {
+		entry = JSON.parse(line);
+	} catch {
+		return null;
+	}
+	if (!entry || !entry.timestamp) return null;
+	const at = new Date(entry.timestamp).getTime();
+	return Number.isNaN(at) ? null : at;
+}
+
+export function creditGuardAnswers(line, t, cut = null) {
+	if (!line.includes(GUARD_STAMP)) return 0;
+	// A window cuts calls by their own stamp, and an answer belongs to the instant of the call it answered: an
+	// answer placed outside the window cannot subtract a call the window never counted, and an answer with no stamp
+	// cannot be placed in it at all.
+	if (cut) {
+		const at = stampOfLine(line);
+		if (at === null) return 0;
+		if (cut.from !== null && at < cut.from) return 0;
+		if (cut.to !== null && at > cut.to) return 0;
+	}
+	let moved = 0;
+	for (const hit of line.matchAll(GUARD_STAMP_RE)) {
+		const [, row, callId] = hit;
+		if (t.stampSeen.has(callId)) continue;
+		t.stampSeen.add(callId);
+		if ((t.outer.get("bash") || 0) < 1) continue;
+		t.outer.set("bash", t.outer.get("bash") - 1);
+		// The call is not simply taken away from the shell and lost: something answered it, and the something is
+		// named. A reading that dropped the call would report fewer calls than the session asked for, and a number
+		// that small is easy to mistake for a share.
+		bump(t.outer, "route-guard");
+		const cameFrom = classifyTool("bash");
+		t.origin.set(cameFrom, Math.max(0, (t.origin.get(cameFrom) || 0) - 1));
+		bump(t.origin, classifyTool("route-guard"));
+		// The row the call was asked under. The command the guard ran is its own, so a call can have landed in
+		// `unrouted` rather than in its row - both are the shell's column, and whichever holds it loses one.
+		if ((t.callBuckets.get(row) || 0) > 0) t.callBuckets.set(row, t.callBuckets.get(row) - 1);
+		else if ((t.callBuckets.get(UNROUTED) || 0) > 0) t.callBuckets.set(UNROUTED, t.callBuckets.get(UNROUTED) - 1);
+		bump(t.guardAnswered, row);
+		t.substituted++;
+		moved++;
+	}
+	return moved;
+}
 
 
 /** Fill a tally from the transcript lines of one session file.
@@ -177,6 +245,7 @@ export function countLines(lines, t = tally(), group = makeGrouper({}), bounds =
 		else t.window = { from: Math.min(t.window.from, at), to: Math.max(t.window.to, at) };
 	};
 	for (const line of lines) {
+		creditGuardAnswers(line, t, cut);
 		for (const call of callsInLine(line)) {
 			if (cut) {
 				if (call.at === null) {
@@ -404,6 +473,11 @@ export function report(t, _argv = []) {
 			`pi's own answered ${byOrigin("pi's own")} (${pct(byOrigin("pi's own"))}), of which bash alone ${t.outer.get("bash") || 0} (${pct(t.outer.get("bash") || 0)}).`,
 	);
 	const unclaimed = byOrigin("unclaimed");
+	if (t.substituted) {
+		say(
+			`  of the calls the shell was asked to answer, ${t.substituted} were answered in place by pibot's own route guard (${[...t.guardAnswered.entries()].map(([k, v]) => `${v} at ${k}`).join(", ")}) and are counted here as our tool, not as shell - the stamp they carry is what makes them countable`,
+		);
+	}
 	if (unclaimed) {
 		say(`  ${unclaimed} call(s) answered by a tool none of the three lists names - say where it comes from in tools/measure/tool-surface.mjs, or the share above is a share of something else`);
 	}
@@ -468,6 +542,11 @@ export function ledgerRow(t, at = new Date().toISOString()) {
 			"search-symbol-or-literal": t.callBuckets.get("search-symbol-or-literal") || 0,
 		},
 		bashDirect: direct,
+			// How many of the calls standing in the shell's column were answered in place by the guard's own index.
+			// Without this line the share the whole change exists to move is reported against the calls the caller
+			// asked for and not against the answers that came back, and the direction of the error hides the change.
+			substituted: t.substituted || 0,
+			guardRow: t.guardAnswered ? Object.fromEntries(t.guardAnswered) : {},
 		// Which recorded change this window was cut at, and nothing else. Without it a ledger cannot tell a
 		// before-and-after of one change from two unrelated windows, and the arrows it prints would be a verdict
 		// about a change neither window measured.

@@ -67,6 +67,11 @@ export const PIBOT_OWN = new Set([
 	// share silently starts meaning something else.
 	"ripwire_state",
 	"ripwire_update",
+	// The guard answers some calls in place of the shell: the transcript keeps the call the caller asked for, and
+	// the stamp on the answer says whose tool produced the bytes. Without this name those answers sat in
+	// `unclaimed`, which is the way a share quietly starts meaning something else - see creditGuardAnswers in
+	// bash-census.mjs.
+	"route-guard",
 ]);
 
 /** Tools of what `install.sh` installs: pi-lens, ripwire's MCP server, the packages a session is built on. */
