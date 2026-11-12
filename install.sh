@@ -62,6 +62,31 @@ for arg in "$@"; do
   esac
 done
 
+# A rehearsal that writes into the HOME it was run from is not a rehearsal of a second machine: it is an
+# unannounced deploy into the first one. Measured the morning of 2026-11-12 - `install.sh --rehearse`, run
+# without thinking about it, built the binary, rewrote the live unit at ~/.config/systemd/user/pibot.service,
+# and re-copied every extension into the live ~/.pi/agent/extensions, then printed "OK: pibot rehearsed into
+# /home/brom/.pi/agent" over the top of what it had done. It asked nothing of systemd, which is the only reason
+# the reader was still talking to a daemon whose files had just been replaced under it.
+#
+# So the rehearsal asks for the scratch root it means to rehearse into, and then owns it: HOME and the XDG
+# directories move inside it before a single path below is computed, and everything derived - the binary, the
+# unit, the agent directory, the extensions, the skills, the record of where pibot lives - follows them. The
+# variables a caller could have exported that name a place on the real machine are dropped for the same reason,
+# including Go's caches: a rehearsal of a clean machine that borrows this one's module cache is a clean machine
+# with a hidden appendage, and the gopls it builds would be a rehearsal of a build already done.
+if [[ "${REHEARSE}" == "1" ]]; then
+  if [[ -z "${PIBOT_REHEARSE_HOME:-}" ]]; then
+    fail "--rehearse отказывается запускаться без PIBOT_REHEARSE_HOME=<каталог>: иначе он пишет бинарь, юнит и файлы агента в эту машину, а это установка, а не репетиция. Запуск так: PIBOT_REHEARSE_HOME=\$(mktemp -d) ./install.sh --rehearse"
+  fi
+  mkdir -p "${PIBOT_REHEARSE_HOME}"
+  export HOME="${PIBOT_REHEARSE_HOME}"
+  export XDG_CONFIG_HOME="${HOME}/.config" XDG_CACHE_HOME="${HOME}/.cache" XDG_DATA_HOME="${HOME}/.local/share" XDG_STATE_HOME="${HOME}/.local/state"
+  unset PI_CODING_AGENT_DIR PI_BIN_DIR PILENS_CONFIG_PATH PI_LENS_HOME GOPATH GOCACHE GOMODCACHE GOBIN GOFLAGS
+  printf '\n==> Репетиция развёртывания в %s: HOME, каталоги XDG и кеши Go перенесены туда же.\n' "${HOME}"
+  printf '    Живая машина не тронута: юнит, бинарь, расширения и скиллы пишутся внутрь этого корня.\n\n'
+fi
+
 SERVICE_NAME="pibot"
 SERVICE_DESCRIPTION="pi Telegram bot bridge"
 # The directory this installer was run from. It is recorded in the unit below because it is the

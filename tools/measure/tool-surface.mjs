@@ -62,6 +62,11 @@ export const PIBOT_OWN = new Set([
 	"openspec_tool_state",
 	"openspec_tool_update",
 	"ask_user_question",
+	// Read out of the extension sources by `tool-surface.test.mjs` on 2026-11-12, the first morning the tally ran
+	// over a live window: these two were being answered by a bucket called `unclaimed`, which is the exact way a
+	// share silently starts meaning something else.
+	"ripwire_state",
+	"ripwire_update",
 ]);
 
 /** Tools of what `install.sh` installs: pi-lens, ripwire's MCP server, the packages a session is built on. */

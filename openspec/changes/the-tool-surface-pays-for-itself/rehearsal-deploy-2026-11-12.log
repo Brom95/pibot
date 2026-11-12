@@ -1,0 +1,56 @@
+
+==> Репетиция развёртывания в /tmp/pibot-rehearsal-2026-11-12: HOME, каталоги XDG и кеши Go перенесены туда же.
+    Живая машина не тронута: юнит, бинарь, расширения и скиллы пишутся внутрь этого корня.
+
+
+==> Building pibot binary
+
+==> Rehearsal: no bot token here and none asked for; a placeholder is written to /tmp/pibot-rehearsal-2026-11-12/.pi/agent/pibot.json and the reachability check will be skipped.
+
+==> No bot token resolved: the daemon starts without one and cannot reach Telegram.
+
+==> Writing systemd user unit /tmp/pibot-rehearsal-2026-11-12/.config/systemd/user/pibot.service
+
+==> Installing agent extensions (repo_read / repo_edit) for pi processes
+/media/brom/storage/Projects/personal/pibot/tools/agent-extensions/install.sh: line 154: /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/.pibot-installed: No such file or directory
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/repo-index/index.ts
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/repo-index/repo-index-core.js
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/openspec/index.ts
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/openspec/openspec-core.js
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/user-ask/index.ts
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/user-ask/user-ask-core.js
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/run-guard/index.ts
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/run-guard/run-guard-core.js
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/artifact-hints/index.ts
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/artifact-hints/artifact-hints-core.js
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/route-guard/index.ts
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions/route-guard/route-guard-core.js
+agent extensions: 12 installed, 0 updated, 0 unchanged -> /tmp/pibot-rehearsal-2026-11-12/.pi/agent/extensions
+layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that
+        directory is read by pi as an extension of its own, so a module must not sit there.
+activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.
+
+==> Installing the machine-wide agent rules (the routing table between the shell and the tools)
+missing   .pi/agent/AGENTS.md  <- tools/agent-rules/AGENTS.md  (the machine-wide routing table between the shell and the tools)
+installed .local/bin/gopls  <- golang.org/x/tools/gopls@v0.24.0  (golang.org/x/tools/gopls v0.24.0)
+installed /tmp/pibot-rehearsal-2026-11-12/.pi-lens/config.json  (0 runner(s) the tool itself named as failed within 7 day(s); 2 language server(s) off for want of their binary)
+servers off, because their process is not on this machine: bash deno
+deferred  /tmp/pibot-rehearsal-2026-11-12/.pi/agent/settings.json  (pi writes this itself, and no session has run on this machine yet - the sessions would be under /tmp/pibot-rehearsal-2026-11-12/.pi/agent/sessions; run pi once, and this step reads what it wrote)
+installed .pi/agent/pibot/install.json  <- /media/brom/storage/Projects/personal/pibot  (6b4da85)
+
+==> Installing agent skills (openspec-artifact-writing) for pi processes
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/skills/openspec-artifact-writing/examples.md
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/skills/openspec-artifact-writing/glossary.md
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/skills/openspec-artifact-writing/SKILL.md
+  installed /tmp/pibot-rehearsal-2026-11-12/.pi/agent/skills/self-review/SKILL.md
+agent skills: 4 file(s) installed, 0 unchanged, into /tmp/pibot-rehearsal-2026-11-12/.pi/agent/skills
+
+==> Installing / updating daemon
+
+==> Rehearsal: not calling systemctl. The unit was written to /tmp/pibot-rehearsal-2026-11-12/.config/systemd/user/pibot.service.
+
+==> Rehearsal: a real deploy would run: systemctl --user daemon-reload && systemctl --user enable pibot.service && systemctl --user restart pibot.service
+
+==> Rehearsal: not asking Telegram whether the token works. The token used is not real, and a rehearsal of a second machine should not need one.
+
+OK: pibot rehearsed into /tmp/pibot-rehearsal-2026-11-12/.pi/agent as "pibot"; nothing was asked of systemd and nobody was messaged.
