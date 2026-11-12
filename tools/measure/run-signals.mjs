@@ -20,6 +20,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { SESSIONS, resolveInstant } from "./bash-census.mjs";
+import { pinStdout } from "./cli-io.mjs";
 
 const kb = (n) => Math.round(n / 1024);
 
@@ -167,6 +168,7 @@ export function countRuns({ filter = "", perProject = 5, since = "", root = SESS
 }
 
 if (process.argv[1] && process.argv[1].endsWith("run-signals.mjs")) {
+	pinStdout();
 	const argv = process.argv.slice(2);
 	const flags = {};
 	const positional = [];

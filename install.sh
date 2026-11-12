@@ -92,6 +92,10 @@ SERVICE_DESCRIPTION="pi Telegram bot bridge"
 # The directory this installer was run from. It is recorded in the unit below because it is the
 # only directory a rebuild can happen in, and this installer is the only component that knows it.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# When this deploy began. The unit's start instant is compared against this, not against the moment the journal is
+# written a minute later: a restart the deploy itself caused always predates the record of it, and a comparison
+# made the other way round writes "the daemon does not carry this deploy" about the very restart that installed it.
+DEPLOY_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 CONFIG_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}"
 CONFIG_FILE="${CONFIG_DIR}/pibot.json"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -313,7 +317,7 @@ else
   # written in shell first, died on an unset variable under `set -u`, and left the ladder silent while the deploy
   # it followed succeeded.
   if command -v node >/dev/null 2>&1 && [[ -f "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" ]]; then
-    node "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" --repo="${SCRIPT_DIR}" --service="${SERVICE_NAME}.service" \
+    node "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" --repo="${SCRIPT_DIR}" --service="${SERVICE_NAME}.service" --since="${DEPLOY_STARTED_AT}" \
       || log "The journal of effects was not written by this deploy; a later measurement will be missing its moment."
   fi
 fi

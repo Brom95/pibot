@@ -62,7 +62,9 @@ test("a restart is live when the unit came active, and a unit that came active e
 				restartIso: "2026-11-11T08:00:00Z",
 				path,
 			}),
-		/before the files were written/,
+		// No `--since` was given, so the floor is the moment of writing, and an hour the other way round is a
+		// wrong instant rather than a rounding.
+		/this change began \(2026-11-11T08:30:00\.000Z\)/,
 	);
 });
 
@@ -120,4 +122,32 @@ test("a withdrawn row does not steal the next row's id, and the ids stay names r
 	record({ what: "first", effect: "immediate", at: "2026-11-12T06:00:00Z", path });
 	voidRow("E1", "wrong", path);
 	assert.equal(record({ what: "second", effect: "immediate", at: "2026-11-12T07:00:00Z", path }).id, "E2");
+});
+
+// The installer restarts the unit and writes this row 73 ms later. The restart is this deploy's own, and a floor
+// taken from the moment of writing would refuse it as "an instant that is wrong".
+test("a restart is accepted when the change says when it began, even if the unit came back before the row was written", () => {
+	const path = where();
+	const row = record({
+		what: "the daemon rebuilt with the new extension in it",
+		effect: "restart",
+		at: "2026-11-12T07:42:55.315Z",
+		restartIso: "2026-11-12T07:42:55.242Z",
+		since: "2026-11-12T07:42:35.065Z",
+		path,
+	});
+	assert.equal(row.live_from, "2026-11-12T07:42:55.242Z", "live when the unit came back, not when the row was written");
+	assert.throws(
+		() =>
+			record({
+				what: "a restart from before the change even started",
+				effect: "restart",
+				at: "2026-11-12T07:42:55.315Z",
+				restartIso: "2026-11-11T05:00:00Z",
+				since: "2026-11-12T07:42:35.065Z",
+				path,
+			}),
+		/this change began/,
+	);
+	assert.throws(() => record({ what: "x", effect: "restart", restartIso: "2026-11-12T07:00:00Z", since: "yesterday", path }), /--since is not an instant/);
 });

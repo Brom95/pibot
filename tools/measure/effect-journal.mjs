@@ -30,6 +30,7 @@
 // improvement applied here has not been applied there, and a journal that said otherwise would be a lie.
 
 import { appendFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
+import { pinStdout } from "./cli-io.mjs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -95,7 +96,7 @@ export function voidRow(id, reason, path = journalPath()) {
  * Append one row. Refuses an effect it does not know, because the whole value of this file is that every row
  * says which of the three rules applies; a row with a fourth word is a row nobody can measure.
  */
-export function record({ what, effect, commit = "", at = new Date().toISOString(), restartIso = "", note = "", path = journalPath() } = {}) {
+export function record({ what, effect, commit = "", at = new Date().toISOString(), restartIso = "", since = "", note = "", path = journalPath() } = {}) {
 	if (!what || !String(what).trim()) throw new Error("record: --what is the thing that changed; without it the row measures nothing");
 	if (!EFFECTS[effect]) throw new Error(`record: --effect must be one of ${Object.keys(EFFECTS).join(", ")}; got "${effect}"`);
 	const applied = new Date(at);
@@ -103,8 +104,14 @@ export function record({ what, effect, commit = "", at = new Date().toISOString(
 	// For a restart the instant the unit entered active is later than the instant the files were written, and
 	// it is the one that matters. Kept separately so both survive: what happened when, and what was true when.
 	const liveFrom = effect === "restart" ? (restartIso || at) : at;
-	if (effect === "restart" && restartIso && new Date(restartIso) < applied) {
-		throw new Error(`record: the unit came active (${restartIso}) before the files were written (${at}); one of the two instants is wrong`);
+	// The floor a restart is checked against. The recorder writes this row minutes, or 73 milliseconds, after the
+	// unit came back, because the installer restarts first and records afterwards - so the moment of writing is the
+	// wrong floor and turns a deploy's own restart into "an instant that is wrong". When the caller says when the
+	// change began, that is the floor; the moment of writing stays what it is, a record of when the row was made.
+	const floor = since ? new Date(since) : applied;
+	if (Number.isNaN(floor.getTime())) throw new Error(`record: --since is not an instant the clock can read: ${since}`);
+	if (effect === "restart" && restartIso && new Date(restartIso) < floor) {
+		throw new Error(`record: the unit came active (${restartIso}) before this change began (${floor.toISOString()}); one of the two instants is wrong`);
 	}
 	// Numbered past every id already used, corrections included: ids are names, and a name reused by the next row
 	// would make a correction point at the wrong change.
@@ -159,7 +166,7 @@ export function show(rows, last = 0) {
 function parseFlags(argv) {
 	const read = {};
 	const positional = [];
-	const needsValue = new Set(["what", "effect", "commit", "at", "restart-iso", "note", "last", "selector", "journal", "reason", "id"]);
+	const needsValue = new Set(["what", "effect", "commit", "at", "restart-iso", "note", "last", "selector", "journal", "reason", "id", "since"]);
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
 		if (!a.startsWith("--")) {
@@ -181,6 +188,7 @@ function parseFlags(argv) {
 }
 
 if (process.argv[1] && process.argv[1].endsWith("effect-journal.mjs")) {
+	pinStdout();
 	const argv = process.argv.slice(2);
 	const { verb, flags, positional } = parseFlags(argv);
 	const path = flags.journal === undefined ? journalPath() : String(flags.journal);
@@ -191,6 +199,7 @@ if (process.argv[1] && process.argv[1].endsWith("effect-journal.mjs")) {
 			commit: flags.commit === undefined ? "" : String(flags.commit),
 			at: flags.at === undefined ? undefined : String(flags.at),
 			restartIso: flags["restart-iso"] === undefined ? "" : String(flags["restart-iso"]),
+			since: flags.since === undefined ? "" : String(flags.since),
 			note: flags.note === undefined ? "" : String(flags.note),
 			path,
 		});

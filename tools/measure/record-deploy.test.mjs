@@ -6,11 +6,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { commitShort, parseJournalStart, rowsFor } from "./record-deploy-core.mjs";
+import { collect } from "./record-deploy.mjs";
 import { read, record } from "./effect-journal.mjs";
 
 // `__REALTIME_TIMESTAMP` is microseconds since the epoch, which is why the production parser divides by 1000 - and
 // a fixture written in milliseconds passes right through it into a date in 1970, which is how this line was wrong.
-const entry = (atMs, message) => JSON.stringify({ __REALTIME_TIMESTAMP: String(atMs * 1000), REALTIME_TIMESTAMP: "Thu 2026-11-12 09:24:49 MSK", MESSAGE: message });
+const entry = (atMs, message) => JSON.stringify({ _COMM: "systemd", _SYSTEMD_UNIT: "pibot.service", __REALTIME_TIMESTAMP: String(atMs * 1000), REALTIME_TIMESTAMP: "Thu 2026-11-12 09:24:49 MSK", MESSAGE: message });
+
+// Measured on 2026-11-12: the bridge writes whole assistant messages into the same journal, and one of them quoted
+// a plan containing the words "Started pibot.service". Read as prose, that line is newer than the real start and
+// would have been recorded as the instant the daemon came up. Read by the writer of the line, it is not a candidate.
+const app = (atMs, message) => JSON.stringify({ _COMM: "pibot", _SYSTEMD_UNIT: "pibot.service", __REALTIME_TIMESTAMP: String(atMs * 1000), MESSAGE: message });
+
+test("a line the application wrote about starting something is not the moment a unit started", () => {
+	const jsonl = [
+		entry(Date.parse("2026-11-12T07:42:55Z"), "Started pibot.service - pi Telegram bot bridge."),
+		app(Date.parse("2026-11-12T08:10:10Z"), "2026-11-12 11:10:10 pibot: emit run_block chat=1 first=\"journalctl with --since DOES contain the Started pibot line\""),
+	].join("\n");
+	assert.equal(parseJournalStart(jsonl, "pibot.service"), "2026-11-12T07:42:55.000Z");
+	assert.equal(parseJournalStart(jsonl, "other.service"), null, "a line belonging to another unit is not an answer either");
+});
 
 test("the unit's start instant is read from the epoch systemd records, never from the string it prints", () => {
 	const jsonl = [
@@ -42,7 +57,7 @@ test("a daemon that came up before this deploy is not evidence of a restart, and
 	// files that were just written. Recording it as a restart would date the change to a moment before it existed.
 	const rows = rowsFor({ commit: "392f765", appliedAt: "2026-11-12T09:00:00.000Z", activeAt: "2026-11-12T04:59:04.000Z" });
 	assert.equal(rows.length, 1, "no restart row out of an old process");
-	assert.match(rows[0].note, /came up at 2026-11-12T04:59:04\.000Z, before this deploy, so it does not carry it yet/);
+	assert.match(rows[0].note, /came up at 2026-11-12T04:59:04\.000Z, before this deploy began at 2026-11-12T09:00:00\.000Z, so it does not carry it yet/);
 });
 
 test("a deploy that ended with the unit coming back writes both rows, and the journal accepts both", () => {
@@ -75,4 +90,41 @@ test("a checkout without a commit says so in the row, rather than leaving a hole
 	const rows = rowsFor({ commit: "", appliedAt: "2026-11-12T06:24:40.000Z", activeAt: null });
 	assert.match(rows[0].what, /pibot no-commit installed/);
 	assert.equal(rows[0].commit, undefined, "the row does not claim a commit the machine does not have");
+});
+
+// The deploy of 068ea39 came up at 07:42:55.242Z and its own recorder ran at 07:42:55.315Z, so the restart row
+// was refused for being 73 ms older than the record of it - a row saying "the daemon does not carry this deploy"
+// about the very restart that installed it. A deploy knows when it began, and that is the instant to compare with.
+test("a restart the deploy itself caused is not treated as a process that predates it", () => {
+	const deployedSince = "2026-11-12T07:42:35.065Z";
+	const activeAt = "2026-11-12T07:42:55.242Z";
+	const appliedAt = "2026-11-12T07:42:55.315Z";
+	const rows = rowsFor({ commit: "068ea39", appliedAt, activeAt, deployedSince });
+	assert.deepEqual(rows.map((r) => r.effect), ["new-session", "restart"], "73 ms of installer's own latency is not evidence of an older process");
+	assert.equal(rows[1].restartIso, activeAt);
+
+	const older = rowsFor({ commit: "068ea39", appliedAt, activeAt: "2026-11-11T05:00:00.000Z", deployedSince });
+	assert.equal(older.length, 1, "a daemon that came up the day before this deploy began is still refused");
+	assert.match(older[0].note, /before this deploy began at 2026-11-12T07:42:35\.065Z/);
+
+	const withoutSince = rowsFor({ commit: "068ea39", appliedAt, activeAt });
+	assert.equal(withoutSince.length, 1, "with no start instant given, the conservative reading stands: compared with the moment of writing");
+});
+
+test("the tail of the journal is bounded by the deploy, so a unit started eight minutes ago is still found", () => {
+	const seen = [];
+	const run = (cmd, args) => {
+		seen.push([cmd, args.join(" ")]);
+		if (cmd === "git") return { status: 0, stdout: "068ea39\n" };
+		return {
+			status: 0,
+			stdout: '{"__REALTIME_TIMESTAMP":"1763041375242000","__STREAM_TIMESTAMP":"1763041375242000","_COMM":"systemd","_SYSTEMD_UNIT":"pibot.service","MESSAGE":"Started pibot.service - pi Telegram bot bridge."}\n',
+		};
+	};
+	const { commit, active } = collect({ repo: "/r", service: "pibot.service", since: "2026-11-12T07:42:35Z", run });
+	assert.equal(commit, "068ea39");
+	assert.equal(active, "2025-11-13T13:42:55.242Z", "the instant the journal gives, in UTC, down to the millisecond");
+	const journal = seen.find(([cmd]) => cmd === "journalctl");
+	assert.ok(journal, "the unit's journal is read");
+	assert.ok(journal[1].includes("--since 2026-11-12T07:42:35Z"), `the tail is bounded by the deploy, and it was: ${journal[1]}`);
 });

@@ -17,15 +17,30 @@
 // written: the files are installed and a later session will hold them, and no restart is invented to fill a gap.
 import { spawnSync } from "node:child_process";
 import { parseJournalStart, rowsFor } from "./record-deploy-core.mjs";
+import { pinStdout } from "./cli-io.mjs";
 
-export function collect({ repo, service, run = spawnSync } = {}) {
+export function collect({ repo, service, since = "", run = spawnSync } = {}) {
 	const git = run("git", ["-C", repo, "rev-parse", "--short", "HEAD"], { encoding: "utf8" });
-	const commit = git && git.status === 0 ? git.stdout.trim() : "";
-	const journal = run("journalctl", ["--user", "-u", service, "-o", "json", "-n", "200", "--reverse"], { encoding: "utf8" });
-	return { commit, active: parseJournalStart(journal && journal.status === 0 ? journal.stdout : "") };
+	const commit = git && git.stdout ? git.stdout.trim() : "";
+	// A tail of the journal is bounded by the deploy, not by a line count: this unit logs enough that two hundred
+	// lines cover the last minute, and the minute it started in was eight minutes ago. Measured on the deploy of
+	// 068ea39: the recorder read a tail, found no start in it, and wrote a row claiming the instant was unknown.
+	const tail = ["--user", "-u", service, "-o", "json", "-n", "4000", "--reverse"];
+	if (since) tail.push("--since", String(since));
+	// 64 MB, not the megabyte spawnSync allows by default: this unit's journal carries whole assistant messages,
+	// so 1312 lines of it - the amount one bounded tail read held, measured 2026-11-12 - overflowed the default
+	// buffer, the read came back as no status and no stdout, and the row claimed the unit's instant was unknown.
+	const journal = run("journalctl", tail, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+	const read = journal && journal.status === 0 ? journal.stdout : "";
+	return {
+		commit,
+		active: parseJournalStart(read, service),
+		note: journal && journal.status === 0 ? "" : `the journal of ${service} was not read (${journal && journal.error ? journal.error.code : `exit ${journal && journal.status}`})`,
+	};
 }
 
 if (process.argv[1] && process.argv[1].endsWith("record-deploy.mjs")) {
+	pinStdout();
 	const argv = process.argv.slice(2);
 	const flags = {};
 	for (const a of argv) {
@@ -40,16 +55,19 @@ if (process.argv[1] && process.argv[1].endsWith("record-deploy.mjs")) {
 		flags[a.slice(2, eq)] = a.slice(eq + 1);
 	}
 	const { journalPath, record } = await import("./effect-journal.mjs");
-	const { commit, active } = collect({ repo: flags.repo || process.cwd(), service: flags.service || "pibot.service" });
+	const { commit, active, note = "" } = collect({ repo: flags.repo || process.cwd(), service: flags.service || "pibot.service", since: typeof flags.since === "string" ? flags.since : "" });
 	const applied = flags.applied || new Date().toISOString();
 	const path = flags.journal || journalPath();
 	const written = [];
-	for (const row of rowsFor({ commit, appliedAt: applied, activeAt: active })) {
+	// `--since` is when the deploy began. The installer restarts the unit and only then writes this row, so the
+	// unit's own instant always lands a little before the moment of writing - and compared with the wrong one of
+	// the two, the deploy's own restart reads as a process that predates the deploy.
+	for (const row of rowsFor({ commit, appliedAt: applied, activeAt: active, deployedSince: typeof flags.since === "string" ? flags.since : null, note })) {
 		if (flags.dry) {
-			console.log(`would record [${row.effect}] ${row.what} (live from ${row.live_from})`);
+			console.log(`would record [${row.effect}] ${row.what} (live from ${row.restartIso || row.at})`);
 			continue;
 		}
-		written.push(record({ ...row, path }));
+		written.push(record({ ...row, path, since: typeof flags.since === "string" ? flags.since : "" }));
 	}
 	if (!flags.quiet) {
 		for (const row of written) console.log(`recorded ${row.id} [${row.effect}] live from ${row.live_from}`);

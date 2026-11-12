@@ -44,6 +44,7 @@ import { UNROUTED, loadGuidanceTable, installedTablePath } from "./tool-guidance
 import { classifyTool } from "./tool-surface.mjs";
 // The journal of applied changes, so a window can be cut at one of them instead of at a date someone remembers.
 import { journalPath, read as readJournal, resolve as resolveEffect } from "./effect-journal.mjs";
+import { pinStdout } from "./cli-io.mjs";
 
 // Both halves, because the census needs these names as bindings of its own to count with, and its test holds
 // them as the module's public names: `export ... from` would hand the names to the test while leaving the
@@ -194,19 +195,21 @@ export function creditGuardAnswers(line, t, cut = null) {
 	if (!line.includes(GUARD_STAMP)) return 0;
 	// A window cuts calls by their own stamp, and an answer belongs to the instant of the call it answered: an
 	// answer placed outside the window cannot subtract a call the window never counted, and an answer with no stamp
-	// cannot be placed in it at all.
-	if (cut) {
-		const at = stampOfLine(line);
-		if (at === null) return 0;
-		if (cut.from !== null && at < cut.from) return 0;
-		if (cut.to !== null && at > cut.to) return 0;
-	}
+	// cannot be placed in it at all. The stamp is still counted as read, because a census that says "nothing was
+	// substituted" while stamps sat outside its window is telling half the truth.
+	const at = cut ? stampOfLine(line) : null;
+	const inWindow = !cut || (at !== null && (cut.from === null || at >= cut.from) && (cut.to === null || at <= cut.to));
 	let moved = 0;
 	for (const hit of line.matchAll(GUARD_STAMP_RE)) {
 		const [, row, callId] = hit;
 		if (t.stampSeen.has(callId)) continue;
 		t.stampSeen.add(callId);
-		if ((t.outer.get("bash") || 0) < 1) continue;
+		t.stampsSeen++;
+		if (!inWindow) continue;
+		if ((t.outer.get("bash") || 0) < 1) {
+			t.uncredited++;
+			continue;
+		}
 		t.outer.set("bash", t.outer.get("bash") - 1);
 		// The call is not simply taken away from the shell and lost: something answered it, and the something is
 		// named. A reading that dropped the call would report fewer calls than the session asked for, and a number
@@ -616,6 +619,7 @@ export function ledgerDelta(prev, next) {
 
 /* c8 ignore start - the CLI entry a person runs; the counting above is what the tests exercise. */
 if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
+	pinStdout();
 	const argv = process.argv.slice(2);
 	// A flag's value may be written attached (`--since=2`) or apart (`--since 2`), and the apart form means the
 	// next token is not the project filter. Reading them without that rule is how `--since 2` became a filter for

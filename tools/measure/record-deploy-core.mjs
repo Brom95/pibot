@@ -9,7 +9,7 @@ import { EFFECTS } from "./effect-journal.mjs";
  * `REALTIME_TIMESTAMP` string: "Thu 2026-11-12 09:24:49 MSK" carries the machine's locale and its timezone
  * abbreviation, and an instant that has to be guessed at is the one thing this journal cannot afford.
  */
-export function parseJournalStart(jsonl) {
+export function parseJournalStart(jsonl, unit = "") {
 	let best = null;
 	for (const line of String(jsonl || "").split("\n")) {
 		if (!line.trim().startsWith("{")) continue;
@@ -19,8 +19,22 @@ export function parseJournalStart(jsonl) {
 		} catch {
 			continue;
 		}
+		// Only systemd's own line is read. A text search for "Started pibot" was found on 2026-11-12 to match the
+		// bridge's log of a chat message - which quoted a plan containing the words "Started pibot.service" - and the
+		// instant of a conversation was recorded as the instant a daemon started. The writer of the start line is
+		// systemd, so the writer is matched, and the unit is matched by the field rather than by the prose.
+		if (entry._COMM !== "systemd") continue;
 		const message = String(entry.MESSAGE || "");
-		if (!/\bStarted\b/.test(message)) continue;
+		// The unit a message *about* is not the unit that logged it: in a user journal, the line "Started
+		// pibot.service - pi Telegram bot bridge." is logged by user@1000.service, so `_SYSTEMD_UNIT` says
+		// `user@1000.service` and matching the unit by that field finds nothing. Measured on the machine, 2026-11-12.
+		// systemd's own wording is `Started <unit> - <description>`, so the unit is read out of the message it wrote.
+		if (unit) {
+			const head = `Started ${unit}`;
+			if (!message.startsWith(head)) continue;
+			const rest = message.slice(head.length);
+			if (rest !== "." && !rest.startsWith(" -") && !rest.startsWith(".")) continue;
+		} else if (!/^Started /.test(message)) continue;
 		const µs = Number(entry.__REALTIME_TIMESTAMP);
 		if (!Number.isFinite(µs) || µs <= 0) continue;
 		const at = new Date(Math.round(µs / 1000)).toISOString();
@@ -35,7 +49,7 @@ export function parseJournalStart(jsonl) {
  * actually came back after this deploy - and an older instant is not evidence of a newer restart, so a unit that
  * predates the deploy is refused here rather than recorded wrongly.
  */
-export function rowsFor({ commit = "", appliedAt, activeAt = null } = {}) {
+export function rowsFor({ commit = "", appliedAt, activeAt = null, deployedSince = null, note = "" } = {}) {
 	const short = commitShort(commit);
 	const surface = {
 		what: `pibot ${short} installed: extensions, skills, the agent environment, the routing table`,
@@ -44,13 +58,20 @@ export function rowsFor({ commit = "", appliedAt, activeAt = null } = {}) {
 		note: "written by the deploy itself",
 	};
 	if (commit) surface.commit = commit;
+	if (note) surface.note += `; ${note}`;
 	const rows = [surface];
 	if (!activeAt) {
 		surface.note += "; the unit's start instant is unknown, so no restart is claimed";
 		return rows;
 	}
-	if (new Date(activeAt).getTime() < new Date(appliedAt).getTime()) {
-		surface.note += `; the running daemon came up at ${activeAt}, before this deploy, so it does not carry it yet`;
+	// Which instant the unit's start is compared against is the whole question, and getting it wrong puts a lie in
+	// the ladder. The deploy of 068ea39 came up at 07:42:55.242Z and the recorder ran at 07:42:55.315Z - 73 ms
+	// later, because the installer restarts the unit and only then writes this row. Measured against the instant of
+	// writing, that restart read as "a process that predates the deploy", about the very restart that installed it.
+	// A deploy knows when it began; measured against that, the ordering is exact again.
+	const floor = deployedSince || appliedAt;
+	if (new Date(activeAt).getTime() < new Date(floor).getTime()) {
+		surface.note += `; the running daemon came up at ${activeAt}, before this deploy began at ${floor}, so it does not carry it yet`;
 		return rows;
 	}
 	const restart = {
