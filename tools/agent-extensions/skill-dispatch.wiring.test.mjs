@@ -66,10 +66,11 @@ function host(over = {}) {
 		},
 	};
 	const logged = [];
+	const skills = { ...SKILLS, ...(over.skills || {}) };
 	put("/agent/skill-map.md", MAP);
 	put("/agent/extensions/skill-dispatch/skill-triggers.json", over.rules || RULES_V1);
 	if (over.readerRules) put("/agent/skill-triggers.json", over.readerRules);
-	for (const [name, text] of Object.entries(SKILLS)) put(`/skills/${name}/SKILL.md`, text);
+	for (const [name, text] of Object.entries(skills)) put(`/skills/${name}/SKILL.md`, text);
 
 	const pi = {
 		handlers: {},
@@ -93,7 +94,9 @@ function host(over = {}) {
 		log: (line) => logged.push(line),
 		fsLayer: layer,
 		classify: (command) => (command.startsWith("grep") ? { row: "search-symbol-or-literal", tool: "symbol_search" } : command.startsWith("ls") ? { row: "list-what-is-there", tool: "project_report" } : null),
-		listSkills: () => Object.keys(SKILLS),
+		projectRoot: () => over.root || "/proj",
+		machineAreas: () => over.areas || ["openspec/", "node_modules/"],
+		listSkills: () => Object.keys(skills),
 		now: () => "2026-11-12T15:00:00.000Z",
 	};
 	attach(pi, Object.assign(deps, over.deps || {}));
@@ -267,4 +270,66 @@ test("2.3 the dispatcher adds text and nothing else", () => {
 	assert.deepEqual([...new Set(writes)], ["append /journal/dispatch.jsonl"], "the only file the dispatcher appends to is its own journal");
 	assert.ok(!h.ops.some((o) => /^(write|unlink|mkdir|rm) /.test(o)), "it creates no file and removes none");
 	assert.match(String(h.journal().find((j) => j.decision === "remind-window")?.times || ""), /^\d+$/, "the price of the standing reminder is written as a number");
+});
+
+/**
+ * Rows 1.1 and 1.2 of `universal-triggers-and-rows-with-owners`, rehearsed against a layout this repository does not
+ * have: the fixture is rooted at /proj and keeps its files in `src/`, `lib/` and a python tree. The moment meant to
+ * notice the product is `source-touch`, which names no directory of any project. The second probe skill is the
+ * failure mode written out: a rule that names `internal/**` is a rule that quietly stops existing the moment the
+ * session works somewhere else - which is what plan-before-code did until this row, and the reason it is here.
+ */
+const PROBES = {
+	"pipeline-probe": "---\nname: pipeline-probe\ndescription: the order.\nmetadata:\n  pibot-trigger: source-touch\n---\nТело пайплайна.\n",
+	"layout-probe": "---\nname: layout-probe\ndescription: a rule for one layout.\nmetadata:\n  pibot-trigger: path:internal/**\n---\nТело под одну раскладку.\n",
+};
+
+test("1.1 source-touch fires in a repository whose layout was never named", () => {
+	const h = host({ skills: { ...SKILLS, ...PROBES } });
+	h.pi.fire("session_start", {});
+
+	assert.equal(h.pi.fire("tool_call", { toolName: "write", toolCall: { id: "c1" }, input: { path: "/proj/src/app.ts" } }), undefined, "the call itself runs as the agent wrote it");
+	const answer = h.pi.fire("tool_result", { toolCallId: "c1", content: [{ type: "text", text: "записано" }] });
+	const text = (answer?.content || []).map((c) => String(c.text || "")).join("\n");
+	assert.match(text, /pipeline-probe/, "the pipeline skill reaches the run at the first file of the product");
+	assert.ok(!/раскладку/.test(text), "and the skill written for one layout does not: this project has no internal/, and it never fires here");
+	assert.deepEqual(
+		h.journal().filter((j) => j.skill === "pipeline-probe").map((j) => [j.decision, j.trigger, j.detail]),
+		[["delivered", "source-touch", "write → src/app.ts"]],
+		"the journal names the file that made the moment, as a path inside the repository - not as a directory nobody declared",
+	);
+
+	// The second file of the same run: the moment is the first touch, and the plan is for the run.
+	h.pi.fire("tool_call", { toolName: "edit", toolCall: { id: "c2" }, input: { path: "/proj/lib/deep/util.go" } });
+	h.pi.fire("tool_result", { toolCallId: "c2", content: [{ type: "text", text: "правится" }] });
+	assert.deepEqual(
+		h.journal().filter((j) => j.skill === "pipeline-probe").map((j) => j.decision),
+		["delivered", "duplicate"],
+		"one pointer per run - the pipeline is a plan for the run, not a tax on every file",
+	);
+
+	// Reading a product file changes nothing, so it is not the moment.
+	const before = h.journal().length;
+	h.pi.fire("tool_call", { toolName: "read", toolCall: { id: "c3" }, input: { path: "/proj/src/app.ts" } });
+	h.pi.fire("tool_result", { toolCallId: "c3", content: [{ type: "text", text: "прочитано" }] });
+	assert.equal(h.journal().length, before, "a read of a product file does not ask for the plan");
+});
+
+test("1.2 the areas the machine owns are declared, and the skill holds none of them", () => {
+	// A different declaration, the same skill file: what counts as the machine's ground is decided by the machine.
+	const h = host({
+		skills: { ...SKILLS, "pipeline-probe": PROBES["pipeline-probe"] },
+		areas: ["openspec/", "node_modules/", "fixtures/"],
+	});
+	h.pi.fire("session_start", {});
+
+	for (const [id, path] of [["a1", "/proj/fixtures/golden.txt"], ["a2", "/proj/openspec/changes/x/tasks.md"], ["a3", "/home/u/scratch/x.ts"]]) {
+		h.pi.fire("tool_call", { toolName: "write", toolCall: { id }, input: { path } });
+		h.pi.fire("tool_result", { toolCallId: id, content: [{ type: "text", text: "записано" }] });
+	}
+	assert.deepEqual(h.journal().filter((j) => j.skill === "pipeline-probe"), [], "what the machine declared its own, and what lies outside the repository the session works in, is not work on the product - the paperwork of the plan least of all");
+
+	h.pi.fire("tool_call", { toolName: "write", toolCall: { id: "a4" }, input: { path: "/proj/py-lib/x.py" } });
+	const answer = h.pi.fire("tool_result", { toolCallId: "a4", content: [{ type: "text", text: "записано" }] });
+	assert.match((answer?.content || []).map((c) => String(c.text || "")).join("\n"), /pipeline-probe/, "a directory nobody declared is the project's own, whatever it is called");
 });

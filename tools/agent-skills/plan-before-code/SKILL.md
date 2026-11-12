@@ -2,15 +2,15 @@
 name: plan-before-code
 description: The order a change to this product goes through - area, research, judgment, the reader's choice, openspec, and only then the code. Load the first time a run reaches for product source with no change open.
 metadata:
-  pibot-trigger:
-    - path:internal/**
-    - path:cmd/**
+  pibot-trigger: source-touch
   pibot-max-chars: 1900
 ---
 
 # Порядок, в котором правка продукта идёт
 
-Навык приходит один раз за прогон, в тот момент, когда прогон впервые трогает исходный код продукта. Если изменение
+Навык приходит один раз за прогон, в тот момент, когда прогон впервые трогает файл того репозитория, в
+котором он работает, - не считая областей, которые машина объявила своими. Раскладки он не знает и знать не
+должен: тот же текст работает в проекте на любом языке, и решение о границе живёт в объявлении машины. Если изменение
 в openspec уже открыто и строки его читаются - ты в середине порядка, иди по строкам; навык нужен тем, кто ещё нет.
 
 1. **Разобраться в области.** Что здесь за код, кто его вызывает, что сломается. Картину дают `project_report`,

@@ -109,7 +109,7 @@ test("5.2 what the reader's file of always-on rules said is now said by skills, 
 	// What the file said, and the skill that answers for it now.
 	const carries = [
 		["how-to-work", ["every-turn"], [/самостоятельн/i, /токенов/i, /систем/i, /openspec/i, /вместо живых замеров|модульные тесты/i, /AGENTS\.md/]],
-		["plan-before-code", ["path:internal/**", "path:cmd/**"], [/област/i, /интернет/i, /применим/i, /читателя выбрать|попросить читателя/i, /openspec/i, /до конца/i]],
+		["plan-before-code", ["source-touch"], [/област/i, /интернет/i, /применим/i, /читателя выбрать|попросить читателя/i, /openspec/i, /до конца/i, /раскладки он не знает/i]],
 		["answer-shape", ["every-turn"], [/черновик/i, /правлен/i]],
 		["own-the-tool", ["direct-call", "row:unrouted"], [/read/i, /шелл/, /pibot-ignore/]],
 		["plain-russian-prose", ["before-answer"], [/кальк|иностранны/i]],
@@ -145,6 +145,25 @@ test("5.2 what the reader's file of always-on rules said is now said by skills, 
 		}
 	}
 	assert.equal(parsed.rules.length, 0, `the machine's file holds ${parsed.rules.length} rules; ours declare theirs, so a rule here is for a skill this repository does not install - if you came to move one of ours back, put it in the skill instead`);
+});
+
+/** 1.2 of `universal-triggers-and-rows-with-owners`: a trigger of ours says when, never where one project keeps
+ * its files. A `path:` trigger is allowed only over ground the machine declares as its own - the paperwork, the
+ * installed copies, what a build produced - because everything else is the product, and the product of another
+ * machine has another layout. `source-touch` is the moment for that, and it names no directory at all. */
+test("a skill of this machine does not name a project's own ground in its own trigger", () => {
+	const owned = new Set((core.parseRules(read(RULES)).owned || core.DEFAULT_OWNED).map((a) => a.replace(/\/$/, "")));
+	assert.ok(owned.size >= 3, "the machine declares its own areas somewhere the test can read");
+	for (const dir of [join(REPO, "tools/agent-skills"), join(REPO, ".pi/skills")]) {
+		if (!existsSync(dir)) continue;
+		for (const name of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "SKILL.md"))).map((d) => d.name)) {
+			for (const trigger of core.parseDeclarations(read(join(dir, name, "SKILL.md"))).triggers) {
+				if (!trigger.startsWith("path:")) continue;
+				const first = trigger.slice("path:".length).split("/")[0].replace(/^\*\*/, "");
+				assert.ok(owned.has(first), `${name} declares "${trigger}" - a path inside the product. The moment that notices the product is source-touch, which knows no layout; a path here is a rule that stops existing on the next machine.`);
+			}
+		}
+	}
 });
 
 /** The budget is read by the dispatcher at every decision, and the map quotes its numbers - so the numbers are

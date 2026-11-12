@@ -45,6 +45,11 @@ type Facts = {
 	paths?: string[];
 	detail?: string;
 	route?: { row: string; tool: string } | null;
+	/** The tool the situation is about, and the first file of its repository that is work on the product. The wiring
+	 * fills both in; the rule of the moment `source-touch` reads the second and never has to know where the project
+	 * keeps its files. */
+	tool?: string;
+	touched?: string | null;
 };
 
 /** A delivery the core cleared: the rule, the text, the characters it cost. */
@@ -88,6 +93,11 @@ type Deps = {
 	/** The classifier. Production hands route-guard's; a test hands a table of its own so the assertions are about
 	 * this file, not about the guard's patterns. */
 	classify: (command: string) => { row: string; tool: string | null } | null;
+	/** The root the session works in: a file under it is a file of the project, a file outside it is not. */
+	projectRoot: () => string;
+	/** The areas the machine owns - read from the rules file, not from a skill, so the day a deploy brings another
+	 * area the moments follow the declaration and no skill is touched. */
+	machineAreas: () => string[];
 	/** The skill names of one directory. Production reads the directory; a test hands a list. */
 	listSkills: (dir: string) => string[];
 	now: () => string;
@@ -283,7 +293,11 @@ export function attach(pi: PiHost, deps: Deps) {
 			const command = typeof input.command === "string" ? input.command : "";
 			const tool = payload?.toolName ?? call.name ?? "";
 			const paths = [input.path, input.file_path, input.filePath, ...(Array.isArray(input.paths) ? input.paths : [])].filter((p: unknown): p is string => typeof p === "string");
-			const facts: Facts = { kind: "tool-call", paths, detail: `${tool} ${command.slice(0, 80)}`.trim() };
+			const facts: Facts = { kind: "tool-call", paths, tool, detail: `${tool} ${command.slice(0, 80)}`.trim() };
+			// The first file of the project a call changes is where the pipeline is wanted. What counts as the project's
+			// own ground is the machine's declaration, so this line says the same thing in every repository.
+			facts.touched = core.firstProductTouch({ tool, paths, root: deps.projectRoot(), owned: deps.machineAreas() });
+			if (facts.touched) facts.detail = `${tool} → ${facts.touched}`; // the journal names the file that made the moment
 			if (tool === "bash" && command) {
 				const route = deps.classify(command);
 				if (route && route.tool) {
@@ -444,6 +458,8 @@ function defaultDeps(): Deps {
 			},
 		},
 		classify: () => null, // replaced below with route-guard's reading; until then nothing classifies and nothing fires
+		projectRoot: () => proc?.cwd?.() ?? ".",
+		machineAreas: () => readOwnedAreas(fsNode, deps.rulesPaths),
 		listSkills: (dir) => {
 			try {
 				return fsNode.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -455,6 +471,25 @@ function defaultDeps(): Deps {
 	};
 	deps.classify = productionClassify();
 	return deps;
+}
+
+/**
+ * The areas the machine owns, read out of the rule files in the order the dispatcher reads them, last declaration
+ * winning - the same order that lets the reader's own file override the installer's copy about a rule. The bytes are
+ * looked at only when they moved. Nothing here repeats the list: the default is the core's, and a file that names one
+ * adds to it for every skill at once.
+ */
+function readOwnedAreas(fsNode: { readFileSync: (p: string, e: string) => string }, paths: string[]): string[] {
+	let out = core.DEFAULT_OWNED as string[];
+	for (const path of paths) {
+		try {
+			const parsed = core.parseRules(fsNode.readFileSync(path, "utf8"));
+			if (parsed.owned) out = parsed.owned;
+		} catch {
+			/* a file the machine names and that is not there is not a fault */
+		}
+	}
+	return out;
 }
 
 export default function skillDispatch(pi: PiHost) {

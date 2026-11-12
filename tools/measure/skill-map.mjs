@@ -112,6 +112,7 @@ export async function buildMap({ skillDirs = SKILL_DIRS, rulesFile = RULES_FILE,
 	if (!rules.rules.length) out.push(`- ни одного правила: навыки этого репозитория объявляют свои моменты у себя в файле, а здесь живут правила для чужих навыков - тех, что этот репозиторий не ставит и потому не может их редактировать`);
 	for (const r of rules.rules) out.push(`- \`${r.skill}\` на \`${r.trigger}\` → ${r.mode}, не дороже ${r.maxChars} символов`);
 	for (const e of rules.errors) out.push(`- ОШИБКА: ${e}`);
+	if (rules.owned) out.push(``, `Машина считает своей землёй, и момент \`source-touch\` на неё не срабатывает:`, rules.owned.map((a) => `\`${a}\``).join(", ") + `. Всё остальное в репозитории, где работает прогон, - продукт.`);
 	out.push(``, `Правила читает диспетчер: ${join(REPO, "tools/agent-extensions/skill-dispatch.ts")}. Файл правил он`, `перечитывает, когда изменились байты, - правка доходит до прогона, который уже идёт.`);
 	return out.join("\n") + "\n";
 }

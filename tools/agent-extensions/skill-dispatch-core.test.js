@@ -236,3 +236,29 @@ test("1.3 the same trigger fires once, a mode stops at its ceiling, and what is 
 	assert.deepEqual(Object.keys(JSON.parse(line)), ["at", "effect", "session", "decision", "trigger", "skill", "mode", "from", "chars", "ruleFile", "ruleMtime"]);
 	assert.deepEqual(core.journalLine({ at: "x", effect: null, session: "s", decision: "duplicate", rule: rules[0], chars: 0 }), { at: "x", effect: null, session: "s", decision: "duplicate", trigger: "direct-call", skill: "direct-call", mode: "hint", from: null, chars: 0 });
 });
+
+// 1.2 of `universal-triggers-and-rows-with-owners`: where the machine's own ground is, the machine says. The file the
+// installer carries and the file the reader wrote are read in that order, and the last one that names areas decides -
+// so a reader may add an area without editing a single skill, and a deploy that brings a new area changes the moment
+// for every skill at once.
+test("the areas the machine owns come from its own declaration", () => {
+	const plain = core.parseRules(JSON.stringify({ rules: [], budget: {} }));
+	assert.equal(plain.owned, null, "a file that says nothing about areas does not decide the matter");
+
+	const declared = core.parseRules(JSON.stringify({ rules: [], "области": ["openspec/", "generated/"] }));
+	assert.deepEqual(declared.owned, ["openspec/", "generated/"], "the areas are read as they are written");
+
+	const merged = core.mergeParsed([
+		{ parsed: declared, path: "/installer/skill-triggers.json", mtime: 1 },
+		{ parsed: core.parseRules(JSON.stringify({ rules: [], "области": ["vendor/"] })), path: "/reader/skill-triggers.json", mtime: 2 },
+	]);
+	assert.deepEqual(merged.owned, ["vendor/"], "the reader's own file is read last and decides");
+
+	// And the decision is applied where it belongs: to the touch, not to a copy of the list inside a skill.
+	const root = "/proj";
+	assert.equal(core.firstProductTouch({ tool: "write", paths: ["/proj/src/app.ts"], root, owned: declared.owned }), "src/app.ts", "the product is still the product");
+	assert.equal(core.firstProductTouch({ tool: "write", paths: ["/proj/generated/schema.json"], root, owned: declared.owned }), null, "and an area the machine named is not");
+	assert.equal(core.firstProductTouch({ tool: "write", paths: ["/home/u/scratch/x.ts"], root, owned: declared.owned }), null, "and a file outside the repository the session works in is nobody's product");
+	assert.equal(core.firstProductTouch({ tool: "read", paths: ["/proj/src/app.ts"], root, owned: declared.owned }), null, "reading is not touching: the moment is about a change");
+	assert.equal(core.firstProductTouch({ tool: "edit", paths: ["../outside/x.ts"], root, owned: declared.owned }), null, "and a path that walks out of the repository is not answered by guessing");
+});

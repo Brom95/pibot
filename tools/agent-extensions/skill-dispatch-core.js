@@ -17,7 +17,7 @@
 "use strict";
 
 /** The situations we can tell apart. Anything else in a declaration is a typo, and the row says so. */
-const KINDS = new Set(["session-start", "every-turn", "before-answer", "direct-call", "watch"]);
+const KINDS = new Set(["session-start", "every-turn", "before-answer", "direct-call", "watch", "source-touch"]);
 
 /** The ways a fired skill can reach the run. `watch` records the moment and puts nothing in the window. */
 const MODES = new Set(["hint", "inject", "remind", "watch"]);
@@ -63,6 +63,8 @@ const DEFAULT_CAPS = { hint: 2, inject: 1, remind: 40, watch: 4 };
  * @property {string} kind
  * @property {string} [prompt]
  * @property {string[]} [paths]
+ * @property {string | null} [touched]
+ * @property {string} [tool]
  * @property {string} [detail]
  * @property {{row: string, tool: string | null} | null} [route]
  */
@@ -145,7 +147,7 @@ function parseDeclarations(text) {
  * carry `mode`, `maxChars`, and for the ones that need them `glob` / `phrase`; `skill` may name several with `*`.
  *
  * @param {string} text
- * @returns {{rules: TriggerRule[], errors: string[], budget: Record<string, number>}}
+ * @returns {{rules: TriggerRule[], errors: string[], budget: Record<string, number>, owned: string[] | null}}
  */
 function parseRules(text) {
 	const rules = [];
@@ -187,7 +189,11 @@ function parseRules(text) {
 		});
 	});
 	const budget = data && typeof data.budget === "object" && data.budget !== null ? data.budget : {};
-	return { rules, errors, budget };
+	// The areas the machine owns, in its own words. A rule file that does not name them says nothing: the caller falls
+	// back to the default, and the day the installer brings a new area, the file says it and no skill is touched.
+	const declared = data && Array.isArray(data["области"]) ? data["области"] : Array.isArray(data?.owned) ? data.owned : null;
+	const owned = declared === null ? null : declared.filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim());
+	return { rules, errors, budget, owned };
 }
 
 /** What a situation wants when nobody said: a moment of choice wants a hint, a disposition wants a reminder. */
@@ -210,6 +216,7 @@ function mergeParsed(reads) {
 	const byKey = new Map();
 	const errors = [];
 	const budget = {};
+	let owned = null;
 	for (const one of reads) {
 		if (one.parsed === null) {
 			errors.push(`${one.path}: unreadable`);
@@ -217,11 +224,12 @@ function mergeParsed(reads) {
 		}
 		for (const err of one.parsed.errors) errors.push(`${one.path}: ${err}`);
 		Object.assign(budget, one.parsed.budget);
+		if (one.parsed.owned) owned = one.parsed.owned; // the last file read is the reader's own copy, and it wins
 		for (const rule of one.parsed.rules) {
 			byKey.set(`${rule.skill}|${rule.trigger}`, { ...rule, ruleFile: one.path, ruleMtime: one.mtime });
 		}
 	}
-	return { rules: [...byKey.values()], errors, budget };
+	return { rules: [...byKey.values()], errors, budget, owned };
 }
 
 /**
@@ -293,6 +301,51 @@ function plan({ declarations, rules, log = () => {} }) {
 	return { wanted, skipped };
 }
 
+/**
+ * The areas a run may be writing in without that counting as work on the product: the change artifacts, the agent's
+ * own installed copies, what a package manager brought, what a build produced. The machine declares them, the skills
+ * read them - a skill that holds its own copy of this list is a skill that stops working the day the installer brings
+ * another area. Written in the machine's rule file as `"области"`, and read here as `owned`.
+ */
+const DEFAULT_OWNED = ["openspec/", ".pi/", "node_modules/", "dist/", "build/", "bin/", "target/", ".venv/"];
+
+/**
+ * Which tool names change a file. The shell is deliberately absent: what a shell command writes is not knowable from
+ * its text, and that is the same limit the route guard states for its own rows - the trigger says what it can see.
+ */
+const WRITE_TOOLS = new Set(["write", "edit", "multiedit", "str_replace", "search_replace", "apply_patch", "create_file", "repo_edit"]);
+
+/**
+ * The first path of a call that is work on the product, or null. A path counts when it lies inside the repository the
+ * session works in and is not under an owned area - which is the whole definition, and says nothing about whether the
+ * repository keeps its sources in `src/`, in `internal/` or in three languages at once.
+ *
+ * @param {{tool?: string, paths?: string[], root?: string | null, owned?: string[]}} input
+ * @returns {string | null}
+ */
+function firstProductTouch({ tool, paths = [], root = null, owned = DEFAULT_OWNED }) {
+	if (!WRITE_TOOLS.has(String(tool || ""))) return null;
+	for (const raw of paths) {
+		if (typeof raw !== "string" || !raw) continue;
+		const p = raw.replace(/\\/g, "/");
+		if (p.includes("..")) continue; // outside the repository, or too clever to guess
+		let rel = p;
+		if (p.startsWith("/")) {
+			if (!root) continue; // an absolute path with no root to weigh it against is not an answer
+			const base = root.replace(/\\/g, "/").replace(/\/+$/, "") + "/";
+			if (!p.startsWith(base)) return null; // the run is writing outside the repository it works in
+			rel = p.slice(base.length);
+		} else if (!root && p.startsWith("~/")) {
+			continue;
+		}
+		if (rel.startsWith("./")) rel = rel.slice(2);
+		if (!rel) continue;
+		if (owned.some((area) => rel === area.replace(/\/$/, "") || rel.startsWith(area.endsWith("/") ? area : area + "/"))) continue;
+		return rel;
+	}
+	return null;
+}
+
 /** `**` crosses directories, `*` does not - the same reading the census and the guards use for a glob. */
 function globToRe(glob) {
 	const escaped = String(glob).replace(/[.+^${}()|[\]\\]/g, "\\$&");
@@ -321,6 +374,10 @@ function wants(rule, facts) {
 			return !!facts.route && facts.route.row === rule.arg;
 		case "path":
 			return (facts.paths || []).some((p) => globToRe(rule.arg).test(p));
+		case "source-touch":
+			// The moment is the first file of the product the run changed. Where that product lives is the wiring's
+			// answer, not the rule's: the same declaration works in every repository the machine is installed in.
+			return !!facts.touched;
 		case "phrase":
 			return !!facts.prompt && new RegExp(rule.arg, "i").test(facts.prompt);
 		default:
@@ -439,6 +496,8 @@ module.exports = {
 	MODES,
 	DEFAULT_CAPS,
 	DEFAULT_MAX_CHARS,
+	DEFAULT_OWNED,
+	firstProductTouch,
 	parseDeclarations,
 	parseRules,
 	defaultMode,
