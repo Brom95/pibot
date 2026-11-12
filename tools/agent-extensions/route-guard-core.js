@@ -112,6 +112,13 @@ export const bucketOf = (head) => BUCKET.get(head) || "unrouted";
  * two spellings of one thing - was invisible both to the count and to the guard, because after the cut its head
  * was no longer a command anyone recognises.
  *
+ * A comment line is dropped before all of it, for the same reason: `# pibot-ignore: read - the file is a binary`
+ * above a `cat` is one question with a sentence over it, not two questions, and a machine that counted the comment
+ * as a segment would both misread the call and call the caller's explanation unrouted. A `#` that begins a line
+ * inside a quoted string is dropped too, and that is a misreading of one thing only - which row the call belongs
+ * to - since nothing here rewrites a command the caller wrote; the bytes a substituted search runs on come from
+ * the caller's own text, not from this reading of it.
+ *
  * So the split walks the text and cuts only where an operator sits outside every quote, with the double-quoted
  * backslash honoured and the two-character operators tried before their one-character prefixes, since `||` and
  * `&&` mean something else than two of the same character. An unbalanced quote makes the rest of the text part of
@@ -123,6 +130,7 @@ const SHELL_OPERATORS = ["||", "&&", "\n", ";", "|"];
 export function segments(command) {
 	const withoutBodies = String(command || "")
 		.split("\n")
+		.filter((line) => !/^\s*#/.test(line)) // a comment line is not a question - see the paragraph above
 		.reduce((state, line) => {
 			if (state.delimiter !== null) {
 				if (line.trim() === state.delimiter) state.delimiter = null;
@@ -399,11 +407,44 @@ export function solo(command) {
 }
 
 /**
+ * The line a caller writes when it is passing on the tool the table names: `# pibot-ignore: <tool> - <why>`.
+ *
+ * A refusal ends a conversation; this line continues it and leaves a record. Measured on this machine the morning
+ * the guard went live: two calls in fifteen were refused, and the guard could say nothing about the other thirteen
+ * at rows it had already spoken about - so the machine knew that bash was being used and did not know why. A
+ * caller that must write the reason can be heard; a caller that silently re-sends the same command after one
+ * refusal is only counted. And the reasons are the only honest source for the question the analysis exists to
+ * answer - what is this user short of, which tool does the agent believe will not do the job, and how often.
+ *
+ * The line is read from the command text itself, because that is the one place a shell call carries the caller's
+ * own words: `command` is the only field of the tool's input, and a field this repository invented would be a
+ * second place where the same fact is written and can disagree with the first.
+ */
+const IGNORE_LINE = /(?:^|\s)#\s*pibot-ignore:\s*(\S[^\n]*)$/m;
+
+/** @returns {{named: string, why: string} | null} the declared pass, or null when the command declares nothing. */
+export function ignoreNote(command) {
+	const found = String(command || "").match(IGNORE_LINE);
+	if (!found) return null;
+	const body = found[1].trim();
+	if (!body) return null;
+	// `tool - why`, `tool — why`, `tool: why`: whatever dash the caller's keyboard offers, the tool is the first
+	// word and the reason is what follows it. A bare tool name with no reason still counts as a declaration, and
+	// the analysis reads an empty reason as what it is - a tax paid without an answer.
+	const split = body.split(/\s+(?:-|—|–|:)\s+/);
+	return { named: split[0].trim(), why: split.length > 1 ? split.slice(1).join(" - ").trim() : "" };
+}
+
+/**
  * The guard's decision for one bash call. `counts` is the session's tally of what this row has already been
  * answered with; in `escalate` the first of them is a refusal, the second a substitution, the third and after a
  * line of note. The ceiling on refusal - one per row per session, no matter the mode - is the whole reason a
  * wrong guess cannot deadlock a run: a caller that came back to the shell after being pointed at a tool has
  * read the pointer, and from there the guard is only allowed to be useful.
+ *
+ * A declared pass short-circuits all of it: the command runs as written, untouched, and the reason is logged.
+ * That is the difference between a wall and a record, and it was the Master's own word on 2026-11-12 - bash must
+ * stay, but a session that ignores a tool must say so at the moment it ignores it.
  */
 /**
  * How many refusals this row is allowed, said in the words the refusal itself says.
@@ -442,7 +483,7 @@ const afterTheRefusals = (bucket, mode) =>
  *   `counts` is the session's tally of each row and is advanced by this call; `ceiling` is a number the machine
  *   set over every row, or null and undefined for "each row decides its own" - see `ceilingFor`.
  * @returns {{action: string, bucket: string, tool: string, text: string, command?: string, asked?: string,
- *   counted?: number, badMode?: string}}
+ *   counted?: number, badMode?: string, ignored?: {named: string, why: string, rowTool: string}}}
  */
 export function decide(command, { mode = "escalate", counts = new Map(), ceiling } = {}) {
 	const asked = String(command || "");
@@ -455,6 +496,21 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 	if (mode === "off") return { action: "run", bucket, tool: route.tool, text: "" };
 	const cap = ceilingFor(bucket, ceiling);
 	const already = counts.get(bucket) || 0;
+	const declared = ignoreNote(asked);
+	if (declared !== null) {
+		// The caller said what it is passing on and why. The command is its own; the machine's part is to remember
+		// the pass so the next analysis can ask whether the tool was really wrong here.
+		const n = already + 1;
+		counts.set(bucket, n);
+		return {
+			action: "record",
+			bucket,
+			tool: route.tool,
+			text: "",
+			ignored: { named: declared.named, why: declared.why, rowTool: route.tool },
+			counted: n,
+		};
+	}
 	const one = solo(asked);
 	const refuseNow = one.solo && already < cap && mode !== "note";
 	if (refuseNow && mode === "escalate") {
@@ -465,7 +521,8 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 			tool: route.tool,
 			text:
 				`the routing table of this machine puts "${bucket}" in another tool: ${route.tool} answers it (${route.alt}). ` +
-				`Ask that instead. ${afterTheRefusals(bucket, mode)} - ${refusalStanding(cap, already + 1)}.`,
+				`Ask that instead, or write one line into this command - # pibot-ignore: ${route.tool} - <why that tool does not answer here> - ` +
+				`and the call runs as you wrote it and the machine records that you passed. ${afterTheRefusals(bucket, mode)} - ${refusalStanding(cap, already + 1)}.`,
 		};
 	}
 	if (refuseNow) {
@@ -476,7 +533,8 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 			tool: route.tool,
 			text:
 				`the routing table of this machine puts "${bucket}" in another tool: ${route.tool} answers it (${route.alt}). ` +
-				`Ask that instead. If the tool is wrong here, send the same command again: ${afterTheRefusals(bucket, mode)}. ` +
+				`Ask that instead. If the tool is wrong here, write one line into this command - # pibot-ignore: ${route.tool} - <why that tool does not answer here> - ` +
+				`and the call runs as you wrote it and the machine records that you passed; otherwise ${afterTheRefusals(bucket, mode)}. ` +
 				refusalStanding(cap, already + 1) + "." +
 				(one.why ? ` (${one.why})` : ""),
 		};
@@ -523,4 +581,4 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
  * (repo-index-core.js, artifact-hints-core.js), because the installed copy sits in its own directory and one
  * import there is the shape that survives being copied.
  */
-export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, decide };
+export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, ignoreNote, decide };

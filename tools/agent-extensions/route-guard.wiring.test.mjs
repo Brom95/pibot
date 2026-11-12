@@ -52,7 +52,8 @@ test("a search for a name is blocked before it runs, and the reason names the to
 	const blocked = await h.pi.fire("tool_call", bash("rg -n resolveCachePath ."));
 	assert.equal(blocked.block, true);
 	assert.match(blocked.reason, /symbol_search/);
-	assert.match(blocked.reason, /send the same command again/);
+	assert.match(blocked.reason, /# pibot-ignore: symbol_search - /, "the way out is a line the caller can write without guessing at its shape");
+	assert.match(blocked.reason, /records that you passed/, "and the caller is told what writing it does: a record, not a punishment");
 	assert.equal(h.logged.at(-1), "route-guard: refused one search-symbol-or-literal call and named symbol_search");
 	assert.equal(h.logged.length, 2, `the load line and the refusal, and nothing else between them: ${h.logged.join(" | ")}`);
 	assert.match(h.logged[0], /^route-guard: watching the shell under mode "block"/, "a machine should say which policy it booted under");
@@ -250,4 +251,34 @@ test("one call, one count: the tally a note states is the number of calls the ga
 	// be the second reading the tally was wrong for.
 	const ungated = bash("cat three.go", { toolCallId: "n3" });
 	assert.equal(await h.pi.fire("tool_result", ungated), undefined, "a call the gate never met gets no sentence");
+});
+
+// The other way out, and the one that leaves something behind. A refusal ends the conversation; a declaration
+// continues it and puts the reason where the analysis can read it - which is the only honest answer to the
+// question the analysis exists to ask: what this user is short of, and which tool the agent believes will not do
+// the job. Master's word on 2026-11-12, in answer to whether the guard should block or replace: neither, when the
+// caller is willing to say why.
+test("a declared pass runs exactly as the caller wrote it, and the caller's words become a line in the log", async () => {
+	const h = host();
+	const passed = await h.pi.fire(
+		"tool_call",
+		bash("# pibot-ignore: symbol_search - the index does not read this generated file\nrg -n resolveCachePath ."),
+	);
+	assert.equal(passed, undefined, "not blocked, not rewritten");
+	assert.match(
+		spoken(h.logged).join("\n"),
+		/passed one search-symbol-or-literal call the caller passed on symbol_search for symbol_search - reason: the index does not read this generated file/,
+		`the reason is carried whole to the log: ${spoken(h.logged).join(" | ")}`,
+	);
+
+	// The call is still the caller's own afterwards: nothing waits on the result, so the answer comes back as the
+	// shell wrote it and no sentence is added to it.
+	const after = await h.pi.fire("tool_result", bash("rg -n resolveCachePath .", { toolCallId: "c1" }));
+	assert.equal(after, undefined, "a passed call is not annotated either - the caller already said its piece");
+
+	// A pass without a reason still runs, and the log says there was none. A tax paid without an answer is data
+	// too, and its shape is what tells the analysis to go and ask the caller later.
+	const quiet = host();
+	await quiet.pi.fire("tool_call", bash("# pibot-ignore: symbol_search\nrg -n name ."));
+	assert.match(spoken(quiet.logged).join("\n"), /no reason given/);
 });

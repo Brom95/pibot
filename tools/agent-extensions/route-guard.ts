@@ -120,6 +120,16 @@ export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>
 		deps.log(`route-guard: refused one ${decision.bucket} call and named ${decision.tool}`);
 		return { block: true, reason: decision.text };
 	}
+	if (decision.action === "record" && decision.ignored) {
+		// The caller wrote the line, so the command is its own and the guard touches nothing. What the guard does
+		// with the sentence is the whole point of the mechanism: it becomes a line in the log the analysis reads,
+		// and a pass without a reason reads as exactly that - a tax paid without an answer.
+		deps.log(
+			`route-guard: passed one ${decision.bucket} call the caller passed on ${decision.ignored.named} for ${decision.tool}` +
+				(decision.ignored.why ? ` - reason: ${decision.ignored.why}` : " - no reason given"),
+		);
+		return undefined;
+	}
 	if (decision.action === "substitute" && event.input && typeof event.input.command === "string") {
 		keep(waiting, String(event.toolCallId), decision.text);
 		event.input.command = decision.command;

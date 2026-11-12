@@ -190,6 +190,45 @@ test("a pipe inside quotes belongs to the search, and the body of a here-documen
 	assert.equal(core.questionOf(`echo "a; b" && cat f.go`), "read-a-file", "glue is not a question, so the read is");
 });
 
+test("a pass past the table's tool is declared in the command itself, and then the call is the caller's", () => {
+	// The Master's word on 2026-11-12, and the reason the guard does not end at a wall: bash stays, but a session
+	// that ignores a tool says so at the moment it ignores it - in the one field a shell call has, the command text,
+	// because a field invented here would be a second place where the same fact is written and could disagree.
+	const inline = `rg -n "x|y" . # pibot-ignore: ripwire - the index is cold on this checkout`;
+	const counts = fresh();
+	const d = core.decide(inline, { mode: "escalate", counts });
+	assert.equal(d.action, "record", "a declared pass is never refused - that would be a wall with extra words");
+	assert.deepEqual(d.ignored, { named: "ripwire", why: "the index is cold on this checkout", rowTool: d.tool });
+	assert.equal(core.segments(inline).length, 1, "the comment is not a second question");
+	assert.equal(counts.get("search-symbol-or-literal"), 1, "the row still counts the call, so the analysis sees the pass");
+
+	// The shape a caller writes when it thinks in lines rather than in comments: the sentence over the command.
+	const above = "# pibot-ignore: read - read cannot show me a minified line\ncat app.min.js";
+	assert.deepEqual(core.segments(above), ["cat app.min.js"], "a comment line is not a question in any shell");
+	assert.equal(core.questionOf(above), "read-a-file", "the call is still the row it is, explained or not");
+	assert.equal(core.solo(above).solo, true, "one question, so the guard could have spoken about it");
+	const second = core.decide(above, { mode: "escalate", counts: fresh() });
+	assert.equal(second.action, "record");
+	assert.deepEqual({ named: second.ignored.named, why: second.ignored.why }, {
+		named: "read",
+		why: "read cannot show me a minified line",
+	});
+
+	// A declaration with no reason is still a pass, and reads as what it is: a tax paid without an answer.
+	const bare = core.decide("# pibot-ignore: ripwire\nrg -n name .", { mode: "escalate", counts: fresh() });
+	assert.equal(bare.action, "record");
+	assert.equal(bare.ignored.named, "ripwire");
+	assert.equal(bare.ignored.why, "", "and the empty reason is carried to the log rather than filled in here");
+
+	// What the caller is told when it has not declared: the line to write, written out for it.
+	const refused = core.decide(`rg -n "x|y" .`, { mode: "escalate", counts: fresh() });
+	assert.equal(refused.action, "block");
+	assert.match(refused.text, /# pibot-ignore: \S+ - /, "the refusal hands over the exact line, not an idea of one");
+
+	// And a comment that declares nothing is still not a question.
+	assert.deepEqual(core.segments("# just a heading\ncat a.go"), ["cat a.go"]);
+});
+
 test("off is off, and a mode the file does not name runs the call and says so", () => {
 	assert.equal(core.decide("cat x.go", { mode: "off", counts: fresh() }).action, "run");
 	const quiet = core.decide("cat x.go", { mode: "nonsense", counts: fresh() });
