@@ -1,0 +1,32 @@
+{
+  "_comment": "The machine's own list of when a skill is wanted. Installed to <agent-dir>/skill-triggers.json by tools/agent-skills/install.sh; the dispatcher re-reads it when its bytes change, so editing this file on the machine changes what the next decision in a running session delivers - no new session, no reload. Where this file and a skill's own `pibot-trigger` declaration name the same skill, this file wins about mode and price, and the skill keeps the reminder text it is the only one to know. Situations: session-start, every-turn, before-answer, direct-call, row:<bucket>, path:<glob>, phrase:<regex>. Modes: hint, inject, remind, watch (watch records the moment and puts nothing in the window).",
+  "budget": { "hint": 2, "inject": 1, "remind": 6, "watch": 4 },
+  "rules": [
+    {
+      "skill": "own-the-tool",
+      "trigger": "direct-call",
+      "mode": "hint",
+      "maxChars": 700,
+      "why": "вопрос строки таблицы, на который у машины есть инструмент"
+    },
+    {
+      "skill": "own-the-tool",
+      "trigger": "row:unrouted",
+      "mode": "hint",
+      "maxChars": 500,
+      "why": "вызов, который не относится ни к одной строке таблицы"
+    },
+    {
+      "skill": "answer-shape",
+      "trigger": "every-turn",
+      "mode": "remind",
+      "maxChars": 420
+    },
+    {
+      "skill": "plain-russian-prose",
+      "trigger": "before-answer",
+      "mode": "watch",
+      "maxChars": 0
+    }
+  ]
+}

@@ -7,6 +7,7 @@ compatibility: Requires systemd user journal access for the pibot service.
 metadata:
   author: brom
   version: "1.0.0"
+  pibot-trigger: phrase:(?:не работает|переста|ошибк|сломал|баг|падает|валится|не отвечает)
 ---
 
 # Log Diagnosis

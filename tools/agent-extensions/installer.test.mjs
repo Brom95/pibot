@@ -28,8 +28,12 @@ const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const SKILL_INSTALL = join(HERE, "..", "agent-skills", "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js", "finish-guard.ts", "finish-guard-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js", "finish-guard/index.ts", "finish-guard/finish-guard-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js", "finish-guard.ts", "finish-guard-core.js", "skill-dispatch.ts", "skill-dispatch-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js", "finish-guard/index.ts", "finish-guard/finish-guard-core.js",
+	// The dispatcher carries route-guard's core beside its own (one classifier for the guard, the census and the
+	// dispatcher - design §5) and the repository's copy of the rules it reads. Both land inside its directory, so a
+	// module never sits at the top of `extensions/`, where pi would read it as an extension of its own.
+	"skill-dispatch/index.ts", "skill-dispatch/skill-dispatch-core.js", "skill-dispatch/route-guard-core.js", "skill-dispatch/skill-triggers.json"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
@@ -117,14 +121,26 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 // no guessing which of the twelve files are its own. Measured before this existed: every re-run after any change
 // to the sources answered "refusing to overwrite a file it did not install", which is the same sentence a
 // hand-edited file deserves and the opposite of the one an installed machine deserves.
-test("a source that moved on is installed over the copy the installer wrote, with no --force", () => {
-	const where = scratch();
+/** Rebuild a checkout of this repository's extension tools in a scratch directory, and return the mirror.
+ *
+ * The rules file the dispatcher installs lives one directory above the extension tools, so a mirror that wants to
+ * pass for a checkout has to carry it: an installer whose source tree is a hand-built subset of the repository
+ * answers "this installer is missing its source", and that answer is correct - the mirror was the incomplete thing. */
+function mirrorSources(where) {
 	const mirror = join(where, "tools", "agent-extensions");
-	const dest = join(where, "extensions");
 	mkdirSync(mirror, { recursive: true });
 	for (const one of SOURCES.concat(["install.sh"])) {
 		copyFileSync(join(HERE, one), join(mirror, one));
 	}
+	mkdirSync(join(where, "tools", "agent-rules"), { recursive: true });
+	copyFileSync(join(HERE, "..", "agent-rules", "skill-triggers.json"), join(where, "tools", "agent-rules", "skill-triggers.json"));
+	return mirror;
+}
+
+test("a source that moved on is installed over the copy the installer wrote, with no --force", () => {
+	const where = scratch();
+	const mirror = mirrorSources(where);
+	const dest = join(where, "extensions");
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
 	// The repository moves on: one line added to one shipped file.
@@ -139,12 +155,8 @@ test("a source that moved on is installed over the copy the installer wrote, wit
 
 test("bytes that are not the installer's are refused without --force, named by both hashes, and kept", () => {
 	const where = scratch();
-	const mirror = join(where, "tools", "agent-extensions");
+	const mirror = mirrorSources(where);
 	const dest = join(where, "extensions");
-	mkdirSync(mirror, { recursive: true });
-	for (const one of SOURCES.concat(["install.sh"])) {
-		copyFileSync(join(HERE, one), join(mirror, one));
-	}
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
 	const installed = join(dest, "user-ask/user-ask-core.js");
@@ -276,6 +288,9 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// The finish guard speaks at one boundary and registers nothing either - and a pi host without that
 		// boundary has to load it without breaking, which is what its own wiring test holds.
 		"finish-guard": [],
+		// The dispatcher speaks at seven boundaries and registers no tool either. Loading it under pi's own loader is
+		// the point: an extension that cannot be loaded takes the whole process down with it.
+		"skill-dispatch": [],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");

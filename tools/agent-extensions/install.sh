@@ -41,7 +41,7 @@ usage() {
                                                 [--force] [--list] [-h|--help]
 
   --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints, route-guard, finish-guard).
+  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints, route-guard, finish-guard, skill-dispatch).
   --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
   -h, --help        Показать эту справку и выйти.
@@ -50,7 +50,7 @@ PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ниче�
 EOF
 }
 
-known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\nroute-guard\nfinish-guard\n"; }
+known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\nroute-guard\nfinish-guard\nskill-dispatch\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
@@ -83,6 +83,19 @@ files_for() {
     finish-guard|finish_guard|finish-guard.ts)
       printf "finish-guard.ts=finish-guard/index.ts\n"
       printf "finish-guard-core.js=finish-guard/finish-guard-core.js\n"
+      ;;
+    # The dispatcher wants route-guard's core beside its own: the guard, the census and the dispatcher read the
+    # machine's table through one classifier, and that is worth one extra copy of one file - a second pattern list
+    # in the dispatcher would drift from the first, and the day they part the journal and the refusals describe
+    # different days. The source stays one file in this repository; the install puts it where each reader looks.
+    skill-dispatch|skill_dispatch|skill-dispatch.ts)
+      printf "skill-dispatch.ts=skill-dispatch/index.ts\n"
+      printf "skill-dispatch-core.js=skill-dispatch/skill-dispatch-core.js\n"
+      printf "route-guard-core.js=skill-dispatch/route-guard-core.js\n"
+      # The repository's copy of the rules lives inside the extension's own directory, recorded like every installed
+      # file. The reader's copy - the one he writes to steer a session that is already running - lives at
+      # <agent-dir>/skill-triggers.json, is read after this one, and this installer never touches it.
+      printf "../agent-rules/skill-triggers.json=skill-dispatch/skill-triggers.json\n"
       ;;
     *) return 1 ;;
   esac
@@ -242,6 +255,28 @@ for entry in ${entries}; do
 done
 
 printf "agent extensions: %d installed, %d updated, %d unchanged -> %s\n" "${installed}" "${updated}" "${unchanged}" "${DEST_DIR}"
+
+# The surface map is generated, never typed (design §6): a hand-kept list of the machine's tools and skills is a
+# list that goes stale the day an installer adds one thing, and a run steers by whatever map it is given. So the
+# installer asks the same reading the tests read with, into the agent directory, next to the rules file.
+AGENT_DIR="$(cd "${DEST_DIR}/.." && pwd)"
+MAP_TOOL="${SOURCE_DIR}/../measure/skill-map.mjs"
+if [[ -f "${MAP_TOOL}" ]] && command -v node >/dev/null 2>&1; then
+  new_map="$(mktemp)"
+  if node "${MAP_TOOL}" --out="${new_map}" >"${new_map}.log" 2>&1; then
+    if [[ -f "${AGENT_DIR}/skill-map.md" ]] && ! cmp -s "${new_map}" "${AGENT_DIR}/skill-map.md" && ! grep -q "pibot:generated-skill-map" "${AGENT_DIR}/skill-map.md"; then
+      log "карта машины НЕ перезаписана: в ${AGENT_DIR}/skill-map.md лежат чужие правки; новая версия осталась в ${new_map}"
+    else
+      install -D -m 644 "${new_map}" "${AGENT_DIR}/skill-map.md"
+      log "карта машины перегенерирована: ${AGENT_DIR}/skill-map.md ($(head -2 "${new_map}.log" | tr '\n' ' '))"
+    fi
+  else
+    log "карта машины НЕ перегенерирована: $(head -2 "${new_map}.log" | tr '\n' ' '); ${AGENT_DIR}/skill-map.md остаётся со старыми байтами"
+  fi
+  rm -f "${new_map}" "${new_map}.log"
+else
+  log "карта машины не генерируется: нет node или нет ${MAP_TOOL}"
+fi
 printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
 printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"
 printf "activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.\n"

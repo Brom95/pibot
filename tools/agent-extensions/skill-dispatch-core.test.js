@@ -1,0 +1,238 @@
+// skill-dispatch-core.test.js - the declarations, the merge, the matching and the gate.
+//
+// Rows 1.1, 1.2 and 1.3 of openspec/changes/skills-declare-their-own-triggers are decided here: what a skill's own
+// file says, what the machine's file says on top of it, and what the run is given when both speak.
+//   node --test tools/agent-extensions/skill-dispatch-core.test.js
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import core from "./skill-dispatch-core.js";
+
+const SKILL_STRING = `---
+name: own-the-tool
+description: Which tool answers which question.
+metadata:
+  pibot-trigger: direct-call
+  pibot-remind: "Спроси инструмент."
+---
+Body.
+`;
+
+const SKILL_LIST = `---
+name: multi
+description: Several situations.
+metadata:
+  pibot-trigger: [direct-call, path:openspec/**]
+---
+Body.
+`;
+
+const SKILL_COMMAS = `---
+name: commas
+description: Comma list.
+metadata:
+  pibot-trigger: "session-start, every-turn"
+---
+Body.
+`;
+
+const SKILL_DASHES = `---
+name: dashes
+description: A YAML list.
+metadata:
+  pibot-trigger:
+    - direct-call
+    - row:unrouted
+---
+Body.
+`;
+
+const SKILL_TOPLEVEL = `---
+name: toplevel
+description: Declared before the field settled.
+pibot-trigger: before-answer
+---
+Body.
+`;
+
+const SKILL_OFF = `---
+name: silent
+description: Here, never fired.
+metadata:
+  pibot-trigger: off
+---
+Body.
+`;
+
+const SKILL_SILENT = `---
+name: plain
+description: Says nothing about when it is wanted.
+---
+Body.
+`;
+
+const SKILL_UNCLOSED = `---
+name: broken
+description: The fence never closes.
+metadata:
+  pibot-trigger: direct-call
+`;
+
+const SKILL_NO_FENCE = `# Just a body, no frontmatter at all.
+`;
+
+/** Row 1.1: the shapes a declaration can take, and the two ways a file can say nothing. */
+test("1.1 a skill's own trigger is read from its frontmatter, in both shapes, and silence is a declaration too", () => {
+	const cases = [
+		["the string form", SKILL_STRING, { triggers: ["direct-call"], remind: "Спроси инструмент.", off: false, declared: true }],
+		["the bracket list", SKILL_LIST, { triggers: ["direct-call", "path:openspec/**"], off: false, declared: true }],
+		["the comma form", SKILL_COMMAS, { triggers: ["session-start", "every-turn"], off: false, declared: true }],
+		["the YAML list form", SKILL_DASHES, { triggers: ["direct-call", "row:unrouted"], off: false, declared: true }],
+		["the bare top-level form", SKILL_TOPLEVEL, { triggers: ["before-answer"], off: false, declared: true }],
+		["declared off", SKILL_OFF, { triggers: ["off"], off: true, declared: true }],
+		["declared nothing", SKILL_SILENT, { triggers: [], off: false, declared: false }],
+	];
+	for (const [what, text, want] of cases) {
+		const got = core.parseDeclarations(text);
+		assert.deepEqual(got.triggers, want.triggers, `${what}: triggers`);
+		assert.equal(got.off, want.off, `${what}: off`);
+		assert.equal(got.declared, want.declared, `${what}: declared`);
+		if (want.remind !== undefined) assert.equal(got.remind, want.remind, `${what}: remind`);
+		assert.equal(got.malformed, false, `${what}: must not be malformed`);
+	}
+
+	// A file whose frontmatter never closes is reported, not guessed at: guessing where a fence ended would put
+	// body lines into the machine's picture of what the skill declared.
+	assert.equal(core.parseDeclarations(SKILL_UNCLOSED).malformed, true, "an unclosed fence is reported as unreadable");
+	// A file with no frontmatter declares nothing and is not an error: pi does not load it either.
+	const naked = core.parseDeclarations(SKILL_NO_FENCE);
+	assert.equal(naked.declared, false, "no frontmatter declares nothing");
+	assert.equal(naked.malformed, false, "no frontmatter is not a broken file");
+
+	// Seven fixture skills above; six of them declare something about when they are wanted (one says nothing, one
+	// says off, which is still a declaration).
+	assert.equal([SKILL_STRING, SKILL_LIST, SKILL_COMMAS, SKILL_DASHES, SKILL_TOPLEVEL, SKILL_OFF, SKILL_SILENT].filter((t) => core.parseDeclarations(t).declared).length, 6);
+});
+
+const RULES_JSON = JSON.stringify({
+	budget: { hint: 1, inject: 1, remind: 2, watch: 1 },
+	rules: [
+		{ skill: "own-the-tool", trigger: "direct-call", mode: "inject", maxChars: 123, why: "по вопросу строки" },
+		{ skill: "not-installed", trigger: "row:unrouted", mode: "hint" },
+		{ skill: "ripwire-*", trigger: "phrase:разбор", mode: "hint", maxChars: 300 },
+		{ skill: "silent", trigger: "direct-call", mode: "hint" },
+		{ skill: "bad-mode", trigger: "direct-call", mode: "shout" },
+		{ skill: "bad-kind", trigger: "telepathy", mode: "hint" },
+	],
+});
+
+/** Row 1.2, the shape half: what the machine's file may say, and what it says wrong. */
+test("1.2 the machine's file is read, and a rule that cannot be honoured is named rather than skipped in silence", () => {
+	const parsed = core.parseRules(RULES_JSON);
+	assert.equal(parsed.rules.length, 4, `four rules can be honoured, got ${parsed.rules.length}: ${parsed.errors.join("; ")}`);
+	assert.deepEqual(
+		parsed.errors.map((e) => e.split(": ")[1]).sort(),
+		[`no such mode "shout"`, `no such situation "telepathy"`].sort(),
+		"the two impossible rules are named with their reason",
+	);
+	assert.equal(parsed.rules[0].mode, "inject", "the rule's mode is honoured");
+	assert.equal(parsed.rules[0].maxChars, 123, "the rule's price is honoured");
+	assert.equal(parsed.budget.hint, 1, "the run's budget is read");
+
+	const broken = core.parseRules("{not json");
+	assert.equal(broken.rules.length, 0);
+	assert.match(broken.errors[0], /^the rule file is not JSON/);
+	assert.deepEqual(core.parseRules('{"nothing":1}').errors, ["the rule file has no `rules` list"]);
+});
+
+/** Row 1.2, the merge half: who wins where both speak, and what happens to a name that is not there. */
+test("1.2 the machine's file wins about price and order, and a skill that declares itself off stays out", () => {
+	const declarations = [
+		{ name: "own-the-tool", dir: "/s/own-the-tool", file: "/s/own-the-tool/SKILL.md", triggers: ["direct-call"], remind: "Спроси инструмент.", off: false },
+		{ name: "silent", dir: "/s/silent", file: "/s/silent/SKILL.md", triggers: ["off"], remind: null, off: true },
+		{ name: "ripwire-orient", dir: "/s/ripwire-orient", file: "/s/ripwire-orient/SKILL.md", triggers: [], remind: null, off: false },
+		{ name: "self-declared", dir: "/s/self-declared", file: "/s/self-declared/SKILL.md", triggers: ["before-answer"], remind: "Черновик, потом правка.", off: false },
+	];
+	const parsed = core.parseRules(RULES_JSON);
+	const logged = [];
+	const { wanted, skipped } = core.plan({ declarations, rules: parsed.rules, log: (l) => logged.push(l) });
+
+	const own = wanted.find((w) => w.skill === "own-the-tool");
+	assert.ok(own, "the skill the machine named is wanted");
+	assert.equal(own.mode, "inject", "the machine's mode wins over the skill's default");
+	assert.equal(own.maxChars, 123, "the machine's price wins");
+	assert.equal(own.remind, "Спроси инструмент.", "the reminder text stays the skill's, because only its file knows it");
+	assert.equal(own.from, "machine", "the decision says where the rule came from");
+
+	assert.ok(!wanted.some((w) => w.skill === "silent"), "a skill that declared itself off is not fired by anyone");
+	assert.ok(skipped.some((s) => s.why.includes("silent declared itself off")), "and the skip is recorded with its reason");
+	assert.ok(skipped.some((s) => s.why.includes('no installed skill named "not-installed"')), "a rule naming a skill that is not installed names the skill and fires nothing");
+	assert.ok(wanted.some((w) => w.skill === "ripwire-orient" && w.kind === "phrase"), "a wildcard rule reaches a skill that cannot speak for itself");
+
+	const self = wanted.find((w) => w.skill === "self-declared");
+	assert.ok(self, "a declaration with no machine rule is a rule of its own");
+	assert.equal(self.mode, "watch", "a bare situation takes the mode the situation implies");
+	assert.equal(self.from, "skill", "and the decision says the skill itself asked for it");
+	assert.equal(self.maxChars, core.DEFAULT_MAX_CHARS.watch, "at the default price");
+});
+
+/** Row 1.3: which situation wants which rule, at the boundary where the situation is real. */
+test("1.3 each trigger fires on its own situation and not on the others", () => {
+	const rule = (trigger) => ({ skill: "s", trigger, kind: trigger.split(/[:\s]+/)[0], arg: trigger.slice(trigger.split(/[:\s]+/)[0].length + 1) || null, mode: "hint", maxChars: 100 });
+	const yes = (trigger, facts) => assert.ok(core.wants(rule(trigger), facts), `${trigger} should want ${JSON.stringify(facts)}`);
+	const no = (trigger, facts) => assert.ok(!core.wants(rule(trigger), facts), `${trigger} should not want ${JSON.stringify(facts)}`);
+
+	yes("session-start", { kind: "session-start" });
+	no("session-start", { kind: "tool-call" });
+	yes("every-turn", { kind: "every-turn" });
+	yes("before-answer", { kind: "before-answer" });
+	yes("direct-call", { kind: "direct-call", route: { row: "the-index-tool", tool: "repo_read" } });
+	no("direct-call", { kind: "tool-call", route: null });
+	no("direct-call", { kind: "direct-call", route: { row: "build-or-test", tool: null } }); // the shell's own row is not a catch
+	yes("row:unrouted", { kind: "tool-call", route: { row: "unrouted", tool: null } });
+	no("row:unrouted", { kind: "tool-call", route: { row: "version-history", tool: null } });
+	yes("path:openspec/**", { kind: "tool-call", paths: ["openspec/changes/x/tasks.md"] });
+	no("path:openspec/**", { kind: "tool-call", paths: ["tools/x.mjs"] });
+	yes("phrase:разбор", { kind: "phrase", prompt: "сделай разбор прогона" });
+	no("phrase:разбор", { kind: "phrase", prompt: "почини тест" });
+
+	// The glob is the same reading the guards use: `**` crosses directories, `*` does not.
+	assert.ok(core.globToRe("openspec/**/*.md").test("openspec/changes/a/b/tasks.md"));
+	assert.ok(!core.globToRe("*.ts").test("tools/agent-extensions/a.ts"));
+	assert.ok(core.globToRe("*.ts").test("a.ts"));
+});
+
+/** Row 1.3, the price half: once per run, per mode ceiling, and a text over its own budget is reported. */
+test("1.3 the same trigger fires once, a mode stops at its ceiling, and what is refused is still recorded", () => {
+	const mk = (trigger, mode, maxChars) => {
+		const kind = trigger.split(/[:\s]+/)[0];
+		return { skill: trigger, trigger, kind, arg: trigger.slice(kind.length + 1) || null, mode, maxChars };
+	};
+	const rules = [mk("direct-call", "hint", 700), mk("row:unrouted", "hint", 500), mk("every-turn", "remind", 400)];
+	const state = { seen: new Map(), delivered: new Map() };
+
+	const first = core.gate({ plan: rules, facts: { kind: "direct-call", route: { row: "unrouted", tool: "x" } }, state, caps: { hint: 2, remind: 6 } });
+	assert.deepEqual(first.fired.map((f) => f.rule.skill), ["direct-call", "row:unrouted"], "a call can sit in one row and answer to two rules at once");
+	assert.deepEqual(first.refused, [], "nothing is refused on an empty run");
+
+	const again = core.gate({ plan: rules, facts: { kind: "direct-call", route: { row: "unrouted", tool: "x" } }, state, caps: { hint: 2, remind: 6 } });
+	assert.deepEqual(again.fired, [], "the same trigger on the same skill does not fire twice in one run");
+	assert.deepEqual(again.refused.map((r) => [r.rule.skill, r.decision]), [["direct-call", "duplicate"], ["row:unrouted", "duplicate"]]);
+
+	// A mode the run has spent: a rule nobody met yet, in a mode whose ceiling is already reached. The refusal names
+	// the ceiling, because «this trigger fired before» and «this run has no hints left» are different findings about
+	// different rules and a reading that conflates them would tune the wrong one.
+	const third = core.gate({ plan: [mk("path:**", "hint", 100)], facts: { kind: "tool-call", paths: ["a/b"] }, state, caps: { hint: 2, remind: 6 } });
+	assert.deepEqual(third.fired, [], "a rule in a spent mode delivers nothing");
+	assert.deepEqual(third.refused.map((r) => [r.rule.skill, r.decision]), [["path:**", "over-cap"]], "and the refusal is the ceiling's, not the trigger's");
+
+	const state2 = { seen: new Map(), delivered: new Map() };
+	const every = core.gate({ plan: [mk("every-turn", "remind", 400)], facts: { kind: "every-turn" }, state: state2, caps: { remind: 3 } });
+	assert.deepEqual(every.fired.map((f) => f.rule.skill), ["every-turn"], "a disposition is asked for once, and the wiring keeps it in front of the run");
+
+	// The line the machine writes is one shape and one key order: the reading and `jq` agree or they do not agree.
+	const line = core.formatLine(core.journalLine({ at: "2026-11-12T00:00:00.000Z", effect: "E26", session: "s1", decision: "delivered", rule: rules[0], chars: 42, ruleFile: "/r/skill-triggers.json", ruleMtime: 111 }));
+	assert.deepEqual(Object.keys(JSON.parse(line)), ["at", "effect", "session", "decision", "trigger", "skill", "mode", "from", "chars", "ruleFile", "ruleMtime"]);
+	assert.deepEqual(core.journalLine({ at: "x", effect: null, session: "s", decision: "duplicate", rule: rules[0], chars: 0 }), { at: "x", effect: null, session: "s", decision: "duplicate", trigger: "direct-call", skill: "direct-call", mode: "hint", from: null, chars: 0 });
+});

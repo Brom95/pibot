@@ -4,6 +4,7 @@ description: After finished work, and only on the reader's word, measure the ses
 metadata:
   author: brom
   version: "1.2.0"
+  pibot-trigger: phrase:(?:разбор|самоанализ)
 ---
 
 # Самоанализ: разбор законченной работы и правка собственных инструментов

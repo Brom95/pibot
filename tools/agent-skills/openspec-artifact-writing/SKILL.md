@@ -1,6 +1,8 @@
 ---
 name: openspec-artifact-writing
 description: Write the artifacts of one OpenSpec change in the shape a repository validates - a proposal with Why/What Changes/Capabilities/Impact, a spec delta whose MODIFIED requirements are copied whole, a design of numbered decisions, and task rows whose Verify line says what fails when the requirement does not hold. Use when opening a change, writing or editing proposal.md, tasks.md, design.md or a specs/ delta, or when a change is about to be archived.
+metadata:
+  pibot-trigger: path:openspec/changes/**
 ---
 
 # Writing the artifacts of one OpenSpec change

@@ -1,0 +1,262 @@
+// skill-dispatch.wiring.test.mjs - what the dispatcher touches in pi, and what it does not.
+//
+// Rows 2.1, 2.2 and 2.3 of openspec/changes/skills-declare-their-own-triggers are decided here: which boundary fires
+// which situation, whether a rule edit reaches a run that is already going, and that the whole mechanism adds text
+// and never refuses. A fake pi records the handlers and fires them by hand; a fake filesystem records every read,
+// every stat and every append, so "it writes nothing" is an assertion over a list and not a promise.
+//   node --test tools/agent-extensions/skill-dispatch.wiring.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { attach } from "./skill-dispatch.ts";
+
+const MAP = "КАРТА: pi's own 21, pibot's own 12. навык own-the-tool - direct-call.";
+
+const RULES_OBJECT = {
+	budget: { hint: 1, inject: 1, remind: 6, watch: 4 },
+	rules: [
+		{ skill: "own-the-tool", trigger: "direct-call", mode: "hint", maxChars: 700, why: "вопрос строки таблицы" },
+		{ skill: "own-the-tool", trigger: "row:search-symbol-or-literal", mode: "hint", maxChars: 30 },
+		{ skill: "answer-shape", trigger: "every-turn", mode: "remind", maxChars: 420 },
+		{ skill: "plain-russian-prose", trigger: "before-answer", mode: "watch" },
+		{ skill: "review-skill", trigger: "phrase:разбор", mode: "hint", maxChars: 300 },
+	],
+};
+const RULES_V1 = JSON.stringify(RULES_OBJECT);
+// The same file with a different run ceiling: two hints fit, so the second rule of one call is composed and paid
+// for instead of being refused by the ceiling - which is how an over-budget rule shows up in the journal.
+const RULES_V2 = JSON.stringify({ ...RULES_OBJECT, budget: { ...RULES_OBJECT.budget, hint: 2 } });
+// …and the same file edited while a run is going: the ceiling is raised and a rule is added. This is the exact edit
+// the reader asked for («влиять на работу без старта новой сессии»), expressed as bytes.
+const RULES_V3 = JSON.stringify({
+	...RULES_OBJECT,
+	budget: { ...RULES_OBJECT.budget, hint: 5 },
+	rules: [...RULES_OBJECT.rules, { skill: "review-skill", trigger: "row:list-what-is-there", mode: "hint", maxChars: 200 }],
+});
+
+const SKILLS = {
+	"own-the-tool": `---\nname: own-the-tool\ndescription: tools.\nmetadata:\n  pibot-trigger: direct-call\n---\nТело навыка про инструменты.\n`,
+	"answer-shape": `---\nname: answer-shape\ndescription: answer.\nmetadata:\n  pibot-trigger: every-turn\n  pibot-remind: "Черновик, потом правка - и уходит правленый."\n---\nТело.\n`,
+	"plain-russian-prose": `---\nname: plain-russian-prose\ndescription: prose.\n---\nТело.\n`,
+	"review-skill": `---\nname: review-skill\ndescription: review.\n---\nТело разбора.\n`,
+};
+
+function host(over = {}) {
+	const files = new Map();
+	const ops = [];
+	let clock = 1000;
+	const put = (path, text) => files.set(path, { text, mtime: ++clock });
+	const layer = {
+		readFile: (p) => {
+			ops.push(`read ${p}`);
+			const f = files.get(p);
+			return f ? f.text : null;
+		},
+		appendFile: (p, text) => {
+			ops.push(`append ${p}`);
+			const f = files.get(p) || { text: "", mtime: ++clock };
+			f.text += text;
+			files.set(p, f);
+		},
+		mtimeMs: (p) => {
+			ops.push(`stat ${p}`);
+			const f = files.get(p);
+			return f ? f.mtime : null;
+		},
+	};
+	const logged = [];
+	put("/agent/skill-map.md", MAP);
+	put("/agent/extensions/skill-dispatch/skill-triggers.json", over.rules || RULES_V1);
+	if (over.readerRules) put("/agent/skill-triggers.json", over.readerRules);
+	for (const [name, text] of Object.entries(SKILLS)) put(`/skills/${name}/SKILL.md`, text);
+
+	const pi = {
+		handlers: {},
+		on(event, fn) {
+			(pi.handlers[event] ||= []).push(fn);
+		},
+		fire(event, payload, ctx = { sessionId: "s1" }) {
+			let out;
+			for (const fn of pi.handlers[event] || []) out = fn(payload, ctx);
+			return out;
+		},
+	};
+
+	const deps = {
+		agentDir: "/agent",
+		skillDirs: ["/skills"],
+		journalPath: "/journal/dispatch.jsonl",
+		mapPath: "/agent/skill-map.md",
+		rulesPaths: ["/agent/extensions/skill-dispatch/skill-triggers.json", "/agent/skill-triggers.json"],
+		effect: () => "E26",
+		log: (line) => logged.push(line),
+		fsLayer: layer,
+		classify: (command) => (command.startsWith("grep") ? { row: "search-symbol-or-literal", tool: "symbol_search" } : command.startsWith("ls") ? { row: "list-what-is-there", tool: "project_report" } : null),
+		listSkills: () => Object.keys(SKILLS),
+		now: () => "2026-11-12T15:00:00.000Z",
+	};
+	attach(pi, Object.assign(deps, over.deps || {}));
+
+	const journal = () =>
+		(files.get("/journal/dispatch.jsonl")?.text || "")
+			.trim()
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l));
+	return { pi, files, ops, logged, journal, put, deps };
+}
+
+/** Every value a handler returned, for the assertion that none of them refuses anything. */
+const returns = (h, event, payload) => h.pi.fire(event, payload);
+
+test("2.1 each boundary fires only the situations that live there", () => {
+	const h = host();
+
+	// The wake-up: the generated map, and nothing about skills yet.
+	const wake = h.pi.fire("session_start", {});
+	assert.ok(String(wake?.message?.content?.[0]?.text || "").includes("pi's own 21"), "the run is given the map of the surface it has");
+	assert.deepEqual(
+		h.journal().map((j) => [j.decision, j.skill]),
+		[["delivered", "skill-map"]],
+		"one delivery at the wake-up: the map itself",
+	);
+
+	// A read of a source file: no rule speaks of it, so nothing is fired and nothing is written down.
+	const before = h.journal().length;
+	assert.equal(h.pi.fire("tool_call", { toolName: "read", toolCall: { id: "r1" }, input: { path: "tools/x.mjs" } }), undefined, "a call that wants nothing runs as the agent wrote it");
+	assert.equal(h.journal().length, before, "and nothing is recorded about it");
+
+	// The reader's words: only the phrase rule can want something here.
+	const spoken = h.pi.fire("before_agent_start", { prompt: "сделай разбор прогона" });
+	assert.match(String(spoken?.message?.content?.[0]?.text || ""), /review-skill/, "the phrase rule delivered its hint");
+	assert.ok(!h.journal().some((j) => j.trigger === "direct-call"), "the phrase boundary did not fire a call rule");
+
+	// The disposition: only remind-mode rules are held in front of the model.
+	const ctx = h.pi.fire("context", { messages: [{ role: "user", content: [] }] });
+	assert.equal(ctx.messages.length, 2, "the request goes out with the reminder added to the transcript");
+	assert.match(String(ctx.messages[1].content[0].text), /Черновик, потом правка/, "the reminder text is the skill's own line");
+	assert.ok(!String(ctx.messages[1].content[0].text).includes("review-skill"), "a hint rule is not turned into a standing reminder");
+
+	// The answer: a turn with tool calls is not an answer; a turn without one is measured, not delivered.
+	const mid = h.journal().length;
+	h.pi.fire("turn_end", { toolResults: [{}, {}], assistantText: "часть" });
+	assert.equal(h.journal().length, mid, "a turn that called tools is not an answer");
+	h.pi.fire("turn_end", { toolResults: [], assistantText: "ответ целиком" });
+	const watched = h.journal().slice(mid);
+	assert.deepEqual(watched.map((j) => [j.decision, j.skill, j.mode]), [["watched", "plain-russian-prose", "watch"]], "the finished answer is recorded");
+	assert.ok(!watched.some((j) => j.chars > 0), "and a watch puts nothing in the window");
+});
+
+test("2.1 a call at a row another tool owns is caught at the call and answered at the result", () => {
+	const h = host();
+	const before = h.journal().length;
+	const during = h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c1" }, input: { command: "grep -rn something tools/" } });
+	assert.equal(during, undefined, "the dispatcher does not block, annotate or replace the call itself");
+	assert.ok(h.journal().slice(before).some((j) => j.decision === "delivered" && j.trigger === "direct-call" && j.skill === "own-the-tool"), "the catch is decided at the call");
+
+	const after = h.pi.fire("tool_result", { toolCallId: "c1", content: [{ type: "text", text: "файл:12:что-то" }] });
+	const texts = (after?.content || []).map((c) => c.text || "");
+	assert.equal(texts.length, 2, "the answer arrives with the hint appended to it, not instead of it");
+	assert.match(texts[1], /вопрос строки таблицы/, "the hint says what was caught");
+	assert.match(texts[1], /own-the-tool/, "and which skill explains the owning tool");
+	assert.match(texts[1], /pibot-ignore/, "and how to pass when the row does not apply here");
+
+	// A second result for the same call cannot deliver the same hint twice.
+	const again = h.pi.fire("tool_result", { toolCallId: "c1", content: [{ type: "text", text: "ещё" }] });
+	assert.equal(again, undefined, "the label is written once, because a label kept is a label that can land on the wrong answer");
+
+	// A call the table gives to the shell on purpose is not a catch, and not a journal line.
+	const quiet = h.journal().length;
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c2" }, input: { command: "git log --oneline -3" } });
+	assert.equal(h.journal().length, quiet, "a row the shell keeps on purpose fires nothing and records nothing");
+});
+
+test("1.3 a rule whose text costs more than its own budget is reported and cut, never sent at full length", () => {
+	const h = host({ rules: RULES_V2 });
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c9" }, input: { command: "grep -rn x tools/" } });
+	const over = h.journal().find((j) => j.decision === "over-budget");
+	assert.ok(over, "the over-budget decision is written down");
+	assert.equal(over.skill, "own-the-tool");
+	assert.ok(over.chars >= over.trigger.length, "the line says how long the text was");
+
+	const after = h.pi.fire("tool_result", { toolCallId: "c9", content: [{ type: "text", text: "ответ" }] });
+	const hints = (after?.content || []).map((c) => c.text || "").filter((t) => t.includes("pibot"));
+	assert.equal(hints.length, 2, "one call sat in two rows, so two rules had something to say");
+	assert.ok(
+		hints.some((t) => t.length <= 30),
+		`the rule with a 30-character budget delivered 30 characters, not ${Math.min(...hints.map((t) => t.length))}`,
+	);
+	assert.ok(hints.some((t) => t.length > 30), "and the rule with the wider budget was not cut to the narrower one");
+});
+
+test("2.2 a rule edit reaches the run that is already going", () => {
+	const h = host();
+
+	// The run's ceiling for hints starts at one: the first two hints of different rules arrive, the third is refused.
+	h.pi.fire("before_agent_start", { prompt: "разбор" });
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c3" }, input: { command: "grep x" } });
+	assert.equal(h.journal().filter((j) => j.decision === "delivered" && j.mode === "hint").length, 1, "the first hint got through");
+	assert.ok(h.journal().some((j) => j.decision === "over-cap"), "the second one met the ceiling the file declared");
+
+	// The same session, no restart, no reload: the bytes of the rule file change, and the next decision reads them.
+	h.put("/agent/extensions/skill-dispatch/skill-triggers.json", RULES_V3);
+	const before = h.journal().length;
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c4" }, input: { command: "ls tools/" } });
+	const fresh = h.journal().slice(before);
+	const got = fresh.find((j) => j.decision === "delivered");	assert.ok(got, "the hint that was refused by the old ceiling is delivered by the new one");
+	assert.equal(got.effect, "E26", "and the line carries the window a review would cut the measurement at");
+	assert.ok(Number.isFinite(got.ruleMtime), "the line names the mtime of the file the decision was taken from");
+	assert.match(got.ruleFile, /extensions\/skill-dispatch\/skill-triggers\.json$/, "and the repository's copy of the file, the one the installer carries");
+
+	// The map, once per session: a second wake-up in the same run does not pay for it twice.
+	const first = h.pi.fire("session_start", {});
+	assert.match(String(first?.message?.content?.[0]?.text || ""), /КАРТА/, "the wake-up pays for the map once");
+	const second = h.pi.fire("session_start", {});
+	assert.equal(second, undefined, "and a second wake-up in the same run pays nothing");
+});
+
+test("1.2 the reader's own file is read after the installer's copy, and its rule wins", () => {
+	// The reader writes his rules next to the machine's settings, not inside the checkout: the installer may rewrite
+	// its copy whenever it likes and must never reach his file. The order of the two paths is the precedence, and
+	// this assertion is what stops that order from being reversed by accident.
+	const reader = JSON.stringify({ rules: [{ skill: "own-the-tool", trigger: "direct-call", mode: "watch", maxChars: 0 }] });
+	const h = host({ readerRules: reader });
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c7" }, input: { command: "grep x" } });
+	const after = h.pi.fire("tool_result", { toolCallId: "c7", content: [{ type: "text", text: "ответ" }] });
+	const hints = (after?.content || []).map((c) => c.text || "").filter((t) => t.includes("pibot"));
+	const watched = h.journal().find((j) => j.trigger === "direct-call");
+	assert.deepEqual([watched.decision, watched.mode], ["watched", "watch"], "the moment the reader turned into a measured one carries no text");
+	assert.match(watched.ruleFile, /\/agent\/skill-triggers\.json$/, "and its line names the reader's own file, not the copy the installer carries");
+	assert.ok(
+		!hints.some((t) => t.includes("вопрос строки таблицы")),
+		"the rule he rewrote delivered nothing: the `why` of the installer's copy is not in his window",
+	);
+	assert.equal(hints.length, 1, "and the other rule of the same call still spoke - overriding one rule is not silencing the skill");
+});
+
+test("2.3 the dispatcher adds text and nothing else", () => {
+	const h = host();
+	const events = [
+		["session_start", {}],
+		["before_agent_start", { prompt: "разбор прогона" }],
+		["tool_call", { toolName: "bash", toolCall: { id: "c5" }, input: { command: "grep x" } }],
+		["tool_result", { toolCallId: "c5", content: [{ type: "text", text: "ответ" }] }],
+		["turn_end", { toolResults: [], assistantText: "ответ" }],
+		["context", { messages: [] }],
+		["agent_end", {}],
+	];
+	for (const [event, payload] of events) {
+		const out = returns(h, event, payload);
+		assert.ok(out === undefined || typeof out === "object", `${event}: a handler returns nothing or an object`);
+		for (const key of ["block", "cancel", "decision", "handled", "terminate", "systemPrompt"]) {
+			assert.ok(!(key in (out || {})), `${event} did not return a ${key}`);
+		}
+		if (out && "messages" in out) assert.ok(out.messages.length >= 0, "context only appends messages");
+		if (out && "content" in out) assert.ok(Array.isArray(out.content), "tool_result only appends to the content");
+	}
+	const writes = h.ops.filter((o) => o.startsWith("append "));
+	assert.deepEqual([...new Set(writes)], ["append /journal/dispatch.jsonl"], "the only file the dispatcher appends to is its own journal");
+	assert.ok(!h.ops.some((o) => /^(write|unlink|mkdir|rm) /.test(o)), "it creates no file and removes none");
+	assert.match(String(h.journal().find((j) => j.decision === "remind-window")?.times || ""), /^\d+$/, "the price of the standing reminder is written as a number");
+});
