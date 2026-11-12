@@ -406,6 +406,17 @@ export function writesToDisk(command) {
 		if (head === "awk" && ws.includes("inplace")) return true;
 		if (head === "find" && ws.some((w) => ["-delete", "-exec", "-execdir", "-ok", "-okdir"].includes(w))) return true;
 		if (["tee", "truncate", "dd", "patch", "xargs"].includes(head)) return true;
+		// A call that redirects is a call that writes, and this is read off the raw segment because the word list
+		// drops the very tokens that say it. Found on 2026-11-12 by the guard's own note: `cat >> notes.md` walked
+		// past as a whole-file read, and the caller was advised to reach for `read` about a call whose whole purpose
+		// was to add bytes to a file - a wrong answer delivered with confidence, which is the one thing this file
+		// exists to avoid. `2>&1` is a duplicated descriptor, not a path, and `/dev/null` is where output goes to
+		// disappear; a heredoc marker `<<` never matches, because only `>` marks an output redirect here.
+		for (const redir of seg.matchAll(/(?:^|[\s;&|])\d*(?:>>|>|>\|)\s*(\S+)/g)) {
+			const target = redir[1];
+			if (!target || target.startsWith("&") || target === "/dev/null" || /^[{\d]/.test(target)) continue;
+			return true;
+		}
 	}
 	return false;
 }

@@ -265,3 +265,18 @@ test("the census and the guard read one classifier, so a number and a refusal ca
 		assert.equal(core.questionOf(command), census.questionOf(command), command);
 	}
 });
+
+test("a call that redirects writes, whatever it reads first - and the guard does not advise reading it", () => {
+	// Found by the guard's own sentence on 2026-11-12: `cat >> notes.md <<EOF` carried a note telling the caller to
+	// use `read`. The purpose of the call was to add bytes to a file, and no reading tool answers that.
+	assert.equal(core.writesToDisk("cat >> notes.md"), true);
+	assert.equal(core.writesToDisk("node suite.mjs 2>err.log"), true, "a descriptor sent to a file is still a file being written");
+	assert.equal(core.writesToDisk("node suite.mjs 2>&1"), false, "duplicating a descriptor writes no new file");
+	assert.equal(core.writesToDisk("node suite.mjs > /dev/null"), false, "output sent to disappear is not a write worth staying quiet about");
+	assert.equal(core.writesToDisk("python3 - <<'PY'\nprint(1)\nPY"), false, "a heredoc feeds a call, it does not write to a path");
+	assert.equal(core.writesToDisk("grep -rn name . | head -3"), false, "a pipe moves bytes between processes, not onto disk");
+	const appended = core.decide("cat >> openspec/changes/x/tasks.md <<'EOF'\nsome prose\nEOF", { counts: fresh() });
+	assert.equal(appended.action, "run", JSON.stringify(appended));
+	assert.equal(appended.bucket, "the-shell-edits-it");
+	assert.equal(appended.text, "", "and it costs the caller no sentence about a tool that could not help");
+});
