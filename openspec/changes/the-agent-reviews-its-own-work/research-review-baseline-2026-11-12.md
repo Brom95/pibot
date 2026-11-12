@@ -143,3 +143,60 @@ and the population does not: in the windows read today, one session was made aft
 resumed across it. A delta computed on one session is the "opinion about habits" the row's Verify line forbids, so
 6.2 is left open deliberately, with the instrument named as ready and the population named as what is missing. It
 closes the morning after a day of ordinary chats, and its number will be `bash-census --born-since=<E15 instant>`.
+
+## The phase produced edits, not a report (12:40 MSK)
+
+The reader's word on the first version of this document was that a review is worth its edits, not its prose. Four
+surfaces changed after that word, each with the number it was chosen from, each installed by the same deploy that
+wrote its own moment into the ladder - E18 (next session starts on it) and E19 (the daemon came back at
+2026-11-12T09:36:54.725Z carrying it). `install.sh --check` after the deploy: `checked: everything declared is
+installed or absent`.
+
+**1. The guard stopped advising calls the table gives to the shell.** The census names the shapes of what the
+shell's searches looked for across a day: 334 patterns of code words, 325 prose or phrases, 97 one identifier, 3
+unread. The row that names `symbol_search` keeps phrases, phrases in another language, log lines and git diffs in
+its own last column, so the 328 prose calls - 43% of the day's searches - were carrying a sentence recommending a
+tool the row does not name for that question. `decide` now asks `searchQuestion` (one place, shared with the
+substitution so the advice and the answer cannot drift) and lets a non-substitutable shape through in silence,
+spending none of the row's ceiling. Live check, in the order it happened, after the deploy:
+
+    grep -rn "живёт с момента старта" openspec/.../tasks.md | head -2      → ran, no sentence
+    grep -rn "лестница" openspec/ | head -3                                → ran, no sentence
+    grep -rn substituteFor tools/agent-extensions/route-guard.ts           → refused: "refusal 1 of 6" at that row
+
+The third line is the control: the guard is loaded, the row still steers a call that looks for a name, and the
+difference between the three lines is the shape of what was being looked for.
+
+**2. `tools/measure/repo-hygiene.test.mjs`** - two rules with tonight's failures attached: every script under
+`tools/` must parse on its own, and every `*.test.*` must name its runner. The first run of the rule caught five
+core test files that `require` the runner in CommonJS, so the predicate was widened to accept both idioms - the
+check disagreed with reality once, and the disagreement was about reality's two ways of doing the same thing.
+
+**3. `AGENTS.md`, the `build-or-test` row:** waiting on the machine is also a run expected to outlive a minute.
+Tonight two runs died because a foreground `sleep` was waiting across the restart of the very unit that hosts the
+session. Cost of the row's new clause: about ten tokens every session; the two lost runs cost a reboot, a
+re-reading of the ladder, and a re-orientation.
+
+**4. `self-review` 1.2.0.** The phase ends in applied edits. Permission to change pibot's own surfaces is standing;
+the reader's word stays required for pi's own processes, archives, a revert of something he asked for, and anything
+touching money, another repository, or the machine beyond this user. A number that has not moved across three
+reviews is fixed in the mechanism, not in the text again. And a cause may not be named before three ways of the
+instrument lying are ruled out: a log tail bounded by lines, a `spawnSync` read left at its default megabyte, a
+match made against prose instead of a machine field - all three lied on this machine on this date, and the ladder
+still shows the withdrawn rows they wrote (E9-E13).
+
+### The readings these predictions will be judged by, cut at E19
+
+1. **Sentences the guard attaches at the search row**, per 100 direct bash calls: 35 now (17 annotations against 49
+   direct shell calls in the 40-minute window read at 08:22) → target **below 12**, in the window cut at E19. The
+   prose population is known (328 of 759 searches), so a target that ignores it would be a wish.
+2. **Records that stop with the answer unwritten**, over the sessions a review reads: 1 of 4 now → target **0** in
+   the same window. The mechanism behind the claim is the `bg_run` clause, so if it fails the clause is the thing to
+   revert.
+3. **Reviews ending without a commit**: 1 (the one this section answers) → target **0** from now, counted per
+   review, not per window: a review that changed nothing is a review that measured for nothing, and that fact
+   belongs in the ladder as a row, not in a paragraph.
+4. **Context before it is compressed** in the heaviest session: 242 thousand tokens, 8 compressions, 216 million
+   tokens asked for. Not touched by this deploy and named here as the next subject: the guard now answers prose
+   calls silently, which removes bytes; the fat that remains is the session's own history, and the honest next
+   question is what a session keeps that it will never read again.
