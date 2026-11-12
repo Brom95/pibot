@@ -268,7 +268,7 @@ repository knew it declared them.
       once)` and the run exited 1 on it, in a temporary machine that had never been given the chance to run pi.
   Measured 2026-11-12: Measured 2026-11-12: `bash tools/agent-environment/test/pi-settings-state.sh` exits 0 and prints `pi-settings-state: never-run is deferred and exits 0, a machine that ran is missing and exits non-zero, and the two agree the moment pi's file exists`. The three states are built in fixture homes: no settings.json and no `sessions/` -> `deferred`, exit 0; sessions present and settings.json gone -> `missing`, exit non-zero; and with pi's file present both homes agree on `installed ... pi-lens`. The real second machine shows the same: rehearsal-deploy-2026-11-12.log line 38 prints `deferred /tmp/pibot-rehearsal-2026-11-12/.pi/agent/settings.json (pi writes this itself, and no session has run on this machine yet - the sessions would be under .../sessions; run pi once, and this step reads what it wrote)`, and the run's exit is 0 rather than the 1 the fourth attempt of 2026-11-11 stopped on. Commit 9a4d53a.
 
-## 7. A call that has an owner among our tools is met by its owner, not only the shell's calls
+## 10. A call that has an owner among our tools is met by its owner, not only the shell's calls
 
 Measured 2026-11-12 over the three newest transcripts (2 073 tool calls): `bash` named `openspec` in 110 calls,
 `read` in 45, `edit` in 42 - **16 of them in `tasks.md`** - and `write` in 21, while the tools that own these
@@ -277,25 +277,43 @@ nothing else, so a row ticked by hand - a closed row with no evidence under it, 
 closing tool was built to prevent - is invisible to the machine's own reading. The census found the defect only
 because it was asked by hand; these rows make it count what it owns.
 
-- [ ] 7.1 A hand tick of a row meets the closer first, and the refusal names the row and its Verify line.
+- [x] 10.1 A hand tick of a row meets the closer first, and the refusal names the row and its Verify line.
       Verify: over a fake pi host, an `edit` whose pair flips `- [ ] 2.1 ...` to `- [x] 2.1 ...` in
       `openspec/changes/<name>/tasks.md` returns `block` and its reason carries the row number, the `change` and
       `row` arguments of the call that closes it, and that row's own Verify text; the same call whose pairs only
       change prose, or that ticks a row of a file outside `openspec/changes/`, is not touched; a `write` that
       reticks rows the file on disk holds open is refused on the same terms and names which rows it came to tick.
-- [ ] 7.2 The guard never holds the work hostage: a second identical call runs.
+  Measured 2026-11-12: Measured 2026-11-12: the wiring test "a row ticked by hand meets the closer first, and the repeat of the same call runs" (tools/agent-extensions/openspec.wiring.test.mjs) fires the guard over a scratch OpenSpec project on disk. A flip of `- [ ] 1.1 Close a row by hand.` to `- [x] ...` returns `{block: true}`, and its reason carries `change: "one-change"`, `row: "1.1"` and that row's own Verify text ("the refusal names the row and the call that closes it"). The same call shape over prose in that file, a `write` of `proposal.md`, and a checkbox in a file outside `openspec/changes/` all return undefined. A whole-file `write` that reticks a row the file on disk holds open is refused on the same terms and names `1.1`. The recognition is held separately by "handTickedRows sees a box flipped, and nothing else" (tools/agent-extensions/openspec-core.test.js), which also holds the shapes that must not fire: an archived change, a row already closed, an unreadable file, the shell. `node --test tools/agent-extensions/openspec-core.test.js tools/agent-extensions/openspec.wiring.test.mjs` → 54 tests, 54 pass, 0 fail; `node --test tools/` → 392 pass, 0 fail; commit 01c92b8.
+- [x] 10.2 The guard never holds the work hostage: a second identical call runs.
       Verify: fired twice with the same tick, the boundary blocks the first and lets the second through, and the
       journal logs which of the two it was - the row's own evidence is still missing, and the line says that.
-- [ ] 7.3 The census counts the generic calls that have an owner among our tools, not only the shell's.
+  Measured 2026-11-12: The wiring test fires the identical tick twice over the same scratch project. The first returns `{block: true}`; the second returns `undefined`, and the journal line reads `openspec-rowtick: allowed the second time - row(s) 1.1 of one-change ticked by hand, no evidence written` - the test asserts that pass, that the line names what it let through and says the evidence is still missing, and that the refusal was logged exactly once (`openspec-rowtick: a hand tick of row(s) 1.1 of one-change was refused`). The memory is keyed by change and row rather than by call, so a whole-file `write` bringing the same row a second way is let through too - asserted by the test's last two lines. A row is therefore refused once, whatever tool carries it, and never blocks the work. `node --test tools/agent-extensions/openspec-core.test.js tools/agent-extensions/openspec.wiring.test.mjs` → 54 tests, 54 pass, 0 fail; `node --test tools/` → 392 pass, 0 fail; commit 01c92b8.
+- [x] 10.3 The census counts the generic calls that have an owner among our tools, not only the shell's.
       Verify: over a fixture transcript holding the four shapes above (a shell naming the CLI, a `read` of a
       `tasks.md`, an `edit` flipping a box, a `write` of a `proposal.md`), the new table prints each with its
       count and the tool that owns the question, states the denominator of all tool calls, and marks the
       `proposal.md` row as owned by no tool - because the surface has no verb that writes an artifact body and
       the honest number here is "the shell's table has no row for this", not a refusal.
-- [ ] 7.4 The live reading of 7.1 after it is installed: hand ticks before and after, counted.
+  Measured 2026-11-12: Measured 2026-11-12: the test `the calls that own a tool of ours are counted, not only the shell's (row 7.3)` in tools/measure/bash-census.test.mjs builds the four shapes as pi writes them (a shell naming the CLI, a `read` of tasks.md, an `edit` flipping a box, a `write` of proposal.md) plus a source-file read that must stay out of the table, and asserts the printed table carries each with its count and owner, the denominator line `4 of 6 direct call(s)`, and the artifact row's own words `no tool of ours owns this`. The pure half, `surfaceOwner`, is asserted separately for all six shapes. Run for real over the newest three sessions of this project: `node tools/measure/bash-census.mjs --limit=3 --surface` prints `168 of 3620 direct call(s)` - 95 artifact bodies (owned by no verb), 22 tasks.md reads, 20 prose edits, 16 hand ticks (openspec_row_close), 7 whole-file rewrites, 5 other writes, 3 other reads. `node --test tools/measure/` → 85 pass, 0 fail; commit 01c92b8.
+- [ ] 10.4 The live reading of 10.1 after it is installed: hand ticks before and after, counted.
       Verify: `node tools/measure/bash-census.mjs --effect=<the deploy's E-id> --surface` prints hand-ticks of
       `tasks.md` on both sides of the cut with their windows' denominators, and the number lands in this file as
       the row's note.
+- [ ] 10.5 The pointer at a shell run lets a caller through the way the route guard does, and remembers the
+      question rather than the sentence.
+      Verify: measured 2026-11-12 in this very session - four consecutive refusals of `openspec validate
+      the-tool-surface-pays-for-itself --strict`, each a new attempt because the pipeline around it changed
+      (`| grep -viE`, `> /tmp/val-10.txt`, `| tail`), while the recognized verb and its arguments were the same
+      all four times; and a command carrying the declared pass line `# pibot-ignore: openspec_query - <why>` was
+      refused as though the line were not there, although the route guard honors it. Either the pointer keys its
+      memory on the verb and the change it read, so the second question of the same shape runs and a report can
+      count the passes, or it says in its own refusal why it keeps none; and the pass line either passes here as
+      it passes there, or the difference is stated where the caller reads it. A test holds whichever is chosen.
+- [ ] 10.6 The two long requirements of `agent-environment-setup` are brought under the validator's length, so
+      `--strict` can report this change valid at archive time.
+      Verify: `openspec validate the-tool-surface-pays-for-itself --strict` exits 0, and the answer of
+      `openspec_query` for this change carries no WARNING line; the bodies that move are moved into scenarios of
+      the same requirement, whole, and the requirement still states one behavior.
 
 - Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`
   reports it valid and no open row remains.
