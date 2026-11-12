@@ -49,7 +49,8 @@ test("4.1 the skill that names the owning tool says the same rows as the machine
 	assert.ok(machine.length >= 10, `the machine's table holds ${machine.length} rows - the two files must agree about all of them`);
 
 	const decl = core.parseDeclarations(skill);
-	assert.deepEqual(decl.triggers, ["direct-call"], "the skill is wanted exactly where the guard catches a direct call");
+	assert.deepEqual(decl.triggers, ["direct-call", "row:unrouted"], "the skill is wanted where the guard catches a direct call and where a call belongs to no row at all");
+	assert.equal(decl.maxChars, 700, "and it says what its own nudge is allowed to cost");
 	assert.ok(decl.remind, "and it carries a short line for the standing reminder, not only a body");
 	assert.ok(decl.remind.length <= 400, `the reminder line costs ${decl.remind.length} characters of every request - it has to stay short`);
 	assert.match(skill, /pibot-ignore/, "and it says how to pass a row on purpose, which is the other half of the table");
@@ -97,19 +98,59 @@ test("4.3 the skills that were already here carry a trigger in the repository", 
 	assert.doesNotThrow(() => new RegExp(decl.triggers[0].slice("phrase:".length), "i"), "and the words form a pattern that compiles");
 });
 
-/** The rules file is read by two readers at once - the dispatcher and the map - so a name in it that no skill holds
- * is a rule that will silently never fire. The test makes that a failed run instead. */
-test("the machine's rules name skills that exist, and every rule has a price", () => {
+/** Row 5.2: the reader's file of always-on rules. The file is gone from the machine and from the repository - the
+ * reader named that, and deleted the copy himself - and its rules live in skills, each saying when it is wanted. This
+ * test is the proof that nothing of the file was lost on the way: every rule it held is quoted back here by the skill
+ * that took it over, with the trigger that moment made for it. */
+test("5.2 what the reader's file of always-on rules said is now said by skills, each with its own moment", () => {
+	assert.ok(!existsSync(join(REPO, "tools/agent-rules/APPEND_SYSTEM.md")), "the retired file did not sneak back into the repository");
+	assert.ok(!existsSync(join(homedir(), ".pi/agent/APPEND_SYSTEM.md")), "and it is not on the machine either");
+
+	// What the file said, and the skill that answers for it now.
+	const carries = [
+		["how-to-work", ["every-turn"], [/самостоятельн/i, /токенов/i, /систем/i, /openspec/i, /вместо живых замеров|модульные тесты/i, /AGENTS\.md/]],
+		["plan-before-code", ["path:internal/**", "path:cmd/**"], [/област/i, /интернет/i, /применим/i, /читателя выбрать|попросить читателя/i, /openspec/i, /до конца/i]],
+		["answer-shape", ["every-turn"], [/черновик/i, /правлен/i]],
+		["own-the-tool", ["direct-call", "row:unrouted"], [/read/i, /шелл/, /pibot-ignore/]],
+		["plain-russian-prose", ["before-answer"], [/кальк|иностранны/i]],
+	];
+	const declared = new Map();
+	for (const [name, triggers, quotes] of carries) {
+		const text = read(skillFile(name));
+		const decl = core.parseDeclarations(text);
+		assert.ok(decl.declared, `${name} declares nothing - a rule of the retired file would be carried by no moment`);
+		assert.deepEqual(decl.triggers, triggers, `${name} does not declare the moment the rule now lives by`);
+		for (const re of quotes) assert.match(text, re, `${name} does not carry «${re}», which the reader's file said`);
+		declared.set(name, new Set(triggers));
+	}
+	// Standing reminders are the expensive ones: three sentences, not an essay, or every request pays for the essay.
+	for (const name of ["how-to-work", "answer-shape"]) {
+		const decl = core.parseDeclarations(read(skillFile(name)));
+		assert.ok(decl.remind && decl.remind.length <= 480, `${name}'s standing reminder costs ${decl.remind ? decl.remind.length : 0} characters per request`);
+		assert.equal(decl.maxChars, 420 + (name === "how-to-work" ? 60 : 0), `${name} states its own price in its own file`);
+	}
+
+	// The machine's file is for the skills this repository cannot edit. A rule here that repeats a moment our own
+	// skill declares is the same thing said twice, and the second copy is the one people forget to keep true.
 	const parsed = core.parseRules(read(RULES));
 	assert.deepEqual(parsed.errors, [], `the shipped rules file must parse clean: ${parsed.errors.join("; ")}`);
-	assert.ok(parsed.rules.length >= 4, `the machine ships ${parsed.rules.length} rules`);
-	const installed = new Set([...Object.keys({}), ...installedSkillNames()]);
+	const installed = new Set(installedSkillNames());
 	for (const rule of parsed.rules) {
 		if (rule.skill.includes("*")) continue;
 		assert.ok(installed.has(rule.skill), `a rule names "${rule.skill}", and no skill of this repository or of the machine holds that name - the rule would never fire`);
 		assert.ok(core.MODES.has(rule.mode), `the rule for ${rule.skill} has mode ${rule.mode}`);
 		assert.ok(Number.isFinite(rule.maxChars) && rule.maxChars >= 0, `the rule for ${rule.skill} has no price`);
+		if (declared.get(rule.skill)?.has(rule.trigger)) {
+			assert.ok(false, `the machine's file repeats "${rule.skill}" at "${rule.trigger}", which that skill declares itself - the file may change a mode or a price, but a copy of a moment is how two descriptions of one rule start to differ`);
+		}
 	}
+	assert.equal(parsed.rules.length, 0, `the machine's file holds ${parsed.rules.length} rules; ours declare theirs, so a rule here is for a skill this repository does not install - if you came to move one of ours back, put it in the skill instead`);
+});
+
+/** The budget is read by the dispatcher at every decision, and the map quotes its numbers - so the numbers are
+ * checked where they are written, not trusted. */
+test("the machine's budget bounds each mode, and a reminder's bound is the length of a run", () => {
+	const parsed = core.parseRules(read(RULES));
 	for (const [key, cap] of Object.entries(parsed.budget)) {
 		assert.ok(core.MODES.has(key), `the budget names ${key}, which is not a mode`);
 		// A delivery happens a few times per run at most, so its ceiling is a small number. A standing reminder is not

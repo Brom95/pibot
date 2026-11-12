@@ -124,7 +124,7 @@ function readFresh(memo: Map<string, Fresh>, path: string, deps: Deps): Fresh {
 /** Every skill file we can see: the machine's own directory first, then the project's, and a name seen twice keeps
  * the first - the same rule pi itself applies to a name collision. */
 function collectDeclarations(deps: Deps, log: (l: string) => void) {
-	const out: { name: string; dir: string; file: string; triggers: string[]; remind: string | null; off: boolean }[] = [];
+	const out: { name: string; dir: string; file: string; triggers: string[]; remind: string | null; maxChars: number | null; off: boolean }[] = [];
 	const names = new Set<string>();
 	for (const dir of deps.skillDirs) {
 		for (const name of deps.listSkills(dir)) {
@@ -141,7 +141,7 @@ function collectDeclarations(deps: Deps, log: (l: string) => void) {
 			// A skill that declares nothing is still a skill the machine can want: that is what the rule file is for
 			// (the skills ripwire and pi-lens install cannot be edited from this repository). So it is collected with
 			// an empty list, not skipped - and `plan` reports a rule whose name is not in this list at all.
-			out.push({ name, dir: `${dir}/${name}`, file, triggers: decl.triggers, remind: decl.remind, off: decl.off });
+			out.push({ name, dir: `${dir}/${name}`, file, triggers: decl.triggers, remind: decl.remind, maxChars: decl.maxChars, off: decl.off });
 		}
 	}
 	return out;
@@ -184,7 +184,10 @@ export function attach(pi: PiHost, deps: Deps) {
 		return s;
 	};
 
-	const journal = (entry: Parameters<typeof core.journalLine>[0]) => {
+	// What reaches the file is one shaped line, so the type says so: `core.journalLine` shapes it, `core.formatLine`
+	// writes it. Asking for journalLine's *input* here made every caller pass a shaped line into a slot typed for an
+	// unshaped one, and the checker was right to complain about ten of them.
+	const journal = (entry: Parameters<typeof core.formatLine>[0]) => {
 		try {
 			deps.fsLayer.appendFile(deps.journalPath, core.formatLine(entry));
 		} catch (e: unknown) {

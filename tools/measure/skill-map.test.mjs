@@ -40,7 +40,8 @@ test("3.1 the map prints tools by origin and skills by trigger, and every part n
 
 	// The rules of the machine, and the file they came from, and the extension that reads them.
 	assert.match(text, /tools\/agent-rules\/skill-triggers\.json/, "the rules file is named");
-	assert.match(text, /`own-the-tool` на `direct-call` → hint, не дороже 700 символов/, "each rule is printed with its mode and its price");
+	assert.match(text, /`own-the-tool` - direct-call, row:unrouted -> по умолчанию того момента, цена своя: 700/, "a skill that declared its moments is printed with them, and with the price it set for itself");
+	assert.match(text, /ни одного правила/, "and a machine's file that holds no rule says so in words instead of printing an empty section");
 	assert.match(text, /skill-dispatch\.ts/, "and the reader of the rules is named");
 	assert.ok(!/ОШИБКА/.test(text), "the live rules parse clean, or the map says so loudly");
 
@@ -59,7 +60,9 @@ test("3.2 the replay reads transcripts and prints what would have fired, and the
 	assert.equal(after === null ? null : after.toString(), before === null ? null : before.toString(), "the journal of live decisions is byte-identical after a replay");
 	assert.ok(r.sessions >= 1, `the replay read at least one session, got ${r.sessions}`);
 	assert.ok(r.calls > 100, `and more than a handful of calls to decide about, got ${r.calls}`);
-	assert.equal(r.rulesRead, 4, "the replay ran the four rules the machine ships with");
+	// What the replay ran is the whole plan it would have acted on: the machine's file (which holds no rule of ours
+	// today, since our skills speak for themselves) plus every moment any installed skill declared.
+	assert.ok(r.rulesRead >= 8, `the replay decided with ${r.rulesRead} rules - the machine's file and the declarations together`);
 	assert.ok(Array.isArray(r.fired), "and it answers with the list of deliveries it would have made");
 	for (const f of r.fired) {
 		assert.match(f.session, /\.jsonl$/, "each firing names the session it would have fired in");

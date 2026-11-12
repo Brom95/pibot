@@ -3,6 +3,7 @@ name: answer-shape
 description: How an answer to the reader is written on this machine - a draft first, then a pass over the draft, and the fixed pass goes out. Read it before a long answer, a run report, or any text that follows a block of code, a commit name or test output.
 metadata:
   pibot-trigger: every-turn
+  pibot-max-chars: 420
   pibot-remind: "Ответ - в два хода: сначала черновик своими словами, потом правка черновика, читателю уходит правленый. В правке ищу три вещи: иностранный термин там, где есть русское слово; мысль, спрятанную в существительном; предложение с более чем одной мыслью. Счётчиков, правил и валидаций для прозы не строю. Полный словарь правки - навык plain-russian-prose."
 ---
 

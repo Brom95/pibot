@@ -77,10 +77,10 @@ const DEFAULT_CAPS = { hint: 2, inject: 1, remind: 40, watch: 4 };
  * skill is here and never wants to be fired.
  *
  * @param {string} text
- * @returns {{triggers: string[], remind: string | null, off: boolean, malformed: boolean, declared: boolean}}
- */
+	 * @returns {{triggers: string[], remind: string | null, maxChars: number | null, off: boolean, malformed: boolean, declared: boolean}}
+	 */
 function parseDeclarations(text) {
-	const out = { triggers: [], remind: null, off: false, malformed: false, declared: false };
+	const out = { triggers: [], remind: null, maxChars: null, off: false, malformed: false, declared: false };
 	const lines = String(text).split(/\r?\n/);
 	if (lines[0].trim() !== "---") {
 		// No frontmatter at all: pi does not load such a file either, so there is nothing to say here.
@@ -120,12 +120,18 @@ function parseDeclarations(text) {
 		if (!key) continue;
 		const wantsTrigger = key[1] === "pibot-trigger" && (inMetadata === true || inMetadata === "items" || !indented);
 		const wantsRemind = key[1] === "pibot-remind" && (inMetadata === true || inMetadata === "items" || !indented);
+		const wantsPrice = key[1] === "pibot-max-chars" && (inMetadata === true || inMetadata === "items" || !indented);
 		if (wantsTrigger) {
 			out.declared = true;
 			const value = key[2].trim().replace(/^["']|["']$/g, "");
 			out.triggers = value ? split(value) : [];
 		} else if (wantsRemind) {
 			out.remind = key[2].trim().replace(/^["']|["']$/g, "") || null;
+		} else if (wantsPrice) {
+			// A skill may say what its own nudge is allowed to cost. The machine's file still wins: this number is the
+			// price of a self-declared rule, and a rule written in the file replaces it (design D-1).
+			const n = Number(key[2].trim().replace(/^["']|["']$/g, ""));
+			out.maxChars = Number.isInteger(n) && n > 0 ? n : null;
 		}
 		if (wantsTrigger && !key[2].trim()) inMetadata = "items";
 	}
@@ -254,10 +260,15 @@ function plan({ declarations, rules, log = () => {} }) {
 		}
 		wanted.push({ ...rule, skill: rule.skill, from: "machine", skillDir: decl.dir, skillFile: decl.file, remind: decl.remind });
 	}
-	// A skill that declared a trigger and no machine rule spoke of it: the declaration is the rule, at the default price.
+	// What the skill declared itself, for the moments the machine's file did not speak of. The file wins about a moment
+	// it named - that is design D-1 - but it does not get to silence the skill's other moments by naming one of them:
+	// a skill that says "catch me on a direct call and on a changed row" keeps both when the machine only wrote about
+	// the direct call. Price comes from the skill's own `pibot-max-chars`, and the default fills the gap.
+	const declared = new Set(wanted.map((w) => `${w.skill}|${w.trigger}`));
 	for (const d of bySkill.values()) {
-		if (d.off || wanted.some((w) => w.skill === d.name)) continue;
+		if (d.off) continue;
 		for (const trigger of d.triggers) {
+			if (declared.has(`${d.name}|${trigger}`)) continue;
 			const [kind] = trigger.split(/[:\s]+/);
 			if (!KINDS.has(kind) && kind !== "row" && kind !== "path" && kind !== "phrase") {
 				log(`skill-dispatch: ${d.name} declares no such situation "${kind}" - skipped`);
@@ -270,7 +281,7 @@ function plan({ declarations, rules, log = () => {} }) {
 				kind,
 				arg: kind === "row" || kind === "path" || kind === "phrase" ? trigger.slice(kind.length + 1).trim() : null,
 				mode,
-				maxChars: DEFAULT_MAX_CHARS[mode],
+				maxChars: Number.isInteger(d.maxChars) && d.maxChars > 0 ? d.maxChars : DEFAULT_MAX_CHARS[mode],
 				why: "",
 				from: "skill",
 				skillDir: d.dir,

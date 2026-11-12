@@ -19,6 +19,12 @@ import { homedir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+// One parser for the declaration of a skill, shared with the thing that acts on it. The map had its own reading for
+// a while, and the two disagreed about `[direct-call, row:unrouted]` - the map showed brackets, the dispatcher saw
+// two moments. A file describing the same rule twice is how that starts; importing the dispatcher's parser is how
+// it stops.
+import core from "../agent-extensions/skill-dispatch-core.js";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
 const SESSIONS = join(homedir(), ".pi/agent/sessions");
@@ -43,8 +49,10 @@ export function readSkills(dirs) {
 			if (skills.has(name)) continue;
 			const file = join(dir, name, "SKILL.md");
 			if (!existsSync(file)) continue;
-			const decl = parseFrontmatter(readFileSync(file, "utf8"));
-			skills.set(name, { name, dir: join(dir, name), file, trigger: decl.trigger, remind: decl.remind, from: dir });
+			const text = readFileSync(file, "utf8");
+			const declared = core.parseDeclarations(text);
+			const light = parseFrontmatter(text);
+			skills.set(name, { name, dir: join(dir, name), file, triggers: declared.triggers, off: declared.off, declared: declared.declared, maxChars: declared.maxChars, remind: declared.remind, description: light.description, from: dir });
 		}
 	}
 	return { skills, sources };
@@ -95,20 +103,33 @@ export async function buildMap({ skillDirs = SKILL_DIRS, rulesFile = RULES_FILE,
 		for (const n of names) out.push(`- \`${n}\``);
 	}
 
-	const declared = [...skills.values()].filter((s) => s.trigger && s.trigger !== "off");
+	const declared = [...skills.values()].filter((s) => s.declared && !s.off);
 	out.push(``, `## Навыки и их триггеры - прочитано из каталогов: ${sources.join(", ")}`);
 	out.push(`Всего навыков: ${skills.size}, из них объявляют триггер: ${declared.length}.`);
-	for (const s of [...skills.values()].sort((a, b) => a.name.localeCompare(b.name))) {
-		const rule = rules.rules.find((r) => r.skill === s.name || (r.skill.includes("*") && new RegExp("^" + r.skill.split("*").join(".*") + "$").test(s.name)));
-		const how = s.trigger === "off" ? "выключен самим файлом" : s.trigger ? `${s.trigger}${rule ? ` -> ${rule.mode}` : " -> по умолчанию"}` : "триггера нет";
-		out.push(`- \`${s.name}\` - ${how}`);
-	}
+	for (const s of [...skills.values()].sort((a, b) => a.name.localeCompare(b.name))) out.push(`- \`${s.name}\` - ${triggerLine(s, rules.rules)}`);
 
 	out.push(``, `## Правила машины - ${rulesFile}`);
+	if (!rules.rules.length) out.push(`- ни одного правила: навыки этого репозитория объявляют свои моменты у себя в файле, а здесь живут правила для чужих навыков - тех, что этот репозиторий не ставит и потому не может их редактировать`);
 	for (const r of rules.rules) out.push(`- \`${r.skill}\` на \`${r.trigger}\` → ${r.mode}, не дороже ${r.maxChars} символов`);
 	for (const e of rules.errors) out.push(`- ОШИБКА: ${e}`);
 	out.push(``, `Правила читает диспетчер: ${join(REPO, "tools/agent-extensions/skill-dispatch.ts")}. Файл правил он`, `перечитывает, когда изменились байты, - правка доходит до прогона, который уже идёт.`);
 	return out.join("\n") + "\n";
+}
+
+/** How one skill's moment is worth printing. Three states, and each says which of the two files decided it: the
+ * skill declared its own moment, the machine's file may set the mode and the price over it, and neither is silent
+ * about which one spoke. */
+function triggerLine(skill, machineRules) {
+	if (skill.off) return "выключен самим файлом";
+	if (!skill.triggers.length) return "триггера нет";
+	const mine = machineRules.filter((r) => {
+		if (r.skill === skill.name) return true;
+		if (!r.skill.includes("*")) return false;
+		return new RegExp("^" + r.skill.split("*").join(".*") + "$").test(skill.name);
+	});
+	if (mine.length) return `${skill.triggers.join(", ")} -> машиной задано: ${mine.map((r) => `${r.trigger}=${r.mode}≤${r.maxChars}`).join(", ")}`;
+	const price = skill.maxChars ? `, цена своя: ${skill.maxChars}` : "";
+	return `${skill.triggers.join(", ")} -> по умолчанию того момента${price}`;
 }
 
 /** Replay: run the live rules over the transcripts pi stored, and print what would have been delivered. The facts
@@ -119,7 +140,7 @@ export async function replay({ limit = 10, project = "", rulesFile = RULES_FILE,
 	const guard = await load(join(REPO, "tools/agent-extensions/route-guard-core.js"));
 	const rules = core.parseRules(readFileSync(rulesFile, "utf8"));
 	const { skills } = readSkills(SKILL_DIRS);
-	const declarations = [...skills.values()].map((s) => ({ name: s.name, dir: s.dir, file: s.file, triggers: s.trigger && s.trigger !== "off" ? s.trigger.split(",").map((x) => x.trim()) : [], remind: s.remind, off: s.trigger === "off" }));
+	const declarations = [...skills.values()].map((s) => ({ name: s.name, dir: s.dir, file: s.file, triggers: s.triggers, remind: s.remind, maxChars: s.maxChars, off: s.off }));
 	const built = core.plan({ declarations, rules: rules.rules, log: () => {} });
 	const counts = new Map();
 	const st = { mode: "note", ceiling: 0, log: () => {}, counts };
@@ -154,7 +175,9 @@ export async function replay({ limit = 10, project = "", rulesFile = RULES_FILE,
 			}
 		}
 	}
-	return { sessions, calls, fired, rulesRead: rules.rules.length };
+	// The rules the replay ran are the ones the dispatcher would run: the machine's file plus every moment a skill
+	// declared for itself. Counting only the file would report four while the run decided about nine.
+	return { sessions, calls, fired, rulesRead: built.wanted.length };
 }
 
 let censusCache = null;

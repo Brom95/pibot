@@ -2,7 +2,8 @@
 name: own-the-tool
 description: Which tool answers which question on this machine. Use it whenever a shell command, a bare read or a plain edit was about to answer a question the routing table already gave to a tool - including when a guard just commented on that call.
 metadata:
-  pibot-trigger: direct-call
+  pibot-trigger: [direct-call, row:unrouted]
+  pibot-max-chars: 700
   pibot-remind: "Инструмент вместо шелла: вопрос о файле - read; о символе и его теле - symbol_search, read_symbol; кто вызывает и что сломается - repo_read (callers, reach); что в репозитории - project_report; строки openspec - openspec_query; закрыть строку ряда - openspec_row_close."
 ---
 
