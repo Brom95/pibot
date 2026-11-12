@@ -212,3 +212,24 @@ test("check.sh is the same code with the check verb written down", () => {
 		rmSync(where.home, { recursive: true, force: true });
 	}
 });
+
+// The record of where pibot lives must never be written on the path the daemon reads its own configuration
+// from - and this is not a hypothetical. The step was first written to `${AGENT_DIR}/pibot.json`, which is the
+// file `internal/config/config.go` reads the Telegram token and the reader's user id out of; the ownership rule
+// ("unowned, somebody else wrote this file") is the only reason the token survived the evening of 2026-11-12.
+// A safety rule that held once because of a check is not yet a rule: this test is the check being held in place,
+// so a future rename cannot put the record back onto the product's secrets by accident.
+test("the record of where pibot lives never lands on the path the daemon reads its own configuration from", () => {
+	const where = machine();
+	const configPath = join(where.dir, "pibot.json");
+	const secrets = '{\n  "telegramBotToken": "a token that is not this test to touch",\n  "telegramAllowedUserId": 1\n}\n';
+	writeFileSync(configPath, secrets);
+	try {
+		const ran = install(where);
+		assert.ok(existsSync(join(where.dir, "pibot/install.json")), `the record is not where a session of any project would look for it: ${ran.stdout}`);
+		assert.equal(readFileSync(configPath, "utf8"), secrets, "the daemon's own configuration is not this step's to write, whatever the step is named");
+		assert.doesNotMatch(ran.stdout, /pibot\.json/, "and the report does not speak of that path at all: " + ran.stdout);
+	} finally {
+		rmSync(where.home, { recursive: true, force: true });
+	}
+});

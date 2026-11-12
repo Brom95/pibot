@@ -19,7 +19,6 @@ import { fileURLToPath } from "node:url";
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SKILL_INSTALL = join(HERE, "install.sh");
 const SKILL = "openspec-artifact-writing";
-const FILES = ["SKILL.md", "examples.md", "glossary.md"];
 
 function run(args, opts) {
 	return spawnSync("bash", [SKILL_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
@@ -37,7 +36,22 @@ function tree(dir) {
 		.sort();
 }
 
-const INSTALLED = FILES.map((name) => join(SKILL, name)).sort();
+// The tree the installer owes, derived from this repository rather than written out. A list naming the skills
+// known when the test was written fails the day the next one is added - which is what it did on 2026-11-12
+// morning, over `self-review`: the installer carries every directory under this one, and the test was holding a
+// count of three. The rule is "the installed tree is the source tree's directories, file for file".
+const INSTALLED = (() => {
+	const out = [];
+	for (const entry of readdirSync(HERE, { withFileTypes: true })) {
+		if (!entry.isDirectory()) continue;
+		for (const rel of tree(join(HERE, entry.name))) out.push(join(entry.name, rel));
+	}
+	return out.sort();
+})();
+
+/** The same tree narrowed to the named skills: what a run limited by `--skill` or a scratch source holding one
+ * skill owes, held against the source rather than against a list written beside the test. */
+const installedFor = (...names) => names.flatMap((name) => tree(join(HERE, name)).map((rel) => join(name, rel))).sort();
 
 test("the installer knows the skill it carries, and lists it", () => {
 	const listed = run(["--list"]);
@@ -68,7 +82,7 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 	const dirMtime = statSync(dest).mtimeMs;
 	const again = run(["--dest", dest]);
 	assert.equal(again.status, 0, again.stderr);
-	assert.match(again.stdout, /0 file\(s\) installed, 3 unchanged/);
+	assert.match(again.stdout, new RegExp(`0 file\\(s\\) installed, ${INSTALLED.length} unchanged`), again.stdout);
 	assert.deepEqual(INSTALLED.map((rel) => readFileSync(join(dest, rel))), before);
 	assert.equal(statSync(dest).mtimeMs, dirMtime, "an unchanged run rewrites nothing, so the directory is not touched");
 });
@@ -77,7 +91,7 @@ test("one named skill alone installs that skill and nothing else in the director
 	const dest = join(scratch(), "skills");
 	const ran = run(["--dest", dest, "--skill=" + SKILL]);
 	assert.equal(ran.status, 0, ran.stderr);
-	assert.deepEqual(tree(dest), INSTALLED);
+	assert.deepEqual(tree(dest), installedFor(SKILL), "one named skill is that skill's directory and nothing else the source holds");
 	const bad = run(["--dest", dest, "--skill=such-skill"]);
 	assert.notEqual(bad.status, 0, "an unknown skill name must not pass");
 	assert.match(bad.stderr, /unknown skill: such-skill/);
@@ -106,7 +120,7 @@ test("a skill without its head is not a skill, and is not installed", () => {
 
 	const ran = spawnSync("bash", [join(tools, "install.sh"), "--dest", dest], { encoding: "utf8" });
 	assert.equal(ran.status, 0, ran.stderr);
-	assert.deepEqual(tree(dest), INSTALLED, "and nothing of the headless directory is written: " + tree(dest).join(", "));
+	assert.deepEqual(tree(dest), installedFor(SKILL), "and nothing of the headless directory is written: " + tree(dest).join(", "));
 	rmSync(root, { recursive: true, force: true });
 });
 

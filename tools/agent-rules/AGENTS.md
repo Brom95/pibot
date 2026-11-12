@@ -27,6 +27,18 @@ at zero for: a habit the agent has that is not listed here is a habit nobody has
 | `shell-glue` | nothing: this is the shell's | `cd`, `mkdir`, `cp`, `mv`, `rm`, `for`, `if`, redirection, a here-doc |
 | `unrouted` | stop and decide which row it belongs to, then name that row - or record the habit as one the shell keeps on purpose | - |
 
+## Если всё-таки шелл: одна строка прямо в команде
+
+Таблица — маршрут, а не запрет. Когда вызов `bash` отвечает на вопрос строки, которую таблица отдаёт
+инструменту, охрана останавливает такой вызов и называет инструмент; на каждую строку это бывает один раз за
+сессию, дальше вызов проходит. Есть путь и прямолинейнее — написать причину в самой команде:
+
+    # pibot-ignore: <инструмент> - <почему он здесь не отвечает>
+
+Тогда вызов выполняется так, как его написали, а причина уходит в журнал, с которого начинается разбор
+сделанной работы. Это единственный честный список того, чего не хватает: строка без причины записывается
+столь же честно, как написана, и на следующем разборе за неё спросят.
+
 ## The index, and what it reads
 
 ripwire parses C, C++, Objective-C, Metal, CUDA, Python, TypeScript, JavaScript, Java, Ruby, PHP, Lua, Elixir,
