@@ -495,3 +495,39 @@ test("a batch is composed in the order asked, its cap is a number the table carr
 	assert.equal(core.batchLabel("rows", { change: "x" }), "rows change=x", "the heading names the question it answers");
 	assert.equal(core.batchLabel("changes", {}), "changes", "and adds nothing when the question carries no name");
 });
+
+// --- the hand tick, the pure half (change the-tool-surface-pays-for-itself, row 7.1): the shape of the call,
+// against the file as it stands. The wiring test holds the refusal; this holds the recognition.
+test("handTickedRows sees a box flipped, and nothing else", () => {
+	const text = [
+		"# Tasks",
+		"",
+		"- [ ] 1.1 Open one.",
+		"      Verify: a number.",
+		"- [x] 1.2 Closed one.",
+		"      Measured 2026-11-11: it was.",
+		"- [ ] A row without a number.",
+	].join("\n");
+	const flip = core.handTickedRows(
+		{ toolName: "edit", input: { path: "/r/openspec/changes/c/tasks.md", edits: [{ oldText: "- [ ] 1.1 Open one.", newText: "- [x] 1.1 Open one." }] } },
+		text
+	);
+	assert.ok(flip, "a flipped box is seen");
+	assert.equal(flip.change, "c");
+	assert.deepEqual(flip.ticks.map((t) => t.id), ["1.1"]);
+	assert.equal(flip.ticks[0].verify, "a number.", "and its Verify line travels with it, for the refusal to quote");
+
+	assert.equal(core.handTickedRows({ toolName: "edit", input: { path: "/r/openspec/changes/c/tasks.md", edits: [{ oldText: "# Tasks", newText: "# Tasks now" }] } }, text), null, "prose is not a tick");
+	assert.equal(core.handTickedRows({ toolName: "edit", input: { path: "/r/openspec/changes/archive/2026-11-01-x/tasks.md", edits: [{ oldText: "- [ ] 1.1 Open one.", newText: "- [x] 1.1 Open one." }] } }, text), null, "an archived change is nobody's to guard");
+	assert.equal(core.handTickedRows({ toolName: "edit", input: { path: "/r/notes.md", edits: [{ oldText: "- [ ] 1.1 Open one.", newText: "- [x] 1.1 Open one." }] } }, text), null, "a checkbox outside openspec is not a task row");
+	assert.equal(core.handTickedRows({ toolName: "edit", input: { path: "/r/openspec/changes/c/tasks.md", edits: [{ oldText: "- [x] 1.2 Closed one.", newText: "- [x] 1.2 Closed one. done" }] } }, text), null, "a row already closed cannot be closed again");
+	assert.equal(core.handTickedRows({ toolName: "edit", input: { path: "/r/openspec/changes/c/tasks.md", edits: [{ oldText: "- [ ] 1.1 Open one.", newText: "- [x] 1.1 Open one." }] } }, null), null, "an unreadable file is never read as a hand tick");
+	assert.equal(core.handTickedRows({ toolName: "bash", input: { command: "sed -i 's/\\[ \\\\]/[x]/' tasks.md" } }, text), null, "the shell is the pointer's business, not this guard's");
+
+	const numbered = core.handTickedRows(
+		{ toolName: "write", input: { path: "/r/openspec/changes/c/tasks.md", content: text.replace("- [ ] 1.1", "- [x] 1.1").replace("- [ ] A row", "- [x] A row") } },
+		text
+	);
+	assert.deepEqual(numbered.ticks.map((t) => t.id).sort(), ["1.1", "A row without a number."], "a whole-file write that reticks rows is seen for both, numbered or not");
+});
+

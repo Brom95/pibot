@@ -355,7 +355,7 @@ function envelopeWords(text) {
 	let parsed = null;
 	try {
 		parsed = JSON.parse(raw);
-	} catch (err) {
+	} catch {
 		return "";
 	}
 	const status = parsed && Array.isArray(parsed.status) ? parsed.status.filter((s) => s && (s.message || s.code)) : [];
@@ -571,6 +571,93 @@ function shellLeak(command) {
 	return null;
 }
 
+// ---------------------------------------------------------------------------
+// A row ticked by hand (the guard the reader asked for on 2026-11-12)
+// ---------------------------------------------------------------------------
+
+// Measured over the three newest transcripts that day: 42 `edit` calls named openspec, 16 of them in `tasks.md`,
+// while the tool that closes a row with its evidence was called 9 times. A hand tick is not a smaller version of
+// the tool's work - it is the same act with the evidence left out, which is the one defect `openspec_row_close`
+// was built to refuse. So the shape is recognised here, purely: the file says whether the row was open, the
+// call says whether it is being closed, and the refusal quotes the row's own Verify line.
+const TICKED_LINE = /^\s*[-*+]\s+\[[xX]\]\s+(\S.*?)\s*$/;
+const OPEN_LINE = /^\s*[-*+]\s+\[\s\]\s+(\S.*?)\s*$/;
+const ACTIVE_TASKS = /(?:^|\/)openspec\/changes\/([^/]+)\/tasks\.md$/;
+
+/** The change whose task file a path names, or null: archived changes and other files are nobody's to guard. */
+function activeTasksChange(path) {
+	const m = ACTIVE_TASKS.exec(String(path || "").replace(/\\/g, "/"));
+	return m ? m[1] : null;
+}
+
+/** The row identity of a task line: its number when it has one, its title when it does not. */
+function rowKey(title) {
+	const m = /^(\d+(?:\.\d+)?)[.)\s]/.exec(title);
+	return m ? m[1] : title;
+}
+
+function tickedByLine(text) {
+	const found = new Map();
+	for (const line of String(text === undefined || text === null ? "" : text).split("\n")) {
+		const m = TICKED_LINE.exec(line);
+		if (m) found.set(rowKey(m[1]), m[1]);
+	}
+	return found;
+}
+
+function openByLine(text) {
+	const found = new Map();
+	for (const line of String(text === undefined || text === null ? "" : text).split("\n")) {
+		const m = OPEN_LINE.exec(line);
+		if (m) found.set(rowKey(m[1]), m[1]);
+	}
+	return found;
+}
+
+/**
+ * Does this tool call tick a row of an active change's `tasks.md` by hand?
+ * `event` is pi's `tool_call` (toolName + input); `diskText` is what the file holds now, or null when it cannot
+ * be read - and an unreadable file is never treated as a hand tick, because a guess here blocks a real edit.
+ * Returns { change, path, ticks: [{id, title, verify}] } or null. An edit that only changes prose passes.
+ */
+function handTickedRows(event, diskText) {
+	const input = (event && event.input) || {};
+	const name = String((event && event.toolName) || "").toLowerCase();
+	const path = String(input.path || input.file_path || input.filePath || "");
+	const change = activeTasksChange(path);
+	if (change === null) return null;
+
+	const closing = new Map();
+	if (name === "write" || name === "create_file" || name === "write_file") {
+		for (const [key, title] of tickedByLine(input.content || "")) closing.set(key, title);
+	} else if (name === "edit" || name === "multiedit" || name === "multi_edit" || name === "str_replace_editor") {
+		const edits = Array.isArray(input.edits) ? input.edits : [input];
+		for (const one of edits) {
+			const oldText = (one && one.oldText) || (one && one.old_string) || "";
+			const newText = (one && one.newText) || (one && one.new_string) || "";
+			const wasOpen = openByLine(oldText);
+			for (const [key, title] of tickedByLine(newText)) {
+				if (wasOpen.has(key)) closing.set(key, title);
+				else if (wasOpen.size === 0 && oldText === "") closing.set(key, title);
+			}
+		}
+	} else {
+		return null;
+	}
+	if (closing.size === 0) return null;
+	if (diskText === null || diskText === undefined) return null;
+
+	const rows = parseTasks(diskText);
+	const ticks = [];
+	for (const key of closing.keys()) {
+		const row = rows.find((r) => rowKey(r.title) === key || r.id === key);
+		if (!row || row.done) continue;
+		ticks.push({ id: row.id, title: row.title, verify: row.verify });
+	}
+	if (ticks.length === 0) return null;
+	return { change: change, path: path, ticks: ticks };
+}
+
 module.exports = {
 	ACTIONS: ACTIONS,
 	MAX_BATCH_CALLS: MAX_BATCH_CALLS,
@@ -594,6 +681,9 @@ module.exports = {
 	NOTE_LABEL: NOTE_LABEL,
 	nearest: nearest,
 	shellLeak: shellLeak,
+	handTickedRows: handTickedRows,
+	activeTasksChange: activeTasksChange,
+	rowKey: rowKey,
 	cutHereDocs: cutHereDocs,
 	CREATES_ROOT: ["init"],
 };

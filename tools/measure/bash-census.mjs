@@ -180,10 +180,75 @@ export function callsInLine(line) {
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0, substituted: 0, stampsSeen: 0, uncredited: 0, guardAnswered: new Map(), stampSeen: new Set() };
+	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), surface: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0, substituted: 0, stampsSeen: 0, uncredited: 0, guardAnswered: new Map(), stampSeen: new Set() };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+
+// ---------------------------------------------------------------------------
+// The calls outside the shell that have an owner among our tools
+// ---------------------------------------------------------------------------
+
+// The census counted the shell against the routing table from its first change and nothing else. Measured
+// 2026-11-12 over three transcripts: 45 `read`, 42 `edit` and 21 `write` calls named openspec while the tools
+// that own parts of that work were called 52 times - and 16 of the edits ticked a row of `tasks.md` by hand,
+// which is the one defect openspec_row_close exists to refuse. None of it was visible to the machine's own
+// reading, because the reading only looked at the shell. These rows count it, and say plainly where the surface
+// has no verb to offer: that is a finding about the surface, not a reason to refuse a call.
+const SURFACE_TASKS = /(?:^|\/)openspec\/changes\/([^/]+)\/tasks\.md$/;
+const SURFACE_OPENSPEC = /(?:^|\/)openspec\/(?:changes|specs)(\/|$)/;
+const SURFACE_ARTIFACT = /(?:^|\/)(?:proposal|design|tasks)\.md$|(?:^|\/)specs\//;
+const SURFACE_OPEN = /^\s*[-*+]\s+\[\s\]\s+(\S.*?)\s*$/;
+const SURFACE_TICK = /^\s*[-*+]\s+\[[xX]\]\s+(\S.*?)\s*$/;
+const SURFACE_EDIT_TOOLS = new Set(["edit", "multiedit", "multi_edit", "str_replace", "str_replace_editor"]);
+const SURFACE_WRITE_TOOLS = new Set(["write", "create_file", "write_file"]);
+
+function surfaceKeys(text, re) {
+	const found = new Set();
+	for (const line of String(text || "").split("\n")) {
+		const m = re.exec(line);
+		if (m) found.add(m[1]);
+	}
+	return found;
+}
+
+/** Does this call flip the box of a row it can see in the same breath? A whole-file rewrite is not counted
+ * here: the transcript does not carry the file as it stood, so "ticked" and "rewritten" are the same bytes. */
+function surfaceHandTick(tool, input) {
+	if (!SURFACE_EDIT_TOOLS.has(tool)) return false;
+	const edits = Array.isArray(input.edits) ? input.edits : [input];
+	for (const one of edits) {
+		const open = surfaceKeys((one && (one.oldText || one.old_string)) || "", SURFACE_OPEN);
+		if (open.size === 0) continue;
+		for (const key of surfaceKeys((one && (one.newText || one.new_string)) || "", SURFACE_TICK)) if (open.has(key)) return true;
+	}
+	return false;
+}
+
+/**
+ * Who owns this call, when the call is not the shell and its target is the OpenSpec tree.
+ *
+ * Returns `{ row, owner }`, where `owner` names the tool that answers the same question - or the empty string,
+ * which is the honest row: the surface has no verb for what the call came to do. Returns null for a call that
+ * has nothing to do with that tree, so the census does not count a thousand ordinary file reads as a finding.
+ */
+export function surfaceOwner(call) {
+	const tool = String((call && call.tool) || "").toLowerCase();
+	if (tool === "bash" || tool === "codemode") return null;
+	const input = (call && call.input) || {};
+	const path = String(input.path || input.file_path || input.filePath || "").replace(/\\/g, "/");
+	if (path === "" || !SURFACE_OPENSPEC.test(path)) return null;
+	const tasks = SURFACE_TASKS.exec(path);
+	if (tasks !== null) {
+		if (surfaceHandTick(tool, input)) return { row: "a row of tasks.md ticked by hand", owner: "openspec_row_close" };
+		if (tool === "read" || tool === "view") return { row: "a tasks.md read to ask what is still open", owner: "openspec_query (rows, changes)" };
+		if (SURFACE_WRITE_TOOLS.has(tool)) return { row: "a whole tasks.md rewritten", owner: "" };
+		return { row: "a tasks.md edited in prose, or a new row added", owner: "" };
+	}
+	if (SURFACE_ARTIFACT.test(path)) return { row: "an artifact body written (proposal, design, a spec delta)", owner: "" };
+	if (tool === "read" || tool === "view") return { row: "another file of the tree read", owner: "openspec_query (show, spec, instructions)" };
+	return { row: "another file of the tree written", owner: "" };
+}
 
 // The line the route guard puts on an answer it produced in place of the shell call the caller asked for. Every
 // other sentence the guard writes is meant to be read; this one is meant to be counted, which is why it is an
@@ -296,6 +361,10 @@ export function countLines(lines, t = tally(), group = makeGrouper({}), bounds =
 			// origin tally is the number the change exists to move, and it has to be read off the same transcript
 			// the bash rows are read off, or the two halves of one session can be reported as if they were unrelated.
 			bump(t.origin, classifyTool(call.tool));
+			if (call.tool !== "bash") {
+				const owns = surfaceOwner(call);
+				if (owns) bump(t.surface, owns.row + "\t" + owns.owner);
+			}
 			if (call.tool === "bash" && typeof call.input.command === "string") {
 				const passed = ignoreNote(call.input.command);
 				if (passed !== null) {
@@ -516,6 +585,19 @@ export function report(t, _argv = []) {
 		);
 	}
 	const unclaimed = byOrigin("unclaimed");
+	// The second table, asked for by flag: the census's first half says what the shell answered, and this half says
+	// what the generic tools answered when an OpenSpec question was theirs to answer. `--surface` is a flag because
+	// the default census is something a person runs to look, and a table about one tree is not what looking means.
+	if (_argv.includes("--surface")) {
+		const own = [...t.surface.entries()].sort((a, b) => b[1] - a[1]);
+		const total = own.reduce((a, [, n]) => a + n, 0);
+		say(`\nthe calls outside the shell whose target is the OpenSpec tree, and who owns that question - ${total} of ${all} direct call(s); counted here, and only the hand tick is refused:`);
+		if (total === 0) say("  none: no read, edit or write of that tree was recorded in this window");
+		for (const [key, n] of own) {
+			const [row, owner] = key.split("\t");
+			say(`  ${String(n).padStart(4)}  ${row}${owner === "" ? " -> no tool of ours owns this, and the shell's table has no row for it either: the surface has no verb for what the call came to do" : " -> " + owner}`);
+		}
+	}
 	if (t.substituted) {
 		say(
 			`  of the calls the shell was asked to answer, ${t.substituted} were answered in place by pibot's own route guard (${[...t.guardAnswered.entries()].map(([k, v]) => `${v} at ${k}`).join(", ")}) and are counted here as our tool, not as shell - the stamp they carry is what makes them countable`,
@@ -764,6 +846,16 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 				say(denominators);
 				say(`\n${ledgerDelta(ledgerRow(beforeWindow), ledgerRow(tallyNow), `the same cut read on both sides of it - ${effectRow.id}, live from ${effectRow.live_from}: ${[...beforeWindow.outer.values()].reduce((a, b) => a + b, 0)} direct calls before, ${[...tallyNow.outer.values()].reduce((a, b) => a + b, 0)} after`).join("\n")}`);
 				say(`  a window is only as wide as the sessions that ran in it: ${tallyNow.filesWithCalls} session(s) after the cut, of which ${fresh.filesWithCalls} started after it and ${resumed.filesWithCalls} resumed onto it${tallyNow.filesWithCalls < 3 ? " - thin, so the words below are a direction, not a verdict" : ""}`);
+			}
+			// The number this cut exists for when the guard against a hand tick went live: rows closed by hand, on
+			// either side of the moment, each against the calls its own window held.
+			if (read.surface !== undefined) {
+				const tickOf = (x) => [...x.surface.entries()].filter(([k]) => k.startsWith("a row of tasks.md ticked by hand")).reduce((a, [, n]) => a + n, 0);
+				const bAll = [...beforeWindow.outer.values()].reduce((a, b) => a + b, 0);
+				const aAll = [...tallyNow.outer.values()].reduce((a, b) => a + b, 0);
+				say(`\nrows of tasks.md ticked by hand, either side of the same cut - before: ${tickOf(beforeWindow)} of ${bAll} direct call(s), after: ${tickOf(tallyNow)} of ${aAll}`);
+				if (aAll === 0) say("  the after-window holds no direct call at all, so this is not a reading of the guard; it is a window that has not happened yet");
+				else if (tickOf(beforeWindow) === 0) say("  nothing was ticked by hand before the cut either, so the guard has nothing to reduce - the habit may already be gone, or this window may be too thin to see it");
 			}
 		}
 	// What the guard itself did in the window being read, counted by the instrument rather than by hand. Written on

@@ -12,7 +12,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import core from "./openspec-core.js";
 
@@ -232,7 +232,7 @@ function locateRoot(deps: Deps, rawPath: string | undefined) {
 	return { root: "", reason: core.rootState(false, "changes").message };
 }
 
-function existsSafe(deps: Deps, p: string): boolean {
+function existsSafe(_deps: Deps, p: string): boolean {
 	try {
 		return statSync(p).isDirectory();
 	} catch {
@@ -240,7 +240,7 @@ function existsSafe(deps: Deps, p: string): boolean {
 	}
 }
 
-function changesDir(deps: Deps, root: string): string {
+function changesDir(_deps: Deps, root: string): string {
 	return join(root, "openspec", "changes");
 }
 
@@ -884,8 +884,75 @@ export function shellPointer(deps: Deps) {
 	};
 }
 
+/**
+ * A row ticked by hand meets the closer first (2026-11-12, the reader's "почему write вместо инструментов openspec").
+ *
+ * Measured that day over three transcripts: 16 `edit` calls ticked rows of `tasks.md` while `openspec_row_close`
+ * was called 9 times - and every hand tick is a closed row with no evidence under it, which is the exact defect
+ * the closer was built to refuse. The shell leak of the same family (an `openspec` command in a shell) has had a
+ * pointer since change 6; the edit path had nothing, because the census only looked at the shell.
+ *
+ * One refusal per row per session. A second identical call runs: the guard is a pointer with a memory, not a
+ * lock, and the agent in front of it knows the file better than this does. What the guard refuses is the quiet
+ * case - the tick nobody was asked about.
+ */
+export function rowTickGuard(deps: Deps, state?: { refused: Set<string> }) {
+	const refused = state ? state.refused : new Set<string>();
+	const TICK_TOOLS = ["edit", "multiedit", "multi_edit", "write", "create_file", "write_file", "str_replace"];
+	return async function onTick(event: any): Promise<unknown> {
+		const name = String((event && event.toolName) || "").toLowerCase();
+		if (TICK_TOOLS.indexOf(name) === -1) return undefined;
+		const input = (event && event.input) || {};
+		const rawPath = String(input.path || input.file_path || input.filePath || "");
+		if (rawPath === "" || core.activeTasksChange(rawPath) === null) return undefined;
+		const where = isAbsolute(rawPath) ? rawPath : resolve(deps.cwd(), rawPath);
+		let disk: string | null = null;
+		try {
+			disk = deps.readFile(where);
+		} catch {
+			disk = null;
+		}
+		const hit = core.handTickedRows({ toolName: name, input: { ...input, path: where } }, disk);
+		if (!hit) return undefined;
+		const ids = hit.ticks.map((t: any) => t.id);
+		const key = hit.change + "::" + ids.join(",");
+		if (refused.has(key)) {
+			deps.log("openspec-rowtick: allowed the second time - row(s) " + ids.join(", ") + " of " + hit.change + " ticked by hand, no evidence written");
+			return undefined;
+		}
+		if (refused.size >= 256) refused.clear();
+		refused.add(key);
+		const lines = hit.ticks.map((t: any) =>
+			"  - " + t.id + ": " + t.title.slice(0, 80) +
+			(t.verify ? " - its Verify line asks for: " + t.verify.slice(0, 160) : " - this row carries no Verify line")
+		);
+		const one = hit.ticks[0];
+		deps.log("openspec-rowtick: a hand tick of row(s) " + ids.join(", ") + " of " + hit.change + " was refused; the closer is openspec_row_close");
+		return {
+			block: true,
+			reason:
+				"A row of an OpenSpec change closes with its evidence, and this call ticks the box without carrying any, so nothing ran. " +
+				"It came to close, by hand, " + hit.ticks.length + " row(s) of " + hit.change + ":\n" + lines.join("\n") +
+				"\nMake this call instead: openspec_row_close { change: " + JSON.stringify(hit.change) + ", row: " + JSON.stringify(one.id) +
+				", evidence: \"<what you measured, in the words the Verify line above asks for>\" } - it ticks the row and writes the evidence under it, in the shape this repository already uses."
+				+ (hit.ticks.length > 1 ? " (one call per row, so each row keeps its own evidence)" : "") +
+				" The file stays yours to edit: prose, a new row, a retitle all pass untouched. And if you really mean this exact tick by hand, send the same call again - it will run, and the journal records that it did, without evidence.",
+		};
+	};
+}
+
 export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
 	for (const tool of buildTools(deps)) pi.registerTool(tool);
-	if (typeof pi.on === "function") pi.on("tool_call", shellPointer(deps));
+	if (typeof pi.on === "function") {
+		// One subscription, two questions asked of every tool call: is this the CLI in a shell, and is this a row
+		// ticked without its evidence. Each guard keeps its own memory, and the first one that answers wins.
+		const pointer = shellPointer(deps);
+		const ticks = rowTickGuard(deps);
+		pi.on("tool_call", async (event: any) => {
+			const fromPointer = await pointer(event);
+			if (fromPointer !== undefined) return fromPointer;
+			return ticks(event);
+		});
+	}
 }

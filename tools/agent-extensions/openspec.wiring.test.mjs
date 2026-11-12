@@ -429,7 +429,9 @@ test("the project tool answers stores and templates, and refuses to make a root 
 	assert.deepEqual(f.calls.cli[f.calls.cli.length - 1], ["store", "list", "--json"], "the CLI is asked the way it declares the question");
 	assert.match(text(stores), /stores/, "the CLI's own words come through: " + text(stores).split("\n")[0]);
 
-	const templates = await project.execute("p2", { action: "templates" });
+	// The answer itself is not what this row holds: the row is about the argv the CLI is asked with, and the
+	// assertion below reads it from the recorded calls. The call is the point, so no name is given to its text.
+	await project.execute("p2", { action: "templates" });
 	assert.deepEqual(f.calls.cli[f.calls.cli.length - 1], ["templates", "--json"]);
 	const withSchema = await project.execute("p3", { action: "templates", schema: "spec-driven" });
 	assert.deepEqual(f.calls.cli[f.calls.cli.length - 1], ["templates", "--json", "--schema", "spec-driven"], "the schema is the CLI's own argument");
@@ -583,7 +585,7 @@ test("a batch that asks every read action the tool has changes no byte of the pr
 	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
 	const res = await tool(f, "openspec_query").execute("b4", { calls: asks, path: root });
 	const body = text(res);
-	for (const heading of asks.map((a, i) => "=== " + (i + 1) + " of " + asks.length + ":")) {
+	for (const heading of asks.map((_a, i) => "=== " + (i + 1) + " of " + asks.length + ":")) {
 		assert.ok(body.indexOf(heading) >= 0, "every question carries its own heading, saw " + heading);
 	}
 	assert.equal(f.calls.cli.length, asks.length, "one run per question: " + f.calls.cli.length);
@@ -637,7 +639,7 @@ test("the CLI is run in the project the call names, not in the directory this pr
 	const here = scratchProject(["this-repo-change"]);
 	const there = scratchProject(["elsewhere-change"]);
 	const f = fakeDeps({
-		cliAnswer: (argv, cwd) => ({ code: 0, stdout: JSON.stringify({ answeredFrom: cwd || "the-process-directory" }, null, 0), stderr: "", killed: false, failedToStart: null }),
+		cliAnswer: (_argv, cwd) => ({ code: 0, stdout: JSON.stringify({ answeredFrom: cwd || "the-process-directory" }, null, 0), stderr: "", killed: false, failedToStart: null }),
 	});
 	f.deps.cwd = () => here;
 	const res = await tool(f, "openspec_query").execute("r1", { action: "status", path: there });
@@ -665,3 +667,74 @@ test("openspec_query refuses a write action and runs nothing, whoever asks", asy
 	rmSync(root, { recursive: true, force: true });
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+// --- the hand tick (change the-tool-surface-pays-for-itself, rows 7.1 and 7.2): a call that closes a row's box
+// without carrying its evidence is met by the tool that writes the evidence. Measured 2026-11-12 over three
+// transcripts: 16 rows ticked this way, 9 closed by the closer.
+test("a row ticked by hand meets the closer first, and the repeat of the same call runs", async () => {
+	const root = mkdtempSync(join(tmpdir(), "openspec-rowtick-"));
+	const changeDir = join(root, "openspec", "changes", "one-change");
+	mkdirSync(changeDir, { recursive: true });
+	const file = join(changeDir, "tasks.md");
+	const text = [
+		"# Tasks",
+		"",
+		"## 1. The group",
+		"",
+		"- [ ] 1.1 Close a row by hand.",
+		"      Verify: the refusal names the row and the call that closes it.",
+		"- [x] 1.2 Already closed, with its note.",
+		"",
+	].join("\n");
+	writeFileSync(file, text);
+	const handlers = {};
+	const lines = [];
+	const cli = [];
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, {
+		runCli: async (argv) => { cli.push(argv); return { code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }; },
+		cwd: () => root,
+		log: (line) => { lines.push(line); },
+		stateFile: join(root, "state.json"),
+	});
+	const handle = handlers["tool_call"];
+	const flip = {
+		toolName: "edit",
+		toolCallId: "t1",
+		input: { path: file, edits: [{ oldText: "- [ ] 1.1 Close a row by hand.", newText: "- [x] 1.1 Close a row by hand." }] },
+	};
+
+	const first = await handle(flip);
+	assert.equal(first && first.block, true, "the hand tick is blocked: " + JSON.stringify(first));
+	assert.ok(/openspec_row_close/.test(first.reason), "the reason names the closer: " + first.reason.slice(0, 200));
+	assert.ok(first.reason.indexOf('change: "one-change"') >= 0 && first.reason.indexOf('row: "1.1"') >= 0, "and the exact arguments: " + first.reason);
+	assert.ok(first.reason.indexOf("the refusal names the row and the call that closes it") >= 0, "and quotes that row's Verify line: " + first.reason);
+	assert.equal(cli.length, 0, "no command ran");
+
+	const prose = { toolName: "edit", toolCallId: "t2", input: { path: file, edits: [{ oldText: "# Tasks", newText: "# Tasks and notes" }] } };
+	assert.equal(await handle(prose), undefined, "an edit of prose in the same file is nobody's business");
+	const proposal = { toolName: "write", toolCallId: "t3", input: { path: join(changeDir, "proposal.md"), content: "# Why\n" } };
+	assert.equal(await handle(proposal), undefined, "an artifact body is written by hand: no verb of ours owns that");
+	const other = { toolName: "edit", toolCallId: "t4", input: { path: join(root, "notes.md"), edits: [{ oldText: "- [ ] 9.9 Elsewhere.", newText: "- [x] 9.9 Elsewhere." }] } };
+	assert.equal(await handle(other), undefined, "a checkbox outside openspec/changes is not a task row");
+
+	const again = await handle(flip);
+	assert.equal(again, undefined, "the same call a second time runs: the guard is a pointer with a memory, not a lock");
+	assert.ok(lines.some((l) => l.indexOf("openspec-rowtick: allowed the second time") === 0), "and the pass says what it let through without evidence: " + lines.join(" | "));
+	assert.equal(lines.filter((l) => l.indexOf("openspec-rowtick: a hand tick") === 0).length, 1, "the refusal is logged once: " + lines.join(" | "));
+
+	// A whole-file write that reticks an open row is met the same way - on a row nobody has been refused about
+	// yet, because the guard refuses a row once per session whatever tool it arrives in.
+	const second = join(root, "openspec", "changes", "second-change");
+	mkdirSync(second, { recursive: true });
+	writeFileSync(join(second, "tasks.md"), text);
+	const rewrite = { toolName: "write", toolCallId: "t5", input: { path: join(second, "tasks.md"), content: text.replace("- [ ] 1.1", "- [x] 1.1") } };
+	const fifth = await handle(rewrite);
+	assert.equal(fifth && fifth.block, true, "a write that reticks a row the file holds open is met the same way");
+	assert.ok(fifth.reason.indexOf("1.1") >= 0, "and it names which row it came to tick: " + fifth.reason.slice(0, 200));
+
+	const rewriteAgain = { toolName: "write", toolCallId: "t6", input: { path: join(second, "tasks.md"), content: text.replace("- [ ] 1.1", "- [x] 1.1") } };
+	assert.equal(await handle(rewriteAgain), undefined, "a row is refused once, no matter which tool brings it the second time");
+
+	rmSync(root, { recursive: true, force: true });
+});
+

@@ -268,6 +268,35 @@ repository knew it declared them.
       once)` and the run exited 1 on it, in a temporary machine that had never been given the chance to run pi.
   Measured 2026-11-12: Measured 2026-11-12: `bash tools/agent-environment/test/pi-settings-state.sh` exits 0 and prints `pi-settings-state: never-run is deferred and exits 0, a machine that ran is missing and exits non-zero, and the two agree the moment pi's file exists`. The three states are built in fixture homes: no settings.json and no `sessions/` -> `deferred`, exit 0; sessions present and settings.json gone -> `missing`, exit non-zero; and with pi's file present both homes agree on `installed ... pi-lens`. The real second machine shows the same: rehearsal-deploy-2026-11-12.log line 38 prints `deferred /tmp/pibot-rehearsal-2026-11-12/.pi/agent/settings.json (pi writes this itself, and no session has run on this machine yet - the sessions would be under .../sessions; run pi once, and this step reads what it wrote)`, and the run's exit is 0 rather than the 1 the fourth attempt of 2026-11-11 stopped on. Commit 9a4d53a.
 
+## 7. A call that has an owner among our tools is met by its owner, not only the shell's calls
+
+Measured 2026-11-12 over the three newest transcripts (2 073 tool calls): `bash` named `openspec` in 110 calls,
+`read` in 45, `edit` in 42 - **16 of them in `tasks.md`** - and `write` in 21, while the tools that own these
+questions were called 39 + 9 + 4 times. `bash-census` sees none of the last three rows: it counts the shell and
+nothing else, so a row ticked by hand - a closed row with no evidence under it, which is the one defect the
+closing tool was built to prevent - is invisible to the machine's own reading. The census found the defect only
+because it was asked by hand; these rows make it count what it owns.
+
+- [ ] 7.1 A hand tick of a row meets the closer first, and the refusal names the row and its Verify line.
+      Verify: over a fake pi host, an `edit` whose pair flips `- [ ] 2.1 ...` to `- [x] 2.1 ...` in
+      `openspec/changes/<name>/tasks.md` returns `block` and its reason carries the row number, the `change` and
+      `row` arguments of the call that closes it, and that row's own Verify text; the same call whose pairs only
+      change prose, or that ticks a row of a file outside `openspec/changes/`, is not touched; a `write` that
+      reticks rows the file on disk holds open is refused on the same terms and names which rows it came to tick.
+- [ ] 7.2 The guard never holds the work hostage: a second identical call runs.
+      Verify: fired twice with the same tick, the boundary blocks the first and lets the second through, and the
+      journal logs which of the two it was - the row's own evidence is still missing, and the line says that.
+- [ ] 7.3 The census counts the generic calls that have an owner among our tools, not only the shell's.
+      Verify: over a fixture transcript holding the four shapes above (a shell naming the CLI, a `read` of a
+      `tasks.md`, an `edit` flipping a box, a `write` of a `proposal.md`), the new table prints each with its
+      count and the tool that owns the question, states the denominator of all tool calls, and marks the
+      `proposal.md` row as owned by no tool - because the surface has no verb that writes an artifact body and
+      the honest number here is "the shell's table has no row for this", not a refusal.
+- [ ] 7.4 The live reading of 7.1 after it is installed: hand ticks before and after, counted.
+      Verify: `node tools/measure/bash-census.mjs --effect=<the deploy's E-id> --surface` prints hand-ticks of
+      `tasks.md` on both sides of the cut with their windows' denominators, and the number lands in this file as
+      the row's note.
+
 - Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`
   reports it valid and no open row remains.
 - The upstream items of 5.3 stay open outside this repository: the fix belongs to ripwire's and pi-lens's own

@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { record } from "./effect-journal.mjs";
-import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger, countRoutable } from "./bash-census.mjs";
+import { surfaceOwner } from "./bash-census.mjs";
+import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, tally, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger, countRoutable } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it.
  *
@@ -26,7 +27,52 @@ function callRecord(tool, input, at = "") {
 	return JSON.stringify(rec);
 }
 
-test("a reading kept is a reading a later change can be judged by: the ledger row, the delta, the file", () => {
+test("the calls that own a tool of ours are counted, not only the shell's (row 7.3)", () => {
+	// The four shapes measured 2026-11-12 over three transcripts, in the proportions they came in: the shell naming
+	// the CLI (110 calls), a tasks.md read to ask what is open (45 reads of the tree), a row ticked by hand (16 of
+	// 42 edits), and an artifact body written (21 writes). The first of them already had an owner and a guard; the
+	// middle two are what the census could not see at all.
+	const lines = [
+		callRecord("bash", { command: "openspec validate some-change --strict" }, "2026-11-12T05:00:00.000Z"),
+		callRecord("read", { path: "openspec/changes/some-change/tasks.md" }, "2026-11-12T05:00:01.000Z"),
+		callRecord("edit", { path: "openspec/changes/some-change/tasks.md", edits: [{ oldText: "- [ ] 1.1 A row.", newText: "- [x] 1.1 A row." }] }, "2026-11-12T05:00:02.000Z"),
+		callRecord("edit", { path: "openspec/changes/some-change/tasks.md", edits: [{ oldText: "Verify: a number.", newText: "Verify: the number measured." }] }, "2026-11-12T05:00:03.000Z"),
+		callRecord("write", { path: "openspec/changes/some-change/proposal.md", content: "# Why\n" }, "2026-11-12T05:00:04.000Z"),
+		callRecord("read", { path: "tools/measure/bash-census.mjs" }, "2026-11-12T05:00:05.000Z"),
+	];
+
+	// The pure half first: what each call owns, and what the census deliberately keeps out of the table.
+	assert.equal(surfaceOwner({ tool: "bash", input: { command: "openspec validate x" } }), null, "the shell is the first table's business, not this one's");
+	assert.equal(surfaceOwner({ tool: "read", input: { path: "tools/measure/bash-census.mjs" } }), null, "a file outside the tree is nobody's finding");
+	assert.deepEqual(surfaceOwner({ tool: "read", input: { path: "openspec/changes/c/tasks.md" } }), { row: "a tasks.md read to ask what is still open", owner: "openspec_query (rows, changes)" });
+	assert.deepEqual(surfaceOwner({ tool: "edit", input: { path: "openspec/changes/c/tasks.md", edits: [{ oldText: "- [ ] 2.1 x", newText: "- [x] 2.1 x" }] } }), { row: "a row of tasks.md ticked by hand", owner: "openspec_row_close" });
+	assert.deepEqual(surfaceOwner({ tool: "edit", input: { path: "openspec/changes/c/tasks.md", edits: [{ oldText: "- [ ] 2.1 x", newText: "- [ ] 2.1 x, reworded" }] } }), { row: "a tasks.md edited in prose, or a new row added", owner: "" }, "a retitle is not a tick");
+	assert.deepEqual(surfaceOwner({ tool: "write", input: { path: "openspec/changes/c/specs/x/spec.md", content: "## ADDED\n" } }), { row: "an artifact body written (proposal, design, a spec delta)", owner: "" }, "the surface has no verb for this, and the row says so instead of inventing an owner");
+
+	const t = tally();
+	countLines(lines, t, defaultGrouper({}));
+	assert.equal(t.surface.get("a row of tasks.md ticked by hand\topenspec_row_close"), 1);
+	assert.equal(t.surface.get("a tasks.md read to ask what is still open\topenspec_query (rows, changes)"), 1);
+	assert.equal(t.surface.get("a tasks.md edited in prose, or a new row added\t"), 1);
+	assert.equal(t.surface.get("an artifact body written (proposal, design, a spec delta)\t"), 1);
+	assert.equal(t.surface.size, 4, "and the ordinary read of a source file is not in this table at all: " + [...t.surface.keys()].join(" | "));
+
+	const out = [];
+	const real = process.stdout.write.bind(process.stdout);
+	process.stdout.write = (chunk) => { out.push(String(chunk)); return true; };
+	try {
+		report(t, ["--surface"]);
+	} finally {
+		process.stdout.write = real;
+	}
+	const body = out.join("");
+	assert.match(body, /the calls outside the shell whose target is the OpenSpec tree[\s\S]*1 +a row of tasks\.md ticked by hand -> openspec_row_close/);
+	assert.match(body, /a tasks\.md read to ask what is still open -> openspec_query \(rows, changes\)/);
+	assert.match(body, /an artifact body written \(proposal, design, a spec delta\) -> no tool of ours owns this/);
+	assert.match(body, /4 of 6 direct call\(s\)/, "the denominator is stated, so the number is a share of something: " + body.slice(0, 200));
+});
+
+	test("a reading kept is a reading a later change can be judged by: the ledger row, the delta, the file", () => {
 	// Four numbers carry every claim this repository makes about its own surface: how much of what was asked the
 	// shell answered, how much the tools this installer puts in front of a session answered, how much of that was
 	// pibot's own, and how often a caller said out loud that it was passing on a tool. A change that cannot be said
