@@ -127,10 +127,13 @@ export const bucketOf = (head) => BUCKET.get(head) || "unrouted";
  */
 const SHELL_OPERATORS = ["||", "&&", "\n", ";", "|"];
 
-export function segments(command) {
-	const withoutBodies = String(command || "")
+/** The text a question is asked in: a here-document's body is data, so it is removed before anything reads the
+ * command. `segments` cuts what is left into questions; `ignoreNote` reads a sentence out of it. Both have to look
+ * at the same text, or a session that writes about the guard - a commit message, a test, this very rule - declares
+ * passes it never made, which is what one reading of this machine found on 2026-11-12 morning. */
+export function commandText(command) {
+	return String(command || "")
 		.split("\n")
-		.filter((line) => !/^\s*#/.test(line)) // a comment line is not a question - see the paragraph above
 		.reduce((state, line) => {
 			if (state.delimiter !== null) {
 				if (line.trim() === state.delimiter) state.delimiter = null;
@@ -146,6 +149,13 @@ export function segments(command) {
 			return state;
 		}, { lines: [], delimiter: null })
 		.lines.join("\n");
+}
+
+export function segments(command) {
+	const withoutBodies = commandText(command)
+		.split("\n")
+		.filter((line) => !/^\s*#/.test(line)) // a comment line is not a question - see the paragraph above
+		.join("\n");
 
 	const out = [];
 	let current = "";
@@ -424,7 +434,7 @@ const IGNORE_LINE = /(?:^|\s)#\s*pibot-ignore:\s*(\S[^\n]*)$/m;
 
 /** @returns {{named: string, why: string} | null} the declared pass, or null when the command declares nothing. */
 export function ignoreNote(command) {
-	const found = String(command || "").match(IGNORE_LINE);
+	const found = commandText(command).match(IGNORE_LINE);
 	if (!found) return null;
 	const body = found[1].trim();
 	if (!body) return null;
@@ -432,7 +442,12 @@ export function ignoreNote(command) {
 	// word and the reason is what follows it. A bare tool name with no reason still counts as a declaration, and
 	// the analysis reads an empty reason as what it is - a tax paid without an answer.
 	const split = body.split(/\s+(?:-|—|–|:)\s+/);
-	return { named: split[0].trim(), why: split.length > 1 ? split.slice(1).join(" - ").trim() : "" };
+	const named = split[0].trim();
+	// A name in angle brackets is a template somebody wrote about the rule, not a caller using it. The morning the
+	// reading was first run, one such line was counted as a real pass: the sentence the refusal hands out, quoted
+	// inside a commit message, declared a pass on a tool called `<tool>`.
+	if (!named || named.startsWith("<")) return null;
+	return { named, why: split.length > 1 ? split.slice(1).join(" - ").trim() : "" };
 }
 
 /**
@@ -581,4 +596,4 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
  * (repo-index-core.js, artifact-hints-core.js), because the installed copy sits in its own directory and one
  * import there is the shape that survives being copied.
  */
-export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, ignoreNote, decide };
+export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, substituteFor, ignoreNote, decide };

@@ -22,7 +22,7 @@
 //   node tools/measure/bash-census.mjs pibot --limit=0 # all sessions of that project
 //   node tools/measure/bash-census.mjs --since-days=3  # every project, sessions modified in 3 days
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -39,13 +39,14 @@ function say(text) {
  * be allowed to disagree exactly as often as this report would be allowed to lie. The names go back out under
  * the names bash-census.test.mjs holds them by, because a measurement's API is its test's claim on it.
  */
-import { BUCKET, SEARCH_TOOLS, bucketOf, heads, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
+import { BUCKET, SEARCH_TOOLS, bucketOf, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
 import { UNROUTED, loadGuidanceTable, installedTablePath } from "./tool-guidance.mjs";
+import { classifyTool } from "./tool-surface.mjs";
 
 // Both halves, because the census needs these names as bindings of its own to count with, and its test holds
 // them as the module's public names: `export ... from` would hand the names to the test while leaving the
 // counting code below without them.
-export { BUCKET, SEARCH_TOOLS, bucketOf, heads, needleOf, questionOf, segments, shapeOf, words };
+export { BUCKET, SEARCH_TOOLS, bucketOf, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words };
 export { UNROUTED, installedTablePath, loadGuidanceTable, parseGuidanceTable, tableDrift } from "./tool-guidance.mjs";
 
 /**
@@ -150,7 +151,7 @@ export function callsInLine(line) {
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), unrouted: [], window: null, windowAsked: null, table: null, undated: 0 };
+	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0 };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
@@ -186,7 +187,22 @@ export function countLines(lines, t = tally(), group = makeGrouper({}), bounds =
 			keptHere++;
 			stamp(call.at);
 			bump(t.outer, call.tool);
+			// Where the tool came from, as well as which one it was. A count of shell calls by row says what the
+			// shell was asked and nothing about whether the tools this repository installs were used at all; the
+			// origin tally is the number the change exists to move, and it has to be read off the same transcript
+			// the bash rows are read off, or the two halves of one session can be reported as if they were unrelated.
+			bump(t.origin, classifyTool(call.tool));
 			if (call.tool === "bash" && typeof call.input.command === "string") {
+				const passed = ignoreNote(call.input.command);
+				if (passed !== null) {
+					// The caller wrote the line the refusal hands out, so the machine knows what it was passing on
+					// and why. The reason is carried whole into the report: these lines are the only honest inventory
+					// of what a session finds missing, and an inventory is what a self-review has to start from.
+					t.passCount++;
+					if (t.passes.length < 30) {
+						t.passes.push(`${group.questionOf(call.input.command)} -> ${passed.named}${passed.why ? `: ${passed.why}` : " (no reason given)"}`);
+					}
+				}
 				t.table.calls++;
 				bump(t.callBuckets, group.questionOf(call.input.command));
 				const segs = segments(call.input.command);
@@ -333,6 +349,28 @@ export function report(t, _argv = []) {
 	if (t.undatedAsk && t.undated) say(`  ${t.undated} calls carried no stamp and a window cannot place them, so they are not counted here`);
 	printMap("outer tool calls", t.outer);
 	printMap("inside codemode scripts", t.inner);
+	// Who answered, by where the tool came from. `unclaimed` is printed as its own line when it is not empty, and
+	// it is the number to look at after an extension is added: a tool nobody's list names is a tool the report
+	// would otherwise have folded into a bucket that means something else.
+	printMap("who answered, by where the tool comes from", t.origin, 8);
+	const all = [...t.outer.values()].reduce((a, b) => a + b, 0);
+	const byOrigin = (name) => [...t.origin.entries()].filter(([k]) => k === name).reduce((a, [, v]) => a + v, 0);
+	const pct = (n) => (all ? `${Math.round((n / all) * 100)}%` : "0%");
+	const ours = byOrigin("pibot's own") + byOrigin("what the installer brings");
+	say(
+		`\nthe surface the installer put in front of this session answered ${ours} of ${all} calls (${pct(ours)}): ` +
+			`${byOrigin("pibot's own")} from pibot's own extensions (${pct(byOrigin("pibot's own"))}), ` +
+			`${byOrigin("what the installer brings")} from what the installer brings (${pct(byOrigin("what the installer brings"))}); ` +
+			`pi's own answered ${byOrigin("pi's own")} (${pct(byOrigin("pi's own"))}), of which bash alone ${t.outer.get("bash") || 0} (${pct(t.outer.get("bash") || 0)}).`,
+	);
+	const unclaimed = byOrigin("unclaimed");
+	if (unclaimed) {
+		say(`  ${unclaimed} call(s) answered by a tool none of the three lists names - say where it comes from in tools/measure/tool-surface.mjs, or the share above is a share of something else`);
+	}
+	if (t.passCount) {
+		say(`\nthe passes the callers declared themselves (${t.passCount}): what they said was missing, in their words - this is the inventory a self-review starts from`);
+		for (const p of t.passes) say(`  ${p}`);
+	}
 	printMap("bash calls, one row per call, by the first thing in them that is not shell glue", t.callBuckets);
 	printMap("what bash answered, by the question each segment answers (a row of the routing table)", t.buckets);
 	printMap("what a search command searched for", t.shapes);
@@ -348,13 +386,110 @@ export function report(t, _argv = []) {
 	return t;
 }
 
+/**
+ * The numbers one reading keeps, and the difference between two readings.
+ *
+ * A review that keeps no numbers is an opinion the next review cannot contradict, and that is the whole defect of
+ * a self-improvement phase which measures nothing: an agent changes a skill, the next week feels better, and
+ * nobody can say whether it was the change or the weather. So a reading of the census is written down as one row
+ * of a ledger beside the machine's sessions, and the next reading is printed against it. Four numbers are kept,
+ * because four is what a claim about this repository's own surface can be built out of: how much of what was asked
+ * the shell answered, how much the surface this installer put in front of the session answered, how much of that
+ * was pibot's own rather than what the installer brings, and how many times a caller said out loud that it was
+ * passing on a tool. Every one of them is a share as well as a count, because a window of nine hours and a window
+ * of one afternoon are not the same size and a delta between them has to be read as a rate.
+ *
+ * `bashRow` keeps the two rows the routing table was written to move - whole files printed through the shell, and
+ * searches for a program-element name - since each is the number a change to the table or the guard is claiming to
+ * move. A change that claims something else is a change nobody measured.
+ */
+export function ledgerRow(t, at = new Date().toISOString()) {
+	const all = [...t.outer.values()].reduce((a, b) => a + b, 0);
+	const atOrigin = (name) => [...t.origin.entries()].reduce((a, [k, v]) => (k === name ? a + v : a), 0);
+	const direct = t.outer.get("bash") || 0;
+	return {
+		at,
+		// Both producers of a tally are allowed here: `countSessions` closes its window into the instants a report
+		// prints, while a tally filled straight from lines still holds the raw stamps. A ledger row is read by a
+		// person and by the next reading, so whatever comes in goes out as an instant in words.
+		from: t.window ? (typeof t.window.from === "number" ? new Date(t.window.from).toISOString() : t.window.from) : null,
+		to: t.window ? (typeof t.window.to === "number" ? new Date(t.window.to).toISOString() : t.window.to) : null,
+		files: t.filesWithCalls,
+		asked: all,
+		bash: direct + (t.inner.get("bash") || 0),
+		own: atOrigin("pibot's own"),
+		installed: atOrigin("what the installer brings"),
+		piOwn: atOrigin("pi's own"),
+		unclaimed: atOrigin("unclaimed"),
+		passes: t.passCount,
+		bashRow: {
+			"read-a-file": t.callBuckets.get("read-a-file") || 0,
+			"search-symbol-or-literal": t.callBuckets.get("search-symbol-or-literal") || 0,
+		},
+		bashDirect: direct,
+	};
+}
+
+/** The rows a ledger holds, oldest first. A file that does not exist is an empty ledger, not an error: the first
+ * reading of a machine has nothing to be compared against, and it still gets its own row. */
+export function readLedger(path, fs = { readFileSync }) {
+	let text = "";
+	try {
+		text = fs.readFileSync(path, "utf8");
+	} catch (e) {
+		if (e && e.code === "ENOENT") return [];
+		throw e;
+	}
+	return text
+		.split("\n")
+		.filter((l) => l.trim())
+		.map((l, i) => {
+			try {
+				return JSON.parse(l);
+			} catch {
+				throw new Error(`readLedger: line ${i + 1} of ${path} is not JSON - a ledger written by two tools has to be readable by both`);
+			}
+		});
+}
+
+const shareOf = (n, all) => (all ? Math.round((n / all) * 100) : 0);
+
+/** The lines that say whether the last change worked, in the same shape the next one will be judged by. */
+export function ledgerDelta(prev, next) {
+	const out = [];
+	const rate = (row) => ({
+		bash: shareOf(row.bash, row.asked),
+		ours: shareOf((row.own || 0) + (row.installed || 0), row.asked),
+		own: shareOf(row.own || 0, row.asked),
+	});
+	const a = rate(prev);
+	const b = rate(next);
+	const move = (name, x, y, betterWhenLower = true) => {
+		const arrow = x === y ? "no change" : `${x}% -> ${y}% (${y > x ? "+" : ""}${y - x} pp, ${betterWhenLower ? (y < x ? "better" : "worse") : y > x ? "better" : "worse"})`;
+		out.push(`  ${name}: ${arrow}`);
+	};
+	out.push(`compared with the reading of ${prev.at || prev.from || "an earlier window"}, which saw ${prev.asked} asks; this one saw ${next.asked}:`);
+	move("shell as a share of everything asked", a.bash, b.bash, true);
+	move("this installer's tools as a share", a.ours, b.ours, false);
+	move("pibot's own extensions as a share", a.own, b.own, false);
+	const prevBash = prev.bashDirect || prev.bash || 0;
+	const nextBash = next.bashDirect || next.bash || 0;
+	for (const row of ["read-a-file", "search-symbol-or-literal"]) {
+		const x = shareOf((prev.bashRow || {})[row] || 0, prevBash);
+		const y = shareOf((next.bashRow || {})[row] || 0, nextBash);
+		move(`${row} as a share of direct bash`, x, y, true);
+	}
+	out.push(`  the callers declared ${prev.passes || 0} pass(es) then and ${next.passes || 0} now - the inventory of what a session says is missing, which is what the next change should be chosen from`);
+	return out;
+}
+
 /* c8 ignore start - the CLI entry a person runs; the counting above is what the tests exercise. */
 if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 	const argv = process.argv.slice(2);
 	// A flag's value may be written attached (`--since=2`) or apart (`--since 2`), and the apart form means the
 	// next token is not the project filter. Reading them without that rule is how `--since 2` became a filter for
 	// the directory named 2 and still exited 0: the census printed a one-day window it had never been given.
-	const needsValue = new Set(["limit", "since-days", "since", "until", "table"]);
+	const needsValue = new Set(["limit", "since-days", "since", "until", "table", "ledger"]);
 	const read = {};
 	const positional = [];
 	for (let i = 0; i < argv.length; i++) {
@@ -368,16 +503,27 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 		if (!a.includes("=") && needsValue.has(name) && i + 1 < argv.length && !argv[i + 1].startsWith("--")) value = argv[++i];
 		read[name] = value === "" ? true : value;
 	}
-	report(
-		countSessions({
+	const tallyNow = countSessions({
 			filter: positional[0] || "",
 			perProject: read.limit === undefined ? 40 : Number(read.limit),
 			sinceDays: read["since-days"] ? Number(read["since-days"]) : 0,
 			since: read.since === true || read.since === undefined ? "" : String(read.since),
 			until: read.until === true || read.until === undefined ? "" : String(read.until),
 			group: defaultGrouper({ tablePath: read.table === true || read.table === undefined ? null : String(read.table) }),
-		}),
-		argv,
-	);
+		});
+	report(tallyNow, argv);
+	// The ledger is the part that turns a reading into a comparison, and a comparison is the only thing a change
+	// can be judged by. It is opt-in by flag because the default census is something a person runs to look, and
+	// looking should not write.
+	if (read.ledger && read.ledger !== true) {
+		const where = String(read.ledger);
+		const t = tallyNow;
+		const rows = readLedger(where);
+		const row = ledgerRow(t);
+		if (rows.length) console.log(`\n${ledgerDelta(rows[rows.length - 1], row).join("\n")}`);
+		else console.log(`\nthe ledger at ${where} holds no earlier reading, so this one is the baseline: every later change is measured against these numbers.`);
+		appendFileSync(where, `${JSON.stringify(row)}\n`);
+		console.log(`row appended to ${where} (${rows.length + 1} reading(s) kept)`);
+	}
 }
 /* c8 ignore stop */

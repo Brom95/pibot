@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED } from "./bash-census.mjs";
+import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it.
  *
@@ -23,6 +23,64 @@ function callRecord(tool, input, at = "") {
 	if (at) rec.timestamp = at;
 	return JSON.stringify(rec);
 }
+
+test("a reading kept is a reading a later change can be judged by: the ledger row, the delta, the file", () => {
+	// Four numbers carry every claim this repository makes about its own surface: how much of what was asked the
+	// shell answered, how much the tools this installer puts in front of a session answered, how much of that was
+	// pibot's own, and how often a caller said out loud that it was passing on a tool. A change that cannot be said
+	// in those four is a change nothing measured, so the row keeps them and the delta says which way they moved.
+	const lines = [
+		callRecord("bash", { command: "cat internal/pi/manager.go" }, "2026-11-12T04:00:00.000Z"),
+		callRecord("bash", { command: 'rg -n "a|b" .' }, "2026-11-12T04:00:10.000Z"),
+		callRecord("bash", { command: "# pibot-ignore: repo_read - the file is not indexed yet\ngrep -rn phrase ." }, "2026-11-12T04:00:20.000Z"),
+		callRecord("repo_read", { verb: "search" }, "2026-11-12T04:00:30.000Z"),
+		callRecord("openspec_query", { action: "rows" }, "2026-11-12T04:00:40.000Z"),
+		callRecord("symbol_search", { query: "ledger" }, "2026-11-12T04:00:50.000Z"),
+		callRecord("read", { path: "a.go" }, "2026-11-12T04:01:00.000Z"),
+	];
+	const t = countLines(lines, undefined, makeGrouper({}));
+	const row = ledgerRow(t, "2026-11-12T04:01:00.000Z");
+
+	assert.equal(row.asked, 7, "seven asks, and every share below is out of that seven");
+	assert.equal(row.bash, 3);
+	assert.equal(row.own, 2, "repo_read and openspec_query are this repository's own extensions");
+	assert.equal(row.installed, 1, "symbol_search came in with pi-lens, which the installer installs and does not write");
+	assert.equal(row.piOwn, 4, "pi's own covers its built-in tools, and three of the four are the shell itself");
+	assert.equal(row.passes, 1, "one caller wrote the line the refusal hands out, and that is kept as its own number");
+	assert.deepEqual(row.bashRow, { "read-a-file": 1, "search-symbol-or-literal": 2 }, "the two rows the table exists to move - and a search stays that row whether or not its caller declared a pass");
+	assert.equal(row.from, "2026-11-12T04:00:00.000Z");
+	assert.equal(row.to, "2026-11-12T04:01:00.000Z", "a reading without its two ends is an opinion about habits");
+
+	// Better: the shell gives ground to the installed surface, and the two rows the table was written to move give
+	// way inside bash. Worse is said as worse - a report that cannot say "worse" is not a measurement.
+	const better = ledgerDelta(row, { ...row, bash: 1, bashDirect: 1, own: 3, installed: 2, bashRow: { "read-a-file": 0, "search-symbol-or-literal": 0 } });
+	const text = better.join("\n");
+	assert.match(text, /shell as a share of everything asked: 43% -> 14% \(-29 pp, better\)/, text);
+	assert.match(text, /this installer's tools as a share: 43% -> 71% \(\+28 pp, better\)/, text);
+	assert.match(text, /read-a-file as a share of direct bash: 33% -> 0% \(-33 pp, better\)/, text);
+	assert.match(text, /declared 1 pass\(es\) then and 1 now/, text);
+
+	const worse = ledgerDelta(row, { ...row, own: 0, installed: 0 });
+	assert.match(worse.join("\n"), /this installer's tools as a share: 43% -> 0% \(-43 pp, worse\)/, worse.join("\n"));
+
+	// The file itself: no earlier reading is the baseline and says so; a ledger with something unreadable in it is
+	// refused by name, because a ledger two tools write has to be readable by both or it is decoration.
+	const where = join(mkdtempSync(join(tmpdir(), "census-ledger-")), "readings.jsonl");
+	assert.deepEqual(readLedger(where), [], "a machine read for the first time has a baseline, not a history");
+	writeFileSync(where, `${JSON.stringify(row)}\n`);
+	assert.equal(readLedger(where).length, 1);
+	writeFileSync(where, `${JSON.stringify(row)}\nnot json\n`, { mode: 0o644 });
+	assert.throws(() => readLedger(where), /line 2 of .* is not JSON/, "a corrupt row is named, not skipped quietly");
+});
+
+test("a tool the three lists do not name is counted as unclaimed and says so", () => {
+	// A list that quietly absorbs an unknown tool into a bucket is a list that stops being true the day an
+	// extension is added, and the share a report quotes becomes a share of something else without saying when.
+	const t = countLines([callRecord("brand_new_tool", {}, "2026-11-12T04:00:00.000Z")], undefined, makeGrouper({}));
+	assert.equal(t.origin.get("unclaimed"), 1);
+	const printed = ledgerRow(t).unclaimed;
+	assert.equal(printed, 1, "and it survives into the row a later reading is compared against");
+});
 
 test("a pipeline is counted as the questions it answers, not as one bash call", () => {
 	const lines = [
