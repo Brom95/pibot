@@ -13,7 +13,7 @@ FAILED=0
 
 fail() { printf 'FAIL: %s\n' "$*"; FAILED=$((FAILED + 1)); }
 home="$(mktemp -d)"
-trap 'rm -rf "${home}"' EXIT
+trap 'fixture_cleanup "${home}"' EXIT
 agent="${home}/.pi/agent"
 
 # A machine with the program the environment layer declares, so the only thing under test is the file.

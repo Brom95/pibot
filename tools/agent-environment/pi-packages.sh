@@ -50,7 +50,19 @@ if ! command -v pi >/dev/null 2>&1; then
 fi
 
 if [[ ! -f "${SETTINGS}" ]]; then
-  printf '%-9s %s  (%s)\n' "missing" "${SETTINGS}" "pi has not written its personal settings yet; run pi once"
+  # Two states wore one word, and the rehearsal of a second machine showed that only one of them is a defect: a
+  # machine where pi has never run has no personal settings to read, while a machine that has run them - a session
+  # directory is pi's own doing, so its presence is pi saying it got here - lost a file it should have kept.
+  #
+  # The rehearsal hit the first state and was reported as the second: `install.sh --rehearse` in a temporary HOME
+  # where pi had never run printed `missing` and exited 1, and the row that proves a clean machine can be brought
+  # up from this repository had to stop for it. So the state that pi itself resolves is named, carries the one
+  # command that resolves it, and does not fail a run over a file whose owner has not been here yet.
+  if [[ ! -d "${AGENT_DIR}/sessions" ]]; then
+    printf '%-9s %s  (%s)\n' "deferred" "${SETTINGS}" "pi writes this itself, and no session has run on this machine yet - the sessions would be under ${AGENT_DIR}/sessions; run pi once, and this step reads what it wrote"
+    exit 0
+  fi
+  printf '%-9s %s  (%s)\n' "missing" "${SETTINGS}" "pi has run here - ${AGENT_DIR}/sessions holds its transcripts - and its personal settings are not there; run pi once to have pi write them again"
   exit 1
 fi
 

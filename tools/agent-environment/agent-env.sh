@@ -74,6 +74,10 @@ fi
 #
 #   file  a copy of something the repository holds
 #   link  a program this machine already built, put where a session can resolve it
+#   build a program the repository pins a version of, produced on the machine that lacks it - the verb for a
+#         declared part no copy in this repository can supply and no link can find, which is what the rehearsal
+#         of a second machine found about the Go language server: it was declared as a link of something this
+#         machine had built by hand, so a clean clone had nothing to link and the answer was `missing` forever
 #   command a step that reads the machine and writes what the machine implies - a settings file no repository
 #           can hold, because it is true on one machine and false on the next, or a declaration list pi itself
 #           reconciles
@@ -83,7 +87,7 @@ fi
 # reader who moved one of those directories moves the whole layer with it.
 declare -a PARTS=(
   "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide routing table between the shell and the tools"
-  "link|gopls|gopls|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server: without it a session of this repository reads no Go types, and pi-lens says tool-not-found"
+  "build|gopls|golang.org/x/tools/gopls@v0.24.0|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server, pinned to v0.24.0 (the version this repository was worked against, read off its own version line on 2026-11-10): without it a session reads no Go types and pi-lens says tool-not-found; a machine that already has a binary at that place is left alone"
   "command|lens-settings|tools/agent-environment/lens-config.sh||the machine's own pi-lens settings: runners off for want of a binary here, and back on the day a binary appears"
   "command|pi-packages|tools/agent-environment/pi-packages.sh||the pi packages a session of this project is built on, declared through the pi CLI so a pi update does not quietly lose them"
 )
@@ -116,6 +120,13 @@ state_of() {
     else
       echo differs
     fi
+    return 0
+  fi
+  if [[ "${kind}" == "build" ]]; then
+    # A built binary carries no marker of who wrote it, and nothing here overwrites one that exists: the part is
+    # declared because a session needs *a* Go language server at that path, and whose build it was is not a fact
+    # this layer can read. Absence is the only state this verb can act on.
+    echo installed
     return 0
   fi
   if ! grep -q "${MARKER}" "${dest}" 2>/dev/null; then
@@ -160,12 +171,25 @@ for part in "${PARTS[@]}"; do
       continue
     fi
   else
-    # No `| head -1` here. The candidates are read whole and the first one taken: a pipe closed early kills the
-    # writer with SIGPIPE, and under `set -o pipefail` that number becomes this script's exit - which is what a
-    # fixture machine hit at random until this line said so. A race is not a flake; it is a bug with a scheduler.
-    candidates="$(program_candidates "${rel}")"
+    # Look for a program the machine already built, in the order a person would look. A `build` part is searched
+    # by the name its package ends with (`golang.org/x/tools/gopls@v0.24.0` is looked for as `gopls`), because a
+    # machine that built the Go language server by hand should be linked to what it built, not made to build our
+    # pin beside it; the pin governs only the case where nothing was built at all.
+    #
+    # A `link` part with no candidate is drift and says so; a `build` part with no candidate is work, and the
+    # branch below does it.
+    #
+    # No `| head -1` on the candidate read: a pipe closed early kills the writer with SIGPIPE, and under
+    # `set -o pipefail` that number becomes this script's exit - which is what a fixture machine hit at random
+    # until this line said so. A race is not a flake; it is a bug with a scheduler.
+    if [[ "${kind}" == "build" ]]; then
+      probe="${rel%%@*}"; probe="${probe##*/}"
+    else
+      probe="${rel}"
+    fi
+    candidates="$(program_candidates "${probe}")"
     src="${candidates%%$'\n'*}"
-    if [[ -z "${src}" && ! -L "${dest}" ]]; then
+    if [[ -z "${src}" && "${kind}" != "build" && ! -L "${dest}" ]]; then
       printf '%-9s %s  (%s; nothing was built by this machine to link - the consequence is named in the line)\n' "missing" "${dest#"${HOME}/"}" "${purpose}"
       broken=$((broken + 1))
       continue
@@ -179,7 +203,10 @@ for part in "${PARTS[@]}"; do
     printf '%-9s %s  (%s)\n' "${state}" "${dest#"${HOME}/"}" "${purpose}"
     case "${state}" in
       differs|unowned) broken=$((broken + 1)) ;;
-      missing) [[ "${kind}" == "link" ]] && broken=$((broken + 1)) || true ;;
+      # A declared program that is not there is drift on any verb, including `check`: the machine is being asked
+      # whether it is the machine this repository expects, and a language server that was never built means it
+      # is not. The word that says how to fix it is printed on the line above, where the state is reported.
+      missing) [[ "${kind}" == "link" || "${kind}" == "build" ]] && broken=$((broken + 1)) || true ;;
     esac
     continue
   fi
@@ -190,7 +217,30 @@ for part in "${PARTS[@]}"; do
       ;;
     missing|differs)
       mkdir -p "$(dirname "${dest}")"
-      if [[ "${kind}" == "link" ]]; then
+      if [[ "${kind}" == "build" && "${src}" != "${dest}" && -x "${src}" ]]; then
+        # The machine built one itself, off every path a session resolves: put it where one will find it, and do
+        # not make the machine build our pin beside a program it already owns.
+        ln -sfn "${src}" "${dest}"
+        version_out="$("${dest}" version 2>&1 | head -1)"
+        printf '%-9s %s  <- %s  (%s)\n' "installed" "${dest#"${HOME}/"}" "${src}" "${version_out}"
+      elif [[ "${kind}" == "build" ]]; then
+        # Nothing on the machine to link, so the version the repository pins is what gets built. The Go toolchain
+        # is what this repository is written in and `install.sh` already insists on it, so the build is not a new
+        # dependency - only the first download of the module is, and a machine that cannot reach it hears that
+        # plainly instead of hearing `missing` forever.
+        if ! command -v go >/dev/null 2>&1; then
+          printf '%-9s %s  (%s; the go toolchain is not on this machine, and nothing here can build it: %s)\n' "unreachable" "${dest#"${HOME}/"}" "${purpose}" "go install ${rel}"
+          broken=$((broken + 1))
+          continue
+        fi
+        if build_out="$(GOBIN="$(dirname "${dest}")" go install "${rel}" 2>&1)"; then
+          printf '%-9s %s  <- %s  (%s)\n' "installed" "${dest#"${HOME}/"}" "${rel}" "$("${dest}" version 2>&1 | head -1)"
+        else
+          printf '%-9s %s  (%s; %s failed: %s)\n' "unreachable" "${dest#"${HOME}/"}" "${purpose}" "go install ${rel}" "$(printf '%s\n' "${build_out}" | tail -1)"
+          broken=$((broken + 1))
+          continue
+        fi
+      elif [[ "${kind}" == "link" ]]; then
         ln -sfn "${src}" "${dest}"
         version_out="$("${dest}" version 2>&1 || true)"
         printf '%-9s %s  <- %s  (%s)\n' "installed" "${dest#"${HOME}/"}" "${src}" "${version_out%%$'\n'*}"
