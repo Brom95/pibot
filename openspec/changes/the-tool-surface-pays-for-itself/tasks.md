@@ -190,7 +190,7 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       with zero failures. Verify: the row's evidence carries the pass counts and the byte figures the change
       promised (skill listing, tool declarations, rules file).
   Measured 2026-11-11 on the final tree at 45ec05d. `go build ./...` exit 0; `go vet ./...` exit 0; `gofmt -l .` prints nothing (empty list); `go test ./...` = 13 packages `ok`, no FAIL line and no `---` failure line in the whole output. `node --test tools/` = 294 tests, 294 pass, 0 fail, 0 cancelled, 0 skipped. `python3 tools/measure/test_knowledge_hygiene.py` = OK, zero failures (it prints one standing note, that no ripwire verb map exists on this machine because that catalog is ripwire's own installer's and no row of this repository writes it). The byte figures the change promised, from `node tools/measure/prompt-surface.mjs` on pi 1.5.2: skills 28 listed at 13 499 bytes (13 194 entries + 305 wrapper), 0 hidden by their own frontmatter, 23.9% of the tokens the model was served with at the start of the newest session; tool declarations 24 tools, 30 805 bytes; the prompt as sent 25 190 bytes, about 6 308 tokens, of which skills are 13 448 B (3 371 tokens, rebuilt per request), rules 5 549 B, tools 2 239 B. The rules file the machine runs with is 3 970 bytes and byte-identical to the repository's source `tools/agent-rules/AGENTS.md`, so the installed table and the committed table are the same file on this machine today.
-- [ ] 7.2 Rehearse the deploy in a temporary clone with a temporary agent directory as HOME, run `install.sh`
+- [x] 7.2 Rehearse the deploy in a temporary clone with a temporary agent directory as HOME, run `install.sh`
       there, then `install.sh --check`. Verify: the rehearsal transcript is kept under this change's directory,
       every declared part answers `installed`, and the exit is 0
   The rehearsal ran four times on 2026-11-11 and its transcript is in `rehearsal-deploy-2026-11-11.log` beside
@@ -198,6 +198,7 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
   its own terms: the fourth attempt reached the end of the install and exited 1 on two declared parts a clean
   machine cannot be given, which are rows 9.1 and 9.2. — which is the row that proves a second machine
       gets this environment from the repository rather than from this one.
+  Measured 2026-11-12: Measured 2026-11-12, fifth attempt of the rehearsal, this one into a scratch root it owns (the guard added in the-agent-reviews-its-own-work row 4.1 refuses a rehearsal without one). Transcript kept beside this change as `rehearsal-deploy-2026-11-12.log`, 56 lines, ending `OK: pibot rehearsed into /tmp/pibot-rehearsal-2026-11-12/.pi/agent as "pibot"; nothing was asked of systemd and nobody was messaged.` Every declared part answers `installed` - AGENTS.md, extensions, skills, pi-lens settings, gopls built from the pin (`installed .local/bin/gopls <- golang.org/x/tools/gopls@v0.24.0`), the record `installed .pi/agent/pibot/install.json <- /media/brom/storage/Projects/personal/pibot (6b4da85)` - and pi's own first file answers `deferred`, the state row 9.2 established as non-failing for a machine pi has never run on. Then `HOME=/tmp/pibot-rehearsal-2026-11-12 ./install.sh --check` answers `checked: everything declared is installed or absent` with **check_exit=0**. The two parts the fourth attempt died on are lines 35 and 38 of the same transcript, answered `installed` and `deferred`.
 
 ## 8. The table meets the call it routes
 
@@ -249,7 +250,7 @@ script that does not know them). Two declared parts are not fixed, and they are 
 over, because both are the kind that only a second machine shows: this machine has had them since before the
 repository knew it declared them.
 
-- [ ] 9.1 `.local/bin/gopls` is declared and nothing in this repository produces it, so a second machine can never
+- [x] 9.1 `.local/bin/gopls` is declared and nothing in this repository produces it, so a second machine can never
       answer `installed`. Verify: in a fresh temporary `HOME`, `install.sh` either produces the binary - a pinned
       `go install golang.org/x/tools/gopls@<version>` into the caller's own `PI_BIN_DIR`, the version named in the
       declaration - and the rehearsal's line reads `installed`, or the declaration is withdrawn and the row that
@@ -257,13 +258,15 @@ repository knew it declared them.
       printed `missing   .local/bin/gopls  (the Go language server: ... nothing was built by this machine to link)`
       and the run exited 1 on it, while on this machine the same line answers `installed` through a symlink into
       `~/go/bin/gopls` that was put there by hand and is not reproducible from the repository.
-- [ ] 9.2 `~/.pi/agent/settings.json` is declared, and pi writes it on first run, so a machine where pi has never
+  Measured 2026-11-12: Measured 2026-11-12 in a rehearsal into a scratch root (PIBOT_REHEARSE_HOME=/tmp/pibot-rehearsal-2026-11-12, HOME/XDG/Go caches moved inside it), transcript kept at rehearsal-deploy-2026-11-12.log line 35: `installed .local/bin/gopls <- golang.org/x/tools/gopls@v0.24.0 (golang.org/x/tools/gopls v0.24.0)` - the binary produced by the pinned `go install` named in the declaration, on a machine that had never built one (GOMODCACHE cold, GOPATH inside the scratch). `install.sh --check` run in that same scratch answers `installed .local/bin/gopls` and exits 0. The failure path is held by tests rather than by hope: `bash tools/agent-environment/test/gopls-build.sh` prints `the build verb produces the pinned language server, and says what stops it when it cannot` (exit 0) with a toolchain stub - asserting the call was `install golang.org/x/tools/gopls@v0.24.0` into GOBIN, and that a machine which cannot build it gets `unreachable` plus a non-zero exit instead of a silent `missing`; node --test tools/agent-environment/ = 27 tests, 27 pass, 0 fail, including the pin being built and named in the refusal a person could paste. Commit 9a4d53a. The hand-made symlink into ~/go/bin is no longer load-bearing: the same line answers `installed` on a scratch machine that never had it.
+- [x] 9.2 `~/.pi/agent/settings.json` is declared, and pi writes it on first run, so a machine where pi has never
       run answers `missing` and the drift answer exits 1 before pi exists. Verify: the check separates "pi has
       never written this file here" from "this file was expected and is gone" - the first answers `deferred` with
       the one command that produces it and keeps the exit at 0 for a rehearsal, the second still fails - and a test
       over a fixture machine shows the two answers differing while the file's presence makes them agree. Today the
       fourth attempt printed `missing  .../settings.json  (pi has not written its personal settings yet; run pi
       once)` and the run exited 1 on it, in a temporary machine that had never been given the chance to run pi.
+  Measured 2026-11-12: Measured 2026-11-12: `bash tools/agent-environment/test/pi-settings-state.sh` exits 0 and prints `pi-settings-state: never-run is deferred and exits 0, a machine that ran is missing and exits non-zero, and the two agree the moment pi's file exists`. The three states are built in fixture homes: no settings.json and no `sessions/` -> `deferred`, exit 0; sessions present and settings.json gone -> `missing`, exit non-zero; and with pi's file present both homes agree on `installed ... pi-lens`. The real second machine shows the same: rehearsal-deploy-2026-11-12.log line 38 prints `deferred /tmp/pibot-rehearsal-2026-11-12/.pi/agent/settings.json (pi writes this itself, and no session has run on this machine yet - the sessions would be under .../sessions; run pi once, and this step reads what it wrote)`, and the run's exit is 0 rather than the 1 the fourth attempt of 2026-11-11 stopped on. Commit 9a4d53a.
 
 - Archive the change on the reader's named word, after `openspec validate the-tool-surface-pays-for-itself --strict`
   reports it valid and no open row remains.
