@@ -515,8 +515,10 @@ export function ledgerDelta(prev, next) {
 			return;
 		}
 		const movedUp = y > x;
-		const gained = betterWhenLower ? (movedUp ? "worse" : "better") : movedUp ? "better" : "worse";
-		out.push(`  ${name}: ${x}% -> ${y}% (${movedUp ? "+" : ""}${y - x} pp, ${gained})`);
+		const sign = movedUp ? "+" : "";
+		const gained = betterWhenLower ? !movedUp : movedUp;
+		const verdict = gained ? "better" : "worse";
+		out.push(`  ${name}: ${x}% -> ${y}% (${sign}${y - x} pp, ${verdict})`);
 	};
 	out.push(`compared with the reading of ${prev.at || prev.from || "an earlier window"}, which saw ${prev.asked} asks; this one saw ${next.asked}:`);
 	move("shell as a share of everything asked", a.bash, b.bash, true);
@@ -581,22 +583,40 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 				process.exitCode = 2;
 				process.exit(2);
 			}
-			opts.bornSince = effectRow.live_from;
+			opts.since = effectRow.live_from;
+			opts.bornSince = "";
 			opts.effect = effectRow;
 		}
 		const tallyNow = countSessions(opts);
 		report(tallyNow, argv);
 		if (effectRow) {
-			const before = countSessions({ ...opts, bornSince: "", bornBefore: effectRow.live_from, effect: null });
-			const pct = (t, key) => (t.asked ? Math.round((1000 * (t.groups[key] || 0)) / t.asked) / 10 : 0);
-			say(`\ncut at ${effectRow.id} "${effectRow.what}" - ${effectRow.effect}, live from ${effectRow.live_from}`);
+			// The cut is a window first and a cohort second, and the order is not a detail. What decides which
+			// surface a session runs is the process carrying it, not the day its transcript began: a long session
+			// resumed onto a restarted daemon came here holding the new extension, and calling its calls "before the
+			// change" because its first line is old would hide the very calls the change produced. So the windows are
+			// compared by the stamp on each call, and the birthday is reported as what it is - how the after-window
+			// is made of sessions that resumed onto the change and of sessions made after it.
+			const beforeWindow = countSessions({ ...opts, since: "", until: effectRow.live_from, effect: null });
+			const resumed = countSessions({ ...opts, bornBefore: effectRow.live_from });
+			const fresh = countSessions({ ...opts, bornSince: effectRow.live_from });
+			const asked = (x) => [...x.outer.values()].reduce((a, b) => a + b, 0);
+			const share = (x, map, key) => {
+				const all = asked(x);
+				if (!all) return 0;
+				const hit = x[map] instanceof Map ? x[map].get(key) || 0 : 0;
+				return Math.round((1000 * hit) / all) / 10;
+			};
+			const line = (label, x) =>
+				`  ${label}: ${String(x.filesWithCalls).padStart(3)} session(s), ${String(asked(x)).padStart(5)} calls - shell ${share(x, "outer", "bash")}%, pibot's own tools ${share(x, "origin", "pibot's own")}%, the installer's ${share(x, "origin", "what the installer brings")}%`;
+			say(`\ncut at ${effectRow.id}, live from ${effectRow.live_from}: "${effectRow.what}" [${effectRow.effect}]`);
 			say(`  ${effectRow.meaning}`);
-			say(`  born before the cut: ${before.filesWithCalls} session(s), ${before.asked} asks, shell ${pct(before, "bash")}% of everything asked`);
-			say(`  born after the cut:  ${tallyNow.filesWithCalls} session(s), ${tallyNow.asked} asks, shell ${pct(tallyNow, "bash")}% of everything asked`);
-			if (tallyNow.birthUnknown || before.birthUnknown) {
-				say(`  ${String((tallyNow.birthUnknown || 0) + (before.birthUnknown || 0)).padStart(4)}  transcript(s) with no readable instant on the first line, counted in neither cohort`);
+			say(line("before the cut", beforeWindow));
+			say(line("after  the cut", tallyNow));
+			say(`  the after-window holds ${resumed.filesWithCalls} session(s) made before the cut and resumed onto it - a resumed session re-attaches to the new daemon, so it carries the new surface - and ${fresh.filesWithCalls} made after it`);
+			if (tallyNow.birthUnknown || beforeWindow.birthUnknown) {
+				say(`  ${String((tallyNow.birthUnknown || 0) + (beforeWindow.birthUnknown || 0)).padStart(4)}  transcript(s) with no readable instant on the first line, kept out of the birthday line only`);
 			}
-			if (!tallyNow.asked) say("  the cohort after the cut is empty: no session has booted knowing this change, so it has not been measured yet and no report should claim it was.");
+			if (!asked(tallyNow)) say("  nothing was asked after the cut: no session has carried this change yet, so it has not been measured and no report should claim it was.");
 		}
 	// The ledger is the part that turns a reading into a comparison, and a comparison is the only thing a change
 	// can be judged by. It is opt-in by flag because the default census is something a person runs to look, and

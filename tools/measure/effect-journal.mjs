@@ -128,7 +128,7 @@ function parseFlags(argv) {
 		}
 		const eq = a.indexOf("=");
 		let name = a.slice(2);
-		let value = true;
+		let value = "";
 		if (eq > -1) {
 			name = a.slice(2, eq);
 			value = a.slice(eq + 1);
@@ -137,38 +137,38 @@ function parseFlags(argv) {
 		}
 		read[name] = value;
 	}
-	return { verb: positional[0] || "show", read };
+	return { verb: positional[0] || "show", flags: read };
 }
 
 if (process.argv[1] && process.argv[1].endsWith("effect-journal.mjs")) {
 	const argv = process.argv.slice(2);
-	const { verb, read } = parseFlags(argv);
-	const path = read.journal === true || read.journal === undefined ? journalPath() : String(read.journal);
+	const { verb, flags } = parseFlags(argv);
+	const path = flags.journal === undefined ? journalPath() : String(flags.journal);
 	if (verb === "record") {
 		const row = record({
-			what: read.what === true ? "" : String(read.what),
-			effect: read.effect === true ? "" : String(read.effect),
-			commit: read.commit === true ? "" : String(read.commit),
-			at: read.at === true ? undefined : String(read.at),
-			restartIso: read["restart-iso"] === true ? "" : String(read["restart-iso"]),
-			note: read.note === true ? "" : String(read.note),
+			what: flags.what === undefined ? "" : String(flags.what),
+			effect: flags.effect === undefined ? "" : String(flags.effect),
+			commit: flags.commit === undefined ? "" : String(flags.commit),
+			at: flags.at === undefined ? undefined : String(flags.at),
+			restartIso: flags["restart-iso"] === undefined ? "" : String(flags["restart-iso"]),
+			note: flags.note === undefined ? "" : String(flags.note),
 			path,
 		});
-		if (!read.quiet) {
+		if (!flags.quiet) {
 			console.log(`recorded ${row.id} at ${path}`);
 			console.log(`  live from ${row.live_from}`);
 			console.log(`  ${row.meaning}`);
 		}
 	} else if (verb === "resolve") {
-		const row = resolve(read(path), read.selector === true ? "latest" : String(read.selector ?? "latest"));
+		const row = resolve(read(path), flags.selector === undefined ? "latest" : String(flags.selector));
 		if (!row) {
-			console.error(`resolve: nothing in ${path} matches "${read.selector}"`);
+			console.error(`resolve: nothing in ${path} matches "${flags.selector ?? "latest"}"`);
 			process.exitCode = 2;
 		} else {
 			console.log(JSON.stringify(row));
 		}
 	} else if (verb === "show") {
-		const last = read.last === true || read.last === undefined ? 0 : Number(read.last);
+		const last = flags.last === undefined ? 0 : Number(flags.last);
 		for (const line of show(read(path), Number.isNaN(last) ? 0 : last)) console.log(line);
 	} else {
 		console.error(`unknown verb "${verb}" (record, show, resolve)`);
