@@ -81,6 +81,20 @@ A store is an argument of the call (`args.store` on the query, `store` on the tw
 carried through prose. Which stores exist is `openspec_project` action=stores - an empty answer is a real
 answer and means the project's own root is the one. Ask once per session, then stop asking.
 
+## At the settle boundary
+
+`finish-guard` stands at `agent_before_settle`, the last place where an extension can still act, and asks
+**a run that stopped short** about the work it left open: rows still unticked in a change this run worked in,
+and files it wrote after its own last test run. Its bound is arithmetic - one ask per run, twice per reason,
+never on a run the reader stopped, and never for the silence `run-guard` already answers for. The ask offers
+the two answers this file allows: close the rows with `openspec_row_close` and their measured evidence, or say
+in the final message why they stay open. It does not drive the next row and it runs nothing.
+
+Every decision it made, asked or declined, is one line in `~/.pibot/journal/settles.jsonl`; a window of that
+account reads as counts through `node tools/measure/settle-account.mjs`, and every count there carries its
+own denominator. If the ask comes to your run, answer it the same way you would answer the reader: do the
+work, or say what you left.
+
 ## The report
 
 Numbers and quotes come from tool answers taken in this run: the open-row count of every active change
