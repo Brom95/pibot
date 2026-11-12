@@ -83,11 +83,12 @@ Rows are closed with `openspec_row_close`, and the evidence is the number the Ve
 
 ## 5. Live, on the machine that runs it
 
-- [ ] 5.1 The dispatcher is installed, a process carries it, and the replay is compared with what it really did.
+- [x] 5.1 The dispatcher is installed, a process carries it, and the replay is compared with what it really did.
       Verify: `install.sh` reports the new extension and the new skills installed, the installed bytes equal the
       source, the moment is in the effects journal, and `node tools/measure/skill-map.mjs --account` over the window
       after that moment prints the firings, the duplicates and the characters added, against the number of runs it
       read - or says in words that no run of the window carried a firing.
+  - Measured 2026-11-12: `bash tools/agent-extensions/install.sh`: "5 installed, 0 updated, 16 unchanged", skill-dispatch installed, "карта машины перегенерирована: /home/brom/.pi/agent/skill-map.md (3368 символов, 2026-11-12T18:24:13.809Z)". `bash tools/agent-skills/install.sh`: "1 file(s) installed, 0 updated, 7 unchanged, into /home/brom/.pi/agent/skills" (machine-rules new). Bytes equal at the paths the installer really writes (my first comparison used wrong paths and said DIFFER - fixed): `~/.pi/agent/extensions/skill-dispatch/index.ts`, `.../skill-dispatch-core.js`, `.../skill-triggers.json` all "одинаковые байты" against HEAD 996469a. The moment is in the effects journal: E28 [restart] "the pibot daemon came back running 25f151c", live from 2026-11-12T17:52:41.170Z, and E29 [new-session] for the later install, live from 18:26:24.639Z. `node tools/measure/skill-map.mjs --account --effect=E28`: "10 строк журнала, прогонов (сессий): 1; окно E28, live from 2026-11-12T17:52:41.170Z: в окне 10, до него 0, без штампа 0" - `session-start skill-map inject` 2 delivered, 0 duplicates, 6846 chars; `direct-call own-the-tool hint` 1 delivered (280 chars) with 7 duplicates refused and 0 over-cap. The window line for the standing reminder is written at agent_end, so this run had not yet added it when the numbers were taken; the reminder itself was visible in the window of every turn of this run.
 - [ ] 5.2 `APPEND_SYSTEM.md` goes away, or is installed from the repository, on the reader's named word.
       Verify: either the file is gone and the reading of the journal shows the always-on rules held in the window for
       the whole window without a drift in behaviour, or the file is installed from
