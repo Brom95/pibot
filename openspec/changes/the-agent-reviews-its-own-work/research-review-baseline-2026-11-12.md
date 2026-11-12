@@ -200,3 +200,35 @@ still shows the withdrawn rows they wrote (E9-E13).
    tokens asked for. Not touched by this deploy and named here as the next subject: the guard now answers prose
    calls silently, which removes bytes; the fat that remains is the session's own history, and the honest next
    question is what a session keeps that it will never read again.
+
+## 5. The review's own arithmetic moved into an instrument (13:00 MSK)
+
+The review needed one number about the guard - how many sentences it attached since the change went live - and asked
+the journal by hand. `journalctl --user -u pibot.service --since 2026-11-12T09:47:04` returned **7 039** lines for
+what was meant to be a one-minute window; the same instant written `--since 2026-11-12T09:47:04Z` returned **79**.
+A bare instant is read in the machine's zone, here MSK, and the difference between the two numbers is one missing
+`Z`. Any number the review had drawn from that reading would have been a count of a three-hour window wearing the
+labels of a one-minute one.
+
+So the counting is no longer the review's job. `tools/measure/guard-journal.mjs` reads the unit's journal over the
+**same** window the census is already using, written only in the instant form that cannot be misread, with a read
+buffer big enough for this unit's tail, and a failed read reported as a failed read. `bash-census --guard` (or
+`--guard=<unit>`) prints it inside the reading, with the rate per 100 calls the shell was asked to answer, because
+the absolute count moves with the traffic and only the rate says whether a change did anything. Asked without a
+window, it refuses to count: a whole chatty unit's journal is not a denominator of anything.
+
+Two things the instrument learned from the live journal while being written, both now fixtures:
+
+- The guard's sentences do not arrive as the extension wrote them. The bridge runs pi as a child and forwards its
+  stderr through its own logger, so a real line is
+  `2026-11-12 12:46:18 pibot: pi stderr pid=1064216: route-guard: will annotate one read-a-file call`. A matcher
+  anchored at `route-guard:` at the start of the entry reported a window full of activity as a window in which the
+  guard said nothing.
+- Two kinds of line quote those words without speaking them: the bridge's echo of a chat message (`emit run_block`,
+  which is the line that fooled the deploy recorder earlier today), and the bridge's summary of a child that ended
+  (`... ended; its error stream tail follows: route-guard: ...`), which recites sentences already counted when they
+  were spoken. Both are skipped, and a measured slice of the real journal is in the test: 6 process starts, 25
+  sentences attached, 2 refused over the window read at 13:00.
+
+This is the fourth time today that a hand-made measurement was the wrong shape, and each time the fix was the same:
+the arithmetic goes into a tool with a test, and the review reads what the tool prints. 366 tests across `tools/`.

@@ -40,6 +40,7 @@ function say(text) {
  * the names bash-census.test.mjs holds them by, because a measurement's API is its test's claim on it.
  */
 import { BUCKET, SEARCH_TOOLS, bucketOf, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
+import { guardParagraph, guardWindow } from "./guard-journal.mjs";
 import { UNROUTED, loadGuidanceTable, installedTablePath } from "./tool-guidance.mjs";
 import { classifyTool } from "./tool-surface.mjs";
 // The journal of applied changes, so a window can be cut at one of them instead of at a date someone remembers.
@@ -762,9 +763,29 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 			if (asked(beforeWindow) && asked(tallyNow)) {
 				say(denominators);
 				say(`\n${ledgerDelta(ledgerRow(beforeWindow), ledgerRow(tallyNow), `the same cut read on both sides of it - ${effectRow.id}, live from ${effectRow.live_from}: ${[...beforeWindow.outer.values()].reduce((a, b) => a + b, 0)} direct calls before, ${[...tallyNow.outer.values()].reduce((a, b) => a + b, 0)} after`).join("\n")}`);
-				say(`  a window is only as wide as the sessions that ran in it: ${tallyNow.filesWithCalls} session(s) after the cut, of which ${fresh.filesWithCalls} ${fresh.filesWithCalls === 1 ? "started" : "started"} after it and ${resumed.filesWithCalls} resumed onto it${tallyNow.filesWithCalls < 3 ? " - thin, so the words below are a direction, not a verdict" : ""}`);
+				say(`  a window is only as wide as the sessions that ran in it: ${tallyNow.filesWithCalls} session(s) after the cut, of which ${fresh.filesWithCalls} started after it and ${resumed.filesWithCalls} resumed onto it${tallyNow.filesWithCalls < 3 ? " - thin, so the words below are a direction, not a verdict" : ""}`);
 			}
 		}
+	// What the guard itself did in the window being read, counted by the instrument rather than by hand. Written on
+	// 2026-11-12 after a review ran `journalctl --since <bare instant>` itself and got a window three hours wider than
+	// it meant: a bare instant is read in the machine's zone, and this unit logs enough that the difference between
+	// 79 lines and 7 039 is one missing `Z`.
+	let guardRead = null;
+	if (read.guard !== undefined) {
+		const unit = read.guard === true || read.guard === "" ? "pibot.service" : String(read.guard);
+		// The same bounds the census counted by, read the same way it reads them: an instant, or a bare number of
+		// days back from the clock. A guard count over a window wider than the one being reported on is not the same
+		// instrument's answer twice; it is two different questions printed next to each other.
+		const fromMs = effectRow ? Date.parse(effectRow.live_from) : opts.since ? resolveInstant(opts.since) : opts.sinceDays ? resolveInstant(opts.sinceDays) : null;
+		const toMs = opts.until ? resolveInstant(opts.until) : null;
+		if (!Number.isFinite(fromMs) && !Number.isFinite(toMs)) {
+			say(`\n--guard was asked with no window: give it --effect=<E-id> or --since=<instant>. This unit's journal carries whole assistant messages, so "the whole journal" is not a question worth asking of it - and a count over it is not a rate of anything.`);
+		} else {
+			guardRead = guardWindow({ unit, from: Number.isFinite(fromMs) ? fromMs : null, to: Number.isFinite(toMs) ? toMs : null });
+			say(`\nthe guard's own account of this same window, from the journal of ${unit} (instants written in UTC, the read bounded by the window and not by a line count):`);
+			say(guardParagraph(guardRead, tallyNow.outer.get("bash") || 0));
+		}
+	}
 	// The ledger is the part that turns a reading into a comparison, and a comparison is the only thing a change
 	// can be judged by. It is opt-in by flag because the default census is something a person runs to look, and
 	// looking should not write.
@@ -773,6 +794,7 @@ if (process.argv[1] && process.argv[1].endsWith("bash-census.mjs")) {
 		const t = tallyNow;
 		const rows = readLedger(where);
 		const row = ledgerRow(t);
+		if (guardRead && guardRead.ok) row.guard = { ...guardRead.counts, rows: guardRead.counts.rows };
 		// A reading of a different change is not the previous reading of this one. The ledger keeps both, and the
 		// line below says so before the arrows are read as a verdict: an improvement is measured against the
 		// window in which it was live, and two windows cut at two different effects are two different questions.

@@ -659,6 +659,24 @@ test("the command line, given a transcript and a journal of its own, judges a ch
 	assert.match(out, /shell as a share of everything asked: \d+% -> \d+% \([+-]?\d+ pp, (better|worse)\)/);
 	assert.match(out, /a window is only as wide as the sessions that ran in it/);
 	assert.ok(existsSync(ledger), "a run asked to write the book writes it, and the reading survives its own process");
+
+	// The guard's own account, wired into the same reading. Two shapes are asserted, not numbers: what is said when
+	// a window was never asked for, and that the unit named on the command line is the unit the reading answers for.
+	const noWindow = spawnSync(process.execPath, [cli, "--sessions", join(root, "sessions"), "--guard"], {
+		encoding: "utf8",
+		env: { ...process.env, PIBOT_JOURNAL: journal },
+	});
+	assert.equal(noWindow.status, 0, noWindow.stderr);
+	assert.match(noWindow.stdout, /--guard was asked with no window/, "a count over a whole unit's journal is not a rate of anything, and the tool says that instead of printing a number");
+
+	const otherUnit = "definitely-not-a-unit.service";
+	const withWindow = spawnSync(process.execPath, [cli, "--sessions", join(root, "sessions"), "--since=2026-11-12T03:00:00Z", "--until=2026-11-12T05:00:00Z", `--guard=${otherUnit}`], {
+		encoding: "utf8",
+		env: { ...process.env, PIBOT_JOURNAL: journal },
+	});
+	assert.equal(withWindow.status, 0, withWindow.stderr);
+	assert.match(withWindow.stdout, new RegExp(`the guard's own account of this same window, from the journal of ${otherUnit}`), "the reading answers for the unit it was told to read");
+	assert.match(withWindow.stdout, /lines in this window: 0 about calls|was not read/);
 	assert.equal(JSON.parse(readFileSync(ledger, "utf8").trim()).effect.id, "E1", "and the row says which change it is a reading of");
 	rmSync(root, { recursive: true, force: true });
 });
