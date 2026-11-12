@@ -27,6 +27,11 @@ New: `tools/measure/where-i-stood.mjs`, tested by `where-i-stood.test.mjs`. The 
       which is the assertion that fails if it ever starts reading transcripts itself.
   Measured 2026-11-12: Test '1.4': a fixture transcripts directory holding two sessions whose text carries a planted marker; the output names the newest one (`newest transcript: 2026-11-12T10-00-00-000Z_new.jsonl - N KB, 2 on this machine`), prints the door - `vcc_recall mode='touched'` - and asserts the marker is absent, which is the assertion that fails the day this script starts reading transcripts itself. An absent directory answers `no session directory at ...`, exit 0. Second honest word: my first run picked the older transcript - sorting on mtime alone ties when two files are written in the same heartbeat - so the sort now breaks the tie on the timestamped name the harness gives its own transcripts, and the newest is named.
 
+- [ ] 1.5 The reading survives the reader leaving the pipe half-read.
+      Verify: piping the reading through `head -2` leaves nothing on stderr - neither `EPIPE` nor an unhandled
+      error - and the exit stays 0; the test that holds this is run over `sh -c` with the fixture directories,
+      because the crash this row closes was found by hand, piping the real output here, and not by any test.
+
 ## 2. The rule where the machine reads it
 
 - [x] 2.1 The reading order is in the machine's own file, source and copy one text.

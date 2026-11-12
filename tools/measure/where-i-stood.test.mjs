@@ -126,6 +126,19 @@ test("1.4 the turns stay behind the harness's door: the session is named, never 
 	rmSync(sessions, { recursive: true, force: true });
 });
 
+test("1.5 the reading survives a reader who leaves the pipe half-read", () => {
+	const root = tree(CHANGES);
+	const errFile = join(root, "stderr.txt");
+	// The crash this row closes was found by hand, piping the real output through head - the reading must
+	// answer the ones still listening and say nothing to the ones who left.
+	const sh = spawnSync("sh", ["-c", `node "${SCRIPT}" --root="${root}" --journal-dir="${join(root, "none")}" --sessions="${join(root, "none")}" 2>"${errFile}" | head -2`], { encoding: "utf8" });
+	assert.match(sh.stdout, /where I stood/);
+	const err = readFileSync(errFile, "utf8");
+	assert.ok(!/EPIPE/.test(err), `stderr carries EPIPE: ${err}`);
+	assert.ok(!/Unhandled/.test(err), `an unhandled error escaped: ${err}`);
+	rmSync(root, { recursive: true, force: true });
+});
+
 test("a flag this reading does not take is refused by name, and --help answers instead of guessing", () => {
 	const root = tree({ "x.txt": "x\n" });
 	const bad = spawnSync(process.execPath, [SCRIPT, "--wat"], { encoding: "utf8" });

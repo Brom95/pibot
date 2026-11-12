@@ -34,6 +34,11 @@ function say(line) {
 	process.stdout.write(line + "\n");
 }
 
+// A woken agent reads this through a pipe, and `head` closes the pipe the moment it has its lines. An EPIPE on
+// stdout is the reader leaving, not the reading failing: answer the ones still listening, say nothing to the
+// ones who left, and keep the exit 0 a cold start deserves.
+process.stdout.on("error", () => {});
+
 /** The repository's own account: what landed, and whether the tree stands changed after it. */
 export function repoState(root) {
 	const log = spawnSync("git", ["-C", root, "log", "--oneline", "-n", String(LAST)], { encoding: "utf8" });
