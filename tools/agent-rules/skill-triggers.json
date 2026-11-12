@@ -1,6 +1,6 @@
 {
   "_comment": "The machine's own list of when a skill is wanted. Installed to <agent-dir>/skill-triggers.json by tools/agent-skills/install.sh; the dispatcher re-reads it when its bytes change, so editing this file on the machine changes what the next decision in a running session delivers - no new session, no reload. Where this file and a skill's own `pibot-trigger` declaration name the same skill, this file wins about mode and price, and the skill keeps the reminder text it is the only one to know. Situations: session-start, every-turn, before-answer, direct-call, row:<bucket>, path:<glob>, phrase:<regex>. Modes: hint, inject, remind, watch (watch records the moment and puts nothing in the window).",
-  "budget": { "hint": 2, "inject": 1, "remind": 6, "watch": 4 },
+  "budget": { "hint": 2, "inject": 1, "remind": 40, "watch": 4 },
   "rules": [
     {
       "skill": "own-the-tool",
@@ -20,7 +20,8 @@
       "skill": "answer-shape",
       "trigger": "every-turn",
       "mode": "remind",
-      "maxChars": 420
+      "maxChars": 420,
+      "why": "The reader asked for the two-pass answer - a draft, then a pass over the draft - and said plainly that the first pass reads badly. A rule about how a sentence is written is useless at the moment the sentence is already written; it has to be in view the whole time. 420 characters of skeleton, the whole rule stays in the skill, and the reading prints what one standing reminder costs a run."
     },
     {
       "skill": "plain-russian-prose",

@@ -25,10 +25,12 @@ const MODES = new Set(["hint", "inject", "remind", "watch"]);
 /** The default price of a delivery, when the rule does not name one. A nudge without a price is a leak. */
 const DEFAULT_MAX_CHARS = { hint: 700, inject: 4000, remind: 400, watch: 0 };
 
-/** What a run gets of each kind, when the rules do not say otherwise. Reminds are appends, not deliveries: the same
- * reminder goes in front of every request until the run spends its ceiling, which is what makes it a disposition
- * and not a one-off note. */
-const DEFAULT_CAPS = { hint: 2, inject: 1, remind: 6, watch: 4 };
+/** What a run gets of each kind, when the rules do not say otherwise. A reminder is not a delivery: the same skeleton
+ * is appended in front of every request, which is what makes it a disposition and not a one-off note. Its ceiling is
+ * therefore the length of a long run, not a number of deliveries - a ceiling of six would drop a standing rule out of
+ * the window in the middle of the work that needs it, and a rule that leaves the window in silence is the failure
+ * this mechanism exists to avoid. The machine's own file holds the real number. */
+const DEFAULT_CAPS = { hint: 2, inject: 1, remind: 40, watch: 4 };
 
 /**
  * One rule of a plan, as it travels between the reader of the files and the gate: the machine's file and the skill's
@@ -372,6 +374,30 @@ function journalLine({ at, effect, session, decision, rule, chars, detail, ruleF
 }
 
 /**
+ * The id of the moment the machine last wrote into its journal of effects - E26, E27, E28. A reading of the
+ * dispatcher cuts its window by that name and the journal line carries it, so a review can ask «what did the
+ * mechanism do since it became live?" instead of comparing a mechanism with a calendar week it mostly did not live
+ * in. The row's own `effect` field says which kind of live-from a moment is ("new-session", "restart") - that is not
+ * a name anyone can cut by, so the id comes first and the kind is the fallback for an old row that has no id.
+ *
+ * @param {string} text
+ * @returns {string | null}
+ */
+function latestEffectId(text) {
+	const lines = String(text).split("\n").filter((l) => l.trim());
+	for (let i = lines.length - 1; i >= 0; i--) {
+		let row;
+		try {
+			row = JSON.parse(lines[i]);
+		} catch {
+			continue; // a torn last line is how a journal dies; the row above it still names the moment
+		}
+		if (row && (row.id || row.effect)) return String(row.id || row.effect);
+	}
+	return null;
+}
+
+/**
  * The same line as the machine writes it: one key order, one shape, so `jq` and the reading agree.
  *
  * @param {Record<string, unknown>} entry
@@ -411,5 +437,6 @@ module.exports = {
 	wants,
 	gate,
 	journalLine,
+	latestEffectId,
 	formatLine,
 };

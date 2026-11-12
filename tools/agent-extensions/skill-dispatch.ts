@@ -398,9 +398,7 @@ function defaultDeps(): Deps {
 		rulesPaths: [`${agentDir}/extensions/skill-dispatch/skill-triggers.json`, `${agentDir}/skill-triggers.json`],
 		effect: () => {
 			try {
-				const lines = fsNode.readFileSync(pathNode.join(journalDir, "effectiveness.jsonl"), "utf8").trim().split("\n").filter(Boolean);
-				const last = lines[lines.length - 1];
-				return last ? String(JSON.parse(last).effect) : null;
+				return core.latestEffectId(fsNode.readFileSync(pathNode.join(journalDir, "effectiveness.jsonl"), "utf8"));
 			} catch {
 				return null;
 			}

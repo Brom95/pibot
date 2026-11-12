@@ -112,7 +112,12 @@ test("the machine's rules name skills that exist, and every rule has a price", (
 	}
 	for (const [key, cap] of Object.entries(parsed.budget)) {
 		assert.ok(core.MODES.has(key), `the budget names ${key}, which is not a mode`);
-		assert.ok(cap > 0 && cap <= 20, `the ceiling of ${key} (${cap}) is not a number of deliveries a run could mean`);
+		// A delivery happens a few times per run at most, so its ceiling is a small number. A standing reminder is not
+		// a delivery: it is appended to every request, so its ceiling is the length of a long run, and a ceiling of six
+		// would drop the reader's rule out of the window in the middle of the work that needs it. Different things,
+		// different bounds - and both are said here rather than trusted.
+		const top = key === "remind" ? 200 : 20;
+		assert.ok(cap > 0 && cap <= top, `the ceiling of ${key} (${cap}) is outside 1..${top} - ${key === "remind" ? "a standing reminder should outlive a long run" : "that is not a number of deliveries a run could mean"}`);
 	}
 });
 

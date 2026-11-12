@@ -23,6 +23,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
 const SESSIONS = join(homedir(), ".pi/agent/sessions");
 const JOURNAL = join(homedir(), ".pibot/journal/dispatch.jsonl");
+const EFFECTS = join(homedir(), ".pibot/journal/effectiveness.jsonl");
 const RULES_FILE = join(REPO, "tools/agent-rules/skill-triggers.json");
 const SKILL_DIRS = [join(REPO, "tools/agent-skills"), join(REPO, ".pi/skills"), join(homedir(), ".pi/agent/skills")];
 
@@ -162,9 +163,26 @@ async function census() {
 	return censusCache;
 }
 
-/** The reading of the live journal: firings by trigger and by skill, with the number of runs each share comes from. */
-export function account({ journal = JOURNAL, lines = null } = {}) {
+/** The reading of the live journal: firings by trigger and by skill, with the number of runs each share comes from.
+ *
+ * A window is asked for by the moment a change became live (`--effect=E28`, read out of the effects journal the
+ * machine's installer writes) or by an instant (`--since=<iso>`). It cuts by the line's own stamp and not by the
+ * calendar: an extension reaches a session only when that session starts, so a week that mostly lived without the
+ * mechanism measures the week. A line with no stamp cannot be placed in a window, so it is not dropped in silence -
+ * it is counted and said. */
+export function account({ journal = JOURNAL, lines = null, from = null, effect = null, effectsFile = EFFECTS } = {}) {
 	const text = Array.isArray(lines) ? lines.join("\n") : lines !== null ? lines : existsSync(journal) ? readFileSync(journal, "utf8") : "";
+	let cut = null;
+	if (effect) {
+		const row = readEffects(effectsFile).find((one) => one.id === effect);
+		if (!row) return `# Эффекта ${effect} нет в ${effectsFile}. Без окна: отсеивать нечем.\n`;
+		const live = row.live_from || row.applied_at;
+		cut = { from: Date.parse(live), label: `${effect}, live from ${live}` };
+	} else if (from) {
+		const at = Date.parse(from);
+		if (Number.isNaN(at)) return `# Время не распознано: ${from}. Без окна.\n`;
+		cut = { from: at, label: `с ${from}` };
+	}
 	const rows = text.split("\n").filter(Boolean).map((l) => {
 		try {
 			return JSON.parse(l);
@@ -172,10 +190,22 @@ export function account({ journal = JOURNAL, lines = null } = {}) {
 			return null;
 		}
 	}).filter(Boolean);
-	const runs = new Set(rows.map((r) => r.session));
+	let kept = rows;
+	let outside = 0;
+	let undated = 0;
+	if (cut) {
+		kept = [];
+		for (const r of rows) {
+			const at = Date.parse(r.at || "");
+			if (Number.isNaN(at)) undated++;
+			else if (at < cut.from) outside++;
+			else kept.push(r);
+		}
+	}
+	const windowNote = cut ? `; окно ${cut.label}: в окне ${kept.length}, до него ${outside}, без штампа ${undated}` : "";
+	const runs = new Set(kept.map((r) => r.session));
 	const byDecision = new Map();
-	const bySkill = new Map();
-	for (const r of rows) {
+	for (const r of kept) {
 		const key = `${r.trigger}|${r.skill}|${r.mode}`;
 		const b = byDecision.get(key) || { trigger: r.trigger, skill: r.skill, mode: r.mode, delivered: 0, duplicate: 0, over: 0, chars: 0, appends: 0 };
 		if (r.decision === "delivered") {
@@ -188,21 +218,31 @@ export function account({ journal = JOURNAL, lines = null } = {}) {
 			b.chars += r.chars || 0;
 		}
 		byDecision.set(key, b);
-		const s = bySkill.get(r.skill) || { delivered: 0, chars: 0 };
-		if (r.decision === "delivered") {
-			s.delivered++;
-			s.chars += r.chars || 0;
-		}
-		bySkill.set(r.skill, s);
 	}
-	const out = [`# Прогон диспетчера: ${rows.length} строк журнала, прогонов (сессий): ${runs.size}`];
+	const out = [`# Прогон диспетчера: ${kept.length} строк журнала, прогонов (сессий): ${runs.size}${windowNote}`];
 	if (runs.size < 5) out.push(`Прогонов меньше пяти - это ещё не вывод о привычках, это наблюдение.`);
 	out.push(``, `| триггер | навык | режим | доставлено | повторов | отказов | в окне, симв. |`, `| --- | --- | --- | --- | --- | --- | --- |`);
 	for (const b of [...byDecision.values()].sort((a, c) => c.delivered - a.delivered)) {
 		out.push(`| \`${b.trigger}\` | \`${b.skill}\` | ${b.mode} | ${b.delivered} | ${b.duplicate} | ${b.over} | ${b.chars}${b.appends ? ` (${b.appends} раз приложено)` : ""} |`);
 	}
-	if (!byDecision.size) out.push(`(ни одной доставки: ни одно правило не сработало)`);
+	if (!byDecision.size) out.push(cut ? `(в этом окне ни одной доставки; весь журнал - ${rows.length} строк)` : `(ни одной доставки: ни одно правило не сработало)`);
 	return out.join("\n") + "\n";
+}
+
+/** The journal of moments: which change became live and when. The same file `bash-census` cuts its windows by. */
+function readEffects(path) {
+	if (!existsSync(path)) return [];
+	return readFileSync(path, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => {
+			try {
+				return JSON.parse(l);
+			} catch {
+				return null;
+			}
+		})
+		.filter(Boolean);
 }
 
 async function main() {
@@ -231,7 +271,9 @@ async function main() {
 		return;
 	}
 	if (flag("account") !== null) {
-		process.stdout.write(account({}));
+		const eff = flag("effect");
+		const since = flag("since");
+		process.stdout.write(account({ effect: typeof eff === "string" ? eff : null, from: typeof since === "string" ? since : null }));
 		return;
 	}
 	const out = flag("out");

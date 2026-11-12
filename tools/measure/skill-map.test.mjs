@@ -7,8 +7,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildMap, replay, account, readSkills } from "./skill-map.mjs";
@@ -92,4 +92,34 @@ test("the reading prints firings with the runs they come from, and admits when t
 	const empty = account({ lines: [] });
 	assert.match(empty, /0 строк журнала/, "no lines is said plainly");
 	assert.match(empty, /ни одной доставки/, "and so is nothing delivered");
+});
+
+/** A share of a window is not a share of the world. A rule installed at 17:52 cannot be judged by the hours it did
+ * not live in, so the reading cuts the journal at the moment the change became live and says what the cut left out. */
+test("the reading cuts at the moment the change became live, by instant and by the id of that moment", () => {
+	const row = (iso, session, decision, skill, trigger, chars = 0) => JSON.stringify({ at: iso, effect: "E28", session, decision, trigger, skill, mode: "hint", from: "machine", chars });
+	const rows = [
+		row("2026-11-12T17:00:00.000Z", "s0", "delivered", "own-the-tool", "direct-call", 300),
+		row("2026-11-12T17:52:43.000Z", "s1", "delivered", "skill-map", "session-start", 3423),
+		row("2026-11-12T17:58:17.000Z", "s1", "delivered", "own-the-tool", "direct-call", 280),
+		row("2026-11-12T18:04:00.000Z", "s2", "duplicate", "own-the-tool", "direct-call"),
+		JSON.stringify({ at: "not a stamp", session: "s3", decision: "delivered", skill: "x", trigger: "y", mode: "hint", chars: 10 }),
+	];
+
+	const cut = account({ lines: rows, from: "2026-11-12T17:52:41.170Z" });
+	assert.match(cut, /3 строк журнала, прогонов \(сессий\): 2/, "only the lines inside the window are counted, against the runs they came from");
+	assert.match(cut, /окно с 2026-11-12T17:52:41\.170Z: в окне 3, до него 1, без штампа 1/, "and the cut says what it left out - including the line it could not place");
+	assert.ok(!(cut.split("\n").find((l) => l.includes("direct-call")) || "").includes("300"), "the delivery from before the window did not join the totals");
+
+	// The same window by the id of the moment: the effects journal is where the installer writes when a change went
+	// live, and a reading that cannot find the id refuses to answer with an uncut journal.
+	assert.match(account({ lines: rows, effect: "E99", effectsFile: join(homedir(), ".pibot", "journal", "effectiveness.jsonl") }), /Эффекта E99 нет/, "an unknown moment is refused in words");
+	const fixture = join(tmpdir(), "pibot-effects-fixture.jsonl");
+	writeFileSync(fixture, JSON.stringify({ id: "E28", applied_at: "2026-11-12T17:52:53.342Z", live_from: "2026-11-12T17:52:41.170Z" }) + "\n");
+	try {
+		const named = account({ lines: rows, effect: "E28", effectsFile: fixture });
+		assert.match(named, /окно E28, live from 2026-11-12T17:52:41\.170Z: в окне 3, до него 1, без штампа 1/, "named by its id, the same window opens from the journal of moments");
+	} finally {
+		rmSync(fixture, { force: true });
+	}
 });
