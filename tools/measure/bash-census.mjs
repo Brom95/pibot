@@ -70,6 +70,11 @@ export function makeGrouper({ table = null, coreMap = BUCKET } = {}) {
 	const parsed = table && table.parsed ? table.parsed : null;
 	const keeps = parsed ? parsed.keeps : null;
 	const rows = parsed ? parsed.buckets : null;
+	// Which rows a tool answers, read out of the table itself rather than from a list kept here. The convention the
+	// machine's own rules record: a backticked name in this file "is a name a session of this machine can be given",
+	// so a row whose answer cell carries one is answered by a tool, and a row that says "nothing: this is the
+	// shell's" is not. Matching the words instead would break the day somebody rephrases the row.
+	const routable = parsed && parsed.routable ? parsed.routable : null;
 	const drift = parsed ? { codeOnly: [], tableOnly: [] } : null;
 	if (parsed) {
 		for (const [head, name] of coreMap) if (!rows.has(name)) drift.codeOnly.push(`${head} -> ${name}`);
@@ -109,7 +114,27 @@ export function makeGrouper({ table = null, coreMap = BUCKET } = {}) {
 			? `the routing table at ${table.path} (${table.parsed.rows.length} rows read) and the guard's map beside it`
 			: `the guard's own map - the table was not read${table ? ` (${table.why} at ${table.path})` : " (none asked for)"}`,
 		drift,
+		routable: routable ? [...routable].sort() : null,
 	};
+}
+
+/**
+ * Split the shell's calls by the reachability of the question they asked: rows the table answers with a tool,
+ * rows the table hands to the shell on purpose, and the row nobody has decided. A change to the mechanism is meant
+ * to move the first number and leave the second alone; a reading that mixed them would call a busy build week a
+ * failure of the mechanism.
+ */
+export function countRoutable(t) {
+	const routableRows = new Set((t.table && t.table.routable) || []);
+	let inRoutable = 0;
+	let inShellRows = 0;
+	let unroutedCalls = 0;
+	for (const [row, n] of t.callBuckets) {
+		if (row === UNROUTED) unroutedCalls += n;
+		else if (routableRows.size === 0 || routableRows.has(row)) inRoutable += n;
+		else inShellRows += n;
+	}
+	return { inRoutable, inShellRows, unroutedCalls, known: routableRows.size > 0 };
 }
 
 /** The grouper a run uses when nobody handed it one: the installed table if the machine has one. */
@@ -154,7 +179,7 @@ export function callsInLine(line) {
 
 /** An empty tally, ready to be filled by countLines. */
 export function tally() {
-	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0, substituted: 0, guardAnswered: new Map(), stampSeen: new Set() };
+	return { files: 0, filesWithCalls: 0, outer: new Map(), inner: new Map(), heads: new Map(), buckets: new Map(), callBuckets: new Map(), shapes: new Map(), origin: new Map(), passes: [], passCount: 0, unrouted: [], window: null, windowAsked: null, table: null, undated: 0, substituted: 0, stampsSeen: 0, uncredited: 0, guardAnswered: new Map(), stampSeen: new Set() };
 }
 
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
@@ -163,7 +188,7 @@ const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 // other sentence the guard writes is meant to be read; this one is meant to be counted, which is why it is an
 // HTML comment carrying the row and the call's own id.
 const GUARD_STAMP = "pibot:route-guard action=substitute";
-const GUARD_STAMP_RE = /<!-- pibot:route-guard action=substitute row=([a-z0-9-]+) call=(\S+) -->/g;
+const GUARD_STAMP_RE = /<!-- pibot:route-guard action=substitute row=([a-z0-9-]*) call=(\S+) -->/g;
 
 /**
  * Move a call the guard answered in place out of the shell's column and into ours.
@@ -220,9 +245,13 @@ export function creditGuardAnswers(line, t, cut = null) {
 		bump(t.origin, classifyTool("route-guard"));
 		// The row the call was asked under. The command the guard ran is its own, so a call can have landed in
 		// `unrouted` rather than in its row - both are the shell's column, and whichever holds it loses one.
-		if ((t.callBuckets.get(row) || 0) > 0) t.callBuckets.set(row, t.callBuckets.get(row) - 1);
-		else if ((t.callBuckets.get(UNROUTED) || 0) > 0) t.callBuckets.set(UNROUTED, t.callBuckets.get(UNROUTED) - 1);
-		bump(t.guardAnswered, row);
+		// An answer stamped by a build that had not yet learned to name the row still answered something. The row
+		// it was asked under stays unknown rather than being guessed at, because a guess would land on a row whose
+		// habits are somebody else's.
+		const askedUnder = row || "row not stamped";
+		if (row && (t.callBuckets.get(row) || 0) > 0) t.callBuckets.set(row, t.callBuckets.get(row) - 1);
+		else if (!row && (t.callBuckets.get(UNROUTED) || 0) > 0) t.callBuckets.set(UNROUTED, t.callBuckets.get(UNROUTED) - 1);
+		bump(t.guardAnswered, askedUnder);
 		t.substituted++;
 		moved++;
 	}
@@ -239,7 +268,7 @@ export function creditGuardAnswers(line, t, cut = null) {
  */
 export function countLines(lines, t = tally(), group = makeGrouper({}), bounds = null) {
 	t.files++;
-	if (!t.table) t.table = { source: group.source, path: group.table, drift: group.drift, calls: 0 };
+	if (!t.table) t.table = { source: group.source, path: group.table, drift: group.drift, routable: group.routable || [], calls: 0 };
 	const cut = bounds && (bounds.from !== null || bounds.to !== null) ? bounds : null;
 	let keptHere = 0;
 	const stamp = (at) => {
@@ -475,10 +504,27 @@ export function report(t, _argv = []) {
 			`${byOrigin("what the installer brings")} from what the installer brings (${pct(byOrigin("what the installer brings"))}); ` +
 			`pi's own answered ${byOrigin("pi's own")} (${pct(byOrigin("pi's own"))}), of which bash alone ${t.outer.get("bash") || 0} (${pct(t.outer.get("bash") || 0)}).`,
 	);
+	const reach = countRoutable(t);
+	if (reach.known) {
+		const shellCalls = reach.inRoutable + reach.inShellRows;
+		const pct = (n) => (shellCalls ? Math.round((n / shellCalls) * 100) : 0);
+		say(
+			`  of the shell's ${shellCalls} call(s), ${reach.inRoutable} (${pct(reach.inRoutable)}%) asked a question this table answers with a tool - the part the mechanism can reach, and the number a change is meant to move; ` +
+				`${reach.inShellRows} (${pct(reach.inShellRows)}%) sit in rows the table gives to the shell on purpose (a build, a git verb, the machine itself), ` +
+				`${reach.unroutedCalls} in a row nobody has decided${t.substituted ? `, and the ${t.substituted} call(s) the guard answered in place are already out of this count` : ""}`,
+		);
+	}
 	const unclaimed = byOrigin("unclaimed");
 	if (t.substituted) {
 		say(
 			`  of the calls the shell was asked to answer, ${t.substituted} were answered in place by pibot's own route guard (${[...t.guardAnswered.entries()].map(([k, v]) => `${v} at ${k}`).join(", ")}) and are counted here as our tool, not as shell - the stamp they carry is what makes them countable`,
+		);
+	} else if (t.stampsSeen) {
+		// A reading that moved nothing must still say whether the guard answered nothing or answered inside an
+		// earlier window: "0 of our own" and "we could not place the 16 answers we read" are different findings,
+		// and only the second one says the mechanism is running while the instrument cannot see it.
+		say(
+			`  the guard answered ${t.stampsSeen} ${t.stampsSeen === 1 ? "call" : "calls"} in place, but no answer could be moved out of the shell's column here: ${t.uncredited} ${t.uncredited === 1 ? "landed" : "landed"} on a call this window did not count, ${t.stampsSeen - t.uncredited} ${t.stampsSeen - t.uncredited === 1 ? "is stamped" : "are stamped"} outside the window - a window cut at a moment leaves the answers before that moment where they were`,
 		);
 	}
 	if (unclaimed) {
@@ -549,6 +595,10 @@ export function ledgerRow(t, at = new Date().toISOString()) {
 			// Without this line the share the whole change exists to move is reported against the calls the caller
 			// asked for and not against the answers that came back, and the direction of the error hides the change.
 			substituted: t.substituted || 0,
+			stamps_seen: t.stampsSeen || 0,
+			shell_calls_in_tool_rows: countRoutable(t).inRoutable,
+			shell_calls_in_shell_rows: countRoutable(t).inShellRows,
+			uncredited: t.uncredited || 0,
 			guardRow: t.guardAnswered ? Object.fromEntries(t.guardAnswered) : {},
 		// Which recorded change this window was cut at, and nothing else. Without it a ledger cannot tell a
 		// before-and-after of one change from two unrelated windows, and the arrows it prints would be a verdict

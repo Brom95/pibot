@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger } from "./bash-census.mjs";
+import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger, countRoutable } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it.
  *
@@ -456,6 +456,23 @@ test("a ledger row cut at no change says so, and one cut at a change carries it 
 // installer's tools answered 8,7%. The transcripts of the same window held the stamp of calls the guard had
 // answered with the index in place of the shell - answers the reading was charging to the shell because the
 // transcript keeps the call the caller asked for, not the tool that produced the bytes.
+/** The words `report` puts on the stream a person reads. The report prints rather than returns, because the report
+ * is the product, and this is how a test reads it without inventing a second way out of the tool. */
+function printedBy(tallyArg) {
+	const printed = [];
+	const original = process.stdout.write.bind(process.stdout);
+	process.stdout.write = (chunk) => {
+		printed.push(String(chunk));
+		return true;
+	};
+	try {
+		report(tallyArg, []);
+	} finally {
+		process.stdout.write = original;
+	}
+	return printed.join("");
+}
+
 const guardedSearch = (id) =>
 	JSON.stringify({
 		type: "message",
@@ -511,4 +528,89 @@ test("the ledger row says how many of the shell's calls the guard answered, and 
 	assert.equal(row.substituted, 1, "a reading says how many of its shell calls were answered by our tool");
 	assert.deepEqual(row.guardRow, { "search-symbol-or-literal": 1 }, "and it says at which rows");
 	assert.equal(ledgerRow(countLines([callRecord("read", { path: "a.go" }, "2026-11-12T04:00:00.000Z")], undefined, makeGrouper({}))).substituted, 0, "a reading with nothing answered in place says zero, not nothing");
+});
+
+// A build that had not yet learned to name the row stamped the answer with an empty row. Those answers exist in the
+// transcripts of sessions that ran across the deploy, and dropping them would report a smaller share of our own
+// tools than the machine actually answered.
+test("an answer whose stamp names no row still counts as answered, in a row of its own", () => {
+	const bare = guardedSearch("c9").replace("row=search-symbol-or-literal", "row=");
+	const t = countLines([callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"), bare], undefined, makeGrouper({}));
+	assert.equal(t.substituted, 1, "the answer is not thrown away because the row is missing");
+	assert.equal(t.guardAnswered.get("row not stamped"), 1, "and it is not quietly attributed to a row nobody named");
+	assert.equal(t.outer.get("bash"), 0, "it still leaves the shell's column");
+});
+
+// The finding that a bare "0 from pibot's own" hides: the answers are there, the window simply cannot use them.
+test("a window that read answers but could not use one of them says so instead of printing nothing", () => {
+	const counted = countLines(
+		[callRecord("bash", { command: "grep -rn OneName ." }, "2026-11-12T04:00:00.000Z"), guardedSearch("c2")],
+		undefined,
+		makeGrouper({}),
+		{ from: null, to: Date.parse("2026-11-12T04:00:01.000Z") },
+	);
+	assert.equal(counted.substituted, 0);
+	assert.equal(counted.stampsSeen, 1);
+	const text = printedBy(counted);
+	assert.match(text, /the guard answered 1 call in place, but no answer could be moved/);
+	assert.match(text, /1 is stamped outside the window/);
+	assert.equal(ledgerRow(counted).stamps_seen, 1, "and the ledger keeps the difference between nothing answered and nothing usable");
+});
+
+// The share a change to the mechanism is meant to move, read out of the table rather than from a list of row names
+// kept beside the counting - so a row added to the table becomes reachable by the reading the moment it is written.
+// The rows are assembled from lines rather than written as one template literal, because the table's own cells are
+// full of backticks and a template literal would end at the first of them.
+const ROUTED_TABLE = [
+	"| The question | Answer it with | The shell keeps |",
+	"| --- | --- | --- |",
+	"| `read-a-file` | `read` for a file | `cat`, a socket |",
+	"| `build-or-test` | nothing: this is the shell's | `make`, `npm` |",
+	"| `a-long-build` | nothing: this is the shell's. A build expected to outlive a minute goes through `bg_run` | `make` |",
+	"| `unrouted` | stop and decide which row it belongs to | - |",
+].join("\n");
+
+test("the rows a tool answers are known from the table, by its own convention about backticks", () => {
+	const parsed = parseGuidanceTable(ROUTED_TABLE);
+	assert.deepEqual([...parsed.routable].sort(), ["a-long-build", "read-a-file"], "the rows whose answer cell names a tool, and only those");
+	assert.ok(!parsed.routable.has("build-or-test"), "a row the table gives wholly to the shell is not reachable by a tool");
+	assert.ok(!parsed.routable.has("unrouted"), "a row nobody has decided is not a tool's row either");
+	// A row can be mostly the shell's and still name a tool, the way `a-long-build` hands a long build to `bg_run`.
+	// Reachability is a property of the row, so such a row is reachable: hiding it would flatter the shell.
+});
+
+const REACH_TABLE = `| The question | Answer it with | The shell keeps |
+| --- | --- | --- |
+| \`read-a-file\` | \`read\` for a file | \`cat\`, a socket |
+| \`build-or-test\` | nothing: this is the shell's | \`make\`, \`npm\` |
+| \`unrouted\` | stop and decide which row it belongs to | - |
+`;
+
+test("the reading separates the shell's calls a tool could answer from the ones the table gives it on purpose", () => {
+	const group = makeGrouper({ table: { read: true, path: "table.md", why: "", parsed: parseGuidanceTable(REACH_TABLE) } });
+	const t = countLines(
+		[
+			callRecord("bash", { command: "cat notes.txt" }, "2026-11-12T04:00:00.000Z"),
+			callRecord("bash", { command: "npm test" }, "2026-11-12T04:00:01.000Z"),
+			callRecord("bash", { command: "docker ps" }, "2026-11-12T04:00:02.000Z"),
+		],
+		undefined,
+		group,
+	);
+	const reach = countRoutable(t);
+	assert.deepEqual(
+		{ inRoutable: reach.inRoutable, inShellRows: reach.inShellRows, unroutedCalls: reach.unroutedCalls, known: reach.known },
+		{ inRoutable: 1, inShellRows: 1, unroutedCalls: 1, known: true },
+		"one call in a row a tool answers, one the shell keeps, one nobody decided",
+	);
+	const text = printedBy(t);
+	assert.match(text, /asked a question this table answers with a tool/);
+	assert.match(text, /gives to the shell on purpose/);
+	const row = ledgerRow(t);
+	assert.equal(row.shell_calls_in_tool_rows, 1, "the ledger keeps the reachable number, because that is the one a change moves");
+	assert.equal(row.shell_calls_in_shell_rows, 1);
+
+	const blind = countLines([callRecord("bash", { command: "npm test" }, "2026-11-12T04:00:00.000Z")], undefined, makeGrouper({}));
+	assert.equal(countRoutable(blind).known, false, "without a table read, the reading does not claim a reachability it cannot know");
+	assert.doesNotMatch(printedBy(blind), /answers with a tool/);
 });

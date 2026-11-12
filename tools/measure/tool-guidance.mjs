@@ -85,7 +85,13 @@ export function parseGuidanceTable(text) {
 			if (!keeps.has(word) || keeps.get(word) === UNROUTED) keeps.set(word, bucket);
 		}
 	}
-	return { rows, buckets: new Set(rows.map((r) => r.bucket)), keeps };
+	// Which rows a tool answers, read the way the table says to read it. The convention this machine's own rules
+	// record: "everything this file puts in backticks is a name a session of this machine can be given" - so a row
+	// whose answer cell carries a backticked name is answered by a tool, and a row whose cell says "nothing: this is
+	// the shell's" is not. Reading the wording instead ("shell", "nothing") would break the day somebody rephrases it.
+	const routable = new Set(rows.filter((r) => /`[^`]+`/.test(String(r.answer || ""))).map((r) => r.bucket));
+	routable.delete(UNROUTED); // a row nobody has decided is nobody's tool either
+	return { rows, buckets: new Set(rows.map((r) => r.bucket)), keeps, routable };
 }
 
 /**
