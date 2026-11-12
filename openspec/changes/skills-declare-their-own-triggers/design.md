@@ -67,15 +67,50 @@ duplicate, and whether the rule came from the skill's own frontmatter or the mac
 The reason is the reader's own complaint: «выставляешь им предупреждения, но результата я не вижу». A rule that was
 never replayed is a guess about his patience.
 
-## 8. `APPEND_SYSTEM.md` is moved out in the open, and removing it is the reader's word
+## 8. `APPEND_SYSTEM.md` is gone, and its rules are split by the moment they bite
 
-Its always-on rules become the skill `machine-rules`, held in the window by an `every-turn` rule with its own budget.
-The dispatcher runs beside the file for a window; the journal shows whether the behaviour held while both were there.
-Deleting the file is a separate row, opened and closed on the reader's named word, because the file is his, it is not
-installed from this repository yet, and a mechanism that ate his rules without his word is the thing he has been
-objecting to all day.
+The plan was one skill named `machine-rules` beside the file for a window, and the file's removal on the reader's
+named word. What the reader said instead, twice, beat that: «оригинальный APPEND_SYSTEM.md уже удален», and
+«по хорошему эти правила надо бы разобрать на скиллы и пайплайны поменьше и поставить на них соответствующие
+триггеры». One standing skill holding every always-on rule is the file again in a different coat - one long text, on
+every request, whatever the request was about. So the file's rules were split by the moment they bite, and no skill
+repeats another:
 
-## 9. The dispatcher adds text and nothing else
+| what the file said | the skill that carries it now | the moment |
+| --- | --- | --- |
+| work on your own, no fear of context or steps or tokens, decisions that hold, tests with a mockup instead of a live measurement, what a session may change about itself | `how-to-work` | `every-turn` - a standing reminder of 334 characters, 480 its price |
+| explore, research, judge applicability, ask the reader to choose, write it into openspec, work to the end | `plan-before-code` | `path:internal/**`, `path:cmd/**` - the first reach for product source |
+| a draft first, then a pass over the draft, and the fixed pass goes out | `answer-shape` | `every-turn` - 377 characters, 420 its price |
+| a question from a row of the table is asked to the tool that owns the row | `own-the-tool` | `direct-call`, `row:unrouted` |
+| the words of the sentence, when the sentence is what the reader will read | `plain-russian-prose` | `before-answer`, watched |
+
+Two consequences the mechanism had to absorb. A skill that declares a moment can now declare its own price
+(`pibot-max-chars`) - a number written in a file and read by nobody is a lie waiting to be believed - and the merge of
+the machine's file with a declaration went from per skill to per moment, so a file that names one moment no longer
+silences the rest. `machine-rules` was deleted for the same reason the split exists: a standing rule that repeats
+every other standing rule is a second copy of a thing said once, and the second copy is the one that drifts.
+
+The machine's rule file now holds no rule at all, and says so in words where the map prints it. It is the place for
+the skills this repository does not install and cannot edit, and the test refuses a rule that would copy a moment our
+own skill declares. `install.sh --check` has nothing to own in a home directory, which was the point.
+
+## 9. A standing rule is asked for again on every request, and its first append is written down
+
+The wiring handed the run's `seen` map to the gate that decides standing reminders. The gate is built to refuse the
+same rule twice in a run - that is what keeps a hint from arriving on every third call - and a reminder asked for a
+second time was therefore refused as a duplicate of the first. A standing rule that stands for one request is not a
+disposition; it is a note that arrived at the wrong moment and never came back. The live journal said so before any
+reader did: 30 lines, two map deliveries, one hint and 27 refusals of that hint, and nothing at all for the rule the
+reader asked to have held in front of the run.
+
+The reminder's gate now gets the request's own `seen` and the run's own ceiling counter - repetition is what the mode
+is for, and the ceiling of appends is what bounds it. And the first append of a run writes `remind-held` to the
+journal, one line per rule per run, with the running bill arriving at `agent_end` as `remind-window`: the reading of
+the journal can then show a rule holding the window, which is the proof row 5.2 asks for, and not the memory of the
+agent whose window it was. That memory was wrong once already in this change (row 5.1's first note said the reminder
+was visible in every turn of the run; the journal had no such line), which is the whole argument for writing it down.
+
+## 10. The dispatcher adds text and nothing else
 
 It never blocks a call, never writes a file, never edits a row. Blocking stays with the guards that already refuse,
 each of which was argued with the reader and has its own rows. A component that both nudges and refuses cannot be

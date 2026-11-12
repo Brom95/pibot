@@ -132,11 +132,19 @@ test("2.1 each boundary fires only the situations that live there", () => {
 	assert.match(String(spoken?.message?.content?.[0]?.text || ""), /review-skill/, "the phrase rule delivered its hint");
 	assert.ok(!h.journal().some((j) => j.trigger === "direct-call"), "the phrase boundary did not fire a call rule");
 
-	// The disposition: only remind-mode rules are held in front of the model.
+	// The disposition: only remind-mode rules are held in front of the model - and held again on the next request,
+	// or the rule is a note that arrived once and never came back. Measured 2026-11-12: the run's `seen` map was
+	// passed in here, so the second request of a run was refused as a duplicate of the first, the journal kept no
+	// line about the standing rule at all, and the mechanism that exists to keep a rule in view did not keep it.
 	const ctx = h.pi.fire("context", { messages: [{ role: "user", content: [] }] });
 	assert.equal(ctx.messages.length, 2, "the request goes out with the reminder added to the transcript");
 	assert.match(String(ctx.messages[1].content[0].text), /Черновик, потом правка/, "the reminder text is the skill's own line");
 	assert.ok(!String(ctx.messages[1].content[0].text).includes("review-skill"), "a hint rule is not turned into a standing reminder");
+	const held = h.journal().find((j) => j.decision === "remind-held");
+	assert.ok(held, "the first append of a standing rule is written down, so the reading of the journal can show the rule holding the window");
+	const again = h.pi.fire("context", { messages: [{ role: "user", content: [] }] });
+	assert.equal(again.messages.length, 2, "and the next request is given the rule again - that is what standing means");
+	assert.equal(h.journal().filter((j) => j.decision === "remind-held").length, 1, "while the record stays one line per rule per run, not one per request");
 
 	// The answer: a turn with tool calls is not an answer; a turn without one is measured, not delivered.
 	const mid = h.journal().length;

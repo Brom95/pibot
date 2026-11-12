@@ -324,7 +324,11 @@ export function attach(pi: PiHost, deps: Deps) {
 			const run = state(session);
 			const messages = Array.isArray(payload?.messages) ? payload.messages : [];
 			const { wanted, budget } = decide();
-			const gate: RemindGate = { seen: run.seen, delivered: run.delivered };
+			// A standing rule is asked for again on every request: `seen` is therefore the request's own, not the run's.
+			// With the run's map in here the rule was held once and then refused as a duplicate for the rest of the run -
+			// which is not a disposition, it is a note that arrived at the wrong end of the run and never came back.
+			// What limits it is the run's ceiling for the mode, counted in appends, and that counter stays the run's.
+			const gate: RemindGate = { seen: new Map(), delivered: run.delivered };
 			const { fired } = core.gate({ plan: wanted.filter((r: Rule) => r.mode === "remind"), facts: { kind: "every-turn" }, state: gate, caps: budget, log: () => {} });
 			const extras: unknown[] = [];
 			for (const f of fired) {
@@ -335,6 +339,12 @@ export function attach(pi: PiHost, deps: Deps) {
 				held.appends += 1;
 				held.chars += composed.chars;
 				run.reminds.set(rule.skill, held);
+				if (held.appends === 1) {
+					// The first append is said out loud: a standing rule that is never written down anywhere is a rule
+					// the reading of the journal cannot show holding the window, and the reading is the proof the reader
+					// asked for. The bill for the rest of the run arrives at agent_end as one line.
+					journal(core.journalLine({ at: deps.now(), effect: deps.effect(), session, decision: "remind-held", rule, chars: composed.chars, detail: `the first of the run; the ceiling for the mode is ${budget.remind ?? "the default"}`, ruleFile: rule.ruleFile, ruleMtime: rule.ruleMtime }));
+				}
 				extras.push({ role: "user", content: [{ type: "text", text: composed.text }], timestamp: Date.now() });
 			}
 			return extras.length ? { messages: [...messages, ...extras] } : undefined;
