@@ -28,8 +28,8 @@ const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const SKILL_INSTALL = join(HERE, "..", "agent-skills", "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js", "finish-guard.ts", "finish-guard-core.js"];
+const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js", "finish-guard/index.ts", "finish-guard/finish-guard-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
@@ -273,6 +273,9 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// The hints extension is the same shape for the same reason: it attaches a line to a tool result
 		// through the event bus and registers no tool of its own.
 		"artifact-hints": [],
+		// The finish guard speaks at one boundary and registers nothing either - and a pi host without that
+		// boundary has to load it without breaking, which is what its own wiring test holds.
+		"finish-guard": [],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");
