@@ -11,7 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync, rmSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,10 +29,14 @@ function scratch() {
 }
 
 // Files under `dir`, relative, sorted - the tree the reader's pi will actually read.
+//
+// Dot-prefixed entries are left out for the same reason the extension suite leaves them out: the installer keeps
+// its own bookkeeping of the bytes it wrote in `.pibot-installed`, and the question this suite holds is about the
+// files pi reads, not about the record the installer needs in order to tell its own older bytes from an edit.
 function tree(dir) {
 	if (!existsSync(dir)) return [];
 	return readdirSync(dir, { recursive: true })
-		.filter((rel) => statSync(join(dir, rel)).isFile())
+		.filter((rel) => !rel.startsWith(".") && !rel.includes("/.") && statSync(join(dir, rel)).isFile())
 		.sort();
 }
 
@@ -82,7 +86,11 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 	const dirMtime = statSync(dest).mtimeMs;
 	const again = run(["--dest", dest]);
 	assert.equal(again.status, 0, again.stderr);
-	assert.match(again.stdout, new RegExp(`0 file\\(s\\) installed, ${INSTALLED.length} unchanged`), again.stdout);
+	assert.match(
+		again.stdout,
+		new RegExp(`0 file\\(s\\) installed, 0 updated, ${INSTALLED.length} unchanged`),
+		"an unchanged run says so in all three words it now keeps - installed, updated, unchanged - and rewrites nothing",
+	);
 	assert.deepEqual(INSTALLED.map((rel) => readFileSync(join(dest, rel))), before);
 	assert.equal(statSync(dest).mtimeMs, dirMtime, "an unchanged run rewrites nothing, so the directory is not touched");
 });
@@ -163,4 +171,68 @@ test("a foreign file that happens to live in the skill's way is left where it is
 	assert.equal(readFileSync(foreign, "utf8"), "not this installer's file\n", "the installer writes its own files and nobody else's");
 	assert.ok(tree(dest).includes(join(SKILL, "the-reader-own-note.md")), "and does not clean what it did not write: " + tree(dest).join(", "));
 	rmSync(dest, { recursive: true, force: true });
+});
+
+// A re-run over an installed machine is an update. The record of the bytes this installer left is what tells an
+// older copy of our own file from somebody else's, and without it every machine that was installed once could
+// only be brought up to date by force. Measured on the morning this was missing: the installer met its own
+// review skill, grown by a line since the install, and answered "the reader's edit is not overwritten".
+function mirrorOf(where, skill) {
+	const mirror = join(where, "tools", "agent-skills");
+	mkdirSync(join(mirror, skill), { recursive: true });
+	for (const rel of tree(join(HERE, skill))) copyFileSync(join(HERE, skill, rel), join(mirror, skill, rel));
+	copyFileSync(SKILL_INSTALL, join(mirror, "install.sh"));
+	return mirror;
+}
+
+test("a source that moved on is installed over the copy this installer wrote, with no --force", () => {
+	const where = scratch();
+	const mirror = mirrorOf(where, SKILL);
+	const dest = join(where, "skills");
+	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
+
+	const head = join(mirror, SKILL, "SKILL.md");
+	writeFileSync(head, readFileSync(head, "utf8") + "\nA section the repository added later.\n");
+	const again = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.equal(again.status, 0, `a re-run over an installed machine must succeed: ${again.stderr}`);
+	assert.match(again.stdout, /0 file\(s\) installed, 1 updated, \d+ unchanged/, again.stdout);
+	assert.match(again.stdout, new RegExp(`updated .*${SKILL}/SKILL\\.md - the bytes here were the ones this installer left`), again.stdout);
+	assert.equal(readFileSync(join(dest, SKILL, "SKILL.md"), "utf8"), readFileSync(head, "utf8"));
+});
+
+test("bytes that are not the installer's are refused, named by both hashes, and kept", () => {
+	const where = scratch();
+	const mirror = mirrorOf(where, SKILL);
+	const dest = join(where, "skills");
+	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
+
+	const installed = join(dest, SKILL, "SKILL.md");
+	writeFileSync(installed, readFileSync(installed, "utf8") + "\nThe reader wrote this by hand.\n");
+	const refused = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.notEqual(refused.status, 0, "a file whose bytes are not the record's must still stop the run");
+	assert.match(refused.stderr, /its bytes are not the bytes this installer wrote/, refused.stderr);
+	assert.match(refused.stderr, /the record says it left [0-9a-f]{12} here, and the file now reads [0-9a-f]{12}/, refused.stderr);
+	assert.match(readFileSync(installed, "utf8"), /The reader wrote this by hand/, "refused means kept, in this repository");
+});
+
+// Portability has a second half: a machine prepared by copying files, which this installer never wrote, must be
+// updatable too - otherwise "deploy pibot somewhere else" works only on the first day there.
+test("files that were already here with our bytes are recorded, so the next update needs no --force", () => {
+	const where = scratch();
+	const mirror = mirrorOf(where, SKILL);
+	const dest = join(where, "skills");
+	for (const rel of tree(join(HERE, SKILL))) {
+		mkdirSync(join(dest, SKILL), { recursive: true });
+		copyFileSync(join(mirror, SKILL, rel), join(dest, SKILL, rel));
+	}
+	const first = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.equal(first.status, 0, first.stderr);
+	assert.match(first.stdout, /0 file\(s\) installed, 0 updated, \d+ unchanged/, first.stdout);
+	assert.match(readFileSync(join(dest, ".pibot-installed"), "utf8"), new RegExp(`${SKILL}/SKILL\\.md\\t[0-9a-f]{64}\\t`), "the copy that was already here is recorded as ours");
+
+	const head = join(mirror, SKILL, "SKILL.md");
+	writeFileSync(head, readFileSync(head, "utf8") + "\nA later section again.\n");
+	const again = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
+	assert.equal(again.status, 0, `a machine copied by hand must still be updatable: ${again.stderr}`);
+	assert.match(again.stdout, /0 file\(s\) installed, 1 updated, \d+ unchanged/, again.stdout);
 });

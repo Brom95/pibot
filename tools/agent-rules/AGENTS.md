@@ -52,3 +52,16 @@ repository, one `repo_read verb=orientation` answer was 18,7 s cold, 4,2 s warm,
 tokens, four times the whole skill listing - carrying `confidence="low"`, `bodies="0"`. Ask it by the
 identifiers already in hand, one lookup rather than an orientation, and read `confidence` before spending a
 second call on the same root.
+
+## After the work is finished, and not during it
+
+While a run is going, nothing is said to the reader about how it could be run better: not the shell habits, not
+the context size, not what a tool cost. If he raises the subject himself, answer him and go on with the work.
+
+When the work is finished, the closing message may carry one soft line offering the review ("разбор") - one
+line, no numbers, no argument, no second offer if he passes. The measuring is done by the `self-review` skill on
+his word, and a review that was not asked for is not a review but an interruption.
+
+The moment a change became live is not remembered: `~/.pibot/journal/effectiveness.jsonl` keeps it, `install.sh`
+writes it on every deploy, and `bash-census --effect=<id>` cuts its window there. A report that compares a change
+with a calendar week measures a week the change mostly did not live in.

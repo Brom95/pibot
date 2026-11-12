@@ -88,3 +88,35 @@ from. No row asks a run to stage a session: the transcripts are read as they alr
 - [ ] 5.2 Name the next reading's date and what it will judge, in this file, so the row can only be closed by a
       measurement. Verify: a paragraph at the end of this file names the window, the three predictions, and the
       action each takes when it fails.
+
+## 6. The ladder of moments, and the cost of a run
+
+The reading of a change is worth nothing unless the window is the one the change lived in, and unless the
+question being asked is not only "who answered". A week is not a window; a calendar cannot say which part of
+itself a change was live in.
+
+- [ ] 6.1 Keep the ladder of moments where a measurement can read it: one row per change, and each row naming
+  which of the three rules makes it live - a script the next measurement reads, an extension or a rule that
+  reaches the next session, the daemon's binary and the unit. Verify: a paired test refuses a fourth word in
+  `effect` and refuses a restart whose unit instant predates the files, and `show` prints the instant and the
+  rule in words for every row.
+- [ ] 6.2 Let the deploy write its own rows, and keep the reading of the machine's facts out of shell. Verify:
+  a real deploy leaves two rows in the journal, the restart one carrying the unit's own journal instant read
+  from the microsecond epoch; and the two ways a deploy may not claim a restart - no instant, and an instant
+  older than the deploy - are each refused by name in a paired test.
+- [ ] 6.3 Cut the window at a row of the ladder, and count the calls by their own stamps. A session made before
+  the change and resumed onto it carries the new surface, so the split by the transcript's birthday is reported
+  as composition, not as the criterion. Verify: the census prints the before and after pair with their shares,
+  names which change its window was cut at, and says out loud when the after-window is empty.
+- [ ] 6.4 Measure what a run cost, not only who answered it: times the conversation was compressed and the size
+  it held before that, tokens asked for, whether the record stops with the answer unwritten, the calls that came
+  back failing, the slowest single call, and the files opened more than once. Verify: a paired test reads each
+  of those out of fixture lines, in the shapes the harness actually writes, and the totals line prints them for
+  the sessions read.
+- [ ] 6.5 Say plainly when the review may speak: never in the middle of a run, once, softly, at the end of one.
+  Verify: the machine's rule file carries the section, and the review's own skill repeats it in the words a
+  session reads when it loads.
+- [ ] 6.6 Judge the deploy of `392f765` from the window cut at its own row, against the numbers taken before it:
+  shell 48,2% of everything asked, pibot's own tools 2,6%, the installer's 8,7%. Verify: the comparison run
+  cut at that row is recorded in the book of readings, and each of the three numbers is called better or worse
+  in words.

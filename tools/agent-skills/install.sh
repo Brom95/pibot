@@ -104,7 +104,28 @@ for name in ${names}; do
 done
 
 installed=0
+updated=0
 unchanged=0
+# `destination<TAB>sha256<TAB>source`, in the same shape and with the same words the extension installer keeps.
+# A plain re-run of this installer is an update, not an act of violence: without the record, every file this tool
+# installed months ago reads as somebody else's the day the repository changes, and updating a machine degenerates
+# into `--force` over everything - which is the same as having no check at all. That is exactly what happened the
+# morning the review skill grew its second half: the installer refused its own older bytes.
+RECORD="${DEST_DIR}/.pibot-installed"
+sha_of() { sha256sum "$1" | cut -d' ' -f1; }
+record_touch() { [[ -f "${RECORD}" ]] || : >"${RECORD}" || return 0; }
+record_get() {
+  [[ -f "${RECORD}" ]] || return 0
+  awk -F'\t' -v want="$1" '$1 == want { print $2; exit }' "${RECORD}" || true
+}
+record_put() {
+  local tmp
+  tmp="${RECORD}.tmp.$$"
+  { [[ -f "${RECORD}" ]] && awk -F'\t' -v want="$1" '$1 != want' "${RECORD}"; printf '%s\t%s\t%s\n' "$1" "$2" "$3"; } >"${tmp}" || return 1
+  mv "${tmp}" "${RECORD}"
+}
+record_touch
+
 for entry in ${entries}; do
   src="${entry%%=*}"
   rel="${entry#*=}"
@@ -112,12 +133,23 @@ for entry in ${entries}; do
   dst="${DEST_DIR}/${rel}"
   [[ -f "${src_file}" ]] || fail "this installer is missing its source: ${src_file}"
   if [[ -f "${dst}" ]] && ! cmp -s "${src_file}" "${dst}"; then
+    recorded="$(record_get "${dst}")"
+    now="$(sha_of "${dst}")"
     if [[ "${FORCE}" == "1" ]]; then
       install -D -m 644 "${src_file}" "${dst}"
       log "replaced, it differed (--force) ${dst}"
       installed=$((installed + 1))
+    elif [[ -n "${recorded}" && "${recorded}" == "${now}" ]]; then
+      install -D -m 644 "${src_file}" "${dst}"
+      log "updated ${dst} - the bytes here were the ones this installer left"
+      updated=$((updated + 1))
     else
-      printf "ERROR: %s differs from %s; the reader's edit is not overwritten.\n" "${dst}" "${src_file}" >&2
+      printf "ERROR: %s differs from %s" "${dst}" "${src_file}" >&2
+      if [[ -z "${recorded}" ]]; then
+        printf "; there is no record of this file in %s at all.\n" "${RECORD}" >&2
+      else
+        printf "; its bytes are not the bytes this installer wrote: the record says it left %s here, and the file now reads %s.\n" "${recorded:0:12}" "${now:0:12}" >&2
+      fi
       diff -u "${dst}" "${src_file}" >&2 || true
       fail "run with --force to replace it, or leave it and keep the difference on purpose"
     fi
@@ -128,6 +160,11 @@ for entry in ${entries}; do
     log "installed ${dst}"
     installed=$((installed + 1))
   fi
+  # Every file this run saw is recorded, including the ones already here with our bytes: that is how a clone
+  # prepared by hand becomes a machine this installer can update later without being forced. A file whose recorded
+  # hash already matches is left alone - an unchanged run must not touch so much as its own bookkeeping.
+  here="$(sha_of "${dst}")"
+  [[ "$(record_get "${dst}")" == "${here}" ]] || record_put "${dst}" "${here}" "${src_file}"
 done
 
-printf "agent skills: %d file(s) installed, %d unchanged, into %s\n" "${installed}" "${unchanged}" "${DEST_DIR}"
+printf "agent skills: %d file(s) installed, %d updated, %d unchanged, into %s\n" "${installed}" "${updated}" "${unchanged}" "${DEST_DIR}"
