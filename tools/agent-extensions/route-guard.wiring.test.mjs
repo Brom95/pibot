@@ -127,29 +127,52 @@ test("escalate - the default - refuses once and answers the same row in place th
 	assert.equal(patched.content[1].text, "<grep pattern=... />", "the answer itself is untouched");
 });
 
-test("a replaced call is labelled once: the waiting entry is spent, not kept", async () => {
-	const h = host({ mode: () => "escalate" });
-	assert.equal((await h.pi.fire("tool_call", bash("rg -n first ."))).block, true, "the row's refusal is spent before anything is answered in place");
-	const event = bash("rg -n oneName .");
+test("a result is labelled once: the waiting entry is spent, not kept", async () => {
+	// Written 2026-11-13 under the machine's `note` stance, which replaced the sequence: the guard no longer spends
+	// a refusal before labelling a result, so this test asks the one thing that stayed true - a label waits for one
+	// call, and a call that was never decided waits for nothing.
+	const h = host({ mode: () => "note" });
+	const event = bash("rg -n oneName .", { toolCallId: "label-once" });
 	await h.pi.fire("tool_call", event);
 	const first = await h.pi.fire("tool_result", event);
-	assert.match(first.content[0].text, /^\[route\]/);
+	assert.match(first.content.at(-1).text, /\[route\]/, "the note rides the answer the guard let through, as its own block");
+	assert.equal(first.content.at(0).text, "the file, printed", "the answer itself is not rewritten");
 	const again = await h.pi.fire("tool_result", { ...event, content: [{ type: "text", text: "the same bytes, asked again" }] });
 	assert.equal(again, undefined, "a spent label is not attached to a second result: nothing waits for a call that already answered");
+	const unguarded = await h.pi.fire("tool_result", { ...bash("echo a row of its own"), id: "never-decided" });
+	assert.equal(unguarded, undefined, "a call the guard did not decide carries no line of the guard's own");
 });
 
 test("the mode a session runs under is the environment's, and nothing else decides it", () => {
 	const was = process.env.PIBOT_ROUTE_GUARD;
 	try {
 		process.env.PIBOT_ROUTE_GUARD = "";
-		assert.equal(makeDeps({ log: () => undefined }).mode(), "escalate", "no setting means the sequence, not a stance");
+		assert.equal(makeDeps({ log: () => undefined }).mode(), "note", "no setting means the machine's stance: accompany the call, never stop it");
 		process.env.PIBOT_ROUTE_GUARD = "off";
 		assert.equal(makeDeps({ log: () => undefined }).mode(), "off");
 		process.env.PIBOT_ROUTE_GUARD = "NoTe";
 		assert.equal(makeDeps({ log: () => undefined }).mode(), "note", "a mode typed in any case is the mode asked for");
+		process.env.PIBOT_ROUTE_GUARD = "escalate";
+		assert.equal(makeDeps({ log: () => undefined }).mode(), "escalate", "the stance a reading wants is one variable away");
 	} finally {
 		if (was === undefined) delete process.env.PIBOT_ROUTE_GUARD;
 		else process.env.PIBOT_ROUTE_GUARD = was;
+	}
+});
+
+test("the machine's own stance accompanies a routed call and stops nothing", async () => {
+	// Row 6.4 of the-tool-surface-pays-for-itself, 2026-11-13: the refusals are out of the machine's way, so a call
+	// at a routed row runs and its answer comes back carrying the line naming the row and the tool it points at.
+	// Nothing in the path writes a refusal word into the journal, and the same call three times over is accompanied
+	// three times rather than stopped once and argued with twice.
+	const h = host({ mode: () => "note" });
+	for (let i = 0; i < 3; i += 1) {
+		const event = bash(`cat tools/agent-rules/AGENTS.md`, { toolCallId: `accompany-${i}` });
+		const call = await h.pi.fire("tool_call", event);
+		assert.ok(!call || call.block === undefined, `the ${i + 1}-th call at the row is stopped by nothing`);
+		const answer = await h.pi.fire("tool_result", event);
+		assert.match(answer.content.at(-1).text, /\[route\][^\n]*read-a-file/, "the answer carries the line naming the row and its tool");
+		assert.doesNotMatch(answer.content.at(0).text, /\[route\]/, "the caller's own bytes come back unaltered");
 	}
 });
 

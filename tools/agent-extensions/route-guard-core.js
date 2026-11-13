@@ -349,6 +349,13 @@ export const ROUTE = new Map([
  *   at once and then left alone.
  *
  * A ceiling of zero asks the guard to refuse nothing at all. A row missing from this map is refused once.
+ *
+ * The stance this machine runs moved from `escalate` to `note` on 2026-11-13, and these numbers stayed, because the
+ * reading that made the move named them as its instrument rather than as its subject: over the two days `escalate`
+ * was live the guard touched four of 1 260 shell calls while 1 150 of those calls answered a question of the table,
+ * and the session that landed the move reached refusal 8 of 12 on `read-a-file` without the shell's share moving.
+ * A reading that wants both sides of it turns the old stance back with `PIBOT_ROUTE_GUARD=escalate`, and the block
+ * paths of `decide` are what that reading will find waiting for it.
  */
 export const CEILINGS = new Map([
 	["read-a-file", 12],

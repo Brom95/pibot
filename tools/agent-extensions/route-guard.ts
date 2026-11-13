@@ -17,7 +17,8 @@
 // tool has read the pointer, and the table itself says the shell keeps its half of the rows.
 //
 // Installed as route-guard/index.ts by tools/agent-extensions/install.sh; a new pi process loads it, and a
-// running one keeps the tools it started with. The policy is PIBOT_ROUTE_GUARD: `escalate` (the default) refuses
+// running one keeps the tools it started with. The policy is PIBOT_ROUTE_GUARD: `note` is the machine's stance
+// since 2026-11-13 (it accompanies a call at a routed row and never stops one), `escalate` refuses
 // a row once and answers it in place the second time, `block` refuses every time it can, `note` only speaks
 // afterwards, `off` says nothing at all.
 
@@ -81,10 +82,13 @@ type ContentBlock = { type: string; text?: string; [key: string]: unknown };
 
 /**
  * The mode of the moment, read at the call: a session can be switched over without a restart of the machine.
+ *
+ * The default is `note`. The measurement that moved it off `escalate` is written under `CEILINGS` in the core, and
+ * `PIBOT_ROUTE_GUARD=escalate` turns the old stance back on for a reading that wants both sides of it.
  */
 function modeFromEnv(): string {
 	const fromEnv = typeof process !== "undefined" && process.env ? process.env.PIBOT_ROUTE_GUARD : undefined;
-	return String(fromEnv === undefined || fromEnv.trim() === "" ? "escalate" : fromEnv).trim().toLowerCase();
+	return String(fromEnv === undefined || fromEnv.trim() === "" ? "note" : fromEnv).trim().toLowerCase();
 }
 
 /**

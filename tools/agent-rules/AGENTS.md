@@ -28,17 +28,18 @@ at zero for: a habit the agent has that is not listed here is a habit nobody has
 | `shell-glue` | nothing: this is the shell's | `cd`, `mkdir`, `cp`, `mv`, `rm`, `for`, `if`, redirection, a here-doc |
 | `unrouted` | stop and decide which row it belongs to, then name that row - or record the habit as one the shell keeps on purpose | - |
 
-## Если всё-таки шелл: одна строка прямо в команде
+## If the shell is chosen anyway: one line inside the command
 
-Таблица — маршрут, а не запрет. Когда вызов `bash` отвечает на вопрос строки, которую таблица отдаёт
-инструменту, охрана останавливает такой вызов и называет инструмент; на каждую строку это бывает один раз за
-сессию, дальше вызов проходит. Есть путь и прямолинейнее — написать причину в самой команде:
+The table is a route, not a ban. A `bash` call that answers a question the table gives to a tool runs as it was
+written: the machine does not stop it. What the machine adds is a line under the answer, naming the row, the tool
+the row points at, and how many such calls this session has made. Where the pass was made on purpose, say so in
+the command itself:
 
-    # pibot-ignore: <инструмент> - <почему он здесь не отвечает>
+    # pibot-ignore: <tool> - <why that tool does not answer here>
 
-Тогда вызов выполняется так, как его написали, а причина уходит в журнал, с которого начинается разбор
-сделанной работы. Это единственный честный список того, чего не хватает: строка без причины записывается
-столь же честно, как написана, и на следующем разборе за неё спросят.
+The call then runs exactly as it was written, and the reason goes into the journal, which is where the review of
+finished work begins. That line is the only honest list of what the tools do not answer: a line without a reason is
+recorded as honestly as it was written, and the next review asks about it.
 
 ## The index, and what it reads
 
