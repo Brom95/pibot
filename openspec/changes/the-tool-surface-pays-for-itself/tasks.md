@@ -153,6 +153,25 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       reason they are not patched here. Verify: the research file quotes the exact description each catalog ships
       today, the sentence that should replace it, and the command that would overwrite a hand-edit; the drift
       report answers `unowned` for both catalogs.
+- [ ] 5.6 A skill the dispatcher owns stops paying for its description in every request: the frontmatter line
+      `disable-model-invocation: true` keeps it out of the model's listing, and the skill's own `pibot-trigger` line
+      is what brings it back when the situation calls for it. Chosen over shortening descriptions by hand, because a
+      hand-shortened paragraph is rewritten every time the skill grows, while a trigger line is one line the
+      dispatcher already reads. Landed 2026-11-13 on four skills with sharp triggers (`own-the-tool`,
+      `openspec-artifact-writing`, `self-review`, `log-diagnosis`); the broad ones stay listed on purpose, since a
+      missed trigger there is a silent loss of the answer's shape rather than a visible one. Verify:
+      `node tools/measure/prompt-surface.mjs` prints a nonzero count of skills hidden by their own frontmatter and a
+      listed cost under the 15 690 bytes of 2026-11-13; `tools/agent-skills/skill-triggers.test.mjs` fails when a
+      skill hides itself without declaring a trigger, because a hidden skill with no trigger is a skill nobody can
+      reach.
+- [ ] 5.7 The catalogs another repository's installer ships are hidden the same way without touching their files: the
+      dispatcher drops from the listing the skills its own registry claims, and names each dropped one in the
+      session's map instead - name, trigger, path, one line where a paragraph was. This is the route 5.3's
+      constraint leaves open: no row here is ticked by editing ripwire's or pi-lens's files on this machine, and a
+      runtime drop edits nothing on disk. Verify: a test on the handler shows a claimed skill leaving the loaded list
+      and its map line arriving; `prompt-surface.mjs` prints a listed cost under the byte count of the run before it;
+      and the dropped skills stay reachable by name and by path, which is what the four entries of 2026-11-13 at 632,
+      586, 579 and 555 bytes of listing became.
 - [x] 5.4 Make `tools/measure/knowledge-hygiene.py` speak of the tree of 2026-11-10: a project rule file and a
       note file that the reader removed are reported `absent` with the commit that removed them (`2eb272f`,
       2026-11-10), the machine-wide file the installer writes is named as where the shared rules live, and the

@@ -4,6 +4,9 @@ description: Check the latest log entries before diagnosing or fixing bugs. Use 
 allowed-tools: Bash(journalctl:*), Bash(tail:*), Bash(head:*), Bash(grep:*), Bash(ls:*), Bash(cat:*), Bash(jq:*)
 license: MIT
 compatibility: Requires systemd user journal access for the pibot service.
+# The dispatcher delivers this skill when the reader's words name a broken thing, so the description is not paid for
+# in every request. A skill hidden here must declare a trigger - the paired test says so.
+disable-model-invocation: true
 metadata:
   author: brom
   version: "1.0.0"

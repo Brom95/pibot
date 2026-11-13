@@ -1,6 +1,9 @@
 ---
 name: openspec-artifact-writing
 description: Write the artifacts of one OpenSpec change in the shape a repository validates - a proposal with Why/What Changes/Capabilities/Impact, a spec delta whose MODIFIED requirements are copied whole, a design of numbered decisions, and task rows whose Verify line says what fails when the requirement does not hold. Use when opening a change, writing or editing proposal.md, tasks.md, design.md or a specs/ delta, or when a change is about to be archived.
+# Delivered by the dispatcher on the `pibot-trigger` below, so its description stays out of every request it is not
+# needed in. A skill hidden here must declare a trigger - `tools/agent-skills/skill-triggers.test.mjs` says so.
+disable-model-invocation: true
 metadata:
   pibot-trigger: path:openspec/changes/**
 ---

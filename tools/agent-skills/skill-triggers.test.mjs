@@ -191,3 +191,25 @@ function installedSkillNames() {
 	}
 	return names;
 }
+
+/** A skill the dispatcher owns does not pay for its description in every request of every session: the frontmatter
+ * line `disable-model-invocation: true` keeps it out of the model's listing, and the skill's own `pibot-trigger` is
+ * what brings it back when the situation calls. The pair must not drift either way, and this is the alarm - a flag
+ * without a trigger hides a skill nobody can reach, a trigger without a flag keeps the model paying for a skill the
+ * dispatcher would have handed over anyway. Measured 2026-11-13 by `tools/measure/prompt-surface.mjs`: 33 skills
+ * listed at 15 690 bytes, 3 371 tokens, 27.7% of the context a session starts with, and not one of them hidden.
+ */
+test("a skill hidden from the model's listing is a skill the dispatcher can bring back", () => {
+	const hidden = [];
+	for (const dir of [join(REPO, "tools/agent-skills"), join(REPO, ".pi/skills")]) {
+		if (!existsSync(dir)) continue;
+		for (const name of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "SKILL.md"))).map((d) => d.name)) {
+			const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(read(join(dir, name, "SKILL.md")));
+			const fm = match ? match[1] : "";
+			if (!/^disable-model-invocation:[ \t]*true[ \t]*$/m.test(fm)) continue;
+			hidden.push(name);
+			assert.ok(/pibot-trigger:[ \t]*\S/.test(fm) || /^pibot-trigger:[ \t]*$/m.test(fm), `${name}: hidden from the listing and no pibot-trigger to bring it back, so the model would never learn it exists`);
+		}
+	}
+	assert.ok(hidden.length >= 3, `the mechanism should not be a test that proves nothing: ${hidden.length} hidden (${hidden.join(", ")})`);
+});

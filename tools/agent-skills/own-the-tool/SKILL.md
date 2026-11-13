@@ -1,6 +1,9 @@
 ---
 name: own-the-tool
 description: Which tool answers which question on this machine. Use it whenever a shell command, a bare read or a plain edit was about to answer a question the routing table already gave to a tool - including when a guard just commented on that call.
+# The dispatcher owns this skill: it delivers it on the `pibot-trigger` below, so pi keeps its description out of
+# every request. A skill hidden here must declare a trigger - `tools/agent-skills/skill-triggers.test.mjs` says so.
+disable-model-invocation: true
 metadata:
   pibot-trigger: [direct-call, row:unrouted]
   pibot-max-chars: 700

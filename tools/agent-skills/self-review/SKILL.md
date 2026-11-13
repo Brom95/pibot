@@ -1,6 +1,9 @@
 ---
 name: self-review
 description: After finished work, and only on the reader's word, measure the session that just ended - which tool answered, what the run cost (compactions, tokens, failures, how it ended), what the agent said was missing - and propose changes to pibot's own skills, extensions and settings as predictions, judged next time by the numbers. Load when the reader asks for a review or a self-improvement pass, and at the end of a finished run to offer one line.
+# The reader's word is the trigger, and the dispatcher hands this skill over on it, so the description stays out of
+# the requests where nobody asked for a review. A skill hidden here must declare a trigger - the paired test says so.
+disable-model-invocation: true
 metadata:
   author: brom
   version: "1.2.0"
