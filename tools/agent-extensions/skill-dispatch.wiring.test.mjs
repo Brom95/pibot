@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { attach } from "./skill-dispatch.ts";
+import { attach, productionClassify } from "./skill-dispatch.ts";
 
 const MAP = "КАРТА: pi's own 21, pibot's own 12. навык own-the-tool - direct-call.";
 
@@ -157,6 +157,30 @@ test("2.1 each boundary fires only the situations that live there", () => {
 	const watched = h.journal().slice(mid);
 	assert.deepEqual(watched.map((j) => [j.decision, j.skill, j.mode]), [["watched", "plain-russian-prose", "watch"]], "the finished answer is recorded");
 	assert.ok(!watched.some((j) => j.chars > 0), "and a watch puts nothing in the window");
+});
+
+test("2.3 the classifier production actually uses is the seam the history hint stands on", () => {
+	// Every other test in this file hands the dispatcher a made-up classifier, which is right for holding the
+	// dispatcher to its own promises and wrong for holding two files of this repository to one agreement. This one
+	// wires the real `productionClassify` in and asks what a `git log` from a live session arrives as: a row with an
+	// owner, named in the line that reaches the model - and a `git commit`, which the reader keeps for the shell,
+	// arriving as no rule at all.
+	const h = host({ deps: { classify: productionClassify() } });
+	const before = h.journal().length;
+	assert.equal(h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "gh1" }, input: { command: "git log --oneline -20" } }), undefined, "the call runs as the agent wrote it");
+	assert.ok(
+		h.journal().slice(before).some((j) => j.decision === "delivered" && j.trigger === "direct-call" && j.skill === "own-the-tool"),
+		"the asking verb is caught at the call by the classifier the machine really runs",
+	);
+	const after = h.pi.fire("tool_result", { toolCallId: "gh1", content: [{ type: "text", text: "a7f3c21 fixture: the 3rd commit" }] });
+	const texts = (after?.content || []).map((c) => c.text || "");
+	assert.match(texts.join("\n"), /history-questions/, "the hint names the row");
+	assert.match(texts.join("\n"), /git_history/, "and the owner of that row, in the same breath");
+
+	// The writing verb: the reader's row, the shell's answer, and no rule to say so.
+	const quiet = h.journal().length;
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "gc1" }, input: { command: "git commit -m 'git-history: a line'" } });
+	assert.equal(h.journal().length, quiet, "a call in the row the shell keeps on purpose fires nothing and records nothing");
 });
 
 test("2.1 a call at a row another tool owns is caught at the call and answered at the result", () => {

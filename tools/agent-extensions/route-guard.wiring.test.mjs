@@ -91,6 +91,16 @@ test("PIBOT_ROUTE_GUARD=note leaves the call alone and speaks afterwards; =off s
 	const noted = host({ mode: () => "note" });
 	assert.equal(await noted.pi.fire("tool_call", bash("cat main.go")), undefined, "note mode never blocks");
 	assert.match((await noted.pi.fire("tool_result", bash("cat main.go"))).content.at(-1).text, /read-a-file/);
+	// The history row, read the way this machine actually runs the guard (PIBOT_ROUTE_GUARD=note): the four asking
+	// verbs of git arrive at a row of their own and the line names their owner, which is the half of row 2.3 of
+	// universal-triggers-and-rows-with-owners that lives here rather than in the classifier's own file. A note that
+	// named the row without naming the tool would send the caller back to the table to look the owner up - and the
+	// whole argument for a row with an owner is that nobody has to look anything up mid-call.
+	const historyCall = bash("git log --oneline -20");
+	assert.equal(await noted.pi.fire("tool_call", historyCall), undefined, "and the asking verb is never blocked under note");
+	const historyLine = (await noted.pi.fire("tool_result", historyCall)).content.at(-1).text;
+	assert.match(historyLine, /history-questions/, "git log is met at the row of asking");
+	assert.match(historyLine, /git_history/, "and the owner is named in the same sentence, not left to be remembered");
 
 	const off = host({ mode: () => "off" });
 	assert.equal(await off.pi.fire("tool_call", bash("cat main.go")), undefined);

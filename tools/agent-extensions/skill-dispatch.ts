@@ -175,7 +175,15 @@ function compose(rule: Rule, facts: Facts, deps: Deps, mapText: string | null): 
 			if (body === null) return null;
 			return `Навык «${rule.skill}» прочитан машиной вместо вас, потому что момент пришёл (${rule.trigger}). Файл: ${rule.skillFile}\n\n${body}`;
 		}
-		const why = rule.why ? rule.why : facts.route ? `вопрос строки «${facts.route.row}», на него отвечает ${facts.route.tool}` : rule.trigger;
+		// The owner of the row is named whatever the rule chose to say about why it fires. This is the whole point
+		// of giving a row an owner (the reader's ask behind universal-triggers-and-rows-with-owners: a hint that says
+		// "this is a table row" without saying whose row it is sends the caller back to the table mid-call, which is
+		// the cost the tool was supposed to remove). A rule's own `why` is kept - it is the general reason the rule
+		// exists - and the row and its owner are added to it, not traded for it.
+		const routePart = facts.route
+			? `строка «${facts.route.row}»${facts.route.tool ? `, на неё отвечает ${facts.route.tool}` : ", у которой пока нет хозяина"}`
+			: rule.trigger;
+		const why = rule.why ? `${rule.why} - ${routePart}` : routePart;
 		return (
 			`[pibot] Вызов - ${why}. Навык «${rule.skill}» объясняет, чем это спрашивают: ${rule.skillFile}. ` +
 			`Если строка таблицы здесь не отвечает - напишите в команде «# pibot-ignore: <инструмент> - <почему>».`
@@ -402,8 +410,13 @@ export function attach(pi: PiHost, deps: Deps) {
 /** What the classifier of production is: route-guard's own reading of the machine's table. The census, the guard and
  * this file count the same call the same way because there is one classifier and it is the one the report reads by.
  * The counts map is ours and thrown away: the guard's tally, its ceilings and its refusals are untouched by a read
- * that only wants to know which row a command sits in. */
-function productionClassify() {
+ * that only wants to know which row a command sits in.
+ *
+ * Exported because it is the seam between two files of this repository, and a seam tested only through a fake of
+ * itself is a seam nobody tests: the wiring test below hands the real one to the dispatcher and asks what a
+ * `git log` from a real session arrives as.
+ */
+export function productionClassify() {
 	// The counts map belongs to the core and holds one number per row: how many times that row has been asked in
 	// this reading. Ours is a scratch pad - the dispatcher wants the row and the tool of a call, nothing else - and
 	// it is thrown away with the closure. Declaring it as anything richer than what the core writes into it is a
