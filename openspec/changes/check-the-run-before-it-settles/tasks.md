@@ -102,3 +102,7 @@ New: `tools/measure/settle-account.mjs`, tested by `settle-account.test.mjs`.
 - [ ] 4.2 A reading names the ask's price in a live window and lands in the change's research file.
       Verify: the research file carries the window's start and end, the counts row 4.1 prints, and the
       decision they argue for - keep, narrow or withdraw - with the date.
+      One instrument, written 2026-11-13: the window is read with `node tools/measure/bash-census.mjs
+      --effect=<id>`, which is also what 6.6 of the-tool-surface-pays-for-itself and 6.2 of
+      universal-triggers-and-rows-with-owners ask their numbers from. A second reader built over the same window is
+      the failure this line names.

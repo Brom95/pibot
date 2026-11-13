@@ -397,6 +397,8 @@ because it was asked by hand; these rows make it count what it owns.
       the row's note.
 - [ ] 10.5 The pointer at a shell run lets a caller through the way the route guard does, and remembers the
       question rather than the sentence.
+      Revised 2026-11-13 under 6.4, which withdraws the refusal this row imitates: the pointer has nothing left to
+      let through, so what this row still carries is the memory of the question, not the way past the guard.
       Verify: measured 2026-11-12 in this very session - four consecutive refusals of `openspec validate
       the-tool-surface-pays-for-itself --strict`, each a new attempt because the pipeline around it changed
       (`| grep -viE`, `> /tmp/val-10.txt`, `| tail`), while the recognized verb and its arguments were the same

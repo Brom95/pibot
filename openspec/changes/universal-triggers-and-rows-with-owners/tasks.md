@@ -90,6 +90,9 @@
 - [ ] 6.2 Живой журнал за окно после включения печатает ряды нового ряда, их подсказки и цены очереди.
       Verify: `node tools/measure/bash-census.mjs --effect=<id>` и чтение журнала диспетчера по тому же окну печатают
       числа; если ни один вопрос ряда ещё не встретился - чтение говорит об этом словами, и строка остаётся открытой.
+      One instrument, 2026-11-13: this is the same reading 4.2 of check-the-run-before-it-settles and 6.6 of
+      the-tool-surface-pays-for-itself ask for - `bash-census.mjs --effect=<id>` beside the dispatcher's journal over
+      one window. The row keeps its own numbers; only the reader is shared.
 - [ ] 6.3 Запись о развёртке не должна зависеть от того, доживёт ли установщик до конца своего перезапуска.
       Verify: развёртывание, у которого `systemctl --user restart` обрывает процесс установщика (он стоит в группе
       управления того же юнита), всё равно оставляет в `~/.pibot/journal/effectiveness.jsonl` строку за своим
