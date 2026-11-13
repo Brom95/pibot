@@ -5,7 +5,7 @@
 ### Requirement: A run that wakes up reads where it stood before it touches anything
 
 When an agent comes back to work it did not finish - after a restart, a compaction, or a session picked up by
-another process - it reads the machine's own account of the state before it does any work: the last commits and
+another process - the agent SHALL read the machine's own account of the state before it does any work: the last commits and
 what is uncommitted, the open rows of every active change counted from the files, the last deploy recorded and
 the last asks made at a settle, the newest session named. It reads the run's own turns through the harness's own
 door. It does not repeat a step a commit and a closed row already prove, and it does not treat a folded page as
@@ -49,7 +49,7 @@ a lost one.
 
 ### Requirement: A woken session is sent to the reading, and is told nothing about its turns
 
-The bridge tells a session it has woken up in a new process. That sentence sends the run to the machine's own
+The bridge SHALL tell a session it has woken up in a new process. That sentence sends the run to the machine's own
 reading of where the work stood, and bans re-doing a step a commit and a closed task already prove. It says
 nothing about the run's turns, because at a reboot no turn is lost: the new process reads the session file whole.
 
