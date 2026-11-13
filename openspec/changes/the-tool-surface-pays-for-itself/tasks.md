@@ -110,6 +110,12 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       `repo_edit` 1, `openspec_tool_state` 1, `lens_diagnostics` 3. The bound that travels with this row is
       11.6's: a tool a session cannot be given may not be named in the rules, so the same change rewrites those
       names or names them with the verb that wakes them.
+      The seam pi actually gives, read in pi 1.5.2 on 2026-11-13 instead of guessed at: a returned
+      `ToolLoadoutChanges.hiddenDeclarations` (pi's `core/extensions/types.d.ts`, the interface of that name) takes
+      declared tools out of the request while they stay active and callable, and pi collects those returns only from
+      tools that are in the active set and not `hidden` (pi's `core/agent-session.js`, the loop over `hooks`). So the
+      hook rides on a tool this repository registers and that stays declared, and one hook covers the whole surface -
+      which is what makes this row a mechanism rather than a list of edits.
 - [ ] 3.3 Record the boundary between what this project configures and what the machine owns, so a clone does
       not acquire a machine-wide rule by accident. Verify: `.pi-lens.json` holds only entries whose truth ends at
       this repository, the drift report answers `unowned` for `<agent-dir>/APPEND_SYSTEM.md` and for the ripwire
@@ -247,6 +253,14 @@ the tools it routes between, and what is left in the rules file is the row names
       rules section under the 5 549 bytes of 2026-11-13 with the routing moved out of it, and names the tool-
       declaration section that grew by the same text; `node tools/measure/bash-census.mjs` still prints its buckets
       under the row names, read from the same map.
+      Read against pi 1.5.2 on 2026-11-13, and the shape this row first imagined does not exist. There is no knob by
+      which an extension hands guidelines for a tool it does not own: `promptGuidelines` is a field of a tool's own
+      definition (pi's `core/tools/read.js` and `core/tools/edit.js` each carry their own bullets that way), and the
+      only cross-tool lever is `prepareLoadout` returning `descriptions`, which replaces a declared tool's whole
+      description. Taking `read` and `bash` that way means holding a copy of pi's words and re-copying them whenever
+      pi rewords them - the copy this row's own test is written to fail on. So the routing stays in the rules file,
+      where the table already is, and the declaration side of this section is the hide-list of 3.2, which is the seam
+      that copies no one's words.
 - [ ] 6.4 A call that answers elsewhere is accompanied, not blocked. The ceiling of twelve refusals a row may meet
       in one session is withdrawn along with the block; the note that rides on the result stays, and the count of
       repeats is what speaks instead. The declaration line stays as what it always was: the caller's own record of a
