@@ -153,7 +153,7 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       reason they are not patched here. Verify: the research file quotes the exact description each catalog ships
       today, the sentence that should replace it, and the command that would overwrite a hand-edit; the drift
       report answers `unowned` for both catalogs.
-- [ ] 5.6 A skill the dispatcher owns stops paying for its description in every request: the frontmatter line
+- [x] 5.6 A skill the dispatcher owns stops paying for its description in every request: the frontmatter line
       `disable-model-invocation: true` keeps it out of the model's listing, and the skill's own `pibot-trigger` line
       is what brings it back when the situation calls for it. Chosen over shortening descriptions by hand, because a
       hand-shortened paragraph is rewritten every time the skill grows, while a trigger line is one line the
@@ -164,6 +164,7 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       listed cost under the 15 690 bytes of 2026-11-13; `tools/agent-skills/skill-triggers.test.mjs` fails when a
       skill hides itself without declaring a trigger, because a hidden skill with no trigger is a skill nobody can
       reach.
+  Measured 2026-11-13 on the live machine with `node tools/measure/prompt-surface.mjs`: before the change "skills: 33 listed at 15690 bytes (15385 entries + 305 wrapper), 0 hidden by their own frontmatter" — 3 371 tokens, 27.7% of the context a session starts with. After the deploy that carried the four frontmatter lines: "skills: 29 listed at 13670 bytes (13365 entries + 305 wrapper), 4 hidden by their own frontmatter" — the listing is 2 020 bytes smaller and four skills are hidden. The four are own-the-tool, openspec-artifact-writing, self-review, log-diagnosis, each declaring its own pibot-trigger. The paired test `tools/agent-skills/skill-triggers.test.mjs` ("a skill hidden from the model's listing is a skill the dispatcher can bring back") fails a run when a skill sets disable-model-invocation without declaring a trigger; the file runs 7 tests, 0 failures.
 - [ ] 5.7 The catalogs another repository's installer ships are hidden the same way without touching their files: the
       dispatcher drops from the listing the skills its own registry claims, and names each dropped one in the
       session's map instead - name, trigger, path, one line where a paragraph was. This is the route 5.3's
