@@ -28,12 +28,16 @@ const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
 const SKILL_INSTALL = join(HERE, "..", "agent-skills", "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js", "finish-guard.ts", "finish-guard-core.js", "skill-dispatch.ts", "skill-dispatch-core.js"];
+const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js", "finish-guard.ts", "finish-guard-core.js", "skill-dispatch.ts", "skill-dispatch-core.js", "git-history.ts", "git-history-core.js"];
 const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js", "finish-guard/index.ts", "finish-guard/finish-guard-core.js",
 	// The dispatcher carries route-guard's core beside its own (one classifier for the guard, the census and the
 	// dispatcher - design §5) and the repository's copy of the rules it reads. Both land inside its directory, so a
 	// module never sits at the top of `extensions/`, where pi would read it as an extension of its own.
-	"skill-dispatch/index.ts", "skill-dispatch/skill-dispatch-core.js", "skill-dispatch/route-guard-core.js", "skill-dispatch/skill-triggers.json"];
+	"skill-dispatch/index.ts", "skill-dispatch/skill-dispatch-core.js", "skill-dispatch/route-guard-core.js", "skill-dispatch/skill-triggers.json",
+	// The owner of the table's history row (change universal-triggers-and-rows-with-owners): the first extension of
+	// this repository that ships a tool because the table names one for a row. Its two files travel together - the
+	// argv and the window in the core, the registration and the child process in the entry point.
+	"git-history/index.ts", "git-history/git-history-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
 const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
 
@@ -291,6 +295,11 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// The dispatcher speaks at seven boundaries and registers no tool either. Loading it under pi's own loader is
 		// the point: an extension that cannot be loaded takes the whole process down with it.
 		"skill-dispatch": [],
+		// The first extension of this repository that ships a tool because the machine's table names one for a row:
+		// `history-questions` is answered by `git_history` (change universal-triggers-and-rows-with-owners). This
+		// line is the reason the table is allowed to name it at all - a row whose owner cannot be loaded is a row
+		// the guard refuses a caller into and the caller then cannot reach.
+		"git-history": ["git_history"],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");

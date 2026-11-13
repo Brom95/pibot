@@ -28,7 +28,8 @@ metadata:
 | `list-what-is-there` | `project_report` про репозиторий, `module_report` про один файл |
 | `count-something` | шелл считает сам: `wc`, `sort`, `uniq`, `cut`, `tr` |
 | `build-or-test` | шелл собирает и тестирует сам; долгое ожидание - через `bg_run` |
-| `version-history` | шелл ведёт историю сам: `git` в любом глаголе |
+| `version-history` | шелл ведёт историю сам: `git` в глаголах записи - add, commit, push, pull, branch, checkout, rebase, merge, reset, restore, stash, tag - и вся история, которую вы собираетесь менять |
+| `history-questions` | `git_history` для четырёх спрашивающих глаголов: status, diff, log, show. Отвечает он потому, что его ответ приходит в объявленном окне и говорит, сколько строк осталось и каким курсором читать дальше; у шелла такой границы нет, и он приносит всю историю целиком |
 | `the-machine-itself` | шелл спрашивает машину сам: `systemctl`, `journalctl`, `ps`, `kill`, `env`, `which` |
 | `the-index-tool` | ripwire (`mcp__ripwire__*`) или `repo_read`, `repo_edit` для этого репозитория |
 | `shell-glue` | шелл склеивает сам: `cd`, `mkdir`, `cp`, `mv`, `rm`, `for`, `if`, перенаправление |

@@ -15,6 +15,12 @@
 import core from "./skill-dispatch-core.js";
 import routeGuard from "./route-guard-core.js";
 
+// The module loader pi hands an extension provides `require` as a binding beside the module itself, not as a field
+// of globalThis: reading it off globalThis would return undefined on the machine and only look tidy in the
+// editor. An ambient declaration at the top level of a module is the way to name that binding for the compiler;
+// written inside a function, the same line is a syntax error the compiler refuses (TS1035).
+declare const require: (spec: string) => unknown;
+
 /** One rule of the plan: the machine's file merged over what the skills declared about themselves. The core builds
  * these; the type is here so this file's own reads - `.mode`, `.maxChars`, `.arg` - are checked and not guesses. */
 type Rule = {
@@ -303,7 +309,6 @@ export function attach(pi: PiHost, deps: Deps) {
 			// own ground is the machine's declaration, so this line says the same thing in every repository.
 			facts.touched = core.firstProductTouch({ tool, paths, root: cwd || deps.projectRoot(), owned: deps.machineAreas() });
 			if (facts.touched) facts.detail = `${tool} → ${facts.touched}`; // the journal names the file that made the moment
-			if (facts.touched) facts.detail = `${tool} → ${facts.touched}`; // the journal names the file that made the moment
 			if (tool === "bash" && command) {
 				const route = deps.classify(command);
 				if (route && route.tool) {
@@ -324,7 +329,7 @@ export function attach(pi: PiHost, deps: Deps) {
 			const run = state(session);
 			const id = payload?.toolCallId ?? payload?.toolCall?.id;
 			const waiting = id ? run.waiting.get(id) : undefined;
-			if (!waiting || !waiting.length) return undefined;
+			if (!id || !waiting || !waiting.length) return undefined;
 			run.waiting.delete(id);
 			const content = Array.isArray(payload?.content) ? payload.content : [];
 			return { content: [...content, ...waiting.map((w) => ({ type: "text", text: w.text }))] };
@@ -399,7 +404,11 @@ export function attach(pi: PiHost, deps: Deps) {
  * The counts map is ours and thrown away: the guard's tally, its ceilings and its refusals are untouched by a read
  * that only wants to know which row a command sits in. */
 function productionClassify() {
-	const counts = new Map<string, { total: number; unrouted: number; byTool: Record<string, number> }>();
+	// The counts map belongs to the core and holds one number per row: how many times that row has been asked in
+	// this reading. Ours is a scratch pad - the dispatcher wants the row and the tool of a call, nothing else - and
+	// it is thrown away with the closure. Declaring it as anything richer than what the core writes into it is a
+	// type error the compiler is right to refuse: the core does `counts.set(bucket, already + 1)`.
+	const counts = new Map<string, number>();
 	const st = { mode: "note", ceiling: 0, log: () => {}, counts };
 	return (command: string): { row: string; tool: string | null } | null => {
 		const decided = routeGuard.decide(command, { ...st, mode: "note" });
@@ -409,7 +418,6 @@ function productionClassify() {
 }
 
 function defaultDeps(): Deps {
-	declare const require: (spec: string) => unknown;
 	const proc = (globalThis as { process?: { env?: Record<string, string | undefined>; cwd?: () => string } }).process;
 	const env = proc?.env ?? {};
 	const home = env.HOME ?? "/root";

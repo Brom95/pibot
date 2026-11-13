@@ -39,7 +39,7 @@ function say(text) {
  * be allowed to disagree exactly as often as this report would be allowed to lie. The names go back out under
  * the names bash-census.test.mjs holds them by, because a measurement's API is its test's claim on it.
  */
-import { BUCKET, SEARCH_TOOLS, bucketOf, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
+import { BUCKET, GIT_READ_ROW, GIT_READ_VERBS, SEARCH_TOOLS, bucketOf, gitVerb, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words } from "../agent-extensions/route-guard-core.js";
 import { guardParagraph, guardWindow } from "./guard-journal.mjs";
 import { UNROUTED, loadGuidanceTable, installedTablePath } from "./tool-guidance.mjs";
 import { classifyTool } from "./tool-surface.mjs";
@@ -50,7 +50,7 @@ import { pinStdout } from "./cli-io.mjs";
 // Both halves, because the census needs these names as bindings of its own to count with, and its test holds
 // them as the module's public names: `export ... from` would hand the names to the test while leaving the
 // counting code below without them.
-export { BUCKET, SEARCH_TOOLS, bucketOf, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words };
+export { BUCKET, GIT_READ_ROW, SEARCH_TOOLS, bucketOf, gitVerb, heads, ignoreNote, needleOf, questionOf, segments, shapeOf, words };
 export { UNROUTED, installedTablePath, loadGuidanceTable, parseGuidanceTable, tableDrift } from "./tool-guidance.mjs";
 
 /**
@@ -79,7 +79,11 @@ export function makeGrouper({ table = null, coreMap = BUCKET } = {}) {
 	const drift = parsed ? { codeOnly: [], tableOnly: [] } : null;
 	if (parsed) {
 		for (const [head, name] of coreMap) if (!rows.has(name)) drift.codeOnly.push(`${head} -> ${name}`);
-		const reached = new Set(coreMap.values());
+		// A row a *verb* reaches is a row the guard can route to, whatever the head says: `git` is one word
+		// answering two questions. Reading only the heads here would print "the table has a row nothing leads to"
+		// about a row calls arrive at every day, and a drift line that is wrong every day is a drift line nobody
+		// reads.
+		const reached = new Set([...coreMap.values(), GIT_READ_ROW]);
 		for (const name of rows) if (name !== UNROUTED && !reached.has(name)) drift.tableOnly.push(name);
 		drift.codeOnly = [...new Set(drift.codeOnly)].sort();
 		drift.tableOnly.sort();
@@ -95,20 +99,32 @@ export function makeGrouper({ table = null, coreMap = BUCKET } = {}) {
 		if (rows && !rows.has(fromCode)) return UNROUTED;
 		return fromCode;
 	};
+	// The row of one segment of a command: the head's row, except for a `git` call, whose verb - and not its head -
+	// is what the table asks. The reading verbs of git left the shell's column on 2026-11-13 (the row
+	// `history-questions`, change universal-triggers-and-rows-with-owners), and a tally still counting them under
+	// the writing verbs would report a habit that had already moved as though it had not, in the same report that
+	// says the tool that moved it is answering nothing.
+	// The verb's row is honoured only when the installed table carries that row: a row the machine's rules do not
+	// name is not a row this report may print as though it did, and the code alone does not make one.
+	const rowOfSegment = (seg) => {
+		const word = bare(heads(seg)[0] || "");
+		if (word === "git" && (!rows || rows.has(GIT_READ_ROW)) && GIT_READ_VERBS.has(gitVerb(words(seg)))) return GIT_READ_ROW;
+		return groupBucket(heads(seg)[0]);
+	};
 	// A command with no head at all is a call nothing in the table can be about, which is what the table's own
 	// last row is for. Without a table read, the older label stays, because that is the honest description of what
 	// the counting did rather than a claim about a row.
 	const noHead = parsed ? UNROUTED : "nothing a head names";
 	const groupQuestion = (command) => {
 		const asked = segments(command)
-			.map((s) => heads(s)[0])
-			.filter(Boolean)
-			.map(groupBucket);
+			.map(rowOfSegment)
+			.filter(Boolean);
 		if (asked.length === 0) return noHead;
 		return asked.find((b) => b !== "shell-glue") || "shell-glue";
 	};
 	return {
 		bucketOf: groupBucket,
+		rowOf: rowOfSegment,
 		questionOf: groupQuestion,
 		table: parsed ? table.path : "",
 		source: parsed
@@ -136,6 +152,25 @@ export function countRoutable(t) {
 		else inShellRows += n;
 	}
 	return { inRoutable, inShellRows, unroutedCalls, known: routableRows.size > 0 };
+}
+
+/**
+ * The history row's own two numbers, printed beside the general ones and not instead of them.
+ *
+ * This is the first row the machine has ever given a tool of its own and then had to watch, and the watching is
+ * the reason the numbers are printed whatever they say (design §2 of universal-triggers-and-rows-with-owners):
+ * a row whose shell column does not thin after its owner exists goes back to the shell with a number in the
+ * justification, not with an argument. So the line is printed when the owner answered nothing too - that is the
+ * case the reader asked to be able to see.
+ *
+ * `shell` counts the calls still standing in the shell's column at this row, `tool` the calls the owner answered
+ * - both as the model asked them, which is the only place a habit can be measured at all.
+ */
+export function historyRow(t, toolName = "git_history") {
+	return {
+		shell: t.callBuckets.get(GIT_READ_ROW) || 0,
+		tool: (t.outer.get(toolName) || 0) + (t.inner.get(toolName) || 0),
+	};
 }
 
 /** The grouper a run uses when nobody handed it one: the installed table if the machine has one. */
@@ -383,7 +418,9 @@ export function countLines(lines, t = tally(), group = makeGrouper({}), bounds =
 					const h = heads(seg)[0];
 					if (!h) continue;
 					bump(t.heads, h);
-					bump(t.buckets, group.bucketOf(h));
+					// The row of the segment, verb and all - the same question the guard asks of the same call, so the
+					// report and the refusal cannot grow two stories about one command.
+					bump(t.buckets, group.rowOf(seg));
 					if (SEARCH_TOOLS.has(h)) bump(t.shapes, shapeOf(needleOf(seg)));
 				}
 				const un = segs.map((s) => heads(s)[0]).filter((h) => h && group.bucketOf(h) === "unrouted");
@@ -584,6 +621,14 @@ export function report(t, _argv = []) {
 				`${reach.unroutedCalls} in a row nobody has decided${t.substituted ? `, and the ${t.substituted} call(s) the guard answered in place are already out of this count` : ""}`,
 		);
 	}
+	// The row the machine grew an owner for, counted on its own terms. Both numbers, in both directions, printed
+	// whether or not the second one is flattering: this is the reading that decides whether the row stays.
+	const hist = historyRow(t);
+	say(
+		`  the four questions about history: ${hist.tool} answered by git_history, ${hist.shell} still asked of the shell` +
+			(hist.shell === 0 && hist.tool > 0 ? " - the shell's column at this row is empty, which is what an owner looks like" : "") +
+			(hist.tool === 0 ? " - the owner has answered nothing yet, which is the case the row is kept in the report to catch" : ""),
+	);
 	const unclaimed = byOrigin("unclaimed");
 	// The second table, asked for by flag: the census's first half says what the shell answered, and this half says
 	// what the generic tools answered when an OpenSpec question was theirs to answer. `--surface` is a flag because
@@ -681,6 +726,11 @@ export function ledgerRow(t, at = new Date().toISOString()) {
 			stamps_seen: t.stampsSeen || 0,
 			shell_calls_in_tool_rows: countRoutable(t).inRoutable,
 			shell_calls_in_shell_rows: countRoutable(t).inShellRows,
+			// The two numbers of the one row the machine has an owner for and a measurement of. They ride in the
+			// ledger because the decision the row lives under - does it thin, or does it go back to the shell - is
+			// made from a run of readings and not from one of them.
+			history_shell: historyRow(t).shell,
+			history_tool: historyRow(t).tool,
 			uncredited: t.uncredited || 0,
 			guardRow: t.guardAnswered ? Object.fromEntries(t.guardAnswered) : {},
 		// Which recorded change this window was cut at, and nothing else. Without it a ledger cannot tell a

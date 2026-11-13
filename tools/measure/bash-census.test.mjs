@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { record } from "./effect-journal.mjs";
 import { surfaceOwner } from "./bash-census.mjs";
-import { BUCKET, bucketOf, heads, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, tally, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger, countRoutable } from "./bash-census.mjs";
+import { BUCKET, GIT_READ_ROW, bucketOf, heads, historyRow, needleOf, questionOf, shapeOf, segments, words, callsInLine, countLines, countSessions, tally, report, makeGrouper, defaultGrouper, parseGuidanceTable, installedTablePath, resolveInstant, UNROUTED, ledgerRow, ledgerDelta, readLedger, countRoutable } from "./bash-census.mjs";
 
 /** One pi transcript record holding a single tool call, in the shape pi writes it.
  *
@@ -130,6 +130,52 @@ test("a tool the three lists do not name is counted as unclaimed and says so", (
 	assert.equal(printed, 1, "and it survives into the row a later reading is compared against");
 });
 
+test("the history row is counted twice, in the two columns that decide its fate", () => {
+	// Row 2.4 of universal-triggers-and-rows-with-owners, and the referee of the whole thing. A row that gains an
+	// owner has to be read by two numbers and not by one: how much of it the shell still answers, and how much the
+	// owner answers. Printed together, they let the next reading say the sentence the reader asked for - that a row
+	// which does not thin goes back to the shell with a number in the justification.
+	const asked = [
+		JSON.stringify({ type: "session", version: 3 }),
+		callRecord("bash", { command: "git status -s" }),
+		callRecord("bash", { command: "git log --oneline -20" }),
+		callRecord("bash", { command: "git diff HEAD~3 -- internal/pi/manager.go" }),
+	];
+	const still = countLines(asked, undefined, makeGrouper({}));
+	assert.equal(still.callBuckets.get(GIT_READ_ROW), 3, "three calls at the row, all of them the shell's");
+	assert.equal(historyRow(still).shell, 3);
+	assert.equal(historyRow(still).tool, 0, "and the owner answered nothing, which is the case the row is kept in the report to catch");
+	// Writing history is still the shell's row, unchanged, with the owner installed beside it.
+	const written = countLines([JSON.stringify({ type: "session", version: 3 }), callRecord("bash", { command: "git commit -m 'x: y'" }), callRecord("bash", { command: "git push" })], undefined, makeGrouper({}));
+	assert.equal(written.callBuckets.get("version-history"), 2, "the writing verbs stay where the reader put them");
+	assert.equal(historyRow(written).shell, 0, "and the history row is not their row");
+	// The fixture the Verify line asked for: the same four questions, asked of the owner instead. The shell's
+	// column at this row is zero, and the tool's is four - the ledger prints both so a run of readings can be read
+	// as a trend instead of as four separate anecdotes.
+	const gone = countLines([
+		JSON.stringify({ type: "session", version: 3 }),
+		callRecord("git_history", { what: "status" }),
+		callRecord("git_history", { what: "diff", at: "HEAD~3", path: "internal/pi/manager.go" }),
+		callRecord("git_history", { what: "log", limit: 20 }),
+		callRecord("git_history", { what: "show", at: "a7f3c21" }),
+		callRecord("bash", { command: "git commit -m 'measure: the row'" }),
+	], undefined, makeGrouper({}));
+	const moved = historyRow(gone);
+	assert.equal(moved.shell, 0, "the shell's column of the row is empty");
+	assert.equal(moved.tool, 4, "and all four questions are standing in the owner's column");
+	assert.equal(ledgerRow(gone).history_shell, 0, "both numbers ride into the ledger row, or the next reading has nothing to compare against");
+	assert.equal(ledgerRow(gone).history_tool, 4);
+	// A question asked from inside a codemode script is the owner's answer too: counting only the outer tool names
+	// would leave the row looking thin whenever the habit moved into a script.
+	const inside = countLines([JSON.stringify({ type: "session", version: 3 }), callRecord("codemode", { code: 'const a = await tools.git_history({ what: "log", limit: 5 });' })], undefined, makeGrouper({}));
+	assert.equal(historyRow(inside).tool, 1, "an answer reached from inside a script still counts as the owner's");
+	// And the row is routable: the table's answer cell names a tool, which is how the census knows the row is one
+	// the mechanism can reach at all.
+	const r = countRoutable(still);
+	assert.equal(r.inRoutable, 3, "without a table read the census calls every counted row reachable, and says so in its own source line");
+	assert.equal(r.known, false, "it also says it did not read a table, rather than pretending the number came from one");
+});
+
 test("a pipeline is counted as the questions it answers, not as one bash call", () => {
 	const lines = [
 		JSON.stringify({ type: "session", version: 3 }),
@@ -152,7 +198,13 @@ test("a pipeline is counted as the questions it answers, not as one bash call", 
 	assert.ok(t.buckets.get("shell-glue") >= 1, `cd is glue; the tally named: ${[...t.buckets.keys()]}`);
 	assert.ok(t.buckets.get("read-a-file") >= 2, "head and sed are both reading a file");
 	assert.equal(t.buckets.get("search-symbol-or-literal"), 2, "two greps");
-	assert.equal(t.buckets.get("version-history"), 1);
+	// `git log --oneline -3` used to be counted under `version-history`, the row of every git verb. On 2026-11-13
+	// the four asking verbs of git moved to a row of their own with an owner of their own (change
+	// universal-triggers-and-rows-with-owners), and a tally that went on counting an asking verb as a writing verb
+	// would be reporting a habit that had already moved as though it had not - in the same report that says the
+	// owner answering it is the change being measured.
+	assert.equal(t.buckets.get(GIT_READ_ROW), 1, "git log asks a question, so the tally puts it in the row of asking - and names that row by the constant the guard routes by, not by a string this file invented");
+	assert.equal(t.buckets.get("version-history"), undefined, "and nothing in this fixture writes history");
 	assert.equal(t.buckets.get("unrouted"), 1, `docker is no row of the table; the tally named: ${[...t.buckets.keys()]}`);
 
 	// One call, one row: the first thing in it that is not glue. These four rows add up to the four calls.

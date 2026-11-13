@@ -41,7 +41,7 @@ usage() {
                                                 [--force] [--list] [-h|--help]
 
   --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints, route-guard, finish-guard, skill-dispatch).
+  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints, route-guard, finish-guard, skill-dispatch, git-history).
   --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
   -h, --help        Показать эту справку и выйти.
@@ -50,7 +50,7 @@ PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ниче�
 EOF
 }
 
-known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\nroute-guard\nfinish-guard\nskill-dispatch\n"; }
+known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\nroute-guard\nfinish-guard\nskill-dispatch\ngit-history\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
@@ -88,6 +88,10 @@ files_for() {
     # machine's table through one classifier, and that is worth one extra copy of one file - a second pattern list
     # in the dispatcher would drift from the first, and the day they part the journal and the refusals describe
     # different days. The source stays one file in this repository; the install puts it where each reader looks.
+    git-history|git_history|git-history.ts)
+      printf "git-history.ts=git-history/index.ts\n"
+      printf "git-history-core.js=git-history/git-history-core.js\n"
+      ;;
     skill-dispatch|skill_dispatch|skill-dispatch.ts)
       printf "skill-dispatch.ts=skill-dispatch/index.ts\n"
       printf "skill-dispatch-core.js=skill-dispatch/skill-dispatch-core.js\n"

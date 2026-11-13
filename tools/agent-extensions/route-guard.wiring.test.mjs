@@ -70,7 +70,11 @@ test("the same row is refused once per session, and the second attempt through i
 
 test("a call the table leaves to the shell passes both seams without a word", async () => {
 	const h = host();
-	for (const command of ["git status", "go test ./...", "node tools/measure/bash-census.mjs"]) {
+	// `git status` was the example of a call the table leaves to the shell until 2026-11-13, when the four asking
+	// verbs of git gained an owner (change universal-triggers-and-rows-with-owners). The writing verb took its
+	// place here, because the claim of this test is exactly as true of it: the rows the table hands to the shell
+	// cost the machine no words at all.
+	for (const command of ["git commit -m 'measure: a line'", "go test ./...", "node tools/measure/bash-census.mjs"]) {
 		assert.equal(await h.pi.fire("tool_call", bash(command)), undefined, command);
 		assert.equal(await h.pi.fire("tool_result", bash(command)), undefined, command);
 	}

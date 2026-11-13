@@ -16,17 +16,71 @@ test("the rows the table gives to a tool are the rows the guard may speak about"
 	// this map: its answer is ripwire, a program the shell runs, and a guard that lectured a caller for typing
 	// `ripwire --grep=foo` would be punishing the right answer - and reading a substituted call back through the
 	// same map, it would punish it twice.
-	assert.deepEqual([...core.ROUTE.keys()].sort(), ["list-what-is-there", "read-a-file", "search-symbol-or-literal"]);
+	assert.deepEqual(
+		[...core.ROUTE.keys()].sort(),
+		// The history row joined the map on 2026-11-13, with change universal-triggers-and-rows-with-owners: the
+		// four asking verbs of git gained an owner of their own, `git_history`, and a row whose answer is a tool is
+		// by this file's own definition a row the guard may speak about. What stayed out is the writing half -
+		// `version-history` is the reader's row and the shell keeps it.
+		["history-questions", "list-what-is-there", "read-a-file", "search-symbol-or-literal"],
+	);
 	assert.equal(core.ROUTE.has("the-index-tool"), false, "the row the guard keeps its hands off");
+	assert.equal(core.ROUTE.has("version-history"), false, "the writing of history is the shell's, and the guard does not speak of it");
 	assert.equal(core.decide("ripwire --grep=resolveCachePath .", { counts: fresh() }).action, "run", "using ripwire directly is the row's own answer");
+	// Reachability, asked the way a row is actually reached. The older form of this check walked BUCKET looking
+	// for a head that led to each row, and it was a fair question while every row was named by one word. The
+	// history row broke that shape on purpose: `git` is one head answering two rows, so the question a row must
+	// answer is "does some real call arrive at it", and the answer to that is a call, not a word.
+	const REACHED_BY = new Map([
+		["read-a-file", "cat internal/pi/manager.go"],
+		["search-symbol-or-literal", "grep -rn resolveCachePath internal"],
+		["list-what-is-there", "tree -L 2 internal"],
+		["history-questions", "git log --oneline -5"],
+	]);
 	for (const bucket of core.ROUTE.keys()) {
-		const head = [...core.BUCKET.keys()].find((h) => core.BUCKET.get(h) === bucket);
-		assert.equal(core.BUCKET.has(head), true, `${bucket} is reachable from a command head`);
+		const call = REACHED_BY.get(bucket);
+		assert.ok(call, `${bucket} has a sample call to reach it by`);
+		assert.equal(core.questionOf(call), bucket, `${bucket} is reached by: ${call}`);
 	}
 });
 
+test("the four asking verbs of git are one row with one owner, and the writing verbs are the shell's", () => {
+	// Row 2.3 of universal-triggers-and-rows-with-owners, and the seam the whole change turns on: the reader's
+	// complaint was that a habit at a row with no owner is invisible. `git` is one head, so the verb is what
+	// decides - and this is the test that says so.
+	for (const command of ["git status", "git diff HEAD~3", "git log --oneline -20", "git show a7f3c21", "git -C /other/repo status", "git --no-pager log -5", "git -c core.pager=cat diff HEAD~1"]) {
+		const d = core.decide(command, { counts: fresh() });
+		assert.equal(d.bucket, "history-questions", `the row of: ${command}`);
+		assert.equal(core.ROUTE.get("history-questions").tool, "git_history", "and the row names its owner, in the table and nowhere in prose");
+	}
+	for (const command of ["git commit -m 'a: line'", "git push", "git add -A", "git branch -d old", "git rebase -i HEAD~3", "git checkout -- file", "git stash pop"]) {
+		const d = core.decide(command, { counts: fresh() });
+		assert.equal(d.bucket, "version-history", `the writing verb stays in the shell's row: ${command}`);
+		assert.equal(d.action, "run", `and the guard has nothing to say about it: ${command}`);
+	}
+	// A verb the tool has no answer for is neither row's to be refused over: it is unrouted, which is the row the
+	// table keeps for "nobody has decided anything about this habit yet".
+	assert.equal(core.questionOf("git blame internal/pi/manager.go"), "version-history", "blame is neither of the two rows' to be refused over");
+	// The two halves of a call about history are two questions, and the call is the first of them.
+	assert.equal(core.questionOf("git add -A && git status"), "version-history", "a call that writes history writes it, whatever verb follows");
+	assert.equal(core.questionOf("git status && git commit -m 'a: line'"), "history-questions", "and a call that starts by asking is counted as asking");
+	// The way a git read is still the shell's own: the ceiling, spent. After the two refusals of this row the
+	// guard stops speaking and the tally prints the row's number, which is the referee the reader asked for.
+	const counts = fresh();
+	assert.equal(core.decide("git status", { counts }).action, "block", "the first asking verb is refused once and named");
+	assert.match(core.decide("git log", { counts }).text, /refused 2 times per session and this is refusal 2 of 2/, "the ceiling the row carries is the ceiling the refusal names");
+	const third = core.decide("git diff HEAD~1", { counts });
+	assert.notEqual(third.action, "block", "after the ceiling the caller works its own way");
+	assert.equal(core.decide("git status", { counts, mode: "note" }).action, "note", "the observation stance annotates the row instead of blocking it");
+	assert.equal(core.decide("git status", { counts, mode: "off" }).action, "run", "and off means off");
+});
+
 test("the rows the shell keeps are never spoken about, however they are written", () => {
-	for (const command of ["git status", "go test ./...", "wc -l x.go", "ls -la | wc -l", "systemctl --user status pibot", "echo done", "find . -name '*.go' | head"]) {
+	// `git status` and `git log` were in this list until the history row got an owner (2026-11-13, change
+	// universal-triggers-and-rows-with-owners): the row that gives the shell's git verbs to the shell spoke of
+	// them never because they belonged to nobody. The writing verbs - `git commit`, `git push`, the rest - are
+	// held here exactly as they were, and the asking verbs are held two tests above.
+	for (const command of ["git commit -m 'a: line'", "git push origin main", "go test ./...", "wc -l x.go", "ls -la | wc -l", "systemctl --user status pibot", "echo done", "find . -name '*.go' | head"]) {
 		const counts = fresh();
 		assert.equal(core.decide(command, { counts }).action === "block", false, `the guard has nothing to say about: ${command}`);
 	}
@@ -82,7 +136,7 @@ test("each row is refused as often as its own answer is worth, and a number the 
 	assert.equal(core.ceilingFor("read-a-file", 0), 0, "the machine may ask the guard to refuse nothing at all");
 	assert.equal(core.ceilingFor("read-a-file", 9), 9, "or to refuse everything");
 	assert.equal(core.ceilingFor("read-a-file", null), 12, "null is not a number: it is the row deciding");
-	assert.deepEqual([...core.CEILINGS.keys()].sort(), ["list-what-is-there", "read-a-file", "search-symbol-or-literal"], "every row of ROUTE has a ceiling of its own, or it is refused by the default of one");
+	assert.deepEqual([...core.CEILINGS.keys()].sort(), ["history-questions", "list-what-is-there", "read-a-file", "search-symbol-or-literal"], "every row of ROUTE has a ceiling of its own, or it is refused by the default of one");
 	assert.deepEqual([...core.CEILINGS.keys()].sort(), [...core.ROUTE.keys()].sort());
 });
 

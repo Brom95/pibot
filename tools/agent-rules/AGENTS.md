@@ -21,7 +21,8 @@ at zero for: a habit the agent has that is not listed here is a habit nobody has
 | `list-what-is-there` | `project_report` for what a repository holds and where to start, `module_report` for one file | a directory that is not a project, `du`, `stat`, a walk of `$HOME`, `find` by mtime or size |
 | `count-something` | nothing: this is the shell's | `wc`, `sort`, `uniq`, `cut`, `tr` |
 | `build-or-test` | nothing: this is the shell's. A build or test run expected to outlive a minute goes through `bg_run` so the turn is not spent waiting on it - and the same is true of waiting on the machine itself (a deploy, a unit restart, a long `make`): a foreground `sleep` across a restart dies with the process that ran it | `go`, `gofmt`, `make`, `npm`, `node`, `python3`, `pytest`, `cargo` |
-| `version-history` | nothing: this is the shell's | `git` in all its verbs |
+| `version-history` | nothing: this is the shell's | `git` in its writing verbs: add, commit, push, pull, branch, checkout, rebase, merge, reset, restore, stash, tag - and any history you are about to change |
+| `history-questions` | `git_history` for the four asking verbs - status, diff, log, show - because its answer arrives in a stated window with the count of what is left and a cursor to read on; the shell has no such bound and pays for the whole history | a git call that writes; a git command this tool has no verb for (blame, shortlog, reflog arrive as their own question) |
 | `the-machine-itself` | nothing: this is the shell's | `systemctl`, `journalctl`, `ps`, `kill`, `env`, `which`, and reading one process's own `/proc` |
 | `the-index-tool` | ripwire's own tools (`mcp__ripwire__batch`, `mcp__ripwire__quality_delta`, `mcp__ripwire__edit_check`) or `repo_read` and `repo_edit` for this repository | the ripwire CLI when a shell step must consume its output |
 | `shell-glue` | nothing: this is the shell's | `cd`, `mkdir`, `cp`, `mv`, `rm`, `for`, `if`, redirection, a here-doc |

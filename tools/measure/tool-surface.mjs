@@ -67,6 +67,11 @@ export const PIBOT_OWN = new Set([
 	// share silently starts meaning something else.
 	"ripwire_state",
 	"ripwire_update",
+	// The owner of the table's history row, installed 2026-11-13 with change
+	// universal-triggers-and-rows-with-owners. Named here the same morning it went live, because a tool that is
+	// not in these lists is counted as `unclaimed` and the share the report quotes becomes a share of something
+	// else without saying when.
+	"git_history",
 	// The guard answers some calls in place of the shell: the transcript keeps the call the caller asked for, and
 	// the stamp on the answer says whose tool produced the bytes. Without this name those answers sat in
 	// `unclaimed`, which is the way a share quietly starts meaning something else - see creditGuardAnswers in

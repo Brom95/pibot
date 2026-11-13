@@ -249,13 +249,64 @@ export function heads(command) {
 }
 
 /**
+ * The row a `git` call belongs to is decided by its verb, not by its head.
+ *
+ * The head `git` answers two different questions and the table gives them to two different owners. `git add`,
+ * `git commit`, `git push`, `git branch`, `git rebase` write history, and the reader's own row `version-history`
+ * gives writing to the shell on purpose; `git status`, `git diff`, `git log`, `git show` ask what the history is,
+ * and an asking verb has an owner of its own: `git_history`, whose answer arrives bounded and with a cursor.
+ * The size is the whole argument for the owner (design §5 of universal-triggers-and-rows-with-owners): a shell
+ * `git log` brings as many lines as the repository holds, and the reader's window pays for all of them. A tool
+ * without a bound would be a rename, not an owner, so the bound and the cursor are the row, not garnish.
+ *
+ * The verb is the first word after `git` that is neither a flag nor the value of a flag that takes one. `git -C
+ * /other/repo log` asks the same question as `git log`; `git -c core.pager=cat diff` asks it with the pager off.
+ * A head that is not `git`, or a git verb no one has claimed, keeps the head's own row, which is what the old
+ * map said and still says.
+ */
+export const GIT_READ_ROW = "history-questions";
+export const GIT_READ_VERBS = new Set(["status", "diff", "log", "show"]);
+/** The global flags git reads before its verb, and take the next word as their value. */
+const GIT_VALUE_FLAGS = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--output"]);
+
+/** The verb a `git` call was given, or "" when the call never got past its flags. */
+export function gitVerb(wordList) {
+	const ws = Array.isArray(wordList) ? wordList : words(wordList);
+	for (let i = 1; i < ws.length; i++) {
+		const w = ws[i];
+		if (GIT_VALUE_FLAGS.has(w)) { i++; continue; }
+		if (w.startsWith("-")) continue;
+		return w.toLowerCase();
+	}
+	return "";
+}
+
+/**
+ * The row one segment of a command answers: the head's row, unless the head is `git` and the verb is a reading
+ * one. The guard, the hint and the tally all ask this one function, which is the whole reason the map lives in a
+ * core file at all: a rule that counts and a rule that interrupts may disagree exactly as often as a report is
+ * allowed to lie.
+ */
+export function rowOfSegment(segment) {
+	const head = heads(segment)[0] || "";
+	if (head === "git") {
+		const verb = gitVerb(words(segment));
+		if (GIT_READ_VERBS.has(verb)) return GIT_READ_ROW;
+		// A git verb the tool has no answer for stays where it was. Routing blame, shortlog or reflog to a row
+		// whose owner cannot answer them would be a pointer into a wall, and a refusal that ends in "the tool
+		// cannot do it" costs a turn and teaches the caller that the table lies.
+		return bucketOf(head);
+	}
+	return bucketOf(head);
+}
+
+/**
  * The one question a bash call answers: the first thing in it that is not glue the shell had to do on the way.
  */
 export function questionOf(command) {
 	const asked = segments(command)
-		.map((s) => heads(s)[0])
-		.filter(Boolean)
-		.map(bucketOf);
+		.map(rowOfSegment)
+		.filter(Boolean);
 	if (asked.length === 0) return "nothing a head names";
 	return asked.find((b) => b !== "shell-glue") || "shell-glue";
 }
@@ -268,6 +319,7 @@ export function questionOf(command) {
  * answers 0 for a name no session can be given, and route-guard.wiring.test.mjs holds this set against it.
  */
 export const ROUTE = new Map([
+	[GIT_READ_ROW, { tool: "git_history", alt: "the writing verbs stay the shell's: add, commit, push, branch, rebase - and so is any history you are about to change" }],
 	["read-a-file", { tool: "read", alt: "read_symbol / read_enclosing for the body of a named symbol" }],
 	["search-symbol-or-literal", { tool: "symbol_search", alt: "ast_grep_search for a code shape" }],
 	["list-what-is-there", { tool: "project_report", alt: "module_report for one file" }],
@@ -301,6 +353,13 @@ export const ROUTE = new Map([
 export const CEILINGS = new Map([
 	["read-a-file", 12],
 	["search-symbol-or-literal", 6],
+	// The history row's own number, and it is small on purpose. The row is new: nobody has measured a shell git
+	// call thinning because of `git_history` yet, and the referee of this row is the tally (tasks 2.4 of
+	// universal-triggers-and-rows-with-owners), not this file. Two refusals make the pointer, and after them the
+	// caller works its own way with the number of its row printed in the next report - which is the sentence the
+	// reader asked for from the beginning: a row that does not thin after its tool exists goes back to the shell
+	// with a number in the justification, not with an argument.
+	[GIT_READ_ROW, 2],
 	["list-what-is-there", 2],
 ]);
 
@@ -638,4 +697,4 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
  * (repo-index-core.js, artifact-hints-core.js), because the installed copy sits in its own directory and one
  * import there is the shape that survives being copied.
  */
-export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, searchQuestion, substituteFor, ignoreNote, decide };
+export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, GIT_READ_ROW, GIT_READ_VERBS, gitVerb, rowOfSegment, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, searchQuestion, substituteFor, ignoreNote, decide };
