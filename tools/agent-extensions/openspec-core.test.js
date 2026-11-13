@@ -547,3 +547,43 @@ test("an argument the action does not read is answered without reprinting the to
 	assert.match(got.error, /does not take type, strict/);
 	assert.match(got.error, /this action reads: item, store/, "the refusal lists what the action reads: " + got.error);
 });
+
+// --- a Verify that wraps is one criterion, not its first clause (change
+// rows-answer-carries-the-verify-line, rows 1.1, 1.2, 1.6). Measured in the session of 2026-11-13: 6 of 28
+// wasted calls were a shell read of a tasks.md, and every one of them began where a quoted criterion ended
+// mid-sentence.
+
+const WRAPPED_TASKS = [
+	"# Tasks",
+	"",
+	"## 1. The criterion is read whole",
+	"",
+	"- [ ] 1.1 First row of the fixture.",
+	"  - Verify: the answer names the field it looked for, says what it did not find, and states",
+	"    that no client floor is added; the word that lives only on the last",
+	"    line is zephyr-line.",
+	"- [x] 1.2 Second row, already closed.",
+	"  - Verify: a criterion that fits one line.",
+	"  - Measured 2026-11-12: the note that proves the second row, with its own tail.",
+	"",
+].join("\n");
+
+test("a Verify that wraps over three lines parses as one sentence (1.1)", () => {
+	const rows = core.parseTasks(WRAPPED_TASKS);
+	assert.equal(rows.length, 2);
+	const v = rows[0].verify;
+	assert.equal(v, "the answer names the field it looked for, says what it did not find, and states that no client floor is added; the word that lives only on the last line is zephyr-line.", "the three lines arrive as one sentence, joined with single spaces: " + v);
+	assert.match(v, /zephyr-line\.$/, "the tail the file holds is in the criterion the agent is given");
+});
+
+test("a measured note under a row is not part of its criterion (1.2)", () => {
+	const rows = core.parseTasks(WRAPPED_TASKS);
+	assert.doesNotMatch(rows[0].verify, /Measured 2026-11-12/, "a note a closed row carries is not a criterion");
+	assert.doesNotMatch(rows[0].verify, /its own tail/);
+	assert.equal(rows[1].verify, "a criterion that fits one line.", "the next row's own Verify stays its own, and its note stays a note");
+});
+
+test("a Verify written on one line is untouched (1.6)", () => {
+	const rows = core.parseTasks("- [ ] 9.9 A plain row.\n  - Verify: one line, no wrap.\n");
+	assert.equal(rows[0].verify, "one line, no wrap.");
+});

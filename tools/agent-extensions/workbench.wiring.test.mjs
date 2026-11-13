@@ -857,3 +857,64 @@ test("the project argument is `project`, and no property of these tools is `path
 	rmSync(root, { recursive: true, force: true });
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+// --- the criterion reaches the agent whole: in the rows answer, in the whole-change answer, and in the
+// refusal of a close without evidence (change rows-answer-carries-the-verify-line, rows 1.3-1.5). Measured
+// 2026-11-13: 6 of 28 wasted calls were a shell read of a tasks.md, each one starting where a quoted Verify
+// stopped mid-sentence.
+
+const WRAP_TASKS = [
+	"# Tasks",
+	"",
+	"## 1. The criterion is read whole",
+	"",
+	"- [ ] 1.1 First row of the fixture.",
+	"  - Verify: the answer names the field it looked for, says what it did not find, and states",
+	"    that no client floor is added; the word that lives only on the last",
+	"    line is zephyr-line.",
+	"- [x] 1.2 Second row, already closed.",
+	"  - Verify: a criterion that fits one line.",
+	"  - Measured 2026-11-12: the note that proves the second row, with its own tail.",
+	"",
+].join("\n");
+
+function wrapProject() {
+	const root = scratchProject(["wrap-change"]);
+	writeFileSync(join(root, "openspec", "changes", "wrap-change", "tasks.md"), WRAP_TASKS);
+	return root;
+}
+
+function wrapDeps() {
+	return fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+}
+
+test("the rows answer carries a wrapped criterion whole (1.3)", async () => {
+	const root = wrapProject();
+	const f = wrapDeps();
+	const res = await tool(f, "openspec_query").execute("v1", { action: "rows", args: { change: "wrap-change" }, project: root });
+	const body = text(res);
+	assert.match(body, /1 open of 2 rows \(1 closed\)/, "the counts stay the counts: " + body.split("\n")[0]);
+	assert.match(body, /zephyr-line\./, "the word that lives only on the wrapped line reaches the agent: " + body.slice(0, 500));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the whole-change answer carries the criterion whole too (1.4)", async () => {
+	const root = wrapProject();
+	const f = wrapDeps();
+	const res = await tool(f, "openspec_query").execute("v2", { action: "linked", args: { change: "wrap-change" }, project: root });
+	assert.match(text(res), /zephyr-line\./, "the open-rows part of the linked answer holds the whole sentence: " + text(res).slice(0, 500));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the closer quotes the whole criterion when it refuses a tick without evidence (1.5)", async () => {
+	const root = wrapProject();
+	const f = wrapDeps();
+	const res = await tool(f, "openspec_row_close").execute("v3", { change: "wrap-change", row: "1.1", evidence: "", project: root });
+	const body = text(res);
+	assert.match(body, /Verify line: the answer names the field it looked for/, "the refusal quotes the criterion from its own start: " + body.slice(0, 300));
+	assert.match(body, /zephyr-line\./, "and quotes it whole: " + body.slice(-300));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});

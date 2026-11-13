@@ -177,6 +177,7 @@ function parseTasks(text) {
 			verify: "",
 		};
 		let j = i + 1;
+		let verifyIndent = -1;
 		while (j < lines.length) {
 			const next = lines[j];
 			if (ROW.test(next)) break;
@@ -193,7 +194,17 @@ function parseTasks(text) {
 			if (!/^\s/.test(next)) break;
 			row.noteLines.push(next);
 			row.body.push(next);
-			if (/^\s*(?:[-*+]\s+)?(?:\*\*)?\s*verify\s*(?:\*\*)?\s*:/i.test(next)) row.verify = next.trim().replace(/^(?:[-*+]\s+)?(\*\*)?\s*verify(\*\*)?\s*:\s*/i, "");
+			if (VERIFY_LABEL.test(next)) {
+				// The old strip pattern ate the spaces after the colon; the shared label pattern stops at the colon,
+				// so the text is trimmed after the strip rather than by the pattern - the criterion must not gain a
+				// leading space on its way to the answer, where it is quoted after a label.
+				row.verify = next.trim().replace(VERIFY_LABEL, "").trim();
+				verifyIndent = indentOf(next);
+			} else if (verifyIndent >= 0 && verifyTail(next, verifyIndent)) {
+				row.verify += " " + next.trim();
+			} else {
+				verifyIndent = -1;
+			}
 			j++;
 		}
 		rows.push(row);
@@ -229,6 +240,25 @@ function findRow(rows, ref) {
 // The repository's own note shape, read from its archived tasks.md files: the measured line follows
 // the ticked row as an indented line, its label naming what was measured and when.
 const NOTE_LABEL = "Measured";
+
+// A Verify sentence that wraps is written on the label line and on lines indented deeper below it. The tail
+// belongs to the criterion: an agent handed only the label line closes the row on half a sentence, and goes to
+// the shell for the rest. Measured in the session of 2026-11-13: 6 of 28 wasted calls were a read of a
+// tasks.md that began exactly where such a quote had stopped.
+const VERIFY_LABEL = /^\s*(?:[-*+]\s+)?(?:\*\*)?\s*verify\s*(?:\*\*)?\s*:/i;
+const MEASURED_LABEL = /^\s*(?:[-*+]\s+)?\s*measured\b/i;
+
+function indentOf(line) {
+	return line.length - line.replace(/^\s+/, "").length;
+}
+
+// The lines that continue a Verify: indented deeper than the label line, and not a note of its own - a bullet
+// or a "Measured" line at any indent is a new note, not the end of a sentence. A "Measured" note at the same
+// indent as the label is the evidence of a closed row, and joining it would put last run's proof into the
+// criterion the next run has to satisfy.
+function verifyTail(line, verifyIndent) {
+	return indentOf(line) > verifyIndent && !MEASURED_LABEL.test(line) && !/^\s*[-*+]\s/.test(line) && !VERIFY_LABEL.test(line);
+}
 
 // The note a row should carry: the same marker the row already uses; failing that, the marker
 // the file uses; failing that, a plain indented line. Archived changes write "  - Verify: ...".
