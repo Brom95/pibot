@@ -30,6 +30,10 @@ usage() {
                              его машинные правила и его навыки.
       --extension=NAME       Установить только названные расширения через запятую
                              (известные: workbench, user-ask).
+      --allow-restart        Разрешить перезапустить живой сервис моста. Установка, запущенная из-под
+                             сессии агента, по умолчанию отказывается: перезапуск сервиса остановил
+                             бы процесс, который эту установку и попросил. Читателю из терминала
+                             этот флаг не нужен.
       --check                Только сообщить о состоянии объявленного окружения агента
                              (installed / differs / missing / unowned) и выйти; ничего не писать.
       --rehearse             Репетиция развёртывания: собрать бинарник, записать юнит, расширения
@@ -49,6 +53,7 @@ SKIP_AGENT_EXTENSIONS=0
 CHECK_ONLY=0
 NON_INTERACTIVE=0
 REHEARSE=0
+ALLOW_RESTART=0
 AGENT_EXTENSIONS_ONLY=""
 
 for arg in "$@"; do
@@ -58,6 +63,7 @@ for arg in "$@"; do
     --check) CHECK_ONLY=1 ;;
     --rehearse) REHEARSE=1; NON_INTERACTIVE=1 ;;
     --extension=*) AGENT_EXTENSIONS_ONLY="${arg#--extension=}" ;;
+    --allow-restart) ALLOW_RESTART=1 ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Неизвестный аргумент: ${arg}" ;;
   esac
@@ -110,6 +116,19 @@ if [[ "${CHECK_ONLY}" == "1" ]]; then
   # say "everything declared is installed" while the tool of a table row is not on the machine at all.
   bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --check || rc=$?
   exit "${rc}"
+fi
+
+# A run of this installer started by a session of the very bridge it restarts is a trap, and it was sprung
+# twice on 2026-11-13: `systemctl --user restart` stops the unit, and this script runs in that unit's process
+# tree, so both installs died half-done and the tool call that started each was reported as aborted. The unit
+# exports PIBOT_RESTART_PROJECT_DIR (the Environment= line written below), the daemon inherits it, and every
+# process the daemon starts inherits it with it - so one string tells whose shell this is. `--check` and
+# `--rehearse` touch no live service and pass; a run that means the restart says so with `--allow-restart`.
+if [[ "${REHEARSE}" != "1" && "${ALLOW_RESTART}" != "1" && -n "${PIBOT_RESTART_PROJECT_DIR:-}" ]]; then
+  printf 'ERROR: этот установщик запущен из-под моста, который он же и перезапускает (PIBOT_RESTART_PROJECT_DIR=%s): systemctl --user restart %s.service остановил бы процесс, который эту установку и попросил, и установка оборвалась бы на середине.\n' "${PIBOT_RESTART_PROJECT_DIR}" "${SERVICE_NAME}" >&2
+  printf '  Без перезапуска моста ставятся файлы агента: bash "%s/tools/agent-environment/agent-env.sh" install --repo-dir "%s" - он же ведёт расширения (%s/tools/agent-extensions/install.sh) и навыки (%s/tools/agent-skills/install.sh).\n' "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" >&2
+  printf '  Перезапуск моста - слово читателя: он запускает этот скрипт из терминала сам, либо передаёт --allow-restart, когда установка и должна перезапустить сервис.\n' >&2
+  exit 1
 fi
 
 # The drain window the daemon is given, and the stop deadline the unit must give it.
