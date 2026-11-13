@@ -279,6 +279,9 @@ export function readSession(path) {
 		if (m.role === "system" && !out.prompt) {
 			out.prompt = m.content || Object.values(m.sections || {}).join("\n");
 			out.sections = m.sections || {};
+			// Kept whole because the rules below ask which of the two places a session stores the prompt in, and
+			// answering that from `prompt` alone would mean having thrown the answer away first.
+			out.systemMessage = m;
 		}
 		if (Array.isArray(m.toolsAdded) && out.tools.length === 0) {
 			out.tools = m.toolsAdded.map((t) => ({ name: t.name || "?", bytes: bytesOf(JSON.stringify(t)) })).sort((a, b) => b.bytes - a.bytes);
@@ -299,8 +302,7 @@ export function sectionsOfMap(sections) {
 		.sort((a, b) => b.bytes - a.bytes);
 }
 
-/** Where a session carries no section map, split the text along its own headings: `# Title` up to the next. */
-export function sectionize(prompt) {
+/** Where a session carries no section map, split the text along its own headings: `# Title` up to the next. */export function sectionize(prompt) {
 	const lines = prompt.split("\n");
 	const sections = [];
 	let current = null;
@@ -329,6 +331,51 @@ export function estimateTokens(s) {
 		else other++;
 	}
 	return Math.round(ascii / 4 + other);
+}
+
+/**
+ * The MCP-entry question, and the name it splits on. This is the rule `agent-prompt-cost.py` carried until the
+ * row `5.5` of `the-tool-surface-pays-for-itself` retired that script and moved the question here, where the
+ * rest of "what does the fixed prompt cost" already lives.
+ */
+export const MCP_MARK = "ripwire";
+export const MCP_TAG_OPEN = "<mcp_servers>";
+export const MCP_TAG_CLOSE = "</mcp_servers>";
+
+/**
+ * Rule "on the wire": the block as this session was sent it, and inside it the lines naming one server - the
+ * figure one entry in `~/.pi/agent/mcp.json` costs every prompt this machine answers.
+ *
+ * pi puts the rendered prompt into `content` and its pieces into `sections`, and the entries this bridge writes
+ * store content as an empty string and keep only the sections. So the block is looked for in `content` first and
+ * in `sections.mcp_servers` next, and which one answered travels in the answer: a session that stores neither
+ * cannot be measured, and saying `null` is what says so. `namedBytes` counts the lines naming the mark and leaves
+ * their newlines out - a newline belongs to the block's total, not to the line a person would delete.
+ */
+export function mcpEntryOf(message, mark = MCP_MARK) {
+	if (!message || typeof message !== "object") return null;
+	const sections = message.sections;
+	const candidates = [
+		["content", message.content],
+		["sections.mcp_servers", sections && typeof sections === "object" ? sections.mcp_servers : undefined],
+	];
+	for (const [source, body] of candidates) {
+		if (typeof body !== "string" || !body.includes(MCP_TAG_OPEN)) continue;
+		const start = body.indexOf(MCP_TAG_OPEN);
+		const end = body.indexOf(MCP_TAG_CLOSE, start);
+		if (end === -1) continue; // an unclosed tag is not a block, and guessing where it ends would invent the figure
+		const block = body.slice(start, end + MCP_TAG_CLOSE.length);
+		const lines = block.split("\n");
+		const hits = lines.filter((l) => l.includes(mark));
+		return {
+			source,
+			bytes: bytesOf(block),
+			lines: lines.length,
+			named: hits.length,
+			namedBytes: hits.reduce((n, l) => n + bytesOf(l), 0),
+		};
+	}
+	return null;
 }
 
 /** What the model was served with at the start of the newest session, straight from pi's own accounting. */
@@ -405,6 +452,10 @@ export function measure(cwd = process.cwd(), agentDir = AGENT_DIR) {
 		},
 		context_files: context,
 		context_prose_bytes: contextBytes,
+		// The MCP-entry question, moved here by the row 5.5 when it retired `agent-prompt-cost.py`: what one entry of
+		// `~/.pi/agent/mcp.json` costs every prompt this machine answers. `null` is an answer, not a gap - it says
+		// this session stores neither the rendered prompt nor its `mcp_servers` section, so the figure is not in it.
+		mcp: mcpEntryOf(session.systemMessage),
 		model_context: {
 			limit_tokens: CONTEXT_LIMIT_TOKENS,
 			session_start_tokens: ctx.tokens,
@@ -423,6 +474,12 @@ export function report(cwd = process.cwd()) {
 	say(`skills: ${m.skills.listed} listed at ${m.skills.total_bytes} bytes (${m.skills.entries_bytes} entries + ${m.skills.wrapper_bytes} wrapper), ${m.skills.hidden} hidden by their own frontmatter`);
 	say(`  that is ${m.model_context.skills_share_of_context}% of the tokens the model was served with at the start of the newest session`);
 	say(`tool declarations: ${m.tools.count} tools, ${m.tools.bytes} bytes`);
+	const mcp = m.mcp;
+	say(
+		mcp
+			? `the mcp_servers block as this session was sent it (read from ${mcp.source}): ${mcp.bytes} bytes over ${mcp.lines} lines, of which ${mcp.namedBytes} bytes in ${mcp.named} line(s) naming "${MCP_MARK}"`
+			: `the mcp_servers block: this session stores neither the rendered prompt nor its mcp_servers section, so what one mcp.json entry costs is not in it to be read`,
+	);
 	say(`the prompt as sent: ${m.prompt.total_bytes} bytes, about ${m.prompt.total_tokens} tokens (${m.prompt.static_bytes} static, ${m.prompt.dynamic_bytes} rebuilt per request)`);
 	say(`the operator's prose, all sources: ${m.context_prose_bytes} bytes`);
 

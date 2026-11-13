@@ -14,6 +14,7 @@ Run:  python3 tools/measure/test_knowledge_hygiene.py
       python3 -m unittest discover -s tools/measure -p "test_*.py"
 """
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -148,9 +149,39 @@ class GuidanceNamesReachableTools(unittest.TestCase):
     def setUp(self):
         self.hygiene = load_script()
 
-    def test_live_guidance_names_no_closed_road(self):
-        hits = self.hygiene.closed_road_report(ROOT, MACHINE_HOME)
-        self.assertEqual([], hits, "%s is named as a road by %s" % (self.hygiene.CLOSED_ROAD, hits))
+    def test_live_guidance_names_no_road_the_machine_does_not_declare(self):
+        hygiene = self.hygiene
+        declared = hygiene.reachable_servers(os.path.join(MACHINE_HOME, "mcp.json"))
+        self.assertIsNotNone(declared, "this machine declares mcp.json, so the reach question has an answer here")
+        roads = hygiene.closed_road_report(ROOT, MACHINE_HOME)
+        self.assertIsNotNone(roads, "the same machine, the same question: the report answers it here")
+        self.assertEqual([], roads, f"living guidance names MCP servers this machine does not declare: {roads}")
+        print(f"\n  MCP servers the machine declares: {sorted(declared)} - named dead by living guidance: {len(roads)}")
+
+    def test_the_guard_bites_on_a_dead_road_and_lets_the_open_one_pass(self):
+        # The bite is proven on a fixture rather than on the live tree. With no dead road on the machine, the
+        # live run above would stay green even if the rule matched nothing at all, and a bound that nothing
+        # can break is a limerick counter, not a check.
+        hygiene = self.hygiene
+        with tempfile.TemporaryDirectory() as home:
+            project = os.path.join(home, "project")
+            machine = os.path.join(home, "machine")
+            os.makedirs(project)
+            os.makedirs(machine)
+            mcp_json = os.path.join(machine, "mcp.json")
+            with open(mcp_json, "w", encoding="utf-8") as handle:
+                json.dump({"mcpServers": {"ripwire": {"command": "ripgwire"}}}, handle)
+            agents = os.path.join(project, "AGENTS.md")
+            with open(agents, "w", encoding="utf-8") as handle:
+                handle.write("Answer with `mcp__ripwire__explore`, not `mcp__gone__search`; `mcp__ripwire__` is the same road.\n")
+            found = hygiene.closed_road_report(project, machine)
+            self.assertEqual(1, len(found), f"one file names one undeclared server: {found}")
+            self.assertEqual(["gone"], found[0][1], "the dead server is named and the open one is not counted against it")
+            with open(agents, "w", encoding="utf-8") as handle:
+                handle.write("Answer with `mcp__ripwire__explore`.\n")
+            self.assertEqual([], hygiene.closed_road_report(project, machine), "a road the machine declares is not a violation")
+            os.remove(mcp_json)
+            self.assertIsNone(hygiene.closed_road_report(project, machine), "a machine that declares no mcp.json is a state, not a clean run")
 
 
 class ARuleIsStatedOnce(unittest.TestCase):

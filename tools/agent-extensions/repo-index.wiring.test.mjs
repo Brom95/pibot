@@ -716,7 +716,7 @@ test("MAX_PROMPT_BYTES: the routing between the index and a literal search sits 
 	assert.match(read, /who calls it and from where/, "and keep the index's own questions here");
 	assert.match(read, /which tests to run/, "including the one a change has to answer before it edits");
 	assert.match(read, /[Ww]here a symbol, function, method, type or struct is defined/, "starting where the code lives - the claim, in either capitalisation, since the moment sentence in front may make it a sentence opening");
-	assert.equal(read.includes("mcp__ripwire__"), false, "the description names no road that closed (the ripwire MCP entry left the machine configuration on 2026-11-09)");
+	assert.equal(read.includes("mcp__ripwire__"), false, "the description names no MCP verb: this tool drives the ripwire CLI itself, and an MCP name there would send the model down a road the tool does not walk");
 	assert.ok(Buffer.byteLength(read, "utf8") <= 706, "the description alone stays the measured 706 B: " + Buffer.byteLength(read, "utf8"));
 	// The schema grew with the verb glosses for the same reason; the ceilings above hold both.
 });

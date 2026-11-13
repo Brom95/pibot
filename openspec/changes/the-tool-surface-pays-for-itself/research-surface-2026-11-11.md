@@ -271,3 +271,30 @@ the direction the table was written to push them. Bash as a share of everything 
 majority of its bash is `go test`, `git`, and the installers of a repository being repaired, which the routing
 table assigns to the shell on purpose. The first reading of a habit needs a day of ordinary conversations, and as
 of this morning there has been exactly one session since the table landed.
+
+## 6. One instrument owns the cost of the fixed prompt (row 5.5, 2026-11-13)
+
+`tools/measure/agent-prompt-cost.py` and its paired `tools/measure/test_agent_prompt_cost.py` (9 checks) are out of
+the tree, and `tools/measure/prompt-surface.mjs` owns both of its rules now. Which rules those were, and where each
+lives:
+
+| The question the retired script answered | Its rule | Where it is held now | Reading on 2026-11-13, `node tools/measure/prompt-surface.mjs` |
+| --- | --- | --- | --- |
+| What does one entry of `~/.pi/agent/mcp.json` cost every prompt | "on the wire": the `<mcp_servers>` block as the session was sent it, and the lines inside it naming one server | `mcpEntryOf`, reported on its own line, with the place that answered | `the mcp_servers block as this session was sent it (read from sections.mcp_servers): 417 bytes over 4 lines, of which 279 bytes in 1 line(s) naming "ripwire"` |
+| What do the tool declarations cost | "full declaration": the whole record pi serialized into the session file, per tool | `readSession`, reported as the tools line and the twelve biggest | `tool declarations: 9 tools, 8 166 bytes` |
+
+The archived figures of the retired script - 10 909 B of MCP tool declarations on 2026-11-08, in the artifacts of
+`the-index-is-warmed-and-the-agent-is-told` - are its own, from its own window, and no command left in the tree
+reprints them: the tool count there was 17 where this reading sees 9. Read beside that, `tools/measure/agent-tool-cost.mjs`
+carries the pointer comment, which names the successor and states that a second copy of either rule would drift.
+
+Two things this row found rather than settled, both recorded so the next reading starts from the machine:
+
+- The retired script's own docstring named its test as `tools/measure/agent-prompt-cost_test.py`. That file never
+  existed; the real one was `test_agent_prompt_cost.py`. The retired instrument was not untested.
+- `tools/measure/knowledge-hygiene.py` held `CLOSED_ROAD = "mcp__ripwire__"`, a remembered name rather than a
+  reading. The ripwire MCP server is in `~/.pi/agent/mcp.json` again, so that guard had been failing since the
+  server returned, and the suite that was supposed to catch it runs on the reader's word. The rule now derives
+  reach from the machine's own `mcp.json`: a server is unreachable when the file does not declare it, a machine
+  with no such file is a stated state rather than a clean zero, and the bite is proven on a fixture naming
+  `mcp__gone__search` while the declared set holds only `ripwire`.

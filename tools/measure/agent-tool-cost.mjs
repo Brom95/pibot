@@ -143,10 +143,11 @@ export async function report(glue, injected) {
 	return sum;
 }
 
-// The MCP number is NOT recomputed here: tools/measure/agent-prompt-cost.py owns it, and a
-// second implementation of that rule would drift. The two rules differ - here the fields handed
-// to ctx.registerTool, there the whole record pi wrote into the session file - so the two numbers
-// sit side by side and are not subtracted into a false single figure.
+// The MCP number is NOT recomputed here: tools/measure/prompt-surface.mjs owns it, in `mcpEntryOf`, where the row 5.5
+// of `the-tool-surface-pays-for-itself` moved the rule when it retired `agent-prompt-cost.py`. A second
+// implementation of that rule would drift. The two rules differ - here the fields handed to ctx.registerTool,
+// there the whole record pi wrote into the session file - so the two numbers sit side by side and are not
+// subtracted into a false single figure.
 
 const invokedDirectly = (() => {
 	try {

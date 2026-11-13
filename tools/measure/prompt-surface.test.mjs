@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { blockOf, collectSkills, escapeXml, frontmatterOf, listingCost, listingOf } from "./prompt-surface.mjs";
+import { blockOf, collectSkills, escapeXml, frontmatterOf, listingCost, listingOf, mcpEntryOf, readSession, MCP_MARK } from "./prompt-surface.mjs";
 
 const RELEASES = "/home/brom/.pi/agent/install/releases";
 const SKILLS_JS = ["node_modules", "@earendil-works", "pi-coding-agent", "dist", "core", "skills.js"];
@@ -140,4 +140,70 @@ test("frontmatter keys are read with their continuation lines", () => {
 	assert.equal(fm.description, "one line");
 	assert.equal(fm.metadata, "author: brom");
 	assert.deepEqual(frontmatterOf("no frontmatter here"), {});
+});
+
+// ------------------------------------------------------------------------------------------ the MCP-entry rule,
+// moved here from `agent-prompt-cost.py` by the row 5.5 of `the-tool-surface-pays-for-itself`, which retired that
+// script. The rule was written to answer one question - what does one entry of `~/.pi/agent/mcp.json` cost every
+// prompt - and it was written to say which of the two places a session stores its prompt in had answered it.
+
+const MCP_BLOCK = [
+	"<mcp_servers>",
+	"- mcp__ripwire__explore (ripwire): map the repository before reading it",
+	"- mcp__elsewhere__thing (elsewhere): another server entirely",
+	"  ripwire: one more line naming the same server",
+	"</mcp_servers>",
+].join("\n");
+
+const RIPWIRE_LINES = MCP_BLOCK.split("\n").filter((l) => l.includes(MCP_MARK));
+
+test("the wire rule reads the block from wherever the session stores it, and names the place that answered", () => {
+	// pi renders the prompt into `content` and keeps its pieces in `sections`; the sessions this bridge writes
+	// store an empty content and the sections only. Both are measurable, and which one answered is the answer's.
+	const inContent = mcpEntryOf({ role: "system", content: `preamble\n${MCP_BLOCK}\nafter`, sections: {} });
+	assert.equal(inContent.source, "content");
+	assert.equal(inContent.bytes, Buffer.byteLength(MCP_BLOCK, "utf8"), "the block is counted whole, tags included");
+
+	const inSection = mcpEntryOf({ role: "system", content: "", sections: { mcp_servers: MCP_BLOCK } });
+	assert.equal(inSection.source, "sections.mcp_servers");
+	assert.equal(inSection.bytes, inContent.bytes, "the same block costs the same bytes from either place");
+
+	const contentWins = mcpEntryOf({ role: "system", content: MCP_BLOCK, sections: { mcp_servers: "<mcp_servers>other</mcp_servers>" } });
+	assert.equal(contentWins.source, "content", "content is asked first, as the retired rule asked it");
+});
+
+test("the lines naming one server are counted without the newlines that belong to the block", () => {
+	const v = mcpEntryOf({ role: "system", content: MCP_BLOCK, sections: {} });
+	assert.equal(v.named, 2, "two of the block's lines name the server the question is asked about");
+	assert.equal(v.namedBytes, RIPWIRE_LINES.reduce((n, l) => n + Buffer.byteLength(l, "utf8"), 0), "a line is its own bytes, newline excluded");
+	assert.ok(v.namedBytes < v.bytes, "and the entry is a part of the block, not the whole of it");
+	// The question is about one server among several, so the mark is the question and not a constant of the file.
+	const askedOfAnother = mcpEntryOf({ role: "system", content: MCP_BLOCK, sections: {} }, "elsewhere");
+	assert.equal(askedOfAnother.named, 1);
+	assert.ok(askedOfAnother.namedBytes < v.namedBytes, "a cheaper server is a cheaper answer, and the rule sees that");
+});
+
+test("a session that stores no block is answered with a refusal, and an unclosed tag is not guessed at", () => {
+	assert.equal(mcpEntryOf({ role: "system", content: "no block here", sections: { rules: "and no section" } }), null);
+	assert.equal(mcpEntryOf({ role: "system", content: "", sections: {} }), null);
+	assert.equal(mcpEntryOf({ role: "system", content: "<mcp_servers>runs on and on", sections: {} }), null, "where the tag never closes, the block's size is a guess");
+	assert.equal(mcpEntryOf(undefined), null, "and a session with no system record is not measured either");
+});
+
+test("readSession keeps the record the wire rule needs, over a session file written the way pi writes one", () => {
+	const root = mkdtempSync(join(tmpdir(), "surface-session-"));
+	try {
+		const dir = join(root, "sessions", "--project--");
+		mkdirSync(dir, { recursive: true });
+		const file = join(dir, "2026-11-13T00-00-00-000Z_deadbeef.jsonl");
+		// The shape this bridge writes: content empty, the prompt kept in its sections.
+		writeFileSync(file, `${JSON.stringify({ type: "session", id: "x" })}\n${JSON.stringify({ type: "message", message: { role: "system", content: "", sections: { preamble: "p", mcp_servers: MCP_BLOCK } } })}\n`);
+		const session = readSession(file);
+		assert.ok(session.systemMessage, "the system record is kept whole, and not folded into the joined prompt before the rule can ask it");
+		const v = mcpEntryOf(session.systemMessage);
+		assert.equal(v.source, "sections.mcp_servers");
+		assert.equal(v.bytes, Buffer.byteLength(MCP_BLOCK, "utf8"));
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

@@ -19,6 +19,7 @@ Exit code is 1 when a bound below is broken, 0 when every bound holds.
 import argparse
 import difflib
 import glob
+import json
 import os
 import re
 import subprocess
@@ -56,10 +57,14 @@ RESTATED_SHARED_RUN_MAX = 80
 # openspec_project action=init configures none.
 WRAPPERS = [];
 
-# A tool road that was closed must not be named as the road. The ripwire MCP entry left the machine
-# configuration on 2026-11-09; the names survive in archived changes and in Go fixtures about
-# underscore escaping, and neither is guidance an agent follows.
-CLOSED_ROAD = "mcp__ripwire__"
+# A tool road that was closed must not be named as the road. Which roads are closed is read off the machine
+# instead of remembered here, because remembering went stale once: the ripwire MCP entry left the machine
+# configuration on 2026-11-09 and was back in `~/.pi/agent/mcp.json` before 2026-11-13, and every day between
+# those two a hardcoded name reported living guidance as broken over a road an agent could actually walk.
+# An MCP name in guidance is `mcp__<server>__<tool>`, or the server prefix alone; the server part is what the
+# machine's own `mcp.json` declares or does not, so that file answers the question and this constant does not.
+MCP_SERVER_IN_NAME = re.compile(r"mcp__([A-Za-z0-9_-]+?)__")
+MCP_CONFIG_KEYS = ("mcpServers", "servers")
 LIVE_GUIDANCE_GLOBS = ["AGENTS.md", ".pi/skills/*/SKILL.md", ".pi/prompts/*.md"];
 # The machine-wide rules file and the machine-wide skill catalog guide an agent too. The check covers
 # them although the requirement speaks only of the project: a dead tool name costs the same wherever
@@ -204,16 +209,47 @@ def verb_map_report(root, machine_home):
     return found
 
 
-def closed_road_report(root, machine_home=None):
-    """Live guidance of this project and of this machine, scanned for a tool name that closed."""
-    hits = []
+def reachable_servers(mcp_json_path):
+    """The MCP servers this machine declares - or None when it declares no file at all.
+
+    None is a state and not an empty set. A machine with no `mcp.json` gives no answer to "is this road
+    closed", and answering it with an empty set would call every MCP name in every guidance file a dead
+    road, which is the opposite of what a check is for.
+    """
+    if not os.path.exists(mcp_json_path):
+        return None
+    try:
+        with open(mcp_json_path, encoding="utf-8") as handle:
+            declared = json.load(handle)
+    except ValueError:
+        return None
+    for key in MCP_CONFIG_KEYS:
+        value = declared.get(key) if isinstance(declared, dict) else None
+        if isinstance(value, dict):
+            return set(value)
+    return set()
+
+
+def closed_road_report(root, machine_home=None, mcp_json=None):
+    """Live guidance of this project and of this machine, scanned for MCP roads the machine does not declare.
+
+    Returns one row per file that names one: [path, the server names that are not declared]. Returns None
+    when the machine declares no `mcp.json`: the question is not asked of a file that is not there, and the
+    caller says which state it read rather than printing a clean zero.
+    """
+    mcp_json = mcp_json or os.path.join(machine_home or "", "mcp.json")
+    reachable = reachable_servers(mcp_json)
+    if reachable is None:
+        return None
     places = [os.path.join(root, pattern) for pattern in LIVE_GUIDANCE_GLOBS]
     if machine_home:
         places += [os.path.join(machine_home, pattern) for pattern in MACHINE_GUIDANCE]
+    hits = []
     for pattern in places:
         for path in glob.glob(pattern):
-            if CLOSED_ROAD in read(path):
-                hits.append(path);
+            dead = sorted({server for server in MCP_SERVER_IN_NAME.findall(read(path)) if server not in reachable})
+            if dead:
+                hits.append([path, dead])
     return hits
 
 
@@ -266,9 +302,12 @@ def main(argv=None):
         # carry one map, and that is the row above.
         print("  (none on this machine: the catalog is ripwire's own installer's; nothing here writes it)")
     hits = closed_road_report(args.root, args.machine_home)
-    print("live guidance naming the closed %s road: %d %s" % (CLOSED_ROAD, len(hits), hits));
-    if hits:
-        broke += 1
+    if hits is None:
+        print(f"closed MCP roads: the question is not asked - this machine declares no {os.path.join(args.machine_home, 'mcp.json')} to read its reach from")
+    else:
+        print(f"live guidance naming an MCP road the machine does not declare: {len(hits)} {hits}")
+        if hits:
+            broke += 1
     for heading, note, run in restated_report(args.root, args.machine_home):
         print("  restatement %-42s %s" % (heading, note))
         if run >= RESTATED_SHARED_RUN_MAX:

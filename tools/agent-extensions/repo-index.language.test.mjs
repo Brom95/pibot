@@ -65,7 +65,7 @@ test("a root of nothing ripwire parses is refused with no call recorded, and say
 		// 4.2: the route the refusal offers is one a session can actually be given - so every name it puts in
 		// backticks is a tool this extension registers, and nothing else.
 		assert.match(body, /Read the files and search the literal strings instead/, "the refusal names a route, not just a no");
-		assert.equal(body.includes("mcp__ripwire__"), false, "and it names no road that closed");
+		assert.equal(body.includes("mcp__ripwire__"), false, "and the way out it offers names no MCP verb, since a name the session cannot be handed is not a way out");
 		const registered = new Set(Object.keys(pair.tools));
 		const named = [...namesIn(text({ content: [{ type: "text", text: core.gateRefusal(core.languageGate(["a.hs", "b.zig", "c.txt"])) }] }))];
 		assert.ok(named.length > 0, "the refusal does name a way out, so there is something to check");
