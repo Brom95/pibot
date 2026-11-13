@@ -61,9 +61,9 @@ func redrawTap(token string, index int, messageID int64, text string) *telegram.
 		data = tui.RefuseQuestionCallback(token)
 	}
 	return &telegram.TelegramCallbackQuery{
-		ID:    "callback-" + token,
-		Data:  data,
-		Chat:  telegram.TelegramChat{ID: 42},
+		ID:      "callback-" + token,
+		Data:    data,
+		Chat:    telegram.TelegramChat{ID: 42},
 		Message: &telegram.TelegramMessage{ID: messageID, Chat: telegram.TelegramChat{ID: 42}, Text: text},
 	}
 }

@@ -37,8 +37,8 @@ type Bot struct {
 	// message that is already there (change one-question-several-answers).
 	redrawMu    sync.Mutex
 	redrawAfter map[int64]redrawRecord
-	cfg              *config.Config
-	tg               telegram.Transport
+	cfg         *config.Config
+	tg          telegram.Transport
 	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
