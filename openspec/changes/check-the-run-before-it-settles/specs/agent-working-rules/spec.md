@@ -4,10 +4,10 @@
 
 ### Requirement: A run about to settle is asked once about what it left open
 
-The machine asks the run, at the boundary where pi says the run is about to settle, about the work the run
+The machine SHALL ask the run, at the boundary where pi says the run is about to settle, about the work the run
 itself left unfinished: rows still open in a change this run worked in, and files it wrote after the last test
-run it ran itself. It asks **at most once per run**, never on a run the reader stopped, and it asks only about
-what it measured in front of itself. A run that left nothing open is settled exactly as if the guard did not
+run it ran itself. It SHALL ask **at most once per run**, SHALL NOT ask on a run the reader stopped, and SHALL ask only about
+what it measured in front of itself. A run that left nothing open SHALL be settled exactly as if the guard did not
 exist: no entry in the session, no extra request.
 
 #### Scenario: Rows left open in a change this run touched are named, counted and numbered
