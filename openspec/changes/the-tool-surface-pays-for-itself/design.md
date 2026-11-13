@@ -143,3 +143,35 @@ to be there when they ask, and a background report of something nobody reads is 
   be traded against each other. Left to row 3.2, which measures both sides first.
 - The bound for the skill listing is set in row 5.2 from the measurement that change produces; the number in
   the proposal (13 386 B today) is the baseline, not the bound.
+
+## Decision of 2026-11-13: the routing goes where the choice is made
+
+The guard that refused a shell call and named the tool lived two days and moved nothing: over 1 260 shell calls it
+touched four, while 1 150 of those calls answered a question this change's table gives to a tool. The reason is not the
+wording and not the ceiling. A note arrives after the model has chosen, and the choice is made while it reads the
+description of the tool in front of it. So the routing stops being prose in a rules file and becomes part of the
+declarations of the four tools it routes between - `read`, `write`, `edit`, `bash` - generated from the same classifier
+map the guard's note and the census's grouping already read. One map, three readers.
+
+Three shapes were rejected, and the reason is written here so nobody rebuilds them from the same good intention:
+
+- blocking the call and quoting the tool in the error, which is what we had and what oh-my-pi's read tool does with its
+  `fileExists` complaint: a block is a second round trip, and the round trip is what the census counts as the guard's
+  cost;
+- a fourth always-on reminder naming the right tool: 339 characters in every request of every run, including the runs
+  that never touch a shell, against 1 150 reachable calls in two days across 25 sessions;
+- the harness's own result-side knobs: `tool-prompt-additions` rewrites the payload of a result (a sentence inside a
+  tool result is read as data, and our note already rides the result for the opposite reason), and the truncator of
+  large results is already this machine's, as pi-lens's own bound.
+
+The refusal and its ceiling of twelve per row per session go out. The caller's `# pibot-ignore` line stays: it was
+never a way to dodge a block but a pass made on purpose leaving a word behind, and the census reads those words. What
+speaks instead is the count of repeats - the same row passed twice in one session quotes the first pass, three times
+says the number - and the harness's own loop reminder (three, five, eight identical calls, advisory, cleared by a new
+reader message) covers the case the block pretended to catch.
+
+The measurement that says whether any of it worked is one instrument and not a new reader: the share of the model's own
+calls that went to shell, and the share of shell calls this table can reach, printed for the window before a deploy and
+the window after it. 55% and 91% on 2026-11-13. Rows 6.3 to 6.7 carry the work; row 3.2 of
+universal-triggers-and-rows-with-owners lost its expectation of conversion to this reading, and the delta requirement of
+the-agent-reviews-its-own-work lost its refusal scenario.

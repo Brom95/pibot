@@ -102,6 +102,14 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       declaration bytes before and after side by side with the tool names, the census prints each switched tool's
       recorded calls (zero for every one switched), and the note under the row names the sessions the zero was
       read from — `read_enclosing` and `project_report` are named as kept-unmeasured rather than switched.
+      The mechanism this row turns on, read in another harness's source on 2026-11-13 and stated here because it is
+      the smallest way to spend the bytes: a tool registered `defaultActive: false` is kept out of the request until
+      a `setActiveTools` call asks for it, and a tool named in `hiddenTools` keeps its handler while its declaration
+      leaves the request - so it stays reachable through the verb that activates it and costs nothing till then.
+      Measured zero-use names to start from, in calls over seven days: `openspec_project` 0, `repo_read` 1,
+      `repo_edit` 1, `openspec_tool_state` 1, `lens_diagnostics` 3. The bound that travels with this row is
+      11.6's: a tool a session cannot be given may not be named in the rules, so the same change rewrites those
+      names or names them with the verb that wakes them.
 - [ ] 3.3 Record the boundary between what this project configures and what the machine owns, so a clone does
       not acquire a machine-wide rule by accident. Verify: `.pi-lens.json` holds only entries whose truth ends at
       this repository, the drift report answers `unowned` for `<agent-dir>/APPEND_SYSTEM.md` and for the ripwire
@@ -153,6 +161,12 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       reason they are not patched here. Verify: the research file quotes the exact description each catalog ships
       today, the sentence that should replace it, and the command that would overwrite a hand-edit; the drift
       report answers `unowned` for both catalogs.
+      Revised 2026-11-13 under 5.6 and 11.4, because the bound this row waits for is no longer the one 5.1 was to
+      measure: 5.6 took five skills (15 792 B) out of the listing by mechanism, and the eleven command bridges
+      (20 904 B) are the next candidate for the same mechanism rather than for trimming. 5.1 then sets its bound
+      over what is left listed - the baseline moves from 13 386 B over 28 skills (2026-11-11) to 24 229 B over
+      25 skills (2026-11-13), and after the bridge hide to about 3 325 B over 14 skills. The bound check stays
+      worth having for what it prevents: a listing that re-grows in silence.
 - [x] 5.6 A skill the dispatcher owns stops paying for its description in every request: the frontmatter line
       `disable-model-invocation: true` keeps it out of the model's listing, and the skill's own `pibot-trigger` line
       is what brings it back when the situation calls for it. Chosen over shortening descriptions by hand, because a
@@ -202,6 +216,14 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
 
 ## 6. The route table and the shell's remaining share
 
+The reading that set the shape of the rows below, taken 2026-11-13 over the sessions on disk. Of 1 260 shell calls
+made in the two days the guard had been live, 1 150 (91%) answer a question this section's table gives to a tool;
+147 carried a declaration of the pass; the guard touched four. The shell took 55% of the calls the model made itself
+(734 of 1 339). What reaches pi is 12 257 shell calls against 9 813 tool calls, and pi holds no part of this table.
+The verdict read from those numbers: a note attached after the choice is made moves nothing, because the choice is
+made in the moment the model reads a tool's description - so this section's table is moved into the declarations of
+the tools it routes between, and what is left in the rules file is the row names, the shell's half, and the reason.
+
 - [x] 6.1 Make the census group by the installed table's rows, so a report number and a table row are the same
       name, and keep an explicit `unrouted` group for calls no row covers. Verify:
       `node --test tools/measure/bash-census.test.mjs` asserts every bucket the script prints is a row of the
@@ -211,7 +233,51 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       record the delta of the two groups the table exists to move: whole-file reads printed through the shell, and
       searches for a program-element name. Verify: the research file carries both windows with their start and end
       timestamps and the counts in each, states plainly that no run was staged to produce them, and the delta is
-      the row's own number rather than an opinion about habits.
+      the row's own number rather than an opinion about habits. Revised 2026-11-13 under 6.6: the two groups this row
+      counts are printed by 6.6's pair of numbers, which one instrument gives for two windows, so this row's research
+      file is written from that reading rather than from a second count of the same transcripts.
+- [ ] 6.3 The routing arrives where the choice is made. The bullets are generated into the declarations of
+      `read`, `write`, `edit`, `bash` from the classifier's map - pi's own `toolGuidelines` for a description
+      appended to named core tools, and `toolSnippets` for the line before bash's own schema - and the rules file
+      keeps the row names, the shell's half, and why the split exists. One map, three readers: the guard's note, the
+      census's grouping, the model at the moment of choosing.
+      Verify: `node --test tools/agent-extensions/route-guidance.test.mjs` expects one bullet per row of the
+      classifier's map, names the owner and the shell's half for a fixture row, and falls when the rules file spells
+      the same routing in prose as well - the copy is the failure; `node tools/measure/prompt-surface.mjs` prints the
+      rules section under the 5 549 bytes of 2026-11-13 with the routing moved out of it, and names the tool-
+      declaration section that grew by the same text; `node tools/measure/bash-census.mjs` still prints its buckets
+      under the row names, read from the same map.
+- [ ] 6.4 A call that answers elsewhere is accompanied, not blocked. The ceiling of twelve refusals a row may meet
+      in one session is withdrawn along with the block; the note that rides on the result stays, and the count of
+      repeats is what speaks instead. The declaration line stays as what it always was: the caller's own record of a
+      pass made on purpose.
+      Verify: `node tools/measure/bash-census.mjs` over a window of sessions recorded after the deploy prints no
+      refused decision while its per-row note counters keep their totals; `node --test
+      tools/agent-extensions/tool-usage-reminder.test.mjs` expects, for a second and a third pass on one row inside
+      one session, the earlier line quoted at the second and a count of three at the third, with the call's own
+      answer arriving unchanged in both; `git grep -nE "refus|maxPerRow" tools/agent-extensions` finds nothing.
+- [ ] 6.5 A call repeated without its answer being read is named, and naming it is never a stop. Three, five and
+      eight identical calls in a row bring three reminders, each quoting what the earlier answer held, and the ninth
+      brings nothing; a new message from the reader clears the count. Advisory always: the call itself has already
+      run.
+      Verify: a test over the replay expects reminders at exactly 3, 5 and 8 and silence at 9, each naming the count
+      of identical calls and the row that owns the question, and expects the guard to change nothing about the
+      result; the journal carries one record per reminder with the row it quoted.
+- [ ] 6.6 One reading owns the question whether the shell's share moved, and a deploy runs it: the share of the
+      model's own calls that went to shell, and the share of shell calls this table can reach, printed for the window
+      before the deploy and the window after it, from one instrument.
+      Verify: `node tools/measure/bash-census.mjs` prints both numbers for a window of sessions recorded after the
+      deploy - the windows it names, the pair (55% of 1 339 outer calls, 91% of 1 260 shell calls, both read
+      2026-11-13) as the window before - and the fixture tasks of row 4.2 in
+      universal-triggers-and-rows-with-owners are run against these same two numbers rather than beside them;
+      `~/.pibot/journal/effectiveness.jsonl` carries the line whose moment the after-window is cut at.
+- [ ] 6.7 A tool that sleeps is named only together with the verb that wakes it. When 3.2 takes a declaration out
+      of the request, every name of it left in the rules file, in a skill, or in the map a woken run is given carries
+      the way back, and the map says which tools sleep.
+      Verify: the knowledge-hygiene check reports zero names of tools a session cannot be given, once the hidden set
+      is registered; a test over the generated map expects the sleeping marker on every tool registered inactive by
+      default and on none of the others, each marked one naming the verb that wakes it; `node --test
+      tools/agent-skills/skill-triggers.test.mjs` keeps its zero-name bound over the rewritten rules file.
 
 ## 7. Integration
 

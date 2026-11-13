@@ -19,10 +19,12 @@ named, the tool the row points at, and the reason as given.
 - **WHEN** the declaration names a tool and gives no reason
 - **THEN** the call runs, and the record says there was no reason, which is read as a tax paid without an answer
 
-#### Scenario: The refusal hands the line over
+#### Scenario: Nothing blocks the call to make the point
 
-- **WHEN** a call the table routes elsewhere is refused
-- **THEN** the refusal quotes the exact line to write, naming the tool this row points at
+- **WHEN** a call the table routes elsewhere is made
+- **THEN** the call runs as written and its answer carries the note naming the row and the tool it points at,
+  because the machine accompanies the choice instead of refusing it - and the declaration line is named in that
+  note, so a pass made on purpose has the way to say so
 
 ### Requirement: A declaration is read only where it cannot change what runs
 

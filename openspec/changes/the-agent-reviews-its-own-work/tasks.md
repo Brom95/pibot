@@ -127,3 +127,18 @@ itself a change was live in.
   cut at that row is recorded in the book of readings, and each of the three numbers is called better or worse
   in words.
   Measured 2026-11-12: Measured 2026-11-12, 11:52 MSK. `node tools/measure/bash-census.mjs --effect=E8 --ledger=var/measurement/readings.jsonl` — the book now holds two readings cut at E8 ("the pibot daemon came back running 392f765", live from 2026-11-12T06:34:15.351Z), and the cut prints its own verdict on the three numbers: shell as a share of everything asked 56% -> 57% (+1 pp, worse); this installer's tools as a share 11% -> 6% (-5 pp, worse); pibot's own extensions as a share: no change. The same windows read as shares of the direct calls: 9771 before / 241 after, shell 48.2% -> 57.3%, pibot's own 2.6% -> 2.9%, the installer's 8.7% -> 2.9% — the 48,2 / 2,6 / 8,7 this row names are the before-window, which is what the row was quoted from. The verdict words did not exist for a within-cut comparison until tonight: `ledgerDelta` grew a lead argument and the cut block calls it (test "a cut read on both sides of itself is judged in the same words the book of readings uses"). 68 tests in tools/measure, 357 across tools/, all green. Caveat the reading prints itself: the after-window is one session resumed across the cut, 241 direct calls — a direction, not a verdict.
+
+## Amendment, written 2026-11-13, for the shape the guard takes next
+
+The rows above were closed against a guard that refused. The reading of 2026-11-13 (1 260 shell calls in two days,
+1 150 of them answerable by a row of the table, four of them touched by the guard) put that mechanism on the list of
+things to unmake, and row 6.4 of `the-tool-surface-pays-for-itself` now owns it: the note stays, the refusal and its
+ceiling of twelve go, the repeat count speaks. What this change is left to carry:
+
+- [ ] A.1 The refusal-shaped expectations of this change's rows are rewritten to the shape 6.4 lands, and this
+      change's delta requirement is read in its narrowed form: `A call that passes on the tool the table names
+      declares the pass` keeps the caller's line and lost its refusal scenario on 2026-11-13, in favour of a scenario
+      saying nothing blocks the call to make the point. Verify: `node --test tools/agent-extensions/` shows the suite
+      green with no test asserting a blocked call or a quoted refusal line for a pass the table routes elsewhere, and
+      the evidence of the closed rows above is read as the history of a mechanism being replaced rather than as this
+      machine's present behaviour - which is what this section exists to say in words.
