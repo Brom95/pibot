@@ -180,7 +180,13 @@ test("2.3 the classifier production actually uses is the seam the history hint s
 	// The writing verb: the reader's row, the shell's answer, and no rule to say so.
 	const quiet = h.journal().length;
 	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "gc1" }, input: { command: "git commit -m 'git-history: a line'" } });
-	assert.equal(h.journal().length, quiet, "a call in the row the shell keeps on purpose fires nothing and records nothing");
+	const addedAfterCommit = h.journal().slice(quiet);
+	assert.deepEqual(
+		addedAfterCommit.map((j) => j.decision),
+		["hint-unmoved"],
+		"a call in the row the shell keeps on purpose fires no rule; the one line it writes is the observation of the hint that was standing from the call above - the row's second number, saying this next call did not go to the owner",
+	);
+	assert.match(addedAfterCommit[0].detail, /history-questions -> git_history, the next call was bash/, "and the observation names the claim that was not followed");
 });
 
 test("2.1 a call at a row another tool owns is caught at the call and answered at the result", () => {
@@ -201,10 +207,39 @@ test("2.1 a call at a row another tool owns is caught at the call and answered a
 	const again = h.pi.fire("tool_result", { toolCallId: "c1", content: [{ type: "text", text: "ещё" }] });
 	assert.equal(again, undefined, "the label is written once, because a label kept is a label that can land on the wrong answer");
 
-	// A call the table gives to the shell on purpose is not a catch, and not a journal line.
+	// A call the table gives to the shell on purpose is not a catch. It fires no rule, and the only line it writes
+	// belongs to the hint the previous call left standing: the row is judged by two numbers, and this line is the
+	// second one - the call that followed the hint did not go to the owner the hint named.
 	const quiet = h.journal().length;
 	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "c2" }, input: { command: "git log --oneline -3" } });
-	assert.equal(h.journal().length, quiet, "a row the shell keeps on purpose fires nothing and records nothing");
+	const added = h.journal().slice(quiet);
+	assert.deepEqual(added.map((j) => j.decision), ["hint-unmoved"], "the shell's own call fires nothing, and writes nothing of its own");
+	assert.match(added[0].detail, /-> symbol_search, the next call was bash/, "the observation says which owner was not reached and by what the call was instead");
+});
+
+// Row 5.1 of universal-triggers-and-rows-with-owners: the row's second number. A hint is a claim about behaviour,
+// and the only evidence either way is the call that comes after it. The dispatcher stands where both are visible,
+// so the evidence goes into the same journal, and the reading of "3 из 5" is a group-by over these lines.
+test("5.1 the hint carries a second number: whether the call that followed went to the owner", () => {
+	const h = host();
+	h.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "n1" }, input: { command: "grep -rn needle tools/" } });
+	h.pi.fire("tool_result", { toolCallId: "n1", content: [{ type: "text", text: "файл:12:что-то" }] });
+	h.pi.fire("tool_call", { toolName: "symbol_search", toolCall: { id: "n2" }, input: { query: "needle" } });
+
+	const observations = h.journal().filter((j) => j.decision === "hint-followed" || j.decision === "hint-unmoved");
+	assert.deepEqual(observations.map((j) => j.decision), ["hint-followed"], "the call after the hint went to the owner the hint named, and that is what the row is judged by");
+	assert.match(observations[0].detail, /search-symbol-or-literal -> symbol_search, and the next call went there/, "the line names the row, the owner and the fact");
+	assert.match(observations[0].detail, /hint at \S/, "and carries the instant of the hint it answers, so a reading can put the two lines beside each other");
+
+	// One slot, not a queue. The claim is about the call that follows, once: a third call is nobody's evidence.
+	const after = h.journal().length;
+	h.pi.fire("tool_call", { toolName: "read", toolCall: { id: "n3" }, input: { path: "tools/x.mjs" } });
+	assert.equal(h.journal().length, after, "a hint already answered by a call is not asked of the next one too");
+
+	// And a hint with no owner to reach sets no claim at all: there is no number to take.
+	const bare = host({ rules: "# nothing of a row: a rule with no route behind it\n" });
+	bare.pi.fire("tool_call", { toolName: "bash", toolCall: { id: "n4" }, input: { command: "make test" } });
+	assert.deepEqual(bare.journal(), [], "a call of no row at all leaves no claim standing and writes no observation");
 });
 
 test("1.3 a rule whose text costs more than its own budget is reported and cut, never sent at full length", () => {

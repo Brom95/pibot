@@ -117,6 +117,15 @@ type RunState = {
 	waiting: Map<string, Sent[]>;
 	mapSent: boolean;
 	reminds: Map<string, { appends: number; chars: number; logged: boolean }>;
+	/** The one hint whose effect on the run has not been seen yet: the row it was about and the tool that owns it.
+	 *
+	 * A hint is a claim about behaviour, and the only evidence for or against it is what the run does next. The row
+	 * universal-triggers-and-rows-with-owners is kept in the report by two numbers - how often the hint fired, and how
+	 * often the next call went to the owner instead of the shell - and only this file stands where both are visible.
+	 * One slot, not a queue: the claim is about the call that follows this one, and a hint whose moment has passed is
+	 * not worth carrying. `at` is the journal time of the delivery, so the reading can put the two lines beside each
+	 * other; `rule` says which rule made the claim, because two rules can speak about the same row. */
+	awaiting: { row: string; tool: string; rule: string; at: string } | null;
 };
 
 /** A run's counters are handed to the core under the core's own name for them; this is that shape, and it is the
@@ -202,7 +211,7 @@ export function attach(pi: PiHost, deps: Deps) {
 	const state = (session: string): RunState => {
 		let s = runs.get(session);
 		if (!s) {
-			s = { seen: new Map(), delivered: new Map(), waiting: new Map(), mapSent: false, reminds: new Map() };
+			s = { seen: new Map(), delivered: new Map(), waiting: new Map(), mapSent: false, reminds: new Map(), awaiting: null };
 			runs.set(session, s);
 		}
 		return s;
@@ -311,6 +320,28 @@ export function attach(pi: PiHost, deps: Deps) {
 			const input = payload?.input ?? call.arguments ?? {};
 			const command = typeof input.command === "string" ? input.command : "";
 			const tool = payload?.toolName ?? call.name ?? "";
+			// The observation of the hint that was standing: the row is judged by two numbers, and this is the second.
+			// Written before anything else is decided, because the next call is the evidence whatever it turns out to be
+			// - including a call of the very tool the hint asked for, which fires no rule of its own and would otherwise
+			// leave the reading with a delivered hint and no answer to it.
+			if (run.awaiting) {
+				const seen = run.awaiting;
+				run.awaiting = null;
+				// The rule that made the claim, looked up the way every other decision here looks it up: the plan is read
+				// fresh per decision, so a rule file the reader edits mid-session is reflected in the observation too.
+				const rule = decide().wanted.find((r) => r.skill === seen.rule && r.trigger === "direct-call") ?? null;
+				journal(
+					core.journalLine({
+						at: deps.now(),
+						effect: deps.effect(),
+						session,
+						decision: tool === seen.tool ? "hint-followed" : "hint-unmoved",
+						rule,
+						chars: 0,
+						detail: tool === seen.tool ? `${seen.row} -> ${seen.tool}, and the next call went there (hint at ${seen.at})` : `${seen.row} -> ${seen.tool}, the next call was ${tool || "an unnamed tool"} (hint at ${seen.at})`,
+					}),
+				);
+			}
 			const paths = [input.path, input.file_path, input.filePath, ...(Array.isArray(input.paths) ? input.paths : [])].filter((p: unknown): p is string => typeof p === "string");
 			const facts: Facts = { kind: "tool-call", paths, tool, detail: `${tool} ${command.slice(0, 80)}`.trim() };
 			// The first file of the project a call changes is where the pipeline is wanted. What counts as the project's
@@ -330,6 +361,9 @@ export function attach(pi: PiHost, deps: Deps) {
 				if (run.waiting.size > 256) run.waiting.delete(run.waiting.keys().next().value as string);
 				run.waiting.set(call.id, sent);
 			}
+			// Stand ready for the evidence. Only a hint that named an owner can be followed to that owner, and only the
+			// last such hint is carried: the claim is about the call that comes next, not about a queue of claims.
+			if (facts.kind === "direct-call" && facts.route && facts.route.tool && sent.length) run.awaiting = { row: facts.route.row, tool: facts.route.tool, rule: sent[sent.length - 1].rule.skill, at: deps.now() };
 			return undefined; // the call runs as the agent wrote it; only its answer is annotated
 		},
 
