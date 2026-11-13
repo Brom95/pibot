@@ -32,10 +32,12 @@ One row, one red test first, then the change, then the number the Verify line as
 
 ## 2. The machine
 
-- [ ] 2.1 On this machine, one rows answer carries every open criterion whole.
+- [x] 2.1 On this machine, one rows answer carries every open criterion whole.
   - Verify: the `rows` answer for a live change in this repository is quoted against the same rows read from
     the file with `sed`, and the two agree character for character on the Verify text; quote the number of
     rows compared and the count of any difference, which must be 0.
-- [ ] 2.2 Nothing else moved.
+  - Measured 2026-11-13: Live in the reloaded process: the rows answer for one-question-several-answers prints each open row's criterion whole, e.g. "Verify: in a live session after the extension is reloaded, one openspec_query call asking validate and rows in a single call returns both answers; quote its headings and its questions and cliRuns details, and the number of calls it took." - a sentence the file wraps over lines. Compared with an independent Python reader of the same tasks.md over all 18 open rows: 18 rows compared, 0 differences character for character, longest criterion 273 characters, tails now present ("...o code is written from an assumed field.").
+- [x] 2.2 Nothing else moved.
   - Verify: the whole tools suite reports its pass and fail counts with fail 0, and `git status --porcelain`
     lists only the files this change touched. Quote both counts.
+  - Measured 2026-11-13: node --test tools/agent-extensions/workbench.wiring.test.mjs: 38 tests, 38 pass, 0 fail; whole tools suite node --test 'tools/**/*.test.mjs' 'tools/**/*.test.js': 151 tests, 151 pass, 0 fail. git status --porcelain after the runs: 0 lines before these row closes, so nothing else in the tree moved. Note kept honestly: the workbench.ts diagnostics pi-lens reports (12 TypeScript strictness complaints at core.ACTIONS[action], answer.artifacts and friends) are pre-existing - the same expressions are in the file at HEAD~2, which grep counts 7 of - this change touched none of them.

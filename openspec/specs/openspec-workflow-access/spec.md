@@ -374,3 +374,61 @@ that a name cannot be read as a statement about the tool itself.
 - **WHEN** the rules, the skills and the specs of this project are searched for the names the two tools carried
   before
 - **THEN** the search returns nothing
+
+### Requirement: A call that asks several questions answers all of them
+
+The query call SHALL answer every question a call carries, the call's own action first and then the questions
+of its list in the order they were given, and it SHALL say in the answer what it ran. A question that appears
+twice in the call SHALL be answered once. The cap on a batch SHALL count every question the call answers, and
+a refusal over the cap SHALL state the number it counted and run no command.
+
+#### Scenario: an action and a list arrive together
+
+- **WHEN** a call carries an action of its own and a list of questions
+- **THEN** the answer holds the action's question under its own heading, first, and each list question after it
+- **AND** the answer says that the call's own action ran as the first question of the batch
+- **AND** the number in every heading counts the whole batch the call answered
+
+#### Scenario: the same question is in the action and in the list
+
+- **WHEN** the call's own action and its arguments match a question already in the list
+- **THEN** that question runs once
+- **AND** the answer says it was already in the list
+
+#### Scenario: a batch over the cap with the call's own action added
+
+- **WHEN** adding the call's own action to the list puts the count over the cap
+- **THEN** the call runs no command
+- **AND** the refusal states the count it reached and the cap
+
+#### Scenario: a call that asks one question
+
+- **WHEN** a call carries an action and no list
+- **THEN** the answer is what it was before this requirement: that question's answer and nothing else
+
+### Requirement: A row's criterion reaches the agent in full
+
+The query tool SHALL read a row's Verify line as the whole criterion the file holds: the label line and every line indented deeper beneath it, joined into one sentence. It SHALL print that sentence whole wherever it quotes a criterion, and SHALL NOT fold a measured note or a neighbouring row into it.
+
+#### Scenario: a criterion that wraps over three lines
+
+- **WHEN** a row's Verify sentence is written on a label line and two lines indented deeper
+- **THEN** the answer carries all three as one sentence, joined with single spaces
+- **AND** the words that sit only on the last line are present in the answer
+
+#### Scenario: a closed row's evidence is not part of the criterion
+
+- **WHEN** a closed row carries a measured note under its Verify line
+- **THEN** the Verify the answer quotes ends where the criterion ends
+- **AND** the note is not joined into it
+
+#### Scenario: the closer refuses a tick without evidence
+
+- **WHEN** a call asks to close a row and carries no evidence
+- **THEN** the refusal quotes that row's Verify line whole
+- **AND** the sentence it quotes is the one the file holds, not its first clause
+
+#### Scenario: a criterion written on one line
+
+- **WHEN** a row's Verify fits the line its label sits on
+- **THEN** the Verify is that line, unchanged

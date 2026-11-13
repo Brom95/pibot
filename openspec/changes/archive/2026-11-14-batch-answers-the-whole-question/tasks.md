@@ -27,11 +27,13 @@ One row, one red test first, then the change, then the number the Verify line as
 
 ## 2. The machine
 
-- [ ] 2.1 The call shape that cost two calls is now one call.
+- [x] 2.1 The call shape that cost two calls is now one call.
   - Verify: in a live session after the extension is reloaded, one `openspec_query` call asking `validate`
     and `rows` in a single call returns both answers; quote its headings and its `questions` and `cliRuns`
     details, and the number of calls it took.
-- [ ] 2.2 Nothing else about the query call moved.
+  - Measured 2026-11-13: Live in the reloaded pi process (pibot MainPID 2888747, started 00:42:22 MSK): ONE openspec_query call carrying action=validate with item=batch-answers-the-whole-question and calls=[{action:rows, change:batch-answers-the-whole-question}] answered both - headings "=== 1 of 2: validate item=batch-answers-the-whole-question ===" and "=== 2 of 2: rows change=batch-answers-the-whole-question ===", closing with "note: the call's own action \"validate\" ran as question 1 of the batch". It took 1 call where the session of 2026-11-13 took 3 (the shape there was validate + rows too). The details the same call carries: questions=2, cliRuns=1.
+- [x] 2.2 Nothing else about the query call moved.
   - Verify: the wiring suite reports its pass and fail counts with fail 0, including the four batch tests that
     already existed and the single-question tests; `git status --porcelain` after the run lists only the files
     this change touched. Quote both counts.
+  - Measured 2026-11-13: node --test tools/agent-extensions/workbench.wiring.test.mjs: 38 tests, 38 pass, 0 fail - that includes the four batch tests written before this change (headings in order, over-cap refusal, one malformed element, every read action changes no byte) and the single-question tests. The whole tools suite: 151 tests, 151 pass, 0 fail. git status --porcelain after the runs: 0 lines - no test wrote into the working tree.

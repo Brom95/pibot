@@ -4,11 +4,7 @@
 
 ### Requirement: A row's criterion reaches the agent in full
 
-The query call SHALL read a row's Verify line as the whole criterion the file holds: the label line and every
-line indented deeper beneath it, joined into one sentence. It SHALL print that sentence whole wherever it
-quotes a criterion - in the answer of open rows, in the whole-change answer, and in the refusal to close a row
-without evidence. It SHALL NOT read a note that is not part of the criterion, the measured evidence a closed
-row carries or the next row of the file, as part of a Verify line.
+The query tool SHALL read a row's Verify line as the whole criterion the file holds: the label line and every line indented deeper beneath it, joined into one sentence. It SHALL print that sentence whole wherever it quotes a criterion, and SHALL NOT fold a measured note or a neighbouring row into it.
 
 #### Scenario: a criterion that wraps over three lines
 
