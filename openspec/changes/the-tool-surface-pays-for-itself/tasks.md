@@ -134,6 +134,10 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       and the window belongs to the number. One case in that table is not a hiding case: `git_history` was declared,
       answered 0, and had 352 of the four history questions asked of the shell - a tool that was never shown a line
       in the listing does not need hiding, it needs the line (taken under 3.4, 339 B spent on it, not saved).
+      The reader's word, 2026-11-13, asked which of the declared names to move to `deferred`: "nobody yet". So the
+      hide list stays empty, the byte saving stays unbanked, and the referee is the next census window taken after
+      the deploy that carried 3.4: a name that keeps answering nothing *with its moment in front of it* is the
+      evidence this row needs, and it is a different kind of zero from the one this row had to work with.
       Reordered 2026-11-13 on the reader's question "do we remove the descriptions or the tools, and can a changed
       description give a tool a second life?": a description is rewritten first, the declaration is hidden second,
       and the tool is never removed. Hiding a tool whose description never said when it is wanted throws away the
