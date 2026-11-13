@@ -262,3 +262,60 @@ test("the areas the machine owns come from its own declaration", () => {
 	assert.equal(core.firstProductTouch({ tool: "read", paths: ["/proj/src/app.ts"], root, owned: declared.owned }), null, "reading is not touching: the moment is about a change");
 	assert.equal(core.firstProductTouch({ tool: "edit", paths: ["../outside/x.ts"], root, owned: declared.owned }), null, "and a path that walks out of the repository is not answered by guessing");
 });
+
+// ---------------------------------------------------------------------------
+// Row 5.7 of openspec/changes/the-tool-surface-pays-for-itself: the listing every request pays for is
+// trimmed of the skills the dispatcher owns, and a map of their moments takes the place of their
+// descriptions. Measured 2026-11-13 before any of this: 33 skills listed at 15 690 bytes, 3 371 tokens,
+// 27.7% of the context a session starts with, none hidden.
+// ---------------------------------------------------------------------------
+
+const loadedSkill = (name, description, path, hidden = false) => ({ name, description, filePath: path, disableModelInvocation: hidden });
+const claim = (skill, kind, arg = null) => ({ skill, kind, arg, mode: "hint", maxChars: 200 });
+const loadedSet = () => [
+	// The two descriptions are the real ones, taken from the catalog ripwire's own installer put on this machine, so
+	// the byte comparison below is made against what the machine really sends rather than against toy text.
+	loadedSkill("ripwire-find-bug", "You have a SYMPTOM - crash, exception, wrong output, failing test, error string - and don't know which code is responsible. Ranks candidates; a stack trace or sanitizer output maps onto frames innermost-first; one clear hit plus one focused read is enough.", "/home/u/.pi/agent/skills/ripwire-find-bug/SKILL.md"),
+	loadedSkill("pi-lens-ast-grep", "Use when searching or replacing code patterns - use ast-grep instead of text search for semantic accuracy", "/home/u/.pi/agent/npm/node_modules/pi-lens/skills/pi-lens-ast-grep/SKILL.md"),
+	loadedSkill("answer-shape", "The shape of an answer to the reader.", "/home/u/.pi/agent/skills/answer-shape/SKILL.md"),
+	loadedSkill("plain-russian-prose", "Prose the reader reads.", "/home/u/.pi/agent/skills/plain-russian-prose/SKILL.md"),
+	loadedSkill("own-the-tool", "Which tool answers which question.", "/home/u/.pi/agent/skills/own-the-tool/SKILL.md", true),
+	loadedSkill("never-claimed", "Nobody's rule names it.", "/home/u/.pi/agent/skills/never-claimed/SKILL.md"),
+];
+const CLAIMS = [claim("ripwire-find-bug", "phrase", "(?:crash|failing test)"), claim("pi-lens-ast-grep", "path", "src/**"), claim("answer-shape", "every-turn"), claim("plain-russian-prose", "before-answer"), claim("own-the-tool", "direct-call")];
+
+test("5.7 a skill the dispatcher brings on a moment stops being described, and says so in the map", () => {
+	const LOADED = loadedSet();
+	const out = core.listingTrim(LOADED, CLAIMS);
+	assert.equal(LOADED[0].disableModelInvocation, true, "the sharp claim took the description out of the listing");
+	assert.equal(LOADED[1].disableModelInvocation, true, "a path claim does the same, and this is the only route for a skill another repository installed");
+	assert.equal(LOADED[5].disableModelInvocation, false, "a skill no rule claims is left exactly as it was");
+	assert.ok(out.savedChars > 200, `the listing entry that stopped being sent is measured as the whole entry, description and path and all: ${out.savedChars}`);
+	const names = out.hidden.map((h) => h.name);
+	assert.deepEqual(names, ["own-the-tool", "pi-lens-ast-grep", "ripwire-find-bug"], "the map is sorted, so two runs read the same bytes and pi patches the section once");
+	assert.ok(out.hidden.every((h) => h.rel && !h.rel.includes("/home/u/")), "the paths share one root in the header instead of repeating it per line");
+	assert.match(out.mapText, new RegExp(`\\n- ripwire-find-bug: phrase \\(\\?:crash\\|failing test\\) - ${out.hidden[2].rel.replace(/[/\\]/g, "\\$&")}`), "the line says the name, the moment, and where the file is");
+});
+
+test("5.7 a skill wanted on every turn or before every answer stays where the model can see it", () => {
+	const LOADED = loadedSet();
+	const out = core.listingTrim(LOADED, CLAIMS);
+	assert.equal(LOADED[2].disableModelInvocation, false, "every-turn is not a moment, it is a standing want: hiding it trades tokens for a silent loss");
+	assert.equal(LOADED[3].disableModelInvocation, false, "before-answer the same - the shape of an answer is not something a trigger may be trusted to catch");
+	assert.ok(!out.hidden.some((h) => h.name === "answer-shape" || h.name === "plain-russian-prose"), "and neither of them appears in the map, because neither of them left the listing");
+});
+
+test("5.7 the map is the same bytes twice, and a skill pi already hides is not counted twice", () => {
+	// A fresh set per call: the function is allowed to mutate what it was given, and a test that shares one array
+	// between two runs would measure its own earlier run instead of the second one.
+	const LOADED = loadedSet();
+	const first = core.listingTrim(LOADED, CLAIMS);
+	const second = core.listingTrim(LOADED, CLAIMS);
+	assert.equal(second.mapText, first.mapText, "byte-stable: a map that changed between runs would cost a prompt patch per request");
+	assert.equal(second.savedChars, 0, "the second run takes nothing out - the descriptions were already out, and a saving may not be booked twice");
+	const ours = first.hidden.find((h) => h.name === "own-the-tool");
+	assert.ok(ours, "a skill pi hides from its own frontmatter is still in the map, because reachability is the map's job and not pi's");
+	assert.ok(first.mapChars > 0 && first.mapChars < first.listedOutChars, `the map of the moments costs less than the listing it replaces: ${first.mapChars} against ${first.listedOutChars}`);
+	assert.equal(first.hidden.reduce((sum, h) => sum + h.entryChars, 0), first.listedOutChars, "every hidden skill is accounted for by the entry bytes it took out of the listing");
+	assert.ok(second.savedChars === 0 && second.mapChars === first.mapChars, "the second run over the same loaded set takes nothing more out and says the same bytes");
+});

@@ -69,7 +69,18 @@ type ToolCallEvent = {
 	input?: Record<string, unknown>;
 };
 type ToolResultEvent = { toolCallId?: string; toolCall?: { id?: string }; content?: unknown[] };
-type BeforeAgentEvent = { prompt?: string };
+type BeforeAgentEvent = {
+	prompt?: string;
+	/** The structured inputs pi builds the prompt from, as its own documentation describes them: the collections are
+	 * mutable, a later handler sees the change, and pi patches the prompt sections that moved rather than resending
+	 * the whole prompt. This is the only route to a listing that stops paying for the skills the dispatcher already
+	 * owns - and for a skill another repository's installer ships it is the only route at all, since those files are
+	 * not ours to edit. */
+	systemPromptOptions?: {
+		skills?: { name: string; description?: string; filePath?: string; disableModelInvocation?: boolean }[];
+		sections?: Record<string, string>;
+	};
+};
 type TurnEndEvent = { toolResults?: unknown[]; assistantText?: string };
 type ContextEvent = { messages?: unknown[] };
 type StartEvent = Record<string, never>;
@@ -303,6 +314,29 @@ export function attach(pi: PiHost, deps: Deps) {
 			const prompt = typeof payload?.prompt === "string" ? payload.prompt : "";
 			const sent = fire(session, { kind: "phrase", prompt, detail: prompt.slice(0, 120) });
 			const text = sent.filter((s) => s.rule.mode !== "remind").map((s) => s.text).join("\n\n");
+
+			// The listing every request pays for is trimmed of the skills this dispatcher owns, and the map of their
+			// moments is put in place of their descriptions. In-place mutation is what pi documents for
+			// `systemPromptOptions`, and the map is byte-stable, so pi patches that section once rather than per
+			// request. The journal line is what turns the saving from a claim into a measurement: it says how many
+			// skills left the listing, how many characters of description stopped being sent, and what the map costs.
+			const opts = payload?.systemPromptOptions;
+			const trimmed = core.listingTrim(opts?.skills ?? [], decide().wanted);
+			if (trimmed.hidden.length && opts?.sections) {
+				opts.sections.skills_map = trimmed.mapText;
+				journal(
+					core.journalLine({
+						at: deps.now(),
+						effect: deps.effect(),
+						session,
+						decision: "listing-trimmed",
+						chars: trimmed.savedChars,
+						detail: `${trimmed.hidden.length} skills kept out of the model's listing; the listing is ${trimmed.listedOutChars} characters smaller than it was, ${trimmed.savedChars} of them taken out by this run, ${trimmed.mapChars} characters of map in their place`,
+						ruleFile: null,
+						ruleMtime: null,
+					}),
+				);
+			}
 			return text ? { message: { role: "user", content: [{ type: "text", text: `[pibot, не слова читателя]\n\n${text}` }], timestamp: Date.now() } } : undefined;
 		},
 

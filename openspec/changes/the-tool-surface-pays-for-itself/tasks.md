@@ -172,6 +172,16 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       and its map line arriving; `prompt-surface.mjs` prints a listed cost under the byte count of the run before it;
       and the dropped skills stay reachable by name and by path, which is what the four entries of 2026-11-13 at 632,
       586, 579 and 555 bytes of listing became.
+      Landed 2026-11-13, the runtime half: `core.listingTrim` takes a claimed skill out of the listing by setting
+      pi's own flag on the loaded skill, and the section `skills_map` carries one line per hidden skill - name, the
+      moment it is wanted, path under one shared root - byte-stable so pi patches the section once and not per
+      request. `every-turn` and `before-answer` are never hidden, and the test says why in its own words. What is
+      NOT done is the content half: the registry claims one moment today (`row:version-history` - the instant the run
+      commits, which is the instant ripwire's own quality gate says the delta must be run), and a catalog entry is
+      only dropped once a moment exists that can catch the run wanting it. Dropping an entry with no moment would
+      hide it from a run that needed it, which is the loss this row is written to avoid; the other 24 entries of
+      ripwire's and pi-lens's catalogs stay listed until their moments are named one by one, and not by a phrase
+      regex nobody can falsify.
 - [x] 5.4 Make `tools/measure/knowledge-hygiene.py` speak of the tree of 2026-11-10: a project rule file and a
       note file that the reader removed are reported `absent` with the commit that removed them (`2eb272f`,
       2026-11-10), the machine-wide file the installer writes is named as where the shared rules live, and the

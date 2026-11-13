@@ -491,6 +491,93 @@ function formatLine(entry) {
 	);
 }
 
+/** The listing every request pays for, trimmed of the skills this dispatcher already owns.
+ *
+ * pi keeps a skill out of the model's listing when the skill's own frontmatter says so, and the same thing is
+ * reached at runtime by setting the flag on the loaded skill - which is the only route for a skill another
+ * repository's installer ships, since those files are not ours to edit. Either way the description stops being sent
+ * in every request of every session, and a skill that arrives on its own trigger was never meant to be paid for in
+ * advance. Measured 2026-11-13 before any of this: 33 skills listed at 15 690 bytes, 3 371 tokens, 27.7% of the
+ * context a session starts with, and not one of them hidden.
+ *
+ * A skill whose rule asks for it on every turn, or before every answer, stays in the listing. Hiding those is not a
+ * saving but a bet that a trigger never misfires, and a missed trigger there is the shape of an answer going wrong
+ * quietly, which costs more than the tokens it saved.
+ *
+ * The map is what keeps the rest reachable: the name, the moment it is wanted, and the file, in one line where a
+ * paragraph was. It is byte-stable on purpose - pi patches a prompt section by diffing it, so a map that changed its
+ * order between runs would cost a patch per request - and the paths share one header line instead of repeating the
+ * same root twenty times.
+ *
+ * @param {{name: string, description?: string, filePath?: string, disableModelInvocation?: boolean}[]} skills
+ * @param {{skill: string, kind: string, arg?: string | null}[]} rules
+ * @returns {{hidden: {name: string, when: string, path: string, rel: string, entryChars: number}[], savedChars: number, listedOutChars: number, mapChars: number, mapText: string, root: string}}
+ */
+function listingTrim(skills, rules) {
+	// The kinds that name a moment a run can be caught in. The kinds left out are the two that do not: `every-turn`
+	// and `before-answer` say "wanted always", and an always-wanted skill that the model cannot see is a loss paid in
+	// silence rather than in tokens.
+	const sharp = new Set(["session-start", "direct-call", "watch", "source-touch", "row", "path", "phrase"]);
+	const claimed = new Map();
+	for (const r of rules || []) {
+		if (!r || typeof r.skill !== "string" || !sharp.has(r.kind)) continue;
+		if (!claimed.has(r.skill)) claimed.set(r.skill, r);
+	}
+
+	const hidden = [];
+	let savedChars = 0;
+	let outChars = 0;
+	for (const s of skills || []) {
+		if (!s || typeof s.name !== "string") continue;
+		const rule = claimed.get(s.name);
+		if (!rule) continue;
+		const entry = skillEntryChars(s.name, s.description, s.filePath);
+		if (!s.disableModelInvocation) {
+			s.disableModelInvocation = true;
+			savedChars += entry;
+		}
+		outChars += entry;
+		hidden.push({ name: s.name, when: rule.arg ? `${rule.kind} ${rule.arg}` : rule.kind, path: String(s.filePath || ""), rel: "", entryChars: entry });
+	}
+
+	hidden.sort((a, b) => a.name.localeCompare(b.name));
+	// One root said once: the paths of these files are long, and saying the same directory twenty times is the part
+	// of the map that would teach the model nothing.
+	let root = "";
+	if (hidden.length) {
+		const parts = hidden[0].path.split("/");
+		let shared = parts.length - 1;
+		for (const h of hidden) {
+			const p = h.path.split("/");
+			let i = 0;
+			while (i < shared && i < p.length - 1 && p[i] === parts[i]) i++;
+			shared = i;
+		}
+		if (shared >= 2) root = parts.slice(0, shared).join("/");
+		for (const h of hidden) h.rel = root && h.path.startsWith(root + "/") ? h.path.slice(root.length + 1) : h.path;
+	}
+
+	const mapText = hidden.length
+		? `These skills are not in the listing: the machine hands each one to the run when the moment named below shows up, and the file is there for a run that judges on its own that it is wanted now.
+		${root ? `(the paths below live under ${root})` : ""}
+		${hidden.map((h) => `- ${h.name}: ${h.when} - ${h.rel}`).join("\n")}`
+		: "";
+
+	return { hidden, savedChars, listedOutChars: outChars, mapChars: mapText.length, mapText, root };
+}
+
+/** What one skill costs in the listing, in characters: the five lines pi puts in its <available_skills> block, the
+ * name, the description and the location each on its own. This copies that template on purpose and only for a
+ * number - nothing here decides behaviour, so if pi changes the block, the figure this gives drifts with it and the
+ * reading of the journal says so, rather than a mechanism breaking quietly.
+ *
+ * @param {string} name @param {string} [description] @param {string} [path]
+ * @returns {number}
+ */
+function skillEntryChars(name, description, path) {
+	return [`  <skill>`, `    <name>${name || ""}</name>`, `    <description>${description || ""}</description>`, `    <location>${path || ""}</location>`, `  </skill>`].join("\n").length;
+}
+
 module.exports = {
 	KINDS,
 	MODES,
@@ -509,4 +596,5 @@ module.exports = {
 	journalLine,
 	latestEffectId,
 	formatLine,
+	listingTrim,
 };

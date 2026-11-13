@@ -415,3 +415,33 @@ test("1.2 the areas the machine owns are declared, and the skill holds none of t
 	const answer = h.pi.fire("tool_result", { toolCallId: "a4", content: [{ type: "text", text: "записано" }] });
 	assert.match((answer?.content || []).map((c) => String(c.text || "")).join("\n"), /pipeline-probe/, "a directory nobody declared is the project's own, whatever it is called");
 });
+
+test("5.7 the dispatcher trims the listing the model pays for and says what it cost", () => {
+	const h = host();
+	const opts = {
+		skills: [
+			{ name: "review-skill", description: "Measure the session that just ended.", filePath: "/home/u/.pi/agent/skills/review-skill/SKILL.md", disableModelInvocation: false },
+			{ name: "answer-shape", description: "The shape of an answer.", filePath: "/home/u/.pi/agent/skills/answer-shape/SKILL.md", disableModelInvocation: false },
+			{ name: "foreign-catalog", description: "A skill from a package this repository does not install.", filePath: "/home/u/.pi/agent/skills/pkg/foreign-catalog/SKILL.md", disableModelInvocation: false },
+		],
+		sections: {},
+	};
+	h.pi.fire("before_agent_start", { prompt: "сделай разбор прогона", systemPromptOptions: opts });
+
+	assert.equal(opts.skills[0].disableModelInvocation, true, "the phrase rule is a moment, so its skill stops being described in every request");
+	assert.equal(opts.skills[1].disableModelInvocation, false, "the every-turn rule keeps its skill visible - a standing want is not a moment");
+	assert.equal(opts.skills[2].disableModelInvocation, false, "a skill no rule claims is nobody's business and stays listed");
+	assert.ok(opts.sections.skills_map, "the map of the moments takes the place of the description");
+	assert.match(opts.sections.skills_map, /review-skill/, "and the map names the skill the model can no longer see listed");
+
+	const line = h.journal().find((j) => j.decision === "listing-trimmed");
+	assert.ok(line, "the saving is written down as a measurement, not claimed in a commit message");
+	assert.match(line.detail, /1 skill.*kept out of the model's listing/, `the line says how many left the listing: ${line.detail}`);
+	assert.ok(line.chars > 150 && line.chars < 250, `the characters that stopped being sent are the whole listing entry, not only the description: ${line.chars}`);
+	assert.match(line.detail, /the listing is \d+ characters smaller than it was, \d+ of them taken out by this run/ , `both numbers are in the line - the hole and what this run took out of it: ${line.detail}`);
+
+	const first = opts.sections.skills_map;
+	h.pi.fire("before_agent_start", { prompt: "ещё один запрос", systemPromptOptions: opts });
+	assert.equal(opts.sections.skills_map, first, "byte-stable across runs, so pi patches the section once and not per request");
+	assert.equal(h.journal().filter((j) => j.decision === "listing-trimmed").length, 2, "each run records its own reading of the same fact");
+});

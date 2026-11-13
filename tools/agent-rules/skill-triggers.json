@@ -4,5 +4,13 @@
   "_why_области": "Where the machine's own work lives, as opposed to the project's: the change artifacts, the agent's installed copies, what a package manager brought, what a build produced. A run writing here is not doing work on the product, and the moment `source-touch` does not fire. The machine declares this and the skills read it - a skill holding its own copy is a skill that stops working the day a deploy brings another area. The last file read wins, which is how the reader's own copy adds an area without touching the installer's.",
   "budget": { "hint": 2, "inject": 1, "remind": 40, "watch": 4 },
   "_why_budget": "How many times a run may be given something of each mode. The two delivery modes are the expensive ones, so they are held low; a watch is a cheap record of one call; a standing reminder is bounded by its own maxChars rather than by a count, and this ceiling only stops a very long run from paying for it forever. When a ceiling runs out the journal says over-cap - the run does not lose the rule in silence.",
-  "rules": []
+  "rules": [
+    {
+      "skill": "ripwire-quality-bar",
+      "trigger": "row:version-history",
+      "mode": "hint",
+      "maxChars": 420,
+      "why": "The moment the run commits is the moment that skill says the quality delta of what was just written must be run. It is a moment the machine can see, which is the only kind of moment a claim may be built on."
+    }
+  ]
 }
