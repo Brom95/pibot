@@ -1,6 +1,6 @@
 ---
 name: plain-russian-prose
-description: Write the final answer to the reader in Russian prose - two passes (a draft, then a fix of that draft), nine sentence rules, the project glossary, stop words. Load before sending any long answer or run report, and always when the answer follows a block of code, a commit name or test output, since that is where English calques appear.
+description: Write the final answer to the reader in Russian prose: two passes over a draft, nine sentence rules, the project glossary, stop words. Load before any long answer or run report, and whenever the answer follows code, a commit name or test output.
 metadata:
   pibot-trigger: before-answer
 ---

@@ -25,17 +25,21 @@
 // it out of the account would let the section grow in its own shadow. Entries are printed on top of that,
 // so a heavy listing can be read down to the ten names worth trimming.
 //
-// The bound below is the first one this repository names: taken 2026-11-13 from the live measurement with
-// room above it. The row 5.2 of `the-tool-surface-pays-for-itself` owns the number after its own trims - it
-// changes the figure and says so in its evidence, and nothing else here moves.
+// The bound below is the measured one, set 2026-11-13 by the row 5.2 of `the-tool-surface-pays-for-itself`.
+// The measurement is the row 5.1's, read that day by `tools/measure/prompt-surface.mjs` on this machine:
+// 13 386 B listed over 28 skills. The bound is that figure plus the room of one more entry of the average
+// weight the measurement implies - (13 386 - 305 of wrapper) / 28 = 467 B - rounded up: 13 853 becomes 13 900.
+// So the gate means something specific: it trips when the listing gains an entry beyond the 29 the machine
+// read the day the bound was set (13 670 B then, 230 B of spare). Nothing here subtracts the upstream
+// catalogs from that account - rows 5.3 and 5.7 of the same change own what is done about them.
 
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { blockOf, collectSkills, listingCost } from "./prompt-surface.mjs";
-/** The bound this machine is held to, in bytes of the listed section. See the header for who owns it. */
-export const SKILLS_LISTING_BOUND = 15_000;
+/** The bound this machine is held to, in bytes of the listed section. See the header for how it was derived. */
+export const SKILLS_LISTING_BOUND = 13_900;
 
 /** How many heavy entries a failing report names. */
 export const HEAVIEST_NAMED = 10;
