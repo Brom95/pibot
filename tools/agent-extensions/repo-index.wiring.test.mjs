@@ -712,10 +712,10 @@ test("MAX_PROMPT_BYTES: the routing between the index and a literal search sits 
 	// before it knows these tools exist, and the boundary against a plain search. Both are asserted as
 	// claims, not as one frozen sentence, because the wording has to stay free to chase a query.
 	const read = tools.repo_read.description;
-	assert.match(read, /literal string in a source file is the ordinary grep's job/, "the description must send a literal search elsewhere");
+	assert.match(read, /literal string in a source file is grep's job, not this tool's/, "the description must send a literal search elsewhere");
 	assert.match(read, /who calls it and from where/, "and keep the index's own questions here");
 	assert.match(read, /which tests to run/, "including the one a change has to answer before it edits");
-	assert.match(read, /where a symbol, function, method, type or struct is defined/, "starting where the code lives");
+	assert.match(read, /[Ww]here a symbol, function, method, type or struct is defined/, "starting where the code lives - the claim, in either capitalisation, since the moment sentence in front may make it a sentence opening");
 	assert.equal(read.includes("mcp__ripwire__"), false, "the description names no road that closed (the ripwire MCP entry left the machine configuration on 2026-11-09)");
 	assert.ok(Buffer.byteLength(read, "utf8") <= 706, "the description alone stays the measured 706 B: " + Buffer.byteLength(read, "utf8"));
 	// The schema grew with the verb glosses for the same reason; the ceilings above hold both.

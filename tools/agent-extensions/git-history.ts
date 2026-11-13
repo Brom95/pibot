@@ -84,7 +84,16 @@ export function buildTools(deps: GitDeps) {
 				"What the tool holds: status - the working tree as it stands, in the porcelain form; diff - what differs, over a range or a path; log - the journal, one line a commit; show - one object with its own difference. " +
 				"What it does not hold: the writing of history. git add, git commit, git push, git branch, git rebase belong to the shell, by the machine's own routing table, and this tool cannot do them at all. " +
 				"The answer states its own bound up front - how many lines it shows out of how many - and when lines are left behind it gives the cursor that reads on. That is why it exists: `git log` in a shell brings the whole history into the window.",
-			parameters: {
+			// pi omits a custom tool from the prompt's Available tools section when it declares no snippet
+			// (pi's own words on `promptSnippet`, in core/extensions/types.d.ts). Measured 2026-11-13, seven
+			// days of sessions read by the census: 352 of the four history questions were asked of the shell
+			// and `git_history` answered 0 - a tool the model is never shown a line for is a tool it does not
+			// reach for, however good its description is.
+				promptSnippet:
+					"The four asking verbs of a repository's history - status, diff, log, show - in an answer of a stated size, with the cursor to read on.",
+				promptGuidelines: [
+					"For what is uncommitted, what differs, what the journal holds, or what one commit changed, ask git_history; `git log` in the shell brings the whole history into the window and leaves no cursor to read on.",
+				],			parameters: {
 				type: "object",
 				properties: {
 					what: { type: "string", enum: ["status", "diff", "log", "show"], description: "Which question of the four." },

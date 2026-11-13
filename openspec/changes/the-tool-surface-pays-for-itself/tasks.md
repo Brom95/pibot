@@ -116,10 +116,53 @@ stage a session: `~/.pi/agent/sessions/**` is read as it already stands.
       tools that are in the active set and not `hidden` (pi's `core/agent-session.js`, the loop over `hooks`). So the
       hook rides on a tool this repository registers and that stays declared, and one hook covers the whole surface -
       which is what makes this row a mechanism rather than a list of edits.
+      Replaced 2026-11-13 by the word pi itself carries, read in pi 1.5.2 (`core/extensions/types.d.ts`, the
+      `ToolExposure` union and the block comment above it; `core/agent-session.js`, the test that declares only
+      `direct` and `model-only` to the model): `exposure` takes five values, and the one this row wants is
+      `deferred` - registered, callable from a codemode script, findable by `tool_search`, absent from the request.
+      No hook, no `prepareLoadout`, no copy of anything. The hook above stays true for what this row would otherwise
+      not reach: a declaration belonging to *another* extension, which is the only case where hiding has to be asked
+      of somebody else's tool. And the machine already spends this word: the four tools of `repo-index` are declared
+      `deferred`, and the check prints their 10 462 B as kept out of every request - so the row is not a proposal to
+      start hiding, it is a proposal to say which names join them and to keep the reading honest about the two sums.
+      The census's own reading, `--since=7` over the 7 session files it holds (newest 40 per project): 119 calls
+      `openspec_query`, 108 `openspec_row_close`, 62 `ask_user_question`, 26 `openspec_change`, 13 `lens_diagnostics`,
+      3 `repo_read`, 1 `openspec_tool_state`, and nothing at all for `openspec_project`, `openspec_tool_update`,
+      `git_history`, `ripgrep_state`, `ripgrep_update` (the last two already `deferred`, so they were never offered).
+      The note above quoted `repo_read` 1 and `repo_edit` 1 from a wider window read straight out of the session
+      files, and `lens_diagnostics` 3 where the census today prints 13 - same instrument family, different window,
+      and the window belongs to the number. One case in that table is not a hiding case: `git_history` was declared,
+      answered 0, and had 352 of the four history questions asked of the shell - a tool that was never shown a line
+      in the listing does not need hiding, it needs the line (taken under 3.4, 339 B spent on it, not saved).
+      Reordered 2026-11-13 on the reader's question "do we remove the descriptions or the tools, and can a changed
+      description give a tool a second life?": a description is rewritten first, the declaration is hidden second,
+      and the tool is never removed. Hiding a tool whose description never said when it is wanted throws away the
+      measurement rather than reading it - the quiet names are `openspec_project` 0, `repo_read` 1, `repo_edit` 1,
+      `openspec_tool_state` 1 over seven days, and none of those days was asked a question that row answers. Row 3.4
+      is the rewrite, this row is what is left hiding after it, and the census's own window is the referee between
+      them. The tool itself is never deleted: the hide is one line to undo, a deletion is not, and a deleted tool
+      cannot be measured back to life.
 - [ ] 3.3 Record the boundary between what this project configures and what the machine owns, so a clone does
       not acquire a machine-wide rule by accident. Verify: `.pi-lens.json` holds only entries whose truth ends at
       this repository, the drift report answers `unowned` for `<agent-dir>/APPEND_SYSTEM.md` and for the ripwire
       skill catalog, and the report writes neither of them.
+- [x] 3.4 Each tool this repository registers carries, in its own description, the moment it is wanted and the verb
+      that asks for it - the same claim a skill makes in its `pibot-trigger` line, said where the model is standing
+      when it chooses. This is the half that gives a quiet tool a second life, and it is the half that pays for itself
+      twice over: the moment is what makes the tool get called, and a description that states one moment needs fewer
+      words to state them all.
+      Verify: a mock of the host collects the tools this repository registers - the four `activate` entries called
+      with a fake `pi` that records `registerTool`, as the wiring tests already do - and a check over that collection
+      falls, naming the tool, on a tool with no moment line, and on a moment line that is not the first thing in the
+      description; the same check passes the moment off the description's front and prints the declaration's bytes
+      per tool, so the byte figure this row is quoted on comes from the mock and not from a live session.
+      A fixture tool described only by what it can do fails the check, and the same fixture with one moment added
+      passes it, which is what makes the rule held rather than a style.
+      The boundary this row does not cross: pi's own `read`, `bash`, `edit`, `write` are not rewritten from here.
+      pi keeps their words in pi (pi's `core/tools/read.js`, `core/tools/edit.js`), and the only cross-tool lever is
+      replacing the whole declaration from an extension, which means keeping a copy of pi's words and re-copying them
+      whenever pi rewords them - the second copy this change is written to refuse.
+  Measured 2026-11-13: Measured 2026-11-13 with `node --test tools/measure/agent-tool-cost.test.mjs` (the paired check the row names, on the machine's four registration sites driven by a mock `pi` that records registerTool): 5 tests, 5 pass, 0 fail. The check collects 12 tools of this repository and reports `0 findings` on all of them; the mock proves the fall in both directions - a fixture described only by capability comes back with two named findings ("no promptSnippet - the prompt's tool section carries no line for it", and the first sentence counted in bytes against the 260 bound), and the same fixture with one moment line in front comes back empty, so the rule is placement and not prose. The bytes the rewrite moved, printed by `node tools/measure/agent-tool-cost.mjs`: the twelve declarations are 15 843 B declared to the model plus 10 462 B kept out of the request by pi's own `exposure` word. `git_history` went 1608 B -> 1947 B: it gained the listing line it never had (snippet 134 B) and one routing bullet (205 B), because the census read 352 of the four history questions asked of the shell against 0 answered by the tool, and pi omits a custom tool from the prompt's Available tools section when it declares no snippet. `repo_read` went 5239 B -> 5236 B with its moment moved in front of the question list (desc 703 B, first sentence 476 B -> 114 B). The whole green set after the change: 456 tests, 456 pass, 0 fail across every `*.test.mjs` and `*.test.js` of the repository, and `guidance-tool-names.mjs` still answers "undeclared names in guidance: 0" over 20 guidance files. What the check does NOT claim: that the line names the *right* moment - it holds a shape (a line exists, the first sentence is a sentence and not a paragraph), and the wording is read by the reader in the diff.
 
 ## 4. The index says what it reads before anything is parsed
 
