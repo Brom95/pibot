@@ -16,7 +16,7 @@ the boundaries between the steps, the quality bar for an artifact, and what belo
 - `openspec_change` - open a change (`new`) or archive one (`archive`, behind the change name repeated).
 - `openspec_project` - which stores exist (`stores`), what a schema's templates are (`templates`), and a
   project root (`init`, behind the absolute path repeated).
-- `openspec_tool_state` / `openspec_tool_update` - the OpenSpec install itself: read it, then plan an
+- `openspec_install_state` / `openspec_install_update` - the OpenSpec install itself: read it, then plan an
   update in words. Applying that plan stays the reader's step.
 
 ## The order, and where each step stops

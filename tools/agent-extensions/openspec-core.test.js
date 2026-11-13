@@ -410,7 +410,7 @@ test("a store travels as an argument of the call, and only where the CLI takes o
 		assert.deepEqual(pair[0].argv, pair[1]);
 	}
 	for (const action of ["stores", "templates", "init"]) {
-		const refused = core.buildArgv(action, action === "init" ? { path: "/tmp/x", store: "team-store" } : { store: "team-store" });
+		const refused = core.buildArgv(action, action === "init" ? { project: "/tmp/x", store: "team-store" } : { store: "team-store" });
 		assert.ok(refused.error, action + " must refuse a store, the CLI has no such flag");
 		assert.match(refused.error, /does not take store/, "the refusal says which argument: " + refused.error);
 		assert.equal(refused.argv, undefined, "and nothing is built for " + action);
@@ -421,8 +421,8 @@ test("the project questions build the argv the CLI declares, and init never conf
 	assert.deepEqual(core.buildArgv("stores", {}).argv, ["store", "list", "--json"]);
 	assert.deepEqual(core.buildArgv("templates", {}).argv, ["templates", "--json"]);
 	assert.deepEqual(core.buildArgv("templates", { schema: "spec-driven" }).argv, ["templates", "--json", "--schema", "spec-driven"]);
-	assert.deepEqual(core.buildArgv("init", { path: "/srv/project" }).argv, ["init", "/srv/project", "--tools", "none"], "an initialization through the tool leaves no generated agent instruction files behind");
-	assert.ok(core.buildArgv("init", {}).error, "init without a path is refused before anything is built");
+	assert.deepEqual(core.buildArgv("init", { project: "/srv/project" }).argv, ["init", "/srv/project", "--tools", "none"], "an initialization through the tool leaves no generated agent instruction files behind");
+	assert.ok(core.buildArgv("init", {}).error, "init without a project is refused before anything is built");
 	assert.ok(core.buildArgv("templates", { schema: 1, extra: 2 }).error, "and an argument the action does not declare is still refused");
 });
 
@@ -531,3 +531,19 @@ test("handTickedRows sees a box flipped, and nothing else", () => {
 	assert.deepEqual(numbered.ticks.map((t) => t.id).sort(), ["1.1", "A row without a number."], "a whole-file write that reticks rows is seen for both, numbered or not");
 });
 
+
+// Rows 4.1 and 4.2 of descriptions-name-what-they-replace: a wrong argument is answered with the
+// arguments that action reads, so the second call is a replacement and not another guess.
+test("a per-change action asked without its change names that action's arguments (4.1)", () => {
+	const got = core.buildArgv("rows", {});
+	assert.ok(got.error, "the call is refused");
+	assert.equal(got.argv, undefined, "and nothing is built to run");
+	assert.match(got.error, /needs change/);
+	assert.match(got.error, /this action reads: change, store/, "the refusal lists what the action reads: " + got.error);
+});
+
+test("an argument the action does not read is answered without reprinting the tool (4.2)", () => {
+	const got = core.buildArgv("validate", { type: "strict", strict: true });
+	assert.match(got.error, /does not take type, strict/);
+	assert.match(got.error, /this action reads: item, store/, "the refusal lists what the action reads: " + got.error);
+});

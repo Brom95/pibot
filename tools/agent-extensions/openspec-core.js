@@ -75,7 +75,7 @@ const ACTIONS = {
 	// --tools none is not a preference: an initialization through the tool must not hand the project a set of
 	// generated agent instruction files again (measured in a scratch project: init --tools pi writes 6 skills
 	// and 6 prompts; deleting them and running update answers "No configured tools found").
-	init: { argv: (p) => ["init", p.path, "--tools", "none"], args: { path: "value" }, want: ["path"] },
+	init: { argv: (p) => ["init", p.project, "--tools", "none"], args: { project: "value" }, want: ["project"] },
 };
 
 // How many questions one openspec_query call may carry. Size is bounded by the answer clip (every
@@ -129,10 +129,14 @@ function buildArgv(action, params) {
 		};
 	}
 	const p = params || {};
+	// A wrong or missing argument is answered with what this action reads, inside the refusal itself (rows 4.1 and
+	// 4.2 of descriptions-name-what-they-replace): the second call becomes a replacement of the first, not another
+	// guess. The names come from the action's own table, so they cannot drift from what the argv builder reads.
+	const reads = " - the arguments this action reads: " + Object.keys(spec.args).join(", ");
 	const missing = spec.want.filter((k) => !p[k]);
-	if (missing.length) return { error: "action \"" + action + "\" needs " + missing.join(", ") };
+	if (missing.length) return { error: "action \"" + action + "\" needs " + missing.join(", ") + reads };
 	const extra = Object.keys(p).filter((k) => !spec.args[k]);
-	if (extra.length) return { error: "action \"" + action + "\" does not take " + extra.join(", ") };
+	if (extra.length) return { error: "action \"" + action + "\" does not take " + extra.join(", ") + reads };
 	const argv = spec.argv(p);
 	// The store rides last, where the CLI wants it: an agent that knows the store should not have to copy a
 	// flag through twelve prose recipes.
@@ -551,8 +555,8 @@ function shellLeak(command) {
 			return { verb: "store list", tool: "openspec_project", action: "stores", args: {}, callText: leakCallText("openspec_project", "stores", {}), segment: segments[s].trim() };
 		}
 		if (seg.verb === "init") {
-			const a3 = { path: seg.positional[0] || "." };
-			return { verb: "init", tool: "openspec_project", action: "init", args: a3, callText: 'openspec_project({ action: "init", path: "' + a3.path + '", confirm: "' + a3.path + '" })', segment: segments[s].trim() };
+			const a3 = { project: seg.positional[0] || "." };
+			return { verb: "init", tool: "openspec_project", action: "init", args: a3, callText: 'openspec_project({ action: "init", project: "' + a3.project + '", confirm: "' + a3.project + '" })', segment: segments[s].trim() };
 		}
 		const cover = LEAK_COVERED[seg.verb];
 		if (!cover) continue;

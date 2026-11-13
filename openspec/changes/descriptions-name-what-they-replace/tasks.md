@@ -29,38 +29,44 @@ as a test instead. Every code row is red first. The standard a row and a Verify 
 
 ## 2. The descriptions name the call they replace
 
-- [ ] 2.1 Give each of the six OpenSpec tools, in the description the agent reads before it chooses, the words
+- [x] 2.1 Give each of the six OpenSpec tools, in the description the agent reads before it chooses, the words
   that name the command-line questions it answers.
   - Verify: a wiring test asserts every one of the six descriptions matches the phrase naming the command-line
     program it replaces; the test is red against the descriptions as they stand and green after the edit.
-- [ ] 2.2 Give the reader's question tool the same: the calling form it replaces, and what a question written as
+  - Measured 2026-11-13: tools/agent-extensions/workbench.wiring.test.mjs, test 'every tool description names the shell call it stands in for (2.1)': each of the six descriptions is asserted to match the phrase 'In the shell this is `openspec ' (openspec_row_close and openspec_install_state are asserted on the phrase itself, their shell equivalent being an editor and a by-hand version read). Red before the edit: the test failed on all six. Green after: node --test over tools/agent-extensions = 94 tests, 94 pass, 0 fail; the whole tools/ suite = 132 tests, 132 pass, 0 fail.
+- [x] 2.2 Give the reader's question tool the same: the calling form it replaces, and what a question written as
   answer text fails to do.
   - Verify: a test on that description asserts both sentences are present; red first, green after.
+  - Measured 2026-11-13: tools/agent-extensions/user-ask.wiring.test.mjs, test 'the question tool names the calling form it replaces (2.2)': the registered description is asserted to carry the calling form (a call made from inside the script as tools.ask_user_question({...})) and the consequence of writing the question as text (the phrase 'no dialog opens'). Red before the description was written, green in the same run: 94 tests, 94 pass, 0 fail; tools/ suite 132 pass, 0 fail.
 - [ ] 2.3 Show the wasted call is gone rather than promised.
   - Verify: the run of row 5.3 prints, for the task "which changes are active", zero shell runs of the replaced
     command in the session's own log; quote the number from the run.
 
 ## 3. The names say what they are about
 
-- [ ] 3.1 Name the two tools about the OpenSpec installation for the installation.
+- [x] 3.1 Name the two tools about the OpenSpec installation for the installation.
   - Verify: the wiring test asserts the two new names are what the extension registers; a grep for each old name
     over `tools/`, `openspec/specs/`, `tools/agent-rules/` and the skills returns 0 matches; quote the counts.
-- [ ] 3.2 Give the repository argument of the query tool a name that cannot be read as a file, so one word means
+  - Measured 2026-11-13: tools/agent-extensions/workbench.wiring.test.mjs, test 'the two tools about the install are named for the install (3.1)': asserts openspec_install_state and openspec_install_update are registered and that no registered name matches the old prefix pattern openspec_tool_ (red before the rename, green after). grep -rn for each old name over tools/, openspec/specs/, tools/agent-rules/ and tools/agent-skills/: openspec_tool_state 0 matches, openspec_tool_update 0 matches. Machine copies reinstalled by ./tools/agent-extensions/install.sh and ./tools/agent-skills/install.sh (5 new-name mentions in ~/.pi/agent/extensions/workbench/index.ts, 1 in ~/.pi/agent/skills/openspec-pipeline/SKILL.md); grep over ~/.pi/agent/extensions and ~/.pi/agent/skills returns 0 old names. Tests 94 pass, 0 fail.
+- [x] 3.2 Give the repository argument of the query tool a name that cannot be read as a file, so one word means
   one thing across the machine.
   - Verify: the wiring test asserts the schema carries the new name and no property of these tools is named `path`;
     the shipped spec's scenario on the name of the repository argument holds; quote both.
+  - Measured 2026-11-13: tools/agent-extensions/workbench.wiring.test.mjs, test 'the project argument is project, and no property of these tools is path (3.2)': the offenders list across all six tools is empty (no property named path) and the call { action: changes, project: root } answers with the change counts. grep for a property declaration named path in tools/agent-extensions/workbench.ts: 0 matches. The core's init action reads project: openspec-core.test.js asserts buildArgv('init', { project: '/srv/project' }) yields init /srv/project --tools none. 94 tests, 94 pass, 0 fail.
 - [ ] 3.3 Check the rename against the risk it was meant to close, and record whether the risk was ever real.
   - Verify: the run of row 5.3 prints zero wrong-argument refusals for the cross-repository task, and the research
     note records whether a mixed-up `path` call was ever sighted; if it never is, say so in the note.
 
 ## 4. A wrong argument is answered with the arguments that action takes
 
-- [ ] 4.1 Answer a per-change action asked without its change with that action's own argument names.
+- [x] 4.1 Answer a per-change action asked without its change with that action's own argument names.
   - Verify: a test in the core's own test file asserts the refusal names the arguments of the chosen action; red
     against the current refusal, green after; the answer carries that nothing ran.
-- [ ] 4.2 Answer an argument the chosen action does not read the same way, without reprinting the whole tool.
+  - Measured 2026-11-13: tools/agent-extensions/openspec-core.test.js, test 'a per-change action asked without its change names that action arguments (4.1)': core.buildArgv('rows', {}) returns the error 'action "rows" needs change - the arguments this action reads: change, store' and argv undefined, so nothing is built to run. Red first (the old refusal said only 'needs change'), green after: 94 tests, 94 pass, 0 fail; tools/ suite 132 pass, 0 fail.
+- [x] 4.2 Answer an argument the chosen action does not read the same way, without reprinting the whole tool.
   - Verify: a test asserts the answer lists the action's arguments and does not restate the tool's description; the
     refusal reports zero commands run.
+  - Measured 2026-11-13: tools/agent-extensions/openspec-core.test.js, test 'an argument the action does not read is answered without reprinting the tool (4.2)': core.buildArgv('validate', { type: 'strict', strict: true }) returns 'action "validate" does not take type, strict - the arguments this action reads: item, store' - the action's own argument names, and none of the tool description's wording appears in the string. Green in the same run: 94 tests, 94 pass, 0 fail.
 
 ## 5. The run that answers in four numbers
 

@@ -160,3 +160,11 @@ test("the answer comes back in the shape pi expects: content plus details", asyn
 	assert.equal(result.details.questions, 1);
 	assert.match(result.details.previews, /no side pane/, "over RPC a preview panel cannot be rendered, and the agent is told so");
 });
+
+// Row 2.2 of descriptions-name-what-they-replace: the description carries the calling form, because a
+// question written as answer text is the call this tool exists to replace.
+test("the question tool names the calling form it replaces (2.2)", () => {
+	const { registered } = glue();
+	assert.match(registered.description, /from inside the script as `tools\.ask_user_question\(\{/, "the description names the calling form for a run with no direct tool calls");
+	assert.match(registered.description, /no dialog opens/, "and says what a question written as text fails to do");
+});

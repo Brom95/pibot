@@ -1,7 +1,7 @@
 // openspec.ts - six tools for a coding agent over the OpenSpec CLI: openspec_query (the reads),
 // openspec_row_close (a row and its evidence), openspec_change (open and archive), openspec_project
-// (stores, templates, and a root only behind a repeated path), openspec_tool_state and
-// openspec_tool_update (the install itself: read it, plan the update in words).
+// (stores, templates, and a root only behind a repeated path), openspec_install_state and
+// openspec_install_update (the install itself: read it, plan the update in words).
 //
 // The action table, the row parser, the close rules and the version comparison live in
 // openspec-core.js, plain JavaScript under node --test. This file is glue only: the pi registration,
@@ -280,7 +280,7 @@ function queryParameters() {
 					"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (one call, five parts: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation, and the counts), validate, show, spec, list, context, instructions, schemas, doctor. A write verb (new, archive, init) is refused here and belongs to openspec_change / openspec_project.",
 			},
 			args: { type: "object", additionalProperties: true, description: "The action's own arguments: change (a change name), item (a spec or change to show), kind (an instructions kind), specs/changes/sort (list), store (a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it)." },
-			path: { type: "string", description: "Which OpenSpec project to ask: leave it out for the working directory's own, name another repository when the question is about it. The CLI is run in that project, not in this process's own directory." },
+			project: { type: "string", description: "Which OpenSpec project this question is about: leave it out for the working directory's own, name another repository when the question is about it - it names a project, never a file inside one. The CLI is run in that project, not in this process's own directory." },
 			calls: { type: "array", description: "Several questions in one call: a list of { action, args } objects, answered in the order they are given, each under its own heading, against the one root this call resolves. Up to " + core.MAX_BATCH_CALLS + " at a time - a longer list is refused whole with its length stated. A batch never writes." },
 		},
 		required: ["action"],
@@ -297,7 +297,7 @@ function changeParameters() {
 			schema: { type: "string", description: "Optional workflow schema for new; leave it out for the project's own default." },
 			description: { type: "string", description: "Optional one-line description stored with a new change." },
 			store: { type: "string", description: "Optional store id: a registered store is the OpenSpec root the change lives in. Both actions pass it to the CLI, which takes --store for new change and archive." },
-			path: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
+			project: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
 		},
 		required: ["action", "change"],
 	};
@@ -314,7 +314,7 @@ function closeParameters() {
 				description:
 					"What satisfies the row's Verify line, in the words that were measured: the test named and its result, the commit, the command and its number. Required - a tick without evidence is refused.",
 			},
-			path: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
+			project: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
 		},
 		required: ["change", "row", "evidence"],
 	};
@@ -522,7 +522,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_query",
 		label: "OpenSpec query",
 		description:
-			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor.",
+			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor. In the shell this is `openspec list`, `status`, `show`, `instructions`, `validate`, `doctor` and the rest, each with its output parsed by hand; a shell run of a verb this tool covers is refused, and this call answers instead. Two calls that are always well formed: { action: 'changes' } asks the active changes of this project, and { action: 'rows', args: { change: 'my-change' }, project: '/home/me/repos/other' } asks one change's open rows in another repository.",
 		promptSnippet: "Ask an OpenSpec project: active changes with row counts, a change's open rows with their Verify lines, status, validate, linked set.",
 		promptGuidelines: [
 			"For what is open across changes, or a change's open rows and their Verify lines, call openspec_query (actions changes, rows) instead of grepping tasks.md files.",
@@ -535,7 +535,7 @@ export function buildTools(deps: Deps) {
 			"A store is an argument (args.store), never a flag copied through prose. Which stores exist is openspec_project action=stores.",
 			"Several questions in one call travel as calls: a list of { action, args } answered in the order given, each under its own heading, against one root and one path. A list over the cap is refused whole with its length stated.",
 			"linked is the whole-change answer: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation and counts, each stamped with its source. One call is enough to pick a change back up.",
-			"path names the project the CLI is run in, so a question about another repository is answered from that repository, both the file reads and the CLI part.",
+			"The `project` argument names the repository the CLI runs in, so a question about another repository is answered from that repository, both the file reads and the CLI part; it names a project, never a file inside one.",
 		],
 		parameters: queryParameters(),
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
@@ -544,12 +544,12 @@ export function buildTools(deps: Deps) {
 			// dropped without a word, the call ran `validate --all`, and the whole tree came back as the answer to a
 			// question about one change. This is the one mistake in the file that costs a wrong answer instead of a
 			// refusal, so it is refused and nothing runs.
-			const declaredShape = ["action", "args", "path", "calls"];
+			const declaredShape = ["action", "args", "project", "calls"];
 			const stray = Object.keys(params || {}).filter((k) => declaredShape.indexOf(k) === -1);
 			if (stray.length > 0) {
 				return textResult("openspec_query: " + stray.map((k) => JSON.stringify(k)).join(", ") + " arrived at the top level of the call; an action's own arguments belong under args, as { action: " + JSON.stringify(action) + ", args: { " + stray[0] + ": ... } }. No command ran.", { refused: true, stray: stray, cliRuns: 0 });
 			}
-			const where = locateRoot(deps, params.path as string | undefined);
+			const where = locateRoot(deps, params.project as string | undefined);
 			if (where.reason !== "") return textResult("openspec_query: " + where.reason, { refused: true, created: false });
 			// One root for the whole call: a batch asks its questions against the root this call resolved, and
 			// no element gets to point somewhere else.
@@ -608,7 +608,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_row_close",
 		label: "OpenSpec row close",
 		description:
-			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. No other OpenSpec file is ever written.",
+			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. No other OpenSpec file is ever written. In the shell this is an editor over one line of a tasks.md, a note written by hand in the shape of the notes around it, and a grep to count what the tick changed.",
 		promptSnippet: "Close one OpenSpec task row: tick it, write the measured evidence as its note, return the diff and the new counts.",
 		promptGuidelines: [
 			"Close a row with openspec_row_close, never by editing tasks.md: the call refuses an empty evidence and repeats a closed row.",
@@ -618,7 +618,7 @@ export function buildTools(deps: Deps) {
 		],
 		parameters: closeParameters(),
 		async execute(_id: string, params: Record<string, any>) {
-			const where = locateRoot(deps, params.path as string | undefined);
+			const where = locateRoot(deps, params.project as string | undefined);
 			if (where.reason !== "") return textResult("openspec_row_close: " + where.reason, { refused: true, created: false });
 			const change = String(params.change || "");
 			const file = tasksPath(deps, where.root, change);
@@ -653,16 +653,16 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	const openspecToolState = {
-		name: "openspec_tool_state",
+	const openspecInstallState = {
+		name: "openspec_install_state",
 		label: "OpenSpec tool state",
 		description:
-			"Say what OpenSpec this machine runs and what upstream has: installed version, when the binary was built, the newest release tag and its date, whether the install is behind, and the age of the cached upstream facts. Reads only - it never updates anything.",
+			"Say what OpenSpec this machine runs and what upstream has: installed version, when the binary was built, the newest release tag and its date, whether the install is behind, and the age of the cached upstream facts. Reads only - it never updates anything. In the shell this is `openspec --version` read next to the install cache and the release channel, by hand, twice a session.",
 		promptSnippet: "Report the installed OpenSpec version against the newest upstream release, with the cache age; reads only.",
 		promptGuidelines: [
-			"Ask openspec_tool_state before blaming the CLI for a surprise in its answers: a behind install explains a missing command.",
+			"Ask openspec_install_state before blaming the CLI for a surprise in its answers: a behind install explains a missing command.",
 			"Quote the version pair from the answer, never from memory, and say whether the upstream facts were fresh or stale.",
-			"openspec_tool_state writes nothing; an update is openspec_tool_update, and it needs the reader's named word.",
+			"openspec_install_state writes nothing; an update is openspec_install_update, and it needs the reader's named word.",
 		],
 		parameters: { type: "object", properties: {}, required: [] },
 		async execute() {
@@ -684,7 +684,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_change",
 		label: "OpenSpec change lifecycle",
 		description:
-			"Open a change directory or archive a finished one through the CLI, without a shell. Opening refuses a name that is not one kebab-case word, or one already taken. Archiving refuses until the caller repeats the change name exactly, and says how many rows are still open: an archive moves the directory and syncs the specs, so it belongs to the reader's named word, not to the agent's judgement.",
+			"Open a change directory or archive a finished one through the CLI, without a shell. Opening refuses a name that is not one kebab-case word, or one already taken. Archiving refuses until the caller repeats the change name exactly, and says how many rows are still open: an archive moves the directory and syncs the specs, so it belongs to the reader's named word, not to the agent's judgement. In the shell this is `openspec new change <name>` and `openspec archive <name>`, with the name and the open-row count checked by eye first.",
 		promptSnippet: "Open a change, or archive one behind a repeated name; refuses on a bad name and quotes the open rows.",
 		promptGuidelines: [
 			"Open a change with openspec_change (action=new) instead of the shell: the name is checked before anything runs, and an existing name is refused.",
@@ -696,7 +696,7 @@ export function buildTools(deps: Deps) {
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
 			const action = String(params.action || "");
 			const name = String(params.change || "");
-			const where = locateRoot(deps, params.path as string | undefined);
+			const where = locateRoot(deps, params.project as string | undefined);
 			if (where.reason !== "") return textResult("openspec_change: " + where.reason, { refused: true, ran: false });
 			if (action === "new") {
 				const problem = core.changeNameProblem(name);
@@ -735,14 +735,14 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	const openspecToolUpdate = {
-		name: "openspec_tool_update",
+	const openspecInstallUpdate = {
+		name: "openspec_install_update",
 		label: "OpenSpec update plan",
 		description:
-			"Print the command that would bring the OpenSpec install up to the newest release tag, and what it replaces, and write nothing. It runs the install only when the exact target version is given as confirm - and that belongs to the reader's named word in this conversation, because a running agent may be mid-task on the old version.",
+			"Print the command that would bring the OpenSpec install up to the newest release tag, and what it replaces, and write nothing. It runs the install only when the exact target version is given as confirm - and that belongs to the reader's named word in this conversation, because a running agent may be mid-task on the old version. In the shell this is `openspec install <version>` - the command this tool prints instead, and runs only on the reader's named version.",
 		promptSnippet: "Plan the OpenSpec update in words (runs nothing); apply it only on the reader's named version.",
 		promptGuidelines: [
-			"Plan with openspec_tool_update (no confirm) to tell the reader what the update would do; it changes nothing.",
+			"Plan with openspec_install_update (no confirm) to tell the reader what the update would do; it changes nothing.",
 			"Never pass confirm on your own judgement: the update replaces the binary a running agent may be using. Ask the reader first.",
 			"After an approved run, report the version before and after from the answer.",
 		],
@@ -753,7 +753,7 @@ export function buildTools(deps: Deps) {
 			const target = facts.tag ? String(facts.tag).replace(/^[vV]/, "") : null;
 			const bin = deps.binPath();
 			if (!target) {
-				return textResult("openspec_tool_update: the newest upstream release is unknown right now (the release channel did not answer), so there is nothing to plan. Nothing was run.", { refused: true, installed: before });
+				return textResult("openspec_install_update: the newest upstream release is unknown right now (the release channel did not answer), so there is nothing to plan. Nothing was run.", { refused: true, installed: before });
 			}
 			const cmp = core.compareVersions(before, facts.tag);
 			const plan = [
@@ -767,7 +767,7 @@ export function buildTools(deps: Deps) {
 			if (confirm === "") return textResult(plan.join("\n"), { planned: target, installed: before, behind: cmp.behind, ran: false });
 			if (confirm !== target) {
 				return textResult(
-					"openspec_tool_update: confirm must be the exact target version (" + target + ") - and only the reader's named word entitles it. Nothing was run.",
+					"openspec_install_update: confirm must be the exact target version (" + target + ") - and only the reader's named word entitles it. Nothing was run.",
 					{ refused: true, expected: target, got: confirm, ran: false },
 				);
 			}
@@ -779,7 +779,7 @@ export function buildTools(deps: Deps) {
 				"version before: " + (before || "not installed"),
 				"version after:  " + (after || "unknown"),
 				"replaced: " + bin,
-				"the agent's own next question to openspec_tool_state will report the new version",
+				"the agent's own next question to openspec_install_state will report the new version",
 			];
 			if (!answer.ok) lines.push("the CLI said: " + answer.message);
 			return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { ran: true, before: before, after: after, ok: answer.ok });
@@ -791,7 +791,7 @@ export function buildTools(deps: Deps) {
 			type: "object",
 			properties: {
 				action: { type: "string", enum: ["stores", "templates", "init"], description: "stores (which stores are registered on this machine), templates (the artifact templates a schema resolves to), init (make a project an OpenSpec root)." },
-				path: { type: "string", description: "For init: the absolute path of the project to initialize. Left out for the reads." },
+				project: { type: "string", description: "For init: the project to initialize, given as its absolute path. Left out for the reads." },
 				schema: { type: "string", description: "For templates: which schema to resolve (the CLI's default otherwise)." },
 				confirm: { type: "string", description: "For init only: the same absolute path, repeated exactly. Without it nothing runs - this is the one action of this tool that writes a directory." },
 			},
@@ -803,7 +803,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_project",
 		label: "OpenSpec project questions",
 		description:
-			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when the path is repeated exactly in confirm.",
+			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when confirm repeats that project's path exactly - the `project` argument names the project, never a file inside it. In the shell this is `openspec store list`, `openspec templates` and `openspec init <project>`.",
 		promptSnippet: "Which stores exist, what a schema's templates are, and a project root created only on a repeated path.",
 		promptGuidelines: [
 			"For a store, ask rather than guess: openspec_project action=stores answers in the CLI's own words, and its id is what args.store carries on every other call.",
@@ -814,15 +814,15 @@ export function buildTools(deps: Deps) {
 		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
 			const action = String(params.action || "");
 			if (action === "init") {
-				const target = String(params.path || "");
-				if (!isAbsolute(target)) return textResult("openspec_project: init needs the absolute project path in path (it was " + JSON.stringify(target) + "); nothing ran.", { refused: true, created: false, ran: false });
+				const target = String(params.project || "");
+				if (!isAbsolute(target)) return textResult("openspec_project: init needs the project in project, given as its absolute path (it was " + JSON.stringify(target) + "); nothing ran.", { refused: true, created: false, ran: false });
 				if (String(params.confirm || "") !== target) {
 					return textResult(
 						"openspec_project: init writes an openspec/ directory into " + target + " and configures no agent instruction files (--tools none). It runs only when confirm repeats that path exactly - creating a root belongs to the reader's named word, not to a question that failed. Nothing ran.",
 						{ refused: true, created: false, ran: false, path: target },
 					);
 				}
-				const built = core.buildArgv("init", { path: target });
+				const built = core.buildArgv("init", { project: target });
 				if (built.error) return textResult("openspec_project: " + built.error, { refused: true, created: false });
 				const answer = core.interpretRun(await deps.runCli(built.argv, deps.callTimeoutMs, signal));
 				if (!answer.ok) return textResult("openspec_project: " + answer.message, { refused: true, created: false, exit: (answer as any).exit ?? null, argv: built.argv });
@@ -838,7 +838,7 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	return [openspecQuery, openspecRowClose, openspecChange, openspecToolState, openspecToolUpdate, openspecProject];
+	return [openspecQuery, openspecRowClose, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject];
 }
 
 export type PiHost = {

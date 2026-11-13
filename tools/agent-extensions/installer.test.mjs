@@ -304,7 +304,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// The workbench is the extension this repository adds tools to: today it carries the OpenSpec verbs, and a
 		// later run that measures a habit of the shell may add a tool here or rewrite the description of one the
 		// host already declares. The names below are the contract the rules file leans on.
-		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
+		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_install_state", "openspec_install_update"],
 		"user-ask": ["ask_user_question"],
 	};
 	for (const name of Object.keys(EXPECTED)) {
