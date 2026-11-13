@@ -334,3 +334,45 @@ test("a call that redirects writes, whatever it reads first - and the guard does
 	assert.equal(appended.bucket, "the-shell-edits-it");
 	assert.equal(appended.text, "", "and it costs the caller no sentence about a tool that could not help");
 });
+
+// The repeat, not the refusal: row 6.5 of the-tool-surface-pays-for-itself, 2026-11-13. The guard stopped
+// refusing (see the note under CEILINGS in the core), and what speaks instead is the count of identical calls -
+// counted here on a mock replay, because the number the reader asked for is a shape of behaviour, not a live
+// window: three, five and eight identical calls named, the ninth silent, and the count cleared by a different
+// question rather than by an argument that changed nothing.
+test("the same call sent again is counted in a row, and a different question starts the count over", () => {
+	const loop = { command: "", count: 0, excerpt: "" };
+	const sent = (cmd) => core.repeatOf(loop, cmd);
+	assert.equal(sent("cat src/app.js"), 1, "the first of its own");
+	assert.equal(sent("cat   src/app.js"), 2, "whitespace between the words is not a new question");
+	assert.equal(sent("cat src/app.js"), 3, "the third time is what the third number is for");
+	assert.equal(sent("cat src/other.js"), 1, "another file is another question, and the count follows it");
+	assert.equal(sent("cat src/app.js"), 1, "and coming back to the first file is the first time again");
+	assert.equal(sent("cat src/app.js # a comment"), 1, "a word added is another thing sent: the count follows the words, not the intent behind them");
+	const heredoc = { command: "", count: 0, excerpt: "" };
+	assert.equal(core.repeatOf(heredoc, "cat > f <<'EOF'\nfirst body\nEOF"), 1);
+	assert.equal(core.repeatOf(heredoc, "cat > f <<'EOF'\nsecond body\nEOF"), 2, "a here-document body is data: the command behind it is the same question");
+});
+
+test("the repeat is named at 3, 5 and 8, and the ninth is silent", () => {
+	const held = { row: "read-a-file", tool: "read", excerpt: "12:the routing table of this machine" };
+	const said = [1, 2, 4, 6, 7, 9, 12].map((n) => core.loopLine(n, held));
+	assert.deepEqual(said, [null, null, null, null, null, null, null], `counts that say nothing say nothing at all: ${JSON.stringify(said)}`);
+	const named = [3, 5, 8].map((n) => core.loopLine(n, held));
+	assert.ok(named.every((line) => line !== null && line.length > 0), "the three counts that are named are named");
+	assert.match(named[0], /third identical call in a row \(3\)/, "the word and the number, so a reader cannot miscount");
+	assert.match(named[1], /fifth identical call in a row \(5\)/);
+	assert.match(named[2], /eighth identical call in a row \(8\)/);
+	assert.ok(named.every((line) => line.includes('"12:the routing table of this machine"')), "the earlier answer's own words are quoted, not summarised");
+	assert.ok(named.every((line) => line.includes('the table\'s row "read-a-file"') && line.includes("answers read")), "the row that owns the question is named with its tool");
+	assert.ok(named.every((line) => /nothing is being stopped/i.test(line)), "advisory in its own words: it cannot reach the call, which has already run");
+});
+
+test("a repeat of a call the table gives to the shell is named without naming a tool", () => {
+	const line = core.loopLine(3, { row: "", tool: "", excerpt: "3" });
+	assert.match(line, /third identical call in a row \(3\)/, "the count is the point; the tool is only half of it");
+	assert.doesNotMatch(line, /the table's row/, "and a row of the shell's own is not dressed up as someone else's");
+	const bare = core.loopLine(3, {});
+	assert.match(bare, /third identical call in a row \(3\)/, "an excerptless repeat is still named - the absence of an earlier answer is not an excuse for silence");
+	assert.doesNotMatch(bare, /the table's row/, "and no row is invented where none was given");
+});

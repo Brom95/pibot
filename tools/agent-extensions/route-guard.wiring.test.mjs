@@ -42,10 +42,64 @@ const bash = (command, over) => Object.assign({ toolName: "bash", toolCallId: "c
 /** Everything the guard said about calls, with the line it says once at load taken out. */
 const spoken = (logged) => logged.filter((line) => !line.startsWith("route-guard: watching the shell"));
 
-test("the extension stands at both seams of a tool call and nowhere else", () => {
+test("the extension stands at the two seams of a call and at the boundary of a new question, nowhere else", () => {
 	const h = host();
-	assert.deepEqual(Object.keys(h.pi.handlers).sort(), ["tool_call", "tool_result"]);
+	// `agent_start` joined on 2026-11-13 with the repeat reminder: a message from the reader is a new question, and
+	// a count carried across it would speak about a repeat the reader already ended by changing the subject. The
+	// handler clears a counter and touches nothing else - which is what the test below holds it to.
+	assert.deepEqual(Object.keys(h.pi.handlers).sort(), ["agent_start", "tool_call", "tool_result"]);
 });
+
+test("the same call sent again is named at 3, 5 and 8 and not at 9, and the answer itself is never touched", async () => {
+	// Row 6.5 of the-tool-surface-pays-for-itself, 2026-11-13, replayed on a mock: three numbers are named and the
+	// ninth is silent, each naming the count, the row that owns the question and the earlier answer's own words.
+	// The stance is `off` here on purpose: the reminder is not a child of the table's stance - it is said about a
+	// call the machine lets through under every stance, and a test that borrowed the row note for it would hide that.
+	const h = host({ mode: () => "off", ceiling: null });
+	const named = [];
+	for (let i = 1; i <= 9; i += 1) {
+		const event = bash("cat src/app.js", { toolCallId: `loop-${i}` });
+		const gate = await h.pi.fire("tool_call", event);
+		assert.ok(!gate || gate.block === undefined, `the ${i}-th identical call is stopped by nothing`);
+		const answer = await h.pi.fire("tool_result", event);
+		if (answer === undefined) continue;
+		const text = answer.content.map((block) => String(block.text || "")).join("\n");
+		if (/\[again\]/.test(text)) named.push(i);
+		assert.match(answer.content[0].text, /^the file, printed$/, "the guard's line rides beside the answer, never inside it");
+	}
+	assert.deepEqual(named, [3, 5, 8], `the counts that speak, and only they: ${JSON.stringify(named)}`);
+	const said = spoken(h.logged).filter((line) => /named the same call sent/.test(line));
+	assert.equal(said.length, 3, `one journal record per reminder, and the journal carries ${said.length}`);
+	assert.match(said.join(" | "), /sent 3 times in a row/);
+	assert.match(said.join(" | "), /sent 5 times in a row/);
+	assert.match(said.join(" | "), /sent 8 times in a row/);
+	assert.match(said[0], /at the row read-a-file/, "one record per reminder, and the record names the row it quoted");
+
+	// The third number is the one a reader reads in the transcript: the count, the row, and the earlier answer's
+	// own words rather than a summary of them.
+	const quoted = await replayThird(h);
+	assert.match(quoted, /third identical call in a row \(3\)/);
+	assert.match(quoted, /the table's row "read-a-file", which answers read/, "the row that owns the question is named with its tool");
+	assert.match(quoted, /"the file, printed"/, "and what it quotes is the earlier answer, in its own words");
+
+	// A message from the reader ends the count: the same command sent again after it is the first of its own.
+	await h.pi.fire("agent_start", {});
+	const event = bash("cat src/app.js", { toolCallId: "loop-after-a-question" });
+	await h.pi.fire("tool_call", event);
+	const after = await h.pi.fire("tool_result", event);
+	assert.ok(after === undefined, "a message from the reader opens a new count, and the first call of it says nothing");
+});
+
+/** Sends the same call three times and hands back what the third answer carries. */
+async function replayThird(h) {
+	for (let i = 1; i <= 3; i += 1) {
+		const event = bash("cat src/quote.js", { toolCallId: `quote-${i}` });
+		await h.pi.fire("tool_call", event);
+		const answer = await h.pi.fire("tool_result", event);
+		if (i === 3) return answer ? answer.content.map((block) => String(block.text || "")).join("\n") : "";
+	}
+	return "";
+}
 
 test("a search for a name is blocked before it runs, and the reason names the tool and the way out", async () => {
 	const h = host();

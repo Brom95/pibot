@@ -135,8 +135,9 @@ const commandOf = (event: any): string => {
  *
  * Returns pi's blocking shape for the first call at a row, undefined for everything it lets through.
  */
-export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>, waiting: Waiting, remembered: Remembered) {
+export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>, waiting: Waiting, remembered: Remembered, loop?: Loop, lines?: Lines) {
 	if (!event || event.toolName !== "bash") return undefined;
+	if (loop && lines) loopLineFor(event, deps, loop, lines);
 	const decision = core.decide(commandOf(event), { mode: deps.mode(), counts, ceiling: deps.ceiling ?? undefined });
 	if (decision.action === "block") {
 		deps.log(`route-guard: refused one ${decision.bucket} call and named ${decision.tool}`);
@@ -169,11 +170,47 @@ export function gateFor(event: any, deps: GuardDeps, counts: Map<string, number>
 }
 
 /**
+ * The repeat, counted where it is made. The line is set aside at the call and written at the answer, for the same
+ * reason the row note is: the result carries no command, so by the time the answer is here the guard cannot know
+ * what question it answers. And it is advisory by construction - `tool_call` here returns nothing, so the command
+ * runs and its answer comes back whole, with one more block under it.
+ *
+ * The state lives in the session rather than in the transcript on purpose: a run that reads its own compacted
+ * history would count a summary quoting an old result as a fresh identical call.
+ */
+export type Loop = { command: string; count: number; excerpt: string };
+export type Lines = Map<string, string>;
+
+export function loopLineFor(event: any, deps: GuardDeps, loop: Loop, lines: Lines): number {
+	const text = commandOf(event);
+	const count = core.repeatOf(loop, text);
+	const line = core.loopLine(count, { row: rowNamed(text), tool: core.ROUTE.get(rowNamed(text))?.tool ?? "", excerpt: loop.excerpt });
+	if (line === null) return count;
+	keep(lines, String(event.toolCallId), line);
+	// One record per reminder, and it names the row it quoted: the journal is where a finished run is reviewed, and
+	// a line that says only "a call was repeated" cannot answer the question a review asks, which is what row.
+	deps.log(`route-guard: named the same call sent ${count} times in a row${rowNamed(text) ? ` at the row ${rowNamed(text)}` : ""}`);
+	return count;
+}
+
+/** The row a command answers, read through the guard's own classifier - the same map the note and the census read. */
+function rowNamed(text: string): string {
+	const row = core.questionOf(text);
+	return core.ROUTE.has(row) ? row : "";
+}
+
+/** The bytes the model actually saw as an answer: the loop quotes those, and not the details pane behind them. */
+function answerText(event: any): string {
+	const blocks = Array.isArray(event?.content) ? event.content : [];
+	return blocks.map((block: ContentBlock) => String(block?.text || "")).join("\n");
+}
+
+/**
  * The note, after a call the guard let through - or the label of a call it answered in place, which goes in
  * front of the answer rather than after it, because a sentence about what happened is read better before the
  * bytes it describes than under them.
  */
-export function noteFor(event: any, deps: GuardDeps, remembered: Remembered, waiting: Waiting): { content: ContentBlock[] } | undefined {
+export function noteFor(event: any, deps: GuardDeps, remembered: Remembered, waiting: Waiting, loop?: Loop, lines?: Lines): { content: ContentBlock[] } | undefined {
 	if (!event || event.toolName !== "bash") return undefined;
 	const original: ContentBlock[] = Array.isArray(event.content) ? event.content.slice() : [];
 	const withStructured = (content: ContentBlock[]) => {
@@ -182,19 +219,32 @@ export function noteFor(event: any, deps: GuardDeps, remembered: Remembered, wai
 		return patched;
 	};
 	const id = String(event.toolCallId);
+	// The excerpt of this answer is what the next identical call will be shown, so it is read before anything else
+	// decides whether this call gets a line of its own - and it is read even for a call the guard says nothing
+	// about, because the answer that goes unquoted now is the one the next reminder has to quote.
+	if (loop) loop.excerpt = core.answerExcerpt(answerText(event));
+	const tail: string[] = [];
+	if (lines) {
+		const line = lines.get(id);
+		if (line !== undefined) {
+			lines.delete(id);
+			tail.push(line);
+		}
+	}
 	const entry = waiting.get(id);
 	if (entry !== undefined) {
 		waiting.delete(id);
 		deps.log("route-guard: labelled one replaced call");
-		return withStructured([{ type: "text", text: `${entry.text}\n\n${stampFor(entry.row, id)}\n` }, ...original]);
+		return withStructured([{ type: "text", text: `${entry.text}\n\n${stampFor(entry.row, id)}\n` }, ...original, ...tail.map((text) => ({ type: "text", text: `\n\n${text}` }))]);
 	}
 	const note = remembered.get(id);
 	if (note !== undefined) {
 		remembered.delete(id);
+		tail.push(note);
 		deps.log("route-guard: annotated one call the table routes elsewhere");
-		return withStructured(original.concat([{ type: "text", text: `\n\n${note}` }]));
 	}
-	return undefined;
+	if (tail.length === 0) return undefined;
+	return withStructured(original.concat(tail.map((text) => ({ type: "text", text: `\n\n${text}` }))));
 }
 
 export default function activate(pi: any, injected?: Partial<GuardDeps>) {
@@ -206,8 +256,21 @@ export default function activate(pi: any, injected?: Partial<GuardDeps>) {
 	const counts = new Map<string, number>();
 	const waiting: Waiting = new Map();
 	const remembered: Remembered = new Map();
-	pi.on("tool_call", async (event: any) => gateFor(event, deps, counts, waiting, remembered));
-	pi.on("tool_result", async (event: any) => noteFor(event, deps, remembered, waiting));
+	const loop: Loop = { command: "", count: 0, excerpt: "" };
+	const lines: Lines = new Map();
+	const reset = () => {
+		// A new message from the reader is a new question, and a count carried across it would speak about a repeat
+		// the reader already answered by changing the subject. `agent_start` is the boundary pi gives for that moment.
+		loop.command = "";
+		loop.count = 0;
+		loop.excerpt = "";
+		lines.clear();
+	};
+	const gate = async (event: any) => gateFor(event, deps, counts, waiting, remembered, loop, lines);
+	const result = async (event: any) => noteFor(event, deps, remembered, waiting, loop, lines);
+	if (typeof pi.on === "function") pi.on("agent_start", async () => reset());
+	pi.on("tool_call", gate);
+	pi.on("tool_result", result);
 	// One line at load, naming the mode: this is the only place the machine admits which policy it booted under,
 	// and a reader who suspects the guard is doing something to his commands should not have to read the source to
 	// find out. `off` says nothing, because a guard that is off is not a thing worth announcing on every stderr.

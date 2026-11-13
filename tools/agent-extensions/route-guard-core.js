@@ -699,9 +699,72 @@ export function decide(command, { mode = "escalate", counts = new Map(), ceiling
 }
 
 /**
+ * The counts of an identical call at which the machine says a word, and the word it says. Read out of another
+ * harness's source on 2026-11-13: three identical calls is a habit forming, five is a groove, eight is a wall.
+ * Three numbers rather than one, because the first reminder that lands on a call going somewhere is read as noise
+ * and the fourth is read too late.
+ *
+ * Nothing here can stop the call it speaks about: by the time the count is known the command has run, and what the
+ * reminder can reach is its answer. That is the whole difference from the refusal this replaced - a refusal took the
+ * call away and cost a round trip, and over two days it touched four of 1 260 shell calls.
+ */
+export const LOOP_AT = [3, 5, 8];
+
+/**
+ * How many identical calls this one is, in a row.
+ *
+ * The state is `{command, count}` and it is the session's, not the call's: a guard that counts from the transcript
+ * counts compaction summaries quoting an old answer as fresh calls, which is how the row tally came to say four
+ * where two calls had been made.
+ *
+ * @param {{command: string, count: number}} loop what the session sent last
+ * @param {string} command the command as the caller wrote it; a here-document body is data and is taken out first
+ * @returns {number} how many identical calls in a row this one is - 1 when it is the first of its own
+ */
+export function repeatOf(loop, command) {
+	const said = commandText(String(command || "")).trim().replace(/\s+/g, " ");
+	const before = String(loop.command || "").trim();
+	loop.command = said;
+	loop.count = said !== "" && said === before ? loop.count + 1 : 1;
+	return loop.count;
+}
+
+/** The first line of an answer, shortened: what the reminder quotes is the earlier call's own words, not a
+ * description of them, because a person recognises his own result and does not recognise a summary of it. */
+export function answerExcerpt(answer, cap = 160) {
+	const first = String(answer || "")
+		.split("\n")
+		.map((line) => line.trim())
+		.find((line) => line !== "") || "";
+	if (first.length <= cap) return first;
+	return `${first.slice(0, cap).trimEnd()}...`;
+}
+
+/**
+ * The line naming the repeat, or null when this count says nothing. Advisory in its own words: it says what the
+ * earlier answer held and where the question belongs, and it asks for nothing - the call has already run.
+ *
+ * @param {number} count how many identical calls in a row the one being answered is
+ * @param {{row?: string, tool?: string, excerpt?: string}} [held] the row of the machine's table this question
+ *   answers and the tool it puts it in, when it answers one, and the first line of the answer before this one
+ * @returns {string | null}
+ */
+export function loopLine(count, { row = "", tool = "", excerpt = "" } = {}) {
+	if (!LOOP_AT.includes(count)) return null;
+	const word = { 3: "third", 5: "fifth", 8: "eighth" }[count] || `${count}th`;
+	const mine = row && tool ? ` This question is the table's row "${row}", which answers ${tool}.` : "";
+	return (
+		`[again] the ${word} identical call in a row (${count}). The answer before this one held: "${excerpt}". ` +
+		`Nothing about it has changed and nothing is being stopped - if the answer was not what the question needed, ` +
+		`the way to move is a different question, not the same one again.` +
+		mine
+	);
+}
+
+/**
  * The same module read two ways: named, by tools/measure/bash-census.mjs, which imports it from the source tree;
  * and as one object, by the extension beside it - the way every other `*-core.js` of this repository is read
  * (repo-index-core.js, artifact-hints-core.js), because the installed copy sits in its own directory and one
  * import there is the shape that survives being copied.
  */
-export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, GIT_READ_ROW, GIT_READ_VERBS, gitVerb, rowOfSegment, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, searchQuestion, substituteFor, ignoreNote, decide };
+export default { BUCKET, ROUTE, CEILINGS, ceilingFor, SEARCH_TOOLS, MODES, GIT_READ_ROW, GIT_READ_VERBS, gitVerb, rowOfSegment, bucketOf, segments, commandText, words, needleOf, shapeOf, heads, questionOf, solo, writesToDisk, searchQuestion, substituteFor, ignoreNote, decide, LOOP_AT, repeatOf, answerExcerpt, loopLine };
