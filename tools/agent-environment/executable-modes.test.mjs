@@ -1,7 +1,7 @@
 // What a clone runs, and how it runs it.
 //
-// The deploy reaches its own parts by path - `install.sh` runs `tools/agent-environment/agent-env.sh`,
-// `tools/agent-extensions/install.sh` and `tools/agent-skills/install.sh`, and `agent-env.sh` in turn runs the two
+// The deploy reaches its own parts by path - `install.sh` runs `tools/agent-environment/agent-env.sh` and
+// `tools/agent-extensions/install.sh`, and `agent-env.sh` in turn runs the two
 // commands its declarative table names - and a path only runs if something makes it a program. There are two ways
 // to make that happen and they are not equally reliable here.
 //
@@ -35,7 +35,7 @@ const scriptInCommandPosition = (line) => /(^|[\s(&|(])"\$\{?[A-Za-z_]+\}?\/[A-Z
 const namesAnInterpreter = (line) => /(^|[\s;|&(])((bash|sh|python3?|node|env)\s+)("[^"]*\.sh"|"\$\{?[A-Za-z_]+\}?\/[A-Za-z0-9_./-]+\.sh")/.test(line);
 
 test("the deploy names the interpreter in front of every repository script it runs", () => {
-	const files = ["install.sh", "tools/agent-environment/agent-env.sh", "tools/agent-extensions/install.sh", "tools/agent-skills/install.sh"];
+	const files = ["install.sh", "tools/agent-environment/agent-env.sh", "tools/agent-extensions/install.sh"];
 	const bare = [];
 	for (const rel of files) {
 		for (const [n, line] of read(rel).split("\n").entries()) {
@@ -73,7 +73,7 @@ test("the scripts of this repository are recorded executable in the index, which
 	// repository-wide claim; record the bit where the repository can see it, with `git update-index --chmod=+x`.
 	const listing = execFileSync("git", ["ls-files", "-s", "--", "*.sh"], { cwd: REPO, encoding: "utf8" });
 	const rows = listing.split("\n").filter(Boolean).map((line) => ({ mode: line.split(" ")[0], file: line.split("\t")[1] }));
-	assert.ok(rows.length >= 10, `only ${rows.length} shell scripts are tracked, so the pattern itself is suspect`);
+	assert.ok(rows.length >= 4, `only ${rows.length} shell scripts are tracked, so the pattern itself is suspect`);
 	const flat = rows.filter((row) => row.mode !== "100755").map((row) => `${row.file} (${row.mode})`);
 	assert.deepEqual(flat, [], `a clone on a filesystem that honours modes would not be able to run these: ${flat.join(", ")}`);
 });

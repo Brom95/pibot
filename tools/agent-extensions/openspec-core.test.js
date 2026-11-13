@@ -372,7 +372,7 @@ test("a here-document body that quotes the CLI is not a run of it", () => {
 	const bodies = [
 		["cat >> NOTES.md <<'EOF'\n- the rule says openspec validate some-change --type change --strict is refused\nEOF\n", "a note quoting the CLI inside a here-document"],
 		["cat > /tmp/msg.txt <<MSG\nopenspec validate the-call-as-text-ending-is-named-and-asked --type change --strict\nMSG\ngit commit -F /tmp/msg.txt\n", "a commit message written through a here-document"],
-		["cat >> NOTES.md <<EOF\n  python3 tools/measure/openspec_shell_leakage.py --since now\nEOF\n", "an unquoted delimiter, same story"],
+		["cat >> NOTES.md <<EOF\n  npm test -- --watch\nEOF\n", "an unquoted delimiter, same story"],
 		["python3 - <<'PY'\nprint('openspec archive done-change --json')\nPY\n", "python fed by a here-document"],
 	];
 	for (const row of bodies) {

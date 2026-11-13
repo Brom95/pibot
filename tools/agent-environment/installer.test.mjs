@@ -152,7 +152,7 @@ test("a file the repository never wrote is unowned, and nothing overwrites it wi
 
 		const forced = install(where, ["--force"]);
 		assert.equal(forced.status, 0, forced.stderr + forced.stdout);
-		assert.match(readFileSync(rulesAt(where), "utf8"), /Before the shell/, "--force is the word that says the file was his to give");
+		assert.match(readFileSync(rulesAt(where), "utf8"), /pibot:tools\/agent-environment/, "--force is the word that says the file was his to give");
 	} finally {
 		rmSync(where.home, { recursive: true, force: true });
 	}
@@ -213,22 +213,24 @@ test("check.sh is the same code with the check verb written down", () => {
 	}
 });
 
-// The record of where pibot lives must never be written on the path the daemon reads its own configuration
-// from - and this is not a hypothetical. The step was first written to `${AGENT_DIR}/pibot.json`, which is the
-// file `internal/config/config.go` reads the Telegram token and the reader's user id out of; the ownership rule
-// ("unowned, somebody else wrote this file") is the only reason the token survived the evening of 2026-11-12.
-// A safety rule that held once because of a check is not yet a rule: this test is the check being held in place,
-// so a future rename cannot put the record back onto the product's secrets by accident.
-test("the record of where pibot lives never lands on the path the daemon reads its own configuration from", () => {
+// The agent directory is not ours alone: `pibot.json` in it is the file `internal/config/config.go` reads the
+// Telegram token and the reader's user id out of. This is not a hypothetical - one step of this layer was first
+// written to exactly that path, and the ownership rule ("unowned, somebody else wrote this file") is the only
+// reason the token survived the evening of 2026-11-12. A safety rule that held once because of a check is not yet
+// a rule: this test holds the check in place, so a future declared part cannot put a secret's path in its reach.
+test("installing the declared parts never touches the path the daemon reads its own configuration from", () => {
 	const where = machine();
 	const configPath = join(where.dir, "pibot.json");
 	const secrets = '{\n  "telegramBotToken": "a token that is not this test to touch",\n  "telegramAllowedUserId": 1\n}\n';
 	writeFileSync(configPath, secrets);
 	try {
 		const ran = install(where);
-		assert.ok(existsSync(join(where.dir, "pibot/install.json")), `the record is not where a session of any project would look for it: ${ran.stdout}`);
+		assert.equal(ran.status, 0, ran.stderr + ran.stdout);
 		assert.equal(readFileSync(configPath, "utf8"), secrets, "the daemon's own configuration is not this step's to write, whatever the step is named");
 		assert.doesNotMatch(ran.stdout, /pibot\.json/, "and the report does not speak of that path at all: " + ran.stdout);
+		for (const part of [rulesAt(where), goplsAt(where)]) {
+			assert.notEqual(part, configPath, `a declared part may not be aimed at the configuration file: ${part}`);
+		}
 	} finally {
 		rmSync(where.home, { recursive: true, force: true });
 	}

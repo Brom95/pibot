@@ -3,7 +3,7 @@
 // user-ask-core.js - the shape rules of ask_user_question, the question tool this repository ships for pi.
 //
 // The bounds and the answer wording live here so they are plain JavaScript under node --test; the walk over the
-// reader's dialogs lives in user-ask.ts. The split is the same one openspec.ts and openspec-core.js use.
+// reader's dialogs lives in user-ask.ts. The split is the same one workbench.ts and openspec-core.js use.
 //
 // Why the split between what the reader reads and what he taps is a rule and not a taste: the third-party provider of
 // this tool name (measured 2026-11-09, @juicesharp/rpiv-ask-user-question 2.15.0) hands ui.select the whole line

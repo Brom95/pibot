@@ -184,8 +184,8 @@ const stderrTailBytes = 4 << 10
 //
 // Before this existed the stream went into a plain bytes.Buffer that nothing read (measured
 // 2026-11-09: grep for the field answers its two assignments and no read), so every one-line message
-// the extensions write - the OpenSpec pointer's block and pass, run-guard's "the run settled with no
-// answer", repo-index's warm notices, user-ask's refusals - was discarded.
+// the extensions write - the OpenSpec pointer's block and its pass, user-ask's refusals, pi's own loader
+// complaints - was discarded.
 type stderrSink struct {
 	mu      sync.Mutex
 	tail    []byte // the last stderrTailBytes of the stream, for the exit answer

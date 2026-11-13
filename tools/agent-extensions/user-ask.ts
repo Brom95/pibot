@@ -135,7 +135,7 @@ function describeParameters() {
 }
 
 /** The text box that follows a tap on the typed row: the same question, asked of his own words. */
-function inputTitle(question, position, total) {
+function inputTitle(question: string, position: number, total: number) {
 	return core.askedAbout(position, total, question) + " - answer in your own words";
 }
 

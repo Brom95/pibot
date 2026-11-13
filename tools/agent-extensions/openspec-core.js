@@ -1,7 +1,7 @@
 // The table behind the openspec tools: which OpenSpec question becomes which CLI arguments, how a
 // task row is read and ticked, and how the CLI's own answer becomes the wrapper's answer. Pure on
 // purpose - no pi types, no file writes, no child processes - so node --test holds all of it.
-// The extension (openspec.ts) is glue over this.
+// The extension (workbench.ts) is glue over this.
 //
 //   node --test tools/agent-extensions/
 //
@@ -527,7 +527,7 @@ function cutHereDocs(command) {
  * lines start with the CLI, and a run that only wants the CLI's own help or version. Only a segment whose
  * command position holds "openspec" is looked at, after the bodies are cut. The answer names the verb, the
  * tool, the action, the arguments read out of the shell line and the call text to use instead. Nothing here
- * runs a process; the tool_call hook in openspec.ts decides to block.
+ * runs a process; the tool_call hook in workbench.ts decides to block.
  */
 function shellLeak(command) {
 	if (typeof command !== "string" || command.indexOf("openspec") < 0) return null;

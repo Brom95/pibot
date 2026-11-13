@@ -1,6 +1,6 @@
 {
   "rules": {
-    "no-console-except-error": { "ignorePaths": ["tools/measure/**"] },
-    "console-leftover-debug": { "ignorePaths": ["tools/measure/**"] }
+    "no-console-except-error": { "ignorePaths": ["tools/**"] },
+    "console-leftover-debug": { "ignorePaths": ["tools/**"] }
   }
 }

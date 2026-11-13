@@ -10,7 +10,7 @@ import (
 // The Master named this failure three times: a run ends with its work done and no answer written, and
 // the chat reads a sentence telling him to send his message again. Asking him to resend is wrong twice
 // over. It is work he should not have to do - the bridge asks the agent for the words itself (the closing
-// ask in internal/agent/pi, and now the settle guard in tools/agent-extensions/run-guard.ts) - and it
+// ask in internal/agent/pi) - and it
 // reads as "there was nothing to answer", which is what the record of 2026-11-05 (Telegram message 18822)
 // already argued about the other ending.
 //

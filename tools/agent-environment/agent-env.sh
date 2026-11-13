@@ -86,11 +86,10 @@ fi
 # environment pi and pi-lens already agree on (PI_CODING_AGENT_DIR, PILENS_CONFIG_PATH, PI_LENS_HOME), so a
 # reader who moved one of those directories moves the whole layer with it.
 declare -a PARTS=(
-  "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide routing table between the shell and the tools"
+  "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads"
   "build|gopls|golang.org/x/tools/gopls@v0.24.0|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server, pinned to v0.24.0 (the version this repository was worked against, read off its own version line on 2026-11-10): without it a session reads no Go types and pi-lens says tool-not-found; a machine that already has a binary at that place is left alone"
   "command|lens-settings|tools/agent-environment/lens-config.sh||the machine's own pi-lens settings: runners off for want of a binary here, and back on the day a binary appears"
   "command|pi-packages|tools/agent-environment/pi-packages.sh||the pi packages a session of this project is built on, declared through the pi CLI so a pi update does not quietly lose them"
-  "command|self-record|tools/agent-environment/self-record.sh||where the review phase finds this pibot checkout, written where a session of any project can read it"
 )
 
 # Where a program the machine built by hand is looked for, in the order a person would look.

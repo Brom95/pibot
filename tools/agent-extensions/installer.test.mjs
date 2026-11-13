@@ -21,25 +21,16 @@ import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, exis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { jitiEntryOfPi } from "../measure/pi-jiti.mjs";
+import { jitiEntryOfPi } from "./pi-jiti.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = join(HERE, "..", "..");
 const EXT_INSTALL = join(HERE, "install.sh");
-const SKILL_INSTALL = join(HERE, "..", "agent-skills", "install.sh");
 const PIBOT_INSTALL = join(REPO, "install.sh");
-const SOURCES = ["repo-index.ts", "repo-index-core.js", "openspec.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js", "run-guard.ts", "run-guard-core.js", "artifact-hints.ts", "artifact-hints-core.js", "route-guard.ts", "route-guard-core.js", "finish-guard.ts", "finish-guard-core.js", "skill-dispatch.ts", "skill-dispatch-core.js", "git-history.ts", "git-history-core.js"];
-const LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js", "openspec/index.ts", "openspec/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js", "run-guard/index.ts", "run-guard/run-guard-core.js", "artifact-hints/index.ts", "artifact-hints/artifact-hints-core.js", "route-guard/index.ts", "route-guard/route-guard-core.js", "finish-guard/index.ts", "finish-guard/finish-guard-core.js",
-	// The dispatcher carries route-guard's core beside its own (one classifier for the guard, the census and the
-	// dispatcher - design §5) and the repository's copy of the rules it reads. Both land inside its directory, so a
-	// module never sits at the top of `extensions/`, where pi would read it as an extension of its own.
-	"skill-dispatch/index.ts", "skill-dispatch/skill-dispatch-core.js", "skill-dispatch/route-guard-core.js", "skill-dispatch/skill-triggers.json",
-	// The owner of the table's history row (change universal-triggers-and-rows-with-owners): the first extension of
-	// this repository that ships a tool because the table names one for a row. Its two files travel together - the
-	// argv and the window in the core, the registration and the child process in the entry point.
-	"git-history/index.ts", "git-history/git-history-core.js"];
+const SOURCES = ["workbench.ts", "openspec-core.js", "user-ask.ts", "user-ask-core.js"];
+const LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js", "user-ask/index.ts", "user-ask/user-ask-core.js"];
 // The tree one named extension leaves behind, when the request names only that one.
-const ONE_LAYOUT = ["repo-index/index.ts", "repo-index/repo-index-core.js"];
+const ONE_LAYOUT = ["workbench/index.ts", "workbench/openspec-core.js"];
 
 function runExt(args, opts) {
 	return spawnSync("bash", [EXT_INSTALL].concat(args), Object.assign({ encoding: "utf8" }, opts || {}));
@@ -68,10 +59,9 @@ function topLevelCodeFiles(dir) {
 		.map((e) => e.name);
 }
 
-// pi loads extensions through the jiti it ships; the lookup lives in tools/measure/pi-jiti.mjs, which the
-// measure script uses for the same purpose, so one file owns the fact that a release directory is not a
-// fact to write down. A pi upgrade therefore cannot turn this test red for a reason that has nothing to do
-// with the installer.
+// pi loads extensions through the jiti it ships; the lookup lives in pi-jiti.mjs beside this test, because the
+// fact that a release directory is not a fact to write down belongs to whoever asks it. A pi upgrade therefore
+// cannot turn this test red for a reason that has nothing to do with the installer.
 
 test("both installers are valid shell, and the daemon one advertises the two new switches", () => {
 	for (const script of [EXT_INSTALL, PIBOT_INSTALL]) {
@@ -83,12 +73,6 @@ test("both installers are valid shell, and the daemon one advertises the two new
 	assert.ok(text.includes("--extension="), "install.sh must offer the one-extension switch");
 	assert.ok(text.includes("tools/agent-extensions/install.sh"), "install.sh must call the extensions installer");
 	assert.ok(text.includes("PIBOT_AGENT_EXTENSIONS=0"), "the skip switch must reach the installer as an env decision");
-	// Row 4.3: the rules travel through the same door as the tools, on the same switch, so a machine that
-	// gets the tools cannot miss the rules and a machine told to skip gets neither.
-	assert.ok(text.includes("tools/agent-skills/install.sh"), "install.sh must call the skills installer");
-	assert.ok(text.includes("PIBOT_AGENT_SKILLS=0"), "the same skip must reach the skills installer too");
-	const skillCheck = spawnSync("bash", ["-n", SKILL_INSTALL], { encoding: "utf8" });
-	assert.equal(skillCheck.status, 0, SKILL_INSTALL + " does not parse: " + skillCheck.stderr);
 	// Row 3.2: the activation fact belongs to the file that installs the files.
 	assert.match(text, /new pi process/i);
 	const help = spawnSync("bash", [PIBOT_INSTALL, "--help"], { encoding: "utf8" });
@@ -127,17 +111,15 @@ test("run twice, the same installer reports unchanged and changes nothing", () =
 // hand-edited file deserves and the opposite of the one an installed machine deserves.
 /** Rebuild a checkout of this repository's extension tools in a scratch directory, and return the mirror.
  *
- * The rules file the dispatcher installs lives one directory above the extension tools, so a mirror that wants to
- * pass for a checkout has to carry it: an installer whose source tree is a hand-built subset of the repository
- * answers "this installer is missing its source", and that answer is correct - the mirror was the incomplete thing. */
+ * A mirror that wants to pass for a checkout has to carry every file the installer reads: an installer whose
+ * source tree is a hand-built subset of the repository answers "this installer is missing its source", and
+ * that answer is correct - the mirror was the incomplete thing. */
 function mirrorSources(where) {
 	const mirror = join(where, "tools", "agent-extensions");
 	mkdirSync(mirror, { recursive: true });
-	for (const one of SOURCES.concat(["install.sh"])) {
+	for (const one of SOURCES.concat(["install.sh", "pi-jiti.mjs"])) {
 		copyFileSync(join(HERE, one), join(mirror, one));
 	}
-	mkdirSync(join(where, "tools", "agent-rules"), { recursive: true });
-	copyFileSync(join(HERE, "..", "agent-rules", "skill-triggers.json"), join(where, "tools", "agent-rules", "skill-triggers.json"));
 	return mirror;
 }
 
@@ -148,13 +130,13 @@ test("a source that moved on is installed over the copy the installer wrote, wit
 	assert.equal(spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" }).status, 0);
 
 	// The repository moves on: one line added to one shipped file.
-	const target = join(mirror, "repo-index-core.js");
+	const target = join(mirror, "openspec-core.js");
 	writeFileSync(target, readFileSync(target, "utf8") + "\n// a line the repository added later\n");
 	const again = spawnSync("bash", [join(mirror, "install.sh"), "--dest", dest], { encoding: "utf8" });
 	assert.equal(again.status, 0, `a re-run over an installed machine must succeed: ${again.stderr}`);
 	assert.match(again.stdout, new RegExp(`0 installed, 1 updated, ${LAYOUT.length - 1} unchanged`), again.stdout);
-	assert.match(again.stdout, /updated .*repo-index\/repo-index-core\.js - the bytes here were the ones this installer left/, again.stdout);
-	assert.equal(readFileSync(join(dest, "repo-index/repo-index-core.js"), "utf8"), readFileSync(target, "utf8"));
+	assert.match(again.stdout, /updated .*workbench\/openspec-core\.js - the bytes here were the ones this installer left/, again.stdout);
+	assert.equal(readFileSync(join(dest, "workbench/openspec-core.js"), "utf8"), readFileSync(target, "utf8"));
 });
 
 test("bytes that are not the installer's are refused without --force, named by both hashes, and kept", () => {
@@ -200,8 +182,8 @@ test("the record names every file the installer wrote, and every line of it matc
 test("the check names every file this repository ships, and the tool of a table row missing from the machine fails it", () => {
 	// The hole: `install.sh --check` read the declared agent environment and nothing of this repository, so it
 	// could print "checked: everything declared is installed or absent" on a machine that did not hold the tool
-	// the routing table names for a row. Measured the day git-history arrived: the same installer had written
-	// its two files an hour before, the check passed, and neither file was mentioned anywhere in its answer.
+	// the rules name for a row. Measured the day the check was written: the same installer had written its two
+	// files an hour before, the check passed, and neither file was mentioned anywhere in its answer.
 	const dest = join(scratch(), "extensions");
 	const wrote = runExt(["--dest", dest]);
 	assert.equal(wrote.status, 0, wrote.stderr);
@@ -215,7 +197,7 @@ test("the check names every file this repository ships, and the tool of a table 
 
 	// The case the row is about: one file of one shipped extension is not on the machine. Silence here is the
 	// bug; the line naming the path is the fix.
-	const tool = join(dest, "git-history", "git-history-core.js");
+	const tool = join(dest, "workbench", "openspec-core.js");
 	rmSync(tool);
 	const missing = runExt(["--dest", dest, "--check"]);
 	assert.notEqual(missing.status, 0, "a missing file of a shipped extension is drift, and the exit code must carry it");
@@ -236,19 +218,19 @@ test("the check names every file this repository ships, and the tool of a table 
 
 test("one named extension alone installs that extension and nothing else in the directory", () => {
 	const dest = join(scratch(), "extensions");
-	const ran = runExt(["--dest", dest, "--extension=repo-index"]);
+	const ran = runExt(["--dest", dest, "--extension=workbench"]);
 	assert.equal(ran.status, 0, ran.stderr);
 	assert.deepEqual(tree(dest), ONE_LAYOUT.slice().sort(), "only the extension that was named lands in the directory");
 	const bad = runExt(["--dest", dest, "--extension=such-extension"]);
 	assert.notEqual(bad.status, 0, "an unknown extension name must not pass");
 	assert.match(bad.stderr, /unknown extension: such-extension/);
-	assert.ok(bad.stderr.includes("repo-index"), "the refusal must name what is known: " + bad.stderr);
+	assert.ok(bad.stderr.includes("workbench"), "the refusal must name what is known: " + bad.stderr);
 });
 
 test("a foreign file with the same name stops the installer with a diff and keeps its own bytes", () => {
 	const dest = join(scratch(), "extensions");
 	assert.equal(runExt(["--dest", dest]).status, 0);
-	const rel = "repo-index/repo-index-core.js";
+	const rel = "workbench/openspec-core.js";
 	const victim = join(dest, rel);
 	const foreign = "written by someone else entirely\n";
 	writeFileSync(victim, foreign);
@@ -260,7 +242,7 @@ test("a foreign file with the same name stops the installer with a diff and keep
 	const forced = runExt(["--dest", dest, "--force"]);
 	assert.equal(forced.status, 0, forced.stderr);
 	assert.match(forced.stdout, /replaced/);
-	assert.equal(readFileSync(victim, "utf8"), readFileSync(join(HERE, "repo-index-core.js"), "utf8"));
+	assert.equal(readFileSync(victim, "utf8"), readFileSync(join(HERE, "openspec-core.js"), "utf8"));
 });
 
 test("a leftover file from the old flat layout is cleared away when it is the shipped copy", () => {
@@ -278,12 +260,12 @@ test("a leftover file from the old flat layout is cleared away when it is the sh
 test("a leftover flat file that is NOT the shipped copy stops the run and is not deleted", () => {
 	const dest = scratch();
 	const foreign = "someone edited this flat file\n";
-	writeFileSync(join(dest, "repo-index.ts"), foreign);
+	writeFileSync(join(dest, "workbench.ts"), foreign);
 	const ran = runExt(["--dest", dest]);
 	assert.notEqual(ran.status, 0, "a file this installer did not write must not be removed silently");
 	assert.match(ran.stderr, /older flat layout/);
 	assert.ok(ran.stderr.includes("someone edited this flat file"), "the refusal must show what differs: " + ran.stderr);
-	assert.equal(readFileSync(join(dest, "repo-index.ts"), "utf8"), foreign, "the file is the reader's until he says otherwise");
+	assert.equal(readFileSync(join(dest, "workbench.ts"), "utf8"), foreign, "the file is the reader's until he says otherwise");
 });
 
 test("PIBOT_AGENT_EXTENSIONS=0 skips the step and touches nothing - the mtime says so", () => {
@@ -319,26 +301,11 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	const jiti = createJiti(import.meta.url, { interopDefault: true });
 	// Both extensions this repository ships are loaded the way pi loads them, from the installed path.
 	const EXPECTED = {
-		"repo-index": ["repo_edit", "repo_read", "ripwire_state", "ripwire_update"],
-		openspec: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
+		// The workbench is the extension this repository adds tools to: today it carries the OpenSpec verbs, and a
+		// later run that measures a habit of the shell may add a tool here or rewrite the description of one the
+		// host already declares. The names below are the contract the rules file leans on.
+		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_tool_state", "openspec_tool_update"],
 		"user-ask": ["ask_user_question"],
-		// The guard registers no tool: it subscribes to pi events. The fake host therefore has to carry
-		// on() as well as registerTool, and the expected tool list of the guard is empty by design.
-		"run-guard": [],
-		// The hints extension is the same shape for the same reason: it attaches a line to a tool result
-		// through the event bus and registers no tool of its own.
-		"artifact-hints": [],
-		// The finish guard speaks at one boundary and registers nothing either - and a pi host without that
-		// boundary has to load it without breaking, which is what its own wiring test holds.
-		"finish-guard": [],
-		// The dispatcher speaks at seven boundaries and registers no tool either. Loading it under pi's own loader is
-		// the point: an extension that cannot be loaded takes the whole process down with it.
-		"skill-dispatch": [],
-		// The first extension of this repository that ships a tool because the machine's table names one for a row:
-		// `history-questions` is answered by `git_history` (change universal-triggers-and-rows-with-owners). This
-		// line is the reason the table is allowed to name it at all - a row whose owner cannot be loaded is a row
-		// the guard refuses a caller into and the caller then cannot reach.
-		"git-history": ["git_history"],
 	};
 	for (const name of Object.keys(EXPECTED)) {
 		const entry = join(dest, name, "index.ts");

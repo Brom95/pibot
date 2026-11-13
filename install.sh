@@ -3,7 +3,7 @@
 #
 # 1. Dynamically asks for the Telegram bot token (or keeps / updates the saved one).
 # 2. Installs / updates the pibot bot as a systemd user daemon.
-# 3. Installs the agent extensions this repository ships for pi processes (repo_read / repo_edit).
+# 3. Installs the agent extensions this repository ships for pi processes (the workbench and the ask door).
 #    Activation needs a new pi process: a pi that is already running keeps the tools it started with,
 #    so the files land now and take effect when the next pi process begins - a new console pi, or this
 #    daemon after the restart below. --no-agent-extensions skips the step; --extension=NAME installs
@@ -26,13 +26,14 @@ usage() {
   -n, --non-interactive  Не запрашивать токен интерактивно. Токен берётся
                          из переменной окружения TELEGRAM_BOT_TOKEN или из
                          сохранённого конфига; иначе — ошибка.
-      --no-agent-extensions  Не устанавливать расширения агента (repo_read / repo_edit).
+      --no-agent-extensions  Не устанавливать расширения агента (workbench, вопросы читателю),
+                             его машинные правила и его навыки.
       --extension=NAME       Установить только названные расширения через запятую
-                             (известные: repo-index).
+                             (известные: workbench, user-ask).
       --check                Только сообщить о состоянии объявленного окружения агента
                              (installed / differs / missing / unowned) и выйти; ничего не писать.
-      --rehearse             Репетиция развёртывания: собрать бинарник, записать юнит, расширения,
-                             правила и скилы в каталоги вызывающего (HOME, PI_CONFIG_DIR, PI_BIN_DIR,
+      --rehearse             Репетиция развёртывания: собрать бинарник, записать юнит, расширения
+                             и правила в каталоги вызывающего (HOME, PI_CONFIG_DIR, PI_BIN_DIR,
                              XDG_CONFIG_HOME), но ничего не делать с systemd живущей машины и не проверять
                              токен бота сетью. Так вторая машина или контейнер без systemd и без токена
                              проверяют, что окружение берётся из репозитория, а не с этой машины.
@@ -71,7 +72,7 @@ done
 #
 # So the rehearsal asks for the scratch root it means to rehearse into, and then owns it: HOME and the XDG
 # directories move inside it before a single path below is computed, and everything derived - the binary, the
-# unit, the agent directory, the extensions, the skills, the record of where pibot lives - follows them. The
+# unit, the agent directory, the extensions - follows them. The
 # variables a caller could have exported that name a place on the real machine are dropped for the same reason,
 # including Go's caches: a rehearsal of a clean machine that borrows this one's module cache is a clean machine
 # with a hidden appendage, and the gopls it builds would be a rehearsal of a build already done.
@@ -84,7 +85,7 @@ if [[ "${REHEARSE}" == "1" ]]; then
   export XDG_CONFIG_HOME="${HOME}/.config" XDG_CACHE_HOME="${HOME}/.cache" XDG_DATA_HOME="${HOME}/.local/share" XDG_STATE_HOME="${HOME}/.local/state"
   unset PI_CODING_AGENT_DIR PI_BIN_DIR PILENS_CONFIG_PATH PI_LENS_HOME GOPATH GOCACHE GOMODCACHE GOBIN GOFLAGS
   printf '\n==> Репетиция развёртывания в %s: HOME, каталоги XDG и кеши Go перенесены туда же.\n' "${HOME}"
-  printf '    Живая машина не тронута: юнит, бинарь, расширения и скиллы пишутся внутрь этого корня.\n\n'
+  printf '    Живая машина не тронута: юнит, бинарь и расширения пишутся внутрь этого корня.\n\n'
 fi
 
 SERVICE_NAME="pibot"
@@ -92,10 +93,6 @@ SERVICE_DESCRIPTION="pi Telegram bot bridge"
 # The directory this installer was run from. It is recorded in the unit below because it is the
 # only directory a rebuild can happen in, and this installer is the only component that knows it.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# When this deploy began. The unit's start instant is compared against this, not against the moment the journal is
-# written a minute later: a restart the deploy itself caused always predates the record of it, and a comparison
-# made the other way round writes "the daemon does not carry this deploy" about the very restart that installed it.
-DEPLOY_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 CONFIG_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}"
 CONFIG_FILE="${CONFIG_DIR}/pibot.json"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -266,7 +263,7 @@ if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping agent extensions (--no-agent-extensions)"
   PIBOT_AGENT_EXTENSIONS=0 bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh"
 else
-  log "Installing agent extensions (repo_read / repo_edit) for pi processes"
+  log "Installing agent extensions (the workbench, the ask door) for pi processes"
   if [[ -n "${AGENT_EXTENSIONS_ONLY}" ]]; then
     bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --extension="${AGENT_EXTENSIONS_ONLY}"
   else
@@ -274,23 +271,25 @@ else
   fi
 fi
 
-# The parts of the agent environment this repository declares but does not own: the machine-wide routing table
-# between the shell and the tools. One code path brings them up and reports drift, so the answer to "is this
+# The parts of the agent environment this repository declares but does not own: the machine-wide rules every pi
+# process of this machine reads. One code path brings them up and reports drift, so the answer to "is this
 # machine the machine this repository expects" is the same code that answers "make it so".
 if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping the machine-wide agent rules (--no-agent-extensions)"
 else
-  log "Installing the machine-wide agent rules (the routing table between the shell and the tools)"
+  log "Installing the machine-wide agent rules"
   bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" install --repo-dir "${SCRIPT_DIR}"
 fi
 
-# The skills of this repository, into the same pi directory: they are the rules a pi process reads, and
-# a rule that lives only in a checkout is read by nobody who works in another directory.
+# The skills this repository writes, into the same machine-wide place: a rule that lives only in a checkout is
+# read by nobody who works in another directory, and these three are the rules a pi process reads while it works.
+# They are installed for every project the session runs in, not for this checkout alone - so a skill of this
+# repository must not name a path of this repository in it.
 if [[ "${SKIP_AGENT_EXTENSIONS}" == "1" ]]; then
   log "Skipping agent skills (--no-agent-extensions)"
   PIBOT_AGENT_SKILLS=0 bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
 else
-  log "Installing agent skills (openspec-artifact-writing) for pi processes"
+  log "Installing agent skills (the OpenSpec pipeline, the artifact shape, the door that asks the reader)"
   bash "${SCRIPT_DIR}/tools/agent-skills/install.sh"
 fi
 
@@ -312,17 +311,6 @@ else
     log "Daemon installed and running: systemctl --user status ${SERVICE_NAME}.service"
   else
     log "Daemon was installed but is not active. Check: systemctl --user status ${SERVICE_NAME}.service"
-  fi
-
-  # The journal of what this machine became able to do, and when a session can first feel it. The deploy writes
-  # this itself rather than leaving it to memory, because a measurement is cut at these rows: an improvement whose
-  # moment was never written down can only be compared with a calendar, and a calendar is not a window a change
-  # lived in. The reading of the unit's instant lives in a node file with tests of its own - this very block was
-  # written in shell first, died on an unset variable under `set -u`, and left the ladder silent while the deploy
-  # it followed succeeded.
-  if command -v node >/dev/null 2>&1 && [[ -f "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" ]]; then
-    node "${SCRIPT_DIR}/tools/measure/record-deploy.mjs" --repo="${SCRIPT_DIR}" --service="${SERVICE_NAME}.service" --since="${DEPLOY_STARTED_AT}" \
-      || log "The journal of effects was not written by this deploy; a later measurement will be missing its moment."
   fi
 fi
 

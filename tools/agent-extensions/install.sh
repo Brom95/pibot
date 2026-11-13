@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pibot agent extensions installer
 #
-# Installs the tools this repository ships for pi processes - repo_read and repo_edit, from
+# Installs the tools this repository ships for pi processes - the workbench and the ask door, from
 # tools/agent-extensions/ - into a pi extensions directory, and reports what it did.
 #
 # THE LAYOUT IS NOT COSMETICS. pi takes EVERY .ts and .js file sitting at the top of the extensions
@@ -9,8 +9,8 @@
 # makes pi refuse to start with "Extension does not export a valid factory function". A multi-file
 # extension therefore installs into a subdirectory whose entry point is index.ts:
 #
-#   <dest>/repo-index/index.ts              the extension pi loads
-#   <dest>/repo-index/repo-index-core.js    the verb table it imports by a relative name
+#   <dest>/workbench/index.ts               the extension pi loads
+#   <dest>/workbench/openspec-core.js       the verb table it imports by a relative name
 #
 # ACTIVATION NEEDS A NEW PI PROCESS. A pi that is already running keeps the tools it loaded when it
 # started: copying these files does not reach it. The step is complete when the next pi process starts
@@ -31,8 +31,9 @@ SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}/extensions"
 FORCE=0
 # The check verb, defaulted where FORCE is defaulted: this file runs under `set -u`, and a variable first named
-# inside `--check` kills the ordinary install path instead - which is exactly the trap the header of
-# tools/measure/record-deploy.mjs records, arriving here as twelve failing installer tests.
+# inside `--check` kills the ordinary install path instead - the trap this file fell into once, when the check
+# path was the only one that declared it, and twelve installer tests died on the sentence "unbound variable"
+# before reaching an assertion.
 CHECK=0
 WANTED=""
 
@@ -45,7 +46,7 @@ usage() {
                                                 [--force] [--list] [-h|--help]
 
   --dest DIR        Каталог pi для расширений (по умолчанию ${PI_CONFIG_DIR:-~/.pi/agent}/extensions).
-  --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints, route-guard, finish-guard, skill-dispatch, git-history).
+  --extension NAME  Установить только названные расширения через запятую (известные: workbench, user-ask).
   --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
   --check           Только сообщить состояние каждого объявления: same, differs, missing. Ничего не писать.
@@ -59,56 +60,23 @@ PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ниче�
 EOF
 }
 
-known_names() { printf "repo-index\nopenspec\nuser-ask\nrun-guard\nartifact-hints\nroute-guard\nfinish-guard\nskill-dispatch\ngit-history\n"; }
+known_names() { printf "workbench\nuser-ask\n"; }
 
 # One line per installed file, "source=relative destination". The entry point is index.ts inside a
 # subdirectory: a module file at the top of the extensions directory is mistaken for an extension.
 files_for() {
   case "$1" in
-    repo-index|repo_index|repo-index.ts)
-      printf "repo-index.ts=repo-index/index.ts\n"
-      printf "repo-index-core.js=repo-index/repo-index-core.js\n"
-      ;;
-    openspec|openspec.ts)
-      printf "openspec.ts=openspec/index.ts\n"
-      printf "openspec-core.js=openspec/openspec-core.js\n"
+    # One extension, one directory. The workbench registers the verbs this repository adds to a session -
+    # today the OpenSpec ones - and it is where a measured habit of the runs is allowed to turn into a tool,
+    # or into a rewrite of a tool description that already exists. Its core keeps the name of the CLI it
+    # wraps, because that is the fact the file holds.
+    workbench|workbench.ts|openspec|openspec.ts)
+      printf "workbench.ts=workbench/index.ts\n"
+      printf "openspec-core.js=workbench/openspec-core.js\n"
       ;;
     user-ask|user_ask|user-ask.ts)
       printf "user-ask.ts=user-ask/index.ts\n"
       printf "user-ask-core.js=user-ask/user-ask-core.js\n"
-      ;;
-    run-guard|run_guard|run-guard.ts)
-      printf "run-guard.ts=run-guard/index.ts\n"
-      printf "run-guard-core.js=run-guard/run-guard-core.js\n"
-      ;;
-    artifact-hints|artifact_hints|artifact-hints.ts)
-      printf "artifact-hints.ts=artifact-hints/index.ts\n"
-      printf "artifact-hints-core.js=artifact-hints/artifact-hints-core.js\n"
-      ;;
-    route-guard|route_guard|route-guard.ts)
-      printf "route-guard.ts=route-guard/index.ts\n"
-      printf "route-guard-core.js=route-guard/route-guard-core.js\n"
-      ;;
-    finish-guard|finish_guard|finish-guard.ts)
-      printf "finish-guard.ts=finish-guard/index.ts\n"
-      printf "finish-guard-core.js=finish-guard/finish-guard-core.js\n"
-      ;;
-    # The dispatcher wants route-guard's core beside its own: the guard, the census and the dispatcher read the
-    # machine's table through one classifier, and that is worth one extra copy of one file - a second pattern list
-    # in the dispatcher would drift from the first, and the day they part the journal and the refusals describe
-    # different days. The source stays one file in this repository; the install puts it where each reader looks.
-    git-history|git_history|git-history.ts)
-      printf "git-history.ts=git-history/index.ts\n"
-      printf "git-history-core.js=git-history/git-history-core.js\n"
-      ;;
-    skill-dispatch|skill_dispatch|skill-dispatch.ts)
-      printf "skill-dispatch.ts=skill-dispatch/index.ts\n"
-      printf "skill-dispatch-core.js=skill-dispatch/skill-dispatch-core.js\n"
-      printf "route-guard-core.js=skill-dispatch/route-guard-core.js\n"
-      # The repository's copy of the rules lives inside the extension's own directory, recorded like every installed
-      # file. The reader's copy - the one he writes to steer a session that is already running - lives at
-      # <agent-dir>/skill-triggers.json, is read after this one, and this installer never touches it.
-      printf "../agent-rules/skill-triggers.json=skill-dispatch/skill-triggers.json\n"
       ;;
     *) return 1 ;;
   esac
@@ -307,27 +275,6 @@ done
 
 printf "agent extensions: %d installed, %d updated, %d unchanged -> %s\n" "${installed}" "${updated}" "${unchanged}" "${DEST_DIR}"
 
-# The surface map is generated, never typed (design §6): a hand-kept list of the machine's tools and skills is a
-# list that goes stale the day an installer adds one thing, and a run steers by whatever map it is given. So the
-# installer asks the same reading the tests read with, into the agent directory, next to the rules file.
-AGENT_DIR="$(cd "${DEST_DIR}/.." && pwd)"
-MAP_TOOL="${SOURCE_DIR}/../measure/skill-map.mjs"
-if [[ -f "${MAP_TOOL}" ]] && command -v node >/dev/null 2>&1; then
-  new_map="$(mktemp)"
-  if node "${MAP_TOOL}" --out="${new_map}" >"${new_map}.log" 2>&1; then
-    if [[ -f "${AGENT_DIR}/skill-map.md" ]] && ! cmp -s "${new_map}" "${AGENT_DIR}/skill-map.md" && ! grep -q "pibot:generated-skill-map" "${AGENT_DIR}/skill-map.md"; then
-      log "карта машины НЕ перезаписана: в ${AGENT_DIR}/skill-map.md лежат чужие правки; новая версия осталась в ${new_map}"
-    else
-      install -D -m 644 "${new_map}" "${AGENT_DIR}/skill-map.md"
-      log "карта машины перегенерирована: ${AGENT_DIR}/skill-map.md ($(head -2 "${new_map}.log" | tr '\n' ' '))"
-    fi
-  else
-    log "карта машины НЕ перегенерирована: $(head -2 "${new_map}.log" | tr '\n' ' '); ${AGENT_DIR}/skill-map.md остаётся со старыми байтами"
-  fi
-  rm -f "${new_map}" "${new_map}.log"
-else
-  log "карта машины не генерируется: нет node или нет ${MAP_TOOL}"
-fi
 printf "layout: every extension is a subdirectory with index.ts; a .ts or .js at the top of that\n"
 printf "        directory is read by pi as an extension of its own, so a module must not sit there.\n"
 printf "activation: a NEW pi process is what loads them; a running pi keeps the tools it started with.\n"

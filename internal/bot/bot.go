@@ -2339,7 +2339,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 // skill template and so on).
 func (b *Bot) runAgentCommand(ctx context.Context, cb *telegram.TelegramCallbackQuery, name string) error {
 	// Denormalize the Telegram-safe command name back to the harness-accurate
-	// command name (e.g. skill:log-diagnosis) before dispatching.
+	// command name (e.g. skill:openspec-pipeline) before dispatching.
 	if original, ok := b.agentCommandLookup[name]; ok {
 		name = original
 	}
