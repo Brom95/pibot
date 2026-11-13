@@ -54,7 +54,7 @@ function parseFlags(argv) {
 		}
 		const next = argv[i + 1];
 		if (next === undefined || next.startsWith("--")) {
-			console.error(`dispatch-journal: --${name} asks for a value and none was given; write --${name}=<значение> or --${name} <значение>. Nothing was printed.`);
+			console.error(`dispatch-journal: --${name} asks for a value and none was given; write --${name}=<value> or --${name} <value>. Nothing was printed.`);
 			process.exit(2);
 		}
 		flags[name] = next;
@@ -72,7 +72,7 @@ if (process.argv[1] && process.argv[1].endsWith("dispatch-journal.mjs")) {
 	pinStdout();
 	const flags = parseFlags(process.argv.slice(2));
 	if (flags.help) {
-		console.log("использование: node tools/measure/dispatch-journal.mjs [--journal=<path>] [--effect=E##] [--session=<id>] [--json] [--quiet]");
+		console.log("usage: node tools/measure/dispatch-journal.mjs [--journal=<path>] [--effect=E##] [--session=<id>] [--json] [--quiet]");
 		process.exit(0);
 	}
 
@@ -82,8 +82,8 @@ if (process.argv[1] && process.argv[1].endsWith("dispatch-journal.mjs")) {
 	try {
 		text = readFileSync(path, "utf8");
 	} catch (e) {
-		if (e && e.code === "ENOENT") unread = "файла журнала нет";
-		else unread = `журнал не прочитан: ${e && e.message ? e.message : String(e)}`;
+		if (e && e.code === "ENOENT") unread = "the journal file is not there";
+		else unread = `journal not read: ${e && e.message ? e.message : String(e)}`;
 	}
 	const { lines, broken } = readLines(text);
 
@@ -94,12 +94,12 @@ if (process.argv[1] && process.argv[1].endsWith("dispatch-journal.mjs")) {
 	if (flags.effect) {
 		const row = resolveEffect(readEffects(effectJournalPath()), String(flags.effect));
 		if (!row) {
-			console.error(`dispatch-journal: в журнале развёрток нет строки ${flags.effect}; числа были бы за всё время, а не за окно. Ничего не напечатано.`);
+			console.error(`dispatch-journal: the deploy journal has no row ${flags.effect}; the numbers would be over all time, not over a window. Nothing was printed.`);
 			process.exit(1);
 		}
 		const from = String(row.live_from || "");
 		kept = lines.filter((l) => String(l.at || "") >= from);
-		windowNote = `окно от ${from} (${row.id}, ${row.effect}) - из ${lines.length} строк журнала здесь ${kept.length}`;
+		windowNote = `window from ${from} (${row.id}, ${row.effect}) - ${kept.length} of ${lines.length} journal lines here`;
 	}
 	if (flags.session) {
 		const want = String(flags.session);
@@ -110,9 +110,9 @@ if (process.argv[1] && process.argv[1].endsWith("dispatch-journal.mjs")) {
 	if (flags.json) {
 		console.log(JSON.stringify({ journal: path, read: kept.length, broken, unread: unread || null, window: windowNote || null, rows: outcome, repair: repairList(outcome).map((r) => r.row) }));
 	} else if (!flags.quiet) {
-		const head = [`подсказки диспетчера с названным хозяином ряда - ${path}`];
+		const head = [`dispatcher hints that named a row owner - ${path}`];
 		if (windowNote) head.push(`(${windowNote})`);
-		if (broken) head.push(`, ${broken} ${broken === 1 ? "строка прочитана с ошибкой и пропущена" : "строк прочитаны с ошибкой и пропущены"}`);
+		if (broken) head.push(`, ${broken} ${broken === 1 ? "line was unreadable and skipped" : "lines were unreadable and skipped"}`);
 		if (unread) head.push(`- ${unread}`);
 		console.log(head.join(" "));
 		for (const l of render(outcome)) console.log(l);

@@ -4,7 +4,7 @@
 // number is the claim about behaviour, and it is the one that says whether the row is earning its place.
 //
 // The fixture below is the journal as the dispatcher writes it: one line per decision, the claim carried in `detail`
-// as `ряд -> хозяин`, the answer to it one line later with the same pair. Nothing here invents a shape the writer
+// as `row -> owner`, the answer to it one line later with the same pair. Nothing here invents a shape the writer
 // does not produce - the dispatcher's own wiring test (skill-dispatch.wiring.test.mjs, "5.1 the hint carries a
 // second number") writes these very decisions through the real handler, and the two files are kept in step by the
 // pair they share.
@@ -50,9 +50,9 @@ test("five hits, three of them to the owner: the row's two numbers, printed side
 	assert.equal(outcome[0].stayed, 2, "two were followed by a call back at the shell");
 	assert.equal(outcome[0].unanswered, 0, "and every claim got its answer in this window");
 	const printed = render(outcome).join("\n");
-	assert.ok(printed.includes("3 из 5"), `the reading prints the pair as «3 из 5»: ${printed}`);
+	assert.ok(printed.includes("3 of 5"), `the reading prints the pair as «3 of 5»: ${printed}`);
 	assert.ok(printed.includes("history-questions") && printed.includes("git_history"), "it names the row and the owner it counted: " + printed);
-	assert.ok(!printed.includes("НА ПОЧИНКУ"), "three moves out of five is not a row to repair: " + printed);
+	assert.ok(!printed.includes("TO REPAIR"), "three moves out of five is not a row to repair: " + printed);
 });
 
 test("a hint that fired and left the next call in the shell is listed as a row to repair", () => {
@@ -62,9 +62,9 @@ test("a hint that fired and left the next call in the shell is listed as a row t
 	assert.equal(outcome[0].fired, 2);
 	assert.equal(outcome[0].moved, 0);
 	const printed = render(outcome).join("\n");
-	assert.ok(printed.includes("0 из 2"), `both numbers are printed even when the second one is zero, because hiding it is how the row survives: ${printed}`);
-	assert.ok(printed.includes("РЯД НА ПОЧИНКУ"), "and the row is marked where it stands: " + printed);
-	assert.ok(printed.includes("на починку:"), "and in the list the reading closes with: " + printed);
+	assert.ok(printed.includes("0 of 2"), `both numbers are printed even when the second one is zero, because hiding it is how the row survives: ${printed}`);
+	assert.ok(printed.includes("ROW TO REPAIR"), "and the row is marked where it stands: " + printed);
+	assert.ok(printed.includes("to repair:"), "and in the list the reading closes with: " + printed);
 	assert.deepEqual(
 		repairList(outcome).map((r) => r.row),
 		["search-symbol-or-literal"],
@@ -81,7 +81,7 @@ test("a hint whose call has not come yet is neither a move nor a miss", () => {
 	assert.equal(outcome[0].stayed, 0);
 	assert.equal(outcome[0].unanswered, 1, "it waits in its own number");
 	const printed = render(outcome).join("\n");
-	assert.ok(printed.includes("1 ещё ждут своего вызова"), `and it is said in words: ${printed}`);
+	assert.ok(printed.includes("1 still await their call"), `and it is said in words: ${printed}`);
 	assert.deepEqual(repairList(outcome), [], "a row that has not been answered is not a row shown to have failed");
 });
 
@@ -132,9 +132,9 @@ test("the reading refuses a flag it does not read, and its exit code carries the
 
 	const found = spawnSync("node", [SCRIPT, "--journal", repairing], { encoding: "utf8" });
 	assert.equal(found.status, 3, "a row whose hint changed nothing makes the reading loud: " + found.stdout + found.stderr);
-	assert.match(found.stdout, /РЯД НА ПОЧИНКУ/, "and says which row in words, not only in a code: " + found.stdout);
+	assert.match(found.stdout, /ROW TO REPAIR/, "and says which row in words, not only in a code: " + found.stdout);
 
-const spaced = spawnSync("node", [SCRIPT, "--journal", clean, "--json"], { encoding: "utf8" });
+	const spaced = spawnSync("node", [SCRIPT, "--journal", clean, "--json"], { encoding: "utf8" });
 	assert.equal(spaced.status, 0, `the value may be given with a space and not only with a sign: ${spaced.stderr}`);
 	assert.equal(JSON.parse(spaced.stdout).journal, clean, "and the reading then reads the file it was pointed at, not a file named \"true\": " + spaced.stdout);
 
@@ -147,7 +147,7 @@ const spaced = spawnSync("node", [SCRIPT, "--journal", clean, "--json"], { encod
 
 	const missing = spawnSync("node", [SCRIPT, "--journal", join(dir, "nope.jsonl")], { encoding: "utf8" });
 	assert.equal(missing.status, 0, "a journal the machine has not written yet is an empty reading, not a failed one: " + missing.stderr + missing.stdout);
-	assert.match(missing.stdout, /ни одной подсказки/, "and it is said in words: " + missing.stdout);
+	assert.match(missing.stdout, /no hint with a named owner/, "and it is said in words: " + missing.stdout);
 
 	const shaped = spawnSync("node", [SCRIPT, "--journal", clean, "--json"], { encoding: "utf8" });
 	assert.equal(shaped.status, 0, shaped.stderr);

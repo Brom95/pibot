@@ -2,7 +2,7 @@
 //
 // Row 5.1 of universal-triggers-and-rows-with-owners: a row that gained an owner is judged by two numbers, and only
 // the dispatcher sees both - the hint it delivered, and the call that came after it. It writes both into its journal
-// (a delivery carries the claim as `ряд -> хозяин`; the call after it answers with `hint-followed` or
+// (a delivery carries the claim as `row -> owner`; the call after it answers with `hint-followed` or
 // `hint-unmoved`, naming the same pair and the instant of the hint it answers). The reading is then a group-by over
 // those lines, and the group-by is what belongs here: pure, testable on a fixture journal, and free of the file it
 // is read from.
@@ -99,17 +99,12 @@ export function render(outcome) {
 	const out = [];
 	const toRepair = repairList(outcome);
 	for (const r of outcome) {
-		const said = `  ${r.row} - ${r.moved} из ${r.fired} подсказок дошли до хозяина ${r.tool}`;
-		const tail = [
-			r.stayed ? `${r.stayed} ушли в шелл снова` : "",
-			r.unanswered ? `${r.unanswered} ещё ждут своего вызова` : "",
-		]
-			.filter(Boolean)
-			.join(", ");
-		const marked = toRepair.includes(r) ? " - РЯД НА ПОЧИНКУ: подсказка сработала и ничего не изменила" : "";
+		const said = `  ${r.row} - ${r.moved} of ${r.fired} hints reached the owner ${r.tool}`;
+		const tail = [r.stayed ? `${r.stayed} went back to the shell` : "", r.unanswered ? `${r.unanswered} still await their call` : ""].filter(Boolean).join(", ");
+		const marked = toRepair.includes(r) ? " - ROW TO REPAIR: the hint fired and changed nothing" : "";
 		out.push(`${said}${tail ? ` (${tail})` : ""}${marked}`);
 	}
-	if (!outcome.length) out.push("  ни одной подсказки с названным хозяином в этом окне: ряд ещё не судят по числам, которых нет");
-	if (toRepair.length) out.push(`  на починку: ${toRepair.length} ${toRepair.length === 1 ? "ряд" : "ряда"} - подсказка сработала, следующий вызов остался в шелле; молчание этот ряд не закрывает`);
+	if (!outcome.length) out.push("  no hint with a named owner in this window: the row is not yet judged by numbers that do not exist");
+	if (toRepair.length) out.push(`  to repair: ${toRepair.length} ${toRepair.length === 1 ? "row" : "rows"} - the hint fired and the next call stayed at the shell; silence does not close such a row`);
 	return out;
 }
