@@ -1,5 +1,14 @@
 # A run about to settle is asked once about what it left open
 
+> WITHDRAWN 2026-11-13, on the Master's word, given as the answer to one question about the last open row. The 16 closed
+> rows built the apparatus that the same sweep removed: `finish-guard` standing at `agent_before_settle`, `run-guard`
+> reporting after `agent_settled`, and the account in `~/.pibot/journal/settles.jsonl` that their decisions wrote. Row
+> 4.2 - "a reading names the ask's price in a live window" - measures an ask that no longer exists: it cannot be closed
+> by anybody, and it is not to be implemented. The direction survives as a duty in words, carried by the machine-wide
+> skill `openspec-pipeline`: a run that stops short either closes its open rows with `openspec_row_close` and their
+> measured evidence, or says in the final message why they stay open. The delta under `specs/agent-working-rules` is
+> deliberately not synced into `openspec/specs/` - that capability was withdrawn on the same word.
+
 ## Why, measured
 
 Six installed extensions stand on the edges of pi's loop and none of them decides whether a run goes on:
