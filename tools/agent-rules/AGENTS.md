@@ -11,9 +11,10 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    feel is written down there before it is built: the proposal, the spec delta, the work, the archive. A comment,
    a typo, a note is not that.
 
-2. **Documentation and code are written in English; answers to the reader are in the reader's language.** Before
-   an answer or a question to him, write a draft in his language, then edit the draft: the edited version is what
-   he sees, not the first one.
+2. **Documentation and code are written in English; answers to the reader are in the reader's language.** A draft of
+   an answer or of a question is the base of the answer, not the answer. Before publishing, the draft gets at least
+   one revision pass: read it as the reader reads it, cut what stumbles the ear, check that every sentence carries one
+   thought. What goes out is the revised text; the first pass never goes out.
 
 3. **At the end of a run, offer the reader a session analysis.** From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
