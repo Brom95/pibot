@@ -41,7 +41,15 @@ test("3.1 the map prints tools by origin and skills by trigger, and every part n
 	// The rules of the machine, and the file they came from, and the extension that reads them.
 	assert.match(text, /tools\/agent-rules\/skill-triggers\.json/, "the rules file is named");
 	assert.match(text, /`own-the-tool` - direct-call, row:unrouted -> по умолчанию того момента, цена своя: 700/, "a skill that declared its moments is printed with them, and with the price it set for itself");
-	assert.match(text, /ни одного правила/, "and a machine's file that holds no rule says so in words instead of printing an empty section");
+	// The machine's own rules: the map either prints them or says in words that there are none. Both states are
+	// honest, so the test follows the file instead of pinning whichever state it was written in.
+	const machineRules = JSON.parse(readFileSync(join(REPO, "tools/agent-rules/skill-triggers.json"), "utf8")).rules;
+	if (machineRules.length) {
+		for (const r of machineRules) assert.ok(text.includes(`\`${r.skill}\` на \`${r.trigger}\``), `the map prints the machine's own rule for ${r.skill} at ${r.trigger}`);
+		assert.match(text, /не дороже \d+ символов|не дороже того момента/, "and each printed rule carries the price the machine set for it");
+	} else {
+		assert.match(text, /ни одного правила/, "a machine's file that holds no rule says so in words instead of printing an empty section");
+	}
 	assert.match(text, /skill-dispatch\.ts/, "and the reader of the rules is named");
 	assert.ok(!/ОШИБКА/.test(text), "the live rules parse clean, or the map says so loudly");
 

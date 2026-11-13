@@ -144,7 +144,15 @@ test("5.2 what the reader's file of always-on rules said is now said by skills, 
 			assert.ok(false, `the machine's file repeats "${rule.skill}" at "${rule.trigger}", which that skill declares itself - the file may change a mode or a price, but a copy of a moment is how two descriptions of one rule start to differ`);
 		}
 	}
-	assert.equal(parsed.rules.length, 0, `the machine's file holds ${parsed.rules.length} rules; ours declare theirs, so a rule here is for a skill this repository does not install - if you came to move one of ours back, put it in the skill instead`);
+	// And the one thing the loop above cannot say: a rule here is for a skill this repository does not install and so
+	// cannot edit. When the registry claimed its first one - ripwire's quality gate, claimed at the moment the run
+	// commits - the file was no longer empty by decree, and "empty" was never the rule: the rule is that a moment our
+	// own skill declares is said in that skill's file once, and a copy of it here is the copy people forget to keep.
+	const oursHere = new Set(repoSkillNames());
+	for (const rule of parsed.rules) {
+		if (rule.skill.includes("*")) continue;
+		assert.ok(!oursHere.has(rule.skill), `the machine's file carries a rule for "${rule.skill}", a skill this repository installs and can edit - its own file is where its moment belongs`);
+	}
 });
 
 /** 1.2 of `universal-triggers-and-rows-with-owners`: a trigger of ours says when, never where one project keeps
@@ -181,12 +189,23 @@ test("the machine's budget bounds each mode, and a reminder's bound is the lengt
 	}
 });
 
+/** The skills this repository installs - the ones whose files it can edit, and therefore the ones whose moments
+ * belong in those files rather than in the machine's registry. */
+function repoSkillNames() {
+	const names = [];
+	for (const dir of [join(REPO, "tools/agent-skills"), join(REPO, ".pi/skills")]) {
+		if (!existsSync(dir)) continue;
+		for (const name of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "SKILL.md"))).map((d) => d.name)) names.push(name);
+	}
+	return names;
+}
+
 /** Skill names this repository installs, plus the ones already on the machine - the set the dispatcher can see.
  * Only names are asked here, not contents: the map reading does the content half (row 3.1). */
 function installedSkillNames() {
-	const names = [];
-	for (const dir of [join(REPO, "tools/agent-skills"), join(REPO, ".pi/skills"), join(homedir(), ".pi/agent/skills")]) {
-		if (!existsSync(dir)) continue;
+	const names = repoSkillNames();
+	const dir = join(homedir(), ".pi/agent/skills");
+	if (existsSync(dir)) {
 		for (const name of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "SKILL.md"))).map((d) => d.name)) names.push(name);
 	}
 	return names;
