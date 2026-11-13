@@ -112,3 +112,40 @@ description of the tool it is about, and it measures nothing and logs nothing.
    closed as impossible and `bash` gets no advice from us.
 5. Whether the description line survives a pi update that changes how descriptions are rendered — the pattern
    is only worth its tokens while the model actually reads it.
+
+## 7. Measured 2026-11-13, after the descriptions and the names changed
+
+The run is `python3 scan-session.py scan` over the session's own history file (`$PI_SESSION_FILE`): one window
+per message the reader sent, four numbers per window and in the totals, then a histogram of the last 50-100
+calls with the wasted ones spelled out. It reads one run and nothing else - the reader's word on this is that
+the analysis is offered after his run and the conclusions come from that run alone, so no older journal was
+opened. The numbers are from the narrowed classifier (see row 5.3's note: the first version counted the word
+`openspec` inside paths and the word `refused` inside other tools' output, and printed 109 wasted out of 374).
+
+The same session, split where the new descriptions were installed:
+
+| windows | calls made | calls wasted | wrong-argument refusals | guard refusals met | tokens carried | tokens written |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1..8, the old surface in force | 304 | 22 | 0 | 0 | 1258539 | 479307 |
+| 9..10, the new descriptions installed | 72 | 3 | 0 | 0 | 297742 | 60322 |
+
+Shell runs of the `openspec` program in either half: **0**. Inside a session that already has the description,
+the loss the change was written against does not occur, so this table shows the promise kept and not the gain
+bought; a gain in that number can only be seen in a session that ran without it.
+
+**What the run actually recommended**, read out of its wasted list rather than decided by a script: one of the
+three losses after the install is `bash - shell read of tasks.md a tool counts` - a grep over a tasks.md, made
+because `openspec_query` with `action=rows` clips an answer and the long Verify line the caller needed fell
+outside the clip. The fix belongs to the tool's answer, not to its description: the rows answer should keep a
+Verify line whole, or say that it clipped one and name the row it clipped.
+
+Re-measure next time, as numbers and not as adjectives:
+
+1. `calls_wasted` over the last 100 calls of one run, split into its kinds: shell runs of a command a tool
+   answers, shell reads of a `tasks.md` a tool counts, refusals that were not the point of the task.
+2. `wrong_argument_refusals`: 0 is the expectation, and a single 1 is the signal that an argument name drifted
+   or a new action was added to the table without its argument list.
+3. The `rows` clip: whether a shell read of `tasks.md` is still in the wasted list. Gone means the clip is
+   right-sized; still there means the clip is the bug, and the next change is about the answer, not the prose.
+4. Whether one line naming the shell call a tool replaces is enough to stop the shell run - the test is number 1
+   in a clean session, not another argument about the wording.

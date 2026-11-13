@@ -8,7 +8,7 @@ license: MIT
 compatibility: Any project whose agent works through tools of its own. Nothing here needs a particular harness.
 metadata:
   author: brom
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Reviewing a tool the agent uses
@@ -67,12 +67,36 @@ re-argue a number that is still reproducible.
 
 ## How to measure
 
+**Offer the analysis after the reader's run, and draw conclusions from that run alone.** The moment a tool
+review is worth doing is the moment his run has just ended: its history holds the calls the tools actually
+received. Older journals are not evidence about this surface - a session that ran before a description existed
+cannot say what the description changed, and stitching one in makes the number mean two machines at once. Say
+plainly when the current run cannot show a gain, instead of borrowing one.
+
 Pick realistic tasks taken from how the tools were actually used - not toy prompts - and for each record four
-numbers: tool calls made, calls that were wasted (a refused call, a retry after a wrong parameter, a shell run
-that the tool existed to replace), refusals that were expected, and tokens the answers carried. The set of tasks
-lives in the repository, is run by hand when a description changes, and prints those numbers. Quote them in the
-change's report, before and after. A claim about a tool that has no number beside it is a preference, and says
-so.
+numbers: tool calls made, calls that were wasted (a refused call that was not the point of the task, a retry
+after a wrong parameter, a shell run that the tool existed to replace, a shell read of a file a tool exists to
+count), refusals that were expected, and tokens the answers carried. Where the change landed inside the run, split
+the run at that point and quote both halves; where it did not, quote the one half and say what it can and cannot
+show. A claim about a tool that has no number beside it is a preference, and says so.
+
+**Read the history, do not rebuild the harness.** The session already wrote everything: pi keeps one JSONL per
+session (`$PI_SESSION_FILE`, or the newest under `~/.pi/agent/sessions/*/*.jsonl`), one entry per message, with
+assistant `toolCall` blocks (`name`, `arguments`) and `toolResult` entries (`toolName`, `isError`, text), and
+`usage` on each assistant message. A program of a hundred lines that walks those entries, splits the session at
+every message the reader sent, prints the four numbers per window and a histogram of the last 50-100 calls with
+the wasted ones spelled out - is the whole instrument. Keep it a hand tool: no package declaration, no install
+step, no hook, no rules line, and it writes nothing, so `git status --porcelain` is byte-identical after a run.
+
+**A quick statistical look is enough, and the recommendation comes from reading, not from a verdict.** Read the
+wasted lines. Each one says which sentence of which description failed, and that is the finding. A script may
+decide whether a task's outcome holds; it does not decide what to improve.
+
+Two ways this goes wrong, both sighted. A classifier that matches a program's name anywhere in a command counts
+`openspec/changes/` and prose quoting `openspec list` as shell runs - match the verb that follows the program.
+A classifier that matches the word "refused" in any tool's output counts an editor's own error text as a tool
+refusal - refusals are the contract of the tools that give one, so scope the match to them. When the first run
+prints a number far out of line with the calls you remember making, the classifier is the bug.
 
 Where a claim can only be seen on the installed machine (what a running process loaded, what its log said), read
 what the machine already printed. Do not drive a live service to produce evidence.
