@@ -169,6 +169,18 @@ test("the history row is counted twice, in the two columns that decide its fate"
 	// would leave the row looking thin whenever the habit moved into a script.
 	const inside = countLines([JSON.stringify({ type: "session", version: 3 }), callRecord("codemode", { code: 'const a = await tools.git_history({ what: "log", limit: 5 });' })], undefined, makeGrouper({}));
 	assert.equal(historyRow(inside).tool, 1, "an answer reached from inside a script still counts as the owner's");
+	// The unit of the shell's number is the question asked, not the process that was started. This is the case the
+	// first live reading caught on the machine: one compound call was filed under the service manager by the
+	// per-call map, its history question disappeared from the row's number, and the report showed a question in the
+	// table of questions that its own row of owners did not see. A number that disagrees with the table printed
+	// beside it is not a measurement, it is an argument the reader has to resolve himself.
+	const compound = countLines(
+		[JSON.stringify({ type: "session", version: 3 }), callRecord("bash", { command: "systemctl --user is-active pibot.service; git log --oneline -1" })],
+		undefined,
+		makeGrouper({}),
+	);
+	assert.equal(historyRow(compound).shell, 1, "the second half asked a question of the shell, and it is counted although the call was filed under the service manager");
+	assert.equal(historyRow(compound).shell, compound.buckets.get(GIT_READ_ROW), "and the row's number is the very number the table of questions prints");
 	// And the row is routable: the table's answer cell names a tool, which is how the census knows the row is one
 	// the mechanism can reach at all.
 	const r = countRoutable(still);

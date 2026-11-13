@@ -168,7 +168,13 @@ export function countRoutable(t) {
  */
 export function historyRow(t, toolName = "git_history") {
 	return {
-		shell: t.callBuckets.get(GIT_READ_ROW) || 0,
+		// The questions the shell answered, counted the way the report's own table counts them: a row of "what bash
+		// answered, by the question each segment answers" is a question the shell was asked, and a compound command
+		// that asks two of them asked two. The per-call map cannot be this number: it files one call under the first
+		// non-glue thing in it, so `systemctl --user is-active pibot.service; git log --oneline -1` lands under the
+		// service manager and the row of asking silently loses the question it is about to be judged thin on.
+		// The owner's side stays per call on purpose: one call of the owner is one question it took over.
+		shell: t.buckets.get(GIT_READ_ROW) || 0,
 		tool: (t.outer.get(toolName) || 0) + (t.inner.get(toolName) || 0),
 	};
 }
