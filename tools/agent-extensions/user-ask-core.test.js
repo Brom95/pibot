@@ -72,16 +72,38 @@ test("a header the asking side left out carries no empty brackets", () => {
 	assert.equal(title.startsWith("Where"), true, title);
 });
 
-test("several choices become one yes/no per option, in the order given", () => {
-	const plan = core.multiPlan(question({ multiSelect: true }));
-	assert.equal(plan.length, 2);
-	assert.deepEqual(plan.map((step) => step.label), ["The centre", "An extension"]);
-	assert.match(plan[0].title, /\(1 of 2\)/, plan[0].title);
-	assert.match(plan[1].title, /\(2 of 2\)/, plan[1].title);
-	for (const step of plan) {
-		assert.match(step.message, /Answer yes to take it, no to leave it out\./, step.message);
-		assert.ok(step.message.includes(" - "), "the sentence of the option is missing: " + step.message);
-	}
+// --- the shape of a question that allows several answers (change one-question-several-answers, rows 2.1-2.4):
+// one control per option carrying its mark, one done control, and the marks kept between taps. The yes/no queue
+// this replaces is the shape the reader answered with "я не могу ответить на вопросы" on 2026-11-13.
+
+test("a question that allows several answers carries a mark on every option and one done control (2.1)", () => {
+	const q = question({ multiSelect: true });
+	assert.deepEqual(core.toggleOptions(q, []), ["\u2610 The centre", "\u2610 An extension", core.DONE_LABEL, core.OTHER_LABEL]);
+	assert.deepEqual(core.toggleOptions(q, ["An extension"]), ["\u2610 The centre", "\u2611 An extension", core.DONE_LABEL, core.OTHER_LABEL]);
+	for (const option of core.toggleOptions(q, [])) assert.ok(core.chars(option) <= core.LIMITS.labelChars + 2, "a control would hold a paragraph: " + option);
+	assert.equal(core.isDone(core.DONE_LABEL), true);
+	assert.equal(core.isDone("The centre"), false);
+	assert.equal(core.isOther(core.OTHER_LABEL), true, "the typed row is still recognized under its own name");
+	assert.equal(core.stripMark("\u2611 An extension"), "An extension");
+	assert.equal(core.stripMark(core.DONE_LABEL), core.DONE_LABEL);
+});
+
+test("a tap moves one mark, and the chosen list keeps the order the tool gave (2.2, 2.3)", () => {
+	const q = question({ multiSelect: true, options: [{ label: "The centre", description: "one place" }, { label: "An extension", description: "the shape" }, { label: "The archive", description: "already decided" }] });
+	assert.deepEqual(core.tappedChosen(q, [], "\u2610 An extension"), ["An extension"]);
+	assert.deepEqual(core.tappedChosen(q, ["An extension"], "\u2611 An extension"), [], "a tap on a marked option takes it back out");
+	assert.deepEqual(core.tappedChosen(q, ["The archive"], "\u2610 The centre"), ["The centre", "The archive"], "the tool's order, not the order of his taps");
+	assert.deepEqual(core.tappedChosen(q, ["The centre"], core.DONE_LABEL), ["The centre"], "the done control moves no mark");
+	assert.deepEqual(core.tappedChosen(q, ["The centre"], core.OTHER_LABEL), ["The centre"], "the typed row moves no mark");
+});
+
+test("the prompt of a toggled question says where he stands (2.4)", () => {
+	const q = question({ multiSelect: true });
+	assert.match(core.multiTitle(q, []), /choose any number/i, core.multiTitle(q, []));
+	assert.match(core.multiTitle(q, ["The centre"]), /1 chosen/, core.multiTitle(q, ["The centre"]));
+	assert.match(core.multiTitle(q, ["The centre", "An extension"]), /2 chosen/, core.multiTitle(q, ["The centre", "An extension"]));
+	assert.match(core.multiTitle(q, [], core.NOTHING_CHOSEN_NOTE), /nothing is chosen yet/i, core.multiTitle(q, [], core.NOTHING_CHOSEN_NOTE));
+	assert.doesNotMatch(core.multiTitle(q, ["The centre"]), /nothing is chosen yet/);
 });
 
 test("the answer names what the reader did, in words the agent can read", () => {

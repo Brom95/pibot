@@ -24,9 +24,14 @@ function question(overrides) {
 
 const HANGING = { ui: { select: () => new Promise(() => {}), confirm: () => new Promise(() => {}), input: () => new Promise(() => {}) }, mode: "rpc" };
 
-// A host that writes down every control it was shown and answers from a script.
+// A host that writes down every control it was shown and answers from a script. A script value may be an
+// array, which is answered one entry per dialog - that is how a question the reader toggles is driven.
 function fakeHost(script) {
 	const calls = [];
+	const next = (value) => {
+		if (!Array.isArray(value)) return value;
+		return value.length === 0 ? undefined : value.shift();
+	};
 	return {
 		calls,
 		ctx: {
@@ -34,15 +39,15 @@ function fakeHost(script) {
 			ui: {
 				select: async (title, options) => {
 					calls.push({ kind: "select", title, options });
-					return script && script.select !== undefined ? script.select : undefined;
+					return script && script.select !== undefined ? next(script.select) : undefined;
 				},
 				confirm: async (title, detail) => {
 					calls.push({ kind: "confirm", title, detail });
-					return script && script.confirm !== undefined ? script.confirm : undefined;
+					return script && script.confirm !== undefined ? next(script.confirm) : undefined;
 				},
 				input: async (title, placeholder) => {
 					calls.push({ kind: "input", title, placeholder });
-					return script && script.input !== undefined ? script.input : undefined;
+					return script && script.input !== undefined ? next(script.input) : undefined;
 				},
 			},
 		},
@@ -80,15 +85,79 @@ test("a typed row answered with nothing is his refusal, not a dead interface", a
 	assert.match(outcome.detail, /refused this question/, outcome.detail);
 });
 
-test("several choices become a yes/no per option - the shape the third-party tool got wrong", async () => {
-	const host = fakeHost({ confirm: true, input: "" });
-	const outcome = await ask(glue().deps, host.ctx, [question({ multiSelect: true })]);
+// --- a question that allows several answers is one question the reader toggles (change
+// one-question-several-answers, rows 2.1-2.6). The yes/no queue this replaces is what the reader answered with
+// "вопрос дошел криво, я не могу ответить на вопросы" on 2026-11-13 - several questions where one was asked.
+
+const TOGGLED = [question({ multiSelect: true, options: [{ label: "The centre", description: "one place to read" }, { label: "An extension", description: "the asking side owns the shape" }, { label: "The archive", description: "it is already decided there" }] })];
+
+function markRow(options, label) {
+	const found = options.filter((o) => o.replace(/^[^ ]+ /, "") === label)[0];
+	return found === undefined ? "" : found;
+}
+
+test("a question that allows several answers is one question, asked once per tap (2.1)", async () => {
+	const host = fakeHost({ select: ["\u2610 The centre", core.DONE_LABEL] });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
 	assert.equal(outcome.ok, true, outcome.detail);
-	assert.deepEqual(host.calls.map((c) => c.kind), ["confirm", "confirm", "input"], "one yes/no per option, then his own words");
-	assert.match(host.calls[0].title, /\(1 of 2\)/, host.calls[0].title);
-	assert.match(host.calls[1].title, /\(2 of 2\)/, host.calls[1].title);
-	assert.match(outcome.detail, /chose 2/, outcome.detail);
-	assert.equal(host.calls.some((c) => c.kind === "select" && c.options.some((o) => /^\d/.test(o))), false, "the options were never numbered for him to type");
+	assert.deepEqual(host.calls.map((c) => c.kind), ["select", "select"], "a question, a tap, the same question again, the done tap - never a new question per option: " + JSON.stringify(host.calls.map((c) => c.kind)));
+	assert.deepEqual(host.calls[0].options, ["\u2610 The centre", "\u2610 An extension", "\u2610 The archive", core.DONE_LABEL, core.OTHER_LABEL], "one control per option carrying its mark, the done control, the typed row last");
+	assert.equal(markRow(host.calls[1].options, "The centre"), "\u2611 The centre", "the mark he earned is on the control when the question comes back");
+	assert.equal(markRow(host.calls[1].options, "An extension"), "\u2610 An extension", "and the marks he did not earn stayed off");
+	assert.match(outcome.detail, /chose 1: "The centre"/, outcome.detail);
+});
+
+test("a tap on an already marked option clears it, and no answer comes from a tap (2.2)", async () => {
+	const host = fakeHost({ select: ["\u2610 The centre", "\u2611 The centre", "\u2610 The centre", core.DONE_LABEL] });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.equal(host.calls.length, 4, "four dialogs asked, and only the last of them ended the question: " + host.calls.length);
+	assert.equal(markRow(host.calls[2].options, "The centre"), "\u2610 The centre", "the second tap took the mark off again");
+	assert.match(outcome.detail, /chose 1: "The centre"/, "the first tap, the third tap: two taps, one mark: " + outcome.detail);
+	assert.equal(outcome.lines.length, 1, "a tap on an option is never an answer by itself: " + outcome.detail);
+	assert.doesNotMatch(outcome.detail, /the reader tapped/, "no option tap is written to the agent as a choice of its own");
+});
+
+test("the done control answers with what he chose, in the order the tool gave (2.3)", async () => {
+	const host = fakeHost({ select: ["\u2610 The archive", "\u2610 The centre", core.DONE_LABEL] });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.match(outcome.detail, /chose 2: "The centre", "The archive"/, "the tool's order, not the order of his taps: " + outcome.detail);
+	assert.doesNotMatch(outcome.detail, /\u2611|\u2610/, "the marks never travel to the agent: " + outcome.detail);
+});
+
+test("the done control with nothing chosen keeps the question open and says so (2.4)", async () => {
+	const host = fakeHost({ select: [core.DONE_LABEL, "\u2610 The centre", core.DONE_LABEL] });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.equal(host.calls.length, 3, "early done keeps the question open, so a third dialog is asked: " + host.calls.length);
+	assert.match(host.calls[1].title, /nothing is chosen yet/i, "the chat is told what happened: " + host.calls[1].title);
+	assert.match(outcome.detail, /chose 1: "The centre"/, outcome.detail);
+});
+
+test("a typed answer ends a question that allows several answers, marks and all (2.5)", async () => {
+	const host = fakeHost({ select: ["\u2610 The centre", core.OTHER_LABEL], input: "in the daemon, where the run lives" });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.equal(host.calls[2].kind, "input", "the typed row is a text box, as it is for any other question");
+	assert.match(outcome.detail, /his own words: "in the daemon, where the run lives"/, outcome.detail);
+	assert.doesNotMatch(outcome.detail, /The centre/, "the marks he had left are not added to his own words: " + outcome.detail);
+});
+
+test("a question that allows several answers is refused as one question (2.5)", async () => {
+	const host = fakeHost({ select: ["\u2610 The centre", undefined] });
+	const outcome = await ask(glue().deps, host.ctx, TOGGLED);
+	assert.equal(outcome.ok, false, "a question nobody answered is not an answer");
+	assert.match(outcome.detail, /closed without an answer|refused/, outcome.detail);
+	assert.doesNotMatch(outcome.detail, /chose \d/, "no list of marks is sent as an answer: " + outcome.detail);
+});
+
+test("a question that allows one answer grows neither marks nor a done control (2.6)", async () => {
+	const host = fakeHost({ select: "The centre" });
+	const outcome = await ask(glue().deps, host.ctx, [question()]);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.deepEqual(host.calls[0].options, ["The centre", "An extension", core.OTHER_LABEL], "the single-answer controls are exactly what they were: " + JSON.stringify(host.calls[0].options));
+	assert.equal(host.calls.length, 1, "one dialog, one answer");
 });
 
 test("no interface attached is said plainly instead of asking nobody in silence", async () => {

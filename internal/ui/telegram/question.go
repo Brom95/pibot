@@ -61,6 +61,24 @@ func ParseQuestionCallback(data string) (token string, index int, refused bool, 
 	return token, picked, false, true
 }
 
+// The marks an asking side puts in front of a control when it asks the reader to keep a set of choices: the box
+// he has filled and the box he left empty. They tell what state one question is in, not which question is being
+// asked, so the shape of a question is compared without them (change one-question-several-answers, design
+// decision 2). The check mark is here too because the interface itself puts it in front of a recommended choice.
+const choiceMarks = "☐☑☒✓✔✗"
+
+// StripChoiceMark returns a control label as the reader was given it, without a leading mark and without the
+// spaces around it. Two questions are the same shape when every label of one, stripped this way, names the same
+// control in the same order as the other.
+func StripChoiceMark(label string) string {
+	cleaned := strings.Join(strings.Fields(label), " ")
+	runes := []rune(cleaned)
+	if len(runes) > 0 && strings.ContainsRune(choiceMarks, runes[0]) {
+		cleaned = strings.Join(strings.Fields(string(runes[1:])), " ")
+	}
+	return cleaned
+}
+
 // QuestionRows lays the choices out as one button per row: a choice a reader has to squeeze beside
 // another choice invites a mis-tap. The recommended choice, when the asking side named one, is marked
 // in the label only - the mark never travels into the callback payload, because a position is what

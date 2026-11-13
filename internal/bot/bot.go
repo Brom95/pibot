@@ -32,6 +32,11 @@ type Bot struct {
 	// so what stays in it is exactly what a run left hanging.
 	questionMsgMu    sync.Mutex
 	questionMessages map[int64]map[string]questionRecord
+	// redrawAfter remembers, per chat, the question a tap of the reader just closed and the message it rode on:
+	// the asking side may come back with the same controls and one mark moved, and that question belongs on the
+	// message that is already there (change one-question-several-answers).
+	redrawMu    sync.Mutex
+	redrawAfter map[int64]redrawRecord
 	cfg              *config.Config
 	tg               telegram.Transport
 	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),

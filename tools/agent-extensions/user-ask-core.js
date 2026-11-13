@@ -27,6 +27,23 @@ const LIMITS = {
 // free text by tapping, never by being shown a bare prompt.
 const OTHER_LABEL = "Other (type an answer)";
 
+// The marks a question that allows several answers puts in front of each of its options: the box he has kept and
+// the box he left out. They are the state of one question rather than a different question, which is why the
+// bridge that draws the question again in the chat compares the controls without them (design decision 2 of
+// one-question-several-answers).
+const MARK_ON = "\u2611 ";
+const MARK_OFF = "\u2610 ";
+
+// The control that turns the marks into an answer. Until he taps it, a tap on an option only moves a mark - which
+// is the whole difference from the one-yes/no-per-option queue this replaces, where every option was a question
+// of its own and the reader answered "я не могу ответить на вопросы" (2026-11-13).
+const DONE_LABEL = "Done - send these";
+
+// What the chat is told when he taps the done control with nothing kept. It belongs to the question's own prompt,
+// so he reads it where the question is, and it never becomes part of the answer - he did not choose nothing, he
+// tapped early.
+const NOTHING_CHOSEN_NOTE = "Nothing is chosen yet - tap an option to keep it, type your own answer, or refuse.";
+
 function chars(value) {
 	return Array.from(String(value === undefined || value === null ? "" : value)).length;
 }
@@ -68,17 +85,54 @@ function isOther(label) {
 	return clean(label) === OTHER_LABEL;
 }
 
-// Several choices in one question: one yes/no per option, in the order the agent gave. It costs more taps than a
-// checkbox row and every one of them is a tap; a keyboard that holds a set and a submit control is a dialog kind the
-// host does not carry (design.md).
-function multiPlan(question) {
+// Several answers in one question: one control per option carrying its mark, one done control, and the typed row
+// last. The marks are the only thing that changes between the steps of one question, so the bridge can tell that
+// the same question came back and draw it on the message it is already on.
+function toggleOptions(question, chosen) {
+	const kept = new Set((Array.isArray(chosen) ? chosen : []).map(clean));
 	const list = Array.isArray(question && question.options) ? question.options : [];
-	const total = list.length;
-	return list.map((option, index) => ({
-		label: clean(option.label),
-		title: headerPart(question) + clean(question.question) + " (" + (index + 1) + " of " + total + ")",
-		message: clean(option.label) + " - " + clean(option.description) + ". Answer yes to take it, no to leave it out.",
-	}));
+	const labels = list.map((option) => (kept.has(clean(option.label)) ? MARK_ON : MARK_OFF) + clean(option.label));
+	labels.push(DONE_LABEL);
+	labels.push(OTHER_LABEL);
+	return labels;
+}
+
+function isDone(label) {
+	return clean(label) === DONE_LABEL;
+}
+
+// stripMark reads a control the way the question's own options are read: the mark he earned is not part of what
+// the option is called.
+function stripMark(label) {
+	return clean(label).replace(/^[\u2610\u2611]\s*/, "");
+}
+
+// tappedChosen moves one mark and hands back what is kept, in the order the tool gave the options - not the order
+// he tapped them in, which is his business and not the agent's. The done control and the typed row move nothing:
+// they are the end of the question, not a choice inside it.
+function tappedChosen(question, chosen, tapped) {
+	const before = Array.isArray(chosen) ? chosen.map(clean).filter((x) => x !== "") : [];
+	const bare = stripMark(tapped);
+	const list = (Array.isArray(question && question.options) ? question.options : []).map((option) => clean(option.label));
+	if (list.indexOf(bare) === -1) return before;
+	const kept = new Set(before);
+	if (kept.has(bare)) kept.delete(bare);
+	else kept.add(bare);
+	return list.filter((label) => label !== "" && kept.has(label));
+}
+
+// multiTitle is what he reads while the question is open: the question, where he stands, every option spelled
+// out, and - only when he tapped done too early - why the question came back.
+function multiTitle(question, chosen, note) {
+	const kept = Array.isArray(chosen) ? chosen.filter((x) => clean(x) !== "").length : 0;
+	const lines = [headerPart(question) + clean(question.question)];
+	lines.push(kept === 0 ? "Choose any number of these, then tap \"" + DONE_LABEL + "\"." : kept + " chosen - tap an option to change it, then tap \"" + DONE_LABEL + "\".");
+	const body = optionTexts(question);
+	if (body.length > 0) lines.push("", ...body);
+	const preview = clean(question.preview);
+	if (preview !== "") lines.push("", preview);
+	if (clean(note) !== "") lines.push("", clean(note));
+	return lines.join("\n");
 }
 
 function askedAbout(position, total, question) {
@@ -183,6 +237,10 @@ function questionsProblem(questions) {
 module.exports = {
 	LIMITS,
 	OTHER_LABEL,
+	DONE_LABEL,
+	NOTHING_CHOSEN_NOTE,
+	MARK_ON,
+	MARK_OFF,
 	chars,
 	clean,
 	questionsProblem,
@@ -190,7 +248,11 @@ module.exports = {
 	selectOptions,
 	optionTexts,
 	isOther,
-	multiPlan,
+	toggleOptions,
+	isDone,
+	stripMark,
+	tappedChosen,
+	multiTitle,
 	askedAbout,
 	stoppedLine,
 	answerLine,

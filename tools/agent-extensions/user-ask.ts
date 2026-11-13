@@ -123,7 +123,7 @@ function describeParameters() {
 								required: ["label", "description"],
 							},
 						},
-						multiSelect: { type: "boolean", description: "True when several answers are valid: every option then gets its own yes/no." },
+						multiSelect: { type: "boolean", description: "True when several answers are valid: the reader marks the options he wants and taps the done control once, and the marks come back as one answer." },
 						preview: preview,
 					},
 					required: ["question", "options"],
@@ -137,6 +137,41 @@ function describeParameters() {
 /** The text box that follows a tap on the typed row: the same question, asked of his own words. */
 function inputTitle(question: string, position: number, total: number) {
 	return core.askedAbout(position, total, question) + " - answer in your own words";
+}
+
+/**
+ * Ask the one question that allows several answers, and keep his marks between the steps.
+ *
+ * A tap on an option moves its mark and the same question comes back; the bridge draws it on the message it was
+ * already on, so the reader walks through one question rather than a queue of them. Only the done control, his
+ * own words, or the interface closing end it. A done tap with nothing kept is not an answer: he tapped early, so
+ * the question stays open and the chat says why (change one-question-several-answers, rows 2.1-2.5).
+ */
+async function askSeveralAnswers(deps: Deps, dialogs: Dialogs, question: any, position: number, total: number, signal?: AbortSignal) {
+	const bound = deps.boundMs();
+	let chosen: string[] = [];
+	let note = "";
+	for (;;) {
+		const outcome = await deps.withTimeout(() => dialogs.select(core.multiTitle(question, chosen, note), core.toggleOptions(question, chosen)), signal, bound);
+		note = "";
+		if (outcome.kind !== "answered") return { ended: "stopped", line: "", stopped: outcome.kind };
+		const tapped = outcome.value || "";
+		if (core.isOther(tapped)) {
+			const typed = await deps.withTimeout(() => dialogs.input(inputTitle(question, position, total), "your answer"), signal, bound);
+			if (typed.kind !== "answered") return { ended: "stopped", line: "", stopped: typed.kind };
+			const words = (typed.value || "").trim();
+			if (words === "") return { ended: "answered", line: core.refusedLine(position, total, question), stopped: "" };
+			return { ended: "answered", line: core.typedLine(position, total, question, words), stopped: "" };
+		}
+		if (core.isDone(tapped)) {
+			if (chosen.length === 0) {
+				note = core.NOTHING_CHOSEN_NOTE;
+				continue;
+			}
+			return { ended: "answered", line: core.multiAnswerLine(position, total, question, chosen, []), stopped: "" };
+		}
+		chosen = core.tappedChosen(question, chosen, tapped);
+	}
 }
 
 /** Ask the reader, one control at a time, and write down what he chose - or why nothing came. */
@@ -184,41 +219,18 @@ export async function ask(deps: Deps, ctx: any, questions: any, signal?: AbortSi
 			break;
 		}
 
-		// Several choices: one yes/no per option, in the order he was given, then his own words. Never a
-		// numbered list he has to type digits out - that is the shape this tool replaces.
-		const plan = core.multiPlan(question);
-		const took: string[] = [];
-		const left: string[] = [];
-		let broke = "";
-		for (let step = 0; step < plan.length; step++) {
-			const yes = await deps.withTimeout(() => dialogs.confirm(plan[step].title, plan[step].detail), signal, bound);
-			if (yes.kind !== "answered") {
-				broke = yes.kind;
+		// Several answers allowed: one question he toggles, never a yes/no per option - that queue is the shape
+		// the reader answered with "я не могу ответить на вопросы" on 2026-11-13, several questions where one was
+		// asked (change one-question-several-answers).
+		if (question.multiSelect) {
+			const one = await askSeveralAnswers(deps, dialogs, question, position, total, signal);
+			if (one.line !== "") lines.push(one.line);
+			if (one.ended === "stopped") {
+				stopped = one.stopped;
 				break;
 			}
-			if (yes.value === "true" || yes.value === "yes") took.push(plan[step].label);
-			else left.push(plan[step].label);
-		}
-		if (broke) {
-			stopped = broke;
-			break;
-		}
-		const typed = await deps.withTimeout(() => dialogs.input(inputTitle(question, position, total), "anything else in your own words"), signal, bound);
-		if (typed.kind !== "answered") {
-			stopped = typed.kind;
-			break;
-		}
-		const extra = (typed.value || "").trim();
-		if (extra !== "" && !core.isOther(extra)) took.push(extra);
-		if (took.length === 0 && left.length === 0) {
-			stopped = "answered-none";
-			break;
-		}
-		if (took.length === 0) {
-			lines.push(core.refusedLine(position, total, question));
 			continue;
 		}
-		lines.push(core.multiAnswerLine(position, total, question, took, left));
 	}
 
 	if (stopped) {
@@ -236,7 +248,7 @@ export default function activate(pi: { registerTool: (tool: unknown) => void }, 
 		name: "ask_user_question",
 		label: "Ask the reader",
 		description:
-			"Ask the reader one or more structured questions during execution and get his choice back as a tap: each question becomes a control he answers by tapping, with a typed row last. Use it whenever a decision, a preference or a confirmation is needed from him before work continues. Never write the question into prose instead of calling this tool, and never write a tool call out as text: prose has no buttons where the reader is reading, and a run that ends on a written-out call reaches him with no answer at all. Use multiSelect when several answers are valid - each option then gets its own yes/no. Every question needs 2-4 options, each with a label (the short thing he taps) and a description (what choosing it means). Give options[].preview markdown when an option weighs better side by side - a mockup, a code snippet, a config; previews are single-select only. If one option is your recommendation, put it first and append \" (Recommended)\" to its label. In a run whose harness gives no direct tool calls this is a call made from inside the script as `tools.ask_user_question({...})`, and it behaves the same there. A question written as answer text instead calls nothing: no dialog opens, the run does not wait, and what the reader receives is your own prose where his answer should have been.",
+			"Ask the reader one or more structured questions during execution and get his choice back as a tap: each question becomes a control he answers by tapping, with a typed row last. Use it whenever a decision, a preference or a confirmation is needed from him before work continues. Never write the question into prose instead of calling this tool, and never write a tool call out as text: prose has no buttons where the reader is reading, and a run that ends on a written-out call reaches him with no answer at all. Use multiSelect when several answers are valid - the reader taps the options he wants, which mark themselves, and taps \"Done - send these\" once; the choices come back as one answer. Every question needs 2-4 options, each with a label (the short thing he taps) and a description (what choosing it means). Give options[].preview markdown when an option weighs better side by side - a mockup, a code snippet, a config; previews are single-select only. If one option is your recommendation, put it first and append \" (Recommended)\" to its label. In a run whose harness gives no direct tool calls this is a call made from inside the script as `tools.ask_user_question({...})`, and it behaves the same there. A question written as answer text instead calls nothing: no dialog opens, the run does not wait, and what the reader receives is your own prose where his answer should have been.",
 		promptSnippet: "Ask the reader a question and get his choice back as a tap.",
 		promptGuidelines: [
 			"Ask once, with everything grouped into 1-4 questions, before the work that would go the wrong way without the answer.",

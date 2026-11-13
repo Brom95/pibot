@@ -46,14 +46,29 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	if header := tui.Sentence(tui.QuestionHeader); header != "" {
 		text = header + "\n\n" + text
 	}
-	resp, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, tui.BuildInlineKeyboard(rows))
+	keyboard := tui.BuildInlineKeyboard(rows)
+	// A question that comes back in the shape of the one the reader closed with a tap belongs on the message it
+	// was already on: the asking side is walking him through one question one tap at a time, and a message per
+	// step reads to him as a pile of questions (change one-question-several-answers, rows 3.1-3.3). A rewrite
+	// Telegram refuses - the message is gone, the chat moved - sends the question as a message of its own,
+	// because a question the reader never sees is the worse failure (row 3.7). "The message already reads
+	// exactly this" is the rewrite happening, not a failure to report.
+	if id, ok := b.takeQuestionRedraw(chatID, options); ok {
+		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, id, text, "", keyboard); err == nil || telegram.IsMessageNotModified(err) {
+			b.recordQuestionMessageID(chatID, token, id, text, options)
+			return
+		} else {
+			log.Printf("pibot: the question chat=%d token=%q could not be drawn again on message %d (%v), so it goes to the reader as a message of its own", chatID, token, id, err)
+		}
+	}
+	resp, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, keyboard)
 	if err != nil {
 		log.Printf("pibot: question chat=%d token=%q failed to reach the reader: %v", chatID, token, err)
 		return
 	}
 	// The message the controls rode on is remembered, because a run that ends with this question still open
 	// has to take them off without being told which message it was (row 3.4).
-	b.recordQuestionMessage(chatID, token, resp, text)
+	b.recordQuestionMessage(chatID, token, resp, text, options)
 }
 
 // HandleDialogCallback answers a tap on one open question. The centre decides whether that tap answers
@@ -84,9 +99,16 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 	log.Printf("pibot: dialog tap chat=%d token=%q index=%d refused=%v resolved=%v", chatID, token, index, refused, resolved)
 	// Whichever way this tap went, the question it was aimed at is no longer open: an accepted answer leaves its
 	// mark, a dead tap leaves the reason, and neither is a question to clean up again later.
+	held, hadRecord := b.questionMessageRecord(chatID, token)
 	b.forgetQuestionMessage(chatID, token)
 	if resolved {
 		b.markQuestionTaken(ctx, cb, token, index, refused)
+		if !refused && hadRecord {
+			// The asking side may come back with the same controls and one mark moved - that is how a question
+			// the reader answers by keeping several choices is walked through. Its place is the message this tap
+			// just closed, and the centre's next question is the only one that may be drawn there.
+			b.rememberQuestionRedraw(chatID, held.messageID, held.options)
+		}
 		return nil
 	}
 
@@ -133,21 +155,40 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 type questionRecord struct {
 	messageID int64
 	text      string
+	// options are the controls the question carried, in the order the asking side gave them. They are kept so
+	// the shape of the next question can be compared with the question this chat just closed.
+	options []string
+}
+
+// redrawRecord is the memory that a question was closed by a tap the centre accepted, and may be asked again
+// in the shape it had - the same controls, the marks moved. Its message is where the next one belongs, so a
+// reader walking through one question one tap at a time stays on one message (change
+// one-question-several-answers, rows 3.1-3.7).
+type redrawRecord struct {
+	messageID int64
+	labels    []string
 }
 
 // recordQuestionMessage remembers the message a question rode on. A delivery whose identity this bridge cannot
 // read is named in the log rather than stored quietly: such a question cannot be cleaned later, and the reader
 // deserves to know that the cleanup is not coming.
-func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, text string) {
+func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, text string, options []string) {
 	id, err := strconv.ParseInt(telegram.MessageIDOf(response), 10, 64)
 	if err != nil || id == 0 {
 		log.Printf("pibot: question chat=%d token=%q was delivered without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
 		return
 	}
+	b.recordQuestionMessageID(chatID, token, id, text, options)
+}
+
+// recordQuestionMessageID remembers the message a question rides on, given the identity outright - which is
+// what a redraw has: the message it just rewrote, not a Telegram response to read apart.
+func (b *Bot) recordQuestionMessageID(chatID int64, token string, id int64, text string, options []string) {
+	if id == 0 {
+		log.Printf("pibot: question chat=%d token=%q was drawn without a message identity this bridge can read, so its controls cannot be taken off later", chatID, token)
+		return
+	}
 	if door, ok := b.dialogs.(questionMemory); ok {
-		// The centre is told which of this bridge's messages the controls rode on, so a process that starts
-		// again can take them off (row 4.4). The reference is this layer's own identity for its message and
-		// the centre stores it without reading it.
 		door.MarkQuestionShown(chatID, token, strconv.FormatInt(id, 10))
 	}
 	b.questionMsgMu.Lock()
@@ -158,7 +199,7 @@ func (b *Bot) recordQuestionMessage(chatID int64, token string, response any, te
 	if b.questionMessages[chatID] == nil {
 		b.questionMessages[chatID] = map[string]questionRecord{}
 	}
-	b.questionMessages[chatID][token] = questionRecord{messageID: id, text: text}
+	b.questionMessages[chatID][token] = questionRecord{messageID: id, text: text, options: options}
 }
 
 // forgetQuestionMessage drops a question the reader already answered or refused: the mark of that answer is what
@@ -170,6 +211,110 @@ func (b *Bot) forgetQuestionMessage(chatID int64, token string) {
 		return
 	}
 	delete(b.questionMessages[chatID], token)
+}
+
+// questionMessageRecord reads back what renderQuestion remembered, before the caller drops it: a tap that
+// closed a question needs the message it rode on and the controls it carried.
+func (b *Bot) questionMessageRecord(chatID int64, token string) (questionRecord, bool) {
+	b.questionMsgMu.Lock()
+	defer b.questionMsgMu.Unlock()
+	rec, ok := b.questionMessages[chatID][token]
+	return rec, ok
+}
+
+// rememberQuestionRedraw marks the message of a question the reader answered by tap as the place the asking
+// side's next question belongs, provided it comes back in the same shape. A refusal is not this: a refusal
+// ends the question, and nothing follows it in the same shape.
+func (b *Bot) rememberQuestionRedraw(chatID int64, messageID int64, options []string) {
+	if messageID == 0 || len(options) == 0 {
+		return
+	}
+	b.redrawMu.Lock()
+	defer b.redrawMu.Unlock()
+	if b.redrawAfter == nil {
+		b.redrawAfter = map[int64]redrawRecord{}
+	}
+	b.redrawAfter[chatID] = redrawRecord{messageID: messageID, labels: questionShape(options)}
+}
+
+// takeQuestionRedraw answers the one question renderQuestion asks: is this the question this chat closed a
+// moment ago, in the shape it had? The marks the asking side puts in front of the controls are not part of the
+// shape, because they are the state of that question rather than a different question. The memory is used once:
+// a question that does not match consumes it, so an unrelated question can never be drawn over an old answer.
+func (b *Bot) takeQuestionRedraw(chatID int64, options []string) (int64, bool) {
+	if b.busyMessageIDs(chatID, options) {
+		// The controls this question would redraw are still answering another open question of this chat, so
+		// that message is not this question's to rewrite (row 3.5).
+		b.clearQuestionRedraw(chatID)
+		return 0, false
+	}
+	b.redrawMu.Lock()
+	defer b.redrawMu.Unlock()
+	held, ok := b.redrawAfter[chatID]
+	delete(b.redrawAfter, chatID)
+	if !ok || !sameQuestionShape(questionShape(options), held.labels) {
+		return 0, false
+	}
+	return held.messageID, true
+}
+
+// busyMessageIDs answers whether a question of this same shape is open in this chat right now, which is the one
+// case where a redraw would steal a live question's message. The caller's lock order is kept: this reads the
+// question memory and lets go of it before the redraw memory is touched.
+func (b *Bot) busyMessageIDs(chatID int64, options []string) bool {
+	b.questionMsgMu.Lock()
+	var open []questionRecord
+	for _, rec := range b.questionMessages[chatID] {
+		if sameQuestionShape(questionShape(rec.options), questionShape(options)) {
+			open = append(open, rec)
+		}
+	}
+	b.questionMsgMu.Unlock()
+	if len(open) == 0 {
+		return false
+	}
+	b.redrawMu.Lock()
+	held, ok := b.redrawAfter[chatID]
+	b.redrawMu.Unlock()
+	if !ok {
+		return false
+	}
+	for _, rec := range open {
+		if rec.messageID == held.messageID {
+			return true
+		}
+	}
+	return false
+}
+
+// clearQuestionRedraw drops the memory when the asking side went away with the question still open: a message
+// nobody waits behind any more is not a place for a future question.
+func (b *Bot) clearQuestionRedraw(chatID int64) {
+	b.redrawMu.Lock()
+	defer b.redrawMu.Unlock()
+	delete(b.redrawAfter, chatID)
+}
+
+// questionShape is what two questions are compared by: the labels of their controls with any leading mark
+// taken off. The order is kept, because a control the reader taps is resolved by its position.
+func questionShape(options []string) []string {
+	shape := make([]string, 0, len(options))
+	for _, option := range options {
+		shape = append(shape, tui.StripChoiceMark(option))
+	}
+	return shape
+}
+
+func sameQuestionShape(wanted []string, held []string) bool {
+	if len(wanted) != len(held) {
+		return false
+	}
+	for i := range wanted {
+		if wanted[i] != held[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // questionsTheCentreStillHolds names the questions of this chat the centre has not finished with: the reader
@@ -218,6 +363,9 @@ func (b *Bot) centreHoldsAQuestion(chatID int64) bool {
 // this shape at one granularity - per chat, per question the ledger still holds.
 func (b *Bot) clearQuestionsLeftOpen(ctx context.Context, chatID int64) {
 	held := b.questionsTheCentreStillHolds(chatID)
+	// A run that ends with its question still open is not going to re-ask it in the same shape: the message a
+	// closed tap left behind keeps the word that tap wrote there.
+	b.clearQuestionRedraw(chatID)
 	b.questionMsgMu.Lock()
 	left := map[string]questionRecord{}
 	for token, rec := range b.questionMessages[chatID] {
