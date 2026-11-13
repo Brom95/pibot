@@ -30,6 +30,10 @@ set -euo pipefail
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST_DIR="${PI_CONFIG_DIR:-$HOME/.pi/agent}/extensions"
 FORCE=0
+# The check verb, defaulted where FORCE is defaulted: this file runs under `set -u`, and a variable first named
+# inside `--check` kills the ordinary install path instead - which is exactly the trap the header of
+# tools/measure/record-deploy.mjs records, arriving here as twelve failing installer tests.
+CHECK=0
 WANTED=""
 
 log()  { printf "  %s\n" "$*"; }
@@ -44,9 +48,14 @@ usage() {
   --extension NAME  Установить только названные расширения через запятую (известные: repo-index, openspec, user-ask, run-guard, artifact-hints, route-guard, finish-guard, skill-dispatch, git-history).
   --force           Заменить файлы в каталоге назначения, даже если они отличаются от копий репозитория.
   --list            Перечислить известные расширения и выйти.
+  --check           Только сообщить состояние каждого объявления: same, differs, missing. Ничего не писать.
   -h, --help        Показать эту справку и выйти.
 
 PIBOT_AGENT_EXTENSIONS=0 - пропустить шаг целиком, ничего не трогая.
+
+--check существует потому, что общая проверка машины (`install.sh --check`) читала объявленное окружение
+агента и ничего не знала про файлы этого репозитория: отсутствующий инструмент ряда проходил проверку как
+"всё на месте". Теперь про файлы этого репозитория проверяются здесь, тем же обходом, что и установка.
 EOF
 }
 
@@ -112,6 +121,7 @@ while [[ $# -gt 0 ]]; do
     --extension) [[ $# -ge 2 ]] || fail "--extension needs a name"; WANTED="${WANTED}${WANTED:+,}${2}"; shift 2 ;;
     --extension=*) WANTED="${WANTED}${WANTED:+,}${1#--extension=}"; shift ;;
     --force) FORCE=1; shift ;;
+    --check) CHECK=1; shift ;;
     --list) known_names; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Неизвестный аргумент: $1" ;;
@@ -141,6 +151,43 @@ for name in ${names}; do
   fi
   entries="${entries}${entries:+ }$(printf "%s" "${one}" | paste -sd" " -)"
 done
+
+# --check: the same walk over the same declarations, reading. The check of the whole machine asked only the
+# agent environment how it stood and never looked at the files this repository ships, so a missing tool of a
+# table row passed as "everything declared is installed or absent" (measured on the machine the day
+# git-history arrived: `install.sh --check` said that sentence and named nothing of the two files the same
+# installer had written an hour earlier). One line per declaration, and a non-zero exit when one of them is
+# not the bytes of this repository - the same agreement the agent-environment check keeps with its caller.
+if [[ "${CHECK}" == "1" ]]; then
+  same=0
+  differs=0
+  absent=0
+  for entry in ${entries}; do
+    src="${entry%%=*}"
+    rel="${entry#*=}"
+    src_file="${SOURCE_DIR}/${src}"
+    dst="${DEST_DIR}/${rel}"
+    if [[ ! -f "${src_file}" ]]; then
+      printf "missing-source %s (this checkout does not hold it) -> %s\n" "${src_file}" "${rel}"
+      differs=$((differs + 1))
+    elif [[ ! -f "${dst}" ]]; then
+      printf "missing  %s  <- %s\n" "${dst}" "${src}"
+      absent=$((absent + 1))
+    elif cmp -s "${src_file}" "${dst}"; then
+      printf "same     %s\n" "${dst}"
+      same=$((same + 1))
+    else
+      printf "differs  %s  <- %s\n" "${dst}" "${src}"
+      differs=$((differs + 1))
+    fi
+  done
+  printf "agent extensions check: %d одинаковы, %d отличаются, %d отсутствуют - всего объявлений %d -> %s\n" "${same}" "${differs}" "${absent}" "$((same + differs + absent))" "${DEST_DIR}"
+  if [[ $((absent + differs)) -gt 0 ]]; then
+    printf "установка вернёт эти части на место; --check ничего не писал\n"
+    exit 1
+  fi
+  exit 0
+fi
 
 # Out with the old flat layout first: pi reads every top-level .ts and .js as an extension, so a
 # module left there by a previous install of this very tool stops pi from starting at all.

@@ -107,8 +107,12 @@ BIN="${BIN_DIR}/${SERVICE_NAME}"
 # token, the build and the restart: a run that only wants to know whether this machine is the machine this
 # repository expects gets its answer, and its exit code, without an install happening around it.
 if [[ "${CHECK_ONLY}" == "1" ]]; then
-  bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}"
-  exit $?
+  rc=0
+  bash "${SCRIPT_DIR}/tools/agent-environment/agent-env.sh" check --repo-dir "${SCRIPT_DIR}" || rc=$?
+  # The files this repository ships are declared here too, and a check that reads only the agent environment can
+  # say "everything declared is installed" while the tool of a table row is not on the machine at all.
+  bash "${SCRIPT_DIR}/tools/agent-extensions/install.sh" --check || rc=$?
+  exit "${rc}"
 fi
 
 # The drain window the daemon is given, and the stop deadline the unit must give it.

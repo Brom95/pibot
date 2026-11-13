@@ -195,6 +195,45 @@ test("the record names every file the installer wrote, and every line of it matc
 	assert.deepEqual(rows.map(([where]) => where.replace(dest + "/", "")).sort(), LAYOUT.slice().sort());
 });
 
+// The read-only check of row 6.4, and the columns it prints: "same", "differs", "missing", each padded so the
+// paths of a run land under each other. The strings below are the padding of that report, not a guess at it.
+test("the check names every file this repository ships, and the tool of a table row missing from the machine fails it", () => {
+	// The hole: `install.sh --check` read the declared agent environment and nothing of this repository, so it
+	// could print "checked: everything declared is installed or absent" on a machine that did not hold the tool
+	// the routing table names for a row. Measured the day git-history arrived: the same installer had written
+	// its two files an hour before, the check passed, and neither file was mentioned anywhere in its answer.
+	const dest = join(scratch(), "extensions");
+	const wrote = runExt(["--dest", dest]);
+	assert.equal(wrote.status, 0, wrote.stderr);
+
+	const clean = runExt(["--dest", dest, "--check"]);
+	assert.equal(clean.status, 0, "a machine the installer has just written must pass its own check: " + clean.stdout + clean.stderr);
+	for (const rel of LAYOUT) {
+		assert.ok(clean.stdout.includes("same     " + join(dest, rel)), "the check must name " + rel + " as equal, not count it silently: " + clean.stdout);
+	}
+	assert.match(clean.stdout, /0 отличают\S*, 0 отсутств\S*/, "and the summary must say so in numbers: " + clean.stdout);
+
+	// The case the row is about: one file of one shipped extension is not on the machine. Silence here is the
+	// bug; the line naming the path is the fix.
+	const tool = join(dest, "git-history", "git-history-core.js");
+	rmSync(tool);
+	const missing = runExt(["--dest", dest, "--check"]);
+	assert.notEqual(missing.status, 0, "a missing file of a shipped extension is drift, and the exit code must carry it");
+	assert.ok(missing.stdout.includes("missing  " + tool), "the line must name the file that is gone: " + missing.stdout);
+
+	// The other half of the drift: bytes that are on the machine but are not this repository's.
+	writeFileSync(tool, "// somebody else's bytes\n");
+	const drifted = runExt(["--dest", dest, "--check"]);
+	assert.notEqual(drifted.status, 0, "a file of ours holding other bytes is drift too");
+	assert.ok(drifted.stdout.includes("differs  " + tool), "and is named: " + drifted.stdout);
+
+	// Reading means reading: the same call over the same tree writes nothing, not a byte and not the record.
+	const bytes = tree(dest).map((rel) => rel + "\u0000" + readFileSync(join(dest, rel), "utf8")).join("\n");
+	const reread = runExt(["--dest", dest, "--check"]);
+	assert.equal(reread.stdout, drifted.stdout, "a check asked twice over an unchanged tree answers the same both times");
+	assert.equal(tree(dest).map((rel) => rel + "\u0000" + readFileSync(join(dest, rel), "utf8")).join("\n"), bytes, "the check wrote nothing");
+});
+
 test("one named extension alone installs that extension and nothing else in the directory", () => {
 	const dest = join(scratch(), "extensions");
 	const ran = runExt(["--dest", dest, "--extension=repo-index"]);
