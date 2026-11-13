@@ -19,7 +19,10 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 3. **At the end of a run, offer the reader a session analysis.** From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
    - and say for each what it is meant to improve and how that will be checked. A tool this repository adds to a
-   session goes into its workbench extension, where a description of an existing tool may be rewritten too.
+   session goes into its workbench extension, where a description of an existing tool may be rewritten too. Such a
+   tool, and any review of the tool surface, is worked through the checklist the `review-agent-tools` skill carries;
+   the measurement a claim about a tool rests on goes where the next review can re-run it, not into the agent's
+   memory of this conversation.
 
 4. **A research step goes beyond the checkout.** Inside an OpenSpec change or on a plain request of the reader,
    search the internet. A fact the repository does not hold is usually one search away, and a guess about it
