@@ -281,7 +281,7 @@ function queryParameters() {
 			},
 			args: { type: "object", additionalProperties: true, description: "The action's own arguments: change (a change name), item (a spec or change to show), kind (an instructions kind), specs/changes/sort (list), store (a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it)." },
 			project: { type: "string", description: "Which OpenSpec project this question is about: leave it out for the working directory's own, name another repository when the question is about it - it names a project, never a file inside one. The CLI is run in that project, not in this process's own directory." },
-			calls: { type: "array", description: "Several questions in one call: a list of { action, args } objects, answered in the order they are given, each under its own heading, against the one root this call resolves. Up to " + core.MAX_BATCH_CALLS + " at a time - a longer list is refused whole with its length stated. A batch never writes." },
+			calls: { type: "array", description: "Several questions in one call: a list of { action, args } objects, answered in the order they are given, each under its own heading, against the one root this call resolves. The call's own action, which the schema requires, answers too - as the first question of the batch, unless the list already asks it. Up to " + core.MAX_BATCH_CALLS + " at a time counting that first question - a longer list is refused whole with the count it reached. A batch never writes." },
 		},
 		required: ["action"],
 	};
@@ -533,7 +533,7 @@ export function buildTools(deps: Deps) {
 			"The pipeline is propose (openspec_change new, then write proposal, spec delta, design, tasks), apply (work the rows, close each with openspec_row_close and its measured evidence), archive (openspec_change, on the reader's named word). Implementation belongs to the apply step, never to the propose step.",
 			"Where an artifact's own guidance is wanted, ask for it: action=instructions with kind proposal|specs|design|tasks|apply and the change name. The CLI writes it, the tool passes it through; no skill restates it.",
 			"A store is an argument (args.store), never a flag copied through prose. Which stores exist is openspec_project action=stores.",
-			"Several questions in one call travel as calls: a list of { action, args } answered in the order given, each under its own heading, against one root and one path. A list over the cap is refused whole with its length stated.",
+			"Several questions in one call travel as calls: a list of { action, args } answered in the order given, each under its own heading, against one root and one path. A call that carries both an action and a list answers the action first, then the list; the same question in both places runs once. A list over the cap is refused whole with the count it reached.",
 			"linked is the whole-change answer: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation and counts, each stamped with its source. One call is enough to pick a change back up.",
 			"The `project` argument names the repository the CLI runs in, so a question about another repository is answered from that repository, both the file reads and the CLI part; it names a project, never a file inside one.",
 		],
@@ -559,15 +559,31 @@ export function buildTools(deps: Deps) {
 					return textResult("openspec_query: calls must be a list of { action, args }; it arrived as " + (params.calls === null ? "null" : typeof params.calls) + ". 0 commands ran.", { refused: true, cliRuns: 0 });
 				}
 				const list = params.calls as unknown[];
-				if (list.length === 0) return textResult("openspec_query: calls arrived as an empty list, so there is nothing to answer. 0 commands ran.", { refused: true, cliRuns: 0 });
-				if (list.length > core.MAX_BATCH_CALLS) {
-					return textResult("openspec_query: a batch of " + list.length + " questions is over the cap this call answers at once (" + core.MAX_BATCH_CALLS + "); split it into two calls. 0 commands ran.", { refused: true, asked: list.length, cap: core.MAX_BATCH_CALLS, cliRuns: 0 });
+				// The schema requires `action` even when the call carries a list, so an agent that asks several
+				// questions at once must also name one of them. Measured 2026-11-13: such a call answered the list
+				// alone and said nothing about the question it had dropped, and the agent paid two further calls for
+				// it - the second for an argument name that action does not read. So the call's own action is the
+				// first question of the batch it carries, unless the list already carries that same question, which
+				// is what an agent does when it copies the first element into the field the schema demands.
+				const topArgs = (params.args || {}) as Record<string, unknown>;
+				const sameQuestion = (v: unknown) =>
+					!!v && typeof v === "object" && !Array.isArray(v) && String((v as Record<string, unknown>).action || "") === action && JSON.stringify((v as Record<string, unknown>).args || {}) === JSON.stringify(topArgs);
+				const asked: unknown[] = [];
+				let joinedNote = "";
+				if (action !== "") {
+					if (list.some(sameQuestion)) joinedNote = "note: the call's own action " + JSON.stringify(action) + " is already in the list, so it was asked once.";
+					else asked.push({ action: action, args: topArgs });
+				}
+				for (const el of list) asked.push(el);
+				if (asked.length === 0) return textResult("openspec_query: calls arrived as an empty list, so there is nothing to answer. 0 commands ran.", { refused: true, cliRuns: 0 });
+				if (asked.length > core.MAX_BATCH_CALLS) {
+					return textResult("openspec_query: a batch of " + asked.length + " questions is over the cap this call answers at once (" + core.MAX_BATCH_CALLS + "); split it into two calls. 0 commands ran.", { refused: true, asked: asked.length, cap: core.MAX_BATCH_CALLS, cliRuns: 0 });
 				}
 				let cliRuns = 0;
 				let refusedCount = 0;
 				const answers: { label: string; text: string }[] = [];
-				for (let i = 0; i < list.length; i++) {
-					const el = list[i];
+				for (let i = 0; i < asked.length; i++) {
+					const el = asked[i];
 					if (!el || typeof el !== "object" || Array.isArray(el)) {
 						refusedCount++;
 						answers.push({ label: "element " + (i + 1), text: "openspec_query: element " + (i + 1) + " of the batch is not an { action, args } object, so nothing ran for it." });
@@ -591,10 +607,21 @@ export function buildTools(deps: Deps) {
 					if (one.refused) refusedCount++;
 					answers.push({ label: core.batchLabel(elAction || "(no action)", elArgs), text: one.text });
 				}
-				return textResult(clip(core.composeBatch(answers), deps.maxAnswerChars), {
+				const said = core.composeBatch(answers) + (joinedNote ? "\n\n" + joinedNote : "");
+				if (asked.length > list.length) {
+					return textResult(clip(said + "\n\nnote: the call's own action " + JSON.stringify(action) + " ran as question 1 of the batch, before its " + list.length + " question" + (list.length === 1 ? "" : "s") + ".", deps.maxAnswerChars), {
+						root: root,
+						questions: asked.length,
+						answered: asked.length - refusedCount,
+						refused: refusedCount,
+						topLevelAsked: true,
+						cliRuns: cliRuns,
+					});
+				}
+				return textResult(clip(said, deps.maxAnswerChars), {
 					root: root,
-					questions: list.length,
-					answered: list.length - refusedCount,
+					questions: asked.length,
+					answered: asked.length - refusedCount,
 					refused: refusedCount,
 					cliRuns: cliRuns,
 				});

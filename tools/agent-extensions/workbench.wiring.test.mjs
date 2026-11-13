@@ -594,6 +594,81 @@ test("a batch that asks every read action the tool has changes no byte of the pr
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
+// --- a call that carries both an action and a list answers both of them (change
+// batch-answers-the-whole-question, rows 1.1-1.4). Measured 2026-11-13: a call asking `validate` at the top
+// level and `rows` in the list answered the rows alone, and the agent paid two further calls for the question
+// the tool had dropped - the second of them for an argument name that action does not read.
+
+test("an action and a list come back as one answered batch", async () => {
+	const root = scratchProject(["one-change", "second-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b5", {
+		action: "changes",
+		calls: [{ action: "rows", args: { change: "one-change" } }, { action: "context" }],
+		project: root,
+	});
+	const body = text(res);
+	assert.ok(body.startsWith("=== 1 of 3: changes ===\n"), "the call's own question leads the batch: " + body.slice(0, 40));
+	assert.ok(body.includes("=== 2 of 3: rows change=one-change ==="), "the list keeps its order after it: " + body.slice(0, 200));
+	assert.ok(body.includes("=== 3 of 3: context ==="), "and the last question of the list is answered too");
+	assert.match(body, /the call's own action "changes" ran as question 1 of the batch/, "the answer says what it ran: " + body.slice(0, 200));
+	assert.equal(res.details.questions, 3, "the call answered three questions");
+	assert.equal(f.calls.cli.length, 3, "three CLI runs for three questions");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a question carried by both the action and the list is answered once", async () => {
+	const root = scratchProject(["one-change", "second-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b6", {
+		action: "changes",
+		calls: [{ action: "changes" }, { action: "context" }],
+		project: root,
+	});
+	const body = text(res);
+	assert.ok(body.startsWith("=== 1 of 2: changes ===\n"), "two questions, not three: " + body.slice(0, 40));
+	assert.equal((body.match(/=== \d+ of 2:/g) || []).length, 2, "no heading for a question that was not run: " + body.slice(0, 200));
+	assert.match(body, /already in the list/, "and the answer says the question was asked once: " + body.slice(0, 200));
+	assert.equal(res.details.questions, 2);
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a batch at the cap plus the call's own action is refused whole, naming the count it reached", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const asked = [];
+	for (let i = 0; i < core.MAX_BATCH_CALLS; i++) asked.push({ action: "changes" });
+	const res = await tool(f, "openspec_query").execute("b7", { action: "context", calls: asked, project: root });
+	assert.match(text(res), new RegExp("batch of " + (core.MAX_BATCH_CALLS + 1) + " questions"), "the cap counts the call's own question too: " + text(res).slice(0, 120));
+	assert.match(text(res), new RegExp("\\(" + core.MAX_BATCH_CALLS + "\\)"), "and names the cap");
+	assert.equal(f.calls.cli.length, 0, "0 commands run for a refused batch");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a batch one short of the cap plus the call's own action is answered whole", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const asked = [];
+	for (let i = 0; i < core.MAX_BATCH_CALLS - 1; i++) asked.push({ action: "changes" });
+	const res = await tool(f, "openspec_query").execute("b8", { action: "context", calls: asked, project: root });
+	const body = text(res);
+	assert.ok(body.startsWith("=== 1 of " + core.MAX_BATCH_CALLS + ": context ===\n"), "the action's question is the first of " + core.MAX_BATCH_CALLS + ": " + body.slice(0, 40));
+	assert.equal(res.details.questions, core.MAX_BATCH_CALLS, "the call answered the whole batch up to the cap");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the tool states that a call carrying both an action and a list answers the action first", () => {
+	const f = fakeDeps({});
+	const t = tool(f, "openspec_query");
+	const hit = (t.promptGuidelines || []).filter((g) => /answers the action first/i.test(g));
+	assert.ok(hit.length >= 1, "a promptGuidelines entry must state the rule an agent will read: " + JSON.stringify(t.promptGuidelines));
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
 test("linked answers the whole change: five parts, each stamped with where it came from", async () => {
 	const root = scratchProject(["one-change"]);
 	mkdirSync(join(root, "openspec", "changes", "one-change", "specs", "probe-capability"), { recursive: true });
