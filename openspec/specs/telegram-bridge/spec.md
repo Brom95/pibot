@@ -1230,54 +1230,6 @@ run
 - **WHEN** the bridge stores or returns a session reference
 - **THEN** it neither parses its format nor acts on any agent-specific command name or transcript layout
 
-### Requirement: Restart the daemon service on command
-
-The system SHALL expose a bridge-handled command that rebuilds and restarts the service, reached through
-a manager seam, and SHALL NOT give a run the ability to restart the process that owns it. The command is
-handled by the bridge itself, is available only on the chat the bridge answers, and is issued through a
-mechanism outside the service's own cgroup.
-
-#### Scenario: The command restarts when nothing is in flight
-
-- **WHEN** the restart command arrives and no run of any chat is in flight
-- **THEN** the bridge issues the restart immediately and tells the chat what it started
-
-#### Scenario: The command asks for the restart only after the run's end is recorded
-
-- **WHEN** the restart command arrives while a run is in flight
-- **THEN** the bridge waits for that run's own end to be recorded and only then asks for the restart. Delivery
-  and the stop path themselves belong to the drain requirement, and this command adds no second way to stop
-  the daemon
-
-#### Scenario: A run cannot restart its own process
-
-- **WHEN** a run is working in the bridge
-- **THEN** no capability given to that run restarts the service, and no prompt, tool or composed text
-  hands the bridge's rebuild-and-restart command to the agent
-
-#### Scenario: The request is issued outside the service cgroup
-
-- **WHEN** the bridge issues a restart
-- **THEN** it starts the restart as a separate transient unit rather than signalling or killing its own
-  process, so the bridge stays alive to finish what it was delivering
-
-#### Scenario: Repeated requests collapse
-
-- **WHEN** another restart request arrives while one is already pending or already issued
-- **THEN** the bridge does not queue a second restart and says the restart is already underway
-
-#### Scenario: No runner, no silent self-kill
-
-- **WHEN** the restart cannot be issued because the runner is unavailable
-- **THEN** the chat is told the restart was not issued, the reason is recorded, and the bridge does not
-  terminate itself as a substitute
-
-#### Scenario: The command is registered as an online command
-
-- **WHEN** the bridge registers the chat's contextual command set
-- **THEN** the restart command is part of that set, within the menu's entry limit, deduplicated against
-  the agent's own commands like every other bridge command
-
 ### Requirement: The rebuild happens in the directory the deployment recorded
 
 The system SHALL rebuild in the project directory the installer recorded for this deployment and SHALL NOT infer
@@ -2406,3 +2358,54 @@ itself is held back, and the curation says which it held back and why.
   configured working directory is unusable
 - **THEN** the offer carries the bridge's own commands only, and the curation says that no project root was
   resolved rather than leaving the reader with a menu that looks empty for no reason
+
+### Requirement: No run reaches the service restart
+
+The system SHALL expose a bridge-handled command that rebuilds and restarts the service, reached through a
+manager seam, and SHALL NOT give a run the ability to reach that restart: no capability given to a run may
+rebuild, restart or stop the daemon, the bridge, or an agent host but the one serving that run. The command is
+handled by the bridge itself, is available only on the chat the bridge answers, and is issued through a
+mechanism outside the service's own cgroup.
+
+#### Scenario: The command restarts when nothing is in flight
+
+- **WHEN** the restart command arrives and no run of any chat is in flight
+- **THEN** the bridge issues the restart immediately and tells the chat what it started
+
+#### Scenario: The command asks for the restart only after the run's end is recorded
+
+- **WHEN** the restart command arrives while a run is in flight
+- **THEN** the bridge waits for that run's own end to be recorded and only then asks for the restart. Delivery
+  and the stop path themselves belong to the drain requirement, and this command adds no second way to stop
+  the daemon
+
+#### Scenario: No run reaches the service restart
+
+- **WHEN** a run is working in the bridge
+- **THEN** no capability given to that run rebuilds or restarts the service, and no prompt, tool or composed
+  text hands the bridge's rebuild-and-restart command to the agent
+- **AND** the only process any capability given to that run may end is the agent host serving that run, and a
+  capability that ends no process at all stays the ordinary case
+
+#### Scenario: The request is issued outside the service cgroup
+
+- **WHEN** the bridge issues a restart
+- **THEN** it starts the restart as a separate transient unit rather than signalling or killing its own
+  process, so the bridge stays alive to finish what it was delivering
+
+#### Scenario: Repeated requests collapse
+
+- **WHEN** another restart request arrives while one is already pending or already issued
+- **THEN** the bridge does not queue a second restart and says the restart is already underway
+
+#### Scenario: No runner, no silent self-kill
+
+- **WHEN** the restart cannot be issued because the runner is unavailable
+- **THEN** the chat is told the restart was not issued, the reason is recorded, and the bridge does not
+  terminate itself as a substitute
+
+#### Scenario: The command is registered as an online command
+
+- **WHEN** the bridge registers the chat's contextual command set
+- **THEN** the restart command is part of that set, within the menu's entry limit, deduplicated against
+  the agent's own commands like every other bridge command

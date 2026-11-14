@@ -1,0 +1,132 @@
+# agent-host-restart Specification
+
+## Purpose
+Lets the run that is answering a chat end the one process that is answering it, so code the project has already
+installed is read without restarting every other chat with it — and bounds that act so it cannot become a loop.
+
+## Requirements
+
+### Requirement: A run ends the host that answers it and no other process
+
+The system SHALL offer a capability that a session can call to end the agent host process serving that session,
+and its reach SHALL be that one process: no rebuild, no transient unit, and no signal, command or request that
+reaches the service, the bridge, or another session's host. The ask is the reader's word taken at its word, so
+the bound the machine holds is the window in the third scenario, and the act is bounded by what it can touch.
+
+#### Scenario: The reach is the calling process and no further
+
+- **WHEN** an ask is accepted
+- **THEN** the only process that ends is the agent host that asked, and the service, the bridge and every other
+  session's host keep running with their runs in flight
+- **AND** no build, install or unit-starting command is run by this capability at any point
+
+#### Scenario: The answer reaches the chat before the host ends
+
+- **WHEN** a run asks in the middle of a turn
+- **THEN** the host is asked to close only once the run has settled, so the reader receives the answer the run was
+  writing when it asked
+- **AND** the session is not left marked running, and the reader's next message reaches a fresh host that reads
+  the code the deployment now holds
+
+#### Scenario: One accepted ask per project directory per window
+
+- **WHEN** an ask arrives for a project directory whose accepted ask is younger than the window (ten minutes
+  unless the deployment sets another)
+- **THEN** the ask is refused, no process ends, and the refusal names the age it measured and the moment the
+  window clears
+- **AND** the marker of an accepted ask is kept outside the process that asked, because the process that restarted
+  is the one that must not restart again
+
+#### Scenario: Where no host is asked to close, the ask says so
+
+- **WHEN** the capability is reached where the harness offers no shutdown request — a terminal session, a test
+  harness —
+- **THEN** the ask is refused with that reason, no marker of an accepted ask is written, and no process ends
+
+#### Scenario: The reader hears it from the run, the journal hears it from the tool
+
+- **WHEN** an ask is accepted
+- **THEN** the tool's answer tells the run to say in the chat, before its turn ends, that its host is ending and
+  why, in the reader's language
+- **AND** one journal line records the accepted ask with the window it wrote, and one line records each refusal
+  with the age that caused it
+
+#### Scenario: The fresh host reads a whole record and is not told a turn was cut
+
+- **WHEN** the reader's next message raises a fresh host after an accepted ask
+- **THEN** that host opens the same session record with the ask and the answer in it
+- **AND** the bridge carries it no notice that a restart cut its turn, because nothing was cut: the turn ended and
+  delivered its answer before the host closed
+
+### Requirement: The host that ends itself leaves no draft open behind it
+
+Where a run has settled and delivered its answer and the host serving that chat then ends, the chat SHALL hold no
+open draft at the moment that ending is recorded, and no block of that run SHALL reach the chat after it. A draft
+the ending leaves with no run behind it SHALL be closed at that ending, by the same delivery a closed draft
+already uses, and SHALL NOT be kept alive by the replay timer.
+
+#### Scenario: The ending is recorded with nothing open
+
+- **WHEN** the host that was answering a chat ends after that run settled, and the bridge records the ending of
+  that process
+- **THEN** the line recording the ending names no open draft for that chat
+- **AND** the chat is not sent a line about a process that exited unexpectedly, because the run had ended first
+
+#### Scenario: A successor draft with no run behind it does not ride the timer
+
+- **GIVEN** the closing of the run's draft opened a successor draft for a block the run will never carry, and the
+  host that would have carried it is gone
+- **WHEN** that ending is recorded
+- **THEN** the successor draft is closed at that ending, its content delivered or left out by the rule this
+  project already holds for a closed draft
+- **AND** the periodic replay finds no live draft to refresh for that chat
+
+#### Scenario: Nothing unsettled is left behind the ending
+
+- **WHEN** a restart was held behind that run, or the reader's next message reaches the chat
+- **THEN** the ledger counts no unsettled record for the run whose host ended
+- **AND** the fresh host answers without the bridge waiting on the record of a process that is gone
+
+### Requirement: The end of the host is said in the conversation, not only in the journal
+
+The system SHALL say in the conversation whose host ended by its own accepted ask that the host ended and that
+the next message will be read by a fresh process, and SHALL say at the wake-up of that conversation's session that
+the reload has been read. Neither fact may live only in the daemon journal.
+
+#### Scenario: The conversation is not left in silence after its host ends
+
+- **WHEN** the host of a conversation ends at a settle boundary following an accepted self-restart ask
+- **THEN** that conversation receives one line naming the end of the host and the fresh process the next message
+  will find
+- **AND** the line is said by the same handling that ends the conversation's open draft, not minutes later
+
+#### Scenario: The silence of 2026-11-14 20:42:05 is not repeated
+
+- **WHEN** the host ended at 20:42:05 and the reader's next message reached the bridge at 20:44:50
+- **THEN** under this requirement the conversation holds the one line inside the quiet window the bridge already
+  keeps for a draft, where the measured act left nothing at all for 2 min 45 s
+
+### Requirement: A self-restarted host wakes its own conversation with a prompt
+
+The system SHALL, when the host of a conversation ends by its own accepted self-restart ask, start a run of that
+conversation in the next process from a wake-up prompt built from the ask that marker carries, and SHALL say in
+that conversation one line naming the wake-up, the age of the window and the ask that caused it. The obligation is
+owed once per accepted ask, and only to the conversation whose host ended that way.
+
+#### Scenario: The fresh process continues without waiting for a reader message
+
+- **WHEN** the session of a conversation starts in the fresh process after that conversation's host ended by an
+  accepted self-restart ask
+- **THEN** the bridge hands the session a wake-up prompt built from the ask stored in the marker, and the run begins
+- **AND** the conversation receives one line naming the wake-up, the age of the window and who asked for the restart
+
+#### Scenario: The wake-up is owed once, not at every session start
+
+- **WHEN** the session of that conversation starts again later for an ordinary reader message
+- **THEN** no wake-up prompt is sent and no wake-up line is said, the owed fact having been consumed by the first one
+
+#### Scenario: A bridge restart the reader asked for is not woken by this requirement
+
+- **WHEN** the reader asks `/restart` or `/reboot` and the bridge's own process is replaced
+- **THEN** no wake-up prompt is sent by this requirement, and the resume path the bridge already has for a cut run
+  stays the only continuation it offers

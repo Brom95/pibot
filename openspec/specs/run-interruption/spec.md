@@ -17,23 +17,30 @@ The system SHALL recognise a stop request before the handling that belongs to th
 
 ### Requirement: Emergency controls cut without spending the window
 
-The system SHALL offer a reboot control that ends the run in flight and requests the process be replaced without a grace phase and without waiting for that run's delivery, and SHALL say in one line what was cut and that the process is being replaced.
+The system SHALL offer a reboot control that ends the run in flight and requests the process be replaced without a
+grace phase and without waiting for that run's delivery, and SHALL say in one line what was cut and that the
+process is being replaced.
 
 #### Scenario: Reboot issued while a run streams
 
 - **WHEN** a user sends a reboot request while the chat is receiving a run answer
-- **THEN** the run is given up on in that handling pass rather than at the end of a wait window, its record is closed as cut, and the process replacement is requested
+- **THEN** the run is given up on in that handling pass rather than at the end of a wait window, its record is
+  closed as cut, and the process replacement is requested
 - **AND** the chat receives the one line naming what was cut before the process goes
 
 #### Scenario: Reboot asked of a process that cannot be replaced
 
 - **WHEN** a reboot request arrives in a process the composition root did not declare restartable
-- **THEN** the request is refused with the reason the restart door itself gives, and no run is ended on the way to a restart that will not happen
+- **THEN** the request is refused with the reason the restart door itself gives, and no run is ended on the way to
+  a restart that will not happen
 
 #### Scenario: A held restart and an emergency reboot are different requests
 
 - **WHEN** one chat asks for a held restart while another asks for an emergency reboot, both with runs in flight
-- **THEN** the held restart waits its window and may still deliver its answer, while the emergency reboot cuts at once, and neither request changes how the other is handled
+- **THEN** the held restart's own conversation keeps its answer's grace and is not cut by the other chat's
+  emergency, while the emergency reboot cuts its own run at once
+- **AND** the replacement the emergency ask asked supersedes the request still held, so the two requests together
+  ask the process replacement once
 
 ### Requirement: A stop reports what it did
 
@@ -203,3 +210,41 @@ answer to a one-change question.
 
 - **WHEN** the same question is asked with `args.item` naming one change
 - **THEN** the answer covers that one change and the CLI run named in the answer is the one-change form
+
+### Requirement: An emergency ask escalates the restart it finds held
+
+Where a restart is already held behind a conversation's run, an emergency reboot naming that same conversation
+SHALL escalate that held request rather than be collapsed into it: the run is cut, its record is closed as cut,
+and the process replacement is asked in the same handling pass. Exactly one replacement is asked for the held
+request and the emergency ask together, and the chat is told which of the two paths acted.
+
+#### Scenario: The same chat asks for a held restart, then for the emergency one
+
+- **WHEN** a conversation asks for a held restart while its run is in flight, and then asks for the emergency
+  reboot before that run reported any ending
+- **THEN** the emergency ask cuts that run and gives up on its record in that pass, and the process replacement is
+  asked
+- **AND** the chat is answered with the line naming the run it cut and the process being replaced, not with a
+  refusal that a restart is already planned
+
+#### Scenario: The held request does not fire a second time
+
+- **WHEN** the record the held request was waiting behind is closed as cut by that escalation, and the run later
+  reports an ending anyway
+- **THEN** the restart door is asked once in total for the two requests, and the journal says in words that the
+  held request was escalated rather than left to fire again
+
+#### Scenario: Another chat's held restart is not this emergency's business
+
+- **WHEN** an emergency reboot names a conversation whose run is in flight while a restart is held behind a
+  different conversation's run
+- **THEN** the emergency ask cuts only the conversation it names, and the other conversation's run keeps the
+  ordinary grace this capability already gives it
+- **AND** the request held behind that other run is superseded by the replacement the emergency ask asked, so no
+  ending of that run asks a second replacement
+
+#### Scenario: An emergency ask with nothing held still cuts in one pass
+
+- **WHEN** an emergency reboot arrives with no restart held at all
+- **THEN** the behaviour is what this capability already requires: the run is given up on in that pass, its record
+  is closed as cut, and the replacement is requested
