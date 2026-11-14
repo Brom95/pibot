@@ -80,3 +80,12 @@ the code being changed, and the CLI and the spec files are the ones on this mach
   keeps the tools it loaded, so the installed copies (updated on 2026-11-14, the installer reporting
   "3 updated, 1 unchanged" and its check reporting "4 identical, 0 differ, 0 missing") reach the bridge only
   when it restarts.
+
+## Handover to the process after the restart
+
+On 2026-11-14 the reader chose, by tap, to restart the bridge now. A run of the bridge is not given the power to
+bring its own host down - that is a requirement of this repository's own spec - so the restart is his command in
+the chat, and it waits for this run's end to be recorded. The process that starts after it has one job left from
+this change: ask the two questions live - `openspec_query { action: "spec", args: { item: "telegram-bridge" } }`,
+then the number the list prints for the requirement the old answer used to cut - write that reading here, close
+row 7.1 with it, and archive the change: the same tap named the archive as the step that follows the reading.
