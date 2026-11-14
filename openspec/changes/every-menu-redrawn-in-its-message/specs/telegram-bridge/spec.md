@@ -58,12 +58,9 @@ command and is told so.
 
 ### Requirement: The command menu carries what the agent reports for this chat
 
-The system SHALL register, in the Telegram command menu of a chat that has a session, every command the agent
-reports for that chat — a prompt template this project ships, an extension command, a skill, a command installed
-into the reader's agent environment, and the agent's own command — each with its description, and mapped back to
-the harness-accurate name when the reader invokes it. A chat with no session is offered the bridge's own commands
-only. Without a known project root for the chat the system offers no agent command and says so. What is held back
-is held back for a name, not for who ships it, and the curation says which.
+The system SHALL register in the Telegram command menu of a chat every command the agent reports for that chat,
+each mapped back to the harness-accurate name when the reader invokes it. Only a name the bridge answers to
+itself is held back, and the curation says which it held back and why.
 
 #### Scenario: Every command the agent reports is registered
 
@@ -87,3 +84,10 @@ is held back for a name, not for who ships it, and the curation says which.
 - **WHEN** a command the agent reports would display under a name the bridge already answers to
 - **THEN** that one command is held out of the offer, the bridge entry stands, and the curation names the count
   it held back and that the reason was the name
+
+#### Scenario: A chat with no known project root is told why it is offered none
+
+- **WHEN** the bridge cannot resolve a project root for the chat, because no session is bound and the
+  configured working directory is unusable
+- **THEN** the offer carries the bridge's own commands only, and the curation says that no project root was
+  resolved rather than leaving the reader with a menu that looks empty for no reason
