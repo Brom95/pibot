@@ -45,9 +45,9 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 	// The press the screens below are reached by: a control on a message the reader is looking at.
 	press := func(data string) *telegram.TelegramCallbackQuery {
 		return &telegram.TelegramCallbackQuery{
-			ID:     "q",
-			Data:   data,
-			From:   &telegram.TelegramUser{ID: 42},
+			ID:      "q",
+			Data:    data,
+			From:    &telegram.TelegramUser{ID: 42},
 			Message: &telegram.TelegramMessage{ID: 7, Chat: telegram.TelegramChat{ID: 42, Type: "private"}, Date: 1},
 		}
 	}

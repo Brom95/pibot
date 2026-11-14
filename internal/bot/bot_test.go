@@ -1556,7 +1556,7 @@ type fakeTransport struct {
 	// answeredCallbackIDs records which callback queries were answered.
 	// editedTextMarkup records the markup each plain-text edit carried, so a test can tell a
 	// keyboard that was taken away from a keyboard that was left standing.
-	editedTextMarkup    []map[string]any
+	editedTextMarkup []map[string]any
 	// editRichErrs is what a test installs to make a rich edit fail, in order, and refusedRichEdits
 	// records the message ids that were refused - the ids the redraw ladder logs, which a test reads back
 	// instead of reading the journal.
@@ -1570,7 +1570,7 @@ type fakeTransport struct {
 	// plainEdits records each plain-text edit on its own, apart from the words the reader ends up reading:
 	// a screen redrawn rich and a screen redrawn in the plain shape leave different entries here, and a test
 	// that asks "was this ever edited as plain text" must not be answered by the redraw's own words.
-	plainEdits []plainCapture
+	plainEdits          []plainCapture
 	answeredCallbackIDs map[string]bool
 	// drafts records each sendRichMessageDraft; finalizes each sendRichMessage.
 	drafts          []richCapture
