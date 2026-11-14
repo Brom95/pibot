@@ -300,6 +300,14 @@ func (d *agentDoor) only(t *testing.T, when string) string {
 	return d.prompts[0]
 }
 
+// count answers how many sentences this door has been handed, for the tests that must say a wake-up was spent
+// once and not twice.
+func (d *agentDoor) count() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.prompts)
+}
+
 // toldToTheAgent is a sentence put through the door a reader message travels, which is the shape the wake-up
 // prompt arrives in: the bridge marks whose words these are before the agent reads them. The marker belongs to
 // that door, so no test here spells it out.

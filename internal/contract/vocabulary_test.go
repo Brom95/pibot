@@ -332,6 +332,12 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		"ReportContextCompacted": true, "ReportStepRetryStarted": true, "ReportStepRetryFinished": true,
 		"ReportSummaryRetryScheduled": true, "ReportSummaryRetryStarted": true, "ReportSummaryRetryFinished": true,
 		"ReportAgentNotice": true, "ReportAgentStatus": true,
+		// The two kinds of one act the reader asked for with a tap arrive with section 7 and 8 of
+		// the-agent-restarts-its-own-host: the host of a conversation ended by its own accepted ask, and the
+		// next process of that conversation was woken by the ask the marker carried. They are concepts and not
+		// sentences, for the reason every other report kind is - the centre says which fact happened, the
+		// interface that shows it words it.
+		"ReportSelfRestartHostEnded": true, "ReportSelfRestartWakeUp": true,
 		// The three kinds of a long operation's own stages, and the interval the centre measured while
 		// waiting for it, arrive with the-bridge-waits-out-a-compaction row 4.1: a reader of a wait that
 		// ran into minutes was told the wait had finished, because the shared vocabulary had one word for

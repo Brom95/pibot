@@ -208,6 +208,12 @@ type Manager struct {
 	// restartNotices is what row 12.7 owes per conversation: the restart that cut this conversation's run,
 	// said once to the agent of that session rather than narrated to the chat. Guarded by stateMu.
 	restartNotices map[contract.ConversationID]string
+
+	// selfWake is what a host that ended by its own accepted self-restart ask owes to the next process of
+	// that conversation: the ask to wake it with, and the moment that ask was accepted. It is keyed by the
+	// conversation, because the act ends one conversation's host and leaves the bridge and every other chat
+	// standing. Guarded by stateMu.
+	selfWake map[contract.ConversationID]owedSelfWake
 }
 
 func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Manager {
@@ -958,7 +964,26 @@ func (m *Manager) takeDetachedLocked(ctx context.Context, chatID int64, dir stri
 // dropped from the detached pool so later prompts spawn a fresh process
 // instead of reusing the dead one; an in-flight draft is finalised so delivery
 // does not hang. The death stays transparent — no error is surfaced to the user.
+// onProcessExit retires a session whose pi process died, then - and only then - asks whether that process ended
+// by a self-restart the reader asked for. The order matters: the wake-up it may drive opens a new session for
+// this conversation, and that must not race the retirement of the dead one.
 func (m *Manager) onProcessExit(s *Session) {
+	m.retireExitedSession(s)
+	s.mu.Lock()
+	detached := s.detached
+	s.mu.Unlock()
+	if detached {
+		// A detached process is a different shape of death: it surfaces as a run error, and nobody asked for
+		// it. There is no self-restart wake-up owed for it.
+		return
+	}
+	m.noteSelfRestartExit(s)
+}
+
+// retireExitedSession is the retirement itself: the questions of a dead process closed as refusals, the
+// compaction clock stopped, and the state left in the shape the next reader message can use. See the comment
+// on onProcessExit for why the self-restart reading belongs to the caller.
+func (m *Manager) retireExitedSession(s *Session) {
 	// The process that asked is gone, so every question it left open in this chat closes as a refusal:
 	// a tap arriving later answers nothing, and no run stays paused on a dead process.
 	m.CloseChatDialogs(s.ConvID)
@@ -2829,6 +2854,14 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 	ask, ending := m.closingAskTheRecordOwes(ctx, chatID)
 	if ask != "" {
 		text = ask
+	}
+	// A conversation whose own host ended by an accepted self-restart ask is woken with the ask itself, and
+	// that comes before either sentence above. The reason it wins is that the reader is the one who asked, and
+	// the words in the marker are his: the drive at the exit normally spends this debt a moment after the
+	// death, and reaching here means the session came up another way first - by the next reader message, or
+	// because that drive could not open the session and left the wake-up owed.
+	if wake, owed := m.selfWakePromptFor(chatID, dir); owed {
+		text = wake
 	}
 	if named := strings.TrimSpace(reason); named != "" {
 		text += " The bridge names the reason it gave up on the run: " + named

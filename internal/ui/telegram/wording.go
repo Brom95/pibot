@@ -115,6 +115,13 @@ const (
 	// content the agent produced, so its own text travels through ReportLine unchanged: rewording it here
 	// would be this daemon editing what its agent said to its reader.
 	ReportAgentNotice Code = "report-agent-notice"
+	// The two lines of one act the reader asked for with a tap: the host of his session ended, and the fresh
+	// process was woken by the ask the marker carried. The second exists in a timed and an untimed form for
+	// the reason every other timed sentence exists here - a sentence that says how long ago the ask was
+	// accepted is a different sentence, and the age of the window is what tells them apart.
+	ReportSelfRestartEnded     Code = "report-self-restart-ended"
+	ReportSelfRestartWakeUp    Code = "report-self-restart-wakeup"
+	ReportSelfRestartWakeUpAgo Code = "report-self-restart-wakeup-ago"
 	// The four codes of one stop request, added by emergency-stop-for-runs row 5. A stop is a request the
 	// reader makes and an answer the bridge gets back, and the four answers are different facts: the
 	// agent took the cut, the agent never answered it, there was nothing of ours to cut, the agent said
@@ -388,21 +395,27 @@ var sentences = map[Code]string{
 	ReportContextCompacted:         "⏳ Контекст сжат",
 	ReportContextCompacting:        "⏳ Готовлю сжатие контекста — это займёт минуты",
 	ReportContextCompactingOngoing: "⏳ Контекст сжимается уже " + IntervalSlot + ", агент продолжает работу. /stop — прервать",
-	ReportContextCompactedTimed:    "⏳ Контекст сжат за " + IntervalSlot,
-	ReportContextCompactionCut:     "⏳ Сжатие контекста прервано",
-	ReportContextCompactionFailed:  "⏳ Сжатие контекста не удалось",
-	ReportStepRetryStarted:         "↻ Повтор шага",
-	ReportStepRetryFinished:        "↻ Повтор шага завершён",
-	ReportSummaryScheduled:         "↻ Повтор сжатия отложен",
-	ReportSummaryStarted:           "↻ Повтор сжатия начат",
-	ReportSummaryFinished:          "↻ Повтор сжатия завершён",
-	ReportAgentNotice:              "ℹ️ Сообщил агент",
-	StopRunAcknowledged:            "🛑 Останавливаю. Агент принял остановку.",
-	StopRunUnacknowledged:          "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
-	StopRunNothingInFlight:         "🛑 Останавливать нечего: в этом чате нет моего рана.",
-	StopRunRefused:                 "🛑 Агент отказался останавливаться: " + ReasonSlot,
-	StopRunAnswerKept:              "То, что ты уже видел в черновике, стало сообщением.",
-	StopRunQuestionsReleased:       "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
+	ReportContextCompactedTimed:    "⏳ Контекст сжат за " + IntervalSlot, ReportContextCompactionCut: "⏳ Сжатие контекста прервано",
+	ReportContextCompactionFailed: "⏳ Сжатие контекста не удалось",
+	ReportStepRetryStarted:        "↻ Повтор шага",
+	ReportStepRetryFinished:       "↻ Повтор шага завершён",
+	ReportSummaryScheduled:        "↻ Повтор сжатия отложен",
+	ReportSummaryStarted:          "↻ Повтор сжатия начат",
+	ReportSummaryFinished:         "↻ Повтор сжатия завершён",
+	ReportAgentNotice:             "ℹ️ Сообщил агент",
+	// The two lines of a restart the reader asked for with a tap. The first is said by the bridge at the
+	// moment the host ends, so the chat is not left holding nothing while its agent process is gone; the
+	// second is said at the wake-up, and names who woke the agent and whose ask it was - a run that starts
+	// with no reader message has to say why it exists.
+	ReportSelfRestartEnded:     "🔁 Хост этой сессии завершился по твоей заявке. Следующее сообщение прочитает уже свежий процесс.",
+	ReportSelfRestartWakeUp:    "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
+	ReportSelfRestartWakeUpAgo: "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
+	StopRunAcknowledged:        "🛑 Останавливаю. Агент принял остановку.",
+	StopRunUnacknowledged:      "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
+	StopRunNothingInFlight:     "🛑 Останавливать нечего: в этом чате нет моего рана.",
+	StopRunRefused:             "🛑 Агент отказался останавливаться: " + ReasonSlot,
+	StopRunAnswerKept:          "То, что ты уже видел в черновике, стало сообщением.",
+	StopRunQuestionsReleased:   "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
 	// The line of a finished tool call is its icon and the time the agent measured - no word of either,
 	// at the reader's word on 2026-11-10 («убери ... словесный статус. Иконки и времени вполне
 	// достаточно»). Two forms each, because a step the agent gave no timing for must not be shown an icon
@@ -483,6 +496,16 @@ func ReportLine(info contract.ReportInfo) string {
 		code = ReportSummaryFinished
 	case contract.ReportAgentNotice:
 		code = ReportAgentNotice
+	case contract.ReportSelfRestartHostEnded:
+		code = ReportSelfRestartEnded
+	case contract.ReportSelfRestartWakeUp:
+		// The age of the window is what the reader asked to see beside the wake-up, and it is a measured
+		// interval rather than a value the agent handed over - so the interval picks the sentence, the way
+		// it picks the two forms of a compaction that has gone on long enough to name.
+		code = ReportSelfRestartWakeUp
+		if interval != "" {
+			code = ReportSelfRestartWakeUpAgo
+		}
 	// contract.ReportAgentStatus is deliberately absent from this table. The Master ruled on
 	// 2026-11-03 that the agent's own status line is not relayed to him as a report: the text the
 	// adapter hands over arrives mangled, and gluing a sentence in front of mangled text only makes a

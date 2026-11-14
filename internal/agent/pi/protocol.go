@@ -523,6 +523,29 @@ func ClosingAskCommand(message string) map[string]any {
 // and the agent resumes as if nothing had happened.
 const RestartNotice = "[pibot] The bridge restarted your process while this session was working. The turn that was cut is not in your record: re-read the files and the state you need before continuing."
 
+// SelfWakeNotice is the prompt the bridge hands a session whose own process ended by an accepted
+// self-restart ask. It differs from RebootNotice in who moved: there the bridge's process was replaced and
+// every conversation was woken, and here one agent host ended itself while the bridge kept serving, so the
+// waking is one conversation's and the ask that caused it is the reader's own tap. The measured act of
+// 2026-11-14 20:42:05 shows what happens without it: the run had settled, the host ended, and the
+// conversation sat silent for 2 min 45 s until the reader wrote «с моей точки зрения ты просто завис».
+//
+// It is a prompt rather than a notice carried onto another message, because there is no other message: at a
+// self-restart the conversation's work is what is unfinished, and the reader is not going to type "continue".
+const SelfWakeNotice = "[pibot] You ended yourself: the reader's tap was accepted, this session's host shut down at its run's settle, and the bridge is waking you back up. Nothing else moved - the bridge's process, its unit and every other chat are the processes they were. One line to the chat naming this wake-up and what was reloaded is owed before the work resumes, and then continue where you stopped: the machine's rules file names the one reading that says where the work stood. A step that a commit and a closed task already prove is not done a second time."
+
+// SelfWakeNoticeWithAsk carries the ask the marker held - the reader's own words, written by the process that
+// ended - in front of the agent that is being woken. The ask is not reworded here: it is what the reader said,
+// and it is the reason the wake-up happened, so it travels as it was written. An empty ask leaves the notice
+// standing alone.
+func SelfWakeNoticeWithAsk(ask string) string {
+	named := strings.TrimSpace(ask)
+	if named == "" {
+		return SelfWakeNotice
+	}
+	return SelfWakeNotice + " The ask that marker carries, in the words it was written in: " + named
+}
+
 // CarryRestartNotice puts the restart notice in front of a message the agent is about to receive, and
 // reports whether it could be carried. It refuses to glue itself onto a message that starts with "/":
 // AgentFacingMessage keeps such a message unprefixed so pi's own slash-command detection keeps working,

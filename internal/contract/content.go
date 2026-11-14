@@ -77,6 +77,13 @@ const (
 	// its reader at all, and how often.
 	ReportAgentNotice ReportKind = "agent_notice"
 	ReportAgentStatus ReportKind = "agent_status"
+	// The two kinds of one act the reader asked for with a tap: the host of this conversation ended by its
+	// own accepted ask, and the next process of that conversation was woken by the ask the marker carried.
+	// Both are facts about the bridge's own process rather than about a run, and neither is a run ending -
+	// the run had already settled when the host died, measured at 2026-11-14 20:42:05 - which is why they
+	// are report kinds of their own and not a sentence glued onto a run ending.
+	ReportSelfRestartHostEnded ReportKind = "self_restart_host_ended"
+	ReportSelfRestartWakeUp    ReportKind = "self_restart_wake_up"
 )
 
 // RunStopOutcome is what a reader's stop request turned out to be. The bridge asks its agent for a

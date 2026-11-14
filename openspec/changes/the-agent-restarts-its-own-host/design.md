@@ -158,3 +158,13 @@ why. So the owed fact is written where the exit is seen and consumed where the s
   of the window and the ask are facts the interface lays into words the reader reads.
 - **The bound.** One wake-up per accepted ask. The ask already cannot repeat inside the window, so the pair
   (marker age, owed mark) is the whole of the bound; nothing counts restarts beyond it.
+
+Where the debt lives, and what that buys. It was first held in the memory of the centre that served the
+conversation, because a self-restart does not replace that process - the live act of 20:42:05 held
+`MainPID=3683609` unchanged from 20:41:18 to 20:45:22 while only the pi host (pid 3683633) was replaced. That
+memory dies with a restart of the *bridge*, and a reader who restarts the service between his agent host ending
+and the wake-up would then get the ordinary reboot sentence and none of his own ask; the case written for it shows
+exactly that failure when the durable half is switched off. So the debt is a file: `<hash>.wake.json` beside the
+marker, written when the exit is seen, read by whichever process reaches the wake-up first, and marked spent in
+the same act that hands the prompt over. The marker the extension owns is never written by the bridge, which keeps
+the asking side's window guard untouched and keeps a spent wake-up from being owed again inside that window.
