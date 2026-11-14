@@ -7,10 +7,28 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
+
+// questionFlow is the lock one chat's question flow works under, made on first sight of that chat. It is the
+// outermost lock of the three the question memory keeps: the message memory and the redraw memory are taken
+// inside it, never the other way round.
+func (b *Bot) questionFlow(chatID int64) *sync.Mutex {
+	b.flowMu.Lock()
+	defer b.flowMu.Unlock()
+	if b.chatFlow == nil {
+		b.chatFlow = map[int64]*sync.Mutex{}
+	}
+	flow, ok := b.chatFlow[chatID]
+	if !ok {
+		flow = &sync.Mutex{}
+		b.chatFlow[chatID] = flow
+	}
+	return flow
+}
 
 // renderQuestion puts one open question in front of the reader as its own message: the prompt is the
 // asking side own words, one control per choice, the suggested one marked, and one control for refusing.
@@ -24,6 +42,15 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 		log.Printf("pibot: a question arrived with no answer handle, chat=%d, so nothing was offered to the reader", chatID)
 		return
 	}
+	// One step of this chat's question flow at a time, so that the step drawn here is drawn over the message
+	// of the step before it, and after the word that step left there.
+	flow := b.questionFlow(chatID)
+	flow.Lock()
+	defer flow.Unlock()
+	// Before anything is drawn, the chat is cleared of the questions whose dialogs the centre has closed: their
+	// controls answer nothing, and the message they ride on goes on taking the reader's words for a question
+	// nobody waits behind (row 2.7, measured live 2026-11-14 05:48:12).
+	b.takeOffTheControlsOfQuestionsThatClosed(ctx, chatID)
 	rows, err := tui.QuestionRows(token, options, recommended, tui.Sentence(tui.Cancel))
 	if err != nil {
 		log.Printf("pibot: question chat=%d token=%q cannot be answered by tap: %v", chatID, token, err)
@@ -53,7 +80,7 @@ func (b *Bot) renderQuestion(ctx context.Context, chatID int64, token string, pr
 	// Telegram refuses - the message is gone, the chat moved - sends the question as a message of its own,
 	// because a question the reader never sees is the worse failure (row 3.7). "The message already reads
 	// exactly this" is the rewrite happening, not a failure to report.
-	if id, ok := b.takeQuestionRedraw(chatID, options); ok {
+	if id, ok := b.takeQuestionRedraw(chatID, token, options); ok {
 		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, id, text, "", keyboard); err == nil || telegram.IsMessageNotModified(err) {
 			b.recordQuestionMessageID(chatID, token, id, text, options)
 			return
@@ -85,12 +112,27 @@ func (b *Bot) HandleDialogCallback(ctx context.Context, cb *telegram.TelegramCal
 		log.Printf("pibot: dialog callback data=%q is not an answer this interface issued, chat=%d", cb.Data, chatID)
 		return nil
 	}
+	// This tap is one step of the chat's question flow: the word it writes and the memory it leaves behind
+	// are settled before the next question of this chat is drawn.
+	flow := b.questionFlow(chatID)
+	flow.Lock()
+	defer flow.Unlock()
 	door := b.dialogs
 	if door == nil {
 		log.Printf("pibot: the centre this bot stands on cannot answer questions, chat=%d token=%q", chatID, token)
 		return nil
 	}
 	var resolved bool
+	// The answer is worked out first, and the word the reader is owed goes on the question message after it:
+	// an answer must never queue behind the writing it follows, and a press the daemon has resolved is a fact
+	// the journal carries before the edit that explains it (the two working sides of 2026-11-02). What the
+	// chat lock above buys is the next step's turn: the asking side is released by this call and asks at once,
+	// and its question finds this handler's memory of the step just closed - the mark on the message, and the
+	// place the next step belongs - already settled. Measured live 2026-11-14 05:57-05:59 without that lock:
+	// one question the reader was toggling put nine messages in front of him, because every next step arrived
+	// while this handler still held the closed step's record, found its own shape claimed, and went off to a
+	// message of its own. The row 3.1 redraw was green in the tests only because a test asks its next step
+	// after this handler has finished, which is the one ordering the asking side never has to wait for.
 	if refused {
 		resolved = door.RefuseDialog(chatID, token)
 	} else {
@@ -200,6 +242,10 @@ func (b *Bot) recordQuestionMessageID(chatID int64, token string, id int64, text
 		b.questionMessages[chatID] = map[string]questionRecord{}
 	}
 	b.questionMessages[chatID][token] = questionRecord{messageID: id, text: text, options: options}
+	// The message id goes in the journal because it is the fact a question's whole life is measured by: one
+	// question, one message, rewritten once per tap (row 4.1). The Telegram call log says which method moved
+	// what; only this line says which message a question is standing on.
+	log.Printf("pibot: question chat=%d token=%q is drawn on message %d", chatID, token, id)
 }
 
 // forgetQuestionMessage drops a question the reader already answered or refused: the mark of that answer is what
@@ -241,10 +287,12 @@ func (b *Bot) rememberQuestionRedraw(chatID int64, messageID int64, options []st
 // moment ago, in the shape it had? The marks the asking side puts in front of the controls are not part of the
 // shape, because they are the state of that question rather than a different question. The memory is used once:
 // a question that does not match consumes it, so an unrelated question can never be drawn over an old answer.
-func (b *Bot) takeQuestionRedraw(chatID int64, options []string) (int64, bool) {
+func (b *Bot) takeQuestionRedraw(chatID int64, token string, options []string) (int64, bool) {
 	if b.busyMessageIDs(chatID, options) {
 		// The controls this question would redraw are still answering another open question of this chat, so
-		// that message is not this question's to rewrite (row 3.5).
+		// that message is not this question's to rewrite (row 3.5). Named in the log because this is the
+		// refusal that laid nine questions in front of the reader on 2026-11-14 while every test stayed green.
+		log.Printf("pibot: question chat=%d token=%q is not redrawn: another question of this shape is open in this chat", chatID, token)
 		b.clearQuestionRedraw(chatID)
 		return 0, false
 	}
@@ -256,6 +304,48 @@ func (b *Bot) takeQuestionRedraw(chatID int64, options []string) (int64, bool) {
 		return 0, false
 	}
 	return held.messageID, true
+}
+
+// takeOffTheControlsOfQuestionsThatClosed takes the controls off every question this bridge drew into the
+// chat whose dialog the centre has closed - the reader answered it, or the wait behind it ended. The words of
+// the question stay, the closing word goes under them, and nothing is sent as a second message (spec
+// telegram-bridge, "Controls of a question that can no longer be answered are taken away"). Removing a
+// control answers nothing on the reader's behalf: the asking side is told nothing here.
+//
+// Whether a question is still open is the centre's own fact and never a rendering decision of this interface
+// (row 7.3 of carry-agent-questions-to-the-interface), so the centre's account is taken as the fact it is: a
+// question the centre holds keeps its controls, because the reader is still being asked and taking them away
+// would answer for him.
+//
+// It runs from two moments: the end of a run, for the questions a run leaves standing, and the drawing of a
+// question, for the questions that closed while their run went on. Measured live 2026-11-14: a question
+// whose wait ran out kept its buttons for over four hours, and at 05:48:12 the reader's message went into it
+// - "message taken as the answer to open question token=185" - with no run left behind it to move.
+func (b *Bot) takeOffTheControlsOfQuestionsThatClosed(ctx context.Context, chatID int64) {
+	held := b.questionsTheCentreStillHolds(chatID)
+	b.questionMsgMu.Lock()
+	left := map[string]questionRecord{}
+	for token, rec := range b.questionMessages[chatID] {
+		left[token] = rec
+	}
+	b.questionMsgMu.Unlock()
+	reason := tui.Sentence(tui.QuestionClosed)
+	for token, rec := range left {
+		if held[token] {
+			log.Printf("pibot: question token=%q of chat=%d keeps its controls: the centre still holds it open, so the reader is still being asked", token, chatID)
+			continue
+		}
+		text := rec.text
+		if reason != "" {
+			text += "\n\n" + reason
+		}
+		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, rec.messageID, text, "", tui.ClearInlineKeyboard()); err != nil {
+			log.Printf("pibot: the controls of question token=%q, closed in chat=%d, could not be taken off message %d: %v", token, chatID, rec.messageID, err)
+			continue
+		}
+		log.Printf("pibot: the controls of question token=%q were taken off message %d in chat=%d: the centre no longer holds it open", token, rec.messageID, chatID)
+		b.forgetQuestionMessage(chatID, token)
+	}
 }
 
 // busyMessageIDs answers whether a question of this same shape is open in this chat right now, which is the one
@@ -362,32 +452,15 @@ func (b *Bot) centreHoldsAQuestion(chatID int64) bool {
 // holds a run's ending back while the chat's open count is above zero, so the interface and the centre refuse
 // this shape at one granularity - per chat, per question the ledger still holds.
 func (b *Bot) clearQuestionsLeftOpen(ctx context.Context, chatID int64) {
-	held := b.questionsTheCentreStillHolds(chatID)
+	// One step of the chat's question flow: the controls are taken off while no question of this chat is
+	// being drawn, so a cleanup cannot pass a draw by a moment and edit the message it just delivered.
+	flow := b.questionFlow(chatID)
+	flow.Lock()
+	defer flow.Unlock()
 	// A run that ends with its question still open is not going to re-ask it in the same shape: the message a
 	// closed tap left behind keeps the word that tap wrote there.
 	b.clearQuestionRedraw(chatID)
-	b.questionMsgMu.Lock()
-	left := map[string]questionRecord{}
-	for token, rec := range b.questionMessages[chatID] {
-		left[token] = rec
-	}
-	b.questionMsgMu.Unlock()
-	reason := tui.Sentence(tui.QuestionClosed)
-	for token, rec := range left {
-		if held[token] {
-			log.Printf("pibot: question token=%q of chat=%d keeps its controls although its run closed: the centre still holds it open, so the reader is still being asked", token, chatID)
-			continue
-		}
-		text := rec.text
-		if reason != "" {
-			text += "\n\n" + reason
-		}
-		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, rec.messageID, text, "", tui.ClearInlineKeyboard()); err != nil {
-			log.Printf("pibot: the controls of question token=%q left open by an ended run in chat=%d could not be taken off: %v", token, chatID, err)
-			continue
-		}
-		b.forgetQuestionMessage(chatID, token)
-	}
+	b.takeOffTheControlsOfQuestionsThatClosed(ctx, chatID)
 }
 
 // renderUncarriedQuestion says out loud that a question was asked which this interface cannot answer
@@ -425,6 +498,12 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 	if door == nil {
 		return false
 	}
+	// The words that answer a question are one step of the chat's question flow: the message of the question
+	// being closed is settled - its controls taken off, its memory dropped - before the asking side is allowed
+	// to draw its next question in this chat.
+	flow := b.questionFlow(chatID)
+	flow.Lock()
+	defer flow.Unlock()
 	open := door.OpenAnswerableQuestions(chatID)
 	if len(open) == 0 {
 		return false
@@ -439,11 +518,31 @@ func (b *Bot) takeTextQuestionAnswer(ctx context.Context, chatID int64, text str
 		}
 		return false
 	}
+	if len(open) != 1 {
+		lines := tui.Sentence(tui.QuestionAmbiguous)
+		for i, one := range open {
+			lines += fmt.Sprintf("\n%d) %s", i+1, one.Prompt)
+		}
+		if _, err := b.tg.SendMessage(ctx, chatID, lines, "", true); err != nil {
+			log.Printf("pibot: could not tell chat=%d that its message was not taken as an answer: %v", chatID, err)
+		}
+		return false
+	}
 	opened, ok := door.AnswerSoleQuestion(chatID, text)
 	if !ok {
 		return false
 	}
 	log.Printf("pibot: chat=%d message taken as the answer to open question token=%q", chatID, opened.Token)
+	// The memory of the question comes down and its controls come off the message it rode on, at the moment
+	// the dialog behind them closes - and typed words are that moment. Measured live 2026-11-14 they stayed
+	// on, and the reader went on tapping the controls of a question his own words had already answered.
+	held, hadRecord := b.questionMessageRecord(chatID, opened.Token)
+	b.forgetQuestionMessage(chatID, opened.Token)
+	if hadRecord {
+		if err := b.tg.EditMessageTextWithMarkup(ctx, chatID, held.messageID, held.text, "", tui.ClearInlineKeyboard()); err != nil {
+			log.Printf("pibot: the controls of question token=%q, answered by typed words in chat=%d, could not be taken off message %d: %v", opened.Token, chatID, held.messageID, err)
+		}
+	}
 	// The line the chat gets depends on the act that closed its question: typed words that answered a
 	// question which offered options supersede the press the reader could have made instead (row 6.1 of
 	// carry-agent-questions-to-the-interface).

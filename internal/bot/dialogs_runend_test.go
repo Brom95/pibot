@@ -39,6 +39,12 @@ func TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds(t *testing.T)
 		t.Fatalf("the question never reached the chat in this test: %v", ft.sentTexts)
 	}
 
+	// The centre's own account, stated where the test states it: the ledger had already closed this question
+	// as its run ended - "refused: conversation_closed", the measured shape above - and that is the fact which
+	// lets the controls come off. A question the centre still holds is left standing by this same cleanup, and
+	// the other test of this file holds that case.
+	agentStub.open = nil
+
 	b.handleStreamEvent(context.Background(), contract.Event{
 		Kind:         contract.RunEnd,
 		Conversation: contract.ConversationID("42"),

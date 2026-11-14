@@ -37,8 +37,17 @@ type Bot struct {
 	// message that is already there (change one-question-several-answers).
 	redrawMu    sync.Mutex
 	redrawAfter map[int64]redrawRecord
-	cfg         *config.Config
-	tg          telegram.Transport
+	// chatFlow is one chat's question flow worked one step at a time: the drawing of a question, the working
+	// of a tap on one, and the taking of controls off are all drawn under this lock, so the asking side -
+	// released by an accepted answer, and asking the next step of the question it is walking through at once -
+	// cannot draw that step over the question message while this bridge is still writing the mark of the tap
+	// there, nor find the shape of the step just closed still claimed by it. Measured live 2026-11-14
+	// 05:57-05:59: one question the reader toggled put nine messages in front of him while every test stayed
+	// green, because a test always asks its next step after the previous one has been tidied away.
+	flowMu   sync.Mutex
+	chatFlow map[int64]*sync.Mutex
+	cfg      *config.Config
+	tg       telegram.Transport
 	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a

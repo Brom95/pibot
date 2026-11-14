@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -18,9 +19,35 @@ type tapHarness struct {
 	refused  bool
 	token    string
 	index    int
+	// open is the centre's own account of what this chat can still answer: a question the bridge was shown
+	// counts as open until an answer or a refusal closes it, which is how the real ledger behaves. A harness
+	// that says "nothing is open" while a question sits unanswered lets the bridge take the controls off a
+	// question its own centre is still asking (row 3.5 of one-question-several-answers).
+	open []pi.OpenDialog
 }
 
-func (h *tapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
+func (h *tapHarness) MarkQuestionShown(_ int64, token string, _ string) {
+	h.open = append(h.open, pi.OpenDialog{Token: token})
+}
+
+// TakeQuestionForReask keeps tapHarness on the question-memory port the bridge asks its centre through: a
+// harness that answers only half of that port is not seen as a centre that remembers questions at all, and
+// the bridge then reads "nothing is open" from a harness that was simply never asked.
+func (h *tapHarness) TakeQuestionForReask(int64) (manager.ReaskedDialog, bool) {
+	return manager.ReaskedDialog{}, false
+}
+
+func (h *tapHarness) dropOpen(token string) {
+	kept := h.open[:0]
+	for _, one := range h.open {
+		if one.Token != token {
+			kept = append(kept, one)
+		}
+	}
+	h.open = kept
+}
+
+func (h *tapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return h.open }
 func (h *tapHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
 func (h *tapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
 	return pi.OpenDialog{}, false
@@ -30,11 +57,13 @@ func (h *tapHarness) StatusLineEnabled(int64) bool { return false }
 
 func (h *tapHarness) AnswerDialogIndex(_ int64, token string, index int) bool {
 	h.answered, h.token, h.index = true, token, index
+	h.dropOpen(token)
 	return true
 }
 
 func (h *tapHarness) RefuseDialog(_ int64, token string) bool {
 	h.refused, h.token = true, token
+	h.dropOpen(token)
 	return true
 }
 
