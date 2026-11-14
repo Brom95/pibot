@@ -327,6 +327,7 @@ func TestARewriteTheTransportRefusesGoesDownTheLadderAndSaysSo(t *testing.T) {
 		if sends != 0 {
 			t.Fatalf("the second rung was enough, and yet a new message was sent: %d", sends)
 		}
+		t.Logf("what the journal said: %s", strings.TrimSpace(journalLine(buf.String(), "message=611")))
 		if !strings.Contains(buf.String(), "message=611") {
 			t.Fatalf("the journal does not name the message that would not take the rich edit: %q", buf.String())
 		}
@@ -352,6 +353,7 @@ func TestARewriteTheTransportRefusesGoesDownTheLadderAndSaysSo(t *testing.T) {
 		if sent[0].markup == nil || sent[0].markup["inline_keyboard"] == nil {
 			t.Fatalf("the message the reader was given as a fallback carries no live controls: %v", sent[0].markup)
 		}
+		t.Logf("what the journal said: %s", strings.TrimSpace(journalLine(buf.String(), "message=612")))
 		if !strings.Contains(buf.String(), "message=612") {
 			t.Fatalf("the journal does not name the message that could not be rewritten: %q", buf.String())
 		}
@@ -362,6 +364,17 @@ func TestARewriteTheTransportRefusesGoesDownTheLadderAndSaysSo(t *testing.T) {
 // happened - a session started, a project registered - keep the shape they have today. The word goes on the
 // message he pressed on, its controls come off, and the redraw of screens does not turn the word into a menu.
 // The shape of the delete confirmation is pinned here too: it asks once, and its two controls sit on two rows.
+// journalLine returns the recorded line that carries the given marker, so a reading can quote the journal the
+// way the next reading will read it.
+func journalLine(recorded, marker string) string {
+	for _, line := range strings.Split(recorded, "\n") {
+		if strings.Contains(line, marker) {
+			return line
+		}
+	}
+	return ""
+}
+
 func TestAPressThatAnswersWithAWordKeepsThatWord(t *testing.T) {
 	t.Run("a session started", func(t *testing.T) {
 		dir := t.TempDir()
