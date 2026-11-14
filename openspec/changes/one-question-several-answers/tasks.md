@@ -40,6 +40,15 @@ closed by prose.
     never grows a done control; quote the count of single-choice tests that did not move.
   - Measured 2026-11-13: The three pre-existing single-choice tests did not move: "a single choice is one control, and the typed row sits inside it", "the typed row opens a text box, and his words are what comes back", "a typed row answered with nothing is his refusal, not a dead interface". The new test "a question that allows one answer grows neither marks nor a done control (2.6)" asserts its controls are exactly ["The centre","An extension","Other (type an answer)"] and that one dialog answers it. Ask-tool suite 30 pass, 0 fail; whole tools suite 159 pass, 0 fail.
 
+- [ ] 2.7 A wait that ran out does not leave the question alive to swallow the reader's next message.
+  - Verify: the journal of a live exchange shows that when the ask tool gives up on the wait, the question's
+    controls are taken away and a later message in that chat is not fed to the abandoned question. Measured on
+    this machine 2026-11-14: the multiSelect asked at 01:35:31 was answered by nobody, the tool returned at
+    02:35:32 with `ms=3600005` ("the answer never came - the wait ran out"), and yet at 05:48:12 the journal
+    reads `chat=123456789 message taken as the answer to open question token="185"` - the reader's words went to
+    a question no run was waiting behind, and nothing moved. Red first; quote the two journal lines and the
+    state of the controls after the give-up.
+
 ## 3. The bridge redraws the question instead of adding one
 
 - [x] 3.1 A question that comes back in the shape just answered rewrites the message it is already in.
