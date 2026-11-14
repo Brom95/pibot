@@ -58,6 +58,37 @@ the action. An argument neither name reaches SHALL still meet the refusal that l
 - **WHEN** a call gives an argument neither accepted name reaches
 - **THEN** the refusal names the arguments this action reads, as it does today
 
+### Requirement: The active-change answer says what each change is about
+
+The query tool's answer that lists a project's active changes SHALL say, beside each change's row counts, what
+that change is about, in that change's own words: the one-line note it keeps with itself, or where it keeps none,
+the opening paragraph of its own proposal. It SHALL name where the words came from when they are not the change's
+own note, SHALL bound what it quotes and say what it left out, and SHALL NOT run the command-line program again
+to get them.
+
+#### Scenario: The question that opens a session
+
+- **WHEN** an agent asks which changes are active, how far each has got, and what each one is about
+- **THEN** one answer carries, for every active change, its row counts and words about what it is about
+- **AND** no reading of a change's own proposal file follows that answer
+
+#### Scenario: A change that keeps no note of its own
+
+- **GIVEN** an active change whose note file is missing, or holds nothing but its title
+- **WHEN** the active changes are listed
+- **THEN** the answer quotes the opening of that change's proposal instead, and says those words came from there
+
+#### Scenario: A change with nothing to say about itself
+
+- **GIVEN** an active change with neither a note nor a proposal
+- **WHEN** the active changes are listed
+- **THEN** the answer says in words that the change holds no words about itself, rather than printing a blank
+
+#### Scenario: The bound says what it left out
+
+- **WHEN** what the answer would quote for one change is longer than the bound it keeps for one change
+- **THEN** the answer keeps whole words only, and names how many characters of that text it left out
+
 ## MODIFIED Requirements
 
 ### Requirement: A tool description names the call it replaces

@@ -672,3 +672,47 @@ test("the title list drops whole titles and says how many it left out (2.3)", ()
 	assert.ok(tiny.overBound && tiny.shown === 0, "a bound smaller than the two sentences still counts rather than says nothing: " + JSON.stringify({ shown: tiny.shown, leftOut: tiny.leftOut }));
 	assert.equal(tiny.leftOut, 20, "and it names the whole count");
 });
+
+// What one active change says about itself, which is the half of the active-change answer this repository
+// had to read out of proposal.md files in the shell on 2026-11-14. Two doors, both inside the change: the
+// note `openspec new change --description` writes into its README.md (measured against the installed 1.16.1
+// binary, whose own text for that option reads `--description <text>` "Description to add to README.md"),
+// else the first paragraph under ## Why in its proposal.md - the door this repository needs, because the
+// active change created on 2026-11-01 has no README.md at all.
+test("a change's own note is what its line about itself is made of (7.1)", () => {
+	const readme = "# alpha-change\n\nThe centre lives in one package today; this change moves it into three.\n";
+	const a = core.changeAbout(readme, "");
+	assert.ok(a.present && a.source === "README.md", "the note is read from README.md: " + JSON.stringify(a));
+	assert.equal(a.text, "The centre lives in one package today; this change moves it into three.", "the sentence the change wrote, not the file's title: " + a.text);
+	assert.equal(a.truncated, false, "a one-line note arrives whole: " + a.wholeChars + " characters, bound " + core.CHANGE_ABOUT_MAX);
+	assert.equal(a.leftOut, 0, "and nothing was left out");
+});
+
+test("no note falls back to the proposal, and a change with neither says so (7.1)", () => {
+	const proposal = "# beta-change\n\n## Why\n\nThe three-layer split was specified and never made\nit into packages, so the centre and its contracts\nstill sit in one package.\n\n## What Changes\n\n- one bullet\n";
+	const titleOnly = core.changeAbout("# beta-change\n\n", proposal);
+	assert.ok(titleOnly.present && titleOnly.source === "proposal.md", "a README holding only its title falls back to the proposal, and says which door the words came from: " + JSON.stringify(titleOnly));
+	assert.equal(titleOnly.text, "The three-layer split was specified and never made it into packages, so the centre and its contracts still sit in one package.", "the paragraph's wrapped lines arrive joined, so the quote is a sentence and not one of its three physical lines: " + titleOnly.text);
+	const noReadme = core.changeAbout("", proposal);
+	assert.ok(noReadme.present && noReadme.source === "proposal.md", "a change with no README.md at all is answered from its proposal too: " + JSON.stringify(noReadme));
+	const emptyWhy = core.changeAbout("# d\n\n", "# d\n\n## Why\n\n## What Changes\n\n- the next section's bullet\n");
+	assert.ok(!emptyWhy.present, "an empty Why block is answered as having nothing to say, not as the paragraph of the section after it: " + JSON.stringify(emptyWhy));
+	assert.equal(emptyWhy.source, "none", "and the answer names where it looked and found nothing");
+	const nothing = core.changeAbout("", "");
+	assert.ok(!nothing.present && nothing.text === "", "a change with neither file has no words about itself, and that is what the line says: " + JSON.stringify(nothing));
+});
+
+test("the words kept for one change stop at a whole word and count what they cost (7.1)", () => {
+	const sentence = "The answer lists the active changes and says what each of them is about, in its own words, bounded and stamped. ";
+	const note = sentence.repeat(6).trim();
+	assert.ok(note.length > 500, "the fixture is longer than the bound it is measured against: " + note.length);
+	const a = core.changeAbout("# e-change\n\n" + note + "\n", "");
+	assert.ok(a.truncated, "a note over the bound is cut, and says so: " + JSON.stringify({ wholeChars: a.wholeChars, leftOut: a.leftOut }));
+	assert.ok(a.text.length <= core.CHANGE_ABOUT_MAX, "kept at the bound of " + core.CHANGE_ABOUT_MAX + " characters: " + a.text.length);
+	assert.ok(/\w$/.test(a.text), "and it stops at the end of a word, never inside one: " + JSON.stringify(a.text.slice(-24)));
+	assert.ok(a.wholeChars - a.text.length === a.leftOut, "the characters it names are the characters it left out: " + a.leftOut + " of " + a.wholeChars);
+	assert.ok(a.text.split(" ").length > 25, "the bound still carries a readable sentence, not a stub: " + a.text.split(" ").length + " words");
+	const cut = core.cutWords("alpha bravo charlie delta", 17);
+	assert.deepEqual(cut, { text: "alpha bravo", leftOut: 14 }, "cutWords keeps whole words and counts the tail it dropped: " + JSON.stringify(cut));
+	assert.deepEqual(core.cutWords("alpha bravo", 100), { text: "alpha bravo", leftOut: 0 }, "text inside the bound comes back untouched");
+});

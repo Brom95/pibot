@@ -31,6 +31,11 @@ action reads.
   Written against the two outside guides the research note names.
 - The `review-agent-tools` skill gains the description check taken from those guides - a section in the skill that
   already carries the tool checklist, not a second skill.
+- The answer that lists a project's active changes says what each change **is about**, in that change's own words:
+  the one-line note `openspec new change --description` writes into its `README.md`, or where the change keeps no
+  such note, the first paragraph of its `proposal.md`, cut at whole words with the length it cut from named. One
+  call answers "which changes are open, how far has each got, and what is each about"; today that is the list call
+  plus a shell read of every change's proposal - which is what this session did on 2026-11-14.
 
 Nothing here is breaking: every action, argument and refusal that works today keeps working.
 
@@ -44,14 +49,16 @@ None. The behaviour belongs to two capabilities this project already has.
 
 - `openspec-workflow-access`: the wrapper answers a spec that overflows the bound in the CLI's own narrowed shape
   and names the narrowing; one requirement is readable by number; an argument naming a change is accepted under
-  either name the CLI uses; a tool description carries the arguments each action reads and where the tool is the
-  wrong door.
+  either name the CLI uses; the list of active changes says what each change is about in the change's own words;
+  a tool description carries the arguments each action reads and where the tool is the wrong door.
 - `agent-tool-review`: the checklist the machine installs covers the four parts a description must carry, and
   names the outside source a part of it came from.
 
 ## Impact
 
-- `tools/agent-extensions/openspec-core.js` - the action table's argv for `show`/`spec`, the argument aliasing.
+- `tools/agent-extensions/openspec-core.js` - the action table's argv for `show`/`spec`, the argument aliasing,
+  and the reader of a change's own words about what it is about (its `README.md` note, else the first paragraph of
+  its `proposal.md`), bounded at whole words.
 - `tools/agent-extensions/workbench.ts` - the projection of an over-large spec answer, the per-requirement read,
   the tool descriptions and their parameter descriptions.
 - `tools/agent-skills/review-agent-tools/SKILL.md` - the new section and its version.

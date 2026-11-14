@@ -281,6 +281,16 @@ function tasksPath(deps: Deps, root: string, change: string): string {
 	return change === "" || change === "." ? join(root, "openspec", "tasks.md") : join(changesDir(deps, root), change, "tasks.md");
 }
 
+// A file the answer quotes only if it is there: a change made by hand may keep no README.md at all, and a
+// quote that is missing is answered in words, not as an empty line.
+function readOrEmpty(deps: Deps, file: string): string {
+	try {
+		return deps.readFile(file);
+	} catch {
+		return "";
+	}
+}
+
 /** The counts the CLI does not report: rows are counted here, in the call that read the file (D4). */
 function rowSummary(deps: Deps, file: string) {
 	let text = "";
@@ -513,14 +523,31 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			const list = activeChanges(deps, root);
 			const lines: string[] = ["Active changes in " + root];
 			let openTotal = 0;
+			let fromNote = 0;
+			let fromProposal = 0;
+			let fromNothing = 0;
 			for (const name of list) {
 				const s = rowSummary(deps, tasksPath(deps, root, name));
 				openTotal += s.open;
 				lines.push("  " + name + ": " + (s.present ? s.open + " open of " + s.total + " rows (" + s.done + " closed)" : "no tasks.md yet"));
+				// What the change is about, in its own files (D7): the note its README.md keeps, else the
+				// opening of its proposal. This is the reading a session paid for in shell on 2026-11-14.
+				const dir = join(changesDir(deps, root), name);
+				const a = core.changeAbout(readOrEmpty(deps, join(dir, "README.md")), readOrEmpty(deps, join(dir, "proposal.md")));
+				if (!a.present) {
+					fromNothing++;
+					lines.push("      what it is about: this change keeps no words about itself - no note in its README.md, no opening paragraph under ## Why in its proposal.md");
+					continue;
+				}
+				if (a.source === "README.md") fromNote++; else fromProposal++;
+				const cut = a.truncated ? " (kept to " + core.CHANGE_ABOUT_MAX + " of " + a.wholeChars + " characters; " + a.leftOut + " left out)" : "";
+				const stamp = a.source === "README.md" ? "" : " - words from proposal.md, the plan as it was written rather than a summary of the work";
+				lines.push("      what it is about: " + a.text + cut + stamp);
 			}
 			if (list.length === 0) lines.push("  (no active changes)");
 			lines.push("open rows across active changes: " + openTotal);
-			return { text: clip(lines.join("\n"), deps.maxAnswerChars), details: { root: root, changes: list.length, openRows: openTotal, argv: built.argv, cliRuns: 1 }, refused: false };
+			lines.push("the counts are counted from each change's tasks.md and the words come from its own README.md note, the one `openspec new change --description` writes there, or else from the opening of its proposal.md, each kept to " + core.CHANGE_ABOUT_MAX + " characters: one CLI command for the list, the rest read from the files.");
+			return { text: clip(lines.join("\n"), deps.maxAnswerChars), details: { root: root, changes: list.length, openRows: openTotal, aboutNote: fromNote, aboutProposal: fromProposal, aboutNone: fromNothing, argv: built.argv, cliRuns: 1 }, refused: false };
 		}
 		if (action === "rows") {
 			const change = String(args.change || "");
@@ -631,7 +658,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		name: "openspec_query",
 		label: "OpenSpec query",
 		description:
-			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor. In the shell this is `openspec list`, `status`, `show`, `instructions`, `validate`, `doctor` and the rest, each with its output parsed by hand; a shell run of a verb this tool covers is refused, and this call answers instead. Each action reads its own argument: rows, status, linked and instructions read args.change (args.item names the same value), validate reads args.item (args.change names the same value), show and spec read args.item and narrow it with args.requirements: true for the requirement list without its scenarios or args.requirement: <n> for one requirement whole, instructions also reads args.kind, and changes, list, context, schemas, doctor and stores read no name at all. A spec that overflows the bound comes back as the numbered list of its requirements with the count, and the number printed there is the number to ask the requirement with: { action: 'spec', args: { item: 'telegram-bridge', requirement: 37 } }. What this tool never answers is a write - new, archive and init belong to openspec_change, and init to openspec_project, both of which ask for the name to be repeated first - and a full-text search of the archive; there the shell is the right door, and taking it is not a leak. Two calls that are always well formed: { action: 'changes' } asks the active changes of this project, and { action: 'rows', args: { change: 'my-change' }, project: '/home/me/repos/other' } asks one change's open rows in another repository. A shell read of a change's tasks.md - a grep, a cat, a python program counting lines - is this call's own question: `changes` counts them for every change, `rows` for one.",
+			"Ask this OpenSpec project about itself without a shell: what changes are active, how many rows each has open and what each one is about in its own words, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor. In the shell this is `openspec list`, `status`, `show`, `instructions`, `validate`, `doctor` and the rest, each with its output parsed by hand; a shell run of a verb this tool covers is refused, and this call answers instead. Each action reads its own argument: rows, status, linked and instructions read args.change (args.item names the same value), validate reads args.item (args.change names the same value), show and spec read args.item and narrow it with args.requirements: true for the requirement list without its scenarios or args.requirement: <n> for one requirement whole, instructions also reads args.kind, and changes, list, context, schemas, doctor and stores read no name at all. A spec that overflows the bound comes back as the numbered list of its requirements with the count, and the number printed there is the number to ask the requirement with: { action: 'spec', args: { item: 'telegram-bridge', requirement: 37 } }. What this tool never answers is a write - new, archive and init belong to openspec_change, and init to openspec_project, both of which ask for the name to be repeated first - and a full-text search of the archive; there the shell is the right door, and taking it is not a leak. Two calls that are always well formed: { action: 'changes' } asks the active changes of this project - each with its row counts and, under them, its own words about what it is about: the note its README.md keeps, else the opening of its proposal.md - and { action: 'rows', args: { change: 'my-change' }, project: '/home/me/repos/other' } asks one change's open rows in another repository. A shell read of a change's tasks.md - a grep, a cat, a python program counting lines - is this call's own question: `changes` counts them for every change, `rows` for one. A shell loop over each change's proposal.md to learn what each one is about is the same question: `changes` answers it in that one call, and says in words when a change holds no such words.",
 		promptSnippet: "Ask an OpenSpec project: active changes with row counts, a change's open rows with their Verify lines, status, validate, linked set.",
 		promptGuidelines: [
 			"For what is open across changes, or a change's open rows and their Verify lines, call openspec_query (actions changes, rows) instead of grepping tasks.md files.",

@@ -68,6 +68,33 @@ forever while a line in the right description costs it once.
 they were read, beside this project's own measured numbers, so a later review can re-read the standard rather than
 take it on faith.
 
+**D7. What a change is about comes from the change's own files, not from the CLI.** The `changes` answer gains one
+line per active change. Measured on this machine 2026-11-14, the CLI has no such answer to give: `openspec list
+--json` carries `name`, `completedTasks`, `totalTasks`, `lastModified` and `status` and no description of any
+change; the installed 1.16.1 binary's own text for the option that stores one reads `--description <text>` -
+"Description to add to README.md", so the note lives in the change's `README.md`; and the change document itself
+is too big for the question - `openspec show the-agent-restarts-its-own-host --json` answers 21,171 characters for
+one change, against the 24,000 this tool keeps for a whole answer, so three changes cannot be described that way
+even two at a time. So the wrapper reads the note itself: `README.md` first, and where it holds nothing, the first
+paragraph under `## Why` in `proposal.md`. Alternatives considered: a CLI answer for the note (rejected - there is
+none to ask for, measured above); the `Why` section as a whole (rejected - measured here, its first paragraph runs
+410 to 1,242 characters and the section 1,065 to 2,658, which is this tool's whole answer bound spent on the
+question that exists to save a call); reading nothing and leaving the file read to the agent (rejected - that is
+what this session did, a shell loop over three proposals, and it is the round trip the tool exists to remove).
+
+**D8. `changes` widens; no tool is added.** An agent that wants "what is open, how far, and what about" asks one
+question, and `changes` is the action it already asks; measured 2026-11-14 in this very session, the missing note
+is the only reason a second call - a shell loop over `proposal.md` - was made at all. Alternatives considered: an
+eighth tool or a second action asking almost the same question (rejected by the review checklist's own item 3 - a
+verb-shaped tool that mirrors what a capable tool already answers does not pay for the description it adds to
+every request, and the seven this extension registers already carry the character count section 4.4 prints).
+
+**D9. The bound is per change, whole words, and says what it cut.** One change's words are kept to 220 characters,
+cut at the last whole word, with the characters left out counted; when neither a note nor a proposal exists, the
+line says so in words instead of printing a blank. A note is bounded the same way as a fallback, so the answer's
+shape does not depend on which door the words came from. Alternative: no bound per change (rejected - the answer's
+own bound is what keeps one reply from eating the session, and an unbounded fallback would hit it first).
+
 ## Risks / Trade-offs
 
 - The title list drops scenario text that the full answer carried → the list names the count and the number that
@@ -79,6 +106,10 @@ take it on faith.
 - Descriptions grow, and every description costs context in every request → the growth is measured, not assumed:
   the character count of each tool's description is printed by the test, and the four-part shape is what buys the
   saved calls.
+- The fallback quotes a proposal, which is written before the work and can name a plan the change later dropped →
+  the line says in words that the quote came from the proposal and not from the change's own note, so the caller
+  reads it as the plan's opening rather than as the change's summary; the note, where it exists, is the change's
+  own sentence about itself and needs no such warning.
 
 ## Migration Plan
 

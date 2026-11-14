@@ -579,6 +579,95 @@ function requirementAnswered(jsonText) {
 	return { ok: false, error: envelopeWords(jsonText) || "the answer named no requirement" };
 }
 
+// The words a change uses about itself, which is what the answer listing the active changes was missing
+// (measured 2026-11-14 in one session: one `changes` call gave names and counts, and the question "what is
+// each of them about" still went to a shell loop over three proposal.md files). Two doors, both inside the
+// change's own files. The first is the one-line note `openspec new change --description` writes into the
+// change's README.md - measured against the installed 1.16.1 binary, whose own text for that option reads
+// `--description <text>` "Description to add to README.md". The second is the first paragraph under `## Why`
+// in proposal.md, needed because one of this repository's three active changes has no README.md at all (the
+// one created 2026-11-01, before this repository's own write tool carried a description argument). The CLI
+// answers neither question: `openspec list --json` carries name, task counts, lastModified and status and no
+// description of any change, and `openspec show <change> --json` answers 21,171 characters for one change of
+// this repository, against the 24,000 one whole answer keeps here.
+const CHANGE_ABOUT_MAX = 220;
+
+/** Cut to whole words and count what the cut left out, so a bound never stops in the middle of a word. */
+function cutWords(value, limit) {
+	const text = String(value === undefined || value === null ? "" : value).replace(/\s+/g, " ").trim();
+	if (text.length <= limit) return { text: text, leftOut: 0 };
+	const window = text.slice(0, limit);
+	const space = window.lastIndexOf(" ");
+	const kept = (space > 0 ? window.slice(0, space) : window).replace(/[\s,;:.!?\u2013\u2014-]+$/, "");
+	return { text: kept, leftOut: text.length - kept.length };
+}
+
+// The note a change's README.md keeps: the first line that is not blank, not the file's title, and not a
+// comment. A README that holds only its title has no note, and that is answered as having none rather than
+// as an empty sentence.
+function readmeNote(text) {
+	if (!text) return "";
+	for (const line of String(text).split(/\r?\n/)) {
+		const t = line.trim();
+		if (t === "" || t.startsWith("#") || t.startsWith("<!--")) continue;
+		return t;
+	}
+	return "";
+}
+
+// The first paragraph of the block a heading opens - blank-line separated, with the paragraph's wrapped
+// lines joined, because a proposal paragraph is written over three physical lines and quoting one of them
+// would read as a mistake. Falls back to the first paragraph of the file when the heading is not there.
+function firstParagraph(text, heading) {
+	if (!text) return "";
+	const lines = String(text).split(/\r?\n/);
+	let i = 0;
+	let inside = false;
+	if (heading) {
+		const re = new RegExp("^#{2,3}\\s+" + heading + "\\s*$", "i");
+		const at = lines.findIndex((l) => re.test(l.trim()));
+		if (at < 0) return "";
+		i = at + 1;
+		inside = true;
+	}
+	const para = [];
+	for (; i < lines.length; i++) {
+		const t = lines[i].trim();
+		if (t === "") {
+			if (para.length) break;
+			continue;
+		}
+		if (t.startsWith("#")) {
+			// Inside a named block a sibling heading closes it: an empty `## Why` is answered as having
+			// nothing to say, not as the paragraph of the section that follows it.
+			if (inside || para.length) break;
+			continue;
+		}
+		if (t.startsWith("<!--")) continue;
+		para.push(t);
+	}
+	return para.join(" ");
+}
+
+/**
+ * What one change says about itself, for the answer that lists the active changes.
+ * Reads the change's own files; runs no command. `source` names where the words came from, so the answer
+ * can say so: a proposal is written before the work, and its opening is the plan, not a summary.
+ */
+function changeAbout(readmeText, proposalText) {
+	const note = readmeNote(readmeText);
+	if (note !== "") {
+		const cut = cutWords(note, CHANGE_ABOUT_MAX);
+		return { present: true, source: "README.md", text: cut.text, wholeChars: note.length, leftOut: cut.leftOut, truncated: cut.leftOut > 0 };
+	}
+	const para = firstParagraph(proposalText, "why");
+	if (para !== "") {
+		const cut = cutWords(para, CHANGE_ABOUT_MAX);
+		return { present: true, source: "proposal.md", text: cut.text, wholeChars: para.length, leftOut: cut.leftOut, truncated: cut.leftOut > 0 };
+	}
+	return { present: false, source: "none", text: "", wholeChars: 0, leftOut: 0, truncated: false };
+}
+
 // Nearest-name helper, for refusals that have to say what was probably meant. A row title is long,
 // so an edit distance alone drowns in its tail: a candidate also counts as close when it shares most
 // of the needle's words. The score is a similarity, higher is better, and 0.5 or above is offered.
@@ -868,6 +957,9 @@ module.exports = {
 	rootState: rootState,
 	interpretRun: interpretRun,
 	requirementAnswered: requirementAnswered,
+	changeAbout: changeAbout,
+	CHANGE_ABOUT_MAX: CHANGE_ABOUT_MAX,
+	cutWords: cutWords,
 	specTitles: specTitles,
 	titleListAnswer: titleListAnswer,
 	readAsSynonym: readAsSynonym,

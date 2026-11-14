@@ -96,3 +96,52 @@ reads `item` - the other name the same tool uses everywhere else - and the refus
 refusals are what this repository's own spec asks for, and the window still paid for them: the question came back
 a second time, with the other word. The other two refusals were earned: an `instructions` call with no `kind`, and
 one batch question missing its change.
+
+## What each change is about, and the reading the restart was for (added later the same day)
+
+A second session the same evening asked the question that opens a change: "which changes are still open?". One
+`openspec_query { action: "changes" }` call answered which changes are active and how many rows each has open,
+and said nothing about what any of them is about - so the run went to the shell next: one `for` loop over the
+three active changes' `proposal.md`, `head -6` of each. That is the shape section 7 removes: two calls and three
+file reads for a question the answer already half answered.
+
+**Where the words come from, measured on the installed CLI.** `openspec list --json` carries `name`,
+`completedTasks`, `totalTasks`, `lastModified` and `status` - and no description of any change. The note exists in
+the change directory because the CLI writes it there: the installed 1.16.1 binary's own text for the option reads
+`--description <text>` "Description to add to README.md". The change document is not the door: `show
+the-agent-restarts-its-own-host --json` answers 21,171 characters for one change, against the 24,000 one whole
+answer keeps here. Where a change keeps no README.md at all - this repository has exactly one such active change,
+`layered-module-architecture`, created 2026-11-01 - the answer takes the first paragraph under `## Why` of that
+change's proposal.md and says in words that the quote came from there: a proposal is the plan as written, not a
+summary of the work done since.
+
+**The widened answer, live (7.4).** Printed by the test that asks it against this repository:
+`CHANGES LIVE chars=1448 changes=3 note=2 proposal=1 none=0 open=34` - one CLI command for names, counts and
+words together; the three active changes answered in 1,448 characters, two of them from the note their own
+README.md keeps, one from its proposal, none left saying nothing. Words over `CHANGE_ABOUT_MAX` = 220 characters
+are cut at a whole word and the line counts what the cut cost.
+
+**What the added description costs, printed rather than assumed (7.3).** `openspec_query` 2,048 -> 2,428
+characters; the seven descriptions this extension registers together 7,979 -> 8,359, against the budget the 4.4
+test moved from 8,000 to 8,500 with those numbers printed above it. What it buys is the second call of the first
+paragraph: the loop over three proposals goes away, and the description is the only place an agent learns the
+wider answer exists before it reaches for the shell. `ask_user_question` stays at 1,874.
+
+**The reading row 8.1 asked for, taken in the process that loaded the installed copies.** That process is pi pid
+3602301, started 18:47:10 on 2026-11-14 under a `pibot` bridge that started at 18:44:40; the copies it loaded are
+the ones the installer wrote at 16:36 (`openspec-core.js`) and 18:15 (`index.ts`) the same day. Asked through that
+session's own tools, not through a test:
+
+- `openspec_query { action: "spec", args: { item: "telegram-bridge" } }` answered in one call: "122 requirements",
+  all 122 titles numbered, 6,760 characters, the CLI's whole answer 153,562 characters (153,615 in the earlier
+  reading of the same day - the spec file itself has moved since). The words `cut at` and `too many arguments`
+  appear nowhere in it.
+- The requirement that day's clipped answer had lost - number 120, "A question asked again in the shape of the one
+  just answered is redrawn in its message" - arrived whole, scenarios included: 3,280 characters with the tool's
+  own sentence on top, 3,107 of them the CLI's JSON.
+
+**What still waits for the next pi process.** The live reading above is of the two questions sections 1-6 opened;
+the widened `changes` answer is measured here by the live test, which runs the source copy. A running pi keeps the
+tools it started with, and this session's own `changes` call - the one that opened the run - carried names and
+counts only. The next host restart is what puts the widened answer in front of an agent, and that restart stays
+the reader's word; the next review re-asks the same question there and looks for one call and no shell loop.
