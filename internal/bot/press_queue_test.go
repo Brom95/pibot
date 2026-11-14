@@ -197,6 +197,7 @@ func (h *blockingHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool
 func (h *blockingHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
 func (h *blockingHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
 func (h *blockingHarness) StatusLineEnabled(int64) bool                  { return false }
+func (h *blockingHarness) SetStatusLineEnabled(int64, bool) error        { return nil }
 
 // ListSessions is answered with an empty list: this test is about when a press is answered, not about what a
 // session screen looks like.

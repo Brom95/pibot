@@ -587,11 +587,13 @@ func TestCadenceControlOffersBothCadencesAndMarksTheHeldOne(t *testing.T) {
 	}
 	heldText, _ := held["text"].(string)
 	otherText, _ := other["text"].(string)
-	if !strings.HasSuffix(heldText, tui.Sentence(tui.DetailLevelMark)) {
+	// The mark is the box in front of the words the reader taps, the same mark a question's options carry
+	// (change every-menu-redrawn-in-its-message, row 1.2). It used to be a tick standing after the word.
+	if !strings.HasPrefix(heldText, tui.ControlMark(true)) {
 		t.Errorf("the cadence the chat holds is not marked: %q", heldText)
 	}
-	if strings.HasSuffix(otherText, tui.Sentence(tui.DetailLevelMark)) {
-		t.Errorf("the cadence the chat does not hold is marked: %q", otherText)
+	if !strings.HasPrefix(otherText, tui.ControlMark(false)) {
+		t.Errorf("the cadence the chat does not hold is not left unmarked: %q", otherText)
 	}
 }
 
@@ -625,7 +627,7 @@ func TestCadenceControlTapStoresItAndMovesTheMark(t *testing.T) {
 		t.Fatalf("after the tap the submenu offers no windows row: %v", rows)
 	}
 	heldText, _ := held["text"].(string)
-	if !strings.HasSuffix(heldText, tui.Sentence(tui.DetailLevelMark)) {
+	if !strings.HasPrefix(heldText, tui.ControlMark(true)) {
 		t.Errorf("the mark did not move with the tap: %q", heldText)
 	}
 }

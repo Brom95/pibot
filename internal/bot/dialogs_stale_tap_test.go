@@ -24,6 +24,7 @@ func (h *staleTapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool
 	return pi.OpenDialog{}, false
 }
 func (h *staleTapHarness) StatusLineEnabled(int64) bool              { return false }
+func (h *staleTapHarness) SetStatusLineEnabled(int64, bool) error    { return nil }
 func (h *staleTapHarness) AnswerDialogIndex(int64, string, int) bool { return false }
 func (h *staleTapHarness) RefuseDialog(int64, string) bool           { return false }
 

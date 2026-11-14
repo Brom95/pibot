@@ -113,6 +113,16 @@ as today, so a menu redraws correctly whether or not the label carries a mark.
 `CadenceMenu`). A test pins that the words and the marks agree, because two representations of one fact drift
 apart otherwise.
 
+**Found on the way (row 1.4):** the statusline on/off control carried `StatuslineActionCallback()`, the
+submenu's own key, so pressing it re-opened the submenu and the state its label named never moved — a control
+that names a state and cannot change one. The mark made it visible: a test that draws the state onto the
+control has to ask which key a press of that control carries. The switch now mints
+`StatuslineEnabledActionCallback()` (`nav:action:statusline-toggle`), and the port that reads the state,
+`pi.StatuslineSettings`, gained the setter the centre has always had: `SetStatusLineEnabled`. The port-seam
+guard in `internal/pi/port_seam_test.go` counts that member and says in its own words that the old seam carried
+it, the capability ports left it out at the split, and the guard's totals let the drop pass because a member
+that left and a member that joined cancel in that arithmetic.
+
 ### 6. The sessions screen gives its command rows to the sessions
 
 **Chosen:** the sessions screen stops minting a control per agent command, the reader's chosen shape

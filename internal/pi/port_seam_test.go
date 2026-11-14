@@ -136,6 +136,13 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		// for the reader's tap; neither half existed in the old seam, which knew one delivery and no choice.
 		"CadenceMode":    "send-each-block-as-its-own-message row 4.1: how this chat wants its run delivered",
 		"SetCadenceMode": "send-each-block-as-its-own-message row 4.2: the reader's tap on that choice, named rather than toggled",
+		// every-menu-redrawn-in-its-message row 1.4: the statusline switch of the settings menu wears the state
+		// it changes, so a bridge call site now asks the setter that writes it. This member is not new to the
+		// centre - it entered the old seam on 2026-10-31 beside the state it writes - but the capability ports
+		// left it out when they replaced that seam, and this guard's arithmetic did not see the drop: a member
+		// that left the ports and a member that joined them cancel out in the total. It is counted here because
+		// the rule the guard exists for is the one it now meets: a port member is a member some call site asks.
+		"SetStatusLineEnabled": "every-menu-redrawn-in-its-message row 1.4: the switch that shows a state has to change it; the seam carried this setter and the ports had dropped it",
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {

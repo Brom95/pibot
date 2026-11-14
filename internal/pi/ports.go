@@ -120,6 +120,10 @@ type VerbositySettings interface {
 // StatuslineSettings is what the bridge asks for the values behind a conversation's status line - whether it shows, which parts of it show, and where each part sits. The words a reader taps with belong to the interface layer; these are the settings behind them.
 type StatuslineSettings interface {
 	StatusLineEnabled(chatID int64) bool
+	// SetStatusLineEnabled stores the state the statusline switch of the settings menu shows. The port read
+	// the state without a way to write it, which is how a switch that named a state ended up unable to change
+	// one (change every-menu-redrawn-in-its-message, row 1.4).
+	SetStatusLineEnabled(chatID int64, enabled bool) error
 	StatusLineOption(chatID int64, option string) bool
 	SetStatusLineOption(chatID int64, option string, enabled bool) error
 	StatusLineVisibility(chatID int64, element string) bool

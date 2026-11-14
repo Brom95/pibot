@@ -2325,6 +2325,15 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		return b.SendCadenceMenu(ctx, cb.Message.Chat.ID)
 	case "cadence-set":
 		return b.handleCadenceSet(ctx, cb, n.ID)
+	// The switch control of the statusline submenu: the state it names is the state it does not currently hold,
+	// so the mark on it and the value it stores agree.
+	case "statusline-toggle":
+		chatID := cb.Message.Chat.ID
+		next := !b.statusline.StatusLineEnabled(chatID)
+		if err := b.statusline.SetStatusLineEnabled(chatID, next); err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineOption, err.Error()), "", nil)
+		}
+		return b.SendStatuslineMenu(ctx, chatID)
 	case "statusline-option":
 		return b.handleStatuslineOption(ctx, cb, n.ID)
 	case "statusline-submenu":
@@ -2547,33 +2556,46 @@ func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, eleme
 	return b.SendMarkup(ctx, chatID, text, b.statuslineElementMenuKeyboard(element, position, visible))
 }
 
-// statuslineElementMenuKeyboard builds the statusline element submenu keyboard: the
-// position toggle, the visibility toggle, plus a back button.
+// statuslineElementMenuKeyboard builds the statusline element submenu keyboard: the two positions as a choice
+// group, the visibility switch, plus a back button. Each control names what a press does to the element, and
+// the mark on it says where the element stands now - the same shape the delivery submenu and the question menu
+// use, so a reader who sees a filled box knows which control he is already on.
 func (b *Bot) statuslineElementMenuKeyboard(element string, position string, visible bool) map[string]any {
-	posButton := tui.Toggle(tui.PositionButtonFooter, false)
-	posCallback := tui.StatuslinePositionActionCallback(element, "header")
-	if position == "header" {
-		posButton = tui.Toggle(tui.PositionButtonHeader, true)
-		posCallback = tui.StatuslinePositionActionCallback(element, "footer")
+	rows := []tui.Row{}
+	for _, option := range []struct {
+		value string
+		word  string
+	}{
+		{"footer", tui.Sentence(tui.PositionButtonFooter)},
+		{"header", tui.Sentence(tui.PositionButtonHeader)},
+	} {
+		rows = append(rows, tui.Row{tui.Button{
+			Text:         tui.MarkedControl(option.word, position == option.value),
+			CallbackData: tui.StatuslinePositionActionCallback(element, option.value),
+			StylePrimary: true,
+		}})
 	}
-	visButton := tui.Toggle(tui.StatusLineVisibility, visible)
-	visCallback := tui.StatuslineVisibilityActionCallback(element, "off")
+	// The visibility switch is one control, not a group: it carries the state the element is in, and the value
+	// it names is the state a press puts the element into.
+	visValue := "on"
 	if visible {
-		visCallback = tui.StatuslineVisibilityActionCallback(element, "on")
+		visValue = "off"
 	}
-	rows := []tui.Row{
-		tui.Row{tui.Button{Text: posButton, CallbackData: posCallback, StylePrimary: true}},
-		tui.Row{tui.Button{Text: visButton, CallbackData: visCallback, StylePrimary: true}},
-		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
-	}
+	rows = append(rows, tui.Row{tui.Button{
+		Text:         tui.MarkedControl(tui.Sentence(tui.StatusLineVisibility), visible),
+		CallbackData: tui.StatuslineVisibilityActionCallback(element, visValue),
+		StylePrimary: true,
+	}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}})
 	return b.keyboard(rows)
 }
 
-// statuslineMenuKeyboard builds the statusline submenu keyboard: the enabled
-// toggle, element submenu buttons, plus a back button.
+// statuslineMenuKeyboard builds the statusline submenu keyboard: the enabled switch, element submenu buttons,
+// plus a back button. The switch carries its state as a mark and changes that state when it is pressed: it used
+// to carry the submenu's own key, so a press re-opened the screen and the state its label named never moved.
 func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
 	rows := []tui.Row{
-		tui.Row{tui.Button{Text: tui.Toggle(tui.StatusLineEnabled, enabled), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
+		tui.Row{tui.Button{Text: tui.MarkedControl(tui.Sentence(tui.StatusLineEnabled), enabled), CallbackData: tui.StatuslineEnabledActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementState), CallbackData: tui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementProject), CallbackData: tui.StatuslineSubmenuActionCallback("project"), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementContext), CallbackData: tui.StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
@@ -2594,32 +2616,34 @@ func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramC
 	return b.SendStatuslineMenu(ctx, chatID)
 }
 
-// handleStatuslinePosition toggles a statusline element's position for the chat.
+// handleStatuslinePosition puts the element into the position the pressed control names. A control of a choice
+// group names a value, so a press of the control naming the position the element already holds changes nothing:
+// the flip-this-if-already-held rule made a press mean the opposite of the word on the control.
 func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.TelegramCallbackQuery, element string, position string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.statusline.StatusLinePosition(chatID, element)
-	next := position
-	if current == position {
-		next = "footer"
-		if position == "footer" {
-			next = "header"
-		}
+	if position != "header" && position != "footer" {
+		log.Printf("pibot: statusline element %q position press chat %d named no position: %q", element, chatID, position)
+		return b.SendStatuslineElementMenu(ctx, chatID, element)
 	}
-	if err := b.statusline.SetStatusLinePosition(chatID, element, next); err != nil {
+	if err := b.statusline.SetStatusLinePosition(chatID, element, position); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslinePosition, err.Error()), "", nil)
 	}
 	return b.SendStatuslineElementMenu(ctx, chatID, element)
 }
 
-// handleStatuslineVisibility toggles a statusline element's visibility for the chat.
+// handleStatuslineVisibility puts the element into the visibility the pressed control names - the state on the
+// other side of the one its mark shows. A value naming neither state is reported, not absorbed.
 func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.TelegramCallbackQuery, element string, visibleStr string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.statusline.StatusLineVisibility(chatID, element)
-	next := current
-	if visibleStr == "on" {
-		next = !current
-	} else {
-		next = !current
+	var next bool
+	switch visibleStr {
+	case "on":
+		next = true
+	case "off":
+		next = false
+	default:
+		log.Printf("pibot: statusline element %q visibility press chat %d named no state: %q", element, chatID, visibleStr)
+		return b.SendStatuslineElementMenu(ctx, chatID, element)
 	}
 	if err := b.statusline.SetStatusLineVisibility(chatID, element, next); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineVisibility, err.Error()), "", nil)
@@ -2689,10 +2713,7 @@ func (b *Bot) cadenceMenuKeyboard(current tui.Code) map[string]any {
 	}
 	rows := make([]tui.Row, 0, len(options)+1)
 	for _, option := range options {
-		text := tui.Sentence(option.code)
-		if option.code == current {
-			text = tui.Marked(option.code)
-		}
+		text := tui.MarkedControl(tui.Sentence(option.code), option.code == current)
 		rows = append(rows, tui.Row{tui.Button{Text: text, CallbackData: tui.CadenceSetActionCallback(option.mode), StylePrimary: true}})
 	}
 	// The way back leaves the submenu for the chat's detail menu, where this control sits - the same row
@@ -2765,10 +2786,7 @@ func (b *Bot) detailLevelKeyboard(stream string, current manager.DetailLevel) ma
 	row := tui.Row{}
 	for _, l := range []manager.DetailLevel{manager.DetailOff, manager.DetailSummary, manager.DetailFull} {
 		code := detailLevelCode(l)
-		label := tui.Sentence(code)
-		if l == current {
-			label = tui.Marked(code)
-		}
+		label := tui.MarkedControl(tui.Sentence(code), l == current)
 		row = append(row, tui.Button{Text: label, CallbackData: tui.DetailLevelCallback(stream, string(l)), StylePrimary: false})
 	}
 	row = append(row, tui.Button{Text: tui.Sentence(tui.BackToMenu), CallbackData: tui.DetailBackCallback(), StylePrimary: false})

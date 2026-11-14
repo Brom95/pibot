@@ -159,6 +159,14 @@ func StatuslineActionCallback() string {
 	return "nav:action:statusline-menu"
 }
 
+// StatuslineEnabledActionCallback builds the callback of the statusline on/off switch. It is an action of its
+// own rather than the submenu's callback, because the control that wears a state has to move that state when it
+// is pressed: until now that control carried the submenu's own key, so a press re-opened the screen and the
+// state the label showed never changed.
+func StatuslineEnabledActionCallback() string {
+	return "nav:action:statusline-toggle"
+}
+
 // CadenceActionCallback builds the delivery submenu action callback.
 func CadenceActionCallback() string {
 	return "nav:action:cadence-menu"

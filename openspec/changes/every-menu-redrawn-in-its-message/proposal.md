@@ -26,6 +26,9 @@ same message redrawn on each press, one control per row, and the ☐/☑ marks.
   and reboot, the three detail levels, the delete confirmation, the paging controls — each takes its own row.
 - A control that changes state carries that state as a mark: kept or held as `☑`, not kept as `☐`. The words
   for on and off leave the control. The mark never enters the callback payload.
+- The statusline on/off switch changes the state its label shows. It carried the submenu's own callback, so a
+  press re-opened the screen and the state named on the control never moved — the mark made that visible, and
+  the capability port that read the state now writes it too.
 - **BREAKING** the sessions screen stops carrying one control per agent command. Those commands stay in
   Telegram's own command menu and stay typable; the rows they occupied go to the sessions themselves. The
   reader chose this shape when asked (2026-11-14).

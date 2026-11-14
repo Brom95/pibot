@@ -55,6 +55,8 @@ func (h *tapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
 
 func (h *tapHarness) StatusLineEnabled(int64) bool { return false }
 
+func (h *tapHarness) SetStatusLineEnabled(int64, bool) error { return nil }
+
 func (h *tapHarness) AnswerDialogIndex(_ int64, token string, index int) bool {
 	h.answered, h.token, h.index = true, token, index
 	h.dropOpen(token)
