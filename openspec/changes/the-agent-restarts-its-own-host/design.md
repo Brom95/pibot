@@ -140,3 +140,21 @@ the extension writes outside the process is what makes the exit distinguishable 
 written by the ask, it carries the `at` moment and the window, and it is the only artefact both sides can read.
 The agent report the interface already declines to relay (`agent_status`) is not that line and stays declined:
 a status line is not an announcement of an ending the reader asked for.
+
+## D9. What wakes the fresh process, and what the reader is told about it
+
+The reader chose the run, not the notice: the fresh process must continue on its own, with one visible line naming
+why. So the owed fact is written where the exit is seen and consumed where the session starts.
+
+- **Who writes it.** The pi layer's exit handling of row 5.2 is the only place that sees both halves: the process
+  that just died and the marker the asking process left (`at`, `windowMs`, `note`). When the marker's `at` falls
+  inside the window for this project directory, the exit marks the conversation owed - once, with the ask text
+  carried along.
+- **Who consumes it.** The bridge's session-start door, the one that already announces a reboot at the wake-up of a
+  conversation's session. It sends the wake-up prompt (the marker's ask, plus the instruction to continue where the
+  run left off) and says the one line, then clears the mark. A session start for an ordinary reader message later
+  finds nothing owed and sends nothing.
+- **What the line is.** A code in this interface's own wording table, not a sentence built in the bridge: the age
+  of the window and the ask are facts the interface lays into words the reader reads.
+- **The bound.** One wake-up per accepted ask. The ask already cannot repeat inside the window, so the pair
+  (marker age, owed mark) is the whole of the bound; nothing counts restarts beyond it.

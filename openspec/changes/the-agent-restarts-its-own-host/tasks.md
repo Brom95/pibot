@@ -165,11 +165,12 @@ and no row here is closed by a journal line — a journal line closes 4.2 and no
 
 ## 7. The silence the act of 20:42 left in the chat
 
-- [ ] 7.1 Write the gap down before touching Go: the journal of chat 123456789 from the last line before the
+- [x] 7.1 Write the gap down before touching Go: the journal of chat 123456789 from the last line before the
   silence to the first line after it.
   - Verify: the dated note quotes both bounding lines with their timestamps, counts the distance in minutes and
     seconds, and names the two candidate doors for the line (the pass that ends a draft, and the wake-up notice
     the restart ledger already owes a resumed conversation); state the note's path and its `wc -l`.
+  - Measured 2026-11-14: openspec/changes/the-agent-restarts-its-own-host/research-self-wake-silence-2026-11-14.md, 50 lines, journal lines taken by the command printed at the end of the note. The bounding pair: `20:42:05 pibot: emit run_end chat=123456789 draft="1" text=\"\" stop=\"\" kind=\"\" trace=\"\"` (the empty ending the pi layer published for the dead host, one line after `onProcessExit … status=\"idle\" draft=\"1\"` and after the row 5.2 line) and `20:44:50 pibot: telegram update id=988563023 kind=message chat=123456789 text=\"с моей точки зрения ты просто завис\"`. Distance: 2 min 45 s, and the note says what else was absent from the chat in that span. The two doors are named: the pass that ends a conversation's draft (row 5.3's rule, running every 30 s), and the wake-up notice the restart ledger already owes (`reboot announced to chat=123456789 at the wake-up of its session: owed=false`), with the marker at ~/.cache/pibot/self-restart/74f158241a1ea1ac.json named as the only artefact both sides can read.
 - [ ] 7.2 Red first at the bridge: the conversation whose host exited by a self-restart ask is told about it.
   - Verify: a new case in `internal/bot/` asserts one line reached that conversation and that the agent report
     this interface declines to relay (`agent_status`) is not that line; `go test ./internal/bot/ -run <the case
@@ -181,3 +182,22 @@ and no row here is closed by a journal line — a journal line closes 4.2 and no
 - [ ] 7.4 Nothing in the draft and notice paths regressed.
   - Verify: `go build ./...` and `go test ./internal/bot/ ./internal/pi/ ./internal/manager/` quoted with their
     package counts and any failure named, and the replay rule of row 5.3 still green by its own test name.
+## 8. The wake-up the reader asked for (2026-11-14, after the act of 20:42)
+
+The reader's tap on this section: «сделай возможность перезапуска с wake up message, чтобы ты мог сам себя разбудить
+после перезагрузки». The three questions he answered: a prompt-run, not a notice only; one visible line naming
+the reason; and only for a host that ended by its own accepted ask - his own /reboot keeps the resume path it has.
+
+- [ ] 8.1 Red first at the bridge: what is owed wakes the session with the ask as its prompt.
+  - Verify: a new case at the session-start door asserts the wake-up prompt was handed to the session once and the
+    one line said, and that a second session start owes nothing; quote the runner line and both case names, red
+    first with the assertion's own words.
+- [ ] 8.2 The owed mark is written at the exit of a self-restart and consumed at the wake-up.
+  - Verify: a new case at the restart ledger asserts owed=true for an exit whose marker falls inside the window,
+    that the ask text travels with it, and that the wake-up clears it; quote case names, the runner line and the
+    negative case (an ordinary process death writes nothing).
+- [ ] 8.3 The ask reaches the marker intact: the extension writes the note, the bridge reads the same file.
+  - Verify: the workbench wiring test asserting the marker holds the note bytes it was given, quoted with its node
+    runner line and count; and the bridge's read of that path named by file and line.
+- [ ] 8.4 The wake-up line is the interface's own wording.
+  - Verify: a Code in the telegram wording table with its text and its test named; `go test ./internal/ui/telegram/ -run <the case name>` quoted, and the text quoted as the reader reads it.

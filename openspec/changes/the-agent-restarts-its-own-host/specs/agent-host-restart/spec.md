@@ -106,3 +106,28 @@ the reload has been read. Neither fact may live only in the daemon journal.
 - **WHEN** the host ended at 20:42:05 and the reader's next message reached the bridge at 20:44:50
 - **THEN** under this requirement the conversation holds the one line inside the quiet window the bridge already
   keeps for a draft, where the measured act left nothing at all for 2 min 45 s
+
+### Requirement: A self-restarted host wakes its own conversation with a prompt
+
+The system SHALL, when the host of a conversation ends by its own accepted self-restart ask, start a run of that
+conversation in the next process from a wake-up prompt built from the ask that marker carries, and SHALL say in
+that conversation one line naming the wake-up, the age of the window and the ask that caused it. The obligation is
+owed once per accepted ask, and only to the conversation whose host ended that way.
+
+#### Scenario: The fresh process continues without waiting for a reader message
+
+- **WHEN** the session of a conversation starts in the fresh process after that conversation's host ended by an
+  accepted self-restart ask
+- **THEN** the bridge hands the session a wake-up prompt built from the ask stored in the marker, and the run begins
+- **AND** the conversation receives one line naming the wake-up, the age of the window and who asked for the restart
+
+#### Scenario: The wake-up is owed once, not at every session start
+
+- **WHEN** the session of that conversation starts again later for an ordinary reader message
+- **THEN** no wake-up prompt is sent and no wake-up line is said, the owed fact having been consumed by the first one
+
+#### Scenario: A bridge restart the reader asked for is not woken by this requirement
+
+- **WHEN** the reader asks `/restart` or `/reboot` and the bridge's own process is replaced
+- **THEN** no wake-up prompt is sent by this requirement, and the resume path the bridge already has for a cut run
+  stays the only continuation it offers
