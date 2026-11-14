@@ -35,19 +35,25 @@ closed by prose.
   - Verify: two tests: a typed answer ends the exchange and its text is the answer with no marks added; a
     refusal returns the transport's reason and no partial list of marks. Both red first.
   - Measured 2026-11-13: Wiring test "a typed answer ends a question that allows several answers, marks and all (2.5)": red before, green now - the typed row is an input dialog, the answer is 'the reader answered in his own words: "in the daemon, where the run lives"', and the option he had marked does not appear in it. Wiring test "a question that allows several answers is refused as one question (2.5)": ok:false, 'the interface closed without an answer', no 'chose N' list anywhere - it was green before this change too, and that is recorded here rather than claimed as a fix.
+  - Followed up 2026-11-14: the live exchange caught the half of this requirement the test did not cover - words typed into the chat at a question whose controls were offered, rather than tapped on the typed row. Four of the reader's messages at 05:58-05:59 were taken as answers to this question and the walk swallowed every one of them: a value naming no control moved no mark and ended nothing. Wiring test "typed words answer a question that allows several answers, and his marks are not added (2.x)" pins the requirement now: one tap moves a mark, his words close the question, and 'the reader chose' never appears in the answer.
 - [x] 2.6 A single-answer question behaves exactly as before.
   - Verify: the existing single-choice tests pass unchanged, and a new test asserts that a one-answer question
     never grows a done control; quote the count of single-choice tests that did not move.
   - Measured 2026-11-13: The three pre-existing single-choice tests did not move: "a single choice is one control, and the typed row sits inside it", "the typed row opens a text box, and his words are what comes back", "a typed row answered with nothing is his refusal, not a dead interface". The new test "a question that allows one answer grows neither marks nor a done control (2.6)" asserts its controls are exactly ["The centre","An extension","Other (type an answer)"] and that one dialog answers it. Ask-tool suite 30 pass, 0 fail; whole tools suite 159 pass, 0 fail.
 
-- [ ] 2.7 A wait that ran out does not leave the question alive to swallow the reader's next message.
-  - Verify: the journal of a live exchange shows that when the ask tool gives up on the wait, the question's
-    controls are taken away and a later message in that chat is not fed to the abandoned question. Measured on
-    this machine 2026-11-14: the multiSelect asked at 01:35:31 was answered by nobody, the tool returned at
-    02:35:32 with `ms=3600005` ("the answer never came - the wait ran out"), and yet at 05:48:12 the journal
-    reads `chat=123456789 message taken as the answer to open question token="185"` - the reader's words went to
-    a question no run was waiting behind, and nothing moved. Red first; quote the two journal lines and the
-    state of the controls after the give-up.
+- [ ] 2.7 A question is not given up on by itself, and a question the centre closed is not left answerable.
+  - Verify: the ask tool arms no wait unless a bound is named (`core.armsWait`, with a test for each of
+    `Infinity`, a named bound, `0`, `undefined`), and the journal of a live exchange shows the controls of a
+    question the centre had closed coming off the next time a question is drawn in that chat, with no later
+    message of that chat fed to the closed question. Measured on this machine 2026-11-14: the multiSelect asked
+    at 01:35:31 was answered by nobody, the tool returned at 02:35:32 with `ms=3600005` ("the answer never came
+    - the wait ran out"), and yet at 05:48:12 the journal reads `chat=123456789 message taken as the answer to
+    open question token="185"` - the reader's words went to a question no run was waiting behind, and nothing
+    moved. The reader named the cure the same morning ("сделай сразу вопросы без timeout"): nothing gives up on
+    a question, so nothing leaves one standing behind it; where a question does close - a cut, a restart, a
+    refusal by the transport - its controls come off at the next draw. Red first: the four tests of
+    `internal/bot/dialogs_question_lifecycle_test.go` failed before the change, and the live journal above is
+    the "before" number. The live half of this row waits on the daemon the reader has agreed to restart.
 
 ## 3. The bridge redraws the question instead of adding one
 
@@ -81,6 +87,14 @@ closed by prose.
     that asked is over) the question is sent as a new message rather than dropped; quote both paths' message
     ids.
   - Measured 2026-11-13: TestAQuestionIsNotLostWhenItsMessageCannotBeRewritten: green. With editMessageText failing 400 "Bad Request: message to edit not found" on the remembered message, the question is sent as a message of its own: ids [1 2], the second carrying "Which files?" and a live inline_keyboard, and the fallback does not reuse the id that could not be rewritten. The other half of the rule, "a question the memory no longer covers", is pinned by the redraw being consumed once per closed tap (takeQuestionRedraw deletes it in every path).
+
+- [x] 3.8 One chat's question flow is worked one step at a time, so the asking side never draws its next
+  question over the word the bridge is still writing.
+  - Verify: a test in `internal/bot/` drives a centre that lets the released asking side ask its next step from
+    inside the answer, and asserts one message id across the tap and that step, with the word of the tap first
+    on the message and the redraw of the next step after it; red before the change, green after. Quote both
+    verdicts, and the number of messages one toggled question put in the chat before the fix.
+  - Measured 2026-11-14: internal/bot/dialogs_question_lifecycle_test.go, two tests of the mechanism. Red before the change, quoted from the run: TestTheNextStepOfAToggledQuestionIsDrawnOnItsMessageAlthoughTheAskingSideAsksAtOnce failed with "one toggled question put 2 messages in the chat ([1 2]), want one: the asking side asked its next step from inside the answer", and TestAQuestionAnsweredByTypedWordsEndsOnItsMessageAndLeavesTheNextRunItsOwn failed with "a typed answer put 2 messages in the chat ([1 2]), want one", while TestAQuestionAnsweredByTypedWordsLosesItsControls failed with "a question answered by typed words kept its controls: message 1 was edited []". Green after: the four tests of that file pass, and the tap/next-step pair asserts the order on the one message id - the first edit carries no keyboard (the word of the tap), the last edit carries a live inline_keyboard (the next step). The mechanism is the per-chat flow lock (questionFlow in internal/bot/dialogs.go), taken by renderQuestion, HandleDialogCallback, takeTextQuestionAnswer and clearQuestionsLeftOpen, so the answer is still worked out before any write to the message (upstream_workers_test.go's "the question message was written before its tap was resolved" stays green). Whole repository: go test ./... exits 0, 12 packages ok. The number this row exists to kill is the one the live run of 05:57-05:59 produced: nine questions in the chat for one question the reader was toggling.
 
 ## 4. The machine, live
 

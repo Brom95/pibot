@@ -69,7 +69,13 @@ export function makeDeps(injected?: Partial<Deps>): Deps {
 							return { kind: "answered", value: String(value) };
 						}),
 						new Promise<RunResult>((done) => {
-							timer = setTimeout(() => done({ kind: "timed-out", value: null }), boundMs);
+							// A question he has not answered yet is not a question to give up on. The wait is armed only
+							// when a bound was named (core.armsWait), and the default names none: the reader answers when
+							// he comes back, and the question is still open for him then. A timer armed for a number the
+							// reader never named is what left a question alive with nobody waiting behind it (row 2.7).
+							if (core.armsWait(boundMs)) {
+								timer = setTimeout(() => done({ kind: "timed-out", value: null }), boundMs);
+							}
 							onAbort = () => done({ kind: "no-answer", value: null });
 							if (signal) {
 								if (signal.aborted) onAbort();
@@ -85,7 +91,7 @@ export function makeDeps(injected?: Partial<Deps>): Deps {
 					if (signal && onAbort) signal.removeEventListener("abort", onAbort);
 				}
 			}),
-		boundMs: deps.boundMs || (() => 60 * 60 * 1000),
+		boundMs: deps.boundMs || (() => Infinity),
 		chars: deps.chars || ((s: unknown) => Array.from(String(s || "")).length),
 	};
 }
@@ -170,6 +176,16 @@ async function askSeveralAnswers(deps: Deps, dialogs: Dialogs, question: any, po
 			}
 			return { ended: "answered", line: core.multiAnswerLine(position, total, question, chosen, []), stopped: "" };
 		}
+		// Words that name none of the controls are his own, not a mis-tap. The requirement says a question
+		// that allows several answers ends when he types an answer, and the marks he left behind are not
+		// added to it. Measured live 2026-11-14 05:58-05:59: four of his messages were taken as answers to
+		// this question and the walk swallowed every one of them, because a value that named no control
+		// moved no mark and ended nothing - the reader watched a question that would not close.
+		const bare = core.stripMark(tapped);
+		const named = (Array.isArray(question.options) ? question.options : []).some((option) => core.clean(option.label) === bare);
+		if (!named) {
+			return { ended: "answered", line: core.typedLine(position, total, question, tapped), stopped: "" };
+		}
 		chosen = core.tappedChosen(question, chosen, tapped);
 	}
 }
@@ -252,6 +268,7 @@ export default function activate(pi: { registerTool: (tool: unknown) => void }, 
 		promptSnippet: "Ask the reader a question and get his choice back as a tap.",
 		promptGuidelines: [
 			"Ask once, with everything grouped into 1-4 questions, before the work that would go the wrong way without the answer.",
+			"A question waits without a time limit: it stays open until he answers, so a run that stands waiting on one is waiting, not stuck, and an unanswered question is not a reason to ask him the same thing twice.",
 			"Never write the question as prose and never write a tool call out as text - only this call reaches the reader, and a run that ends on a written-out call ends with nothing in his hands.",
 			"Put the consequence in the description and keep the label short: the label is what he taps, and it lives inside a button.",
 		],

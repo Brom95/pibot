@@ -172,6 +172,23 @@ test("an answer that never comes is given up on at the bound, not held for an ho
 	assert.match(outcome.detail, /the wait ran out/, outcome.detail);
 });
 
+// Row 2.7: the harm was a question that outlived the wait for it. The cure starts where the wait is:
+// by default no bound is named, so nobody gives up on a reader who stepped away.
+test("a question he has not answered stays open instead of dying at a bound nobody named (2.7)", async () => {
+	const waiting = ask(makeDeps(), HANGING, [question()]);
+	const seen = await Promise.race([waiting.then(() => "settled"), new Promise((done) => setTimeout(() => done("waiting"), 25))]);
+	assert.equal(seen, "waiting", "the default wait arms no timer: the question is still open when he comes back");
+});
+
+test("typed words answer a question that allows several answers, and his marks are not added (2.x)", async () => {
+	const host = fakeHost({ select: [core.MARK_OFF + "The centre", "not in either place, in the rules"] });
+	const outcome = await ask(makeDeps(), host.ctx, [question({ multiSelect: true })]);
+	assert.equal(outcome.ok, true, outcome.detail);
+	assert.match(outcome.detail, /the reader answered in his own words: "not in either place, in the rules"/, outcome.detail);
+	assert.doesNotMatch(outcome.detail, /the reader chose/, "the marks he left behind are not added to his words: " + outcome.detail);
+	assert.equal(host.calls.length, 2, "one tap moved a mark, his words closed the question: " + host.calls.map((c) => c.kind).join(","));
+});
+
 test("a caller who aborts is not left waiting on a dialog nobody will answer", async () => {
 	const controller = new AbortController();
 	setTimeout(() => controller.abort(), 1);

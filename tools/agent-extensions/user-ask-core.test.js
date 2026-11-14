@@ -127,6 +127,16 @@ test("a refusal is one act of the reader, and what was not asked is named as not
 	assert.deepEqual(core.notAskedRest(questions, 3), []);
 });
 
+// The bound of a wait is a thing someone has to name. Nothing names one today, and a timer that fires
+// without being named is what left a question open with nobody waiting behind it (row 2.7).
+test("a wait is armed only when someone names a bound (2.7)", () => {
+	assert.equal(core.armsWait(Infinity), false, "the default: no bound named, no timer armed");
+	assert.equal(core.armsWait(3600000), true, "a bound someone named is kept");
+	assert.equal(core.armsWait(0), false, "a bound of nothing waits for nothing");
+	assert.equal(core.armsWait(undefined), false);
+	assert.equal(core.armsWait("60000"), false, "a number in a string arms nothing");
+});
+
 test("an answer that never came is never written as the reader refusing", () => {
 	const q = question();
 	assert.match(core.stoppedLine(1, 2, q, "timed-out"), /the wait ran out/, core.stoppedLine(1, 2, q, "timed-out"));

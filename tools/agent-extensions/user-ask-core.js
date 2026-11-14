@@ -158,6 +158,15 @@ function multiAnswerLine(position, total, question, chosen, declined) {
 	return left.length === 0 ? head + "." : head + "; left out: " + quoted(left) + ".";
 }
 
+// How long a question waits before the tool gives up on it. By default it does not give up: a reader who
+// stepped away answers when he comes back, and the question is still there for him. A bound is only armed
+// when someone names one, and a wait that runs out must never leave the question open behind it - that is
+// the shape the reader met on 2026-11-14, when his words at 05:48 went to a question the tool had abandoned
+// at 02:35 and nothing moved (row 2.7).
+function armsWait(boundMs) {
+	return typeof boundMs === "number" && Number.isFinite(boundMs) && boundMs > 0;
+}
+
 // The answer that never arrived has its own wording: it is not the reader refusing, and an agent that
 // reads "the reader refused" would ask him again instead of looking for a dead interface.
 const STOP_REASONS = {
@@ -241,6 +250,7 @@ module.exports = {
 	NOTHING_CHOSEN_NOTE,
 	MARK_ON,
 	MARK_OFF,
+	armsWait,
 	chars,
 	clean,
 	questionsProblem,
