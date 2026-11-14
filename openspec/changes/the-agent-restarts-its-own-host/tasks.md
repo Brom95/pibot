@@ -11,63 +11,73 @@ through a real accepted ask is closed wrongly.
 
 ## 1. What the machine says today, written down where the next reader will look
 
-- [ ] 1.1 Quote the live prohibition and where it is enforced, so the change is argued against text and not
+- [x] 1.1 Quote the live prohibition and where it is enforced, so the change is argued against text and not
   against memory: the sentence in the live spec, its scenario, and the Go comment that states the same reading.
   - Verify: a dated note in this change carries all three with file and line for each, quoted word for word, and
     says which of them this change narrows; state the note's path and its `wc -l`.
+  - Measured 2026-11-14: openspec/changes/the-agent-restarts-its-own-host/research-what-the-machine-says-about-restart-2026-11-14.md, 77 lines (wc -l). Section 1 quotes all three word for word, each with its place: openspec/specs/telegram-bridge/spec.md:1235-1238 (the clause «SHALL NOT give a run the ability to restart the process that owns it»), the scenario at spec.md:1252-1256 (A run cannot restart its own process), and internal/pi/restart.go:11-16 («not an agent tool, not a command offered to the agent, and not a shell the agent is expected to run: the process that owns a run must not be the one that decides when that run dies»). Section 3 says what this change replaces (the requirement, re-issued as No run reaches the service restart) and what it leaves alone, with the places named: the rebuild door at internal/app/restart.go:88-105, KillMode=mixed pinned at internal/app/unit_window_test.go:157, the restart notices at internal/pi/manager.go:2902-2908.
 
-- [ ] 1.2 Record the reload the reader is paying for today, as numbers: the age of the process answering a
+- [x] 1.2 Record the reload the reader is paying for today, as numbers: the age of the process answering a
   session against the age of the installed extension text, and how many service restarts the day took.
   - Verify: the same note names the six `Stopped → Started` timestamps it counted, the `pi` and `pibot` process
     start times, the installed file mtimes, and the character count the wiring test prints for the descriptions;
     each number is stated with the command that measured it.
+  - Measured 2026-11-14 by the same note, section 2, each number with its command. Restarts of the service today: 6 — journalctl --user -u pibot.service --since today gives Stopped-then-Started pairs at 01:27:17, 07:12:50, 08:38:35, 10:10:25, 10:11:05, 10:58:30. Chats served today: 3 (journalctl --user -u pibot --since today | grep -oE chat=[0-9]+ | sort -u | wc -l). The host answering this session: pid 3234103 (cmd=pi) began 10:59:03, its parent pid 3233920 (cmd=pibot) 10:58:29, read with ps -o lstart=. The extension that host loaded was rewritten at 16:36:20 the same day: stat -c %y on ~/.pi/agent/extensions/workbench/index.ts and openspec-core.js. Tool-description text that host has never read: 6490 characters over six tools, the total=6490 in the DESCRIPTION LENGTHS line the wiring test prints.
 
 ## 2. The tool, red first
 
-- [ ] 2.1 The wiring test asks for the tool by name before the tool exists.
+- [x] 2.1 The wiring test asks for the tool by name before the tool exists.
   - Verify: `node --test tools/agent-extensions/workbench.wiring.test.mjs` fails with the message naming the
     missing tool, then passes after the code lands; quote both lines with their counts of passing tests.
+  - Measured 2026-11-14 in tools/agent-extensions/. The red run: the change's test file against the workbench.ts of HEAD (git show HEAD:tools/agent-extensions/workbench.ts over the file, then restored byte-identical) fails at the module boundary — SyntaxError: The requested module ./workbench.ts does not provide an export named hostSettledGuard — with node --test reporting tests 1, pass 0, fail 1: the file asks for the restart's settle guard before the code has one, so no test in it can run. The green run on the change's own workbench.ts: node --test tools/agent-extensions/workbench.wiring.test.mjs reports tests 56, pass 56, fail 0; the whole directory node --test tools/agent-extensions/ reports tests 143, pass 143, fail 0. Note where this row was worked out of order: the tool code landed before the test that names it, so the red above is the module-load red, not a missing-tool assertion — recorded here rather than smoothed over.
 
-- [ ] 2.2 An accepted ask arms the act, and the host is asked to close once, at settle — never at the ask.
+- [x] 2.2 An accepted ask arms the act, and the host is asked to close once, at settle — never at the ask.
   - Verify: with a fake context that counts shutdown requests, the count is 0 immediately after the accepted ask
     and exactly 1 after the settle handler has run; the marker file names the accepted ask's time; the numbers
     0 and 1 are quoted from the test run.
+  - Measured 2026-11-14 in the wiring test (restart tool, first test), printed by the run rather than asserted alone: RESTART ARMED shuts_after_ask=0 marker={"at":1000,"windowMs":600000,"note":"перезапусти свой процесс после того, как допишешь"} and RESTART SETTLE shutdowns=1. The shutdown counter is 0 immediately after the accepted ask — the ask armed the act and asked pi for nothing — and exactly 1 after hostSettledGuard runs on pi's settle boundary; two further settles leave it at 1, which is the assertion never a second one for one armed ask. The marker names the accepted ask's time (at=1000) and carries the ask's own words into the file that outlives the process.
 
-- [ ] 2.3 The window holds across processes: inside it a second ask refuses, naming the age and the clearing
+- [x] 2.3 The window holds across processes: inside it a second ask refuses, naming the age and the clearing
   moment; past it a fresh process is accepted.
   - Verify: one test asks twice in the same project directory, the second call refused, its text quoting the age
     in whole seconds and the moment the window clears, and the marker unmodified by the refusal (the byte count
     before and after is quoted); then `now` moved past the window, where the ask is accepted.
+  - Measured 2026-11-14 in the wiring test, printed line: RESTART WINDOW marker bytes=39 then=39 sha_same=true refusal=is 59s old. One project directory, asked twice: at clock 1000 the ask armed; at clock 60000 (59s later, inside the 600000ms window) the ask is refused with details.refused true, its text carrying the age it measured (is 59s old), the moment the window clears (runs after 1970-01-01T00:10:00.100Z) and the words that the window belongs to the project directory, so a second session in it shares the same window. The marker is untouched by the refusal: 39 bytes before and 39 after, sha256 identical. At clock 601001, past the window, the ask of a fresh process arms again. No journal line of the refused ask rewrites the marker, and the refusal writes exactly one line beginning self-restart: refused.
 
-- [ ] 2.4 Where the harness offers no shutdown request, the ask refuses and writes no marker.
+- [x] 2.4 Where the harness offers no shutdown request, the ask refuses and writes no marker.
   - Verify: the ask against a context with no shutdown reports the refusal with its reason, and the test asserts
     on the filesystem that no marker file exists at the path the tool would have written; quote the assertion and
     the refusal line.
+  - Measured 2026-11-14 in the wiring test (a harness with no shutdown request). The answer reads: restart_own_host: refused, and nothing was written or ended. This harness gives the extension no shutdown request to make (`ctx.shutdown` is absent), so there is no way for this process to end itself politely — and the test asserts on the filesystem: existsSync(marker) === false, so no marker exists at the path the tool would have written; host.armed stays false and the shutdown counter stays 0. The companion test covers the other unguarded shape: a writeJson that lands nowhere makes the ask refuse with could not be written and read back, armed false, shutdowns 0.
 
-- [ ] 2.5 The act ends no process by any other route: no build, no unit, no signal, no other session.
+- [x] 2.5 The act ends no process by any other route: no build, no unit, no signal, no other session.
   - Verify: `grep` over the new code for `spawn|exec|Kill|systemctl|go build|systemd-run` reports 0 matches
     outside comments, and the wiring test shows a CLI-running spy (the fake `runCli`) never called while an ask
     ran; quote the grep count and the test assertion.
+  - Measured 2026-11-14. The restart code is workbench.ts lines 1004-1118 (HostRestartState, selfRestartTool, hostSettledGuard), 115 lines by sed -n 1004,1118p | wc -l; grep -cE over exactly those lines for spawn|exec\(|child_process|systemctl|systemd-run|go build|\.kill\(|SIGKILL|SIGTERM reports 0 matches. In the wiring test the same claim is asserted where it can be read: the tool's own execute source, matched for that same list, must come back empty (assert.deepEqual(forbidden, [])), and the CLI spy f.calls.cli.length is 0 after the accepted ask and 0 after the settle boundary — so neither half of the act reaches a child process, a build or a signal.
 
 ## 3. The description pays for its own text
 
-- [ ] 3.1 The registration test says seven tools, and the cost of the seventh description is printed and paid
+- [x] 3.1 The registration test says seven tools, and the cost of the seventh description is printed and paid
   for, not assumed.
   - Verify: the `DESCRIPTION LENGTHS` line printed by the test, quoted with the seventh tool's length and the new
     total, and the budget line raised to that measured total with the number it now holds.
+  - Measured 2026-11-14, the line the test prints: DESCRIPTION LENGTHS now: openspec_query=2048 openspec_row_close=884 openspec_change=1299 openspec_install_state=598 openspec_install_update=746 openspec_project=915 restart_own_host=1489 total=7979 | the six, after the 2026-11-13 change: total=6490. So the seventh tool cost 1489 characters, and the budget line now reads total <= 8000 with the message naming the printed 7979 and the printed 1489. The registration test is renamed the extension registers exactly the seven tools the project keeps and its list carries restart_own_host; a second new test requires the extension to subscribe to exactly tool_call and agent_settled; tools/agent-extensions/installer.test.mjs EXPECTED.workbench carries the seven names, and it checks them against the copy the installer laid down, loaded through pi's own jiti loader — tests 143, pass 143, fail 0.
 
-- [ ] 3.2 The description says what the tool never touches, what it cannot check, and where the other restart
+- [x] 3.2 The description says what the tool never touches, what it cannot check, and where the other restart
   lives.
   - Verify: the generic test over every registered tool passes with the new member, and a named assertion in the
     wiring test requires the description to carry the window, the refusal of the service restart, the words that
     the reader's word cannot be verified by the tool, and the rule about asking a question in the same turn;
     quote the assertion's name and its passing line.
+  - Measured 2026-11-14: the test the extension registers exactly the seven tools and the named test the restart description carries the window, the service, and what the tool cannot check (3.2) both pass, and the generic test every tool this extension registers describes its parameters and its own limits (4.2) passes over all seven members. The assertions the 3.2 test makes on the text the agent reads before calling: /ten minutes|PIBOT_SELF_RESTART_WINDOW_MS/ for the window, /cannot check that/ for the fact that the reader's word is not verified by the tool, /no build, no service manager/ for what it never touches, /(reader's restart command|Go code)/ for where the other restart lives, and over description plus promptGuidelines /question open when the host ends|leave a question open/ for the rule against asking in the same turn. The note parameter is named in the description and carries its own sentence of 218 characters.
 
 ## 4. Installed, and then measured in the act
 
-- [ ] 4.1 Install the extension into the machine and read the copy back.
+- [x] 4.1 Install the extension into the machine and read the copy back.
   - Verify: the installer's self-check line, quoted with its match, differ and missing counts, and the number of
     files it says it changed.
+  - Measured 2026-11-14 by tools/agent-extensions/install.sh. Its own line for this run: agent extensions: 0 installed, 0 updated, 4 unchanged -> /home/brom/.pi/agent/extensions — the copy on the machine is the bytes of the committed workbench.ts (the run before that line had said updated /home/brom/.pi/agent/extensions/workbench/index.ts - the bytes here were the ones this installer left, and workbench.ts has moved on). Read back from the installed path: grep -c over ~/.pi/agent/extensions/workbench/index.ts for restart_own_host and hostSettledGuard returns 10 lines. The installer's own activation line is the reason rows 4.2-4.4 are left open for another process: a NEW pi process is what loads them; a running pi keeps the tools it started with.
 
 - [ ] 4.2 The live act: an accepted ask ends this session's host, the reader keeps the answer, and the fresh
   process reads the new code.
