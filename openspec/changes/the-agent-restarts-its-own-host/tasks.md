@@ -82,9 +82,11 @@ through a real accepted ask is closed wrongly.
 - [ ] 4.2 The live act: an accepted ask ends this session's host, the reader keeps the answer, and the fresh
   process reads the new code.
   - Verify: the journal lines quoted — the `self-restart:` line for the accepted ask with the window it wrote,
-    `onProcessExit` for that host with `draft=""` and no "Agent process exited unexpectedly" sent to the chat,
-    and no `Stopped pibot.service` line at that moment; and the fresh process proving the code is loaded by
-    asking the same tool and coming back refused inside the window, with the age it names.
+    `onProcessExit` for that host (the draft it carried is printed as it stood at entry, and the line row 5.2
+    adds in that same second says the mark came off and the dead session was let go) with no "Agent process
+    exited unexpectedly" sent to the chat, and no `Stopped pibot.service` line at that moment; and the fresh
+    process proving the code is loaded by asking the same tool and coming back refused inside the window, with
+    the age it names.
 
 - [ ] 4.3 The reach claim, live: one host ended, nothing else moved.
   - Verify: the `pibot` pid read before and after the act is the same number, and the `pi` pid differs; both
