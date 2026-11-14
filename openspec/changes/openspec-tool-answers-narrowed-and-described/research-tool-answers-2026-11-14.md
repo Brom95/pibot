@@ -89,3 +89,10 @@ the chat, and it waits for this run's end to be recorded. The process that start
 this change: ask the two questions live - `openspec_query { action: "spec", args: { item: "telegram-bridge" } }`,
 then the number the list prints for the requirement the old answer used to cut - write that reading here, close
 row 7.1 with it, and archive the change: the same tap named the archive as the step that follows the reading.
+
+**One value, two names.** Inside the same window, `openspec_query` made 12 calls: 8 answered, 4 refused for an
+argument the chosen action does not read. Two of the four asked `validate` with `args.change` while that action
+reads `item` - the other name the same tool uses everywhere else - and the refusal named `item, store`. Those
+refusals are what this repository's own spec asks for, and the window still paid for them: the question came back
+a second time, with the other word. The other two refusals were earned: an `instructions` call with no `kind`, and
+one batch question missing its change.
