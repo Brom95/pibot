@@ -95,3 +95,57 @@ through a real accepted ask is closed wrongly.
   - Verify: the answer text that reached the chat, quoted from the session record, with the timestamp of the
     journal line that delivered it, and the sentence naming the reader's `/restart` as the way a Go change is
     reloaded.
+
+## 5. What the ending of a self-ended host leaves in the chat (Go)
+
+Rows 5.2 and 5.3 are the work row 4.2's `draft=""` demands: that row stays the live measurement of this section,
+and no row here is closed by a journal line — a journal line closes 4.2 and nothing else.
+
+- [ ] 5.1 Write the reading before touching Go: the journal of the act of 2026-11-14, from `emit run_end` to the
+  delivery 4 min 3 s later, with each timestamp, and the branch of `onProcessExit` that took "nothing to
+  finalise" while a draft was open.
+  - Verify: a dated note in this change quotes those journal lines with their timestamps and names the file and
+    line of that branch; state the note's path and its `wc -l`.
+
+- [ ] 5.2 `onProcessExit` ends the draft of a run that had already settled — red test first, then the fix.
+  - Verify: a new case in `internal/pi/manager_test.go` (a non-detached session already marked idle, a draft
+    open, its process exiting) asserts the terminal run event for that draft is published and the session keeps
+    no draft mark after the ending, and that `TestOnProcessExitPublishesRunError` and
+    `TestOnProcessExitFinalizesRunningSession` still pass; `go test ./internal/pi/ -run TestOnProcessExit`
+    quoted with its case names and counts.
+
+- [ ] 5.3 A successor draft left with no run behind it is not kept alive by the replay pass — red test first.
+  - Verify: a new case in `internal/bot/draft_replay_test.go` asserts that once the run's ending and its host's
+    exit are recorded, the replay pass finds no live draft for that chat and the block that draft carried had its
+    ending once — delivered or left out by the rule a closed draft already follows; and
+    `TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun` still passes. Quote the runner line for
+    `go test ./internal/bot/ -run DraftReplay` with both case names.
+
+- [ ] 5.4 The Go suites that section 5 touches are green together.
+  - Verify: `go build ./... ` and `go test ./internal/pi/ ./internal/bot/ ./internal/manager/` quoted with their
+    package counts and any failure named.
+
+## 6. The emergency ask reaches the door when a restart is held (Go)
+
+- [ ] 6.1 Escalation, red first: the emergency ask naming a conversation whose restart is held behind its own run
+  cuts the run, closes its record as cut, and asks the door — where today it answers "one restart is already
+  underway".
+  - Verify: a new case in `internal/manager/drain_reboot_test.go` asserts the outcome is issued, the door is
+    called exactly once for the held request and the emergency ask together, and a later ending of that record
+    asks nothing further; and the four existing reboot cases still pass. Quote `go test ./internal/manager/ -run
+    Reboot` with the case names.
+
+- [ ] 6.2 A held restart belonging to another chat is left alone by this emergency.
+  - Verify: a second new case asserts an emergency ask naming chat B neither cuts nor issues chat A's held
+    request, and the door is asked once for B; `TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain` still
+    passes; same runner, both case names quoted.
+
+- [ ] 6.3 The chat is told which of the two paths acted, in the escalation's own words.
+  - Verify: the wording table entry the escalation answers with is named, and a case in
+    `internal/bot/emergency_stop_test.go` asserts the escalated emergency ask is answered with the line naming
+    the run cut and the process replaced — never with the "already planned" refusal; `go test ./internal/bot/
+    -run TestAReboot` quoted with its counts.
+
+- [ ] 6.4 Nothing in the interruption paths regressed.
+  - Verify: `go test ./internal/manager/ ./internal/bot/` quoted with counts, and any failing case named rather
+    than described away.

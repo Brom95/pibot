@@ -80,3 +80,46 @@ the workbench cannot see that a question is in flight, because the question tool
 instance with no shared memory. So the description states the rule: do not ask the reader a question and end the
 host in the same turn, because the answer would arrive at a process that is gone. Row 2.5 pins the narrower
 claim the code can pin — that the ask runs no build, no unit and no signal.
+
+### 9. The ending of a self-ended host closes the draft it left open
+
+The first live act was measured on 2026-11-14 in this project's own journal, and it is the reading that opened
+this decision. The run settled and its answer went out: `19:27:53 emit run_end chat=123456789 draft="3"`,
+`19:27:54 agent notice chat=123456789 kind=settled`, `19:27:54 bot: draft closed chat 123456789: "232" -> "233"
+outcome=taken blocks=4`. Then the host's own ending: `19:27:54 onProcessExit chat=123456789 detached=false
+status="idle" draft="3"` — and the branch that branch takes is the one that says "no run in flight for this
+session: nothing to finalise" (`internal/pi/manager.go:1007-1012`), so the successor draft 233 — opened at the
+run's closing for a block that run would never carry — was left open. It was then replayed on the quiet timer
+four times (`bot: draft replayed … draft_id=233 blocks=1 quiet=30s` at 19:28:24, 19:28:55, 19:29:25, 19:29:55)
+and delivered at 19:31:57, **4 min 3 s after the run's end**; the reader's «я вижу блок мыслей, но не финальный
+отчет» at 19:33:09 sits inside that window.
+
+So the ending, not the timer, is where the draft is closed. The alternative considered was to make the replay
+timer shorter or to special-case an idle chat in the replay pass: rejected, because the timer is what makes the
+orphan visible late rather than never, and a shorter timer would deliver a block that has no run behind it sooner
+without ever deciding what its ending is. The second alternative — leaving the draft open and clearing only the
+session's `draftID` — is rejected too: it is how the session stops believing in the draft while the chat goes on
+looking at one.
+
+Row 4.2's Verify line already asks for `onProcessExit … draft=""`; this decision is the work that line demands,
+and the line stays the measurement.
+
+### 10. An emergency ask escalates the restart it finds held
+
+`/reboot` and `/restart` were built apart on purpose, and the reason is in the code: `internal/bot/restart.go:24-29`
+says `/restart` is held behind the run in flight and "never arrives at all when the run will not end", and the
+drain's own comment (`internal/manager/drain.go:697-705`) names the 4 min 18.7 s of standing still that motivated
+the emergency path. Yet `RequestReboot` refuses when a request is already held — `internal/manager/drain.go:725-741`
+returns `RestartAlreadyPending` with the reason "two rebuilds for one reader's complaint". Measured on the same
+journal: `19:34:00 /restart → restart pending, it will be issued when the run in flight settles`, then eleven
+seconds later `19:34:11 /reboot → reboot request collapsed, one restart is already underway`, and the new process
+appeared at `19:35:24` — **84 s**, with the emergency control adding nothing to it.
+
+The collapse's reason holds for two ordinary requests: one rebuild per complaint. It does not hold for this pair,
+because the two requests do not want the same thing — the held one waits for an ending, the emergency one wants
+the waiting to stop. Escalating is what keeps the door single: the emergency ask cuts the run, gives up on its
+record, asks the door once, and clears the held request so the later ending of that record cannot ask a second
+time. Alternatives considered: answer the emergency ask with a line saying a restart is coming soon (rejected —
+that is the current behaviour, and it is what made an emergency control read as a no-op while a run stood still);
+and letting `RequestReboot` ask the door a second time without clearing the held flag (rejected — that is the two
+rebuilds the existing comment is right to refuse).
