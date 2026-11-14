@@ -39,3 +39,9 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 4. **A research step goes beyond the checkout.** Inside an OpenSpec change or on a plain request of the reader,
    search the internet. A fact the repository does not hold is usually one search away, and a guess about it
    costs more than the search did.
+
+5. **A script handed to a tool is passed as written, so the quoting inside it belongs to the writer.** JavaScript
+   given to `codemode` is source, not a string: a template literal ends at the first backtick, and a here-document
+   ends at the first line that matches its name. Text meant for another program - a commit message, a quoted
+   sentence, a file's contents - is a separate value, never text folded into one. Measured 2026-11-14: a batch of
+   six edits died on one backtick in a commit message, and had to be written again.
