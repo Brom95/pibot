@@ -1,0 +1,106 @@
+# Spec delta: telegram-ui-menu
+
+## MODIFIED Requirements
+
+### Requirement: Render consistent inline keyboards
+The system SHALL render Telegram inline keyboards using a unified builder that always produces a `inline_keyboard` structure with rows of buttons. Each row of a menu keyboard carries exactly one control: a menu is read as a column, and no control is packed beside another control.
+
+#### Scenario: Keyboard has consistent structure
+- **WHEN** a screen renders an inline keyboard
+- **THEN** the keyboard is a map with an `inline_keyboard` key containing an array of row arrays
+
+#### Scenario: Every row carries one control
+- **WHEN** any menu screen of the bridge is rendered
+- **THEN** every row of its keyboard holds one control and nothing else
+- **AND** controls that today share a row — the two emergency controls, the detail levels of one stream, a confirmation and its refusal, the paging controls — each occupy their own row
+
+### Requirement: Apply pagination when items exceed threshold
+The system SHALL paginate any list screen when the number of items exceeds the pagination threshold, using a bounded number of items per page, and that bound SHALL come from the screen's row budget: the rows its own controls do not need.
+
+#### Scenario: General list paginates at 5 items
+- **WHEN** a general list screen has more than 5 items
+- **THEN** the system paginates the list with a bounded number of items per page, inside the row budget
+
+#### Scenario: Session list paginates by row constraint
+- **WHEN** a project's session list has more than 7 sessions, the number that fits alongside the sessions screen's own controls within a ten-row keyboard
+- **THEN** the system paginates at 5 sessions per page, the rows left after New session, Back, Manage and the paging controls
+
+### Requirement: Wrap layout to respect Telegram limits
+The system SHALL keep every menu screen within its own row budget of ten controls, paginating a list rather than packing controls beside one another to fit it. Telegram states no row count and no per-row button count for an inline keyboard (the `InlineKeyboardMarkup` type page, core.telegram.org/bots/api/types/inlinekeyboardmarkup.md, read 2026-11-14), so the budget is this project's own screen rule: a keyboard over it is reported in the log rather than refused, because a refused keyboard is a screen the reader never gets.
+
+#### Scenario: Keyboard fits Telegram limit
+- **WHEN** a screen renders an inline keyboard
+- **THEN** the keyboard carries at most ten rows, one control each
+
+#### Scenario: A screen over the budget is reported, not dropped
+- **WHEN** a rendered keyboard carries more rows than the budget
+- **THEN** the keyboard is still shown to the reader
+- **AND** the log names the row count and the screen it belongs to
+
+## ADDED Requirements
+
+### Requirement: A menu is redrawn on the message its control was pressed on
+The system SHALL, when the reader presses a control of one of its own menu screens, draw the resulting screen on the message that carried the pressed control instead of putting another message in front of him. A screen he reached by typing a command is drawn in a message of its own, and a press whose outcome is a word rather than a screen keeps the shape it has today.
+
+#### Scenario: A setting re-rendered after a tap
+
+- **WHEN** the reader presses a control of a settings screen and that screen is drawn again with its state moved
+- **THEN** the message that carried the pressed control is rewritten with the new marks and live controls
+- **AND** no second copy of that screen is put in the chat
+
+#### Scenario: A press that opens another screen
+
+- **WHEN** the reader presses a control that opens a child screen, or moves a list to another page
+- **THEN** the message he pressed on carries that screen and its controls
+- **AND** no new message is sent for it
+
+#### Scenario: A screen asked for by a typed command
+
+- **WHEN** the reader types a command that shows a menu screen
+- **THEN** that screen reaches the chat as a message of its own, since there is no message of his to rewrite
+
+#### Scenario: A rewrite the transport refuses
+
+- **WHEN** the edit of the pressed message is refused, because that message is gone or the chat moved
+- **THEN** the screen reaches the reader as a message of its own, with its controls
+- **AND** the log names the message id that could not be rewritten
+
+#### Scenario: A press that answers with a word is not a screen
+
+- **WHEN** a press starts a session, registers a project, or removes sessions
+- **THEN** the word it answers with goes on the message he pressed on, and that message's controls are taken away
+- **AND** the redraw of screens does not turn that word into a menu
+
+#### Scenario: An older copy of a screen is pressed
+
+- **WHEN** the chat holds more than one copy of a menu screen and the reader presses a control on an older copy
+- **THEN** the copy he pressed on is the one that is rewritten
+- **AND** the control answers the same thing it answers on the newest copy
+
+### Requirement: A control carries the state it changes
+
+A menu control that changes state SHALL carry that state in its label as a mark: `☑` when the state is held or kept, `☐` when it is not. The mark SHALL NOT travel in the callback payload, which names the control by its key as today. The screen's own text still names the state in words.
+
+#### Scenario: A switch shows its state as a mark
+
+- **WHEN** a reader is shown a switch that is on
+- **THEN** its control label begins with `☑` and carries no word for on or off
+- **AND** a switch that is off carries `☐`
+
+#### Scenario: A group of choices marks the held one
+
+- **WHEN** a screen offers several values for one setting, a delivery cadence or a detail level
+- **THEN** exactly one control of that group carries `☑`
+- **AND** each other control of that group carries `☐`
+
+#### Scenario: The mark stays out of the callback
+
+- **WHEN** the reader presses a marked control
+- **THEN** the payload the daemon receives is the payload that control carried before any mark was added to its label
+- **AND** no mark character reaches it
+
+#### Scenario: The screen text still names the state in words
+
+- **WHEN** a screen shows a setting's state
+- **THEN** the body of that screen names the state in words
+- **AND** those words are the state the marks on its controls carry
