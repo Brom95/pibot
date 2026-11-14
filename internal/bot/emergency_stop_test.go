@@ -309,23 +309,23 @@ func TestTheStartScreenCarriesBothEmergencyControls(t *testing.T) {
 		}
 	}
 
-	// The two are one row: a reader in front of a run that will not end has to find both doors in the
-	// place he is already looking, not on a screen he has to open first.
-	if len(rows) > 0 {
-		inOneRow := false
-		for _, row := range rows {
-			have := map[string]bool{}
-			for _, btn := range row {
-				text, _ := btn["text"].(string)
-				have[text] = true
-			}
-			if have[tui.Sentence(tui.MenuStopRun)] && have[tui.Sentence(tui.MenuRebootNow)] {
-				inOneRow = true
-			}
+	// Each control on its own row, and the two sit last in the column. They were one row of two controls until
+	// 2026-11-14, on the argument that a reader in front of a run that will not end should find both doors where
+	// he is already looking. The Master chose the column over that packing (change every-menu-redrawn-in-its-
+	// message, decision 4), and the doors are still the last thing on the screen: what a reader reaches for in a
+	// hurry is now two rows down instead of one row wide.
+	last := -1
+	for i, row := range rows {
+		if len(row) != 1 {
+			t.Fatalf("row %d of the start screen carries %d controls; a menu row carries one", i, len(row))
 		}
-		if !inOneRow {
-			t.Fatalf("the two emergency controls were split across rows: %v", keyboard["inline_keyboard"])
+		text, _ := row[0]["text"].(string)
+		if text == tui.Sentence(tui.MenuStopRun) || text == tui.Sentence(tui.MenuRebootNow) {
+			last = i
 		}
+	}
+	if last != len(rows)-1 {
+		t.Fatalf("the emergency controls are not the end of the column: %v", keyboard["inline_keyboard"])
 	}
 }
 

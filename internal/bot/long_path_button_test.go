@@ -90,9 +90,9 @@ func TestEveryDirectoryButtonFitsWhatAButtonCanCarry(t *testing.T) {
 	rendered := map[string][]string{
 		"start screen":    keyboardCallbackData(b.StartScreenKeyboard(42)),
 		"project list":    keyboardCallbackData(b.keyboard(b.projectListRows(deep, []string{deep}, 1))),
-		"sessions screen": keyboardCallbackData(b.sessionListKeyboard(deep, nil, 1, nil)),
+		"sessions screen": keyboardCallbackData(b.keyboard(b.sessionListRows(deep, nil, 1))),
 	}
-	if err := b.SendDirBrowser(ctx, 42, deep); err != nil {
+	if err := b.SendDirBrowser(ctx, 42, deep, nil); err != nil {
 		t.Fatalf("SendDirBrowser: %v", err)
 	}
 	rendered["directory browser"] = keyboardCallbackData(lastMenuMarkup(ft))
@@ -129,7 +129,7 @@ func TestADirectoryPressTravelsBackToTheDirectoryTheButtonWasRenderedFor(t *test
 	b.cfg.TelegramAllowedUserID = 1
 	ctx := context.Background()
 
-	if err := b.SendDirBrowser(ctx, 42, deep); err != nil {
+	if err := b.SendDirBrowser(ctx, 42, deep, nil); err != nil {
 		t.Fatalf("SendDirBrowser: %v", err)
 	}
 	menuKeys := keyboardCallbackData(lastMenuMarkup(ft))

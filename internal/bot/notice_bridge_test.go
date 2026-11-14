@@ -29,8 +29,10 @@ func TestAOneWayNoticeFromTheAgentSideIsShownOnceInAQuietChat(t *testing.T) {
 	if len(ft.drafts) != 0 {
 		t.Fatalf("a notice that is not a run opened %d live draft(s): %v", len(ft.drafts), ft.calls)
 	}
-	if len(ft.sentTexts) != 0 {
-		t.Fatalf("a notice invented %d plain message(s): %q", len(ft.sentTexts), ft.sentTexts)
+	// The words the reader read are recorded once, in the channel the message went out by. A plain send
+	// beside the rich one would be the duplicate this test is about.
+	if len(ft.plainSends) != 0 {
+		t.Fatalf("a notice invented %d plain message(s): %v", len(ft.plainSends), ft.plainSends)
 	}
 	if len(ft.finalizes) != 1 {
 		t.Fatalf("the chat was shown %d message(s) for one notice, want exactly 1: %v", len(ft.finalizes), ft.calls)

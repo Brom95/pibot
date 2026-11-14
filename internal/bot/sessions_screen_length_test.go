@@ -44,7 +44,7 @@ func TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands(t *te
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 
-	if err := b.SendSessionList(context.Background(), 42, "/home/user/go/project-x", 1); err != nil {
+	if err := b.SendSessionList(context.Background(), 42, "/home/user/go/project-x", 1, nil); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
 	if len(ft.sentTexts) == 0 {

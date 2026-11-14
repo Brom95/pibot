@@ -11,21 +11,22 @@ func (p Pagination) HasPagination() bool {
 	return p.TotalPages > 1
 }
 
-// PaginationRow builds a pagination row with Prev, Next, and an optional
-// action button (e.g. Manage). When page==1, Prev is omitted; when
-// page==TotalPages, Next is omitted.
-func PaginationRow(p Pagination, pageCb func(page int) string, action *Button) Row {
-	row := Row{}
+// PaginationRows builds the paging controls of a list screen, one control per row: Prev when there is a page
+// before this one, the optional action control (e.g. Manage), Next when there is a page after it. It used to
+// answer a single Row holding all three side by side, which is what a row of a menu no longer is (change
+// every-menu-redrawn-in-its-message, decision 4: the reader chose the column over packing).
+func PaginationRows(p Pagination, pageCb func(page int) string, action *Button) []Row {
+	rows := []Row{}
 	if p.Page > 1 {
-		row = append(row, Button{"⬅", pageCb(p.Page - 1), false})
+		rows = append(rows, Row{Button{"⬅", pageCb(p.Page - 1), false}})
 	}
 	if action != nil {
-		row = append(row, *action)
+		rows = append(rows, Row{*action})
 	}
 	if p.Page < p.TotalPages {
-		row = append(row, Button{"➡", pageCb(p.Page + 1), false})
+		rows = append(rows, Row{Button{"➡", pageCb(p.Page + 1), false}})
 	}
-	return row
+	return rows
 }
 
 // GeneralPagination computes pagination for general lists (threshold 5).
@@ -44,12 +45,26 @@ func GeneralPagination(total int, page int) Pagination {
 	return Pagination{Page: page, TotalPages: pages}
 }
 
-// SessionListPagination computes pagination for the session list.
-// The session list has 2 fixed rows (New session, pagination controls), so it paginates
-// at 6 sessions per page when there are more than 6 sessions, fitting
-// within Telegram's 8-row inline keyboard limit: New session + 6 sessions + pagination row = 8 rows.
-func SessionListPagination(total int, page int) Pagination {
-	return PaginateSessions(total, page, 6)
+// The two page sizes of the sessions screen, derived from the screen rule this layer states: ten rows, one
+// control each. New session, Manage and Back are the rows the screen spends before it shows a session, so a
+// list that fits beside them is 7 sessions on one page; past that the screen pays Prev and Next two rows more
+// and shows 5. Change every-menu-redrawn-in-its-message, decision 4, and the numbers a test quotes.
+const (
+	SessionsPerPageUnpaginated = MaxRows - 3
+	SessionsPerPagePaginated   = MaxRows - 5
+)
+
+// SessionListPagination paginates the sessions list at the number of rows its screen has left for sessions, and
+// answers that number with it: a list that fits beside the screen's own controls is one page of them, a longer
+// list pays two rows for Prev and Next. The screen used to spend rows on a control per agent command as well,
+// and the page size moved with how many commands the agent happened to report; the Master took those rows back
+// for the sessions on 2026-11-14 (row 4.1 of the same change).
+func SessionListPagination(total int, page int) (Pagination, int) {
+	perPage := SessionsPerPageUnpaginated
+	if total > perPage {
+		perPage = SessionsPerPagePaginated
+	}
+	return PaginateSessions(total, page, perPage), perPage
 }
 
 // PaginateSessions paginates a list at a caller-chosen page size, so a screen can
@@ -72,18 +87,18 @@ func PaginateSessions(total int, page int, perPage int) Pagination {
 	return Pagination{Page: page, TotalPages: pages}
 }
 
-// SessionListRows computes the total rows needed for a session list screen.
-// Rows: New session (1) + sessions shown + controls (1); pagination row replaces Back when paginated.
-func SessionListRows(total int, paginated bool) int {
-	sessionsShown := total
-	if paginated {
-		sessionsShown = 6
+// SessionListRows answers how many rows the sessions screen carries: New session, the sessions it shows, the
+// paging controls when the list runs over, Manage, and the way back. It is the arithmetic behind the two page
+// sizes above, stated where a test can check a screen against the budget without building one.
+func SessionListRows(total int) int {
+	p, perPage := SessionListPagination(total, 1)
+	shown := total
+	if shown > perPage {
+		shown = perPage
 	}
-	rows := 1 + sessionsShown // New session + sessions
-	if paginated {
-		rows += 1 // pagination row (includes Back)
-	} else {
-		rows += 1 // Back
+	rows := 1 + shown + 2 // New session, the sessions, Manage, Back
+	if p.HasPagination() {
+		rows += 2 // Prev and Next, each on its own row
 	}
 	return rows
 }

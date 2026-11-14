@@ -547,7 +547,7 @@ func newMenuCadenceBot(t *testing.T, mode manager.Cadence) (*Bot, *fakeTransport
 func TestDetailMenuCarriesTheDeliveryControl(t *testing.T) {
 	b, ft, _, ctx := newMenuCadenceBot(t, manager.CadenceEachBlock)
 
-	if err := b.SendDetailMenu(ctx, 42); err != nil {
+	if err := b.SendDetailMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendDetailMenu: %v", err)
 	}
 	btn, ok := menuButtonByCallback(menuRows(ft), tui.CadenceActionCallback())
@@ -559,9 +559,10 @@ func TestDetailMenuCarriesTheDeliveryControl(t *testing.T) {
 		t.Errorf("the delivery control reads %q, want the table's %q", text, tui.Sentence(tui.CadenceSubmenu))
 	}
 	// The header names the cadence the chat holds, so the reader knows what he is about to change
-	// without opening the control first.
+	// without opening the control first. The menu reaches the chat as a rich message now
+	// (every-menu-redrawn-in-its-message, decision 3), so the header is read out of that message.
 	ft.mu.Lock()
-	header := ft.plainSends[len(ft.plainSends)-1].text
+	header := richMessageText(ft.finalizes[len(ft.finalizes)-1].rm)
 	ft.mu.Unlock()
 	if !strings.Contains(header, "Delivery") {
 		t.Errorf("the detail menu's own text does not name the delivery setting: %q", header)
@@ -573,7 +574,7 @@ func TestDetailMenuCarriesTheDeliveryControl(t *testing.T) {
 func TestCadenceControlOffersBothCadencesAndMarksTheHeldOne(t *testing.T) {
 	b, ft, _, ctx := newMenuCadenceBot(t, manager.CadenceWindows)
 
-	if err := b.SendCadenceMenu(ctx, 42); err != nil {
+	if err := b.SendCadenceMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendCadenceMenu: %v", err)
 	}
 	rows := menuRows(ft)
@@ -658,27 +659,32 @@ func TestAValueNamingNoCadenceIsNotAbsorbedIntoTheDefault(t *testing.T) {
 
 // --- 4.3: leaving the control still sends valid Telegram MarkdownV2 text ----------------------
 
-// TestBackNavigationFromTheDeliveryControlSendsValidTelegramV2Text pins both halves of the way out: the text the
-// chat is sent is the table's own sentence escaped once and sent as MarkdownV2 - the cadence sentences
-// carry a dash and a comma, which are MarkdownV2 characters - and the back row leaves the submenu for the
-// detail menu it sits in, instead of re-offering the screen the reader is standing on.
-func TestBackNavigationFromTheDeliveryControlSendsValidTelegramV2Text(t *testing.T) {
+// TestTheDeliverySubmenuReachesTheReaderWithAWayOut owns both halves of the way out of the submenu: the words
+// the chat is given are the table's own sentences - the cadence sentences carry a dash and a comma, which are
+// MarkdownV2 characters and must not be read as markup - and the way back leaves the submenu for the detail
+// menu it sits in, instead of re-offering the screen the reader is standing on.
+//
+// The words reach him in the rich shape now (every-menu-redrawn-in-its-message, decision 3), which is why the
+// assertion reads the blocks rather than a MarkdownV2 string: in that shape the escaping is structural, and the
+// sentence the reader reads is the sentence the table holds. The plain shape still has to escape correctly - it
+// is the second rung of the redraw ladder - and TestThePlainRungOfARedrawCarriesTelegramSafeText owns that.
+func TestTheDeliverySubmenuReachesTheReaderWithAWayOut(t *testing.T) {
 	b, ft, _, ctx := newMenuCadenceBot(t, manager.CadenceWindows)
 
-	if err := b.SendCadenceMenu(ctx, 42); err != nil {
+	if err := b.SendCadenceMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendCadenceMenu: %v", err)
 	}
 	ft.mu.Lock()
-	last := ft.plainSends[len(ft.plainSends)-1]
+	last := ft.finalizes[len(ft.finalizes)-1]
 	ft.mu.Unlock()
-	if last.parseMode != "MarkdownV2" {
-		t.Fatalf("the submenu was sent with parse mode %q, want MarkdownV2", last.parseMode)
-	}
-	if last.text != tui.ToTelegram(tui.CadenceMenu(tui.CadenceWindows)) {
-		t.Fatalf("the submenu text is not the table's sentence escaped once:\n got %q\nwant %q", last.text, tui.ToTelegram(tui.CadenceMenu(tui.CadenceWindows)))
+	text := richMessageText(last.rm)
+	for _, want := range []string{tui.Sentence(tui.CadenceWindows), tui.Sentence(tui.CadenceEachBlock)} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the submenu the reader is given does not name the cadence %q: %q", want, text)
+		}
 	}
 	for _, bad := range []string{"\n\n", "\x00"} {
-		if strings.Contains(last.text, bad) {
+		if strings.Contains(text, bad) {
 			t.Fatalf("the submenu text carries %q, which Telegram will not render", bad)
 		}
 	}
@@ -690,6 +696,55 @@ func TestBackNavigationFromTheDeliveryControlSendsValidTelegramV2Text(t *testing
 	}
 	if text, _ := back["text"].(string); text != tui.Sentence(tui.BackShort) {
 		t.Errorf("the back row reads %q, want the table's %q", text, tui.Sentence(tui.BackShort))
+	}
+}
+
+// TestThePlainRungOfARedrawCarriesTelegramSafeText is the second rung of the redraw ladder: when the rich edit
+// of the pressed message is refused, the screen goes over as a plain MarkdownV2 edit, and there the escaping is
+// not structural - the cadence sentences carry a dash and a comma, and an unescaped one is a message Telegram
+// answers with an error. This is the guarantee the menu screens used to lean on for every send, and it lives on
+// in the rung that still sends plain text.
+func TestThePlainRungOfARedrawCarriesTelegramSafeText(t *testing.T) {
+	b, ft, _, ctx := newMenuCadenceBot(t, manager.CadenceWindows)
+
+	// The press names the message the submenu was drawn on, which is the message the redraw rewrites.
+	press := &telegram.TelegramCallbackQuery{
+		ID:   "1",
+		Data: tui.CadenceActionCallback(),
+		Message: &telegram.TelegramMessage{
+			ID:   601,
+			Chat: telegram.TelegramChat{ID: 42, Type: "private"},
+			Date: 1,
+			Text: "Detail",
+		},
+	}
+	// The first rung is refused, the way Telegram refuses a rich edit on a message it will not take that
+	// shape for: the bridge moves to the plain rung without being told to.
+	ft.editRichErrs = []error{&telegram.APIError{Method: "editMessageTextRich", Code: 400, Description: "Bad Request: can't parse entities"}}
+
+	if err := b.HandleCallbackQuery(ctx, press); err != nil {
+		t.Fatalf("HandleCallbackQuery(cadence-menu): %v", err)
+	}
+	ft.mu.Lock()
+	plain := ft.plainEdits[len(ft.plainEdits)-1]
+	refused := ft.refusedRichEdits
+	ft.mu.Unlock()
+	if len(refused) != 1 || refused[0] != 601 {
+		t.Fatalf("the rich refusal was not answered on the message it named: %v", refused)
+	}
+	if plain.parseMode != "MarkdownV2" {
+		t.Fatalf("the plain rung was sent with parse mode %q, want MarkdownV2", plain.parseMode)
+	}
+	if plain.text != tui.ToTelegram(tui.CadenceMenu(tui.CadenceWindows)) {
+		t.Fatalf("the plain rung is not the table's sentence escaped once:\n got %q\nwant %q", plain.text, tui.ToTelegram(tui.CadenceMenu(tui.CadenceWindows)))
+	}
+	for _, bad := range []string{"\n\n", "\x00"} {
+		if strings.Contains(plain.text, bad) {
+			t.Fatalf("the plain rung carries %q, which Telegram will not render", bad)
+		}
+	}
+	if plain.markup == nil {
+		t.Fatal("the plain rung lost the submenu's controls")
 	}
 }
 

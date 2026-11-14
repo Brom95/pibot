@@ -44,7 +44,7 @@ func TestASessionListAskOnABridgeWithoutTheSessionCapabilityIsRefusedWithItsReas
 	dir := "/tmp/alpha"
 	b, _, ft := cataloglessBridge(t, dir)
 
-	if err := b.SendSessionList(context.Background(), 42, dir, 1); err != nil {
+	if err := b.SendSessionList(context.Background(), 42, dir, 1, nil); err != nil {
 		t.Fatalf("the refusal itself failed: %v", err)
 	}
 

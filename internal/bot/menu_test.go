@@ -239,10 +239,15 @@ func TestLiveMenuNamesAreNotRenamed(t *testing.T) {
 			t.Fatalf("the project command %q is not offered under %q", want, menuName(want))
 		}
 	}
-	// A command held back is absent: it does not come back under another spelling, and no skill does.
-	for _, held := range []string{"blackhole", "blackhole_memory", "kill", "skill_relay", "skill_log_diagnosis"} {
-		if _, ok := names[held]; ok {
-			t.Fatalf("%q is offered although the offer rule holds it back", held)
+	// Every command the agent reported reaches the menu under the transport spelling of its own name - the
+	// reader's own installed extension commands and the model's skills included. Until 2026-11-14 the foreign
+	// ones and the skills were held back here, because the sessions screen carried a control for each of them.
+	// That screen no longer does (every-menu-redrawn-in-its-message rows 4.1 and 4.5), so the list is where the
+	// reader meets them. What stays held out is a name this bridge answers to itself, which
+	// TestABridgeOwnNameIsNotTakenByAnAgentCommand pins.
+	for _, want := range []string{"blackhole", "blackhole_memory", "kill", "skill_relay", "skill_log_diagnosis"} {
+		if _, ok := names[want]; !ok {
+			t.Fatalf("%q is not offered although the agent reported it", want)
 		}
 	}
 	for name := range names {

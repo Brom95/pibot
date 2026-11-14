@@ -89,9 +89,16 @@ func controlText(t *testing.T, ft *fakeTransport, callback string) string {
 }
 
 // lastMenuText reads the body the last menu-carrying send put in the chat.
+// lastMenuText answers the body of the screen the bridge last put in the chat. A menu screen reaches the chat as
+// a rich message (every-menu-redrawn-in-its-message, decision 3), and the plain shape is the second rung of the
+// redraw ladder rather than the door a screen normally goes out by, so both are read here: what matters to this
+// test is the words the reader is given, whichever shape carried them.
 func lastMenuText(ft *fakeTransport) string {
 	ft.mu.Lock()
 	defer ft.mu.Unlock()
+	if len(ft.finalizes) > 0 {
+		return richMessageText(ft.finalizes[len(ft.finalizes)-1].rm)
+	}
 	if len(ft.plainSends) == 0 {
 		return ""
 	}
@@ -118,7 +125,7 @@ func TestASwitchControlCarriesItsStateAsAMarkAndNotAsWords(t *testing.T) {
 	h := &settingsHarness{stubAgent: &stubAgent{}, enabled: false, positions: map[string]string{"state": "footer"}}
 	b, ft, ctx := newSettingsBot(h)
 
-	if err := b.SendStatuslineMenu(ctx, 42); err != nil {
+	if err := b.SendStatuslineMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendStatuslineMenu: %v", err)
 	}
 	enabledLabel := controlText(t, ft, tui.StatuslineEnabledActionCallback())
@@ -129,7 +136,7 @@ func TestASwitchControlCarriesItsStateAsAMarkAndNotAsWords(t *testing.T) {
 
 	// The element submenu carries a visibility switch too: the element is visible by default, so its control
 	// wears the filled box.
-	if err := b.SendStatuslineElementMenu(ctx, 42, "state"); err != nil {
+	if err := b.SendStatuslineElementMenu(ctx, 42, "state", nil); err != nil {
 		t.Fatalf("SendStatuslineElementMenu: %v", err)
 	}
 	visibilityLabel := controlText(t, ft, tui.StatuslineVisibilityActionCallback("state", "off"))
@@ -146,7 +153,7 @@ func TestAChoiceGroupMarksTheHeldChoiceAndLeavesTheOthers(t *testing.T) {
 	b, ft, ctx := newSettingsBot(h)
 	b.cadence = &mutableCadence{mode: manager.CadenceWindows}
 
-	if err := b.SendCadenceMenu(ctx, 42); err != nil {
+	if err := b.SendCadenceMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendCadenceMenu: %v", err)
 	}
 	held := tui.MarkedControl(tui.Sentence(tui.CadenceWindows), true)
@@ -159,7 +166,7 @@ func TestAChoiceGroupMarksTheHeldChoiceAndLeavesTheOthers(t *testing.T) {
 	}
 
 	// A detail level: three values, one of them held. The chat holds no level yet, which is off.
-	if err := b.SendDetailLevelMenu(ctx, 42, detailStreamThinking); err != nil {
+	if err := b.SendDetailLevelMenu(ctx, 42, detailStreamThinking, nil); err != nil {
 		t.Fatalf("SendDetailLevelMenu: %v", err)
 	}
 	marked := 0
@@ -179,7 +186,7 @@ func TestAChoiceGroupMarksTheHeldChoiceAndLeavesTheOthers(t *testing.T) {
 
 	// The position of a statusline element: two values, one held, each control naming the value a press puts
 	// the element into.
-	if err := b.SendStatuslineElementMenu(ctx, 42, "state"); err != nil {
+	if err := b.SendStatuslineElementMenu(ctx, 42, "state", nil); err != nil {
 		t.Fatalf("SendStatuslineElementMenu: %v", err)
 	}
 	for _, position := range []string{"header", "footer"} {
@@ -201,7 +208,7 @@ func TestAScreenNamesInWordsTheStateItsControlsCarryAsMarks(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		h := &settingsHarness{stubAgent: &stubAgent{}, enabled: enabled, positions: map[string]string{"state": "footer"}}
 		b, ft, ctx := newSettingsBot(h)
-		if err := b.SendStatuslineMenu(ctx, 42); err != nil {
+		if err := b.SendStatuslineMenu(ctx, 42, nil); err != nil {
 			t.Fatalf("SendStatuslineMenu: %v", err)
 		}
 		body := lastMenuText(ft)
@@ -219,7 +226,7 @@ func TestAScreenNamesInWordsTheStateItsControlsCarryAsMarks(t *testing.T) {
 	h := &settingsHarness{stubAgent: &stubAgent{}}
 	b, ft, ctx := newSettingsBot(h)
 	b.cadence = &mutableCadence{mode: manager.CadenceEachBlock}
-	if err := b.SendCadenceMenu(ctx, 42); err != nil {
+	if err := b.SendCadenceMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendCadenceMenu: %v", err)
 	}
 	body := lastMenuText(ft)
@@ -269,7 +276,7 @@ func TestAPressNamesThePositionItPutsTheElementInto(t *testing.T) {
 	h := &settingsHarness{stubAgent: &stubAgent{}, positions: map[string]string{"state": "footer"}}
 	b, ft, ctx := newSettingsBot(h)
 
-	if err := b.SendStatuslineElementMenu(ctx, 42, "state"); err != nil {
+	if err := b.SendStatuslineElementMenu(ctx, 42, "state", nil); err != nil {
 		t.Fatalf("SendStatuslineElementMenu: %v", err)
 	}
 	cb := &telegram.TelegramCallbackQuery{

@@ -65,8 +65,12 @@ func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 5 {
-		t.Fatalf("expected 5 keyboard rows, got %v", keyboard["inline_keyboard"])
+	if !ok || len(rows) != 6 {
+		// Six rows, one control each: New session, Projects, Last working session, Settings, and the two
+		// emergency controls at the end of the column. The last two shared a row until the reader chose the
+		// column on 2026-11-14 (change every-menu-redrawn-in-its-message, decision 4), which is also why the
+		// budget this screen is checked against is ten rows and not five.
+		t.Fatalf("expected 6 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
 	row := rows[0]
 	if len(row) != 1 {
@@ -195,8 +199,8 @@ func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 	if got := richFlatten(ft.finalizes[0].rm); !strings.Contains(got, "/start") {
 		t.Fatalf("expected the help reply to mention /start, got %q", got)
 	}
-	if len(ft.sentTexts) != 0 {
-		t.Fatalf("the help screen must not also go out as a plain message, got %v", ft.sentTexts)
+	if len(ft.plainSends) != 0 {
+		t.Fatalf("the help screen must not also go out as a plain message, got %v", ft.plainSends)
 	}
 }
 
@@ -293,11 +297,17 @@ func TestHandleCallbackQueryProjectsOpensBrowser(t *testing.T) {
 	if err := b.HandleCallbackQuery(context.Background(), cb); err != nil {
 		t.Fatalf("HandleCallbackQuery: %v", err)
 	}
-	if len(ft.finalizes) != 1 {
-		t.Fatalf("expected the project browser as one rich menu, got %d", len(ft.finalizes))
+	// The press carries the screen on the message it was pressed on: the reader pressed Projects on the help
+	// screen, and the help screen is where the browser appears. Sending a second message in front of it is
+	// what the bridge used to do, and what the Master told it to stop doing.
+	if len(ft.editedRich) != 1 {
+		t.Fatalf("expected the project browser as one rich edit of the pressed message, got %d rich edits and %d rich sends", len(ft.editedRich), len(ft.finalizes))
 	}
-	if got := richFlatten(ft.finalizes[0].rm); !strings.Contains(got, "Select project:") {
+	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "Select project:") {
 		t.Fatalf("expected the project browser heading, got %q", got)
+	}
+	if len(ft.finalizes) != 0 {
+		t.Fatalf("the press put a second message in the chat: %d rich send(s)", len(ft.finalizes))
 	}
 }
 
@@ -311,7 +321,7 @@ func TestSendProjectListIncludesAddButton(t *testing.T) {
 	agentStub9 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub9)
-	if err := b.SendProjectList(context.Background(), 42, root, 0); err != nil {
+	if err := b.SendProjectList(context.Background(), 42, root, 0, nil); err != nil {
 		t.Fatalf("SendProjectList: %v", err)
 	}
 	// The project browser is delivered as a rich message that carries its own
@@ -364,7 +374,7 @@ func TestSendSessionListCallbackDataFits64Bytes(t *testing.T) {
 	agentStub10 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub10)
-	if err := b.SendSessionList(context.Background(), 42, longDir, 1); err != nil {
+	if err := b.SendSessionList(context.Background(), 42, longDir, 1, nil); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
@@ -391,7 +401,7 @@ func TestSessionListKeyboardHasStartButton(t *testing.T) {
 	agentStub11 := h
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub11)
-	keyboard := b.sessionListKeyboard("/tmp/alpha", []agent.SessionMeta{}, 1, nil)
+	keyboard := b.keyboard(b.sessionListRows("/tmp/alpha", []agent.SessionMeta{}, 1))
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {
 		t.Fatalf("expected inline_keyboard rows, got %v", keyboard["inline_keyboard"])
@@ -678,12 +688,12 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 	wireAllPorts(b, agentStub20)
 	ctx := context.Background()
 
-	if err := b.SendDetailMenu(ctx, 42); err != nil {
+	if err := b.SendDetailMenu(ctx, 42, nil); err != nil {
 		t.Fatalf("SendDetailMenu: %v", err)
 	}
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 4 {
-		t.Fatalf("expected 4 keyboard rows (two stream levels on one row, status line, delivery, back), got %v", ft.lastMarkup)
+	if !ok || len(rows) != 5 {
+		t.Fatalf("expected 5 keyboard rows (the two stream levels each on their own row, status line, delivery, back), got %v", ft.lastMarkup)
 	}
 	found := map[string]string{}
 	for _, row := range rows {
@@ -784,14 +794,23 @@ func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 	if len(ft.editedRich) != 1 {
 		t.Fatalf("expected one rich message edit, got %v", ft.editedRich)
 	}
-	if blocks := richBlocks(ft.editedRich[0]); len(blocks) != 1 || blocks[0]["type"] != "paragraph" {
-		t.Fatalf("expected the start menu paragraph block, got %v", ft.editedRich[0])
+	blocks := richBlocks(ft.editedRich[0])
+	if len(blocks) == 0 {
+		t.Fatalf("the start menu reached the pressed message with no blocks: %v", ft.editedRich[0])
+	}
+	// The funnel parses the menu's own markdown, so the heading the reader reads is a heading and the
+	// command names are bold; none of it reaches Telegram as raw MarkdownV2 to be escaped.
+	if blocks[0]["type"] != "heading" {
+		t.Fatalf("expected the start menu to arrive as parsed blocks, got %v", blocks)
+	}
+	if got := richFlatten(ft.editedRich[0]); !strings.Contains(got, "/start") {
+		t.Fatalf("the redrawd start menu lost its commands: %q", got)
 	}
 	if len(ft.editedRichMarkup) != 1 || ft.editedRichMarkup[0]["inline_keyboard"] == nil {
 		t.Fatalf("expected the rich edit to carry the start menu keyboard, got %v", ft.editedRichMarkup)
 	}
-	if len(ft.editedTexts) != 0 {
-		t.Fatalf("the start menu must not be edited as plain text, got %v", ft.editedTexts)
+	if len(ft.plainEdits) != 0 {
+		t.Fatalf("the start menu was also edited as plain text, which the rich shape was meant to make unnecessary: %v", ft.plainEdits)
 	}
 }
 
@@ -1022,11 +1041,13 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	if got := found["deploy"]; got != "Deploy the service" {
 		t.Fatalf("expected agent command deploy with description, got %q", got)
 	}
-	// A skill is a prompt for the model, not a command for the reader: the offer rule of
-	// command-menu-carries-this-project (Master 2026-11-06, «команды со смайлами вместо описания»)
-	// holds every skill out of the Telegram command list, whichever project brought it in.
-	if _, leaked := found["skill_code_review"]; leaked {
-		t.Fatal("a model-facing skill is offered as a reader command")
+	// A skill reaches the list like any other command the agent reports (every-menu-redrawn-in-its-message row
+	// 4.5, the Master's word 2026-11-14, after he had seen what replaced the old door: «а через что я смогу их
+	// вызвать? Почему он не может быть просто по названию команды? Мне это не нравится»). What he complained of
+	// on 2026-11-06 - «команды со смайлами вместо описания» - was 49 entries with no description of their own;
+	// the entry today carries what the agent says about the command, cut to the length Telegram accepts.
+	if _, offered := found["skill_code_review"]; !offered {
+		t.Fatal("a command the agent reported for this chat is missing from the offer")
 	}
 }
 
@@ -1130,30 +1151,29 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 	}
 }
 
-func TestSessionListKeyboardIncludesAgentCommands(t *testing.T) {
+// TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands is row 4.1 again, on the shape
+// this test grew up with: the raw keyboard map, an agent that reports a command whose definition lives under
+// the project path. Before 2026-11-14 the answer was a button per command; the reader said what was wrong with
+// that («Мне это не нравится»), and the screen carries none today.
+func TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands(t *testing.T) {
 	agentStub34 := &stubAgent{agentCommands: []pi.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub34)
-	cmds := []pi.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension",
-		SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
-	keyboard := b.sessionListKeyboard("/tmp/alpha", []agent.SessionMeta{}, 1, cmds)
+	keyboard := b.keyboard(b.sessionListRows("/tmp/alpha", []agent.SessionMeta{}, 1))
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {
 		t.Fatalf("expected inline_keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
-	found := false
 	for _, row := range rows {
 		for _, btn := range row {
-			if data, ok := btn["callback_data"].(string); ok && data == "agentcmd:deploy" {
-				found = true
+			data, _ := btn["callback_data"].(string)
+			if strings.HasPrefix(data, "agentcmd:") {
+				t.Fatalf("the sessions screen carries the command control %q; the command menu is where the reader meets an agent command now", data)
 			}
 		}
-	}
-	if !found {
-		t.Fatalf("expected agentcmd button in session keyboard, got %v", keyboard)
 	}
 }
 
@@ -1189,10 +1209,11 @@ func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 5 {
-		// Five, and that is this project's own packing rule (tui.MaxRows): the fifth row is the emergency
-		// row emergency-stop-for-runs row 8 adds, so a screen that runs out of rows runs out of them here.
-		t.Fatalf("expected 5 keyboard rows, got %v", keyboard["inline_keyboard"])
+	if !ok || len(rows) != 6 {
+		// Six, and that is inside this project's own row budget (tui.MaxRows, ten rows of one control each).
+		// The two rows the last two are: the emergency row emergency-stop-for-runs added was one row of two
+		// controls while the budget was five, and it is two rows of one control each now.
+		t.Fatalf("expected 6 keyboard rows, got %v", keyboard["inline_keyboard"])
 	}
 	settings := rows[3]
 	if len(settings) != 1 {
@@ -1536,6 +1557,20 @@ type fakeTransport struct {
 	// editedTextMarkup records the markup each plain-text edit carried, so a test can tell a
 	// keyboard that was taken away from a keyboard that was left standing.
 	editedTextMarkup    []map[string]any
+	// editRichErrs is what a test installs to make a rich edit fail, in order, and refusedRichEdits
+	// records the message ids that were refused - the ids the redraw ladder logs, which a test reads back
+	// instead of reading the journal.
+	editRichErrs     []error
+	refusedRichEdits []int64
+	// editedRichIDs records the message id of each rich edit, in order, so a test can say which message a
+	// press rewrote rather than only that some message was rewritten.
+	editedRichIDs []int64
+	// editedTextIDs records the message id of each plain edit, for the same reason.
+	editedTextIDs []int64
+	// plainEdits records each plain-text edit on its own, apart from the words the reader ends up reading:
+	// a screen redrawn rich and a screen redrawn in the plain shape leave different entries here, and a test
+	// that asks "was this ever edited as plain text" must not be answered by the redraw's own words.
+	plainEdits []plainCapture
 	answeredCallbackIDs map[string]bool
 	// drafts records each sendRichMessageDraft; finalizes each sendRichMessage.
 	drafts          []richCapture
@@ -1647,6 +1682,15 @@ func (f *fakeTransport) SendRichMessage(ctx context.Context, chatID int64, richM
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.finalizes = append(f.finalizes, richCapture{rm: richMessage, disableNotif: disableNotification, markup: replyMarkup})
+	// A rich message is a message the reader reads, so its words join sentTexts and its controls join
+	// lastMarkup: a test that asks what the chat holds after a screen went out must get the same answer
+	// whichever shape the screen went out in. Since change every-menu-redrawn-in-its-message the menu
+	// screens go out rich, and a test double that recorded only the plain shape would report a chat that
+	// shows nothing.
+	f.sentTexts = append(f.sentTexts, richMessageText(richMessage))
+	if replyMarkup != nil {
+		f.lastMarkup = replyMarkup
+	}
 	f.calls = append(f.calls, "rich "+snippetOf(fmt.Sprintf("%v", richMessage)))
 	for _, kind := range payloadKinds(richMessage) {
 		for _, refused := range f.richRefuseBlockKinds {
@@ -1686,6 +1730,9 @@ func (f *fakeTransport) EditMessageTextWithMarkup(ctx context.Context, chatID in
 	defer f.mu.Unlock()
 	f.editedTexts = append(f.editedTexts, text)
 	f.editedTextMarkup = append(f.editedTextMarkup, replyMarkup)
+	f.editedTextIDs = append(f.editedTextIDs, messageID)
+	f.plainEdits = append(f.plainEdits, plainCapture{text: text, parseMode: parseMode, markup: replyMarkup})
+	f.calls = append(f.calls, fmt.Sprintf("editMessageText#%d", messageID))
 	if f.editTextErr != nil {
 		err := f.editTextErr
 		f.editTextErr = nil
@@ -2783,9 +2830,61 @@ func TestToolStreamBlockRefusesUnnamedRawPayload(t *testing.T) {
 func (f *fakeTransport) EditMessageTextRich(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any, replyMarkup map[string]any) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// A test that wants the plain rung of the redraw ladder answers the rich edit the way Telegram answers a
+	// message it will not take in that shape.
+	if len(f.editRichErrs) > 0 {
+		err := f.editRichErrs[0]
+		f.editRichErrs = f.editRichErrs[1:]
+		if err != nil {
+			f.refusedRichEdits = append(f.refusedRichEdits, messageID)
+			return err
+		}
+	}
 	f.editedRich = append(f.editedRich, richMessage)
 	f.editedRichMarkup = append(f.editedRichMarkup, replyMarkup)
+	f.editedRichIDs = append(f.editedRichIDs, messageID)
+	f.calls = append(f.calls, fmt.Sprintf("editMessageTextRich#%d", messageID))
+	// The same reading for an edit: the message the reader is looking at now says this, and offers these
+	// controls.
+	f.editedTexts = append(f.editedTexts, richMessageText(richMessage))
+	if replyMarkup != nil {
+		f.lastMarkup = replyMarkup
+	}
 	return nil
+}
+
+// richMessageText pulls the words a rich message carries out of its blocks, so a test double can report what
+// the reader would read no matter which of the two shapes the bridge sent it in.
+func richMessageText(richMessage map[string]any) string {
+	blocks, _ := richMessage["blocks"].([]map[string]any)
+	out := []string{}
+	for _, block := range blocks {
+		out = append(out, richBlockText(block))
+	}
+	return strings.Join(out, "\n")
+}
+
+func richBlockText(block map[string]any) string {
+	switch body := block["text"].(type) {
+	case string:
+		return body
+	case []map[string]any:
+		parts := []string{}
+		for _, piece := range body {
+			if t, ok := piece["text"].(string); ok {
+				parts = append(parts, t)
+			}
+		}
+		return strings.Join(parts, "")
+	}
+	if items, ok := block["items"].([]map[string]any); ok {
+		parts := []string{}
+		for _, item := range items {
+			parts = append(parts, richBlockText(item))
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
 }
 
 func (f *fakeTransport) EditRichMessage(ctx context.Context, chatID int64, messageID int64, richMessage map[string]any) error {
@@ -3143,18 +3242,23 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 // TestTheSessionsScreenCarriesNoAgentCommandBlock, and sendability by
 // TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands.
 
-func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
-	agentStub43 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
-	wireAllPorts(b, agentStub43)
-	cmds := []pi.AgentCommand{
+// TestTheSessionsScreenCarriesNoAgentCommandControl is row 4.1 of every-menu-redrawn-in-its-message, the
+// Master's word of 2026-11-14: «а через что я смогу их вызвать? Почему он не может быть просто по названию
+// команды? Мне это не нравится» - and asked what should replace the door the sessions screen was, «Их тоже в
+// список команд Telegram». The screen is the sessions and their navigation now. A keyboard drawn before this
+// change keeps its own command controls and they still route, which is what
+// TestHandleCallbackQueryAgentCommandRoutesToAgent holds.
+func TestTheSessionsScreenCarriesNoAgentCommandControl(t *testing.T) {
+	agentStub43 := &stubAgent{agentCommands: []pi.AgentCommand{
 		{Name: "compact", Description: "Compact the session history", Source: "core"},
 		{Name: "model", Description: "Show or switch the model", Source: "core"},
-	}
-	kb := b.sessionListKeyboard("/home/user/go/project-x", []agent.SessionMeta{
+	}}
+	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
+	wireAllPorts(b, agentStub43)
+	kb := b.keyboard(b.sessionListRows("/home/user/go/project-x", []agent.SessionMeta{
 		{Ref: agent.SessionRef("/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl"), Current: true},
 		{Ref: agent.SessionRef("/home/user/go/project-x/20261024-110000-xyz987654321.jsonl"), Current: false},
-	}, 1, cmds)
+	}, 1))
 	rows := sessionRows(t, kb)
 	if len(rows) > tui.MaxRows {
 		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), tui.MaxRows)
@@ -3168,21 +3272,14 @@ func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"/compact", "/model"} {
-		if !strings.Contains(labels, want) {
-			t.Fatalf("sessions keyboard must present the agent command %q, got labels:\n%s", want, labels)
+		if strings.Contains(labels, want) {
+			t.Fatalf("the sessions screen presents the agent command %q; the reader meets an agent command in the Telegram command menu now, not here", want)
 		}
 	}
-	found := false
 	for _, cb := range callbacks {
 		if strings.HasPrefix(cb, "agentcmd:") {
-			found = true
-			if len(cb) > 64 {
-				t.Errorf("agent command callback %q exceeds 64 bytes", cb)
-			}
+			t.Fatalf("the sessions screen carries a command control (%s); row 4.1 gave this screen back to the sessions", cb)
 		}
-	}
-	if !found {
-		t.Fatalf("agent command controls must route through the agent command action, got %v", callbacks)
 	}
 	if !strings.Contains(labels, "New session") {
 		t.Errorf("sessions keyboard lost its New session control")
@@ -3192,48 +3289,71 @@ func TestSessionListKeyboardCarriesAgentCommands(t *testing.T) {
 	}
 }
 
-func TestSessionListKeyboardStaysWithinRowLimitWhenCommandsNeedSeveralRows(t *testing.T) {
+// TestTheSessionsScreenPaginatesAtWhatItsOwnControlsLeaveRoomFor is row 4.2 of
+// every-menu-redrawn-in-its-message: the sessions screen is a column of one-control rows - New session, the
+// sessions, Prev and Next when the list runs over, Manage, Back - and what a page holds is the row budget minus
+// what the screen's own controls cost. With the budget at 10 rows: seven sessions where the screen does not
+// paginate, five where it pays two rows for Prev and Next. Before this change the same screen also carried a
+// control per agent command, so the page shrank by however many commands the agent happened to report: 12
+// commands measured 2 rows of command buttons and left 4 sessions on the page.
+func TestTheSessionsScreenPaginatesAtWhatItsOwnControlsLeaveRoomFor(t *testing.T) {
 	agentStub44 := &stubAgent{}
 	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub44)
-	cmds := []pi.AgentCommand{}
-	for i := 0; i < 12; i++ {
-		cmds = append(cmds, pi.AgentCommand{Name: fmt.Sprintf("cmd%02d", i), Description: "d", Source: "core"})
-	}
-	sessions := []agent.SessionMeta{}
-	for i := 0; i < 9; i++ {
-		id := fmt.Sprintf("20261024-120000-s%02dabcdef1234567890", i)
-		sessions = append(sessions, agent.SessionMeta{Ref: agent.SessionRef("/home/user/go/project-x/" + id + ".jsonl")})
-	}
-	kb := b.sessionListKeyboard("/home/user/go/project-x", sessions, 1, cmds)
-	rows := sessionRows(t, kb)
-	if len(rows) > tui.MaxRows {
-		t.Fatalf("sessions keyboard has %d rows, the limit is %d", len(rows), tui.MaxRows)
-	}
-	commandButtons := 0
-	for _, row := range rows {
-		for _, btn := range row {
-			if strings.HasPrefix(btn.CallbackData, "agentcmd:") {
-				commandButtons++
+
+	countPrefix := func(rows [][]tui.Button, prefix string) int {
+		n := 0
+		for _, row := range rows {
+			for _, btn := range row {
+				if strings.HasPrefix(btn.CallbackData, prefix) {
+					n++
+				}
+				_ = btn
 			}
 		}
+		return n
 	}
-	if commandButtons == 0 {
-		t.Fatalf("the sessions keyboard must present agent commands")
-	}
-	sessionButtons := 0
-	for _, row := range rows {
-		for _, btn := range row {
-			if strings.HasPrefix(btn.CallbackData, "nav:action:sessions:") {
-				sessionButtons++
-			}
+	fill := func(n int) []agent.SessionMeta {
+		out := []agent.SessionMeta{}
+		for i := 0; i < n; i++ {
+			id := fmt.Sprintf("20261024-120000-s%02dabcdef1234567890", i)
+			out = append(out, agent.SessionMeta{Ref: agent.SessionRef("/home/user/go/project-x/" + id + ".jsonl")})
 		}
+		return out
 	}
-	if sessionButtons == 0 {
-		t.Errorf("the sessions keyboard must still offer session entries")
+
+	// A list that fits beside the screen's own controls is one page: New session, 7 sessions, Manage, Back.
+	onePage := sessionRows(t, b.keyboard(b.sessionListRows("/home/user/go/project-x", fill(7), 1)))
+	if len(onePage) > tui.MaxRows {
+		t.Fatalf("a one-page sessions screen has %d rows, the limit is %d", len(onePage), tui.MaxRows)
 	}
-	if sessionButtons >= 6 {
-		t.Errorf("session pagination must shrink when commands take rows, got %d session rows", sessionButtons)
+	if got, want := countPrefix(onePage, "nav:action:sessions:"), tui.MaxRows-3; got != want {
+		t.Errorf("a one-page sessions screen shows %d sessions, want %d: the %d-row budget less New session, Manage and Back", got, want, tui.MaxRows)
+	}
+	if got := countPrefix(onePage, "nav:page:"); got != 0 {
+		t.Errorf("a one-page sessions screen carries %d paging controls", got)
+	}
+	// Row 4.3: the project that holds this list is managed from it, and a one-page list is a session-list page.
+	if got := countPrefix(onePage, "nav:forward:manage:"); got != 1 {
+		t.Errorf("a one-page sessions screen carries %d Manage controls, want 1 (the project menu opens from here)", got)
+	}
+
+	// Past that, the screen pays two rows for Prev and Next out of the sessions it shows.
+	twoPages := sessionRows(t, b.keyboard(b.sessionListRows("/home/user/go/project-x", fill(9), 1)))
+	if len(twoPages) > tui.MaxRows {
+		t.Fatalf("a paginated sessions screen has %d rows, the limit is %d", len(twoPages), tui.MaxRows)
+	}
+	if got, want := countPrefix(twoPages, "nav:action:sessions:"), tui.MaxRows-5; got != want {
+		t.Errorf("a paginated sessions screen shows %d sessions, want %d: the %d-row budget less New session, Manage, Back, Prev and Next", got, want, tui.MaxRows)
+	}
+	if got := countPrefix(twoPages, "nav:page:"); got != 1 {
+		t.Errorf("page 1 of a paginated sessions screen carries %d paging controls, want 1 (Next)", got)
+	}
+	if got := countPrefix(twoPages, "nav:forward:manage:"); got != 1 {
+		t.Errorf("a paginated sessions screen carries %d Manage controls, want 1", got)
+	}
+	if got := countPrefix(twoPages, "agentcmd:"); got != 0 {
+		t.Errorf("the sessions screen carries %d command controls; row 4.1 gave this screen back to the sessions", got)
 	}
 }
 

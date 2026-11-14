@@ -20,20 +20,21 @@ import (
 // both times what was wrong with it (Master 2026-11-06: «мой список команд сессии забит непонятными командами
 // со смайлами вместо описания», «команда должна быть простой и короткой, максимум, одна команда и аргумент,
 // хороший пример это команды openspec»). testdata/live_pi_commands_2026-11-06.json is the raw get_commands
-// answer captured that day, while this repo still shipped its own pi extension: 34 commands - 18 extension
-// commands carried by packages installed under ~/.pi (sourceInfo origin "package", scope "user"), 2 commands
-// the agent owns, whose sourceInfo names the source id "builtin" where a path would stand, 8 model-facing
-// skills (source word "skill"), 6 prompt templates this project ships under .pi/prompts, and this repo's
-// path-carried extension commands goal and goal-close, answered under the repo path like the prompts are. The
-// contract those rows wrote and this test pins: the Telegram command list carries exactly the commands whose
-// definition resolves inside the project the chat is bound to, and nothing else. Nothing is hidden from the
-// reader - the sessions screen still lists all of them.
+// answer captured that day: 34 commands - 18 extension commands carried by packages installed under ~/.pi
+// (sourceInfo origin "package", scope "user"), 2 commands the agent owns, whose sourceInfo names the source id
+// "builtin" where a path would stand, 8 model-facing skills (source word "skill"), 6 prompt templates this
+// project ships under .pi/prompts, and this repo's path-carried extension commands goal and goal-close.
 //
-// The goal pair is gone from the machine (pibot-wraps-the-global-pi deleted pi-extensions/), and the capture
-// is kept as it was answered, because the rule it measures has to be checked against the answer that produced
-// the rule. What the same project answers after the removal is the second capture this file reads:
-// testdata/live_pi_commands_2026-11-06_after_extensions_removed.json, 17 commands, and the offer of this
-// project is the six opsx prompt templates and nothing else.
+// What the contract about those rows is today changed on 2026-11-14 (every-menu-redrawn-in-its-message, row
+// 4.5). The rule used to be ownership - the list carried exactly the commands whose definition resolves inside
+// the project the chat is bound to - because everything else had a door of its own on the sessions screen. That
+// screen no longer carries command controls, and asked what should replace the door, the Master said «Их тоже
+// в список команд Telegram». So the offer is what the agent reports for this chat, and the captures above stay
+// in this file as the measured field values of the answer the rules were written against.
+//
+// The goal pair is gone from the machine (pibot-wraps-the-global-pi deleted pi-extensions/), and the capture is
+// kept as it was answered. What the same project answers after the removal is the second capture this file
+// reads: testdata/live_pi_commands_2026-11-06_after_extensions_removed.json, 17 commands.
 
 type capturedCommandEntry struct {
 	Name        string `json:"name"`
@@ -69,11 +70,13 @@ func menuName(name string) string {
 	return strings.ToLower(strings.NewReplacer("-", "_", ":", "_").Replace(name))
 }
 
-// TestTheTelegramCommandMenuOffersOnlyCommandsThisProjectCarries drives the captured live answer through the
-// real composition, with the chat bound to this very repo (the test runs in internal/bot, so the project root
+// TestTheTelegramCommandMenuOffersEveryCommandTheAgentReports drives the captured live answer through the real
+// composition, with the chat bound to this very repo (the test runs in internal/bot, so the project root
 // resolves from the working directory). Every expectation is derived from the capture itself, so the test
-// cannot drift from what the machine answered.
-func TestTheTelegramCommandMenuOffersOnlyCommandsThisProjectCarries(t *testing.T) {
+// cannot drift from what the machine answered. The rule it pins is row 4.5's: the offer carries everything the
+// agent reported - prompt template, extension command, skill, installed package, the agent's own command - and
+// a command is kept out only when its name is one this bridge answers to.
+func TestTheTelegramCommandMenuOffersEveryCommandTheAgentReports(t *testing.T) {
 	rootAbs, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve project root: %v", err)
@@ -93,71 +96,60 @@ func TestTheTelegramCommandMenuOffersOnlyCommandsThisProjectCarries(t *testing.T
 
 	base := append([]telegram.Command{}, homeCommands...)
 	resolved := b.menuCommands(context.Background(), 42, base)
-	offered := map[string]bool{}
-	for _, c := range resolved {
-		offered[c.Command] = true
+	baseName := map[string]bool{}
+	for _, c := range base {
+		baseName[c.Command] = true
+	}
+	// What the reader can reach by a menu press is what the routing lookup resolves: a name that reached the
+	// menu has an entry saying which agent command stands behind it.
+	reached := map[string]bool{}
+	for _, agentName := range b.agentCommandLookup {
+		reached[agentName] = true
 	}
 
-	wantOffered := 0
+	wantReached := 0
 	for _, c := range captured {
 		name := menuName(c.Name)
-		path := c.SourceInfo.Path
-		inside := path != "" && (path == rootAbs || strings.HasPrefix(path, rootAbs+string(filepath.Separator)))
-		switch {
-		case c.Source == "skill":
-			// A skill is a prompt for the model: the pile the reader called «команды со смайлами вместо
-			// описания» (the offer rule command-menu-carries-this-project took over from the withdrawn
-			// goal-close-act-and-abort-recovery). It stays off the list, even when this project ships it.
-			if offered[name] {
-				t.Errorf("skill %q is offered to the reader as a command", c.Name)
+		if baseName[name] {
+			// A name this bridge answers to itself is kept from the agent command - not because the command
+			// is not the reader's, but because two doors on one word is one door too many. The requirement of
+			// its own that owns this rule is `The bridge owns the command names it answers to`.
+			if _, ok := b.agentCommandLookup[name]; ok {
+				t.Errorf("the foreign command %q is registered behind %q, which this bridge answers to itself", c.Name, name)
 			}
-		case !inside:
-			// A package installed into the reader's agent environment, or the agent's own command
-			// answered with a source id instead of a path: not this project's menu. The name may still
-			// stand in the list when this bridge owns it itself (/logs is this daemon's own command) - what
-			// must not happen is a foreign command winning that name, so the check is on the routing entry:
-			// no held-back command may resolve from a menu press.
-			if got := b.agentCommandLookup[name]; got != "" {
-				t.Errorf("agent environment command %q (origin %q, path %q) is registered behind the menu name %q", c.Name, c.SourceInfo.Origin, path, name)
-			}
-		default:
-			wantOffered++
-			if !offered[name] {
-				t.Errorf("this project's command %q is missing from the offer", c.Name)
-			}
+			continue
+		}
+		wantReached++
+		if !reached[c.Name] {
+			t.Errorf("the command %q (source %q, origin %q) never reached the offer", c.Name, c.Source, c.SourceInfo.Origin)
 		}
 	}
-	// The polluted capture of 2026-11-06 answers 8 such commands: the six opsx prompt templates and the two
-	// commands of the pi extension this repo carried then. The loop above checks each of them by name; what is
-	// checked here is that the offer is exactly the base set plus those eight - nothing entered the menu
-	// beside them.
-	if got := len(resolved) - len(base); got != wantOffered || wantOffered != 8 {
-		t.Fatalf("the menu carries %d agent commands, expected the %d this project carries", got, wantOffered)
+	if got := len(resolved) - len(base); got != wantReached {
+		t.Fatalf("the menu carries %d agent commands beside this bridge own set, want the %d the agent reported", got, wantReached)
 	}
 
-	// A project-carried command whose own name the transport cannot spell reaches the menu under the simple
-	// name Telegram accepts, and a press on it resolves back to the agent's own spelling (the same shape the
-	// withdrawn close command was measured on: a one-word command the reader can tap).
-	if !offered["opsx_propose"] {
-		t.Fatalf("the prompt template /opsx-propose is not in the offer under the name the transport carries: %v", offered)
-	}
+	// A command whose own name the transport cannot spell reaches the menu under the simple name Telegram
+	// accepts, and a press on it resolves back to the agent's own spelling.
 	if got := b.agentCommandLookup["opsx_propose"]; got != "opsx-propose" {
 		t.Fatalf("the /opsx_propose press resolves back to %q rather than to the agent's own spelling", got)
 	}
-	for _, c := range captured {
-		if c.Source == "skill" || c.Name == "goal" || c.Name == "goal-close" {
-			continue
-		}
-		if d := telegram.Characters(c.Description); d > telegram.CommandDescriptionMaxLen {
-			t.Errorf("the offer of %q would carry a %d-character description", c.Name, d)
+	// What reaches Telegram is what the composition sent, not what the agent answered: the live answer carries
+	// skill descriptions of 264, 289, 308 and 433 characters, and every entry the transport accepts is cut at
+	// the description budget (menu-single-source-of-truth decision 5). Now that the offer carries the agent's
+	// whole answer, this is the assertion that keeps the 2026-11-03 refusal out of the journal again - the day
+	// the menu was rejected for the length of 49 agent descriptions.
+	for _, entry := range resolved {
+		if d := telegram.Characters(entry.Description); d > telegram.CommandDescriptionMaxLen {
+			t.Errorf("the menu entry %q carries a %d-character description", entry.Command, d)
 		}
 	}
 }
 
 // TestTheOfferAfterThisProjectShipsNoExtension reads the same composition against the capture taken after
-// pibot-wraps-the-global-pi deleted pi-extensions/: 17 commands, of which 6 prompt templates this project
-// ships. It is the offer as the reader gets it now, and it checks the removal by the machine answer rather
-// than by the file listing.
+// pibot-wraps-the-global-pi deleted pi-extensions/: 17 commands. Before 2026-11-14 the offer of this project
+// was the six opsx prompt templates and nothing else, and the other 11 - the reader's own skills and installed
+// commands - had their door on the sessions screen. That door is closed, so the offer is the 17: this is the
+// measurement of row 4.5 on the machine answer rather than on a file listing.
 func TestTheOfferAfterThisProjectShipsNoExtension(t *testing.T) {
 	rootAbs, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -188,23 +180,30 @@ func TestTheOfferAfterThisProjectShipsNoExtension(t *testing.T) {
 
 	base := append([]telegram.Command{}, homeCommands...)
 	resolved := b.menuCommands(context.Background(), 42, base)
-
-	var offeredNames []string
-	for _, c := range resolved {
-		for _, want := range []string{"opsx_apply", "opsx_archive", "opsx_explore", "opsx_propose", "opsx_sync", "opsx_update"} {
-			if c.Command == want {
-				offeredNames = append(offeredNames, want)
-			}
+	baseName := map[string]bool{}
+	for _, c := range base {
+		baseName[c.Command] = true
+	}
+	reached := map[string]bool{}
+	for _, agentName := range b.agentCommandLookup {
+		reached[agentName] = true
+	}
+	collisions := 0
+	missing := []string{}
+	for _, c := range captured {
+		if baseName[menuName(c.Name)] {
+			collisions++
+			continue
 		}
-		if strings.HasPrefix(c.Command, "goal") || strings.HasPrefix(c.Command, "skill_") {
-			t.Errorf("the offer carries %q, which this project no longer ships", c.Command)
+		if !reached[c.Name] {
+			missing = append(missing, c.Name)
 		}
 	}
-	if len(offeredNames) != 6 {
-		t.Fatalf("the offer carries the agent commands %v, expected the six opsx prompt templates", offeredNames)
+	if len(missing) > 0 {
+		t.Fatalf("the offer leaves out %v of the 17 commands the agent reported; only a name this bridge answers to may do that", missing)
 	}
-	if got := len(resolved) - len(base); got != 6 {
-		t.Fatalf("the menu carries %d agent commands beside this bridge own set, expected 6", got)
+	if got, want := len(resolved)-len(base), len(captured)-collisions; got != want {
+		t.Fatalf("the menu carries %d agent commands beside this bridge own set, want %d (the 17 reported, %d kept back for a name the bridge owns)", got, want, collisions)
 	}
 }
 
@@ -268,18 +267,16 @@ func TestABridgeOwnNameIsNotTakenByAnAgentCommand(t *testing.T) {
 	}
 }
 
-// TestTheOfferDecidesBySourcePathAndSourceWord names the decision row by row, with the field values the live
-// get_commands answer carried on 2026-11-06, and checks them against the offer rule of
-// command-menu-carries-this-project: a command is offered when its definition path resolves inside the project
-// the chat is bound to, and held back for a skill, for a path outside that root, and for an answer that carries
-// no path at all.
+// TestTheOfferAsksNothingAboutWhoShipsACommand names the field values the live get_commands answer carried on
+// 2026-11-06, row by row, and checks them against the rule of 2026-11-14 (every-menu-redrawn-in-its-message,
+// row 4.5): what the agent reports for a chat with a resolved project root is offered - a prompt template, an
+// extension command, a skill, a package the reader installed, the agent's own command, and an answer that
+// carries no path at all. Nothing here asks who ships the command; the offer asks only whether the chat has a
+// project at all.
 //
-// The row for goal-close carries the shape of the pi extension this repo used to ship from
-// pi-extensions/goal, which pibot-wraps-the-global-pi deleted on the reader's decision. It is kept here as the
-// measured field values, not as a command this project offers: an extension command this project ships is
-// offered by its path, and goal-close was measured answering exactly that way (the file it names no longer
-// exists, and no path check is involved in this decision, so the value stays readable as evidence).
-func TestTheOfferDecidesBySourcePathAndSourceWord(t *testing.T) {
+// The row for goal-close carries the shape of the pi extension this repo used to ship from pi-extensions/goal,
+// which pibot-wraps-the-global-pi deleted on the reader's decision. It stays as the measured field values.
+func TestTheOfferAsksNothingAboutWhoShipsACommand(t *testing.T) {
 	rootAbs, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve project root: %v", err)
@@ -300,29 +297,29 @@ func TestTheOfferDecidesBySourcePathAndSourceWord(t *testing.T) {
 			wantOffer: true,
 		},
 		{
-			what:      "a skill this project ships, which is a prompt for the model rather than a command for the reader",
+			what:      "a skill this project ships, which the reader's own list carries like any other command",
 			command:   pi.AgentCommand{Name: "skill:ask-the-master", Source: "skill", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/skills/ask-the-master/SKILL.md"},
-			wantOffer: false,
+			wantOffer: true,
 		},
 		{
 			what:      "an extension command the reader installed as a package in his own agent environment",
 			command:   pi.AgentCommand{Name: "logs", Source: "extension", Origin: "package", Scope: "user", SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-background-tasks/dist/extensions/background-tasks.js"},
-			wantOffer: false,
+			wantOffer: true,
 		},
 		{
 			what:      "a command the agent ships itself, whose source names a source id where a path belongs",
 			command:   pi.AgentCommand{Name: "mcp", Source: "extension", Origin: "top-level", Scope: "temporary", SourcePath: "builtin:mcp"},
-			wantOffer: false,
+			wantOffer: true,
 		},
 		{
 			what:      "a command whose answer carries no source path at all",
 			command:   pi.AgentCommand{Name: "somewhere", Source: "extension", Origin: "top-level", Scope: "user", SourcePath: ""},
-			wantOffer: false,
+			wantOffer: true,
 		},
 		{
-			what:      "a relative value where an absolute path belongs, which must not be joined onto the root",
+			what:      "a relative value where an absolute path belongs, which is still the reader's command",
 			command:   pi.AgentCommand{Name: "relative", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: ".pi/prompts/relative.md"},
-			wantOffer: false,
+			wantOffer: true,
 		},
 	}
 
@@ -345,19 +342,19 @@ func TestTheOfferDecidesBySourcePathAndSourceWord(t *testing.T) {
 				r.what, got[r.command.Name], r.wantOffer, r.command.Source, r.command.Origin, r.command.Scope, r.command.SourcePath)
 		}
 	}
-	if want := len(rows) - 2; heldBack != want {
-		t.Fatalf("the log line would name %d held-back command(s), want %d", heldBack, want)
+	if heldBack != 0 {
+		t.Fatalf("the offer held back %d of the %d commands the agent reported for a chat with a resolved root; only a name may hold one back, and that is counted in ComposeMenuReport", heldBack, len(rows))
 	}
 
-	// origin answers the same words for the project-shipped extension command and for the one the reader
-	// installed as a package, and the two get opposite answers: what decides is the path, never origin. This is
-	// why the rule does not consult origin, and a future reader who is tempted to add an origin check should
-	// find this assertion in the way.
+	// origin and scope answer the same words for the command this repo used to ship and for the package the
+	// reader installed, and the two now get the same answer: the offer asks neither field. The pair is kept
+	// because it is the measured reason the old rule could not have worked on origin - and because a future
+	// reader tempted to add an origin or a scope check finds this assertion in the way.
 	if rows[1].command.Origin != rows[3].command.Origin || rows[1].command.Scope != rows[3].command.Scope {
 		t.Fatalf("the two rows meant to prove origin does not decide no longer carry the same origin and scope words")
 	}
-	if got[rows[1].command.Name] == got[rows[3].command.Name] {
-		t.Fatal("two commands answering the same origin and scope words were decided the same way: the offer reads " +
-			"origin, and it must read the path the definition resolves to")
+	if !got[rows[1].command.Name] || !got[rows[3].command.Name] {
+		t.Fatalf("two commands answering the same origin and scope words were decided differently: the offer reads " +
+			"who ships the command, and since 2026-11-14 it must not")
 	}
 }

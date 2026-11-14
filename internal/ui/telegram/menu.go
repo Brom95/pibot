@@ -221,14 +221,19 @@ func DescriptionTotal(commands []Entry, rules Rules) int {
 	return total
 }
 
-// ComposeMenu puts the interface's own commands above the agent's presented ones: the declared
-// commands keep their names, an agent command that would shadow one is dropped, and the agent
-// name each menu entry stands for is recorded in lookup so a press on that entry can be turned
-// back into the agent's own name. The transport refuses an offer longer than Rules.MaxEntries
-// outright, which would leave the reader with no menu at all, so the cut happens here, where
-// the order is known, and it drops agent commands only.
-func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]string, rules Rules) []Entry {
+// ComposeMenuReport composes the offer and names what it kept out: the interface's own commands sit above the
+// agent's presented ones, an agent command that would shadow one of them is kept out, and the agent name each
+// entry stands for is recorded in lookup so a press on that entry turns back into the agent's own name. The
+// transport refuses an offer longer than Rules.MaxEntries outright, which would leave the reader with no menu
+// at all, so the cut happens here, where the order is known, and it cuts agent commands only.
+//
+// What it cuts is reported, because since the Master's ruling of 2026-11-14 (change
+// every-menu-redrawn-in-its-message) an agent command is kept out of the offer for a name or for the size of
+// the offer, never for who ships it. The reason is therefore a fact the bridge writes into the journal rather
+// than a curation the reader has to trust.
+func ComposeMenuReport(base []Entry, presented []Presentation, lookup map[string]string, rules Rules) ([]Entry, []HeldBack) {
 	commands := make([]Entry, 0, len(base)+len(presented))
+	held := []HeldBack{}
 	seen := map[string]bool{}
 	interfaceName := map[string]bool{}
 	add := func(c Entry) {
@@ -250,10 +255,12 @@ func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]strin
 		name := p.Name
 		if seen[name] {
 			if interfaceName[name] {
+				held = append(held, HeldBack{Command: p.AgentName, Reason: HeldForBridgeName})
 				continue
 			}
 			name = UniqueCommandName(name, seen, rules)
 			if name == "" {
+				held = append(held, HeldBack{Command: p.AgentName, Reason: HeldForNoDistinctName})
 				continue
 			}
 		}
@@ -261,6 +268,7 @@ func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]strin
 			// The entry is not advertised, so it must not be recorded as one the reader
 			// can press: a mapping for a command that never reached the menu is a routing
 			// entry for something the reader was never shown.
+			held = append(held, HeldBack{Command: p.AgentName, Reason: HeldForEntryLimit})
 			continue
 		}
 		seen[name] = true
@@ -269,8 +277,30 @@ func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]strin
 		}
 		commands = append(commands, Entry{Command: name, Description: p.Description})
 	}
-	return commands
+	return commands, held
 }
+
+// ComposeMenu is that same composition, for a caller that has no use for what was kept out.
+func ComposeMenu(base []Entry, presented []Presentation, lookup map[string]string, rules Rules) []Entry {
+	entries, _ := ComposeMenuReport(base, presented, lookup, rules)
+	return entries
+}
+
+// HeldBack is one agent command this layer kept out of the offer, named as the agent named it.
+type HeldBack struct {
+	// Command is the agent's own name for the command the reader will not find in the menu list.
+	Command string
+	// Reason is one of the three below: a name, a name that could not be made distinct, or the size of the
+	// offer. None of them asks who ships the command.
+	Reason string
+}
+
+// The reasons an agent command is kept out of the offer.
+const (
+	HeldForBridgeName     = "the bridge answers to that name itself"
+	HeldForNoDistinctName = "no distinct name fits the length the transport states for a command name"
+	HeldForEntryLimit     = "the offer is longer than the entries one registration accepts"
+)
 
 // Signature is the identity of a resolved menu: each command name and each description with
 // its own length, in registration order, so no command text can forge another command's

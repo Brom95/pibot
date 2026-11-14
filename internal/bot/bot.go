@@ -208,7 +208,6 @@ const (
 	startMenuText     = "# Help\n\n## Commands\n\n**/start** - start menu\n**/new** - new session\n**/stop** - stop\n**/status** - status\n**/compact** - compaction\n**/dir** \u003cpath\u003e - working directory\n**/info** - working dir and binary version\n**/logs** - logs tail"
 	selectProjectText = "Select project:"
 	selectDirText     = "Select or create project directory:"
-	sessionsPerPage   = 8
 )
 
 // detailStream names mirror the manager's stream identifiers. They appear in
@@ -412,20 +411,16 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 	// agent side is the Telegram interface layer's decision, in tui.ComposeMenu.
 	var presented []tui.Presentation
 	if b.commandSet(chatID) == commandSetSession {
-		// The offer rule command-menu-carries-this-project owns, measured against the live get_commands
-		// answer for this project rather than assumed (2026-11-06, 34 commands, captured in
-		// testdata/live_pi_commands_2026-11-06.json): the word "package" in origin says nothing about ownership
-		// - it answers "package" both for installed packages and for this repo own path-carried extension
-		// command - and 8 of the 34 are model-facing skills, the pile the reader called «команды со
-		// смайлами вместо описания». The list the reader sees when he types / was being filled to that whole
-		// pile; now only this project own simple commands are offered, what is held back is said out loud in
-		// the journal, and the sessions screen still carries the whole bounded block.
+		// The offer is what the agent reports for this chat: every command reaches the Telegram command list,
+		// a skill or a command installed into the reader's agent environment included (change
+		// every-menu-redrawn-in-its-message, row 4.5). The rule that used to live here asked who shipped the
+		// command, and the live capture of 2026-11-06 11:44:02 measured what that cost: 17 commands reported,
+		// 6 offered, 11 held out. What is kept out now is kept out for its name, and it is named in the journal
+		// one line per command, with the reason ComposeMenuReport gives.
 		root := b.sessions.LastDir(chatID)
 		offered, heldBack, withoutRoot := offerableAgentCommands(b.agentCommands(ctx, chatID), root)
 		if withoutRoot {
 			log.Printf("pibot: menu curated chat=%d: no project root resolved for this chat, so %d agent command(s) are not offered; the menu carries this bridge own commands only", chatID, heldBack)
-		} else if heldBack > 0 {
-			log.Printf("pibot: menu curated chat=%d: %d agent command(s) belonging to the agent environment rather than to this project (skills, installed packages, the agent own commands) are held out of the Telegram command list and stay on the sessions screen", chatID, heldBack)
 		}
 		presented = presentAgentCommands(offered)
 	} else if b.agentWired() && b.sessions.LastDir(chatID) == "" {
@@ -440,7 +435,11 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 	if b.agentCommandLookup == nil {
 		b.agentCommandLookup = map[string]string{}
 	}
-	return fromMenuEntries(tui.ComposeMenu(toMenuEntries(base), presented, b.agentCommandLookup, botMenuRules))
+	entries, heldForName := tui.ComposeMenuReport(toMenuEntries(base), presented, b.agentCommandLookup, botMenuRules)
+	for _, h := range heldForName {
+		log.Printf("pibot: menu curated chat=%d: agent command %q is held out of the Telegram command list: %s", chatID, h.Command, h.Reason)
+	}
+	return fromMenuEntries(entries)
 }
 
 // agentCommands returns the commands the currently selected agent exposes via
@@ -469,71 +468,37 @@ type agentCommandPresentation = tui.Presentation
 
 func telegramCommandName(name string) string { return tui.CommandName(name, botMenuRules) }
 
-func uniqueCommandName(name string, used map[string]bool) string {
-	return tui.UniqueCommandName(name, used, botMenuRules)
-}
-
-// offerableAgentCommands splits what the agent offers into what the Telegram command list may advertise and
-// what belongs to the reader agent environment. Measured 2026-11-06 against the live get_commands answer for
-// this project (34 commands, captured in testdata/live_pi_commands_2026-11-06.json, every field of
-// sourceInfo read off the answer): origin="package" cannot be the
-// criterion, because it answers "package" both for commands installed into the reader agent environment and
-// for this repo own path-carried extension command; the answer marks a model-facing skill with the source
-// word "skill" (8 of the 34 rows, the pile the reader called «команды со смайлами вместо описания», and
-// names the agent own commands by a source id ("builtin:", "package:<name>") where a path would stand. The
-// reader ruled both ways (Master 2026-11-06: «мой список команд сессии забит непонятными командами со
-// смайлами вместо описания», «команда должна быть простой и короткой, максимум, одна команда и аргумент,
-// хороший пример это команды openspec»): the menu advertises the commands this project ships and the reader
-// drives as one command plus one argument - a prompt template, or an extension command whose source path
-// resolves inside the project root the chat works in (today: the six opsx prompt templates) -
-// and holds back every skill, every registry install, and every agent own command. Nothing is taken away:
-// the sessions screen still renders the whole bounded block and the keyboard controls that reach it (rows
-// 13.1, 13.2). An empty root offers nothing - an unmeasured fact is not a licence to advertise.
+// offerableAgentCommands decides what the Telegram command list may advertise out of what the agent reported.
+// The rule used to be ownership: only a prompt template or an extension command whose source path resolved
+// inside the project root the chat works in was offered, and every skill, every registry install and every
+// agent own command was held back - because those commands had a door of their own on the sessions screen.
+// That door is gone (change every-menu-redrawn-in-its-message, row 4.1), and the Master named the replacement
+// the same day he was shown what removing it would cost: «Их тоже в список команд Telegram». Measured before
+// that choice, on the live capture read 2026-11-06 11:44:02: 17 agent commands reported for this project, 6
+// offered, 11 held out - and the 11 were the reader's own skills and installed commands, reachable only by a
+// press on the sessions screen.
+//
+// So ownership no longer decides the offer: what the agent reports for this chat is offered. What is still held
+// back is held back for its name, and that is counted where the name is resolved - ComposeMenuReport names each
+// one with its reason, and the bridge writes it out. An empty root still offers nothing of the agent's: with no
+// project resolved for the chat there is no session's command set to advertise, and the journal names that fact
+// as distinct from a chat that has no agent commands (the half of the old rule that stands).
 func offerableAgentCommands(commands []pi.AgentCommand, root string) (offered []pi.AgentCommand, heldBack int, withoutRoot bool) {
 	offered = make([]pi.AgentCommand, 0, len(commands))
 	if root == "" && len(commands) > 0 {
-		// Every one of them is held back because the root the rule decides on is unknown, and that is a
-		// different fact from "these commands belong to somebody else" - the journal has to tell them apart.
+		// Every one of them is held back because the project the chat works in is unknown, which is a
+		// different fact from "this chat has no session commands" - the journal has to tell them apart.
 		return nil, len(commands), true
 	}
-	for _, c := range commands {
-		if !insideProjectRoot(c, root) {
-			heldBack++
-			continue
-		}
-		offered = append(offered, c)
-	}
-	return offered, heldBack, false
+	return commands, 0, false
 }
 
-// insideProjectRoot reports whether a command definition belongs to this project: a prompt template or an
-// extension command whose source path resolves inside the project root. A skill (source word "skill",
-// measured) is never offered: it is a prompt for the model, not a command for the reader. A missing path -
-// or the source id the agent answers for its own commands, which matches no root - holds the command back
-// too. Only absolute paths count: every path the live answer carried was absolute, and joining a
-// relative value to the root would turn a source id like "builtin:mcp" into an inside path.
-func insideProjectRoot(c pi.AgentCommand, root string) bool {
-	if c.Source == "skill" || c.SourcePath == "" || root == "" || !filepath.IsAbs(c.SourcePath) {
-		return false
-	}
-	r := filepath.Clean(root)
-	p := filepath.Clean(c.SourcePath)
-	return p == r || strings.HasPrefix(p, r+string(filepath.Separator))
-}
 func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
 	inputs := make([]tui.AgentCommandInput, 0, len(commands))
 	for _, c := range commands {
 		inputs = append(inputs, tui.AgentCommandInput{Name: c.Name, Description: c.Description, Source: c.Source})
 	}
 	return tui.PresentAgentCommands(inputs, botMenuRules)
-}
-
-func telegramCommandDescription(description string) string {
-	return tui.CommandDescription(description, botMenuRules)
-}
-
-func shortenDescriptionTo(description string, limit int) string {
-	return tui.ShortenDescriptionTo(description, limit, botMenuRules)
 }
 
 // menuDescriptionFloor is the shortest a menu description is cut to while an offer is being
@@ -1887,15 +1852,14 @@ func (b *Bot) StartScreenRows(chatID int64) []tui.Row {
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuProjects), CallbackData: tui.ProjectsListCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuLastSession), CallbackData: tui.LastActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuSettings), CallbackData: tui.ForwardCallback(tui.ScreenDetail, ""), StylePrimary: true}},
-		// The emergency row, last, both controls on one line. A reader watching a run that will not end
-		// reaches for these, so they are packed side by side — the difference between stopping a run and
-		// restarting the daemon is then read with one glance instead of hunted for down a column. The
-		// screen stays inside this project's own packing rule (tui.MaxRows is five rows), and the row is
-		// the one thing on this screen that is not about setting anything up.
-		tui.Row{
-			tui.Button{Text: tui.Sentence(tui.MenuStopRun), CallbackData: tui.StopActionCallback(), StylePrimary: false},
-			tui.Button{Text: tui.Sentence(tui.MenuRebootNow), CallbackData: tui.RebootActionCallback(), StylePrimary: false},
-		},
+		// The two emergency controls, each on its own row, at the end of the column. They were packed side by
+		// side until 2026-11-14, on the argument that the difference between stopping a run and restarting the
+		// daemon then reads with one glance. The Master chose the column over that (change
+		// every-menu-redrawn-in-its-message, decision 4: «packing two or three narrow controls per row to keep
+		// the count» is what he said no to), and these two sit last in the column for the same reason they sat
+		// last in the row: nothing on this screen that sets something up comes after them.
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuStopRun), CallbackData: tui.StopActionCallback(), StylePrimary: false}},
+		tui.Row{tui.Button{Text: tui.Sentence(tui.MenuRebootNow), CallbackData: tui.RebootActionCallback(), StylePrimary: false}},
 	}
 	return rows
 }
@@ -1909,7 +1873,7 @@ func (b *Bot) StartScreenKeyboard(chatID int64) map[string]any {
 // SendProjectList sends the inline keyboard directory browser for the given root.
 // Projects are listed one per row (a vertical column); each registers itself as
 // the current project on selection.
-func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, page int) error {
+func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, page int, cb *telegram.TelegramCallbackQuery) error {
 	if root == "" {
 		root = b.cfg.TelegramProjectRoot
 		if root == "" {
@@ -1920,17 +1884,14 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 	// have a pi session, plus any project registered through the overlay. It is read
 	// through the declared project port (row 3.4), not through the fat reader.
 	dirs := b.mergedProjectDirs(ctx)
+	// An empty list is still this screen: the words change and the rows are the two controls the screen
+	// always carries. It used to answer a second message beside the screen it then sent as well, which put
+	// the same screen in the chat twice.
+	text := selectProjectText
 	if len(dirs) == 0 {
-		keyboard := b.keyboard([]tui.Row{
-			tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(b.dirKeys().KeyFor(root)), StylePrimary: true}},
-			tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
-		})
-		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No projects yet. Add one!", "", true, keyboard); err != nil {
-			return err
-		}
+		text = "No projects yet. Add one!"
 	}
-	return b.SendRichMenu(ctx, chatID, selectProjectText, b.projectListRows(root, dirs, page))
+	return b.drawMenuScreen(ctx, cb, chatID, text, b.projectListRows(root, dirs, page))
 }
 
 // SendDirBrowser sends the directory browser for the given root, listing
@@ -1940,7 +1901,7 @@ func (b *Bot) SendProjectList(ctx context.Context, chatID int64, root string, pa
 // choose:<root> to set current dir as project root, create-newdir:<parent> to
 // ask for a new dir name, up:<parent> to browse the parent directory, and back
 // to the projects browser.
-func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) error {
+func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string, cb *telegram.TelegramCallbackQuery) error {
 	if root == "" {
 		root = b.cfg.TelegramProjectRoot
 		if root == "" {
@@ -1975,7 +1936,7 @@ func (b *Bot) SendDirBrowser(ctx context.Context, chatID int64, root string) err
 	parent := filepath.Dir(root)
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.DirUp), CallbackData: tui.UpDirActionCallback(keys.KeyFor(parent)), StylePrimary: true}})
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
-	return b.SendRichMenu(ctx, chatID, selectDirText, rows)
+	return b.drawMenuScreen(ctx, cb, chatID, selectDirText, rows)
 }
 
 // sortDirs sorts a list of directory paths lexicographically by their base name.
@@ -2009,7 +1970,7 @@ func (b *Bot) projectListRows(root string, dirs []string, page int) []tui.Row {
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.ProjectAdd), CallbackData: tui.AddActionCallback(b.dirKeys().KeyFor(root)), StylePrimary: true}})
 	if p.HasPagination() {
 		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenProjects, "", pg) }
-		rows = append(rows, tui.PaginationRow(p, pageCb, nil))
+		rows = append(rows, tui.PaginationRows(p, pageCb, nil)...)
 	}
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}})
 	return rows
@@ -2033,7 +1994,7 @@ func (b *Bot) HandleProjectCommand(ctx context.Context, msg *telegram.TelegramMe
 			}
 			root = home
 		}
-		return b.SendProjectList(ctx, msg.Chat.ID, root, 1)
+		return b.SendProjectList(ctx, msg.Chat.ID, root, 1, nil)
 	case len(args) > 0 && args[0] == "default":
 		_ = b.sessions.SetRegistered(msg.Chat.ID, "")
 		return b.Send(ctx, msg.Chat.ID, "Project disconnected. Using default working directory.")
@@ -2133,7 +2094,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, arg); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, arg, 1)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, arg, 1, cb)
 	case "back":
 		if arg == "menu" {
 			return b.editToStartMenu(ctx, cb)
@@ -2148,7 +2109,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "New session created.", "", nil)
 	case "projects":
-		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1)
+		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1, cb)
 	case "last":
 		dir := b.sessions.LastDir(cb.Message.Chat.ID)
 		if dir == "" {
@@ -2167,7 +2128,7 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		}
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Last working session started.", "", nil)
 	case "add":
-		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1)
+		return b.SendProjectList(ctx, cb.Message.Chat.ID, arg, 1, cb)
 	case "session":
 		return b.startSession(ctx, cb, arg)
 	case "page":
@@ -2176,9 +2137,9 @@ func (b *Bot) HandleCallbackQuery(ctx context.Context, cb *telegram.TelegramCall
 		if err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Invalid page.", "", nil)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, dir, page)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, dir, page, cb)
 	case "manage":
-		return b.SendManageMenu(ctx, cb.Message.Chat.ID, arg)
+		return b.SendManageMenu(ctx, cb.Message.Chat.ID, arg, cb)
 	case "delete-all":
 		return b.confirmDelete(ctx, cb, arg)
 	case "confirm-delete":
@@ -2218,19 +2179,19 @@ func (b *Bot) HandleNavCallback(ctx context.Context, cb *telegram.TelegramCallba
 	case tui.NavForward:
 		switch n.Screen {
 		case tui.ScreenProjects:
-			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, 1)
+			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, 1, cb)
 		case tui.ScreenSessions:
-			return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1)
+			return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, 1, cb)
 		case tui.ScreenManage:
-			return b.SendManageMenu(ctx, cb.Message.Chat.ID, n.ID)
+			return b.SendManageMenu(ctx, cb.Message.Chat.ID, n.ID, cb)
 		case tui.ScreenDetail:
-			return b.SendDetailMenu(ctx, cb.Message.Chat.ID)
+			return b.SendDetailMenu(ctx, cb.Message.Chat.ID, cb)
 		}
 	case tui.NavPage:
 		if n.Screen == tui.ScreenProjects {
-			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, n.Page)
+			return b.SendProjectList(ctx, cb.Message.Chat.ID, n.ID, n.Page, cb)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, n.Page)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, n.ID, n.Page, cb)
 	case tui.NavActionC:
 		return b.HandleNavAction(ctx, cb, n)
 	}
@@ -2276,7 +2237,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, root)
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, root, cb)
 	case "dir":
 		dir, ok := b.dirKeys().Resolve(n.ID)
 		if !ok {
@@ -2285,7 +2246,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, dir); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, dir, 1)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, dir, 1, cb)
 	case "newfolder":
 		parent, ok := b.dirKeys().Resolve(n.ID)
 		if !ok {
@@ -2300,7 +2261,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if err := b.sessions.SetRegistered(cb.Message.Chat.ID, root); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedRegisterProject, err.Error()), "", nil)
 		}
-		return b.SendSessionList(ctx, cb.Message.Chat.ID, root, 1)
+		return b.SendSessionList(ctx, cb.Message.Chat.ID, root, 1, cb)
 	case "create-newdir":
 		parent, ok := b.dirKeys().Resolve(n.ID)
 		if !ok {
@@ -2312,7 +2273,7 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if !ok {
 			return b.refuseUnofferedDirKey(ctx, cb, n.ID)
 		}
-		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, parent)
+		return b.SendDirBrowser(ctx, cb.Message.Chat.ID, parent, cb)
 	case "sessions":
 		return b.startSession(ctx, cb, n.ID)
 	case "delete-all":
@@ -2320,9 +2281,9 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 	case "detail":
 		return b.handleDetailCallback(ctx, cb, n.ID)
 	case "statusline-menu":
-		return b.SendStatuslineMenu(ctx, cb.Message.Chat.ID)
+		return b.SendStatuslineMenu(ctx, cb.Message.Chat.ID, cb)
 	case "cadence-menu":
-		return b.SendCadenceMenu(ctx, cb.Message.Chat.ID)
+		return b.SendCadenceMenu(ctx, cb.Message.Chat.ID, cb)
 	case "cadence-set":
 		return b.handleCadenceSet(ctx, cb, n.ID)
 	// The switch control of the statusline submenu: the state it names is the state it does not currently hold,
@@ -2333,11 +2294,11 @@ func (b *Bot) HandleNavAction(ctx context.Context, cb *telegram.TelegramCallback
 		if err := b.statusline.SetStatusLineEnabled(chatID, next); err != nil {
 			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineOption, err.Error()), "", nil)
 		}
-		return b.SendStatuslineMenu(ctx, chatID)
+		return b.SendStatuslineMenu(ctx, chatID, cb)
 	case "statusline-option":
 		return b.handleStatuslineOption(ctx, cb, n.ID)
 	case "statusline-submenu":
-		return b.SendStatuslineElementMenu(ctx, cb.Message.Chat.ID, n.ID)
+		return b.SendStatuslineElementMenu(ctx, cb.Message.Chat.ID, n.ID, cb)
 	case "statusline-position":
 		return b.handleStatuslinePosition(ctx, cb, n.Element, n.Value)
 	case "statusline-visibility":
@@ -2484,32 +2445,17 @@ func splitTrailing(data string) (string, string) {
 	return data, ""
 }
 
-// editToStartMenu rewrites the current message back to the start menu.
-// editToDetailMenu turns the message the reader pressed in back from a submenu into the chat's detail
-// menu - the screen the submenu's own back row named. It is edited in place rather than sent, the way
-// every back press works: the reader left that message to go one level up, and a second copy of a menu
-// in the chat is spam he did not ask for.
+// editToDetailMenu and editToStartMenu are the two back rows of the settings screens: the reader pressed a
+// control on a submenu and asked for the screen above it. Both go out through the same funnel the screens
+// themselves use (change every-menu-redrawn-in-its-message, decision 3), which is what puts the screen he asked
+// for on the message he pressed on rather than in front of it - the ladder of rich edit, plain edit, and a
+// message of its own is the funnel's, not something each back path has to remember to do.
 func (b *Bot) editToDetailMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
-	chatID := cb.Message.Chat.ID
-	levels := b.verbosity.DetailLevels(chatID)
-	enabled := b.statusline.StatusLineEnabled(chatID)
-	cadence := b.cadenceCode(chatID)
-	text := tui.DetailMenuHeader(detailLevelCode(levels.Thinking), detailLevelCode(levels.ToolAction), enabled, cadence)
-	blocks := []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(text))}
-	return b.tg.EditMessageTextRich(ctx, chatID, cb.Message.ID, map[string]any{"blocks": blocks}, b.detailMenuKeyboard(levels, cadence))
+	return b.SendDetailMenu(ctx, cb.Message.Chat.ID, cb)
 }
 
 func (b *Bot) editToStartMenu(ctx context.Context, cb *telegram.TelegramCallbackQuery) error {
-	rows := b.StartScreenRows(cb.Message.Chat.ID)
-	blocks := []map[string]any{tui.RichBlockParagraph(tui.ProseRichText(startMenuText))}
-	richMessage := map[string]any{"blocks": blocks}
-	replyMarkup := map[string]any{}
-	if len(rows) > 0 {
-		if markup := b.replyMarkup(rows); markup != nil {
-			replyMarkup = markup
-		}
-	}
-	return b.tg.EditMessageTextRich(ctx, cb.Message.Chat.ID, cb.Message.ID, richMessage, replyMarkup)
+	return b.drawMenuScreen(ctx, cb, cb.Message.Chat.ID, startMenuText, b.StartScreenRows(cb.Message.Chat.ID))
 }
 
 // handleDetailCallback routes the start-screen settings menu. "menu" reopens the
@@ -2519,9 +2465,9 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 	chatID := cb.Message.Chat.ID
 	switch arg {
 	case "menu":
-		return b.SendDetailMenu(ctx, chatID)
+		return b.SendDetailMenu(ctx, chatID, cb)
 	case detailStreamThinking, detailStreamToolAction:
-		return b.SendDetailLevelMenu(ctx, chatID, arg)
+		return b.SendDetailLevelMenu(ctx, chatID, arg, cb)
 	}
 	stream, levelArg := splitTrailing(arg)
 	level, ok := manager.DetailLevelFromString(levelArg)
@@ -2529,18 +2475,18 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Invalid option.", "", nil)
 	}
 	b.verbosity.SetDetailLevel(chatID, stream, level)
-	return b.SendDetailLevelMenu(ctx, chatID, stream)
+	return b.SendDetailLevelMenu(ctx, chatID, stream, cb)
 }
 
-// SendStatuslineMenu shows the statusline submenu with element submenus.
-func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64) error {
+// SendStatuslineMenu shows the statusline submenu with element submenus. The press that led here, when there
+// was one, names the message this screen is redrawn on (every-menu-redrawn-in-its-message, decision 1).
+func (b *Bot) SendStatuslineMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
 	enabled := b.statusline.StatusLineEnabled(chatID)
-	text := tui.StatusLineMenu(enabled)
-	return b.SendMarkup(ctx, chatID, text, b.statuslineMenuKeyboard(enabled))
+	return b.drawMenuScreen(ctx, cb, chatID, tui.StatusLineMenu(enabled), b.statuslineMenuRows(enabled))
 }
 
 // SendStatuslineElementMenu shows an element submenu with position and visibility toggles.
-func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, element string) error {
+func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, element string, cb *telegram.TelegramCallbackQuery) error {
 	visible := b.statusline.StatusLineVisibility(chatID, element)
 	position := b.statusline.StatusLinePosition(chatID, element)
 	// The position line names the position the centre reported. The word "header" wins over the
@@ -2553,14 +2499,14 @@ func (b *Bot) SendStatuslineElementMenu(ctx context.Context, chatID int64, eleme
 	text := tui.ElementHeader(element) + "\n" +
 		tui.Labelled(tui.PositionLabel, positionLabel) + "\n" +
 		tui.Toggle(tui.StatusLineVisibility, visible)
-	return b.SendMarkup(ctx, chatID, text, b.statuslineElementMenuKeyboard(element, position, visible))
+	return b.drawMenuScreen(ctx, cb, chatID, text, b.statuslineElementMenuRows(element, position, visible))
 }
 
 // statuslineElementMenuKeyboard builds the statusline element submenu keyboard: the two positions as a choice
 // group, the visibility switch, plus a back button. Each control names what a press does to the element, and
 // the mark on it says where the element stands now - the same shape the delivery submenu and the question menu
 // use, so a reader who sees a filled box knows which control he is already on.
-func (b *Bot) statuslineElementMenuKeyboard(element string, position string, visible bool) map[string]any {
+func (b *Bot) statuslineElementMenuRows(element string, position string, visible bool) []tui.Row {
 	rows := []tui.Row{}
 	for _, option := range []struct {
 		value string
@@ -2587,13 +2533,13 @@ func (b *Bot) statuslineElementMenuKeyboard(element string, position string, vis
 		StylePrimary: true,
 	}})
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}})
-	return b.keyboard(rows)
+	return rows
 }
 
 // statuslineMenuKeyboard builds the statusline submenu keyboard: the enabled switch, element submenu buttons,
 // plus a back button. The switch carries its state as a mark and changes that state when it is pressed: it used
 // to carry the submenu's own key, so a press re-opened the screen and the state its label named never moved.
-func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
+func (b *Bot) statuslineMenuRows(enabled bool) []tui.Row {
 	rows := []tui.Row{
 		tui.Row{tui.Button{Text: tui.MarkedControl(tui.Sentence(tui.StatusLineEnabled), enabled), CallbackData: tui.StatuslineEnabledActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementState), CallbackData: tui.StatuslineSubmenuActionCallback("state"), StylePrimary: true}},
@@ -2603,7 +2549,7 @@ func (b *Bot) statuslineMenuKeyboard(enabled bool) map[string]any {
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineElementSession), CallbackData: tui.StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}},
 	}
-	return b.keyboard(rows)
+	return rows
 }
 
 // handleStatuslineOption toggles a statusline detail option for the chat.
@@ -2613,7 +2559,7 @@ func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramC
 	if err := b.statusline.SetStatusLineOption(chatID, option, !current); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineOption, err.Error()), "", nil)
 	}
-	return b.SendStatuslineMenu(ctx, chatID)
+	return b.SendStatuslineMenu(ctx, chatID, cb)
 }
 
 // handleStatuslinePosition puts the element into the position the pressed control names. A control of a choice
@@ -2623,12 +2569,12 @@ func (b *Bot) handleStatuslinePosition(ctx context.Context, cb *telegram.Telegra
 	chatID := cb.Message.Chat.ID
 	if position != "header" && position != "footer" {
 		log.Printf("pibot: statusline element %q position press chat %d named no position: %q", element, chatID, position)
-		return b.SendStatuslineElementMenu(ctx, chatID, element)
+		return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
 	}
 	if err := b.statusline.SetStatusLinePosition(chatID, element, position); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslinePosition, err.Error()), "", nil)
 	}
-	return b.SendStatuslineElementMenu(ctx, chatID, element)
+	return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
 }
 
 // handleStatuslineVisibility puts the element into the visibility the pressed control names - the state on the
@@ -2643,12 +2589,12 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 		next = false
 	default:
 		log.Printf("pibot: statusline element %q visibility press chat %d named no state: %q", element, chatID, visibleStr)
-		return b.SendStatuslineElementMenu(ctx, chatID, element)
+		return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
 	}
 	if err := b.statusline.SetStatusLineVisibility(chatID, element, next); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedStatuslineVisibility, err.Error()), "", nil)
 	}
-	return b.SendStatuslineElementMenu(ctx, chatID, element)
+	return b.SendStatuslineElementMenu(ctx, chatID, element, cb)
 }
 
 // SendDetailMenu shows the top-level detail-levels settings menu with the
@@ -2656,35 +2602,34 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 // of stream links.
 // SendDetailMenu shows the chat's detail menu: the two stream levels, the statusline, the delivery
 // cadence, and the way back.
-func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64) error {
+func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
 	levels := b.verbosity.DetailLevels(chatID)
 	enabled := b.statusline.StatusLineEnabled(chatID)
 	cadence := b.cadenceCode(chatID)
 	// The words a reader of this menu reads are the interface's, so they are asked for by code and not
 	// spelled here.
 	text := tui.DetailMenuHeader(detailLevelCode(levels.Thinking), detailLevelCode(levels.ToolAction), enabled, cadence)
-	return b.SendMarkup(ctx, chatID, text, b.detailMenuKeyboard(levels, cadence))
+	return b.drawMenuScreen(ctx, cb, chatID, text, b.detailMenuRows(levels))
 }
 
-// detailMenuKeyboard builds the top-level settings keyboard: one link per
-// stream showing its current level, the statusline submenu, the delivery submenu, plus a back button.
-func (b *Bot) detailMenuKeyboard(levels manager.DetailLevels, cadence tui.Code) map[string]any {
+// detailMenuKeyboard builds the top-level settings keyboard: one row per stream showing its current level,
+// the statusline submenu, the delivery submenu, and the way back. Every row of this column carries one control
+// (change every-menu-redrawn-in-its-message, row 2.3); the two streams used to share a row.
+func (b *Bot) detailMenuRows(levels manager.DetailLevels) []tui.Row {
 	rows := []tui.Row{
-		tui.Row{
-			tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamThinking, detailLevelCode(levels.Thinking)), CallbackData: tui.DetailActionCallback(detailStreamThinking), StylePrimary: false},
-			tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamToolsShort, detailLevelCode(levels.ToolAction)), CallbackData: tui.DetailActionCallback(detailStreamToolAction), StylePrimary: false},
-		},
+		tui.Row{tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamThinking, detailLevelCode(levels.Thinking)), CallbackData: tui.DetailActionCallback(detailStreamThinking), StylePrimary: false}},
+		tui.Row{tui.Button{Text: tui.StreamLevelLabel(tui.DetailStreamToolsShort, detailLevelCode(levels.ToolAction)), CallbackData: tui.DetailActionCallback(detailStreamToolAction), StylePrimary: false}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.StatusLineSubmenu), CallbackData: tui.StatuslineActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.CadenceSubmenu), CallbackData: tui.CadenceActionCallback(), StylePrimary: true}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenStart), StylePrimary: true}},
 	}
-	return b.keyboard(rows)
+	return rows
 }
 
 // SendCadenceMenu shows the delivery submenu: both cadences, the one this chat holds marked.
-func (b *Bot) SendCadenceMenu(ctx context.Context, chatID int64) error {
+func (b *Bot) SendCadenceMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
 	cadence := b.cadenceCode(chatID)
-	return b.SendMarkup(ctx, chatID, tui.CadenceMenu(cadence), b.cadenceMenuKeyboard(cadence))
+	return b.drawMenuScreen(ctx, cb, chatID, tui.CadenceMenu(cadence), b.cadenceMenuRows(cadence))
 }
 
 // cadenceCode asks the centre which delivery cadence this chat holds and answers it with the word this
@@ -2703,7 +2648,7 @@ func (b *Bot) cadenceCode(chatID int64) tui.Code {
 
 // cadenceMenuKeyboard is the delivery submenu: one row per cadence, each carrying the cadence the tap
 // puts the chat into, plus a back button to this same submenu.
-func (b *Bot) cadenceMenuKeyboard(current tui.Code) map[string]any {
+func (b *Bot) cadenceMenuRows(current tui.Code) []tui.Row {
 	options := []struct {
 		code tui.Code
 		mode string
@@ -2720,7 +2665,7 @@ func (b *Bot) cadenceMenuKeyboard(current tui.Code) map[string]any {
 	// the statusline submenu carries. A tap is what marks a choice; a back button that re-sent the screen
 	// the reader is standing on would be a button that does nothing.
 	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenDetail), StylePrimary: true}})
-	return b.keyboard(rows)
+	return rows
 }
 
 // handleCadenceSet stores the cadence the reader tapped, and re-shows the submenu so the mark moves to
@@ -2730,28 +2675,28 @@ func (b *Bot) handleCadenceSet(ctx context.Context, cb *telegram.TelegramCallbac
 	chatID := cb.Message.Chat.ID
 	if b.cadence == nil {
 		log.Printf("bot: delivery cadence press chat %d, but this bridge holds no cadence settings to change", chatID)
-		return b.SendCadenceMenu(ctx, chatID)
+		return b.SendCadenceMenu(ctx, chatID, cb)
 	}
 	if _, ok := manager.ParseCadence(mode); !ok {
 		log.Printf("bot: delivery cadence press chat %d named no cadence: %q", chatID, mode)
-		return b.SendCadenceMenu(ctx, chatID)
+		return b.SendCadenceMenu(ctx, chatID, cb)
 	}
 	if err := b.cadence.SetCadenceMode(chatID, mode); err != nil {
 		log.Printf("bot: delivery cadence press chat %d: %v", chatID, err)
-		return b.SendCadenceMenu(ctx, chatID)
+		return b.SendCadenceMenu(ctx, chatID, cb)
 	}
-	return b.SendCadenceMenu(ctx, chatID)
+	return b.SendCadenceMenu(ctx, chatID, cb)
 }
 
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
 // off/summary/full with the current level marked.
-func (b *Bot) SendDetailLevelMenu(ctx context.Context, chatID int64, stream string) error {
+func (b *Bot) SendDetailLevelMenu(ctx context.Context, chatID int64, stream string, cb *telegram.TelegramCallbackQuery) error {
 	levels := b.verbosity.DetailLevels(chatID)
 	current := levels.ToolAction
 	if stream == detailStreamThinking {
 		current = levels.Thinking
 	}
-	return b.SendMarkup(ctx, chatID, tui.DetailStreamHeader(detailStreamCode(stream), detailLevelCode(current)), b.detailLevelKeyboard(stream, current))
+	return b.drawMenuScreen(ctx, cb, chatID, tui.DetailStreamHeader(detailStreamCode(stream), detailLevelCode(current)), b.detailLevelRows(stream, current))
 }
 
 // detailLevelKeyboard builds the off/summary/full selector for one stream.
@@ -2778,19 +2723,20 @@ func (b *Bot) keyboard(rows []tui.Row) map[string]any {
 	return payload
 }
 
-// detailLevelKeyboard builds the detail-level picker for one stream. It used to assemble a Telegram
-// inline keyboard by hand — map literals for text, callback_data and inline_keyboard, the key spelled
-// out with Sprintf and the label spelled in Russian here — which put the wire shape in two places and
-// the second one in the centre. The keys and the assembly belong to the interface adapter now.
-func (b *Bot) detailLevelKeyboard(stream string, current manager.DetailLevel) map[string]any {
-	row := tui.Row{}
+// detailLevelKeyboard builds the detail-level picker for one stream: off, summary and full each on their own
+// row, the way back on a row of its own. It used to assemble a Telegram inline keyboard by hand — map literals
+// for text, callback_data and inline_keyboard, the key spelled out with Sprintf and the label spelled in Russian
+// here — which put the wire shape in two places and the second one in the centre. The keys and the assembly
+// belong to the interface adapter now.
+func (b *Bot) detailLevelRows(stream string, current manager.DetailLevel) []tui.Row {
+	rows := []tui.Row{}
 	for _, l := range []manager.DetailLevel{manager.DetailOff, manager.DetailSummary, manager.DetailFull} {
 		code := detailLevelCode(l)
 		label := tui.MarkedControl(tui.Sentence(code), l == current)
-		row = append(row, tui.Button{Text: label, CallbackData: tui.DetailLevelCallback(stream, string(l)), StylePrimary: false})
+		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.DetailLevelCallback(stream, string(l)), StylePrimary: false}})
 	}
-	row = append(row, tui.Button{Text: tui.Sentence(tui.BackToMenu), CallbackData: tui.DetailBackCallback(), StylePrimary: false})
-	return b.keyboard([]tui.Row{row})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackToMenu), CallbackData: tui.DetailBackCallback(), StylePrimary: false}})
+	return rows
 }
 
 // detailLevelCode names the wording the interface table carries for one detail level. The centre
@@ -2833,7 +2779,7 @@ func (b *Bot) editToProjectList(ctx context.Context, cb *telegram.TelegramCallba
 
 // SendSessionList sends the paginated session list for a project as a new
 // message. Sessions are ordered most-recent-first; the active session is marked.
-func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrIndex string, page int) error {
+func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrIndex string, page int, cb *telegram.TelegramCallbackQuery) error {
 	if b.sessionCapabilityAbsent(ctx, chatID) {
 		return nil
 	}
@@ -2856,89 +2802,47 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	if name == "" {
 		name = projectDir
 	}
-	// The selected agent's commands belong on the sessions screen only as controls: the keyboard carries
-	// one per command, and the command descriptions are no longer shown here (row 13.1, closed by removal on
-	// the Master's choice) - they live in the Telegram command list, curated in row 13.2.
-	commands := b.agentCommands(ctx, chatID)
+	// The sessions screen carries no control per agent command (change every-menu-redrawn-in-its-message,
+	// row 4.1, the Master's word on 2026-11-14): what the agent reports is registered in Telegram's own command
+	// menu and stays typable, and the rows those controls used to take are the sessions' own.
 	if len(entries) == 0 {
-		keyboard := b.keyboard([]tui.Row{
+		// The empty list is this screen with its two own controls, not a notice beside a screen: one
+		// message either way, and the press that led here is the message it is drawn on.
+		return b.drawMenuScreen(ctx, cb, chatID, "No sessions in "+name+" yet. Create one!", []tui.Row{
 			tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(b.dirKeys().KeyFor(projectDir)), StylePrimary: true}},
 			tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 		})
-		logDelivery(chatID, "sendMessage", false)
-		if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "No sessions in "+name+" yet. Create one!", "", true, keyboard); err != nil {
-			return err
-		}
 	}
-	keyboard := b.sessionListKeyboard(projectDir, entries, page, commands)
-	// Row 13.1, closed the way the Master chose on 2026-11-03: the agent command block no longer rides this
-	// screen at all. It is what killed the screen in the live journal (Bad Request: message is too long at
-	// 17:48:43 and 17:49:49, both on nav:forward:sessions:2) when 48 commands were glued underneath the list,
-	// and the bounded version of it measured sendable but still crowded. The sessions and their navigation are
-	// the whole screen now; descriptions of what the reader can type live in the Telegram command menu (13.2),
-	// and every command stays pressable because the keyboard still carries one control per command.
-	text := "Sessions in " + name + ":"
-	logDelivery(chatID, "sendMessage", false)
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, text, "", true, keyboard); err != nil {
-		return err
-	}
-	return nil
+	rows := b.sessionListRows(projectDir, entries, page)
+	// Row 13.1, closed the way the Master chose on 2026-11-03, ended its second life on 2026-11-14: the command
+	// block was glued under this list once and killed it in the live journal (Bad Request: message is too long at
+	// 17:48:43 and 17:49:49, both on nav:forward:sessions:2, with 48 commands); the bounded version that replaced
+	// it put a control per command on the screen. The screen no longer carries those controls at all - the
+	// commands live in Telegram's command list, with their descriptions, and the reader types them. The sessions
+	// and their navigation are the whole screen.
+	return b.drawMenuScreen(ctx, cb, chatID, "Sessions in "+name+":", rows)
 }
 
-// agentCommandRows packs the selected agent's commands into keyboard rows, packed
-// per tui.MaxButtonsPerRow, and skips a command whose callback data would not fit
-// Telegram's callback limit. Labels stay short - the command name - because the
-// descriptions belong in the screen text, not on the buttons. It also records the
-// Telegram-safe name -> agent command mapping so a press resolves back to the
-// command the agent actually exposes.
-func (b *Bot) agentCommandRows(commands []pi.AgentCommand) []tui.Row {
-	if len(commands) == 0 {
-		return nil
-	}
-	rows := []tui.Row{}
-	row := tui.Row{}
-	seen := map[string]bool{}
-	for _, p := range presentAgentCommands(commands) {
-		name := p.Name
-		if name == "" || seen[name] {
-			continue
-		}
-		callback := tui.AgentCommandCallback(name)
-		if err := telegram.CheckCallbackKey(callback); err != nil {
-			log.Printf("pibot: agent command key refused: %v", err)
-			continue
-		}
-		seen[name] = true
-		if b.agentCommandLookup == nil {
-			b.agentCommandLookup = map[string]string{}
-		}
-		b.agentCommandLookup[name] = p.AgentName
-		if len(row) >= tui.MaxButtonsPerRow {
-			rows = append(rows, row)
-			row = tui.Row{}
-		}
-		row = append(row, tui.Button{Text: tui.Command(name), CallbackData: callback, StylePrimary: false})
-	}
-	if len(row) > 0 {
-		rows = append(rows, row)
-	}
-	return rows
-}
+// agentCommandRows minted one control per agent command on the sessions screen. Row 4.1 of
+// every-menu-redrawn-in-its-message took that screen away at the Master's word (2026-11-14), and the commands
+// are offered by the Telegram command menu instead. The route a press on an older keyboard takes - the
+// `agentcmd:` key a message drawn before this change still carries - stays in HandleCallbackQuery, and
+// agentCommandLookup is filled where the menu itself is resolved, in menuCommands.
 
-// sessionListKeyboard builds the session list keyboard: a "New session" button, the
-// selected agent's commands as inline controls, the session entries, and one
-// controls row (Prev/Back/Manage/Next when paginated, a single Back otherwise).
-// Session pagination shrinks to whatever the remaining row budget allows so the
-// keyboard stays inside tui.MaxRows; if not even one session row would fit, the
-// command controls are dropped rather than emitting a keyboard Telegram rejects.
-func (b *Bot) sessionListKeyboard(projectDir string, entries []agent.SessionMeta, page int, commands []pi.AgentCommand) map[string]any {
-	commandRows := b.agentCommandRows(commands)
-	perPage := tui.MaxRows - 2 - len(commandRows)
-	if perPage < 1 {
-		commandRows = nil
-		perPage = tui.MaxRows - 2
-	}
-	p := tui.PaginateSessions(len(entries), page, perPage)
+// sessionListKeyboard builds the sessions screen: New session, the session entries, the paging controls when
+// the list runs over, the control that opens the project management submenu, and the way back - one control per
+// row, the column the reader chose. The page size is what the screen's own controls leave room for inside the
+// row budget (decision 4 of the same change): three rows belong to the screen before any paging - New session,
+// Manage, Back - and two more join once the list paginates, Prev and Next.
+//
+// The management control is on the screen whether the list paginates or not: the capability's own words are
+// "available from every session-list page", and a one-page list is a session-list page. It used to be minted
+// only on a paginated screen.
+func (b *Bot) sessionListRows(projectDir string, entries []agent.SessionMeta, page int) []tui.Row {
+	// The page size is the interface layer's answer, not a number this screen invents: the rows the budget has
+	// left after the screen spends its own controls, and two rows less once Prev and Next join. tui names both
+	// numbers and the test of row 4.2 quotes them.
+	p, perPage := tui.SessionListPagination(len(entries), page)
 	start := 0
 	end := len(entries)
 	if p.TotalPages > 1 {
@@ -2952,7 +2856,6 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []agent.SessionMeta
 		}
 	}
 	rows := []tui.Row{tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(b.dirKeys().KeyFor(projectDir)), StylePrimary: true}}}
-	rows = append(rows, commandRows...)
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
 		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.sessionKeys().KeyFor(string(e.Ref), projectDir)), StylePrimary: false}})
@@ -2967,20 +2870,16 @@ func (b *Bot) sessionListKeyboard(projectDir string, entries []agent.SessionMeta
 			}
 		}
 		pageCb := func(pg int) string { return tui.PageCallback(tui.ScreenSessions, idxStr, pg) }
-		controls := tui.Row{}
 		if p.Page > 1 {
-			controls = append(controls, tui.Button{Text: tui.Sentence(tui.PagerPrev), CallbackData: pageCb(p.Page - 1), StylePrimary: false})
+			rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.PagerPrev), CallbackData: pageCb(p.Page - 1), StylePrimary: false}})
 		}
-		controls = append(controls, tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true})
-		controls = append(controls, tui.Button{Text: tui.Sentence(tui.PagerManage), CallbackData: tui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true})
 		if p.Page < p.TotalPages {
-			controls = append(controls, tui.Button{Text: tui.Sentence(tui.PagerNext), CallbackData: pageCb(p.Page + 1), StylePrimary: false})
+			rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.PagerNext), CallbackData: pageCb(p.Page + 1), StylePrimary: false}})
 		}
-		rows = append(rows, controls)
-	} else {
-		rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
 	}
-	return b.keyboard(rows)
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.PagerManage), CallbackData: tui.ManageActionCallback(b.projectIndex(projectDir)), StylePrimary: true}})
+	rows = append(rows, tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}})
+	return rows
 }
 
 var monthAbbrev = []string{"янг", "фг", "мар", "апр", "май", "юн", "юл", "авг", "сен", "окт", "ноя", "дек"}
@@ -3111,26 +3010,22 @@ func (b *Bot) startSession(ctx context.Context, cb *telegram.TelegramCallbackQue
 }
 
 // manageMenuKeyboard builds the project management menu keyboard.
-func (b *Bot) manageMenuKeyboard(index int) map[string]any {
+func (b *Bot) manageMenuRows(index int) []tui.Row {
 	rows := []tui.Row{
 		tui.Row{tui.Button{Text: tui.Sentence(tui.SessionsDeleteAll), CallbackData: tui.DeleteAllActionCallback(index), StylePrimary: false}},
 		tui.Row{tui.Button{Text: tui.Sentence(tui.BackShort), CallbackData: tui.BackCallback(tui.ScreenProjects), StylePrimary: true}},
 	}
-	return b.keyboard(rows)
+	return rows
 }
 
 // SendManageMenu sends the project management menu.
-func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDirOrIndex string) error {
+func (b *Bot) SendManageMenu(ctx context.Context, chatID int64, projectDirOrIndex string, cb *telegram.TelegramCallbackQuery) error {
 	projectDir := b.resolveProjectID(projectDirOrIndex)
 	name := filepath.Base(projectDir)
 	if name == "" {
 		name = projectDir
 	}
-	logDelivery(chatID, "sendMessage", false)
-	if _, err := b.tg.SendMessageWithMarkup(ctx, chatID, "Manage project "+name+":", "", true, b.manageMenuKeyboard(b.projectIndex(projectDir))); err != nil {
-		return err
-	}
-	return nil
+	return b.drawMenuScreen(ctx, cb, chatID, "Manage project "+name+":", b.manageMenuRows(b.projectIndex(projectDir)))
 }
 
 // confirmDelete opens the delete confirmation dialog.
@@ -3153,7 +3048,9 @@ func (b *Bot) doDelete(ctx context.Context, cb *telegram.TelegramCallbackQuery, 
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, tui.Failure(tui.FailedDeleteSessions, err.Error()), "MarkdownV2", nil)
 	}
 	log.Printf("pibot: completed sessions removed from %s: %d", projectDir, removed)
-	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.manageMenuKeyboard(b.projectIndex(projectDir)))
+	// The word is the answer this press gives (decision 2), and it goes on the message the reader pressed
+	// on. The controls it leaves are the submenu he was standing on, so the rows are that screen's rows.
+	return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Completed sessions deleted.", "", b.replyMarkup(b.manageMenuRows(b.projectIndex(projectDir))))
 }
 
 // RegisterProject stores the project directory for a chat.
@@ -3484,14 +3381,6 @@ func (b *Bot) SendStatus(ctx context.Context) error {
 	}
 	msg := b.serviceStatusMessage()
 	return b.Send(ctx, b.cfg.TelegramAllowedUserID, msg)
-}
-
-// rememberChat records the chat id of an incoming update as the last seen
-// chat for contextual command registration (guarded by draftMu).
-func (b *Bot) rememberChat(chatID int64) {
-	b.draftMu.Lock()
-	defer b.draftMu.Unlock()
-	b.lastChat = chatID
 }
 
 func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) error {
@@ -4255,12 +4144,6 @@ func harnessCallIsWhole(text string) bool {
 		return false
 	}
 	return strings.TrimSpace(harnessCallStripTags(text)) == ""
-}
-
-// isHarnessTagLine reports that a line is nothing but a harness tag, opening or closing.
-func isHarnessTagLine(line string) bool {
-	line = strings.TrimSpace(line)
-	return strings.HasPrefix(line, "<") && strings.HasSuffix(line, ">")
 }
 
 // harnessTagLines keeps only the lines that are not harness tags.

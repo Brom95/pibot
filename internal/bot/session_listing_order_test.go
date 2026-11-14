@@ -34,7 +34,7 @@ func TestSessionsAreListedMostRecentFirstAndTheLiveOneMarked(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
 	wireAllPorts(b, agentStubOrder)
 
-	if err := b.SendSessionList(context.Background(), 42, dir, 1); err != nil {
+	if err := b.SendSessionList(context.Background(), 42, dir, 1, nil); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)

@@ -22,10 +22,12 @@ func TestAssembleRefusesAnOverLongCallbackKey(t *testing.T) {
 	if n := len([]byte(long)); n <= testCallbackLimit {
 		t.Fatalf("the test is not building an over-long key: %d bytes", n)
 	}
-	payload, refused := Assemble([]Row{{
-		Button{Text: "Good", CallbackData: PageCallback(ScreenProjects, "x", 1)},
-		Button{Text: "TooLong", CallbackData: long},
-	}}, testKeyCheck)
+	// Each control sits on its own row, because that is what a menu row carries now (row 2.1). The byte rule is
+	// what this test measures, and a shape report from a two-control row would bury it.
+	payload, refused := Assemble([]Row{
+		{Button{Text: "Good", CallbackData: PageCallback(ScreenProjects, "x", 1)}},
+		{Button{Text: "TooLong", CallbackData: long}},
+	}, testKeyCheck)
 	if len(refused) != 1 {
 		t.Fatalf("an over-long key produced %d reports, want 1: %v", len(refused), refused)
 	}
@@ -42,7 +44,7 @@ func TestAssembleRefusesAnOverLongCallbackKey(t *testing.T) {
 	// Today the over-long key is still shown, because that is what the tree does until the key mapping
 	// lands. The test pins both halves: the defect is reported, and it is not silently dropped.
 	rows, ok := payload["inline_keyboard"].([][]map[string]any)
-	if !ok || len(rows) != 1 || len(rows[0]) != 2 {
+	if !ok || len(rows) != 2 || len(rows[1]) != 1 {
 		t.Fatalf("the keyboard is not the one the rows describe: %v", payload)
 	}
 }

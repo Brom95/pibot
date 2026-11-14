@@ -206,10 +206,13 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 		agentStub5 := h
 		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
 		wireAllPorts(b, agentStub5)
-		if err := b.SendSessionList(ctx, 42, dir, 0); err != nil {
+		if err := b.SendSessionList(ctx, 42, dir, 0, nil); err != nil {
 			t.Fatalf("SendSessionList: %v", err)
 		}
-		plain := plainDeliveries(ft)
+		// A menu screen goes out as a rich message now (every-menu-redrawn-in-its-message, decision 3), so
+		// the delivery this test is about is in the rich channel. What it checks is unchanged: one message,
+		// its controls on it, and silent.
+		plain := richDeliveries(ft)
 		if len(plain) == 0 {
 			t.Fatalf("session list delivered no message")
 		}
@@ -224,10 +227,10 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 		agentStub6 := h
 		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
 		wireAllPorts(b, agentStub6)
-		if err := b.SendManageMenu(ctx, 42, dir); err != nil {
+		if err := b.SendManageMenu(ctx, 42, dir, nil); err != nil {
 			t.Fatalf("SendManageMenu: %v", err)
 		}
-		plain := plainDeliveries(ft)
+		plain := richDeliveries(ft)
 		if len(plain) == 0 {
 			t.Fatalf("manage menu delivered no message")
 		}
@@ -242,7 +245,7 @@ func TestMenuAndScreenDeliveriesArriveSilently(t *testing.T) {
 		agentStub7 := h
 		b := &Bot{cfg: &config.Config{WorkingDir: dir, TelegramProjectRoot: dir}, tg: ft}
 		wireAllPorts(b, agentStub7)
-		if err := b.SendProjectList(ctx, 42, dir, 0); err != nil {
+		if err := b.SendProjectList(ctx, 42, dir, 0, nil); err != nil {
 			t.Fatalf("SendProjectList: %v", err)
 		}
 		if len(ft.finalizes) == 0 {
@@ -262,7 +265,7 @@ func TestInterfaceFailureDeliveriesArriveSilently(t *testing.T) {
 		agentStub8 := &stubAgent{}
 		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
 		wireAllPorts(b, agentStub8)
-		if err := b.SendDirBrowser(ctx, 42, "/definitely-not-a-directory-pibot-test"); err != nil {
+		if err := b.SendDirBrowser(ctx, 42, "/definitely-not-a-directory-pibot-test", nil); err != nil {
 			t.Fatalf("SendDirBrowser: %v", err)
 		}
 		plain := plainDeliveries(ft)
@@ -277,10 +280,13 @@ func TestInterfaceFailureDeliveriesArriveSilently(t *testing.T) {
 		agentStub9 := &stubAgent{}
 		b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
 		wireAllPorts(b, agentStub9)
-		if err := b.SendProjectList(ctx, 42, "/home/user/project", 0); err != nil {
+		if err := b.SendProjectList(ctx, 42, "/home/user/project", 0, nil); err != nil {
 			t.Fatalf("SendProjectList: %v", err)
 		}
-		plain := plainDeliveries(ft)
+		// The empty list is this screen with its own two controls, and a screen goes out rich now
+		// (every-menu-redrawn-in-its-message, decision 3), so the empty-state words are read out of the
+		// rich message the screen reached the chat in.
+		plain := richDeliveries(ft)
 		if len(plain) == 0 || !strings.Contains(plain[0].text, "No projects yet") {
 			t.Fatalf("deliveries = %s, want the empty-state message", describeDeliveries(plain))
 		}

@@ -1,25 +1,16 @@
 package bot
 
-// The two readings row 4.2 of `command-menu-carries-this-project` still owed, held as assertions.
+// The sessions screen used to carry a control for every command the Telegram command list held back, and that
+// pairing is what kept the offer narrow: command-menu-carries-this-project decision 3 recorded it («The screen
+// already carries every command, and the reader loses none»), and row 4.2 of that change measured the pairing
+// against the live answer - 17 commands reported, 6 offered, 11 held out and carried by the screen.
 //
-// The row's live half asked for two readings that needed the Master's hand: the command count on the sessions
-// screen, which he sees when he opens it, and a project command arriving through a press. The rule the Master
-// set on 2026-11-07 («критерий вида „нажать контрол, снять окно журнала, замерить“ - плохой критерий;
-// строке меняют Verify на тест») moves those two clauses here, and the journal readings the row already
-// recorded (11:44:02 on 2026-11-06: `command warm ... cached 17 agent command(s)`, `menu curated ... 11 agent
-// command(s) ... held out`, `menu registered ... total=18 bot=12 agent=6`) stay as the measurement the
-// expectations were read off, not as the criterion.
-//
-// What is checked here is the promise the curation line makes about what it does with what it holds out: «held
-// out of the Telegram command list and stay on the sessions screen». So the sessions screen has to carry every
-// command the menu refused, and a press on one of them has to reach the agent in the agent's own spelling. The
-// fixture is the machine answer this change's offer rule was read off - the post-removal `get_commands`
-// capture, 17 commands: 6 prompt templates this project ships, 3 commands of the reader's agent environment,
-// 8 skills - and both expectations are derived from it rather than typed by hand.
-//
-// The command the press test presses is `/search-config`: the one the reader tapped on 2026-11-06 at 10:11:05
-// and the reason `a-handled-prompt-never-opens-a-run` exists. It is an environment command, so the Telegram
-// list does not carry it - the sessions screen is the only door he has to it.
+// Row 4.1 of every-menu-redrawn-in-its-message took the pairing apart on the Master's word of 2026-11-14. He had
+// seen what those controls had become («а через что я смогу их вызвать? Почему он не может быть просто по
+// названию команды? Мне это не нравится»), and asked what should replace the door, he said «Их тоже в список
+// команд Telegram». So the list now carries the agent's whole answer for a chat that has a project, this screen
+// carries none of it, and what is left to prove here is the seam: a message drawn before this change still shows
+// its own command buttons, and a press on one of them still has to reach the agent in the agent's own spelling.
 
 import (
 	"context"
@@ -37,7 +28,9 @@ import (
 )
 
 // postRemovalPiCommands reads the capture taken after `pibot-wraps-the-global-pi` deleted `pi-extensions/`:
-// the 17 commands the same project answers when it ships no extension of its own.
+// the 17 commands the same project answers when it ships no extension of its own - 6 prompt templates this
+// project ships, 3 commands of the reader's agent environment, 8 model-facing skills, 0 carried by an installed
+// package. It is the machine answer the offer rule of 2026-11-14 was read against.
 func postRemovalPiCommands(t *testing.T) []capturedCommandEntry {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/live_pi_commands_2026-11-06_after_extensions_removed.json")
@@ -66,7 +59,7 @@ func agentCommandFixtures(captured []capturedCommandEntry) []pi.AgentCommand {
 }
 
 // sessionsScreenPresses reads the keyboard of the screen the bridge just sent and returns the callback data of
-// its agent command controls, keyed by the agent command's name as the control spells it.
+// its agent command controls, keyed by the name each control spells.
 func sessionsScreenPresses(t *testing.T, ft *fakeTransport) map[string]bool {
 	t.Helper()
 	rows, ok := ft.lastMarkup["inline_keyboard"].([][]map[string]any)
@@ -95,11 +88,12 @@ func pressedNames(presses map[string]bool) []string {
 	return out
 }
 
-// TestTheSessionsScreenCarriesEveryCommandTheTelegramMenuHoldsOut is the count reading of row 4.2. The offer
-// holds 11 of the 17 out of the Telegram command list, so the sessions screen must carry exactly those 11
-// beside the 6 it offers: curation moves commands out of the menu, and a command that left the menu without
-// arriving on the screen would be a command the reader simply lost.
-func TestTheSessionsScreenCarriesEveryCommandTheTelegramMenuHoldsOut(t *testing.T) {
+// TestTheSessionsScreenCarriesNoAgentCommandAndTheMenuCarriesAllSeventeen is row 4.1 and row 4.5 read against
+// the machine's own answer. The sessions screen carries no command control at all, whatever the agent reports;
+// the Telegram list carries all 17 commands that answer names, except a name this bridge answers to itself. The
+// pair is what makes taking the controls away honest: a command the reader could reach before can still be
+// reached, and he reaches it by name.
+func TestTheSessionsScreenCarriesNoAgentCommandAndTheMenuCarriesAllSeventeen(t *testing.T) {
 	rootAbs, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve project root: %v", err)
@@ -115,48 +109,62 @@ func TestTheSessionsScreenCarriesEveryCommandTheTelegramMenuHoldsOut(t *testing.
 	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: ft}
 	wireAllPorts(b, h)
 
-	// What the Telegram list offers, and what the curation line therefore names as held out.
+	// The Telegram list: everything the agent reported, less a name this bridge owns.
 	base := append([]telegram.Command{}, homeCommands...)
 	resolved := b.menuCommands(context.Background(), 42, base)
+	bridgeOwnName := map[string]bool{}
+	for _, c := range base {
+		bridgeOwnName[c.Command] = true
+	}
 	offered := map[string]bool{}
 	for _, c := range resolved {
 		offered[c.Command] = true
 	}
-	heldBack := 0
+	want := 0
 	for _, c := range captured {
+		if bridgeOwnName[menuName(c.Name)] {
+			continue
+		}
+		want++
 		if !offered[menuName(c.Name)] {
-			heldBack++
+			t.Errorf("%q (source %q, origin %q) is not offered, although the agent reported it for a chat that has a project",
+				c.Name, c.Source, c.SourceInfo.Origin)
 		}
 	}
-	if got := len(resolved) - len(base); got != 6 {
-		t.Fatalf("the Telegram command list carries %d agent commands, expected the 6 this project carries", got)
-	}
-	if heldBack != 11 {
-		t.Fatalf("the menu holds out %d of the 17 commands, expected the 11 the live curation line named", heldBack)
+	if got := len(resolved) - len(base); got != want {
+		t.Fatalf("the Telegram command list carries %d agent commands, want %d: the 17 the agent reported, less a name this bridge owns", got, want)
 	}
 
-	// The screen he opens, read off the keyboard that screen actually carried.
-	if err := b.SendSessionList(context.Background(), 42, rootAbs, 1); err != nil {
+	// The screen he opens: no command control at all, and no command name or description in its text.
+	if err := b.SendSessionList(context.Background(), 42, rootAbs, 1, nil); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
 	presses := sessionsScreenPresses(t, ft)
-	if len(presses) != len(captured) {
-		t.Fatalf("the sessions screen carries %d command controls for the %d commands the agent reported: %v",
-			len(presses), len(captured), pressedNames(presses))
+	if len(presses) != 0 {
+		t.Fatalf("the sessions screen carries %d command controls (%v); row 4.1 gave this screen back to the sessions and their navigation",
+			len(presses), pressedNames(presses))
 	}
+	text := strings.Join(ft.sentTexts, "\n")
 	for _, c := range captured {
-		if !presses[menuName(c.Name)] {
-			t.Errorf("%q (source %q) is neither in the Telegram list nor on the sessions screen: curation lost it", c.Name, c.Source)
+		if strings.Contains(text, "/"+c.Name) || (c.Description != "" && strings.Contains(text, c.Description)) {
+			t.Errorf("the sessions screen text carries the command %q; the screen holds sessions, not commands", c.Name)
 		}
+	}
+	if !strings.Contains(text, "Sessions in ") {
+		t.Fatalf("the screen the reader got is not the sessions screen:\n%s", text)
 	}
 }
 
-// TestAPressOnASessionsScreenCommandReachesTheAgentInTheAgentsOwnSpelling is the press reading of row 4.2: the
-// command has to arrive at the agent, in the spelling the agent answered with, through the control the screen
-// rendered. The transport cannot spell the hyphen in `/search-config`, so the control carries the name it can
-// spell and the press resolves back - which is the half no journal line shows, because a menu press that
-// arrives as the wrong spelling still produces a line in the journal.
-func TestAPressOnASessionsScreenCommandReachesTheAgentInTheAgentsOwnSpelling(t *testing.T) {
+// TestAPressOnAKeyboardDrawnBeforeTheCommandControlsWereTakenStillReachesTheAgent is the seam. The screen stops
+// minting command controls, but a message drawn before this change still shows the ones it minted, and a press
+// on one of them has to reach the agent in the spelling the agent answered with. `/search-config` is the command
+// the reader tapped on 2026-11-06 at 10:11:05, the reason `a-handled-prompt-never-opens-a-run` exists; the
+// transport cannot spell its hyphen, so the control carried `search_config` and the press resolves back.
+//
+// The resolution comes from the same warm lookup that fills the Telegram list, which is why row 4.1 and row 4.5
+// can be closed together: taking the screen's controls away does not take away the answer of which agent command
+// a spelling belongs to.
+func TestAPressOnAKeyboardDrawnBeforeTheCommandControlsWereTakenStillReachesTheAgent(t *testing.T) {
 	rootAbs, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve project root: %v", err)
@@ -170,13 +178,20 @@ func TestAPressOnASessionsScreenCommandReachesTheAgentInTheAgentsOwnSpelling(t *
 	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: ft}
 	wireAllPorts(b, h)
 
-	// The screen first: the controls it renders are what fill the press's resolution back to the agent's name,
-	// so a press of a command this screen never rendered must not resolve either.
-	if err := b.SendSessionList(context.Background(), 42, rootAbs, 1); err != nil {
+	// The screen first: it must render no control, which is what row 4.1 says.
+	if err := b.SendSessionList(context.Background(), 42, rootAbs, 1, nil); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
 	}
-	if !sessionsScreenPresses(t, ft)["search_config"] {
-		t.Fatal("the sessions screen rendered no control for /search-config, so there is nothing to press")
+	if sessionsScreenPresses(t, ft)["search_config"] {
+		t.Fatal("the sessions screen still mints a control for /search-config, which row 4.1 took away")
+	}
+
+	// The menu state is what resolves the older keyboard's spelling back to the agent's own name.
+	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
+		t.Fatalf("applyMenuCommands: %v", err)
+	}
+	if got := b.agentCommandLookup["search_config"]; got != "search-config" {
+		t.Fatalf("the warm lookup resolves search_config to %q, want the agent's own spelling search-config", got)
 	}
 
 	press := &telegram.TelegramCallbackQuery{
