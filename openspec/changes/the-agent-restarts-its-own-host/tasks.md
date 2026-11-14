@@ -79,7 +79,7 @@ through a real accepted ask is closed wrongly.
     files it says it changed.
   - Measured 2026-11-14 by tools/agent-extensions/install.sh. Its own line for this run: agent extensions: 0 installed, 0 updated, 4 unchanged -> /home/brom/.pi/agent/extensions — the copy on the machine is the bytes of the committed workbench.ts (the run before that line had said updated /home/brom/.pi/agent/extensions/workbench/index.ts - the bytes here were the ones this installer left, and workbench.ts has moved on). Read back from the installed path: grep -c over ~/.pi/agent/extensions/workbench/index.ts for restart_own_host and hostSettledGuard returns 10 lines. The installer's own activation line is the reason rows 4.2-4.4 are left open for another process: a NEW pi process is what loads them; a running pi keeps the tools it started with.
 
-- [ ] 4.2 The live act: an accepted ask ends this session's host, the reader keeps the answer, and the fresh
+- [x] 4.2 The live act: an accepted ask ends this session's host, the reader keeps the answer, and the fresh
   process reads the new code.
   - Verify: the journal lines quoted — the `self-restart:` line for the accepted ask with the window it wrote,
     `onProcessExit` for that host (the draft it carried is printed as it stood at entry, and the line row 5.2
@@ -87,10 +87,12 @@ through a real accepted ask is closed wrongly.
     exited unexpectedly" sent to the chat, and no `Stopped pibot.service` line at that moment; and the fresh
     process proving the code is loaded by asking the same tool and coming back refused inside the window, with
     the age it names.
+  - Measured 2026-11-14: Live act of 20:41:38-20:42:05, read back from the journal (journalctl --no-pager --since '2026-11-14 20:41:00' -g 'self-restart|onProcessExit|Agent process exited|run_end|run_start'). Accepted ask: `pi stderr pid=3683633: self-restart: armed: the host ends at this run's settle, the marker is /home/brom/.cache/pibot/self-restart/74f158241a1ea1ac.json …` at 20:41:38, and the refused repeat from this same fresh process names the window: "The last accepted ask for this project directory is 5m12s old, and the window this machine holds is 10m0s: the next ask runs after 2026-11-14T17:51:38.589Z." Settle boundary: `self-restart: the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it` at 20:42:04, the answer text delivered in the same second (`emit run_end … text="Акт принят: процесс этого хоста завершится…"`), then `pi stderr pid=3683633 ended` and `onProcessExit chat=123456789 detached=false status="idle" draft="1"` at 20:42:05, with row 5.2's own line right after it: `chat=123456789 exited its process while idle with draft "1" still on it: the draft mark comes off, its ending is published, and the dead session is let go`. No "Agent process exited unexpectedly" line exists in that window, and no Stopping/Stopped pibot.service line — MainPID stayed 3683609 across it.
 
-- [ ] 4.3 The reach claim, live: one host ended, nothing else moved.
+- [x] 4.3 The reach claim, live: one host ended, nothing else moved.
   - Verify: the `pibot` pid read before and after the act is the same number, and the `pi` pid differs; both
     quoted with the command that read them.
+  - Measured 2026-11-14: Both numbers read with commands printed in the session. Before the act, 20:41:18: `systemctl --user show pibot -p MainPID` -> `MainPID=3683609`, and the /proc chain gave `pid=3683633 ppid=3683609 comm=pi`. After the act, 20:45:22 and 20:46: the same command again -> `MainPID=3683609` (unchanged), and the same chain -> `pid=3690356 ppid=3683609 comm=pi` — a different pi host. The journal says the same in its own words: `pi stderr pid=3683633` at 20:41:38 and 20:42:04, then `pi stderr pid=3683633 ended; its error stream tail follows` at 20:42:05, while every line of the window still carries `pibot[3683609]`. One host ended; the bridge, its unit and every other chat did not move.
 
 - [x] 4.4 The reader was told in his own language, before the host ended, which restart this was and what it
   does not do.
@@ -160,3 +162,22 @@ and no row here is closed by a journal line — a journal line closes 4.2 and no
   - Verify: `go test ./internal/manager/ ./internal/bot/` quoted with counts, and any failing case named rather
     than described away.
   - Measured 2026-11-14: go build ./... -> BUILD_OK; go test ./internal/manager ./internal/bot ./internal/pi -> ok manager (10.616s), ok bot (7.557s), ok pi (22.499s), no failures. openspec validate the-agent-restarts-its-own-host: valid (the run-interruption delta now also MODIFIES "Emergency controls cut without spending the window", copied whole with its three scenarios). A journal-side check that no restart stays held after an emergency ask needs the reader's restart of the Go bridge, which is his word and his command; see section 4's held-restart note for the live measurement pattern.
+
+## 7. The silence the act of 20:42 left in the chat
+
+- [ ] 7.1 Write the gap down before touching Go: the journal of chat 123456789 from the last line before the
+  silence to the first line after it.
+  - Verify: the dated note quotes both bounding lines with their timestamps, counts the distance in minutes and
+    seconds, and names the two candidate doors for the line (the pass that ends a draft, and the wake-up notice
+    the restart ledger already owes a resumed conversation); state the note's path and its `wc -l`.
+- [ ] 7.2 Red first at the bridge: the conversation whose host exited by a self-restart ask is told about it.
+  - Verify: a new case in `internal/bot/` asserts one line reached that conversation and that the agent report
+    this interface declines to relay (`agent_status`) is not that line; `go test ./internal/bot/ -run <the case
+    name>` quoted with its name and result, red first with the assertion's own words.
+- [ ] 7.3 The wake-up half: the fresh process says the reload is loaded, once, in that conversation.
+  - Verify: a new case at the layer that owes a wake-up notice asserts the notice is owed for a self-restart exit
+    and delivered once; the journal line and the delivered text quoted, with the marker age the fresh process
+    named (5m12s against a 10m0s window) as the live companion measurement.
+- [ ] 7.4 Nothing in the draft and notice paths regressed.
+  - Verify: `go build ./...` and `go test ./internal/bot/ ./internal/pi/ ./internal/manager/` quoted with their
+    package counts and any failure named, and the replay rule of row 5.3 still green by its own test name.

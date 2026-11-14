@@ -123,3 +123,20 @@ time. Alternatives considered: answer the emergency ask with a line saying a res
 that is the current behaviour, and it is what made an emergency control read as a no-op while a run stood still);
 and letting `RequestReboot` ask the door a second time without clearing the held flag (rejected — that is the two
 rebuilds the existing comment is right to refuse).
+
+## D8. Who tells the chat that a host ended, and who tells it at the wake-up
+
+The measured act of 20:42:05 left the conversation silent for 2 min 45 s: the journal holds every step of the
+end (`self-restart:` armed, settled, `pi stderr pid=3683633 ended`, `onProcessExit`, and row 5.2's own line that
+the draft mark came off and the dead session was let go) and the chat holds nothing. So the fact reached the
+operator and not the reader, which is the wrong way round for a restart the reader asked for with a tap.
+
+Two doors exist and neither is invented here. The bridge already ends a conversation's draft and says the run is
+over through that pass (row 5.3 gave it the rule for a chat with no open run), and the restart ledger already
+owes a wake-up notice to a conversation whose process was cut (`reboot announced to chat=… at the wake-up of its
+session`). The decision is to use those two doors and to add one fact between them: a host that ends by its own
+accepted ask owes the conversation a line, both at its exit and at the wake-up of the next process. The marker
+the extension writes outside the process is what makes the exit distinguishable from an ordinary death: it is
+written by the ask, it carries the `at` moment and the window, and it is the only artefact both sides can read.
+The agent report the interface already declines to relay (`agent_status`) is not that line and stays declined:
+a status line is not an announcement of an ending the reader asked for.

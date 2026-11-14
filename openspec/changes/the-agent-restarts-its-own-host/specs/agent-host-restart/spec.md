@@ -87,3 +87,22 @@ already uses, and SHALL NOT be kept alive by the replay timer.
 - **WHEN** a restart was held behind that run, or the reader's next message reaches the chat
 - **THEN** the ledger counts no unsettled record for the run whose host ended
 - **AND** the fresh host answers without the bridge waiting on the record of a process that is gone
+
+### Requirement: The end of the host is said in the conversation, not only in the journal
+
+The system SHALL say in the conversation whose host ended by its own accepted ask that the host ended and that
+the next message will be read by a fresh process, and SHALL say at the wake-up of that conversation's session that
+the reload has been read. Neither fact may live only in the daemon journal.
+
+#### Scenario: The conversation is not left in silence after its host ends
+
+- **WHEN** the host of a conversation ends at a settle boundary following an accepted self-restart ask
+- **THEN** that conversation receives one line naming the end of the host and the fresh process the next message
+  will find
+- **AND** the line is said by the same handling that ends the conversation's open draft, not minutes later
+
+#### Scenario: The silence of 2026-11-14 20:42:05 is not repeated
+
+- **WHEN** the host ended at 20:42:05 and the reader's next message reached the bridge at 20:44:50
+- **THEN** under this requirement the conversation holds the one line inside the quiet window the bridge already
+  keeps for a draft, where the measured act left nothing at all for 2 min 45 s
