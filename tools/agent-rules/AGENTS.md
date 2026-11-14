@@ -14,8 +14,11 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 2. **Documentation and code are written in English; answers to the reader are in the reader's language.** An
    answer is composed in the head, not on disk. Write a first version, rewrite it as the reader reads it, then
    rewrite that again to be more human still: three passes in memory, and only the last one is typed out. Each
-   pass cuts what stumbles the ear and leaves one thought in each sentence. The earlier passes are never shown,
-   never saved to a file, and the first pass never goes out.
+   pass cuts what stumbles the ear and leaves one thought in each sentence, and each pass ends by reading the
+   text back for sense: a sentence that still sounds finished but says nothing, a fact buried under clauses
+   until it cannot be followed, a number quoted without saying what it counts - that is nonsense, and the pass
+   that produced it is done again rather than typed. The earlier passes are never shown, never saved to a file,
+   and the first pass never goes out.
 
 3. **At the end of a run, offer the reader a session analysis.** From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
