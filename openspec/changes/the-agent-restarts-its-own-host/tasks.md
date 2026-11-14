@@ -90,11 +90,12 @@ through a real accepted ask is closed wrongly.
   - Verify: the `pibot` pid read before and after the act is the same number, and the `pi` pid differs; both
     quoted with the command that read them.
 
-- [ ] 4.4 The reader was told in his own language, before the host ended, which restart this was and what it
+- [x] 4.4 The reader was told in his own language, before the host ended, which restart this was and what it
   does not do.
   - Verify: the answer text that reached the chat, quoted from the session record, with the timestamp of the
     journal line that delivered it, and the sentence naming the reader's `/restart` as the way a Go change is
     reloaded.
+  - Measured 2026-11-14: The answer text is the assistant turn the session record holds as entry #189, opened «Готово: изменение закрыто и заархивировано.» and closing with the two sentences the row asks for: «Этот хост сейчас завершится — ты выбрал рестарт тапом. Следующее твоё сообщение прочитает уже свежий процесс на установленных копиях расширений» and «Go-код моста — по-прежнему твоя команда перезапуска в чате, я его не трогал.» — the second names his restart command as the way a Go change is reloaded. The journal lines that carried it: `emit run_end chat=123456789 draft="3" text="Готово: изменение закрыто и заархивировано.…"` at 19:27:53 and `bot: send chat 123456789 method=sendRichMessage notify=false outcome=taken` at 19:27:54. The ordering the row needs is the extension's own line at 19:27:53: `pi stderr pid=3602301: self-restart: the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it` — the answer was already sent; the shutdown request came after it. Command that read them: journalctl --no-pager --since '2026-11-14 19:27:00' --until '2026-11-14 19:29:00' -g '123456789' and the same window with -g 'self-restart'.
 
 ## 5. What the ending of a self-ended host leaves in the chat (Go)
 
