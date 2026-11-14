@@ -637,7 +637,8 @@ The system SHALL provide back navigation to the previous submenu: from the proje
 - **THEN** the system returns to the project list
 
 ### Requirement: Manage project sessions
-The system SHALL provide a project management submenu, available from every session-list page, that lets the user delete all sessions of the project except active ones, i.e. sessions that currently have a running pi instance (attached to a live client).
+
+The system SHALL provide a project management submenu, available from every session-list page, that lets the user delete all sessions of the project except active ones, i.e. sessions that currently have a running pi instance (attached to a live client). The control that opens it is on the sessions screen whether that screen shows one page or several.
 
 #### Scenario: Open the project management submenu
 - **WHEN** the user opens the project management submenu from a session list
@@ -650,6 +651,10 @@ The system SHALL provide a project management submenu, available from every sess
 #### Scenario: Confirm deletion of sessions
 - **WHEN** the user initiates deletion of completed sessions
 - **THEN** the system requires a second explicit confirmation before deleting any session
+
+#### Scenario: A session list that fits one page still offers management
+- **WHEN** a project has no more sessions than fit on one page
+- **THEN** the sessions screen carries the control that opens the project management submenu
 
 ### Requirement: Stream tool actions as silent messages
 
@@ -740,42 +745,6 @@ that carries no commands, are not stored as the cached set for that agent kind.
 - **WHEN** the manager is asked for the command set of an agent kind that was last answered with no commands, and the chat now has a live agent process
 - **THEN** the manager queries the agent harness again instead of reusing the earlier empty answer
 
-### Requirement: Present agent commands in Telegram
-
-The system SHALL present the currently selected agent's commands to the Telegram user and route an invoked command
-to that agent's session. The Telegram command menu carries the commands this project ships, as the menu requirement
-above defines them; the sessions screen offers the commands the agent exposes, the held-back ones included, with
-their descriptions, and keeps the keyboard within the row limit. An agent that exposes no commands gets the plain
-sessions screen.
-
-#### Scenario: Agent commands appear in the Telegram menu
-
-- **WHEN** the selected agent exposes commands this project ships
-- **THEN** the system registers them with the Telegram command menu with descriptions, and registers none of the
-  commands the offer rule holds back
-
-#### Scenario: Agent commands appear in the sessions screen
-
-- **WHEN** the user opens the sessions screen of the selected agent and the agent exposes commands the menu holds
-  back
-- **THEN** the system offers one control per command, including the held-back ones, and shows the commands with
-  their descriptions
-
-#### Scenario: Sessions screen of an agent without commands
-
-- **WHEN** the user opens the sessions screen and the selected agent exposes no commands
-- **THEN** the system shows only the session entries and navigation controls
-
-#### Scenario: Sessions screen stays within the keyboard limit
-
-- **WHEN** a project has more sessions than fit alongside the command controls in one keyboard
-- **THEN** the system paginates the session entries so the keyboard stays within the row limit
-
-#### Scenario: Agent command is routed to the selected agent
-
-- **WHEN** the user invokes an agent command
-- **THEN** the system routes it to the session of the currently selected agent
-
 ### Requirement: Set agent commands for the selected agent through the manager
 
 The system SHALL let the UI set the commands for the currently selected agent
@@ -823,37 +792,6 @@ for the settings keys, and SHALL not modify an existing settings file.
 - **WHEN** the installer runs and no bot settings file exists
 - **THEN** the installer creates the file with empty values for the settings keys
   and the provided bot token
-
-### Requirement: Surface pi slash commands in Telegram `/` menu
-
-The system SHALL surface in the Telegram `/` command menu of an active session the agent commands this project
-ships that the reader drives as one word with an optional argument: a prompt template or an extension command whose
-source path resolves inside the project root the chat works in. Names are normalized for registration and mapped back
-for dispatch. A skill, a command the reader installed and the agent own command are not advertised there, and stay
-reachable on the sessions screen.
-
-#### Scenario: Pi slash commands appear in the `/` menu during a session
-
-- **WHEN** a Telegram chat has an active session (a selected project directory)
-- **THEN** the `/` command menu includes the prompt templates and extension commands this project ships, fetched from
-  the `get_commands` RPC and normalized to Telegram-safe names
-
-#### Scenario: A skill and a foreign command are absent from the `/` menu
-
-- **WHEN** the agent reports a skill, a command carried by a package the reader installed, or the agent own command
-- **THEN** none of them appears in the `/` command menu, and the journal says how many agent commands the curation
-  held out of it
-
-#### Scenario: Telegram `/` command dispatches the original pi command
-
-- **WHEN** a user taps a command this project ships from the Telegram `/` menu
-- **THEN** the command is denormalized to its harness-accurate name and dispatched to the agent as `/<original-name>`
-
-#### Scenario: Non-session chat shows only base commands
-
-- **WHEN** a Telegram chat has no active session
-- **THEN** the `/` command menu shows only base manager commands (`/start`, `/status`, `/dir`, etc.) and no agent
-  slash commands
 
 ### Requirement: Print session name after connecting to session
 The system SHALL print the session label (format: `🕐 <time> — <first message>`) as a new message when a user connects to a session through Telegram, either by continuing the "last working session" from the main screen or after choosing a session from the projects screen.
@@ -1918,26 +1856,6 @@ chat are still worked in the order they arrived.
 - **THEN** the answer is worked on the lane that answers questions use, and is not delayed behind the run it
   waits for
 
-### Requirement: The command offer is decided by who ships the command
-The system SHALL decide the Telegram command offer from the source the agent reports: offered for a prompt template
-or an extension command whose absolute source path lies inside the project root the chat works in, held back for a
-skill, a command installed into the reader agent environment, or the agent own command. The kernel origin field
-SHALL NOT decide the offer. Without a known project root the system offers no agent command and says so.
-
-#### Scenario: The same origin marks a shipped command and an installed one
-- **WHEN** the agent reports this project own extension command and a registry-installed command both carrying the
-  origin the loader reports for packages
-- **THEN** the shipped command is offered and the installed one is held back, on the source path alone
-
-#### Scenario: A skill this project ships is not advertised as a command
-- **WHEN** the agent reports a skill whose definition file lives inside the project root
-- **THEN** the skill is absent from the Telegram command menu and stays reachable on the sessions screen
-
-#### Scenario: A command answered with a source id instead of a path is held back
-- **WHEN** the agent reports a command whose source carries an id rather than an absolute path
-- **THEN** that command is not offered, and no relative value is joined to the project root to make it look
-  project-owned
-
 ### Requirement: The bridge owns the command names it answers to
 The system SHALL keep the command names the bridge itself answers to the bridge. An agent command whose displayed
 name would collide with a bridge command SHALL be held out of the offer, and the system SHALL NOT register a derived
@@ -2452,3 +2370,39 @@ SHALL NOT go on taking his messages as its answer.
 
 - **WHEN** the bridge releases a dialog the centre never put in front of a reader
 - **THEN** nothing is closed, and every other open question of that chat stays exactly as it was
+
+### Requirement: The command menu carries what the agent reports for this chat
+
+The system SHALL register in the Telegram command menu of a chat every command the agent reports for that chat,
+each mapped back to the harness-accurate name when the reader invokes it. Only a name the bridge answers to
+itself is held back, and the curation says which it held back and why.
+
+#### Scenario: Every command the agent reports is registered
+
+- **WHEN** the agent reports 17 commands for the project this chat works in — prompt templates, extension
+  commands, skills and installed commands together
+- **THEN** the registered command menu carries all 17 with their descriptions
+- **AND** the reader can invoke any of them by typing it
+
+#### Scenario: A command this project ships is dispatched in the agent's own spelling
+
+- **WHEN** the reader invokes a command registered from the agent's report
+- **THEN** the name is denormalized to the harness-accurate name and dispatched to the agent as that command
+
+#### Scenario: A chat with no session shows the bridge's own commands
+
+- **WHEN** a Telegram chat has no active session
+- **THEN** the command menu shows only the bridge's own commands and no agent command
+
+#### Scenario: A name that would collide with a bridge command is held out
+
+- **WHEN** a command the agent reports would display under a name the bridge already answers to
+- **THEN** that one command is held out of the offer, the bridge entry stands, and the curation names the count
+  it held back and that the reason was the name
+
+#### Scenario: A chat with no known project root is told why it is offered none
+
+- **WHEN** the bridge cannot resolve a project root for the chat, because no session is bound and the
+  configured working directory is unusable
+- **THEN** the offer carries the bridge's own commands only, and the curation says that no project root was
+  resolved rather than leaving the reader with a menu that looks empty for no reason
