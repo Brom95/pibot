@@ -254,3 +254,15 @@ test("the question tool names the calling form it replaces (2.2)", () => {
 	assert.match(registered.description, /from inside the script as `tools\.ask_user_question\(\{/, "the description names the calling form for a run with no direct tool calls");
 	assert.match(registered.description, /no dialog opens/, "and says what a question written as text fails to do");
 });
+
+test("the question description carries the two bounds that cost two calls (11)", () => {
+	// Measured 2026-11-14: two ask_user_question calls in one session were refused for an option
+	// description of 215 and one of 284 characters. The refusal itself is a good lesson - it names
+	// the field, the length and the bound - but the number lived only in the parameter schema, which
+	// is read after the questionnaire is composed. So both bounds belong in the description too.
+	const { registered } = glue();
+	const d = String(registered.description);
+	assert.match(d, /over 60 characters/, "the label bound is in the description");
+	assert.match(d, /over 200/, "and the description bound is: " + d.slice(-300));
+	assert.match(d, /before anyone is asked|refuses the whole call/, "and it says the whole call is refused, not one question");
+});

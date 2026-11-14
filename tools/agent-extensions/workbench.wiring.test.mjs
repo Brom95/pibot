@@ -918,3 +918,16 @@ test("the closer quotes the whole criterion when it refuses a tick without evide
 	rmSync(root, { recursive: true, force: true });
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+test("the query description names the shell read it replaces, and the read it does not (11)", () => {
+	// Measured 2026-11-14 over the last 100 calls of a live session: five shell runs of openspec
+	// files, three of them asking for a row count this tool answers. The description has named the
+	// CLI verbs since change descriptions-name-what-they-replace; the file read was still unnamed,
+	// so the sentence below is the one that had been missing.
+	const f = fakeDeps();
+	const d = String(tool(f, "openspec_query").description);
+	assert.match(d, /tasks\.md/, "the description names the file an agent reaches for with a grep");
+	assert.match(d, /counting lines|counts them/, "and says the count is this call's own question: " + d.slice(0, 200));
+	assert.match(d, /full-text search of the archive/, "and draws the line where the shell is the right door");
+	rmSync(f.dir, { recursive: true, force: true });
+});
