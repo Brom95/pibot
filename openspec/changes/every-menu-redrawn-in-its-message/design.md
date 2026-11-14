@@ -135,6 +135,19 @@ in the chat and a control a reader can press must answer.
 measured on 2026-11-03 that is a screen of five pages nobody reads, and the Telegram command menu already is
 that list, alphabetised, with descriptions.
 
+**The consequence the first question did not cover, and its answer (asked 2026-11-14, answered the same day):**
+the offer rule decided that only what this project ships reaches Telegram's command menu, and the live journal
+of 2026-11-06 11:44:02 measured what that cost - `cached 17 agent command(s)`, `menu curated … 11 agent
+command(s) … held out`, `menu registered … total=18 bot=12 agent=6`. The 11 were the reader's own skills and
+installed commands, and the sessions screen was the only door they had. With the screen carrying no controls,
+they would have been typable only by a reader who already knows the name. The Master's answer: offer them too -
+`Их тоже в список команд Telegram` - so the offer stops asking who ships a command, and the only hold-back left
+is the name rule the bridge already owns (`The bridge owns the command names it answers to`). The menu stays
+inside the bounds Telegram states: `setMyCommands` takes at most 100 entries and `ComposeMenu` cuts agent
+entries beyond that while keeping the bridge's own, and the description budget is fitted by `FitDescriptions`
+as it is today. A chat with 48 reported commands registers 48 agent entries plus the bridge's own, inside the
+100; a chat that reports more loses agent entries and says so in the same log line it writes today.
+
 ### 7. What this change deliberately does not
 
 It does not redraw messages that are not menu screens: a run's streamed answer, a question, a refusal notice,

@@ -26,43 +26,64 @@ The system SHALL provide a project management submenu, available from every sess
 
 ### Requirement: Present agent commands in Telegram
 
-**Reason**: It requires the sessions screen to carry one control per agent command, the held-back ones
-included. The Master chose on 2026-11-14 that the sessions screen carry no control per command, so that its
-rows go to the sessions themselves.
+**Reason**: It requires the sessions screen to carry one control per agent command, the held-back ones included.
+The Master chose on 2026-11-14 that the sessions screen carry no control per command, so that its rows go to
+the sessions themselves.
 
-**Migration**: Every command the selected agent exposes is already carried by the command-menu requirements of
-this capability (`Provide Telegram bot commands`, `Present a contextual command set`, `Command descriptions`,
-`Command menu registration uses the BotCommand contract`), and stays typable in the chat. The new requirement
-below carries the routing of an invoked command and the shape of the sessions screen.
+**Migration**: The new requirement `The command menu carries what the agent reports for this chat` states what is
+offered and where, including the dispatch of an invoked command back to the session of the selected agent. The
+name rules stay where they are: `The bridge owns the command names it answers to` and `Derived command names fit
+Telegram's command-name limits`. The row-size rule stays in `telegram-ui-menu`.
+
+### Requirement: Surface pi slash commands in Telegram `/` menu
+
+**Reason**: Its rule is exactly the one the Master replaced: a skill, a command the reader installed and the
+agent's own command are not advertised in the command menu and "stay reachable on the sessions screen". The
+sessions screen now carries no command controls, and those commands are advertised.
+
+**Migration**: `The command menu carries what the agent reports for this chat` below carries what is registered,
+the mapping of a tapped command back to the harness-accurate name, and the case of a chat with no session.
+
+### Requirement: The command offer is decided by who ships the command
+
+**Reason**: What ships a command no longer decides the offer. The Master chose on 2026-11-14 that the reader's
+own skills and installed commands join the command menu; only a name that would collide with a command the
+bridge answers to is held back.
+
+**Migration**: `The command menu carries what the agent reports for this chat` below decides the offer from what
+the agent reports for the chat, and keeps the rule that a chat with no known project root is offered no agent
+command and is told so.
 
 ## ADDED Requirements
 
-### Requirement: Agent commands reach the reader through the command menu
+### Requirement: The command menu carries what the agent reports for this chat
 
-The system SHALL carry every command the selected agent exposes — the ones the offer rule holds back included —
-as an entry of the Telegram command menu with its description, and SHALL keep the sessions screen free of a
-control per command: its rows are the sessions and their navigation. A command the reader invokes SHALL reach
-the session of the currently selected agent.
+The system SHALL register, in the Telegram command menu of a chat that has a session, every command the agent
+reports for that chat — a prompt template this project ships, an extension command, a skill, a command installed
+into the reader's agent environment, and the agent's own command — each with its description, and mapped back to
+the harness-accurate name when the reader invokes it. A chat with no session is offered the bridge's own commands
+only. Without a known project root for the chat the system offers no agent command and says so. What is held back
+is held back for a name, not for who ships it, and the curation says which.
 
-#### Scenario: Every agent command is a menu entry and a typed word
+#### Scenario: Every command the agent reports is registered
 
-- **WHEN** the selected agent exposes a command, including one the offer rule holds back from the shipped set
-- **THEN** that command is registered with the Telegram command menu with its description
-- **AND** the reader can invoke it by typing it in the chat
+- **WHEN** the agent reports 17 commands for the project this chat works in — prompt templates, extension
+  commands, skills and installed commands together
+- **THEN** the registered command menu carries all 17 with their descriptions
+- **AND** the reader can invoke any of them by typing it
 
-#### Scenario: The sessions screen carries no command controls
+#### Scenario: A command this project ships is dispatched in the agent's own spelling
 
-- **WHEN** the reader opens the sessions screen of an agent that exposes commands
-- **THEN** that screen's keyboard carries the sessions and their navigation controls and no control for an
-  agent command
-- **AND** the rows those controls used to occupy are given to the sessions of that project
+- **WHEN** the reader invokes a command registered from the agent's report
+- **THEN** the name is denormalized to the harness-accurate name and dispatched to the agent as that command
 
-#### Scenario: A command control already in the chat still answers
+#### Scenario: A chat with no session shows the bridge's own commands
 
-- **WHEN** the reader presses a command control on a message that was drawn before this change
-- **THEN** the press routes to that agent's session as it did then
+- **WHEN** a Telegram chat has no active session
+- **THEN** the command menu shows only the bridge's own commands and no agent command
 
-#### Scenario: Agent command is routed to the selected agent
+#### Scenario: A name that would collide with a bridge command is held out
 
-- **WHEN** the user invokes an agent command
-- **THEN** the system routes it to the session of the currently selected agent
+- **WHEN** a command the agent reports would display under a name the bridge already answers to
+- **THEN** that one command is held out of the offer, the bridge entry stands, and the curation names the count
+  it held back and that the reason was the name

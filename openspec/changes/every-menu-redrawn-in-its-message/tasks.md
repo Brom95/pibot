@@ -95,6 +95,15 @@ closed by prose, and no row is closed by a live run: the presses are driven as t
     `internal/bot/menu_declared_test.go` pass unchanged, and a test drives an `agentcmd:` press — the shape a
     keyboard drawn before this change still carries — asserting it routes to that command (the scenario "A
     command control already in the chat still answers"). Quote which of the two was green before the row.
+- [ ] 4.5 The command offer stops asking who ships a command: every command the agent reports is registered.
+  - Verify: a test over the live capture of 2026-11-06 (17 commands: prompt templates, extension commands,
+    skills and installed commands) asserts the registered menu carries all 17 agent entries with their
+    descriptions, where today it registers the 6 this project ships and holds the other 11 out; red first.
+    Quote both counts and the registration line's own numbers.
+- [ ] 4.6 Only a name is held back now, and the curation says what it held back and why.
+  - Verify: a test asserts a command whose displayed name would collide with one the bridge answers to is held
+    out and the curation line names that count and names the reason as the name, and that no command is held
+    back for being a skill or an installed one; red first. Quote the held-out count before and after.
 
 ## 5. Close on numbers
 

@@ -29,9 +29,12 @@ same message redrawn on each press, one control per row, and the ☐/☑ marks.
 - The statusline on/off switch changes the state its label shows. It carried the submenu's own callback, so a
   press re-opened the screen and the state named on the control never moved — the mark made that visible, and
   the capability port that read the state now writes it too.
-- **BREAKING** the sessions screen stops carrying one control per agent command. Those commands stay in
-  Telegram's own command menu and stay typable; the rows they occupied go to the sessions themselves. The
-  reader chose this shape when asked (2026-11-14).
+- **BREAKING** the sessions screen stops carrying one control per agent command: its rows go to the sessions.
+  The reader chose this shape when asked (2026-11-14), and chose what replaces it in the same breath: every
+  command the agent reports for the chat — the skills and the commands installed into his agent environment
+  included — is registered in Telegram's own command menu, where only the ones this project ships were. The
+  offer rule that asked who ships a command goes away; a name that collides with a command the bridge answers
+  to is still held back.
 - The project's own row budget is restated for a column of controls: ten rows per screen, with page sizes
   derived from what is left after that screen's own controls.
 
@@ -41,8 +44,10 @@ same message redrawn on each press, one control per row, and the ☐/☑ marks.
 
 - `telegram-ui-menu`: a menu is redrawn on the message its control was pressed on; one control per row; a
   control carries the state it changes as a mark; the row budget and the page sizes that follow from it.
-- `telegram-bridge`: the sessions screen no longer carries a control per agent command — the command menu and
-  typed commands are how a reader reaches an agent command.
+- `telegram-bridge`: the sessions screen no longer carries a control per agent command, and the command menu
+  carries every command the agent reports for the chat instead of only the ones this project ships. Three
+  requirements go (the sessions-screen offer, the `/`-menu surface, the offer-by-shipper rule) and one replaces
+  them.
 
 ## Impact
 
