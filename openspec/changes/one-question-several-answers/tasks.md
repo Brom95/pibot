@@ -55,6 +55,18 @@ closed by prose.
     `internal/bot/dialogs_question_lifecycle_test.go` failed before the change, and the live journal above is
     the "before" number. The live half of this row waits on the daemon the reader has agreed to restart.
 
+- [x] 2.8 A question the bridge lets go of is closed in the centre too, on the identity it arrived on.
+      Measured 2026-11-14: at 05:48:13 the bridge gave up on a wait and the centre went on holding the
+      question (it still counted "dialog=1" at 07:17:02), so the reader's next message - "пожалуйста,
+      запиши в правила" at 05:48:12 - was taken as that question's answer. The hour of waiting was one way
+      to get there; the run the reader stops reaches the same state by another door, and the code released
+      only the asking side.
+      **Verify:** releasing a dialog still held closes the question there as a refusal naming the release,
+      and a release naming a dialog nobody holds closes nothing:
+      go test ./internal/manager/ -run TestABridgeReleaseClosesTheQuestionItReleased and
+      go test ./internal/agent/pi/ -run TestAReleasedDialogStopsBeingAskedInTheCentre.
+  Measured 2026-11-14: Two tests, both green on HEAD: `go test ./internal/manager/ -run TestABridgeReleaseClosesTheQuestionItReleased` -> `ok github.com/brom/pibot/internal/manager 0.002s` (the ledger closes the question the asking side named, the parked wait returns a refusal carrying `released_by_bridge`, `OpenCount` falls to 0, and a release naming "u-never-asked" reports false and closes nothing); `go test ./internal/agent/pi/ -run TestAReleasedDialogStopsBeingAskedInTheCentre` -> `ok github.com/brom/pibot/internal/agent/pi 0.002s` (a released dialog reaches the centre with its id: `released=["u-9"]`). Whole suite after the change: `go test ./...` -> 13 packages ok, 0 FAIL; the four touched packages pass under `-race` too (manager 11.617s, agent/pi 9.970s, bot 8.735s, pi 23.888s). `go build ./...` clean, `gofmt -l internal/ tools/` empty, `go vet ./internal/...` silent. `npx openspec validate one-question-several-answers --strict` -> valid: true, issues: [].
+
 ## 3. The bridge redraws the question instead of adding one
 
 - [x] 3.1 A question that comes back in the shape just answered rewrites the message it is already in.
@@ -118,3 +130,4 @@ closed by prose.
     installers, hooks and rules files for any new tool name introduced by this change returns 0 matches;
     quote the empty output and the grep.
   - Measured 2026-11-14: Measured 2026-11-14, after the live exchange of row 4.1. `git status --porcelain` printed one line, and it is this change's own task file being ticked by these row closes, not the run: "[ M openspec/changes/one-question-several-answers/tasks.md]" - the live run wrote no file anywhere (the daemon's journal writes to journald, the dialog ledger to its own state path outside the repository, and the tool's session file to ~/.pi/agent/sessions). The grep for a new standing surface: `grep -rniE "multiTitle|toggleOptions|armsWait|questionFlow|DONE_LABEL|NOTHING_CHOSEN_NOTE|takeOffTheControls|chatFlow" tools/agent-extensions/install.sh tools/agent-environment/install.sh tools/agent-rules/AGENTS.md AGENTS.md ~/.pi/agent/AGENTS.md hooks | wc -l` -> 0 matches: nothing this change named was installed into an installer, a hook or a rules file. The tool's registered name is unchanged - `pi.registerTool({ name: "ask_user_question", ... })` in tools/agent-extensions/user-ask.ts:263 - so this change added no tool name for a reader to learn, and no new command, script or standing service: the surfaces it touched are the two files named in the proposal's Impact (the extension and the daemon binary) plus internal tests.
+
