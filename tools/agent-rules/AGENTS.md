@@ -20,6 +20,14 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    that produced it is done again rather than typed. The earlier passes are never shown, never saved to a file,
    and the first pass never goes out.
 
+   The last pass is a proofread, and it looks for two things. The first is spelling: the reader reads an answer
+   once, and a mistyped word costs him a second reading. The second is the look of translated English. The tells
+   are these: a sentence built in English word order; an idiom carried over whole and left standing in foreign
+   clothes; a noun borrowed when the reader's language already has one; a dash where a colon or a comma belongs;
+   a clause begun with a stub word because English begun it with an article; a chain of participles that no
+   speaker of the reader's language would stack. A sentence that could only have been written by reading it first
+   in English is written again - in the words the reader's language would have chosen to begin with.
+
 3. **At the end of a run, offer the reader a session analysis.** From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
    - and say for each what it is meant to improve and how that will be checked. A tool this repository adds to a
