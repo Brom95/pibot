@@ -399,9 +399,13 @@ var portShape = map[string][]string{
 	"RunNotices":      {"Notice"},
 	"ParkedQuestions": {"ParkedQuestions"},
 	// DialogHost arrives with change telegram-dialog-bridge, row 1.2: the question a worker wants its
-	// reader to answer is carried as a value the centre resolves, and one method is the whole shape - a
-	// port with a second method would be a second way to answer the same question.
-	"DialogHost": {"AskDialog", "DeclineUnsupported"},
+	// reader to answer is carried as a value the centre resolves. `AskDialog` is the asking and the answer;
+	// `DeclineUnsupported` says the question cannot be carried to this reader at all; `ReleaseDialog` says
+	// the asking side no longer means it (row 2.8 of one-question-several-answers, measured 2026-11-14, the
+	// day a run the reader stopped released its own wait and left the reader asked). The last two carry no
+	// value, which is what keeps this from being a second way to answer: a port that could only ask and
+	// answer leaves a question standing in front of the reader after the run behind it has gone.
+	"DialogHost": {"AskDialog", "DeclineUnsupported", "ReleaseDialog"},
 }
 
 // TestPortsHaveTheMethodSetsTheDesignDeclares.

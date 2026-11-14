@@ -551,3 +551,49 @@ func waitOpenCount(t *testing.T, l *DialogLedger, conv contract.ConversationID, 
 	}
 	t.Fatalf("the centre holds %d questions for %q, want %d", l.OpenCount(conv), conv, want)
 }
+
+// TestABridgeReleaseClosesTheQuestionItReleased is row 2.7 of one-question-several-answers, and the row
+// is written from a fact measured on 2026-11-14 rather than imagined: a run the reader stopped kept its
+// question open in the centre, and the next thing he typed - "пожалуйста, запиши в правила" - was taken
+// as an answer to a question no run was waiting behind. Releasing the asking side has to close the
+// question too, on the identity the question arrived on, and a tap arriving later must answer nothing.
+func TestABridgeReleaseClosesTheQuestionItReleased(t *testing.T) {
+	hub := newRecordingHub()
+	ledger := NewDialogLedger(hub)
+	conv := contract.ConversationID("chat-release")
+	asked := make(chan agent.DialogAnswer, 1)
+	go func() {
+		asked <- ledger.Ask(context.Background(), conv, agent.Dialog{
+			ID: "u-cut", Kind: agent.DialogChoice, Prompt: "Go on?", Options: []string{"yes", "stop"},
+		})
+	}()
+
+	if event := hub.next(t); event.Kind != contract.QuestionAsked {
+		t.Fatalf("the chat was sent a %q instead of the question it was asked", event.Kind)
+	}
+
+	if !ledger.ReleaseByID(conv, "u-cut", RefusalReleasedByBridge) {
+		t.Fatalf("ReleaseByID turned away the question this chat holds under id \"u-cut\"; a release that " +
+			"does not find the question it names leaves the reader asked by a run that has moved on")
+	}
+
+	select {
+	case answer := <-asked:
+		if !answer.Refused {
+			t.Fatalf("the asking side was released with the value %q, and a released question has no value to invent", answer.Value)
+		}
+		if answer.Reason != RefusalReleasedByBridge {
+			t.Fatalf("released with reason %q, want the reason that names a question the bridge let go of", answer.Reason)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the asking side is still parked after its release; the release reached pi and stopped at the bridge")
+	}
+
+	if got := ledger.OpenCount(conv); got != 0 {
+		t.Fatalf("%d question still open after the release; a question left open here is a control left live, and "+
+			"his next message becomes its answer", got)
+	}
+	if ledger.ReleaseByID(conv, "u-never-asked", RefusalReleasedByBridge) {
+		t.Fatalf("a release for a question nobody holds claimed to close one")
+	}
+}

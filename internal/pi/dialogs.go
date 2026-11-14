@@ -91,6 +91,15 @@ func (h chatDialogHost) DeclineUnsupported(_ context.Context, dialog agent.Dialo
 	h.m.declineChatDialog(h.convID, dialog)
 }
 
+// ReleaseDialog closes the question this chat's asking side let go of, on the identity the question
+// arrived on. The bridge releases the asking side with no value; the centre's account has to follow the
+// same fact, or the reader keeps being asked by a run that has already moved on - and his next message
+// lands in a question nothing waits behind (measured 2026-11-14, where a question outlived the wait for
+// it by four hours and took his words at 05:48:12).
+func (h chatDialogHost) ReleaseDialog(dialogID string) {
+	h.m.dialogLedger().ReleaseByID(h.convID, dialogID, manager.RefusalReleasedByBridge)
+}
+
 // declineChatDialog publishes the notice that one of this chat questions cannot be answered from the
 // chat. It travels on the same bus a run travels on, and the interface side owns the words: this package
 // states the fact and does not phrase it.

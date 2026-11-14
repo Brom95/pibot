@@ -59,4 +59,9 @@ type DialogHost interface {
 	// question exists and cannot be answered from them. Answering such a question would mean inventing what
 	// the reader chose; keeping silent would leave the reader with a run that stopped and no word why.
 	DeclineUnsupported(ctx context.Context, dialog Dialog)
+	// ReleaseDialog tells the centre that the asking side has stopped meaning this question - its run was
+	// cut, or this transport cannot carry it - so the reader must not be asked it any more. Letting the
+	// question stand is not neutrality: a control left on a message with no run behind it goes on taking the
+	// reader's next message as an answer to a question nobody waits on.
+	ReleaseDialog(dialogID string)
 }

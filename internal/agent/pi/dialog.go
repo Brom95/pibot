@@ -189,6 +189,12 @@ func (c *Client) refuseDialog(id string) {
 // measurement in `research.md` of `emergency-stop-for-runs` — so nothing outside a cut calls this.
 func (c *Client) cancelDialog(id string) {
 	c.sendRecord(map[string]any{"type": "extension_ui_response", "id": id, "cancelled": true})
+	// Releasing the asking side is only half of the act. The reader was asked, and the centre still holds
+	// the question and its controls - so the release travels there as well, or the chat goes on asking a
+	// question no run waits behind, and the next thing the reader types answers it.
+	if c.dialogHost != nil {
+		c.dialogHost.ReleaseDialog(id)
+	}
 }
 
 // sendRecord hands one record to the agent and reports whether it went. Two callers write records

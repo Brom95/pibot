@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,8 +17,10 @@ import (
 // this bridge reaches it — and it is the state pi's `abort` cannot interrupt (research.md of
 // emergency-stop-for-runs, case E: 93 s of silence after the cut frame, `isStreaming: true`).
 type parkedHost struct {
-	asked chan agent.Dialog
-	hold  chan struct{}
+	mu       sync.Mutex
+	asked    chan agent.Dialog
+	hold     chan struct{}
+	released []string
 }
 
 func (h *parkedHost) AskDialog(_ context.Context, d agent.Dialog) agent.DialogAnswer {
@@ -30,6 +33,14 @@ func (h *parkedHost) AskDialog(_ context.Context, d agent.Dialog) agent.DialogAn
 }
 
 func (h *parkedHost) DeclineUnsupported(_ context.Context, _ agent.Dialog) {}
+
+// ReleaseDialog is recorded rather than ignored: a parked question the cut releases is the exact case
+// the reader hit on 2026-11-14, and the test wants to see whether the centre was told at all.
+func (h *parkedHost) ReleaseDialog(dialogID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.released = append(h.released, dialogID)
+}
 
 // framesOf reads every record the adapter handed the agent, oldest first, decoding each one.
 func framesOf(t *testing.T, buf *captureWriter) []map[string]any {

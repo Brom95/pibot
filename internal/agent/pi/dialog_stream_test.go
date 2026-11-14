@@ -25,6 +25,8 @@ func (h *blockingHost) AskDialog(_ context.Context, dialog agent.Dialog) agent.D
 
 func (h *blockingHost) DeclineUnsupported(_ context.Context, dialog agent.Dialog) {}
 
+func (h *blockingHost) ReleaseDialog(string) {}
+
 // TestAQuestionWaitDoesNotStopTheStreamAboveIt is row 4.2: a question the reader has not answered yet is
 // held on its own goroutine, and the run that asked it keeps streaming above it. A wait that sat on the
 // read loop would freeze the draft the reader is already watching, which is the one thing a dialog bridge

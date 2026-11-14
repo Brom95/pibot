@@ -152,6 +152,11 @@ const (
 	RefusalReaderRefused      = "reader_refused"
 	RefusalConversationClosed = "conversation_closed"
 	RefusalWaitEnded          = "wait_ended"
+	// RefusalReleasedByBridge names the end of a question the bridge let go of because the asking side did:
+	// a run the reader stopped, or a dialog this transport cannot carry. The asking side is released with no
+	// value, and the reader must stop being asked too - a question kept open behind a run that no longer
+	// waits for it only waits to swallow his next message.
+	RefusalReleasedByBridge = "released_by_bridge"
 )
 
 // Answer resolves one open question with the value the reader gave, on the handle the centre issued for
@@ -457,6 +462,33 @@ func (l *DialogLedger) AnswerIndex(conv contract.ConversationID, token string, i
 // whoever asked - this daemon hands over the refusal itself and no value in its place.
 func (l *DialogLedger) Refuse(conv contract.ConversationID, token string) bool {
 	return l.resolve(conv, token, agent.DialogAnswer{Refused: true, Reason: RefusalReaderRefused})
+}
+
+// ReleaseByID closes the one open question of this conversation that the asking side named with its own
+// dialog identity - the id the question arrived on, not the handle the centre issued for it. It is the
+// narrow half of CloseConversation: a run cut releases the questions it was parked in, and nothing else
+// the same chat may hold. It reports false when no open question of this conversation carries that id,
+// which is the honest shape for a dialog this transport released without ever putting it in front of a
+// reader.
+func (l *DialogLedger) ReleaseByID(conv contract.ConversationID, dialogID string, reason string) bool {
+	if l == nil || dialogID == "" {
+		return false
+	}
+	l.mu.Lock()
+	var found *openDialog
+	for _, one := range l.byConv[conv] {
+		if one.dialog.ID == dialogID {
+			found = one
+			break
+		}
+	}
+	l.mu.Unlock()
+	if found == nil {
+		return false
+	}
+	l.close(found, reason)
+	l.save()
+	return true
 }
 
 // CloseConversation closes every question still open in one conversation: the asking side stopped

@@ -18,6 +18,9 @@ type captureWriter struct {
 	lines []string
 }
 
+// The fake centre keeps its own record under a lock too: a release can arrive on the cut's goroutine
+// while the test is reading.
+
 func (w *captureWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -36,9 +39,24 @@ func (w *captureWriter) written() []string {
 // fakeHost records what it was asked and answers what it was told to answer, so a test can say which
 // question reached the centre and what the adapter did with the answer it returned.
 type fakeHost struct {
+	mu       sync.Mutex
 	asked    chan agent.Dialog
 	declined chan agent.Dialog
 	answer   agent.DialogAnswer
+	// released records the questions the bridge told the centre to stop asking, in the order it said so.
+	released []string
+}
+
+func (f *fakeHost) ReleaseDialog(dialogID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.released = append(f.released, dialogID)
+}
+
+func (f *fakeHost) Released() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.released...)
 }
 
 func (f *fakeHost) AskDialog(_ context.Context, d agent.Dialog) agent.DialogAnswer {
@@ -238,5 +256,34 @@ func TestAFireAndForgetRecordIsNotTreatedAsAQuestion(t *testing.T) {
 	}
 	if got := buf.written(); len(got) != 0 {
 		t.Fatalf("the daemon wrote to the agent for a record that asked for nothing: %v", got)
+	}
+}
+
+// TestAReleasedDialogStopsBeingAskedInTheCentre is the other half of row 2.7: the bridge is the one that
+// releases a question its run no longer means - a run the reader stopped, a dialog this transport cannot
+// carry - and the centre has to hear it in the same breath. Measured 2026-11-14, where only the asking
+// side was released: the reader went on being asked, and his next message answered the dead question.
+func TestAReleasedDialogStopsBeingAskedInTheCentre(t *testing.T) {
+	host := &fakeHost{
+		asked:  make(chan agent.Dialog, 4),
+		answer: agent.DialogAnswer{Refused: true, Reason: "released"},
+	}
+	buf := &captureWriter{}
+	c := NewSilentClient()
+	c.stdin = buf
+	c.SetDialogHost(host)
+	c.DeliverLine(`{"type":"extension_ui_request","id":"u-9","method":"select","title":"Go on?","options":["yes","stop"]}`)
+
+	select {
+	case <-host.asked:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the question never reached the centre, so there is nothing here for a release to travel to")
+	}
+
+	c.cancelDialog("u-9")
+
+	if got := host.Released(); len(got) != 1 || got[0] != "u-9" {
+		t.Fatalf("the centre was told to stop asking %v; a release that stops at the bridge leaves the controls "+
+			"live and the reader asked by a run that has moved on", got)
 	}
 }
