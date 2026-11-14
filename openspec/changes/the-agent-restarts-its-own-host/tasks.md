@@ -101,51 +101,59 @@ through a real accepted ask is closed wrongly.
 Rows 5.2 and 5.3 are the work row 4.2's `draft=""` demands: that row stays the live measurement of this section,
 and no row here is closed by a journal line — a journal line closes 4.2 and nothing else.
 
-- [ ] 5.1 Write the reading before touching Go: the journal of the act of 2026-11-14, from `emit run_end` to the
+- [x] 5.1 Write the reading before touching Go: the journal of the act of 2026-11-14, from `emit run_end` to the
   delivery 4 min 3 s later, with each timestamp, and the branch of `onProcessExit` that took "nothing to
   finalise" while a draft was open.
   - Verify: a dated note in this change quotes those journal lines with their timestamps and names the file and
     line of that branch; state the note's path and its `wc -l`.
+  - Measured 2026-11-14: openspec/changes/the-agent-restarts-its-own-host/research-held-restart-handover-2026-11-14.md, 110 lines, 33 of them quoted journal lines (every line starting "Nov 14", copied from journalctl, none retyped). It names the branch by file and line — onProcessExit at internal/pi/manager.go:961, the return at line 1007 with status="idle" draft="3" — and measures the distances the Go rows are written against: run_end 19:27:53, host exit 19:27:54, draft 233 replayed at 19:28:24/19:28:55/19:29:25/19:29:55, delivered 19:31:57 = 4 min 3 s; two pi rpc timeout lines at 19:29:54 and 19:31:55; and /restart 19:34:00, /reboot 19:34:11 refused by "reboot request collapsed, one restart is already underway" (internal/bot/restart.go:55), new process 84 s after the first ask and 73 s after the emergency one. The two journalctl commands are printed at the end of the note, with the trap that found: -u pibot-daemon.service returns an empty window, the unit is the user unit pibot.service.
 
-- [ ] 5.2 `onProcessExit` ends the draft of a run that had already settled — red test first, then the fix.
+- [x] 5.2 `onProcessExit` ends the draft of a run that had already settled — red test first, then the fix.
   - Verify: a new case in `internal/pi/manager_test.go` (a non-detached session already marked idle, a draft
     open, its process exiting) asserts the terminal run event for that draft is published and the session keeps
     no draft mark after the ending, and that `TestOnProcessExitPublishesRunError` and
     `TestOnProcessExitFinalizesRunningSession` still pass; `go test ./internal/pi/ -run TestOnProcessExit`
     quoted with its case names and counts.
+  - Measured 2026-11-14: go test ./internal/pi/ -run TestOnProcessExit -v, three cases: TestOnProcessExitEndsTheDraftOfARunThatAlreadySettled (new) was red first at manager_test.go:1274 — "the session still carries draft \"3\" after its process exited" — and now PASS, next to TestOnProcessExitPublishesRunError PASS and TestOnProcessExitFinalizesRunningSession PASS, both still green. The fix is the branch the note names (internal/pi/manager.go:1007, `if status != "running"`): the draft mark comes off, the terminal run event is published for that draft, the dead session is removed from the table, and the act leaves its own journal line. Whole package: ok internal/pi 22.652s.
 
-- [ ] 5.3 A successor draft left with no run behind it is not kept alive by the replay pass — red test first.
+- [x] 5.3 A successor draft left with no run behind it is not kept alive by the replay pass — red test first.
   - Verify: a new case in `internal/bot/draft_replay_test.go` asserts that once the run's ending and its host's
     exit are recorded, the replay pass finds no live draft for that chat and the block that draft carried had its
     ending once — delivered or left out by the rule a closed draft already follows; and
     `TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun` still passes. Quote the runner line for
     `go test ./internal/bot/ -run DraftReplay` with both case names.
+  - Measured 2026-11-14: go test ./internal/bot/ -run 'DraftReplay|LiveRunDraftIsReplayed' -v: TestDraftReplayLeavesADraftOfAChatWithNoOpenRunAndGivesItItsEndingOnce PASS — red first with "the pass replayed a draft of a chat whose run had settled 1 time(s)", and after the fix no replay line at all, one delivery (ft.finalizes=1, the block the draft carried is in the text the chat was given), and no live draft left for the next turn of the pass. TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun PASS, so the heartbeat for a run that is actually open still replays. The pass now asks the centre's own record (chatHoldsAnOpenRun -> RunLedgerStore.HasOpenRun) and gives a draft of a chat with no open run its ending once through the same door every closed draft goes out by, logging "draft closed instead of replayed chat=… draft_id=… blocks=… delivered=true".
 
-- [ ] 5.4 The Go suites that section 5 touches are green together.
+- [x] 5.4 The Go suites that section 5 touches are green together.
   - Verify: `go build ./... ` and `go test ./internal/pi/ ./internal/bot/ ./internal/manager/` quoted with their
     package counts and any failure named.
+  - Measured 2026-11-14: go build ./... -> BUILD_OK. go test -count=1 ./internal/bot/ ./internal/pi/ ./internal/manager/ -> ok bot 7.624s, ok pi 22.652s, ok manager 10.603s: three packages, no failures, nothing named. gofmt -l over internal/bot internal/pi internal/manager: no files.
 
 ## 6. The emergency ask reaches the door when a restart is held (Go)
 
-- [ ] 6.1 Escalation, red first: the emergency ask naming a conversation whose restart is held behind its own run
+- [x] 6.1 Escalation, red first: the emergency ask naming a conversation whose restart is held behind its own run
   cuts the run, closes its record as cut, and asks the door — where today it answers "one restart is already
   underway".
   - Verify: a new case in `internal/manager/drain_reboot_test.go` asserts the outcome is issued, the door is
     called exactly once for the held request and the emergency ask together, and a later ending of that record
     asks nothing further; and the four existing reboot cases still pass. Quote `go test ./internal/manager/ -run
     Reboot` with the case names.
+  - Measured 2026-11-14: go test ./internal/manager/ -run 'EmergencyAsk' -v: TestAnEmergencyAskEscalatesTheHeldRestartOfItsOwnChat was red before the fix (drain_reboot_test.go:290: "the emergency ask was collapsed into the request it came to replace — the answer of 2026-11-14, measured at 84 s of standing still", outcome=already underway) and passes after drain.go's escalation: RestartIssued, door calls = 1 for the pair, one give-up, one cut, HeldRestart() false, RunSettled -> RestartNothingPending.
 
-- [ ] 6.2 A held restart belonging to another chat is left alone by this emergency.
+- [x] 6.2 A held restart belonging to another chat is left alone by this emergency.
   - Verify: a second new case asserts an emergency ask naming chat B neither cuts nor issues chat A's held
     request, and the door is asked once for B; `TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain` still
     passes; same runner, both case names quoted.
+  - Measured 2026-11-14: TestAnEmergencyAskSupersedesARequestHeldBehindAnotherChat in the same file was red before the fix (drain_reboot_test.go:330: "the emergency ask: outcome=already underway err=<nil>, want RestartIssued and not a refusal that another chat asked first") and passes after: the give-up covers the named conversation only (the other chat's run keeps its grace, still green in TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain), the held request is superseded, and RunSettled for the other chat leaves door calls at 1.
 
-- [ ] 6.3 The chat is told which of the two paths acted, in the escalation's own words.
+- [x] 6.3 The chat is told which of the two paths acted, in the escalation's own words.
   - Verify: the wording table entry the escalation answers with is named, and a case in
     `internal/bot/emergency_stop_test.go` asserts the escalated emergency ask is answered with the line naming
     the run cut and the process replaced — never with the "already planned" refusal; `go test ./internal/bot/
     -run TestAReboot` quoted with its counts.
+  - Measured 2026-11-14: go test ./internal/bot/ -run 'TestTheEmergencyAskAfterAHeldRestart' -v: --- PASS. The chat reads «Перезапускаю сразу…» and never «уже идёт»; restartBot harness, /restart held then /reboot: restarter.requests = 1, HeldRestart() false. RequestReboot no longer returns RestartAlreadyPending, so tui.RebootAlreadyUnderway is now reachable only by the drain's own refusals (RestartDuringShutdown, RestartRefused).
 
-- [ ] 6.4 Nothing in the interruption paths regressed.
+- [x] 6.4 Nothing in the interruption paths regressed.
   - Verify: `go test ./internal/manager/ ./internal/bot/` quoted with counts, and any failing case named rather
     than described away.
+  - Measured 2026-11-14: go build ./... -> BUILD_OK; go test ./internal/manager ./internal/bot ./internal/pi -> ok manager (10.616s), ok bot (7.557s), ok pi (22.499s), no failures. openspec validate the-agent-restarts-its-own-host: valid (the run-interruption delta now also MODIFIES "Emergency controls cut without spending the window", copied whole with its three scenarios). A journal-side check that no restart stays held after an emergency ask needs the reader's restart of the Go bridge, which is his word and his command; see section 4's held-restart note for the live measurement pattern.

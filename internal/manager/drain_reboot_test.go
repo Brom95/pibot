@@ -260,3 +260,88 @@ func holdsWithin(t *testing.T, ceiling time.Duration, cond func() bool) bool {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// TestAnEmergencyAskEscalatesTheHeldRestartOfItsOwnChat is the reader's sequence of 2026-11-14, read out of
+// the journal: /restart at 19:34:00 (held behind the run his message had started), /reboot at 19:34:11, and
+// the answer he got was "Перезапуск уже идёт — второй раз я его не начинаю". The new process came up at
+// 19:35:24, 84 s after the first request, with the emergency control adding nothing to that wait: the request
+// it refused to honour was itself the only thing that could not reach the door, because a held restart fires
+// at a run's ending and that run had none.
+//
+// So the emergency ask that names a conversation whose restart is held behind its own run escalates that
+// request: same cut, same give-up, and the door asked once for the pair.
+func TestAnEmergencyAskEscalatesTheHeldRestartOfItsOwnChat(t *testing.T) {
+	f := newDrainFixture(t, drainWindow)
+	f.openARun(drainTestChat)
+
+	outcome, err := f.drain.RequestRestart(context.Background(), drainTestChat, contract.StopCause("the operator asked for the service to be brought back up"))
+	if err != nil || outcome != RestartHeld {
+		t.Fatalf("the first ask: outcome=%v err=%v, want RestartHeld behind the run in flight", outcome, err)
+	}
+	if got := f.door.calls(); got != 0 {
+		t.Fatalf("the held ask asked the door %d time(s), want none: it waits at its run's ending", got)
+	}
+
+	outcome, err = f.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon to come back up now, run in flight and all"))
+	if err != nil {
+		t.Fatalf("the emergency ask could not reach the door it was owed: %v", err)
+	}
+	if outcome == RestartAlreadyPending {
+		t.Fatalf("the emergency ask was collapsed into the request it came to replace — the answer of 2026-11-14, measured at 84 s of standing still")
+	}
+	if outcome != RestartIssued {
+		t.Fatalf("outcome = %v, want RestartIssued", outcome)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("the held ask and the emergency ask together asked the door %d time(s), want exactly one", got)
+	}
+	if abandoned := f.chat.abandonments(); len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
+		t.Fatalf("the give-up covered %+v, want the named conversation given up on in the same pass", abandoned)
+	}
+	if !holdsWithin(t, 500*time.Millisecond, func() bool { return f.driver.cutCount() == 1 }) {
+		t.Fatalf("the escalation cut no turn: the run the held request was waiting behind is still standing")
+	}
+	if _, _, held := f.drain.HeldRestart(); held {
+		t.Fatalf("a request stayed held after the escalation asked the door: its ending would ask a second replacement")
+	}
+	// The ending the held request was waiting behind arrives later, and asks nothing.
+	if outcome, err := f.drain.RunSettled(context.Background(), drainTestChat); outcome != RestartNothingPending || err != nil {
+		t.Fatalf("the ending after the escalation: outcome=%v err=%v, want RestartNothingPending", outcome, err)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("the door was asked %d time(s) for one reader's complaint, want one", got)
+	}
+}
+
+// TestAnEmergencyAskSupersedesARequestHeldBehindAnotherChat keeps the other half of the live requirement
+// `A held restart and an emergency reboot are different requests`: the conversation whose restart is held is
+// not cut by somebody else's emergency, and its run keeps the grace the ordinary drain gives it. What the
+// escalation does reach is the door: one replacement was asked, so the held request is superseded rather than
+// left to ask a second one at its own ending.
+func TestAnEmergencyAskSupersedesARequestHeldBehindAnotherChat(t *testing.T) {
+	f := newDrainFixture(t, drainWindow)
+	f.openARun(drainTestOther)
+	f.openARun(drainTestChat)
+
+	if outcome, err := f.drain.RequestRestart(context.Background(), drainTestOther, contract.StopCause("the operator asked for the service to be brought back up")); err != nil || outcome != RestartHeld {
+		t.Fatalf("the other chat's ask: outcome=%v err=%v, want RestartHeld behind its run", outcome, err)
+	}
+	if outcome, err := f.drain.RequestReboot(context.Background(), drainTestChat, contract.StopCause("the reader asked for the daemon to come back up now, run in flight and all")); err != nil || outcome != RestartIssued {
+		t.Fatalf("the emergency ask: outcome=%v err=%v, want RestartIssued and not a refusal that another chat asked first", outcome, err)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("door calls = %d, want one for the pair", got)
+	}
+	if abandoned := f.chat.abandonments(); len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
+		t.Fatalf("the give-up covered %+v, want only the conversation the emergency named — the other chat's answer is still worth its grace", abandoned)
+	}
+	if _, _, held := f.drain.HeldRestart(); held {
+		t.Fatalf("the request held behind the other chat stayed held after a replacement was asked: its ending would ask a second one")
+	}
+	if outcome, err := f.drain.RunSettled(context.Background(), drainTestOther); outcome != RestartNothingPending || err != nil {
+		t.Fatalf("the other chat's ending after the supersession: outcome=%v err=%v, want RestartNothingPending", outcome, err)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("the door was asked %d time(s), want one: the superseded request must not fire", got)
+	}
+}

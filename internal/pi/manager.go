@@ -1006,7 +1006,25 @@ func (m *Manager) onProcessExit(s *Session) {
 		return
 	}
 	if status != "running" {
-		// No run in flight for this session: nothing to finalise.
+		// No run in flight for this session is not the same thing as no draft. On 2026-11-14 19:27:54 the
+		// session was idle and still carried draft="3" when its process exited, and this branch used to return
+		// without touching either: the chat replayed that draft every 30 s for 4 min 3 s before a delivery
+		// closed it, and the manager read the dead session twice more after the exit - two `pi rpc timeout`
+		// lines, at 19:29:54 and 19:31:55, of about two minutes each, which is what held those two things
+		// apart. A run that settled leaves a draft behind it (the notice ending put a successor draft in the
+		// chat in the same second), and a process that is gone is the last chance anything has to end it.
+		if draftID != "" {
+			s.mu.Lock()
+			s.draftID = ""
+			s.mu.Unlock()
+			log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published, and the dead session is let go so nothing reads it again", s.ConvID, draftID)
+			m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+		}
+		m.mu.Lock()
+		if m.sessions[s.ConvID] == s {
+			m.removeLocked(context.Background(), s)
+		}
+		m.mu.Unlock()
 		return
 	}
 	// The pi process exited while the session was still marked running, so the run

@@ -450,3 +450,38 @@ func unchanged(ft *fakeTransport) []string {
 	}
 	return out
 }
+
+// TestTheEmergencyAskAfterAHeldRestartTellsTheReaderItActed is the reader's sequence of 2026-11-14 seen from
+// the interface: `/restart` held behind his run at 19:34:00, `/reboot` at 19:34:11, and the line the chat read
+// was «Перезапуск уже идёт — второй раз я его не начинаю» while nothing at all was being cut. The escalation
+// itself lives in the centre; what this layer owns is the sentence, and the sentence for an emergency ask that
+// found a request held is the immediate one, naming the cut it made.
+func TestTheEmergencyAskAfterAHeldRestartTellsTheReaderItActed(t *testing.T) {
+	restarter := &restarterHarness{}
+	b := restartBot(t, restarter)
+	b.runs.OpenRun(chatRef(42), "ref-in-flight")
+
+	dispatchChat(b, "/restart")
+	if _, _, ok := b.drainState().HeldRestart(); !ok {
+		t.Fatalf("the first ask did not leave a request held behind the run in flight")
+	}
+	if restarter.requests != 0 {
+		t.Fatalf("the held ask asked the door %d time(s), want it waiting at its run's ending", restarter.requests)
+	}
+
+	dispatchChat(b, "/reboot")
+	if restarter.requests != 1 {
+		t.Fatalf("the emergency ask asked the door %d time(s), want the one replacement the pair is owed", restarter.requests)
+	}
+	ft := b.tg.(*fakeTransport)
+	dump := richDump(ft) + " | " + strings.Join(unchanged(ft), " | ")
+	if strings.Contains(dump, "уже идёт") {
+		t.Fatalf("the chat read that a restart was already planned, which is the answer of 2026-11-14 and 84 s of standing still: %q", dump)
+	}
+	if !strings.Contains(dump, "Перезапускаю") {
+		t.Fatalf("the chat was not told the emergency path is acting now: %q", dump)
+	}
+	if _, _, ok := b.drainState().HeldRestart(); ok {
+		t.Fatalf("a request stayed held behind a replacement that had already been asked")
+	}
+}

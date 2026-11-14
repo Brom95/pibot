@@ -713,6 +713,9 @@ func (d *Drain) RequestRestart(ctx context.Context, conv contract.ConversationID
 // issues the door. The grace phase and the delivery wait are the states this row replaces — not skipped
 // by shortening them, but not entered at all for the conversation the reader named.
 //
+// A request already held is superseded by this pass rather than collapsed into it, and the door is asked
+// once for the pair; see the comment in the body for the 84 s that made that the reading.
+//
 // Every other conversation keeps the ordinary drain. The reader named his own chat, and an answer that
 // is nearly finished in somebody else's is still worth its grace; `waitable` is snapshotted before
 // anything is cut, so the drain that follows this restart waits for those runs and not for the one this
@@ -728,15 +731,26 @@ func (d *Drain) RequestReboot(ctx context.Context, conv contract.ConversationID,
 		d.mu.Unlock()
 		return RestartDuringShutdown, nil
 	}
-	if d.held {
-		// A held restart is one restart request already on its way. Issuing a second door call in the
-		// same window would be two rebuilds for one reader's complaint, which is one rebuild too many —
-		// the same reason RequestRestart collapses a second request.
-		d.mu.Unlock()
-		return RestartAlreadyPending, nil
+	// A request already held is not a reason to refuse the emergency ask, and on 2026-11-14 it was the
+	// reason the reader's emergency control did nothing: `/restart` at 19:34:00 was held behind his run, his
+	// `/reboot` at 19:34:11 was collapsed into it, and the new process appeared only at 19:35:24 — 84 s in
+	// which the emergency path added nothing. The two requests do not want the same thing: the held one waits
+	// for a run's ending, and the emergency one is a request that the waiting stop. So the emergency ask
+	// supersedes whatever is held — the same conversation's held request is escalated into this pass, a
+	// different conversation's is consumed without cutting its run — and the pair asks the door once.
+	heldWas, heldConv, heldCause := d.held, d.heldConv, d.heldCause
+	if heldWas {
+		d.held, d.heldConv, d.heldCause = false, "", ""
 	}
 	door := d.door
 	d.mu.Unlock()
+	if heldWas {
+		if heldConv == conv {
+			log.Printf("pibot: the emergency ask escalates the restart held behind this chat (%s): the cut this pass makes is the ending that request was waiting for", heldCause)
+		} else {
+			log.Printf("pibot: the emergency ask supersedes the restart held behind chat %s (%s): its run keeps the ordinary drain, and one replacement is asked for the pair", heldConv, heldCause)
+		}
+	}
 
 	if door == nil {
 		return RestartRefused, ErrNoRestartDoor

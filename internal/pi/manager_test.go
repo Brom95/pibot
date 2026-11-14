@@ -1249,3 +1249,48 @@ func TestIdleWindowComesFromTheCentrePolicy(t *testing.T) {
 		t.Fatalf("an unset window reached the harness as %s, want %s", got, manager.DefaultIdleWindow)
 	}
 }
+
+// TestOnProcessExitEndsTheDraftOfARunThatAlreadySettled is the state the journal of 2026-11-14 19:27:54 shows
+// absent. The run had already settled an second earlier (`emit run_end chat=123456789 draft="3"`), its answer was
+// delivered, and the settled notice had opened a successor draft in the chat (`draft closed chat 123456789: "232"
+// -> "233"`). Then the host exited — `onProcessExit chat=123456789 detached=false status="idle" draft="3"` — and
+// onProcessExit returned at the "no run in flight" branch (manager.go:1007) with the draft mark still on the
+// session and nothing published for it. The chat went on replaying that draft every 30 s for 4 min 3 s, and the
+// manager kept reading the dead session twice, at 19:29:54 and 19:31:55, each read costing a two-minute rpc
+// timeout. A run that settled is not a run whose draft can outlive its process.
+func TestOnProcessExitEndsTheDraftOfARunThatAlreadySettled(t *testing.T) {
+	m := NewManager("", nil, "", 2)
+	out := make(chan contract.Event, 8)
+	m.OutputBus().Subscribe(out)
+	defer m.OutputBus().Unsubscribe(out)
+	s := &Session{ConvID: convOf(11), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "3"}
+	m.sessions[convOf(11)] = s
+	m.onProcessExit(s)
+	s.mu.Lock()
+	draft := s.draftID
+	status := s.Status
+	s.mu.Unlock()
+	if draft != "" {
+		t.Fatalf("the session still carries draft %q after its process exited: every later reader of this session reads a draft that is not live, and %s", draft, "measured live at 19:29:54 and 19:31:55 with two pi rpc timeouts")
+	}
+	if status != "idle" {
+		t.Fatalf("status = %q, want idle", status)
+	}
+	select {
+	case ev := <-out:
+		if ev.Kind != contract.RunEnd || chatIDOf(ev) != 11 || string(ev.Run) != "3" {
+			t.Fatalf("expected the terminal run event for draft %q, got %+v", "3", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no terminal event was published for the draft this chat kept replaying for 4 min 3 s")
+	}
+	// The session whose process is gone is let go rather than kept: the journal of the same act shows the
+	// manager reading it twice after the exit, at 19:29:54 and 19:31:55, and each of those reads cost a
+	// pi rpc timeout of about two minutes of the loop standing still.
+	m.mu.Lock()
+	kept := m.sessions[convOf(11)]
+	m.mu.Unlock()
+	if kept != nil {
+		t.Fatalf("the dead session is still in the table, where the next stats read will wait two minutes on a process that is gone")
+	}
+}

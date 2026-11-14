@@ -816,6 +816,7 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 		Blocks  []map[string]any
 	}
 	var targets []replayTarget
+	var settled []replayTarget
 	b.draftMu.Lock()
 	now := time.Now()
 	for chatID, ds := range b.drafts {
@@ -827,6 +828,10 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 		}
 		DraftID, err := strconv.ParseInt(ds.DraftID, 10, 64)
 		if err != nil {
+			continue
+		}
+		if !b.chatHoldsAnOpenRun(chatID) {
+			settled = append(settled, replayTarget{chatID: chatID, DraftID: DraftID, Blocks: append([]map[string]any(nil), ds.Blocks...)})
 			continue
 		}
 		ds.LastDraftHash = ""
@@ -844,6 +849,35 @@ func (b *Bot) replayLiveDrafts(ctx context.Context) {
 		// update look identical there, and the row cannot be closed by anyone who only reads the log.
 		log.Printf("bot: draft replayed chat=%d draft_id=%d blocks=%d quiet=%ds", t.chatID, t.DraftID, len(t.Blocks), interval/time.Second)
 	}
+	// A draft of a chat with no run open is not the live view of anything. The run that opened it had reported
+	// its ending, and what such a draft carries afterwards is a block that arrived after that ending: measured
+	// in the live journal of 2026-11-14, `draft closed chat 123456789: "232" -> "233" outcome=taken blocks=4`
+	// at 19:27:54 left a successor draft of one block with no run behind it, and this pass replayed it at
+	// 19:28:24, 19:28:55, 19:29:25 and 19:29:55 until a delivery closed it at 19:31:57 - 4 min 3 s of a chat
+	// looking at a draft of a run that was over, ended by nothing but the bridge standing still. Here that
+	// draft gets its ending once, out through the door every other closed draft goes out by, and it stops
+	// being live.
+	for _, s := range settled {
+		// The blocks are the ones this pass read, handed to the same door every other closed draft goes out
+		// by. The draft's own "carries something" counter is not asked: it counts blocks of a run that is
+		// still streaming, and a draft left behind by a settled run is not carrying a run.
+		delivered := b.deliverDraftBlocks(ctx, s.chatID, s.Blocks)
+		b.draftMu.Lock()
+		delete(b.drafts, s.chatID)
+		b.draftMu.Unlock()
+		log.Printf("bot: draft closed instead of replayed chat=%d draft_id=%d blocks=%d delivered=%t: no run of this chat is open, so the pass that keeps a run visible has nothing to keep", s.chatID, s.DraftID, len(s.Blocks), delivered)
+	}
+}
+
+// chatHoldsAnOpenRun asks the centre's run record whether this chat still has a run whose end was never
+// reported - the only thing a replayed draft is a view of. A bridge with no ledger wired, or with one that
+// was given no file, cannot be answered: it answers "open", so such a bridge keeps the pass it had before
+// this question was asked rather than closing drafts on a fact it was never told.
+func (b *Bot) chatHoldsAnOpenRun(chatID int64) bool {
+	if b.runs == nil || b.runs.Path() == "" {
+		return true
+	}
+	return b.runs.HasOpenRun(chatRef(chatID))
 }
 
 // emitBufferMessages sends a new separated buffer message every 30 seconds for
