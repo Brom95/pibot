@@ -266,3 +266,19 @@ test("the question description carries the two bounds that cost two calls (11)",
 	assert.match(d, /over 200/, "and the description bound is: " + d.slice(-300));
 	assert.match(d, /before anyone is asked|refuses the whole call/, "and it says the whole call is refused, not one question");
 });
+
+// The description check of openspec-tool-answers-narrowed-and-described, applied to the tool this file holds:
+// what the tool answers, the form of calling it replaces, what each argument does, and what it does not answer
+// and where that belongs - the four parts the outside guides ask a definition to carry.
+test("the question tool's description carries the four parts (4.2)", () => {
+	const d = String(glue({}).registered.description);
+	assert.match(d, /Ask the reader one or more structured questions/, "what it does, in its own words");
+	assert.match(d, /it is the door for a decision[^\n]{0,260}not for a fact/, "when it should be used, and when a read is the door instead");
+	assert.match(d, /Never write the question into prose|written as answer text instead calls nothing/, "the calling form it replaces, and what that form fails to do");
+	for (const name of ["multiSelect", "preview", "label", "options", "question"]) {
+		assert.ok(d.includes(name), "the argument " + name + " is named in the text the agent reads");
+	}
+	const sentences = d.split(/(?<=[.!?])\s+/).length;
+	assert.ok(sentences >= 4, "a definition of " + sentences + " sentences");
+	console.log("DESCRIPTION LENGTH ask_user_question now=" + d.length + " (before this change: 1715)");
+});

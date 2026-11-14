@@ -16,7 +16,18 @@
 "use strict";
 
 // Every CLI question the wrapper knows. args names the parameters the agent may pass; want lists
-// the ones without which the question cannot be answered.
+// the ones without which the question cannot be answered; check rejects a value the CLI would only
+// misread, and its sentence is the fix, not a code.
+//
+// The options an action may put on the command line come from the installed CLI, not from memory.
+// Measured 2026-11-14 against openspec 1.16.1 and `openspec show --help`: `show` takes
+// `[item-name]` with `--json`, `--type <kind>`, `--requirements` (JSON only: exclude scenarios),
+// `-r, --requirement <n>` (JSON only: one requirement by number) and `--store <id>`. It has no
+// `--spec` option, which is what the `spec` action used to put there: that argv answered
+// `too many arguments for 'show'. Expected 1 argument but got 2`, and the tool passed the failure
+// through as its whole answer. `openspec spec show <id>` still answers but prints
+// `Warning: The "openspec spec ..." commands are deprecated`, so the wrapper asks with the verb the
+// CLI declares rather than the one it used to have.
 const ACTIONS = {
 	// Every action below whose CLI verb accepts --store <id> declares it (measured 2026-11-09 against
 	// `openspec <verb> --help` for all of them: status, list, show, context, instructions, schemas, doctor,
@@ -32,8 +43,27 @@ const ACTIONS = {
 		args: { item: "value", store: "value" },
 		want: [],
 	},
-	show: { argv: (p) => ["show", p.item, "--json"], args: { item: "value", store: "value" }, want: ["item"] },
-	spec: { argv: (p) => ["show", "--spec", p.item, "--json"], args: { item: "value", store: "value" }, want: ["item"] },
+	// The two doors to one CLI question, and the CLI's own narrowing options sit on both: `--requirements`
+	// asks the same spec with its scenarios left out, and `--requirement <n>` asks for one requirement by
+	// number. Measured on this repository's biggest spec, telegram-bridge: 153,615 characters whole, 49,743
+	// with the scenarios left out, 3,107 for its largest single requirement. Both options are JSON-only as
+	// `show --help` says, and measured 2026-11-14 the plain answer ignores them: `show telegram-bridge --type
+	// spec --requirement 1` printed the whole spec, all 122 requirements of it. So the answer for one
+	// requirement is the CLI's JSON of that requirement, and a number above the count arrives as a failure -
+	// `{"status":[{"code":"show_error","message":"Requirement 999 not found"}]}` with exit 1 - which the glue
+	// turns into the count the spec holds. `check` refuses a number the CLI would only misread.
+	show: {
+		argv: (p) => narrowShow(["show", p.item], p).concat(["--json"]),
+		args: { item: "value", store: "value", requirements: "flag", requirement: "value" },
+		want: ["item"],
+		check: checkRequirement,
+	},
+	spec: {
+		argv: (p) => narrowShow(["show", p.item, "--type", "spec"], p).concat(["--json"]),
+		args: { item: "value", store: "value", requirements: "flag", requirement: "value" },
+		want: ["item"],
+		check: checkRequirement,
+	},
 	list: { argv: (p) => withFlags(["list", "--json"], p), args: { specs: "flag", changes: "flag", sort: "value", store: "value" }, want: [] },
 	context: { argv: () => ["context", "--json"], args: { store: "value" }, want: [] },
 	// Measured 2026-11-09: without --change the CLI answers exit 1, "Missing required option --change",
@@ -111,6 +141,45 @@ function composeBatch(answers) {
 	return answers.map((a, i) => "=== " + (i + 1) + " of " + n + ": " + a.label + " ===\n" + a.text).join("\n\n");
 }
 
+// The CLI's narrowing options on a `show` question. `--requirements` and `--requirement` are JSON-only
+// options (`openspec show --help`, and measured 2026-11-14: the plain answer ignores both of them), so they
+// ride only on the argv that asks for JSON - and the answer the caller gets for one requirement is the
+// CLI's own JSON of it, with its scenarios inside.
+function narrowShow(argv, p) {
+	const out = argv.slice();
+	if (p.requirements) out.push("--requirements");
+	if (p.requirement !== undefined && p.requirement !== null && String(p.requirement) !== "") {
+		out.push("--requirement", String(p.requirement));
+	}
+	return out;
+}
+
+// A requirement number is an ordinal into the list this call prints, so a value that is not one is
+// answered before anything runs, with the shape of a good one in the sentence (the guide's rule: an
+// error names the specific fix, not a code).
+function checkRequirement(p) {
+	if (p.requirement === undefined || p.requirement === null || String(p.requirement) === "") return null;
+	const s = String(p.requirement);
+	if (!/^[1-9][0-9]*$/.test(s)) {
+		return "args.requirement is the number of one requirement in the list this call prints: a whole number above 0, as in \"requirement\": 12. Got " + JSON.stringify(s) + ".";
+	}
+	return null;
+}
+
+// The other name this action would accept for the value it calls `name`: only when the action declares
+// one of the pair and not the other, so an action that reads neither gets neither refused in.
+function synonymOf(spec, name) {
+	const other = name === "item" ? "change" : name === "change" ? "item" : null;
+	if (!other || !spec.args[name] || spec.args[other]) return null;
+	return other;
+}
+
+// True when a name the caller used is the tolerated synonym of one the action declares.
+function readAsSynonym(spec, name) {
+	const canonical = name === "item" ? "change" : name === "change" ? "item" : null;
+	return Boolean(canonical && spec.args[canonical] && !spec.args[name]);
+}
+
 function withFlags(argv, p) {
 	const out = argv.slice();
 	if (p.specs) out.push("--specs");
@@ -128,15 +197,34 @@ function buildArgv(action, params) {
 			error: "unknown action \"" + action + "\"; known actions: " + Object.keys(ACTIONS).join(", ") + (near.length ? " (nearest: " + near.join(", ") + ")" : ""),
 		};
 	}
-	const p = params || {};
-	// A wrong or missing argument is answered with what this action reads, inside the refusal itself (rows 4.1 and
-	// 4.2 of descriptions-name-what-they-replace): the second call becomes a replacement of the first, not another
-	// guess. The names come from the action's own table, so they cannot drift from what the argv builder reads.
-	const reads = " - the arguments this action reads: " + Object.keys(spec.args).join(", ");
+	const p = Object.assign({}, params || {});
+	// One value, asked by either name the CLI uses for it. `rows` and `linked` call a change `change`,
+	// `validate` and `show` call the same string `item`, and the descriptions name one of them. Measured
+	// 2026-11-14 in one session log: of 14 openspec_query calls, 4 were refused for an argument the action
+	// does not read, 2 of them `validate` carrying `args.change` - the refusal named `item, store`, which
+	// is the behaviour the spec asks for, and the call was still spent. So the synonym of a name the action
+	// declares is accepted here, and the two names still cannot disagree: if both arrive with different
+	// values, the answer says so and runs nothing.
+	for (const name of Object.keys(spec.args)) {
+		const syn = synonymOf(spec, name);
+		if (!syn || p[syn] === undefined) continue;
+		if (p[name] !== undefined && String(p[name]) !== String(p[syn])) {
+			return { error: "action \"" + action + "\" was given both " + syn + "=" + JSON.stringify(String(p[syn])) + " and " + name + "=" + JSON.stringify(String(p[name])) + ", and they are not the same value - name one of them" };
+		}
+		if (p[name] === undefined) p[name] = p[syn];
+	}
+	// The reads sentence is what an agent learns the arguments from after a refusal, so it names the
+	// tolerated synonym as well as the declared name.
+	const tolerated = Object.keys(spec.args).map((name) => synonymOf(spec, name)).filter(Boolean);
+	const reads = " - the arguments this action reads: " + Object.keys(spec.args).join(", ") + (tolerated.length ? " (or " + tolerated.join(", ") + " for the same value)" : "");
 	const missing = spec.want.filter((k) => !p[k]);
 	if (missing.length) return { error: "action \"" + action + "\" needs " + missing.join(", ") + reads };
-	const extra = Object.keys(p).filter((k) => !spec.args[k]);
+	const extra = Object.keys(p).filter((k) => !spec.args[k] && !readAsSynonym(spec, k));
 	if (extra.length) return { error: "action \"" + action + "\" does not take " + extra.join(", ") + reads };
+	if (spec.check) {
+		const said = spec.check(p);
+		if (said) return { error: "action \"" + action + "\": " + said };
+	}
 	const argv = spec.argv(p);
 	// The store rides last, where the CLI wants it: an agent that knows the store should not have to copy a
 	// flag through twelve prose recipes.
@@ -422,6 +510,73 @@ function interpretRun(run) {
 		return { ok: false, exit: run.code, message: "openspec exited " + run.code + (said ? ": " + said.slice(0, 400) : ""), stderr: stderr };
 	}
 	return { ok: true, stdout: stdout, stderr: stderr };
+}
+
+// What a `--requirements --json` answer says about a spec: the count the CLI reports, and the titles in
+// the CLI's own order - the same order `-r <n>` numbers, measured 2026-11-14: the answer carries
+// `requirementCount` and a `requirements` array whose `name` is the requirement's title. Nothing here
+// re-derives a number the CLI gave: the count is read, and the titles are only asked for when the array
+// is there to read them from.
+function specTitles(jsonText) {
+	let json = null;
+	try {
+		json = JSON.parse(String(jsonText || ""));
+	} catch {
+		return { ok: false, error: "the narrowed CLI answer was not JSON" };
+	}
+	if (!json || !Array.isArray(json.requirements)) {
+		return { ok: false, error: "the narrowed CLI answer named no requirements" };
+	}
+	const count = typeof json.requirementCount === "number" ? json.requirementCount : json.requirements.length;
+	return { ok: true, count: count, titles: json.requirements.map((r, i) => ({ n: i + 1, title: String((r && r.name) || "(untitled)") })) };
+}
+
+// The answer this tool gives when a spec will not fit the bound it keeps: every title numbered by the
+// number that reads it, the count, and the call that reads one whole. Titles are dropped whole rather
+// than cut in the middle, because a stopped title is the defect this replaces: measured 2026-11-14, the
+// clipped JSON of telegram-bridge carried 88 of 122 requirement names, stopped mid-string, and the
+// requirement the session had just archived was in the part it stopped short of. Returns the composed
+// text and how much of the list it holds.
+function titleListAnswer(item, facts, wholeChars, limit, askLine, fileHint) {
+	const head =
+		item + ": " + facts.count + " requirements. The whole answer is " + wholeChars + " characters and this call keeps " + limit +
+		", so the same item was asked again in the CLI's narrowed shape (its scenarios left out) and its requirements are listed here. The number before a title is the number that reads that requirement whole, with its scenarios: " +
+		(askLine || ('args: { item: "' + item + '", requirement: 12 }')) + ".";
+	const ask = askLine || ('args: { item: "' + item + '", requirement: <n> }');
+	const titleLines = facts.titles.map((t) => "  " + t.n + ". " + t.title);
+	const tail = (leftOut) =>
+		"  " + leftOut + " of " + facts.count + " titles left out to keep the bound. Any one of them is one call away: " + ask + " with the number you want" +
+		(fileHint ? ", and the whole spec lives in " + fileHint : "") + ".";
+	// Whole titles are dropped from the end until the answer fits, because a stopped title is the defect
+	// this replaces. If even the two sentences do not fit, both are still answered and the glue's own clip
+	// marks what it cut: an answer that says "122 requirements, 8 left out, ask this" is worth more than a
+	// number the caller cannot read.
+	for (let shown = titleLines.length; shown >= 0; shown--) {
+		const body = titleLines.slice(0, shown);
+		const text = shown === titleLines.length ? [head].concat(body).join("\n") : [head, ""].concat(body).concat([tail(titleLines.length - shown)]).join("\n");
+		if (shown === 0 || text.length <= limit) {
+			return { text: text, shown: shown, leftOut: titleLines.length - shown, count: facts.count, overBound: text.length > limit };
+		}
+	}
+	return { text: head, shown: 0, leftOut: titleLines.length, count: facts.count, overBound: true };
+}
+
+// Did the CLI's answer to a `--requirement <n>` question actually carry a requirement? Measured 2026-11-14:
+// a number the spec holds answers the same envelope with a one-element `requirements` array (3,107
+// characters for the largest requirement of telegram-bridge, 1,148 for its first); a number above the count
+// answers exit 1 with {"status":[{"code":"show_error","message":"Requirement 999 not found"}]}.
+function requirementAnswered(jsonText) {
+	let json = null;
+	try {
+		json = JSON.parse(String(jsonText || ""));
+	} catch {
+		return { ok: false, error: "the answer was not JSON" };
+	}
+	if (!json) return { ok: false, error: "the answer carried nothing" };
+	if (Array.isArray(json.requirements) && json.requirements.length > 0) {
+		return { ok: true, name: String((json.requirements[0] && json.requirements[0].name) || "(untitled)") };
+	}
+	return { ok: false, error: envelopeWords(jsonText) || "the answer named no requirement" };
 }
 
 // Nearest-name helper, for refusals that have to say what was probably meant. A row title is long,
@@ -712,6 +867,10 @@ module.exports = {
 	isWritablePath: isWritablePath,
 	rootState: rootState,
 	interpretRun: interpretRun,
+	requirementAnswered: requirementAnswered,
+	specTitles: specTitles,
+	titleListAnswer: titleListAnswer,
+	readAsSynonym: readAsSynonym,
 	NOTE_LABEL: NOTE_LABEL,
 	nearest: nearest,
 	shellLeak: shellLeak,

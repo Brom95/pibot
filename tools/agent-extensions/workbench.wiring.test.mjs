@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildTools, default as activate } from "./workbench.ts";
+import { buildTools, makeDeps, default as activate } from "./workbench.ts";
 import core from "./openspec-core.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -929,5 +929,207 @@ test("the query description names the shell read it replaces, and the read it do
 	assert.match(d, /tasks\.md/, "the description names the file an agent reaches for with a grep");
 	assert.match(d, /counting lines|counts them/, "and says the count is this call's own question: " + d.slice(0, 200));
 	assert.match(d, /full-text search of the archive/, "and draws the line where the shell is the right door");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+// ---------- openspec-tool-answers-narrowed-and-described ----------
+// The bound (24,000 characters) stays; what changes is that a question too big for it is asked again in
+// the CLI's own narrowed shape. Measured 2026-11-14 on this repository's biggest spec, telegram-bridge:
+// 153,615 characters whole, 49,743 with --requirements, 1,148 for one requirement, and 88 of its 122
+// requirement names in the clipped answer, the newest requirement among the ones cut.
+
+// A CLI that answers like the installed one: the whole spec JSON, or the narrowed one, or one requirement
+// in the spec's own markdown, according to the argv it was given.
+function specCli(wholeChars, titles) {
+	const whole = JSON.stringify({ id: "big", requirementCount: titles.length, overview: "o", requirements: titles.map((t) => ({ name: t, text: "x".repeat(wholeChars) })) });
+	return async (argv) => {
+		if (argv.indexOf("--requirements") >= 0) return { code: 0, stdout: JSON.stringify({ id: "big", requirementCount: titles.length, requirements: titles.map((t) => ({ name: t })) }), stderr: "", killed: false, failedToStart: null };
+		const at = argv.indexOf("--requirement");
+		if (at >= 0) {
+			const n = Number(argv[at + 1]);
+			if (n > titles.length || !titles[n - 1]) {
+				// Measured 2026-11-14 on openspec 1.16.1: a number above the count exits 1 with this envelope,
+				// pretty-printed like every other JSON answer of the CLI.
+				return { code: 1, stdout: JSON.stringify({ status: [{ severity: "error", code: "show_error", message: "Requirement " + n + " not found" }] }, null, 2), stderr: "", killed: false, failedToStart: null };
+			}
+			// And a number the spec holds answers the same envelope with one requirement in it - name, text, and
+			// its scenarios carried as rawText (3,107 characters for the largest requirement of telegram-bridge).
+			return { code: 0, stdout: JSON.stringify({ id: "big", requirementCount: 1, requirements: [{ name: titles[n - 1], text: "The system SHALL do the thing.", scenarios: [{ name: "It works", rawText: "- **WHEN** a call is made\n- **THEN** it answers" }] }] }, null, 2), stderr: "", killed: false, failedToStart: null };
+		}
+		return { code: 0, stdout: whole, stderr: "", killed: false, failedToStart: null };
+	};
+}
+
+test("a spec too big for the bound is asked again in the CLI's narrowed shape (2.1)", async () => {
+	const titles = [];
+	for (let i = 1; i <= 30; i++) titles.push("Requirement number " + i + " of the big spec");
+	const f = fakeDeps({ cliAnswer: specCli(900, titles) });
+	mkdirSync(join(f.dir, "openspec"), { recursive: true }); // a root the tool will accept, with no changes in it
+	const res = await tool(f, "openspec_query").execute("n1", { action: "spec", args: { item: "big" }, project: f.dir });
+	const body = text(res);
+	assert.match(body, /^big: 30 requirements\. The whole answer is \d+ characters and this call keeps 24000/, "the answer says what it counted and why it narrowed: " + body.split("\n")[0]);
+	assert.ok(body.indexOf("  1. Requirement number 1 of the big spec") >= 0, "the titles arrive numbered");
+	assert.ok(body.indexOf("cut at") === -1, "and nothing is stopped mid-document: " + body.slice(-160));
+	assert.match(body, /requirement: <n>/, "the answer names the call that reads one requirement whole");
+	assert.deepEqual(f.calls.cli[0], ["show", "big", "--type", "spec", "--json"], "the whole question first, in the form the CLI declares");
+	assert.deepEqual(f.calls.cli[1], ["show", "big", "--type", "spec", "--requirements", "--json"], "then the same item in the CLI's narrowed shape");
+	assert.equal(res.details.cliRuns, 2, "two runs, and the answer says so");
+	assert.equal(res.details.requirements, 30, "the count is in the details too");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a bound small enough to cut the list says how many titles it left out (2.3)", async () => {
+	const titles = [];
+	for (let i = 1; i <= 30; i++) titles.push("Requirement number " + i + " of the big spec with a longer title to fill the bound up");
+	const f = fakeDeps({ cliAnswer: specCli(900, titles) });
+	mkdirSync(join(f.dir, "openspec"), { recursive: true }); // a root the tool will accept, with no changes in it
+	f.deps.maxAnswerChars = 900;
+	const res = await tool(f, "openspec_query").execute("n2", { action: "spec", args: { item: "big" }, project: f.dir });
+	const body = text(res);
+	assert.match(body, /this call keeps 900/, "the bound the answer was held to is named: " + body.split("\n")[0]);
+	const shown = body.split("\n").filter((l) => /^\s+\d+\./.test(l)).length;
+	assert.ok(shown > 0 && shown < 30, "some titles fit, some do not: " + shown);
+	assert.match(body, new RegExp(30 - shown + " of 30 titles left out to keep the bound"), "and the answer says how many: " + body.split("\n").pop());
+	assert.match(body, /openspec\/specs\/big\/spec\.md/, "and where the whole spec lives");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("one requirement by number comes back as the CLI's own answer of it, scenarios and all (1.3)", async () => {
+	const titles = ["First requirement of the big spec", "Second requirement of the big spec"];
+	const f = fakeDeps({ cliAnswer: specCli(900, titles) });
+	mkdirSync(join(f.dir, "openspec"), { recursive: true }); // a root the tool will accept, with no changes in it
+	const res = await tool(f, "openspec_query").execute("n3", { action: "spec", args: { item: "big", requirement: 2 }, project: f.dir });
+	const body = text(res);
+	assert.match(body, /^requirement 2 of big, in the CLI's own answer to openspec /, "the answer says which number it fetched and from what command: " + body.split("\n")[0]);
+	assert.ok(body.indexOf('"name": "Second requirement of the big spec"') >= 0, "the requirement the number names: " + body.slice(0, 200));
+	assert.ok(body.indexOf("scenarios") >= 0, "with its scenarios, which --requirements leaves out");
+	assert.ok(body.indexOf("First requirement") === -1, "and nothing else of the spec");
+	assert.deepEqual(f.calls.cli[0], ["show", "big", "--type", "spec", "--requirement", "2", "--json"], "one run, and --requirement is a JSON-only option");
+	assert.equal(res.details.cliRuns, 1);
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a requirement number above the count is answered with the count (2.2)", async () => {
+	const titles = ["First requirement of the big spec", "Second requirement of the big spec"];
+	const f = fakeDeps({ cliAnswer: specCli(900, titles) });
+	mkdirSync(join(f.dir, "openspec"), { recursive: true }); // a root the tool will accept, with no changes in it
+	const res = await tool(f, "openspec_query").execute("n4", { action: "spec", args: { item: "big", requirement: 999 }, project: f.dir });
+	const body = text(res);
+	assert.match(body, /big holds 2 requirements, so the numbers that read one run 1 to 2/, "the count is named, not an error code: " + body);
+	assert.match(body, /Requirement 999 not found/, "and the CLI's own sentence rides with it");
+	assert.equal(f.calls.cli.length, 2, "the one run that asked, and the one that counted - no third: " + JSON.stringify(f.calls.cli));
+	assert.deepEqual(f.calls.cli[1], ["show", "big", "--type", "spec", "--requirements", "--json"]);
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("an item that names no requirements says so instead of pretending to be a spec", async () => {
+	const f = fakeDeps({ cliStdout: JSON.stringify({ id: "a-change", deltas: [] }).padEnd(26000, "z") });
+	mkdirSync(join(f.dir, "openspec"), { recursive: true }); // a root the tool will accept, with no changes in it
+	const res = await tool(f, "openspec_query").execute("n5", { action: "show", args: { item: "a-change" }, project: f.dir });
+	const body = text(res);
+	assert.match(body, /names no requirements to list/, "the answer owns what the narrowed question found: " + body.slice(-200));
+	assert.match(body, /the whole answer clipped at 24000 characters/, "and says the answer above is clipped, from which command");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+// The reading this change claims, taken live: the installed CLI and this repository's own specs, no fake
+// between them. It is the question one session asked on 2026-11-14 by reading the file, because the answer
+// it was given stopped short of the requirement it was looking for.
+test("live: the biggest spec of this repository answers with its requirements, numbered (6.1)", async (t) => {
+	const specId = "telegram-bridge";
+	const file = join(REPO, "openspec", "specs", specId, "spec.md");
+	if (!existsSync(file)) {
+		t.skip("no live spec at " + file);
+		return;
+	}
+	const counted = readFileSync(file, "utf8").split("\n").filter((l) => /^### Requirement:/.test(l)).length;
+	const q = buildTools(makeDeps()).find((x) => x.name === "openspec_query");
+	const res = await q.execute("live-1", { action: "spec", args: { item: specId }, project: REPO });
+	const body = text(res);
+	assert.equal(body.indexOf("cut at"), -1, "the answer does not stop short of what it was asked: " + body.slice(-120));
+	assert.equal(body.indexOf("too many arguments"), -1, "and it is not the CLI refusing an argv the wrapper invented");
+	const header = /^telegram-bridge: (\d+) requirements\./.exec(body);
+	assert.ok(header, "the answer counts the requirements the spec holds: " + body.split("\n")[0]);
+	assert.equal(Number(header[1]), counted, "and its count is the number in the file the tool did not send anyone to");
+	const shown = body.split("\n").filter((l) => /^\s+\d+\. /.test(l)).length;
+	assert.equal(shown, counted, "every requirement of the spec is listed, not the first 88 of them");
+	const wanted = /^### Requirement: (.*redrawn.*)$/m.exec(readFileSync(file, "utf8"));
+	assert.ok(wanted, "the live spec holds a requirement about a thing redrawn in its message");
+	assert.ok(body.indexOf(wanted[1].trim()) >= 0, "and the requirement the clipped answer lost arrives in this one: " + wanted[1].trim());
+	// The number the list printed reads that requirement whole - the mapping the change promises, taken
+	// against the CLI rather than asserted about it.
+	const line = body.split("\n").find((l) => l.indexOf(wanted[1].trim()) >= 0);
+	const num = Number(/^\s*(\d+)\./.exec(line)[1]);
+	const one = await q.execute("live-2", { action: "spec", args: { item: specId, requirement: num }, project: REPO });
+	const oneBody = text(one);
+	assert.match(oneBody, new RegExp('"name": "' + wanted[1].trim() + '"'), "the number names that requirement, not its neighbour");
+	assert.ok(oneBody.indexOf("scenarios") >= 0, "whole, with its scenarios, which --requirements leaves out");
+	assert.ok(oneBody.length < 6000, "and one requirement is small: " + oneBody.length + " characters against " + counted + " requirements in the spec");
+	assert.equal(one.details.cliRuns, 1, "one command for one requirement");
+	// And the number above the count comes back as the count, in one more call rather than in a code.
+	const far = await q.execute("live-3", { action: "spec", args: { item: specId, requirement: 999 }, project: REPO });
+	assert.match(text(far), new RegExp(specId + " holds " + counted + " requirements, so the numbers that read one run 1 to " + counted), "a number above the count is answered with the count: " + text(far).slice(0, 200));
+	assert.ok(text(far).length < 700, "and that answer is short: " + text(far).length + " characters");
+	// One requirement read by number is small: 1,148 characters is what the CLI itself answers for the
+	// first requirement of telegram-bridge, and this tool adds one sentence to it.
+	const first = await q.execute("live-4", { action: "spec", args: { item: specId, requirement: 1 }, project: REPO });
+	assert.ok(text(first).length < 2000, "one requirement, asked by number, inside 2,000 characters: " + text(first).length);
+	assert.match(text(first), /"name": "Relay agent responses to Telegram"/, "and it is the first requirement of the spec, which is number 1 in the list too");
+});
+
+// The description check this change took from two outside guides: a definition says what the tool answers, the
+// call it stands in for, what each argument does to the answer, and what the tool does not answer and where
+// that belongs - in at least three or four sentences, with a worked example where the arguments are not
+// obvious, and parameter names that mean one thing. Measured before this change, in one session log: 4 of 14
+// openspec_query calls refused over an argument name, 15 reads of live specs the tool could answer.
+test("openspec_query names the argument each action reads, and says it never writes (4.1)", () => {
+	const f = fakeDeps();
+	const d = tool(f, "openspec_query").description;
+	assert.match(d, /validate[^\n]{0,40}args\.item/, "validate is named with the argument it reads: " + d.slice(0, 400));
+	assert.match(d, /validate[^\n]{0,120}args\.change/, "and with the other name that same value goes by");
+	assert.match(d, /rows[^\n]{0,40}args\.change/, "rows is named with its own argument");
+	assert.match(d, /show and spec[^\n]{0,160}args\.requirement/, "the narrowing argument is named with the actions that read it");
+	assert.match(d, /never answers[^\n]{0,120}write|never writes/, "and the text says in words that this tool does not write: " + d.slice(-300));
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the query tool's parameter descriptions say what each argument changes (4.3)", () => {
+	const f = fakeDeps();
+	const p = tool(f, "openspec_query").parameters.properties;
+	const args = p.args.description;
+	assert.match(args, /requirements[^\n]{0,220}scenarios/, "requirements says what it leaves out of the answer");
+	assert.match(args, /requirement \(a whole number[^\n]{0,240}count/, "requirement says what a number above the count costs");
+	assert.match(args, /change and item name the same thing[^\n]{0,260}either word/, "one value, two names, said where an agent looks after a refusal");
+	for (const name of ["action", "args", "project", "calls"]) {
+		assert.ok((p[name].description || "").length >= 120, name + ": the parameter carries its own sentence about what it does");
+	}
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("every tool this extension registers describes its parameters and its own limits (4.2)", () => {
+	const f = fakeDeps();
+	for (const t of f.tools) {
+		const props = Object.keys((t.parameters && t.parameters.properties) || {});
+		for (const name of props) {
+			const own = String(((t.parameters.properties[name] || {}).description || "")).trim();
+			assert.ok(t.description.indexOf(name) >= 0 || own.length >= 80, t.name + ": the parameter " + name + " is either named in the description or carries its own sentence, saw: " + own.slice(0, 70));
+		}
+		const sentences = t.description.split(/(?<=[.!?])\s+/).length;
+		assert.ok(sentences >= 4, t.name + ": " + sentences + " sentences is not enough for an agent to act on without guessing");
+		assert.match(t.description, /(does not|never|instead|rather than)/, t.name + ": the description says what it does not answer, or where that belongs instead");
+	}
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the cost of the longer descriptions is printed, not assumed (4.4)", () => {
+	const f = fakeDeps();
+	const parts = [];
+	let total = 0;
+	for (const t of f.tools) {
+		total += t.description.length;
+		parts.push(t.name + "=" + t.description.length);
+	}
+	console.log("DESCRIPTION LENGTHS now: " + parts.join(" ") + " total=" + total + " | before this change: openspec_query=1191 openspec_row_close=432 openspec_change=532 openspec_install_state=378 openspec_install_update=464 openspec_project=597 total=3594");
+	assert.ok(total <= 6500, "the six descriptions together stay inside the budget this change set (6500 characters): " + total);
 	rmSync(f.dir, { recursive: true, force: true });
 });

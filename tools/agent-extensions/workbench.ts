@@ -244,6 +244,12 @@ function changesDir(_deps: Deps, root: string): string {
 	return join(root, "openspec", "changes");
 }
 
+// Where a spec lives, said in the words a caller can act on: the path under the root the call named. The
+// answer names it as the last door, after the narrowed question, not instead of it.
+function specFileHint(root: string, item: string): string {
+	return relative(root, join(root, "openspec", "specs", item, "spec.md"));
+}
+
 function activeChanges(deps: Deps, root: string): string[] {
 	return deps
 		.listDir(changesDir(deps, root))
@@ -279,7 +285,16 @@ function queryParameters() {
 				description:
 					"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (one call, five parts: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation, and the counts), validate, show, spec, list, context, instructions, schemas, doctor. A write verb (new, archive, init) is refused here and belongs to openspec_change / openspec_project.",
 			},
-			args: { type: "object", additionalProperties: true, description: "The action's own arguments: change (a change name), item (a spec or change to show), kind (an instructions kind), specs/changes/sort (list), store (a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it)." },
+			args: {
+				type: "object",
+				additionalProperties: true,
+				// One value, one meaning, whichever word the caller already knows: the synonym is stated here as
+				// well as in the tool description, because this is where an agent looks after a refusal. Measured
+				// 2026-11-14: 2 of 14 openspec_query calls in one session were refused for giving validate the name
+				// every other action of this tool uses.
+				description:
+					"The action's own arguments, and what each one changes in the answer. change and item name the same thing - a change for rows/status/linked/instructions/validate, a change or a spec for show/spec - and either word is accepted where the action reads the other, as long as the two do not disagree. requirements (a flag, on show or spec) asks the CLI for the spec with its scenarios left out, which is what a big spec's list is built from. requirement (a whole number above 0, on show or spec) reads one requirement by the number the list printed, scenarios and all; a number above the count is answered with the count. kind names which instructions to return (proposal, specs, design, tasks, apply) for action instructions. specs, changes and sort are the list action's own filters. store is a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it.",
+			},
 			project: { type: "string", description: "Which OpenSpec project this question is about: leave it out for the working directory's own, name another repository when the question is about it - it names a project, never a file inside one. The CLI is run in that project, not in this process's own directory." },
 			calls: { type: "array", description: "Several questions in one call: a list of { action, args } objects, answered in the order they are given, each under its own heading, against the one root this call resolves. The call's own action, which the schema requires, answers too - as the first question of the batch, unless the list already asks it. Up to " + core.MAX_BATCH_CALLS + " at a time counting that first question - a longer list is refused whole with the count it reached. A batch never writes." },
 		},
@@ -397,7 +412,80 @@ export function buildTools(deps: Deps) {
 		const ran = await deps.runCli(built.argv, deps.callTimeoutMs, signal, root);
 		if (countRun) countRun(1);
 		const answer = core.interpretRun(ran);
+		// One requirement, asked by the number the title list prints. The CLI answers that question with its own
+		// envelope holding the one requirement and its scenarios; a number above the count is a failure the CLI
+		// names ("Requirement 999 not found", measured 2026-11-14), and this answers it with the count the
+		// caller should have stayed inside, not with the code.
+		if ((action === "show" || action === "spec") && args.requirement !== undefined) {
+			const asked = String(args.item !== undefined ? args.item : args.change || "");
+			// The raw stdout, not the interpreted one: a run that exits 1 keeps its envelope in stdout, and that
+			// envelope is the sentence worth quoting (interpretRun would hand back only its first words).
+			const raw = String(ran.stdout || "");
+			const picked = core.requirementAnswered(raw);
+			if (picked.ok) {
+				return {
+					text: "requirement " + String(args.requirement) + " of " + asked + ", in the CLI's own answer to openspec " + built.argv.join(" ") + " (" + raw.length + " characters, its scenarios included):" + "\n" + clip(raw, deps.maxAnswerChars),
+					details: { root: root, argv: built.argv, cliRuns: 1, requirement: Number(args.requirement), chars: raw.length },
+					refused: false,
+				};
+			}
+			const narrow = core.buildArgv(action, Object.assign({}, args, { requirement: undefined, requirements: true }));
+			let said = "the CLI answered the number asked (" + String(args.requirement) + ") with: " + picked.error;
+			let runs = 1;
+			if (!narrow.error) {
+				runs = 2;
+				const narrowRan = await deps.runCli(narrow.argv, deps.callTimeoutMs, signal, root);
+				if (countRun) countRun(1);
+				const narrowAns = core.interpretRun(narrowRan);
+				const facts = narrowAns.ok ? core.specTitles(narrowAns.stdout) : { ok: false, error: narrowAns.message };
+				if (facts.ok) said = "requirement " + String(args.requirement) + " is above the count: " + asked + " holds " + facts.count + " requirements, so the numbers that read one run 1 to " + facts.count + ". The CLI's own words were: " + picked.error;
+				else said += ", and the question that would have counted them answered: " + facts.error;
+			}
+			return {
+				text: said + ". Nothing else ran. Ask a number inside that count, or ask this item with no number at all and the answer is the numbered list of its requirements.",
+				details: { root: root, argv: built.argv, cliRuns: runs, requirement: Number(args.requirement) },
+				refused: false,
+			};
+		}
 		if (!answer.ok) return refuse(answer.message, { exit: (answer as any).exit ?? null, argv: built.argv, cliRuns: 1 });
+		// Two shapes of one question, both about size. Measured 2026-11-14 on this repository's biggest spec,
+		// telegram-bridge: its whole JSON answer is 153,615 characters against the bound this tool keeps of
+		// 24,000, and the clipped answer carried 88 of its 122 requirement names, stopped mid-string, with the
+		// requirement the session had just archived in the part it stopped short of - which is why that session
+		// went and read the file by hand. The bound is what keeps one reply from eating the session, so it
+		// stays; what changes is that the tool asks the CLI's own narrower question when the whole one will not
+		// fit, and says in the answer what it narrowed and how to read the rest.
+		if (action === "show" || action === "spec") {
+			const whole = String(answer.stdout);
+			const asked = String(args.item !== undefined ? args.item : args.change || "");
+			// The whole answer will not fit: ask the same item in the CLI's narrowed shape and answer with the
+			// titles, numbered by the number that reads one.
+			if (whole.length > deps.maxAnswerChars) {
+				const narrow = core.buildArgv(action, Object.assign({}, args, { requirements: true }));
+				if (!narrow.error) {
+					const narrowRan = await deps.runCli(narrow.argv, deps.callTimeoutMs, signal, root);
+					if (countRun) countRun(1);
+					const narrowAns = core.interpretRun(narrowRan);
+					const facts = narrowAns.ok ? core.specTitles(narrowAns.stdout) : { ok: false, error: narrowAns.message };
+					if (facts.ok) {
+						const askLine = "args: { item: " + JSON.stringify(asked) + ", requirement: <n> }";
+						const listed = core.titleListAnswer(asked, facts, whole.length, deps.maxAnswerChars, askLine, specFileHint(root, asked));
+						return {
+							text: listed.overBound ? clip(listed.text, deps.maxAnswerChars) : listed.text,
+							details: { root: root, argv: built.argv, narrowArgv: narrow.argv, cliRuns: 2, wholeChars: whole.length, requirements: listed.count, titlesShown: listed.shown, titlesLeftOut: listed.leftOut, overBound: listed.overBound },
+							refused: false,
+						};
+					}
+					// The item named no requirements to list, so it is a change rather than a spec. The clipped
+					// whole answer stays, and the answer says that is what happened instead of hiding it.
+					return {
+						text: clip(whole, deps.maxAnswerChars) + "\n\nopenspec-workflow-access: this item names no requirements to list (" + facts.error + "), so the answer above is the whole answer clipped at " + deps.maxAnswerChars + " characters, from openspec " + built.argv.join(" ") + ".",
+						details: { root: root, argv: built.argv, narrowArgv: narrow.argv, cliRuns: 2, wholeChars: whole.length },
+						refused: false,
+					};
+				}
+			}
+		}
 		// The counts are the wrapper's job (D4): the CLI reports artifact states, the project's completion
 		// criterion is a row count, so they are added here, in the call that read them.
 		if (action === "changes") {
@@ -522,7 +610,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_query",
 		label: "OpenSpec query",
 		description:
-			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor. In the shell this is `openspec list`, `status`, `show`, `instructions`, `validate`, `doctor` and the rest, each with its output parsed by hand; a shell run of a verb this tool covers is refused, and this call answers instead. Two calls that are always well formed: { action: 'changes' } asks the active changes of this project, and { action: 'rows', args: { change: 'my-change' }, project: '/home/me/repos/other' } asks one change's open rows in another repository. A shell read of a change's tasks.md - a grep, a cat, a python program counting lines - is this call's own question: `changes` counts them for every change, `rows` for one. What this tool does not answer is a full-text search of the archive; there the shell is the right door, and taking it is not a leak.",
+			"Ask this OpenSpec project about itself without a shell: what changes are active and how many rows each has open, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root. Answers are size-bounded, and every count in one is the number the tool counted, not a floor. In the shell this is `openspec list`, `status`, `show`, `instructions`, `validate`, `doctor` and the rest, each with its output parsed by hand; a shell run of a verb this tool covers is refused, and this call answers instead. Each action reads its own argument: rows, status, linked and instructions read args.change (args.item names the same value), validate reads args.item (args.change names the same value), show and spec read args.item and narrow it with args.requirements: true for the requirement list without its scenarios or args.requirement: <n> for one requirement whole, instructions also reads args.kind, and changes, list, context, schemas, doctor and stores read no name at all. A spec that overflows the bound comes back as the numbered list of its requirements with the count, and the number printed there is the number to ask the requirement with: { action: 'spec', args: { item: 'telegram-bridge', requirement: 37 } }. What this tool never answers is a write - new, archive and init belong to openspec_change, and init to openspec_project, both of which ask for the name to be repeated first - and a full-text search of the archive; there the shell is the right door, and taking it is not a leak. Two calls that are always well formed: { action: 'changes' } asks the active changes of this project, and { action: 'rows', args: { change: 'my-change' }, project: '/home/me/repos/other' } asks one change's open rows in another repository. A shell read of a change's tasks.md - a grep, a cat, a python program counting lines - is this call's own question: `changes` counts them for every change, `rows` for one.",
 		promptSnippet: "Ask an OpenSpec project: active changes with row counts, a change's open rows with their Verify lines, status, validate, linked set.",
 		promptGuidelines: [
 			"For what is open across changes, or a change's open rows and their Verify lines, call openspec_query (actions changes, rows) instead of grepping tasks.md files.",
@@ -538,7 +626,7 @@ export function buildTools(deps: Deps) {
 			"The `project` argument names the repository the CLI runs in, so a question about another repository is answered from that repository, both the file reads and the CLI part; it names a project, never a file inside one.",
 		],
 		parameters: queryParameters(),
-		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
 			const action = String(params.action || "");
 			// An argument belongs under args. Measured 2026-11-09: a validate asked with `item` at the top level was
 			// dropped without a word, the call ran `validate --all`, and the whole tree came back as the answer to a
@@ -635,7 +723,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_row_close",
 		label: "OpenSpec row close",
 		description:
-			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. No other OpenSpec file is ever written. In the shell this is an editor over one line of a tasks.md, a note written by hand in the shape of the notes around it, and a grep to count what the tick changed.",
+			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. No other OpenSpec file is ever written. In the shell this is an editor over one line of a tasks.md, a note written by hand in the shape of the notes around it, and a grep to count what the tick changed. It answers one row per call, and its own arguments are those four: the change, the row by number or by a part of its title, the evidence that satisfies that row's Verify line, and the project when the work is not in the working directory. What it does not answer is the state of a change - that is openspec_query, whose `rows` and `linked` answers count the rows and quote the Verify lines - and it never writes any OpenSpec file but the one tasks.md.",
 		promptSnippet: "Close one OpenSpec task row: tick it, write the measured evidence as its note, return the diff and the new counts.",
 		promptGuidelines: [
 			"Close a row with openspec_row_close, never by editing tasks.md: the call refuses an empty evidence and repeats a closed row.",
@@ -644,7 +732,7 @@ export function buildTools(deps: Deps) {
 			"If the refusal names a Verify line you have not satisfied, the row stays open: say so in the report instead of ticking it.",
 		],
 		parameters: closeParameters(),
-		async execute(_id: string, params: Record<string, any>) {
+		async execute(_id: string, params: Record<string, unknown>) {
 			const where = locateRoot(deps, params.project as string | undefined);
 			if (where.reason !== "") return textResult("openspec_row_close: " + where.reason, { refused: true, created: false });
 			const change = String(params.change || "");
@@ -684,7 +772,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_install_state",
 		label: "OpenSpec tool state",
 		description:
-			"Say what OpenSpec this machine runs and what upstream has: installed version, when the binary was built, the newest release tag and its date, whether the install is behind, and the age of the cached upstream facts. Reads only - it never updates anything. In the shell this is `openspec --version` read next to the install cache and the release channel, by hand, twice a session.",
+			"Say what OpenSpec this machine runs and what upstream has: installed version, when the binary was built, the newest release tag and its date, whether the install is behind, and the age of the cached upstream facts. Reads only - it never updates anything. In the shell this is `openspec --version` read next to the install cache and the release channel, by hand, twice a session. It answers one thing: the install and its upstream. The update itself belongs to openspec_install_update, which prints a plan and runs nothing without the reader's named version, and nothing here changes a byte on disk.",
 		promptSnippet: "Report the installed OpenSpec version against the newest upstream release, with the cache age; reads only.",
 		promptGuidelines: [
 			"Ask openspec_install_state before blaming the CLI for a surprise in its answers: a behind install explains a missing command.",
@@ -711,7 +799,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_change",
 		label: "OpenSpec change lifecycle",
 		description:
-			"Open a change directory or archive a finished one through the CLI, without a shell. Opening refuses a name that is not one kebab-case word, or one already taken. Archiving refuses until the caller repeats the change name exactly, and says how many rows are still open: an archive moves the directory and syncs the specs, so it belongs to the reader's named word, not to the agent's judgement. In the shell this is `openspec new change <name>` and `openspec archive <name>`, with the name and the open-row count checked by eye first.",
+			"Open a change directory or archive a finished one through the CLI, without a shell. Opening refuses a name that is not one kebab-case word, or one already taken. Archiving refuses until the caller repeats the change name exactly, and says how many rows are still open: an archive moves the directory and syncs the specs, so it belongs to the reader's named word, not to the agent's judgement. Its own arguments: `action` is new or archive; `change` is the name in both cases; `confirm` is the change name repeated, and without it nothing runs; `schema` and `description` belong to new only (a workflow schema, and a one-line note kept with the change); `store` is a registered store id when the change lives in one; `project` names another repository. Ask openspec_query first when you are not sure the change is open or whether its rows are shut: its `linked` answer arrives with the open rows and their Verify lines, and the refusal that quotes them is cheaper than an archive that will be refused. In the shell this is `openspec new change <name>` and `openspec archive <name>`, with the name and the open-row count checked by eye first. What this tool never does is write inside a change: proposal.md, tasks.md, design.md and the spec deltas are files, and a row is closed by openspec_row_close.",
 		promptSnippet: "Open a change, or archive one behind a repeated name; refuses on a bad name and quotes the open rows.",
 		promptGuidelines: [
 			"Open a change with openspec_change (action=new) instead of the shell: the name is checked before anything runs, and an existing name is refused.",
@@ -720,7 +808,7 @@ export function buildTools(deps: Deps) {
 			"A change that lives in a registered store is opened and archived with store given as an argument, so the call cannot land on the wrong root.",
 		],
 		parameters: changeParameters(),
-		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
 			const action = String(params.action || "");
 			const name = String(params.change || "");
 			const where = locateRoot(deps, params.project as string | undefined);
@@ -766,7 +854,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_install_update",
 		label: "OpenSpec update plan",
 		description:
-			"Print the command that would bring the OpenSpec install up to the newest release tag, and what it replaces, and write nothing. It runs the install only when the exact target version is given as confirm - and that belongs to the reader's named word in this conversation, because a running agent may be mid-task on the old version. In the shell this is `openspec install <version>` - the command this tool prints instead, and runs only on the reader's named version.",
+			"Print the command that would bring the OpenSpec install up to the newest release tag, and what it replaces, and write nothing. It runs the install only when the exact target version is given as confirm - and that belongs to the reader's named word in this conversation, because a running agent may be mid-task on the old version. In the shell this is `openspec install <version>` - the command this tool prints instead, and runs only on the reader's named version. It answers one question, the update; the state of the install is openspec_install_state, and the version numbers a report quotes come from that answer rather than from memory. A project's changes are nobody's business here: openspec_query reads them and openspec_change moves them.",
 		promptSnippet: "Plan the OpenSpec update in words (runs nothing); apply it only on the reader's named version.",
 		promptGuidelines: [
 			"Plan with openspec_install_update (no confirm) to tell the reader what the update would do; it changes nothing.",
@@ -774,7 +862,7 @@ export function buildTools(deps: Deps) {
 			"After an approved run, report the version before and after from the answer.",
 		],
 		parameters: updateParameters(),
-		async execute(_id: string, params: Record<string, any>) {
+		async execute(_id: string, params: Record<string, unknown>) {
 			const before = deps.installedVersion();
 			const facts = await upstreamFacts(deps);
 			const target = facts.tag ? String(facts.tag).replace(/^[vV]/, "") : null;
@@ -800,6 +888,9 @@ export function buildTools(deps: Deps) {
 			}
 			const ran = deps.runInstall(target);
 			const after = deps.installedVersion();
+			// SAFETY: runInstall answers with the same record runCli does - code, stdout, stderr, killed,
+			// failedToStart - and the tests build both by hand in that shape. The cast states that invariant;
+			// nothing in this call reads a field the two do not share.
 			const answer = core.interpretRun(ran as unknown as RunResult);
 			const lines = [
 				"ran: openspec install " + target,
@@ -830,7 +921,7 @@ export function buildTools(deps: Deps) {
 		name: "openspec_project",
 		label: "OpenSpec project questions",
 		description:
-			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when confirm repeats that project's path exactly - the `project` argument names the project, never a file inside it. In the shell this is `openspec store list`, `openspec templates` and `openspec init <project>`.",
+			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when confirm repeats that project's path exactly - the `project` argument names the project, never a file inside it. In the shell this is `openspec store list`, `openspec templates` and `openspec init <project>`. What it does not do is move a change: opening and archiving belong to openspec_change, which takes a store id as an argument too. And of the three actions here, only `init` writes, and only on that repeated path - read it as the question that needs the reader's word, not as a step to take on the side of another one.",
 		promptSnippet: "Which stores exist, what a schema's templates are, and a project root created only on a repeated path.",
 		promptGuidelines: [
 			"For a store, ask rather than guess: openspec_project action=stores answers in the CLI's own words, and its id is what args.store carries on every other call.",
@@ -838,7 +929,7 @@ export function buildTools(deps: Deps) {
 			"init writes no generated agent instruction files, so the tool surface stays the surface; an initialization that configures AI tools belongs to the reader at a terminal.",
 		],
 		parameters: projectParameters(),
-		async execute(_id: string, params: Record<string, any>, signal?: AbortSignal) {
+		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
 			const action = String(params.action || "");
 			if (action === "init") {
 				const target = String(params.project || "");

@@ -8,7 +8,7 @@ license: MIT
 compatibility: Any project whose agent works through tools of its own. Nothing here needs a particular harness.
 metadata:
   author: brom
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Reviewing a tool the agent uses
@@ -46,7 +46,10 @@ re-argue a number that is still reproducible.
    verbosity knob (`concise` / `detailed`) rather than always returning both.
 7. **Is the answer bounded, and is the bound honest?** Truncate with a reason and a next step ("showed 20 of 134;
    narrow with X"). Never print a floor and call it a total: a count is the number the tool counted. State
-   where each number came from, so the agent can quote the answer instead of quoting its memory.
+   where each number came from, so the agent can quote the answer instead of quoting its memory. When the answer
+   is too big for its bound, ask the narrower question yourself - the program behind the tool usually has a
+   filter for exactly this - and print what you narrowed and what remains, with the argument that reads the rest.
+   A stopped document teaches the agent to go and read the file, which is the round trip the tool existed to avoid.
 8. **Is the refusal a lesson?** An error must name the wrong thing, the thing wanted, and the exact call or
    argument that supplies it. An error code, a stack trace, or a bare "invalid input" teaches nothing and buys a
    second wasted call.
@@ -55,6 +58,49 @@ re-argue a number that is still reproducible.
    sentences look like prose and behave like guardrails.
 10. **Name the wrong move, not only the right one.** "A flag is not how you pass this - it is an argument of the
     call" prevents a class of mistakes a positive instruction does not.
+11. **Does the description carry the four parts, in words an agent can act on?** Work it through the section
+    "Reading a description as text" below: what the tool answers, the call it stands in for, which argument each
+    action reads and what that argument changes in the answer, and what the tool does not answer and where that
+    belongs instead.
+
+## Reading a description as text
+
+A tool's description is the only part of it the model reads before deciding, so it is read as an instrument, not
+as documentation. The standard here is not this project's invention: it comes from Anthropic's *Writing effective
+tools for AI agents* (2025-09-11), read by this repository on 2026-11-13 and again on 2026-11-14, and from the
+Claude Platform guide to defining tools ("Best practices for tool definitions", read 2026-11-14). The numbers
+this section is paired with are ours, and they live in the dated research notes beside the change that measured
+them.
+
+Ask four questions of the text, and treat a missing part as the defect:
+
+1. **What does it answer?** Not the implementation - the question. "Which rows of one change are open, and what do
+   their Verify lines demand" is a question; "wraps the instructions command" is not.
+2. **Which call does it stand in for?** The shell command, named in words, so the agent learns the door before it
+   wastes a call on the other side of it.
+3. **Which argument does each action read, and what does it change in the answer?** A tool with several actions
+   names the arguments per action, not one shared blob: an agent that has to discover by refusal that one action
+   calls the value `item` while another calls it `change` has paid for a lesson the text could have given. Where
+   the program behind the tool uses two words for one value, accept either and say so; where two names arrive with
+   two different values, refuse and name both.
+4. **What does it not answer, and where does that belong?** A write that lives behind a confirmation, a search this
+   tool cannot do, a question that belongs to a human: naming the wrong door is what stops the call that would have
+   been refused anyway. The description should carry at least three or four sentences, and every optional argument
+   whose shape is not obvious needs an example of a well-formed call - a worked call beats a paragraph about it.
+
+Check the arguments the same way: one name means one thing across the machine; every parameter says what it does
+to the answer rather than that it exists; and a value the CLI would only misread (`0`, `-3`, `abc` where an ordinal
+is asked for) is refused before anything runs, with the shape of a good one in the sentence.
+
+Put the examples where the harness can carry them. Some harnesses have a field for worked inputs; pi does not -
+measured against pi 1.5.2, `pi.registerTool` takes `name`, `label`, `description`, `parameters`, `promptSnippet`
+and `promptGuidelines`. So a worked call goes inside the description, and a rule the model must follow goes in
+`promptGuidelines` with the tool's own name spelled out, because those bullets arrive flat in the rules section.
+
+Charge the text for what it costs. A longer description rides in every request that has the tool, so the review
+prints the length of each description (a test that prints `description.length` for every registered tool is the
+whole instrument) and weighs it against the calls the added sentences save. A description that grew with no
+number beside it is a preference, and says so.
 
 ## What not to do
 

@@ -54,3 +54,29 @@ file`. On this repository's biggest spec, `telegram-bridge`: 129,504 bytes and 1
 `--json -r 1` is 1,148 characters. In the session that closed the menu change, the clipped answer carried 88 of
 those 122 requirement names, the requirement the change had just archived was among the ones cut, and the reading
 of the file that found it is one of the 15 live-spec reads counted above.
+
+## The after-numbers, taken on 2026-11-14 in the same repository
+
+The reading is taken by a test that runs the installed CLI against this repository's own specs
+(`tools/agent-extensions/workbench.wiring.test.mjs`, the test named "live: ..."): the tool code under test is
+the code being changed, and the CLI and the spec files are the ones on this machine.
+
+- `openspec_query { action: "spec", args: { item: "telegram-bridge" } }` answers in one call: the count and the
+  122 numbered titles, and the count equals `grep -c '^### Requirement:'` over `openspec/specs/telegram-bridge/spec.md`,
+  which is 122. The words `cut at` and `too many arguments` appear nowhere in it. The clipped answer of the
+  previous design held 88 of those 122.
+- `requirement: 1` of the same spec answers in under 2,000 characters on top of the tool's own sentence; the
+  CLI's own JSON for that requirement is 1,148 characters, and its largest single requirement is 3,107.
+- `requirement: 999` answers "telegram-bridge holds 122 requirements, so the numbers that read one run 1 to 122",
+  carrying the CLI's own words `Requirement 999 not found`. Two commands ran: the ask, then the one that counted.
+- A requirement that the previous answer cut - "A question asked again in the shape of the one just answered is
+  redrawn in its message" - is number 120 in the list, and asking number 120 returns that requirement with its
+  five scenarios. The session that needed this on 2026-11-14 reached for the file instead.
+- What the narrower text costs, per tool, in characters: `openspec_query` 2,048 (was 1,191),
+  `openspec_row_close` 884 (432), `openspec_change` 1,299 (532), `openspec_install_state` 598 (378),
+  `openspec_install_update` 746 (464), `openspec_project` 915 (597); the six together 6,490 (was 3,594).
+  `ask_user_question` 1,874 (was 1,715). These are printed by the test, not typed in by hand.
+- The live reading of the same questions in a session is the next review's number, not this one's: a running pi
+  keeps the tools it loaded, so the installed copies (updated on 2026-11-14, the installer reporting
+  "3 updated, 1 unchanged" and its check reporting "4 identical, 0 differ, 0 missing") reach the bridge only
+  when it restarts.

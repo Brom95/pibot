@@ -587,3 +587,88 @@ test("a Verify written on one line is untouched (1.6)", () => {
 	const rows = core.parseTasks("- [ ] 9.9 A plain row.\n  - Verify: one line, no wrap.\n");
 	assert.equal(rows[0].verify, "one line, no wrap.");
 });
+
+// ---------- openspec-tool-answers-narrowed-and-described ----------
+// Measured 2026-11-14 against openspec 1.16.1: `openspec show --help` declares `[item-name]` with
+// --json, --type, --requirements, -r/--requirement and --store, and no --spec; the biggest spec of
+// this repository answers 153,615 characters whole, 49,743 with --requirements, 1,148 for one
+// requirement. Every number below is the argv or the sentence, not a restatement of the code.
+
+test("the spec action asks the question the installed CLI declares (1.2)", () => {
+	const a = core.buildArgv("spec", { item: "telegram-bridge" });
+	assert.deepEqual(a.argv, ["show", "telegram-bridge", "--type", "spec", "--json"], "the form the CLI declares: " + JSON.stringify(a.argv));
+	assert.equal(JSON.stringify(a.argv).indexOf("--spec"), -1, "no option the CLI does not have: " + JSON.stringify(a.argv));
+});
+
+test("the CLI's own narrowing options ride the argv of both spec doors (1.3)", () => {
+	assert.deepEqual(core.buildArgv("show", { item: "x", requirements: true }).argv, ["show", "x", "--requirements", "--json"]);
+	assert.deepEqual(core.buildArgv("spec", { item: "x", requirements: true }).argv, ["show", "x", "--type", "spec", "--requirements", "--json"]);
+	// Both options are JSON-only: measured 2026-11-14, `openspec show telegram-bridge --type spec --requirement
+	// 120` without --json printed the whole spec, all 122 requirements of it. So the argv keeps --json and the
+	// answer for one requirement is the CLI's envelope of that one.
+	assert.deepEqual(core.buildArgv("spec", { item: "x", requirement: 37 }).argv, ["show", "x", "--type", "spec", "--requirement", "37", "--json"]);
+	assert.deepEqual(core.buildArgv("show", { item: "x", requirement: 3 }).argv, ["show", "x", "--requirement", "3", "--json"]);
+});
+
+test("a requirement number the CLI would only misread is answered with the shape of a good one (1.3)", () => {
+	for (const bad of ["0", "-3", "abc", "1.5", "37x", ""]) {
+		if (bad === "") continue;
+		const a = core.buildArgv("spec", { item: "x", requirement: bad });
+		assert.ok(a.error, "a requirement of " + JSON.stringify(bad) + " is answered before anything runs");
+		assert.match(a.error, /whole number above 0/, "the sentence carries the fix, not a code: " + a.error);
+	}
+});
+
+test("one value, asked by either name the CLI uses for it (3.1)", () => {
+	// validate calls a change `item`, rows call the same string `change`: measured 2026-11-14 in one
+	// session log, 2 of 4 argument refusals were validate carrying args.change.
+	assert.deepEqual(core.buildArgv("validate", { change: "my-change" }).argv, core.buildArgv("validate", { item: "my-change" }).argv, "the same question either name asks");
+	assert.deepEqual(core.buildArgv("rows", { item: "my-change" }).argv, core.buildArgv("rows", { change: "my-change" }).argv, "and the same holds the other way round");
+	assert.deepEqual(core.buildArgv("linked", { item: "my-change" }).argv, core.buildArgv("linked", { change: "my-change" }).argv);
+	assert.deepEqual(core.buildArgv("status", { item: "my-change" }).argv, core.buildArgv("status", { change: "my-change" }).argv);
+	const both = core.buildArgv("validate", { item: "first", change: "second" });
+	assert.ok(both.error && /not the same value/.test(both.error), "two names that disagree are named, not chosen between: " + both.error);
+	const wrong = core.buildArgv("validate", { spec: "a" });
+	assert.ok(/does not take spec/.test(wrong.error || ""), "an argument neither name reaches still meets the refusal: " + wrong.error);
+	assert.match(wrong.error, /or change for the same value/, "and the refusal names the tolerated synonym too: " + wrong.error);
+	const neither = core.buildArgv("changes", { change: "x" });
+	assert.ok(/does not take change/.test(neither.error || ""), "an action that reads no name for a change still refuses one: " + neither.error);
+});
+
+test("specTitles reads the count the CLI reports and its titles in the CLI's order", () => {
+	const facts = core.specTitles(JSON.stringify({ requirementCount: 2, requirements: [{ name: "One" }, { name: "Two" }] }));
+	assert.ok(facts.ok && facts.count === 2, "the count is the CLI's own number: " + JSON.stringify(facts));
+	assert.deepEqual(facts.titles, [{ n: 1, title: "One" }, { n: 2, title: "Two" }], "the number is the position the CLI answers for --requirement");
+	assert.ok(!core.specTitles("{}").ok, "an answer that names no requirements is an error, not a count of zero");
+	assert.ok(!core.specTitles("not json").ok, "and not JSON is an error sentence too");
+});
+
+test("requirementAnswered tells the one requirement from the CLI's own refusal", () => {
+	const one = JSON.stringify({ id: "x", requirementCount: 1, requirements: [{ name: "One title", text: "The system SHALL.", scenarios: [{ name: "s", rawText: "- **WHEN** x" }] }] });
+	const picked = core.requirementAnswered(one);
+	assert.ok(picked.ok && picked.name === "One title", "the envelope holding a requirement is an answer: " + JSON.stringify(picked));
+	const none = core.requirementAnswered(JSON.stringify({ status: [{ severity: "error", code: "show_error", message: "Requirement 999 not found" }] }));
+	assert.ok(!none.ok, "a number the spec does not hold is not an answer");
+	assert.match(none.error, /Requirement 999 not found/, "and the refusal keeps the CLI's own sentence: " + none.error);
+	assert.ok(!core.requirementAnswered("not json").ok, "and not JSON is an error too");
+});
+
+test("the title list drops whole titles and says how many it left out (2.3)", () => {
+	const titles = [];
+	for (let i = 1; i <= 20; i++) titles.push({ n: i, title: "Requirement number " + i + " of the live bridge spec" });
+	const facts = { ok: true, count: titles.length, titles: titles };
+	const long = core.titleListAnswer("telegram-bridge", facts, 153615, 1200, 'args: { item: "telegram-bridge", requirement: <n> }', "openspec/specs/telegram-bridge/spec.md");
+	assert.ok(long.text.length <= 1200, "the composed answer keeps the bound it was given: " + long.text.length);
+	assert.ok(long.shown >= 1 && long.shown < 20 && long.leftOut === 20 - long.shown, "whole titles are dropped, never a title cut in half: shown " + long.shown + ", left out " + long.leftOut);
+	const shownLines = long.text.split("\n").filter((l) => /^\s+\d+\./.test(l));
+	assert.equal(shownLines.length, long.shown, "every title it shows arrives whole");
+	for (const l of shownLines) assert.ok(/ of the live bridge spec\s*$/.test(l), "a shown title is whole, not stopped mid-word: " + l);
+	assert.match(long.text, new RegExp(long.leftOut + " of 20 titles left out"), "and the answer says how many are missing: " + long.text.split("\n").pop());
+	assert.match(long.text, /openspec\/specs\/telegram-bridge\/spec\.md/, "naming the file it all lives in, and the call that reads one");
+	const whole = core.titleListAnswer("x", facts, 100, 8000, "ask", "");
+	assert.equal(whole.leftOut, 0, "a list that fits shows all of it");
+	assert.match(whole.text, /x: 20 requirements\. The whole answer is 100 characters/, "the count and the size of the whole answer ride together");
+	const tiny = core.titleListAnswer("x", facts, 100, 200, "ask one", "");
+	assert.ok(tiny.overBound && tiny.shown === 0, "a bound smaller than the two sentences still counts rather than says nothing: " + JSON.stringify({ shown: tiny.shown, leftOut: tiny.leftOut }));
+	assert.equal(tiny.leftOut, 20, "and it names the whole count");
+});
