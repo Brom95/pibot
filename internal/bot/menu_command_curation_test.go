@@ -94,8 +94,24 @@ func TestTheTelegramCommandMenuOffersEveryCommandTheAgentReports(t *testing.T) {
 	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: &fakeTransport{}}
 	wireAllPorts(b, h)
 
+	// The journal belongs to this reading: the offer no longer curates by who ships a command, and what it does
+	// hold back it has to name. One command in this capture is spelled `logs`, which this bridge answers to
+	// itself, so exactly one of the 34 is held out - and the line that says so has to give the reason in words
+	// that name it (row 4.6).
+	var journal bytes.Buffer
+	log.SetOutput(&journal)
 	base := append([]telegram.Command{}, homeCommands...)
 	resolved := b.menuCommands(context.Background(), 42, base)
+	log.SetOutput(os.Stderr)
+	recorded := journal.String()
+	if !strings.Contains(recorded, `agent command "logs" is held out of the Telegram command list: the bridge answers to that name itself`) {
+		t.Errorf("the curation does not name the command it held back and that the reason was the name:\n%s", recorded)
+	}
+	for _, retired := range []string{"belonging to the agent environment", "skills, installed packages", "and stay on the sessions screen"} {
+		if strings.Contains(recorded, retired) {
+			t.Errorf("the curation holds commands back for %q, which is the rule row 4.5 retired:\n%s", retired, recorded)
+		}
+	}
 	baseName := map[string]bool{}
 	for _, c := range base {
 		baseName[c.Command] = true

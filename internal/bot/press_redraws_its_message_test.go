@@ -55,6 +55,7 @@ func TestAPressDrawsItsScreenOnTheMessageItWasPressedOn(t *testing.T) {
 	edited, calls := append([]int64{}, ft.editedRichIDs...), append([]string{}, ft.calls...)
 	sends, plainEdits := len(ft.finalizes), len(ft.plainSends)
 	ft.mu.Unlock()
+	t.Logf("the settings press left: edited message ids %v, sends %d, calls %v", edited, sends, calls)
 	if len(edited) != 1 || edited[0] != 601 {
 		t.Fatalf("the submenu was drawn on %v, want the pressed message 601; calls: %v", edited, calls)
 	}
@@ -144,6 +145,7 @@ func TestEachSettingsFamilyRedrawsItsOwnScreenOnTheMessageItCameFrom(t *testing.
 			sends := len(ft.finalizes)
 			ft.mu.Unlock()
 
+			t.Logf("two presses of the %s left message ids %v, sends %d, calls %v", c.what, edited, sends, calls)
 			if len(edited) != 2 || edited[0] != 601 || edited[1] != 601 {
 				t.Fatalf("the chat holds message ids %v across two presses of the %s, want 601 twice; calls: %v", edited, c.what, calls)
 			}
@@ -188,6 +190,7 @@ func TestAScreenHopRewritesTheMessageItWasPressedOn(t *testing.T) {
 		edited, calls := append([]int64{}, ft.editedRichIDs...), append([]string{}, ft.calls...)
 		sends := len(ft.finalizes)
 		ft.mu.Unlock()
+		t.Logf("the walk %q left message ids %v, sends %d, calls %v", walk, edited, sends, calls)
 		if len(edited) != len(walk) {
 			t.Fatalf("the walk rewrote %d message(s) (%v), want every hop on one message; calls: %v", len(edited), edited, calls)
 		}
@@ -229,6 +232,7 @@ func TestAScreenHopRewritesTheMessageItWasPressedOn(t *testing.T) {
 		edited, calls := append([]int64{}, ft.editedRichIDs...), append([]string{}, ft.calls...)
 		sends := len(ft.finalizes)
 		ft.mu.Unlock()
+		t.Logf("the page press and the list-item press left message ids %v, sends %d, calls %v", edited, sends, calls)
 		if len(edited) != 2 || edited[0] != 700 || edited[1] != 700 {
 			t.Fatalf("the two hops were drawn on %v, want 700 twice; calls: %v", edited, calls)
 		}
@@ -273,6 +277,7 @@ func TestATypedCommandStillGetsAMessageOfItsOwn(t *testing.T) {
 	}
 	markup := ft.lastMarkup
 	ft.mu.Unlock()
+	t.Logf("the typed screen left %d rich send(s) and %d edit(s)", sends, len(edits))
 	if sends != 1 {
 		t.Fatalf("a typed screen did not get exactly one message of its own: %d rich send(s), %d edit(s)", sends, len(edits))
 	}
@@ -309,6 +314,7 @@ func TestARewriteTheTransportRefusesGoesDownTheLadderAndSaysSo(t *testing.T) {
 		refused := append([]int64{}, ft.refusedRichEdits...)
 		sends := len(ft.finalizes)
 		ft.mu.Unlock()
+		t.Logf("first rung refused: refused ids %v, plain edits %v on ids %v, sends %d", refused, plain, plainIDs, sends)
 		if len(refused) != 1 || refused[0] != 611 {
 			t.Fatalf("the rich refusal was not recorded against the pressed message: %v", refused)
 		}
@@ -339,6 +345,7 @@ func TestARewriteTheTransportRefusesGoesDownTheLadderAndSaysSo(t *testing.T) {
 		sent := append([]richCapture{}, ft.finalizes...)
 		calls := append([]string{}, ft.calls...)
 		ft.mu.Unlock()
+		t.Logf("both rungs refused: the screen went out as %d message(s) of its own, calls %v", len(sent), calls)
 		if len(sent) != 1 {
 			t.Fatalf("a screen whose rewrite both rungs refused did not reach the reader as a message of its own: %v", calls)
 		}
@@ -386,6 +393,7 @@ func TestAPressThatAnswersWithAWordKeepsThatWord(t *testing.T) {
 		richIDs := append([]int64{}, ft.editedRichIDs...)
 		calls := append([]string{}, ft.calls...)
 		ft.mu.Unlock()
+		t.Logf("the word went to: plain edit ids %v, redrawn menus %v, calls %v", plainIDs, richIDs, calls)
 		if len(plain) == 0 {
 			t.Fatalf("the word the press answers with never reached the pressed message; calls: %v", calls)
 		}
@@ -417,6 +425,7 @@ func TestAPressThatAnswersWithAWordKeepsThatWord(t *testing.T) {
 		plain := append([]plainCapture{}, ft.plainEdits...)
 		sends := len(ft.finalizes)
 		ft.mu.Unlock()
+		t.Logf("the confirmation was asked on message ids %v, with %d rows of controls and %d new message(s)", plainIDs, len(plain[0].markup["inline_keyboard"].([][]map[string]any)), sends)
 		if len(plainIDs) != 1 || plainIDs[0] != 631 {
 			t.Fatalf("the confirmation was not asked on the pressed message: %v", plainIDs)
 		}
@@ -478,6 +487,7 @@ func TestAPressOnAnOlderCopyOfAScreenRewritesThatCopy(t *testing.T) {
 	ft.mu.Lock()
 	edited, calls := append([]int64{}, ft.editedRichIDs...), append([]string{}, ft.calls...)
 	ft.mu.Unlock()
+	t.Logf("two copies in the chat: edits so far %v, calls %v", edited, calls)
 	if len(edited) != 2 || edited[1] != 701 {
 		t.Fatalf("the press on the older copy rewrote %v, want the older copy 701; calls: %v", edited, calls)
 	}

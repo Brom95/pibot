@@ -3322,6 +3322,9 @@ func TestTheSessionsScreenPaginatesAtWhatItsOwnControlsLeaveRoomFor(t *testing.T
 		return out
 	}
 
+	t.Logf("the sessions screen's page sizes: %d unpaginated, %d paginated, row budget %d",
+		tui.SessionsPerPageUnpaginated, tui.SessionsPerPagePaginated, tui.MaxRows)
+
 	// A list that fits beside the screen's own controls is one page: New session, 7 sessions, Manage, Back.
 	onePage := sessionRows(t, b.keyboard(b.sessionListRows("/home/user/go/project-x", fill(7), 1)))
 	if len(onePage) > tui.MaxRows {

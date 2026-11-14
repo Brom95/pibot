@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/brom/pibot/internal/agent"
@@ -122,12 +123,35 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 		}},
 	}
 
+	// The projects screen keeps the five-item page it has today (row 4.2), and five projects plus Add, Back
+	// and the paging controls sit inside the ten-row budget: the screen builder is checked directly here so
+	// the number is quoted rather than inferred from the keyboard.
+	prows := b.projectListRows(root, dirs, 1)
+	projectItems := 0
+	for _, row := range prows {
+		if len(row) == 1 && strings.HasPrefix(row[0].CallbackData, "nav:forward:sessions:") {
+			projectItems++
+		}
+	}
+	t.Logf("projects screen: %d projects on a page, %d rows in total (the budget is %d)", projectItems, len(prows), tui.MaxRows)
+	if projectItems != 5 {
+		t.Errorf("the projects screen shows %d projects on a page, want the 5 it has always shown", projectItems)
+	}
+	if len(prows) > tui.MaxRows {
+		t.Errorf("the projects screen carries %d rows, the budget is %d", len(prows), tui.MaxRows)
+	}
+
 	for _, s := range screens {
 		keyboard := s.keyboard()
 		rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 		if !ok {
 			t.Fatalf("%s reached the reader with no keyboard: %v", s.what, keyboard)
 		}
+		widths := []int{}
+		for _, row := range rows {
+			widths = append(widths, len(row))
+		}
+		t.Logf("%s: %d rows, widths %v (the budget is %d)", s.what, len(rows), widths, tui.MaxRows)
 		for i, row := range rows {
 			if len(row) != 1 {
 				words := make([]string, 0, len(row))
