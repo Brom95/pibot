@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildTools, makeDeps, default as activate } from "./workbench.ts";
+import { buildTools, makeDeps, makeHostRestartState, hostSettledGuard, default as activate } from "./workbench.ts";
 import core from "./openspec-core.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -82,6 +82,11 @@ function fakeDeps(opts) {
 			return o.upstream === undefined ? { tag: "v1.16.1", date: "2026-11-07" } : o.upstream;
 		},
 		stateFile: join(dir, "state.json"),
+		// The marker restart_own_host leaves outside the process (D4 of the-agent-restarts-its-own-host). The
+		// directory is made here because the real default dependency makes it too; a test that wants the write to
+		// fail says so itself.
+		restartMarkerFile: () => join(dir, "self-restart", "marker.json"),
+		selfRestartWindowMs: o.windowMs === undefined ? 600000 : o.windowMs,
 		readJson: (p) => {
 			try {
 				return JSON.parse(readFileSync(p, "utf8"));
@@ -110,14 +115,23 @@ function tool(f, name) {
 	return found;
 }
 
-test("the extension registers exactly the six tools the project keeps", () => {
+test("the extension registers exactly the seven tools the project keeps", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t.name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
 	});
-	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_install_state", "openspec_install_update"].sort());
+	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_install_state", "openspec_install_update", "restart_own_host"].sort());
+});
+
+test("and it subscribes to the two events its guards need", () => {
+	const events = [];
+	activate({ registerTool: () => undefined, on: (name) => events.push(name) }, {
+		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
+		stateFile: join(tmpdir(), "openspec-events-" + process.pid + ".json"),
+	});
+	assert.deepEqual(events.sort(), ["agent_settled", "tool_call"], "tool_call for the two pointers, agent_settled for the armed restart");
 });
 
 test("changes: every active change comes back with its open and closed row counts", async () => {
@@ -1129,7 +1143,120 @@ test("the cost of the longer descriptions is printed, not assumed (4.4)", () => 
 		total += t.description.length;
 		parts.push(t.name + "=" + t.description.length);
 	}
-	console.log("DESCRIPTION LENGTHS now: " + parts.join(" ") + " total=" + total + " | before this change: openspec_query=1191 openspec_row_close=432 openspec_change=532 openspec_install_state=378 openspec_install_update=464 openspec_project=597 total=3594");
-	assert.ok(total <= 6500, "the six descriptions together stay inside the budget this change set (6500 characters): " + total);
+	console.log("DESCRIPTION LENGTHS now: " + parts.join(" ") + " total=" + total + " | before this change: openspec_query=1191 openspec_row_close=432 openspec_change=532 openspec_install_state=378 openspec_install_update=464 openspec_project=597 total=3594 | the six, after the 2026-11-13 change: total=6490");
+	assert.ok(total <= 8000, "the seven descriptions together stay inside the budget this change set (8000 characters): " + total + " measured, of which restart_own_host costs the 1489 the line above prints");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+// ---- restart_own_host (change the-agent-restarts-its-own-host) ----
+
+// The same fake, plus the two facts the restart needs: where the marker lives and how long the window is.
+// The clock is the fake's own injectable one, so the window is crossed by moving it, never by sleeping.
+function restartHarness(o) {
+	const opts = Object.assign({ clock: { value: 1000 } }, o || {});
+	const f = fakeDeps(opts);
+	mkdirSync(dirname(f.deps.restartMarkerFile()), { recursive: true });
+	const host = makeHostRestartState();
+	f.tools = buildTools(f.deps, host);
+	f.clock = opts.clock;
+	f.host = host;
+	f.marker = f.deps.restartMarkerFile();
+	f.shuts = 0;
+	f.lines = [];
+	f.deps.log = (line) => { f.lines.push(line); };
+	f.ctx = { shutdown: () => { f.shuts++; } };
+	return f;
+}
+
+test("the restart tool is there by name, and its ask arms an act that ends nothing yet (2.1, 2.2)", async () => {
+	const f = restartHarness();
+	const ask = await tool(f, "restart_own_host").execute("c1", { note: "перезапусти свой процесс после того, как допишешь" }, undefined, undefined, f.ctx);
+	assert.equal(f.shuts, 0, "the ask made no shutdown request: pi is asked at the settle boundary, not here");
+	assert.equal(ask.details.armed, true, "the ask is armed: " + text(ask).slice(0, 80));
+	assert.equal(ask.details.refused, false, "and it was accepted, on a harness that can shut down");
+	const marker = JSON.parse(readFileSync(f.marker, "utf8"));
+	assert.equal(marker.at, 1000, "the marker names the accepted ask's time: " + JSON.stringify(marker));
+	console.log("RESTART ARMED shuts_after_ask=" + f.shuts + " marker=" + JSON.stringify(marker));
+	assert.equal(marker.note, "перезапусти свой процесс после того, как допишешь", "and the reader's ask travels into it: a reason that outlives the process");
+	assert.match(f.lines.join(" "), /the ask named: перезапусти/, "and into the journal line: " + f.lines.join(" | ").slice(0, 200));
+	assert.equal(f.lines.filter((l) => l.startsWith("self-restart: armed")).length, 1, "the accepted ask writes exactly one journal line: " + f.lines.join(" | "));
+	assert.match(f.lines.join(" "), /window 10m0s/, "and it names the window it wrote: " + f.lines.join(" | ").slice(0, 200));
+	const settled = hostSettledGuard(f.deps, f.host);
+	await settled({}, f.ctx);
+	console.log("RESTART SETTLE shutdowns=" + f.shuts);
+	assert.equal(f.shuts, 1, "the settle boundary made exactly one request");
+	await settled({}, f.ctx);
+	await settled({}, f.ctx);
+	assert.equal(f.shuts, 1, "and never a second one for one armed ask, however many settles follow");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the window is kept outside the process: a second ask inside it is refused, past it accepted (2.3)", async () => {
+	const f = restartHarness({ windowMs: 600000 });
+	const first = await tool(f, "restart_own_host").execute("c1", {}, undefined, undefined, f.ctx);
+	assert.ok(text(first).startsWith("restart_own_host: armed"), "the first ask is taken: " + text(first).slice(0, 60));
+	assert.equal(JSON.parse(readFileSync(f.marker, "utf8")).note, "", "and an ask with no note is still an ask: the note is not a gate");
+	const bytesBefore = statSync(f.marker).size;
+	const shaBefore = shaOf(f.marker);
+	f.clock.value = 60000; // 59s after the accepted ask, inside the window
+	const second = await tool(f, "restart_own_host").execute("c2", {}, undefined, undefined, f.ctx);
+	const body = text(second);
+	assert.equal(second.details.refused, true, "the second ask inside the window is refused: " + body.slice(0, 90));
+	assert.match(body, /is 59s old/, "the refusal gives the age it measured: " + body.slice(0, 200));
+	assert.match(body, /runs after (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})/, "and the moment the window clears: " + body.slice(0, 240));
+	assert.match(body, /project directory/, "and that the window is the directory's, so a second chat shares it: " + body.slice(0, 300));
+	assert.equal(f.lines.filter((l) => l.startsWith("self-restart: refused")).length, 1, "and the refusal writes exactly one journal line: " + f.lines.join(" | ").slice(0, 240));
+	assert.equal(statSync(f.marker).size, bytesBefore, "the refusal left the marker byte for byte as it was: " + bytesBefore + " then " + statSync(f.marker).size);
+	console.log("RESTART WINDOW marker bytes=" + bytesBefore + " then=" + statSync(f.marker).size + " sha_same=" + (shaBefore === shaOf(f.marker)) + " refusal=" + body.match(/is \d+[ms][^:]* old/)[0]);
+	assert.equal(f.shuts, 0, "and no process was ended by the refusal");
+	f.clock.value = 601001; // past the window, as a fresh process would find it
+	const third = await tool(f, "restart_own_host").execute("c3", {}, undefined, undefined, f.ctx);
+	assert.ok(text(third).startsWith("restart_own_host: armed"), "past the window the ask is taken again: " + text(third).slice(0, 60));
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a harness with no shutdown request is refused, and writes no marker (2.4)", async () => {
+	const f = restartHarness();
+	const ask = await tool(f, "restart_own_host").execute("c1", {}, undefined, undefined, {});
+	assert.match(text(ask), /refused/, text(ask).slice(0, 80));
+	assert.match(text(ask), /`ctx\.shutdown` is absent/, "the refusal names what is missing: " + text(ask).slice(0, 160));
+	assert.equal(existsSync(f.marker), false, "no marker at " + f.marker + ": nothing was accepted, so no later process is disarmed by an act that never happened");
+	assert.equal(f.host.armed, false, "nothing is armed");
+	assert.equal(f.shuts, 0, "and nothing ended");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("an ask whose marker will not read back is refused rather than taken unguarded", async () => {
+	const f = restartHarness();
+	f.deps.writeJson = () => undefined; // the marker cannot land
+	const ask = await tool(f, "restart_own_host").execute("c1", {}, undefined, undefined, f.ctx);
+	assert.match(text(ask), /could not be written and read back/, text(ask).slice(0, 120));
+	assert.equal(f.host.armed, false, "an unguarded restart is not armed");
+	assert.equal(f.shuts, 0, "and nothing ended");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the restart reaches no process by any other route (2.5)", async () => {
+	const f = restartHarness();
+	const t = tool(f, "restart_own_host");
+	const src = t.execute.toString();
+	const forbidden = src.match(/spawn|exec\(|child_process|systemctl|systemd-run|go build|\.kill\(|SIGKILL|SIGTERM/g) || [];
+	assert.deepEqual(forbidden, [], "the tool's own code runs no build, no service manager and no signal: " + forbidden.join(", "));
+	await t.execute("c1", {}, undefined, undefined, f.ctx);
+	assert.equal(f.calls.cli.length, 0, "and the ask called no CLI while it ran");
+	await hostSettledGuard(f.deps, f.host)({}, f.ctx);
+	assert.equal(f.calls.cli.length, 0, "nor did the settle boundary");
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("the restart description carries the window, the service, and what the tool cannot check (3.2)", () => {
+	const f = restartHarness();
+	const d = tool(f, "restart_own_host").description;
+	assert.match(d, /ten minutes|PIBOT_SELF_RESTART_WINDOW_MS/, "the window is in the text the agent reads before calling");
+	assert.match(d, /cannot check that/, "and the words that the reader's word is not verified by the tool");
+	assert.match(d, /no build, no service manager/, "and what it never touches");
+	assert.match(d, /(reader's restart command|Go code)/, "and where the other restart lives");
+	const all = d + " " + tool(f, "restart_own_host").promptGuidelines.join(" ");
+	assert.match(all, /question open when the host ends|leave a question open/, "and the rule about asking in the same turn");
 	rmSync(f.dir, { recursive: true, force: true });
 });

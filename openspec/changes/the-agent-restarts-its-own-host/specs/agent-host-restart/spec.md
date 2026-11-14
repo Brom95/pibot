@@ -1,0 +1,60 @@
+# agent-host-restart — delta
+
+## Purpose
+
+Lets the run that is answering a chat end the one process that is answering it, so code the project has already
+installed is read without restarting every other chat with it — and bounds that act so it cannot become a loop.
+
+## ADDED Requirements
+
+### Requirement: A run ends the host that answers it and no other process
+
+The system SHALL offer a capability that a session can call to end the agent host process serving that session,
+and its reach SHALL be that one process: no rebuild, no transient unit, and no signal, command or request that
+reaches the service, the bridge, or another session's host. The ask is the reader's word taken at its word, so
+the bound the machine holds is the window in the third scenario, and the act is bounded by what it can touch.
+
+#### Scenario: The reach is the calling process and no further
+
+- **WHEN** an ask is accepted
+- **THEN** the only process that ends is the agent host that asked, and the service, the bridge and every other
+  session's host keep running with their runs in flight
+- **AND** no build, install or unit-starting command is run by this capability at any point
+
+#### Scenario: The answer reaches the chat before the host ends
+
+- **WHEN** a run asks in the middle of a turn
+- **THEN** the host is asked to close only once the run has settled, so the reader receives the answer the run was
+  writing when it asked
+- **AND** the session is not left marked running, and the reader's next message reaches a fresh host that reads
+  the code the deployment now holds
+
+#### Scenario: One accepted ask per project directory per window
+
+- **WHEN** an ask arrives for a project directory whose accepted ask is younger than the window (ten minutes
+  unless the deployment sets another)
+- **THEN** the ask is refused, no process ends, and the refusal names the age it measured and the moment the
+  window clears
+- **AND** the marker of an accepted ask is kept outside the process that asked, because the process that restarted
+  is the one that must not restart again
+
+#### Scenario: Where no host is asked to close, the ask says so
+
+- **WHEN** the capability is reached where the harness offers no shutdown request — a terminal session, a test
+  harness —
+- **THEN** the ask is refused with that reason, no marker of an accepted ask is written, and no process ends
+
+#### Scenario: The reader hears it from the run, the journal hears it from the tool
+
+- **WHEN** an ask is accepted
+- **THEN** the tool's answer tells the run to say in the chat, before its turn ends, that its host is ending and
+  why, in the reader's language
+- **AND** one journal line records the accepted ask with the window it wrote, and one line records each refusal
+  with the age that caused it
+
+#### Scenario: The fresh host reads a whole record and is not told a turn was cut
+
+- **WHEN** the reader's next message raises a fresh host after an accepted ask
+- **THEN** that host opens the same session record with the ask and the answer in it
+- **AND** the bridge carries it no notice that a restart cut its turn, because nothing was cut: the turn ended and
+  delivered its answer before the host closed

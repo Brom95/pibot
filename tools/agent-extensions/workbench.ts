@@ -1,14 +1,17 @@
-// openspec.ts - six tools for a coding agent over the OpenSpec CLI: openspec_query (the reads),
+// openspec.ts - seven tools for a coding agent over the OpenSpec CLI: openspec_query (the reads),
 // openspec_row_close (a row and its evidence), openspec_change (open and archive), openspec_project
 // (stores, templates, and a root only behind a repeated path), openspec_install_state and
-// openspec_install_update (the install itself: read it, plan the update in words).
+// openspec_install_update (the install itself: read it, plan the update in words), and
+// restart_own_host, which ends the one process answering this session and no other.
 //
 // The action table, the row parser, the close rules and the version comparison live in
 // openspec-core.js, plain JavaScript under node --test. This file is glue only: the pi registration,
-// one child process per question, the file read and write a close needs, and the upstream lookup.
+// one child process per question, the file read and write a close needs, the upstream lookup, and the
+// arming of the host's own close at the settle boundary.
 //
 // pibot install.sh copies it to ~/.pi/agent/extensions/ ; a new pi process is what picks it up.
 
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
@@ -57,6 +60,10 @@ export type Deps = {
 	runInstall: (version: string) => RunResult;
 	callTimeoutMs: number;
 	maxAnswerChars: number;
+	/** Where the accepted ask of a host restart is remembered, outside this process (D4 of the change). */
+	restartMarkerFile: () => string;
+	/** How long one accepted host restart keeps a second ask out of the way. */
+	selfRestartWindowMs: number;
 	/** Where the shell pointer writes its one line per event: a block, and a pass after the block. */
 	log: (line: string) => void;
 };
@@ -66,6 +73,13 @@ const DEFAULT_MAX_ANSWER_CHARS = 24000;
 // Six hours: the state question is asked several times in a change, and a release does not move
 // faster than that. The answer always states the age it used.
 const DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
+// Ten minutes (change the-agent-restarts-its-own-host, D4). The loop this stands in is a process
+// restarting itself over and over, and one reload reads the code the deployment already installed;
+// measured the day the guard was written, six restarts of pibot.service were asked for one session's
+// extension reload, and three chats were being served.
+const DEFAULT_SELF_RESTART_WINDOW_MS = 10 * 60 * 1000;
+// What the accepted ask leaves in the journal, and what the reader can point an agent at afterwards.
+const SELF_RESTART_LOG = "self-restart:";
 const RELEASE_API = "https://api.github.com/repos/Fission-AI/openspec/releases/latest";
 
 function envInt(name: string, fallback: number): number {
@@ -138,6 +152,13 @@ export function defaultDeps(): Deps {
 		},
 		callTimeoutMs: envInt("PIBOT_OPENSPEC_TIMEOUT_MS", DEFAULT_CALL_TIMEOUT_MS),
 		maxAnswerChars: envInt("PIBOT_OPENSPEC_MAX_ANSWER", DEFAULT_MAX_ANSWER_CHARS),
+		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
+		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
+		// working in one directory share one window, and the refusal says so.
+		restartMarkerFile: () =>
+			join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pibot", "self-restart",
+				createHash("sha256").update(process.cwd()).digest("hex").slice(0, 16) + ".json"),
+		selfRestartWindowMs: envInt("PIBOT_SELF_RESTART_WINDOW_MS", DEFAULT_SELF_RESTART_WINDOW_MS),
 	};
 }
 
@@ -360,7 +381,7 @@ async function upstreamFacts(deps: Deps) {
 	return { tag: got.tag, date: got.date, at: stamp, fresh: false };
 }
 
-export function buildTools(deps: Deps) {
+export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState()) {
 	// One question, answered exactly as a single call would answer it: the same argv, the same refusals,
 	// the same clip. The batch branch and the single branch share this function, so a question asked inside
 	// a list cannot come back shaped differently from the same question asked alone (design D1).
@@ -956,7 +977,126 @@ export function buildTools(deps: Deps) {
 		},
 	};
 
-	return [openspecQuery, openspecRowClose, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject];
+	const restartOwnHost = selfRestartTool(deps, host);
+
+	return [openspecQuery, openspecRowClose, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost];
+}
+
+/**
+ * The one restart a run is allowed to reach (change the-agent-restarts-its-own-host).
+ *
+ * Two restarts exist in this project and the tool names the difference: the reader's command rebuilds the
+ * binary and restarts `pibot.service`, which takes the bridge and every agent host in its control group
+ * (`KillMode=mixed`, pinned at internal/app/unit_window_test.go:157); this one ends the host process that is
+ * answering one chat, which is the reload a session needs when it changed its own extension code. Measured
+ * 2026-11-14, the day this was written: six service restarts in one day (`journalctl --user -u pibot.service
+ * --since today`) to get new extension text read by one session, while three chats were being served, and the
+ * process answering this session began at 10:59:03 carrying the extension text of 10:59 while the installed
+ * copy was rewritten at 16:36:20.
+ *
+ * The mechanism is pi's own `ctx.shutdown()` (docs/extensions.md), not a signal: in RPC mode - how the bridge
+ * runs the host, `--mode rpc` at internal/agent/pi/client.go:272 - the request waits for the command being
+ * handled or for the active run to settle. A kill from a shell would do the opposite: the bridge stops a host
+ * by signalling its process group (internal/agent/pi/client.go:298), so a kill from inside a run would cut the
+ * answer and reach the reader as `Agent process exited unexpectedly` (internal/pi/manager.go:986). So the ask
+ * arms the act here, and `agent_settled` - pi's final, notification-only boundary - makes the one request.
+ */
+export type HostRestartState = { armed: boolean; requested: boolean };
+
+export function makeHostRestartState(): HostRestartState {
+	return { armed: false, requested: false };
+}
+
+function clockWords(ms: number): string {
+	const s = Math.max(0, Math.round(ms / 1000));
+	return s < 60 ? s + "s" : Math.floor(s / 60) + "m" + (s % 60) + "s";
+}
+
+function selfRestartTool(deps: Deps, host: HostRestartState) {
+	return {
+		name: "restart_own_host",
+		label: "End the host answering this session",
+		description:
+			"End the host process that is answering this session, so the reader's next message is read by a fresh process on the code the machine has already installed. It is the reload a session can do for itself: until now a session that changed its own extension text had to say so in its answer and wait, while the operator typed the restart command - and that command rebuilds the binary and restarts the service, taking the bridge, every other chat and every run in flight with it. This tool rebuilds nothing and reaches nothing outside the calling process: no build, no service manager, no signal to the bridge, the daemon, or another chat's host. Ask for it when the reader has said in this conversation that he wants the new code read: the tool cannot check that, so the machine-side guard it does hold is a window - one accepted ask per project directory per ten minutes, overridable by PIBOT_SELF_RESTART_WINDOW_MS - written to a marker outside this process, because the process that restarted is the one that must not restart again. The host is not ended at the ask: the ask arms it, and pi's own settle boundary makes the single request, so the answer in flight reaches the reader first. What this never reloads is the Go code of the bridge itself: that is the reader's restart command, and the description says so because the tool cannot. `note` carries the reader's ask into the marker and the journal line, where a reason outlives the process it was said in, and nothing branches on it.",
+		promptSnippet: "End the agent host answering this session so the next message runs on the code already installed; never the service, never another chat.",
+		promptGuidelines: [
+			"restart_own_host ends only the process answering you, and reloads only what is already installed for that session - extension and skill text. It runs no build, so a change to the Go code is still the reader's restart command.",
+			"Ask for it on the reader's word in the conversation, not on your own: the tool cannot check his word, and the ten-minute window per project directory is the only machine-side guard against a process restarting itself in a loop.",
+			"After an accepted ask, tell the reader in his own language, before your turn ends, that this session's host is ending and why: the fresh process will not announce it, and nothing was cut.",
+			"Do not leave a question open in the chat when the host ends: the bridge closes an open question as a refusal the moment the process that asked it is gone.",
+		],
+		parameters: {
+			type: "object",
+			properties: {
+				note: { type: "string", description: "Optional: the reader's ask in his own words, in one sentence. It is written into the marker and into the journal line so the restart has a reason attached that outlives this process; nothing branches on it, and leaving it out changes nothing about what the call does." },
+			},
+		},
+		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
+			const where = deps.restartMarkerFile();
+			const windowMs = deps.selfRestartWindowMs;
+			const now = deps.now();
+			const note = String((params && params.note) || "").replace(/\s+/g, " ").trim().slice(0, 200);
+			// A marker that cannot be read back is no guard, and an ask that cannot be guarded is not taken:
+			// the window is the whole of the machine-side bound, so a marker that failed to land refuses the ask
+			// instead of letting the next host restart again an instant later.
+			const marker = deps.readJson(where);
+			if (marker && typeof marker.at === "number" && now - marker.at < windowMs) {
+				const since = now - marker.at;
+				const clearsAt = marker.at + windowMs;
+				deps.log(SELF_RESTART_LOG + " refused: the accepted ask of this project directory is " + clockWords(since) + " old and the window is " + clockWords(windowMs) + "; the next ask runs after " + new Date(clearsAt).toISOString());
+				return textResult(
+					"restart_own_host: refused, and no process ended. The last accepted ask for this project directory is " + clockWords(since) + " old, and the window this machine holds is " + clockWords(windowMs) + ": the next ask runs after " + new Date(clearsAt).toISOString() + ". The marker is " + where + "; it lives outside this process because the process that restarted is the one that must not restart again, and it is keyed to the project directory, so a second session working in the same directory shares the same window.\n" +
+						"What you may do: finish the turn and tell the reader the reload is waiting on the window; or ask again once it clears. What this tool never does is reach the service - a change to the bridge's own Go code is the reader's restart command, because that restart takes the bridge and every other chat with it.",
+					{ refused: true, ended: false, marker: where, sinceMs: since, windowMs: windowMs },
+				);
+			}
+			if (!ctx || typeof ctx.shutdown !== "function") {
+				deps.log(SELF_RESTART_LOG + " refused: this harness hands the extension no shutdown request, so no process could be ended and no marker was written");
+				return textResult(
+					"restart_own_host: refused, and nothing was written or ended. This harness gives the extension no shutdown request to make (`ctx.shutdown` is absent), so there is no way for this process to end itself politely - which is the only way this tool ends a host. In a terminal session of pi the same act is Ctrl+C or the reader's /quit; under the bridge, ask again from a session pi runs for the chat.",
+					{ refused: true, ended: false, markerWritten: false },
+				);
+			}
+			deps.writeJson(where, { at: now, windowMs: windowMs, note: note });
+			const written = deps.readJson(where);
+			if (!written || written.at !== now) {
+				deps.log(SELF_RESTART_LOG + " refused: the window marker at " + where + " did not read back, so the guard would not hold and no process ended");
+				return textResult(
+					"restart_own_host: refused, and no process ended. The window marker for this project directory could not be written and read back at " + where + ", and the window is the only machine-side guard this act has: an unguarded restart is one a run could repeat until the machine stops. Nothing armed, nothing ended.",
+					{ refused: true, ended: false, markerWritten: false, marker: where },
+				);
+			}
+			host.armed = true;
+			deps.log(SELF_RESTART_LOG + " armed: the host ends at this run's settle, the marker is " + where + " at " + new Date(now).toISOString() + ", window " + clockWords(windowMs) + (note === "" ? "" : ", the ask named: " + note) + ", so the next ask for this project directory runs after " + new Date(now + windowMs).toISOString());
+			return textResult(
+				"restart_own_host: armed, nothing has ended yet. At this run's settle boundary pi will be asked to shut down - one request, made by the extension that armed it - so the answer you are writing reaches the reader before the process goes, and the session is not left marked running. The marker is at " + where + ", and the next ask for this project directory runs after " + new Date(now + windowMs).toISOString() + ".\n" +
+					"Before this turn ends, in the reader's language: say that this session's host is ending and why, and that a change to the bridge's Go code is still his restart command; ask nothing of him, because a question open when the host ends is closed as a refusal; end what matters now - commits, closed task rows - because the fresh process reads the code that is installed now, and the session record with it.",
+				{ refused: false, armed: true, ended: false, marker: where, at: new Date(now).toISOString(), windowMs: windowMs },
+			);
+		},
+	};
+}
+
+/**
+ * The settle boundary: one shutdown request, and only for an ask this process armed (D3).
+ *
+ * `agent_settled` is pi's final, notification-only event: "use it for status integrations that need to know Pi
+ * will not continue running automatically" (docs/extensions.md). Asking there rather than in the tool handler is
+ * what keeps the reader's answer: a shutdown requested inside a tool call is deferred only until that call's
+ * response, and the answer is the message that comes after it.
+ */
+export function hostSettledGuard(deps: Deps, host: HostRestartState) {
+	return async function onSettled(_event: unknown, ctx: any): Promise<unknown> {
+		if (!host.armed || host.requested) return undefined;
+		if (!ctx || typeof ctx.shutdown !== "function") {
+			deps.log(SELF_RESTART_LOG + " the run settled with the ask armed, but this harness hands the extension no shutdown request: nothing ends");
+			return undefined;
+		}
+		host.requested = true;
+		deps.log(SELF_RESTART_LOG + " the run settled with the ask armed: pi is asked to shut down now, and the reader's answer went out before it");
+		ctx.shutdown();
+		return undefined;
+	};
 }
 
 export type PiHost = {
@@ -1061,7 +1201,8 @@ export function rowTickGuard(deps: Deps, state?: { refused: Set<string> }) {
 
 export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
-	for (const tool of buildTools(deps)) pi.registerTool(tool);
+	const host = makeHostRestartState();
+	for (const tool of buildTools(deps, host)) pi.registerTool(tool);
 	if (typeof pi.on === "function") {
 		// One subscription, two questions asked of every tool call: is this the CLI in a shell, and is this a row
 		// ticked without its evidence. Each guard keeps its own memory, and the first one that answers wins.
@@ -1072,5 +1213,9 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			if (fromPointer !== undefined) return fromPointer;
 			return ticks(event);
 		});
+		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
+		// pi's final boundary - after the answer this run wrote has been delivered.
+		const settled = hostSettledGuard(deps, host);
+		pi.on("agent_settled", async (event: any, ctx: any) => settled(event, ctx));
 	}
 }

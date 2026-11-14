@@ -301,10 +301,11 @@ test("what the installer writes is what pi loads: the installed entry point regi
 	const jiti = createJiti(import.meta.url, { interopDefault: true });
 	// Both extensions this repository ships are loaded the way pi loads them, from the installed path.
 	const EXPECTED = {
-		// The workbench is the extension this repository adds tools to: today it carries the OpenSpec verbs, and a
-		// later run that measures a habit of the shell may add a tool here or rewrite the description of one the
-		// host already declares. The names below are the contract the rules file leans on.
-		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_install_state", "openspec_install_update"],
+		// The workbench is the extension this repository adds tools to: it carries the OpenSpec verbs and the one
+		// restart a run is allowed to reach (restart_own_host, change the-agent-restarts-its-own-host). A later run
+		// that measures a habit of the shell may add a tool here or rewrite the description of one the host already
+		// declares. The names below are the contract the loader test holds to.
+		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_install_state", "openspec_install_update", "restart_own_host"],
 		"user-ask": ["ask_user_question"],
 	};
 	for (const name of Object.keys(EXPECTED)) {
