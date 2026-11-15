@@ -6,16 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // richDump renders everything the bridge put on Telegram as one searchable string.
@@ -123,7 +122,7 @@ func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 	}{
 		{"no session bound", &stubAgent{}},
 		{"session bound", &stubAgent{lastDir: "/tmp/some-project"}},
-		{"the agent offers the same name", &stubAgent{lastDir: "/tmp/some-project", agentCommands: []manager.AgentCommand{{Name: "restart", Description: "agent's own"}}}},
+		{"the agent offers the same name", &stubAgent{lastDir: "/tmp/some-project", agentCommands: []agent.CommandSpec{{Name: "restart", Description: "agent's own"}}}},
 	}
 	for _, tc := range cases {
 		ft := &fakeTransport{}

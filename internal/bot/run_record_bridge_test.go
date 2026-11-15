@@ -9,14 +9,13 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // newRecordBot is a bridge whose run record document sits beside its state document, with the

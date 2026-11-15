@@ -2,6 +2,7 @@ package manager
 
 import (
 	"fmt"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"go/parser"
 	"go/token"
 	"os"
@@ -9,8 +10,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // TestTheCentreRaisesNoHarnessOfItsOwn is the red-first guard row 14.5 of

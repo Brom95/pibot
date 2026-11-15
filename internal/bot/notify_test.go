@@ -5,16 +5,15 @@ import (
 	"context"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/telegram"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"log"
 	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/telegram"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // delivered is one message the bot handed to the transport, with the mode the

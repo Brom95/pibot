@@ -11,12 +11,10 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // TestTypingIsRenewedWhileTheDraftLivesAndStopsWithIt pins both halves of the rule: a run that is

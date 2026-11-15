@@ -2,9 +2,8 @@ package bot
 
 import (
 	"context"
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // TestAChatWhoseRunARestartCutTellsTheCentreAndNotTheChat is the bridge half of row 12.7: what the

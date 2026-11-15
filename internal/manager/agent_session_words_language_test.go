@@ -1,10 +1,9 @@
 package manager
 
 import (
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"regexp"
 	"testing"
-
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // The Master's rule, 2026-11-03: a sentence the bridge injects into an agent session is English,

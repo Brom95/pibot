@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"os"
 	"regexp"
@@ -12,10 +15,6 @@ import (
 	"testing"
 	"unicode/utf16"
 	"unicode/utf8"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // These tests pin the command-menu contract with Telegram: the names and
@@ -25,7 +24,7 @@ import (
 
 var commandNameRe = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-func menuBot(t *testing.T, ft *fakeTransport, commands ...manager.AgentCommand) *Bot {
+func menuBot(t *testing.T, ft *fakeTransport, commands ...agent.CommandSpec) *Bot {
 	t.Helper()
 	h := &stubAgent{agentCommands: commands}
 	// Agent commands are only merged while a session is bound.
@@ -58,12 +57,12 @@ func TestAgentCommandNameFitsTelegramCommandContract(t *testing.T) {
 		{"Claude Cache", "claude_cache"},
 	}
 	ft := &fakeTransport{}
-	agentCommands := make([]manager.AgentCommand, 0, len(cases)+1)
+	agentCommands := make([]agent.CommandSpec, 0, len(cases)+1)
 	for _, c := range cases {
-		agentCommands = append(agentCommands, manager.AgentCommand{Name: c.agentName, Description: c.agentName + " description", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/cmd/extensions/cmd.ts"})
+		agentCommands = append(agentCommands, agent.CommandSpec{Name: c.agentName, Description: c.agentName + " description", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/cmd/extensions/cmd.ts"})
 	}
-	agentCommands = append(agentCommands, manager.AgentCommand{
-		Name: "very_long_agent_command_name_that_exceeds_thirty_two_characters", Description: "long", Source: "extension",
+	agentCommands = append(agentCommands, agent.CommandSpec{
+		Name: "very_long_agent_command_name_that_exceeds_thirty_two_characters", Description: "long", Kind: "extension",
 		SourcePath: "/tmp/some-project/pi-extensions/very_long_agent_command_name_that_exceeds_thirty_two_characters/extensions/very_long_agent_command_name_that_exceeds_thirty_two_characters.ts",
 	})
 	b := menuBot(t, ft, agentCommands...)
@@ -106,7 +105,7 @@ func TestAgentCommandNameFitsTelegramCommandContract(t *testing.T) {
 // or digit would be a separator-only command Telegram does not accept.
 func TestAgentCommandNameWithoutUsableCharsIsNotRegistered(t *testing.T) {
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, manager.AgentCommand{Name: "!!!", Description: "no usable characters", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/___/extensions/___.ts"})
+	b := menuBot(t, ft, agent.CommandSpec{Name: "!!!", Description: "no usable characters", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/___/extensions/___.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -126,8 +125,8 @@ func TestAgentCommandNameWithoutUsableCharsIsNotRegistered(t *testing.T) {
 // commands this project ships - the offer rule of command-menu-carries-this-project takes a foreign
 // twin or a skill out of the running before the naming step is ever reached.
 func TestCollidingAgentCommandNamesStayDistinct(t *testing.T) {
-	first := manager.AgentCommand{Name: "My Tool: run", Description: "first tool", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/my_tool__run/extensions/my_tool__run.ts"}
-	second := manager.AgentCommand{Name: "My Tool/run", Description: "second tool", Source: "prompt", Scope: "project", SourcePath: "/tmp/some-project/.pi/prompts/my-tool-run.md"}
+	first := agent.CommandSpec{Name: "My Tool: run", Description: "first tool", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/my_tool__run/extensions/my_tool__run.ts"}
+	second := agent.CommandSpec{Name: "My Tool/run", Description: "second tool", Kind: "prompt", Scope: "project", SourcePath: "/tmp/some-project/.pi/prompts/my-tool-run.md"}
 	ft := &fakeTransport{}
 	b := menuBot(t, ft, first, second)
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
@@ -167,7 +166,7 @@ func TestCollidingAgentCommandNamesStayDistinct(t *testing.T) {
 func TestLongAgentCommandDescriptionIsShortenedWhole(t *testing.T) {
 	long := strings.Repeat("полезное ", 60) + "𝔐" // Cyrillic plus an astral character
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, manager.AgentCommand{Name: "verbose", Description: long, Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/verbose/extensions/verbose.ts"})
+	b := menuBot(t, ft, agent.CommandSpec{Name: "verbose", Description: long, Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/verbose/extensions/verbose.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -197,7 +196,7 @@ func TestLongAgentCommandDescriptionIsShortenedWhole(t *testing.T) {
 // skipped by a remembered signature.
 func TestMenuRegistrationFailureIsNotCached(t *testing.T) {
 	ft := &fakeTransport{setCommandsErr: errors.New("can't parse BotCommand: Can't find field \"command\"")}
-	b := menuBot(t, ft, manager.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
+	b := menuBot(t, ft, agent.CommandSpec{Name: "deploy", Description: "Deploy the service", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 	ctx := context.Background()
 	if err := b.applyMenuCommands(ctx, 42); err == nil {
 		t.Fatalf("a failed registration must be reported to the caller")
@@ -284,7 +283,7 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 
 	// The agent process is up and reports its own command. Nothing about the
 	// contextual state changed, so only the resolved menu can drive the decision.
-	h.agentCommands = []manager.AgentCommand{{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
+	h.agentCommands = []agent.CommandSpec{{Name: "deploy", Description: "Deploy the service", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -300,7 +299,7 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 // is driven by the resolved list, so a list that did not change is not sent twice.
 func TestIdenticalMenuIsRegisteredOnce(t *testing.T) {
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, manager.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
+	b := menuBot(t, ft, agent.CommandSpec{Name: "deploy", Description: "Deploy the service", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 	for i := 0; i < 3; i++ {
 		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 			t.Fatalf("applyMenuCommands %d: %v", i, err)
@@ -319,16 +318,16 @@ func TestIdenticalMenuIsRegisteredOnce(t *testing.T) {
 // bot with no menu at all. The bot's own commands must survive such an agent set.
 func TestRegisteredMenuStaysInsideTelegramCommandCountLimit(t *testing.T) {
 	ft := &fakeTransport{}
-	agent := make([]manager.AgentCommand, 0, 95)
+	fromAgent := make([]agent.CommandSpec, 0, 95)
 	for i := 0; i < 95; i++ {
-		agent = append(agent, manager.AgentCommand{
+		fromAgent = append(fromAgent, agent.CommandSpec{
 			Name:        "tool_" + strconv.Itoa(i),
 			Description: "agent tool " + strconv.Itoa(i),
-			Source:      "extension",
+			Kind:        "extension",
 			SourcePath:  "/tmp/some-project/pi-extensions/tool_/extensions/tool_.ts",
 		})
 	}
-	b := menuBot(t, ft, agent...)
+	b := menuBot(t, ft, fromAgent...)
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -353,11 +352,11 @@ func TestRegisteredMenuStaysInsideTelegramCommandCountLimit(t *testing.T) {
 // menu Telegram would have accepted.
 func TestMenuWithinTelegramCommandCountLimitIsRegisteredWhole(t *testing.T) {
 	ft := &fakeTransport{}
-	agent := make([]manager.AgentCommand, 0, 5)
+	fromAgent := make([]agent.CommandSpec, 0, 5)
 	for i := 0; i < 5; i++ {
-		agent = append(agent, manager.AgentCommand{Name: "fit_" + strconv.Itoa(i), Description: "fits", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/fit_/extensions/fit_.ts"})
+		fromAgent = append(fromAgent, agent.CommandSpec{Name: "fit_" + strconv.Itoa(i), Description: "fits", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/fit_/extensions/fit_.ts"})
 	}
-	b := menuBot(t, ft, agent...)
+	b := menuBot(t, ft, fromAgent...)
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -378,7 +377,7 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 
 	ft := &fakeTransport{}
-	b := menuBot(t, ft, manager.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
+	b := menuBot(t, ft, agent.CommandSpec{Name: "deploy", Description: "Deploy the service", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 		t.Fatalf("applyMenuCommands: %v", err)
 	}
@@ -400,7 +399,7 @@ func TestAcceptedMenuRegistrationRecordsItsComposition(t *testing.T) {
 // answered under the project, and a skill is named by the source word "skill". Which of them reach the
 // reader's menu is the offer rule of command-menu-carries-this-project, and liveMenuCommandNames below
 // is the answer this bridge gives for that set today.
-func piCommandsForMenuTest() []manager.AgentCommand {
+func piCommandsForMenuTest() []agent.CommandSpec {
 	foreign := []string{
 		"blackhole", "blackhole-memory", "blackhole-recall", "blackhole-export",
 		"claude-cache", "fusion", "fusion-models", "bg", "tasks", "bg-tasks",
@@ -415,24 +414,24 @@ func piCommandsForMenuTest() []manager.AgentCommand {
 		"openspec-explore", "openspec-propose", "openspec-sync-specs",
 		"openspec-update-change", "relay", "relay-runner",
 	}
-	commands := make([]manager.AgentCommand, 0, len(foreign)+len(templates)+len(skills))
+	commands := make([]agent.CommandSpec, 0, len(foreign)+len(templates)+len(skills))
 	for _, name := range foreign {
-		commands = append(commands, manager.AgentCommand{
-			Name: name, Description: name + " command", Source: "extension",
+		commands = append(commands, agent.CommandSpec{
+			Name: name, Description: name + " command", Kind: "extension",
 			Origin: "package", Scope: "user",
 			SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-menu-fixture/dist/" + name + ".js",
 		})
 	}
 	for _, name := range templates {
-		commands = append(commands, manager.AgentCommand{
-			Name: name, Description: name + " command", Source: "prompt",
+		commands = append(commands, agent.CommandSpec{
+			Name: name, Description: name + " command", Kind: "prompt",
 			Origin: "top-level", Scope: "project",
 			SourcePath: agentCommandsTestRoot + "/.pi/prompts/" + name + ".md",
 		})
 	}
 	for _, name := range skills {
-		commands = append(commands, manager.AgentCommand{
-			Name: "skill:" + name, Description: name + " skill", Source: "skill",
+		commands = append(commands, agent.CommandSpec{
+			Name: "skill:" + name, Description: name + " skill", Kind: "skill",
 			Scope:      "project",
 			SourcePath: agentCommandsTestRoot + "/.pi/skills/" + name + "/SKILL.md",
 		})
@@ -499,7 +498,7 @@ func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
 	before := menuOffers(ft)
 
 	// The agent comes up: its commands become known, and the run starts.
-	h.agentCommands = []manager.AgentCommand{{Name: "deploy", Description: "Deploy the app", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
+	h.agentCommands = []agent.CommandSpec{{Name: "deploy", Description: "Deploy the app", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"}}
 	b.StreamStartHandler(ctx, 42)
 
 	names = registeredNames(ft)

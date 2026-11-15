@@ -2,10 +2,9 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
 )
 
 // The order the Master named on 2026-11-03: the stream stops, the buffer goes to the chat

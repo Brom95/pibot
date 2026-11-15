@@ -2,13 +2,12 @@ package manager
 
 import (
 	"context"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/contract"
+	"strings"
+	"testing"
+	"time"
 )
 
 // What this file proves is that one compaction is a thing with two ends, and that the bridge knows

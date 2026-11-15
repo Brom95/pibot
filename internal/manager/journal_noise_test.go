@@ -17,11 +17,10 @@ package manager
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"strings"
+	"testing"
 )
 
 // countJournalLines counts the records naming this session's agent notices, the ones the hour was full of.

@@ -3,14 +3,13 @@ package manager
 import (
 	"bytes"
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/ui"
 	"log"
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/ui"
 )
 
 // Row 5.2 is the centre answering the interface side of the seam rather than the bridge being

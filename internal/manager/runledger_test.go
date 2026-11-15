@@ -1,12 +1,11 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // The ledger is the centre's memory of runs that never reported their end: which chat

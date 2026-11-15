@@ -13,14 +13,13 @@ package manager
 import (
 	"context"
 	"encoding/json"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // writeSelfRestartMarker lays the marker in the cache home the test set, for the directory the session runs in,

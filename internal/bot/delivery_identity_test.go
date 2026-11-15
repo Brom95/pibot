@@ -2,13 +2,11 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
 	"strconv"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/manager"
 )
 
 // TestADeliveryIdentityIsNotTheTransportOwnNumber is the red test for row 14.8.

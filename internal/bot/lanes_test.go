@@ -15,17 +15,16 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // laneProbe is the agent side of a bridge under a lane test. It does two things a stubAgent cannot: it says

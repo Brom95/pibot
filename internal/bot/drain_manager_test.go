@@ -2,14 +2,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
 )
 
 // recordingHarness is the manager the drain is allowed to ask. It records every run it was

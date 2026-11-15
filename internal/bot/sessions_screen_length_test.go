@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/manager"
 	"strings"
 	"testing"
 )
@@ -22,12 +21,12 @@ import (
 // carries no command block at all and the bound is the trivial one: the list plus its navigation.
 func TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands(t *testing.T) {
 	const telegramMessageCharacterLimit = 4096
-	var cmds []manager.AgentCommand
+	var cmds []agent.CommandSpec
 	for i := 0; i < 48; i++ {
-		cmds = append(cmds, manager.AgentCommand{
+		cmds = append(cmds, agent.CommandSpec{
 			Name:        fmt.Sprintf("command-number-%02d-with-a-long-name", i),
 			Description: strings.Repeat("describes something the reader has to parse ", 3),
-			Source:      "extension",
+			Kind:        "extension",
 			SourcePath:  "/tmp/some-project/pi-extensions/cmd/extensions/cmd.ts",
 		})
 	}

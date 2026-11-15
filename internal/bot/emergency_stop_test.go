@@ -19,13 +19,12 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // emergencyBridge is a bridge with an agent side and nothing else wired: enough for a stop request to

@@ -2,11 +2,10 @@ package manager
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"testing"
+	"time"
 )
 
 // Row 6.1 of openspec/changes/carry-agent-questions-to-the-interface. The Master decided on 2026-11-05

@@ -1,10 +1,9 @@
 package bot
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"testing"
 )
 
 // Row 6.1, the interface half: when the reader answers a question that offered options by typing words,

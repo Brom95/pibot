@@ -3,13 +3,12 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/telegram"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // Row 12.5 of layered-module-architecture. A button that carries a directory carries it whole:

@@ -2,11 +2,10 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // A drain that gives up on a run has said so, out loud, in the chat that was waiting: the answer is cut

@@ -1,11 +1,10 @@
 package bot
 
 import (
+	"github.com/brom/pibot/internal/agent"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
 )
 
 func TestSessionLabel(t *testing.T) {

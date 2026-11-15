@@ -14,9 +14,8 @@ package bot
 
 import (
 	"context"
-	"testing"
-
 	"github.com/brom/pibot/internal/telegram"
+	"testing"
 )
 
 // menuOffers counts the times the bridge offered a menu, however many scopes each offer was written into:

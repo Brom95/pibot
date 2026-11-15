@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
-	"path/filepath"
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
+	"path/filepath"
+	"testing"
 )
 
 // A run ends in exactly one of two ways, and the centre says so in its own words: `RunEnd` when the run

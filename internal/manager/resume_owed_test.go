@@ -1,10 +1,9 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"path/filepath"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // Row 2.1 of openspec/changes/a-cut-run-comes-back-on-its-own.

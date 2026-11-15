@@ -11,14 +11,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // countBlocksOfType counts the blocks of a given type in a delivered message.

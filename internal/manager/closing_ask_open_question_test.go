@@ -2,11 +2,10 @@ package manager
 
 import (
 	"context"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"testing"
+	"time"
 )
 
 // TestARunThatEndedWithItsQuestionOpenIsNotAskedForAnAnswer is the disagreement of 2026-11-05 read from the

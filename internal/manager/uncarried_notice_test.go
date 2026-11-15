@@ -1,9 +1,8 @@
 package manager
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // TestAChatIsToldOncePerRunThatAQuestionCannotBeAnsweredFromIt: a notice a reader has to read is not a

@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // A question the asking side re-asks in the shape it just had - the same controls, one mark moved - is the same

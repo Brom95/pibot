@@ -2,12 +2,11 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // The adapter keeps the sentence: the bridge hands over data and never composes the

@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 )
 
 // TestSessionsAreListedMostRecentFirstAndTheLiveOneMarked holds the order this screen renders sessions

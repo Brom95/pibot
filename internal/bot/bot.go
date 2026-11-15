@@ -442,7 +442,7 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 // agentCommands returns the commands the currently selected agent exposes via
 // the manager. Failures degrade to no agent commands so the fixed set still
 // works.
-func (b *Bot) agentCommands(ctx context.Context, chatID int64) []manager.AgentCommand {
+func (b *Bot) agentCommands(ctx context.Context, chatID int64) []agent.CommandSpec {
 	if !b.agentWired() {
 		return nil
 	}
@@ -480,8 +480,8 @@ func telegramCommandName(name string) string { return tui.CommandName(name, botM
 // one with its reason, and the bridge writes it out. An empty root still offers nothing of the agent's: with no
 // project resolved for the chat there is no session's command set to advertise, and the journal names that fact
 // as distinct from a chat that has no agent commands (the half of the old rule that stands).
-func offerableAgentCommands(commands []manager.AgentCommand, root string) (offered []manager.AgentCommand, heldBack int, withoutRoot bool) {
-	offered = make([]manager.AgentCommand, 0, len(commands))
+func offerableAgentCommands(commands []agent.CommandSpec, root string) (offered []agent.CommandSpec, heldBack int, withoutRoot bool) {
+	offered = make([]agent.CommandSpec, 0, len(commands))
 	if root == "" && len(commands) > 0 {
 		// Every one of them is held back because the project the chat works in is unknown, which is a
 		// different fact from "this chat has no session commands" - the journal has to tell them apart.
@@ -490,10 +490,10 @@ func offerableAgentCommands(commands []manager.AgentCommand, root string) (offer
 	return commands, 0, false
 }
 
-func presentAgentCommands(commands []manager.AgentCommand) []agentCommandPresentation {
+func presentAgentCommands(commands []agent.CommandSpec) []agentCommandPresentation {
 	inputs := make([]tui.AgentCommandInput, 0, len(commands))
 	for _, c := range commands {
-		inputs = append(inputs, tui.AgentCommandInput{Name: c.Name, Description: c.Description, Source: c.Source})
+		inputs = append(inputs, tui.AgentCommandInput{Name: c.Name, Description: c.Description, Source: c.Kind})
 	}
 	return tui.PresentAgentCommands(inputs, botMenuRules)
 }

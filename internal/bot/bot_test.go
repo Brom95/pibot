@@ -5,6 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,13 +18,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 func TestParseCommand(t *testing.T) {
@@ -1018,10 +1017,10 @@ func TestDetachRefreshesCommandSet(t *testing.T) {
 
 func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &stubAgent{agentCommands: []manager.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+	h := &stubAgent{agentCommands: []agent.CommandSpec{
+		{Name: "deploy", Description: "Deploy the service", Kind: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
-		{Name: "skill:code-review", Source: "skill", Scope: "project",
+		{Name: "skill:code-review", Kind: "skill", Scope: "project",
 			SourcePath: "/tmp/some-project/.pi/skills/code-review/SK.md"},
 	}}
 	agentStub31 := h
@@ -1052,8 +1051,8 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 
 func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &stubAgent{agentCommands: []manager.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+	h := &stubAgent{agentCommands: []agent.CommandSpec{
+		{Name: "deploy", Description: "Deploy the service", Kind: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	agentStub32 := h
@@ -1089,8 +1088,8 @@ func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 
 func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &stubAgent{agentCommands: []manager.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+	h := &stubAgent{agentCommands: []agent.CommandSpec{
+		{Name: "deploy", Description: "Deploy the service", Kind: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	agentStub33 := h
@@ -1155,8 +1154,8 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 // the project path. Before 2026-11-14 the answer was a button per command; the reader said what was wrong with
 // that («Мне это не нравится»), and the screen carries none today.
 func TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands(t *testing.T) {
-	agentStub34 := &stubAgent{agentCommands: []manager.AgentCommand{
-		{Name: "deploy", Description: "Deploy the service", Source: "extension",
+	agentStub34 := &stubAgent{agentCommands: []agent.CommandSpec{
+		{Name: "deploy", Description: "Deploy the service", Kind: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
@@ -1273,7 +1272,7 @@ type stubAgent struct {
 	outputBus        manager.OutputHub
 	qaExchanges      []agent.QAExchange
 	abortedChats     []int64
-	agentCommands    []manager.AgentCommand
+	agentCommands    []agent.CommandSpec
 	refreshCalls     int
 	// warmedOnly models the centre's rule that an agent command answer exists only
 	// after one really arrived: until WarmAgentCommands succeeded, AgentCommands
@@ -1430,14 +1429,14 @@ func (f *stubAgent) SetRegistered(chatID int64, dir string) error {
 
 func (f *stubAgent) ProjectDirs() []string { return f.dirs }
 
-func (f *stubAgent) AgentCommands(ctx context.Context, chatID int64) ([]manager.AgentCommand, error) {
+func (f *stubAgent) AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error) {
 	if f.warmedOnly && !f.warmed {
 		return nil, nil
 	}
 	return f.agentCommands, nil
 }
 
-func (f *stubAgent) SetAgentCommands(ctx context.Context, chatID int64, commands []manager.AgentCommand) error {
+func (f *stubAgent) SetAgentCommands(ctx context.Context, chatID int64, commands []agent.CommandSpec) error {
 	f.agentCommands = commands
 	return nil
 }
@@ -3248,9 +3247,9 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 // change keeps its own command controls and they still route, which is what
 // TestHandleCallbackQueryAgentCommandRoutesToAgent holds.
 func TestTheSessionsScreenCarriesNoAgentCommandControl(t *testing.T) {
-	agentStub43 := &stubAgent{agentCommands: []manager.AgentCommand{
-		{Name: "compact", Description: "Compact the session history", Source: "core"},
-		{Name: "model", Description: "Show or switch the model", Source: "core"},
+	agentStub43 := &stubAgent{agentCommands: []agent.CommandSpec{
+		{Name: "compact", Description: "Compact the session history", Kind: "core"},
+		{Name: "model", Description: "Show or switch the model", Kind: "core"},
 	}}
 	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub43)

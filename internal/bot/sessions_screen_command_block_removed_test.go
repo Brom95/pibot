@@ -3,11 +3,9 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/config"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
 )
 
 // TestTheSessionsScreenCarriesNoAgentCommandBlock closes row 13.1 the way the Master chose when the two
@@ -27,9 +25,9 @@ func TestTheSessionsScreenCarriesNoAgentCommandBlock(t *testing.T) {
 		sessions: []agent.SessionMeta{
 			{Ref: agent.SessionRef("/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl"), Current: true},
 		},
-		agentCommands: []manager.AgentCommand{
-			{Name: "compact", Description: "Compact the session history", Source: "core"},
-			{Name: "model", Description: "Show or switch the model", Source: "core"},
+		agentCommands: []agent.CommandSpec{
+			{Name: "compact", Description: "Compact the session history", Kind: "core"},
+			{Name: "model", Description: "Show or switch the model", Kind: "core"},
 		},
 	}
 	ft := &fakeTransport{}

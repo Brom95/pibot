@@ -2,10 +2,9 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // streamEvent builds one of pi's streaming message events for a test that must

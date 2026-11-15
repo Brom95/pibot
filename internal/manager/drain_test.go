@@ -3,12 +3,11 @@ package manager
 import (
 	"context"
 	"errors"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // This file is 6.3's red: the drain's ownership written down as requirements against a centre

@@ -1,11 +1,10 @@
 package bot
 
 import (
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
+	"testing"
+	"time"
 )
 
 // The window a drain spends is decided by the composition root and handed to this bridge

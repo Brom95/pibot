@@ -1,10 +1,9 @@
 package bot
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"testing"
 )
 
 // Row 2.4 of openspec/changes/carry-agent-questions-to-the-interface.

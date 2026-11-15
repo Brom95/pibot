@@ -19,16 +19,15 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/telegram"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"log"
 	"os"
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/telegram"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // --- the parts these tests read the transport and the journal for ------------------------------

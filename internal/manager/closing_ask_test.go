@@ -2,13 +2,12 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // askTestSession builds a session the manager reports through, with the agent door stood in for: a run

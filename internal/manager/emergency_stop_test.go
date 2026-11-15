@@ -3,10 +3,9 @@ package manager
 import (
 	"context"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestTheStatusLabelDoesNotDecideWhetherARunIsCut reproduces the shape of the live wedge of

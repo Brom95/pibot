@@ -12,14 +12,13 @@ package bot
 import (
 	"bytes"
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"log"
 	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
 )
 
 func selfRestartReportBlock(kind contract.ReportKind, elapsed time.Duration) *contract.Block {

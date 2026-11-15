@@ -3,14 +3,13 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // This file holds rows 2.2 and 2.3 of stale-question-controls-and-late-callback-answers. What the reader
@@ -207,7 +206,7 @@ func (h *blockingHarness) Sessions(context.Context, string) ([]agent.SessionMeta
 // The rest of the centre this test stands on answers with emptiness: the screens the bridge builds out of
 // these answers are not what this test is about, and a stub that panics the moment the bridge asks a question
 // it never promised to answer would hide the fact these tests drive the poll loop at all.
-func (h *blockingHarness) AgentCommands(context.Context, int64) ([]manager.AgentCommand, error) {
+func (h *blockingHarness) AgentCommands(context.Context, int64) ([]agent.CommandSpec, error) {
 	return nil, nil
 }
 func (h *blockingHarness) RefreshAgentCommands(context.Context, int64) error { return nil }

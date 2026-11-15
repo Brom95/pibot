@@ -17,18 +17,17 @@ package bot
 import (
 	"bytes"
 	"context"
-	"log"
-	"os"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"log"
+	"os"
+	"strings"
+	"testing"
+	"time"
 )
 
 // --- 6.3: a stop keeps what the reader was shown, and the run notifies once ------------------

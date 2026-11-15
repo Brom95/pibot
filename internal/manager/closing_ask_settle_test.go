@@ -1,11 +1,10 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // Row 12.13 of layered-module-architecture, reported by the Master on 2026-11-03 («Менеджер должен был не

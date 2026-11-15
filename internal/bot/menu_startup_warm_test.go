@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/manager"
 	"log"
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/manager"
 )
 
 // Row 4.14 is the reader-visible half of row 4.12: a command list the interface declares
@@ -27,7 +27,7 @@ import (
 // whose composition names the agent's commands, and a warm that fails still leaves the
 // reader with the interface's declared half.
 
-func warmedMenuHarness(answers []manager.AgentCommand, chats []manager.PersistedChat, warmErr error) *stubAgent {
+func warmedMenuHarness(answers []agent.CommandSpec, chats []manager.PersistedChat, warmErr error) *stubAgent {
 	return &stubAgent{
 		lastDir:        "/tmp/remembered-project",
 		agentCommands:  answers,

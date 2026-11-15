@@ -2,13 +2,12 @@ package manager
 
 import (
 	"encoding/json"
+	"github.com/brom/pibot/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // The assertions below are the run record's own, and they were moved here with the record

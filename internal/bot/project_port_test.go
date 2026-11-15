@@ -2,10 +2,9 @@ package bot
 
 import (
 	"context"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
+	"testing"
 )
 
 // portProjectStub answers the declared port and nothing else, so a project directory it

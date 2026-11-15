@@ -1,10 +1,9 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // openspec/changes/the-call-as-text-ending-is-named-and-asked, row 1.1.

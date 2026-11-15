@@ -1,9 +1,8 @@
 package bot
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/telegram"
+	"testing"
 )
 
 // TestTheBridgesOwnDispatchNameIsDeclaredByTheInterface closes the one command name this bridge

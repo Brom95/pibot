@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	"strings"
+	"testing"
 )
 
 // Row 1.2 of openspec/changes/a-cut-run-comes-back-on-its-own.

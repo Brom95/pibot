@@ -2,10 +2,9 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/telegram"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // This file holds row 4.13: the side that carries something from a chat to the agent and the side that

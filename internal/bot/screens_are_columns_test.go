@@ -2,14 +2,13 @@ package bot
 
 import (
 	"context"
-	"path/filepath"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"path/filepath"
+	"strings"
+	"testing"
 )
 
 // TestEveryScreenOfTheBridgeIsAColumn is row 2.3 of every-menu-redrawn-in-its-message: a menu is read top to

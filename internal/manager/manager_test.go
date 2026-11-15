@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestStatsAndModelBindingsCarryOnlyWhatTheAgentReported pins the ceiling on what this centre
@@ -57,31 +56,40 @@ func TestStatsAndModelBindingsCarryOnlyWhatTheAgentReported(t *testing.T) {
 	}
 }
 
-// TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands keeps the seam honest about where a
-// command's identity comes from: the centre re-cuts the agent's own values, it does not
-// compose them out of a wire answer.
-func TestAgentCommandsBindWhatTheAgentSaidAboutItsCommands(t *testing.T) {
-	commands := agentCommandsFrom([]agent.CommandSpec{
+// TestTheCentreCarriesTheCommandsTheAgentAnsweredUnchanged is the shape row 16.8 left behind:
+// the centre holds no command shape of its own, so what reaches the bridge is what the agent
+// answered. A missing description stays missing and an unclassified command stays unclassified -
+// the centre invents nothing on the way up.
+func TestTheCentreCarriesTheCommandsTheAgentAnsweredUnchanged(t *testing.T) {
+	answered := []agent.CommandSpec{
 		{Name: "deploy", Description: "Deploy the service", Kind: "extension"},
 		{Name: "skill:code-review", Kind: "skill"},
 		{Name: "unclassified"},
-	})
-	if len(commands) != 3 {
-		t.Fatalf("agentCommandsFrom = %d commands, want one per spec the agent answered: %+v", len(commands), commands)
 	}
-	if commands[0].Name != "deploy" || commands[0].Description != "Deploy the service" || commands[0].Source != "extension" {
-		t.Errorf("first command = %+v, want the agent's name, description and classification carried across", commands[0])
+	m := NewManager("/bin/false", nil, "/tmp", 8)
+	if err := m.SetAgentCommands(context.Background(), 7, answered); err != nil {
+		t.Fatalf("SetAgentCommands: %v", err)
 	}
-	if commands[1].Description != "" {
-		t.Errorf("second command = %+v, want a missing description carried as missing, not filled in", commands[1])
+	held, err := m.AgentCommands(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("AgentCommands: %v", err)
 	}
-	if commands[2].Source != "" {
-		t.Errorf("third command = %+v, want no classification invented where the agent named none", commands[2])
+	if len(held) != 3 {
+		t.Fatalf("the centre answered %d command(s), want one per spec the agent answered: %+v", len(held), held)
+	}
+	if held[0].Name != "deploy" || held[0].Description != "Deploy the service" || held[0].Kind != "extension" {
+		t.Errorf("first command = %+v, want the agent's name, description and classification carried across", held[0])
+	}
+	if held[1].Description != "" {
+		t.Errorf("second command = %+v, want a missing description carried as missing, not filled in", held[1])
+	}
+	if held[2].Kind != "" {
+		t.Errorf("third command = %+v, want no classification invented where the agent named none", held[2])
 	}
 }
 func TestSetAgentCommandsStoresForSelectedAgentKind(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 8)
-	if err := m.SetAgentCommands(context.Background(), 42, []AgentCommand{{Name: "deploy", Description: "Deploy", Source: "extension"}}); err != nil {
+	if err := m.SetAgentCommands(context.Background(), 42, []agent.CommandSpec{{Name: "deploy", Description: "Deploy", Kind: "extension"}}); err != nil {
 		t.Fatalf("SetAgentCommands: %v", err)
 	}
 	cmds, err := m.AgentCommands(context.Background(), 42)

@@ -27,24 +27,11 @@ import (
 // AgentKindPi is the pi agent kind identifier used by the bridge.
 const AgentKindPi = "pi"
 
-// AgentCommand is a single command (tool or skill) exposed by an agent kind
-// through the harness, with a short description for UI presentation. The name
-// follows the harness invocation form (for example a skill command such as
-// "skill:<name>" or a plain extension command name).
-// AgentCommand is one command the agent offers for a project, carrying where it came from: the provenance the
-// agent adapter read out of the answer (source, origin, scope) is what lets an interface tell a command of this
-// project apart from one the reader installed into their own agent environment (row 13.2).
-type AgentCommand struct {
-	Name        string
-	Description string
-	Source      string
-	Origin      string
-	Scope       string
-	SourcePath  string // where the definition was read from: a file or directory path for a prompt
-	// template, a path-carried extension command, or a skill; for a command the agent ships itself
-	// pi answers a source id instead ("builtin:", "package:<name>"), and the bridge reads the
-	// project out of a path only. Measured 2026-11-06 against the live get_commands answer.
-}
+// The command vocabulary is the core's: internal/agent/command.go declares CommandSpec, and
+// this centre carries those values - the name, the description, the classification and the
+// provenance the adapter read out of the agent's answer - without re-cutting them. The second
+// shape this package used to keep for the bridge is gone (row 16.8 of layered-module-architecture):
+// an interface that shows a command and sends it back shows and sends the agent's own words.
 
 // statusLineSetting resolves an element name a menu or a command sent, and answers with
 // the wording the bridge is served today when the name holds nothing.
@@ -177,7 +164,7 @@ type Manager struct {
 	// project is not this centre's knowledge about a chat bound to another. The manager
 	// owns the agent command knowledge and is the entry point of the UI-initiated agent
 	// command flow.
-	agentCommands map[agentCommandsKey][]AgentCommand
+	agentCommands map[agentCommandsKey][]agent.CommandSpec
 	// selectedAgentKind is the agent kind currently selected for the bridge.
 	selectedAgentKind string
 
@@ -233,7 +220,7 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		projects:       NewProjectRegistry(),
 		agentBus:       NewHub[AgentEvent](),
 		outputBus:      NewHub[contract.Event](),
-		agentCommands:  map[agentCommandsKey][]AgentCommand{},
+		agentCommands:  map[agentCommandsKey][]agent.CommandSpec{},
 	}
 	m.SetLiveAgent(centreHoldsNoAgent{})
 	return m
@@ -288,12 +275,12 @@ func (m *Manager) Reporter() agent.Reporter {
 // kind. Which commands exist is answered by the agent adapter in agent.CommandSpec
 // values; this cache holds this centre's binding over that answer, per agent kind, and it is
 // reused until refreshed through SetAgentCommands or RefreshAgentCommands.
-func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error) {
+func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error) {
 	dir := m.LastDir(chatID)
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]agent.CommandSpec{}
 	}
 	kind := m.selectedAgentKind
 	if kind == "" {
@@ -322,7 +309,7 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	}
 	m.mu.Unlock()
 	if !hasSession {
-		return []AgentCommand{}, nil
+		return []agent.CommandSpec{}, nil
 	}
 	s, err := m.GetSession(ctx, chatID, dir)
 	if err != nil {
@@ -331,20 +318,20 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	}
 	if s == nil || !s.live {
 		log.Printf("[agentcmd] AgentCommands chat=%d no live agent answers this conversation dir=%q", chatID, dir)
-		return []AgentCommand{}, nil
+		return []agent.CommandSpec{}, nil
 	}
 	specs, err := m.commander.Commands(ctx, contract.ConversationIDFromInt64(chatID))
 	if err != nil {
 		log.Printf("[agentcmd] AgentCommands chat=%d AgentCommandSpecs err=%v", chatID, err)
 		return nil, err
 	}
-	commands := agentCommandsFrom(specs)
+	commands := (specs)
 	if len(commands) == 0 {
 		// The agent answered with nothing parseable. Leave this project unresolved so a
 		// later opportunity asks the agent again instead of keeping an empty set as the
 		// answer for it.
 		log.Printf("[agentcmd] AgentCommands chat=%d GetCommands returned no commands; not cached", chatID)
-		return []AgentCommand{}, nil
+		return []agent.CommandSpec{}, nil
 	}
 	m.agentCommands[agentCommandsKey{kind: kind, dir: dir}] = commands
 	return commands, nil
@@ -354,12 +341,12 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 // The manager owns the agent command knowledge and acts as the entry point of
 // the UI-initiated agent command flow: the ui layer asks the manager instead of
 // the harness directly.
-func (m *Manager) SetAgentCommands(ctx context.Context, chatID int64, commands []AgentCommand) error {
+func (m *Manager) SetAgentCommands(ctx context.Context, chatID int64, commands []agent.CommandSpec) error {
 	dir := m.LastDir(chatID)
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]agent.CommandSpec{}
 	}
 	kind := m.selectedAgentKind
 	if kind == "" {
@@ -378,7 +365,7 @@ func (m *Manager) RefreshAgentCommands(ctx context.Context, chatID int64) error 
 	m.agentCommandsMu.Lock()
 	defer m.agentCommandsMu.Unlock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]agent.CommandSpec{}
 	}
 	kind := m.selectedAgentKind
 	if kind == "" {
@@ -397,25 +384,6 @@ func (m *Manager) RefreshAgentCommands(ctx context.Context, chatID int64) error 
 	}
 	delete(m.agentCommands, agentCommandsKey{kind: kind, dir: dir})
 	return nil
-}
-
-// agentCommandsFrom is this centre's transitional binding over the command values the
-// agent adapter produced. The name, the description and the classification are the agent's
-// answer; this only re-cuts them into the shape the bridge is served today. When the command
-// inventory moves behind agent.CommandSource (group 5), the cache moves with it and this
-// binding, and AgentCommand with it.
-func agentCommandsFrom(specs []agent.CommandSpec) []AgentCommand {
-	commands := make([]AgentCommand, 0, len(specs))
-	for _, spec := range specs {
-		commands = append(commands, AgentCommand{
-			Name:        spec.Name,
-			Description: spec.Description,
-			Source:      spec.Kind,
-			Origin:      spec.Origin,
-			Scope:       spec.Scope, SourcePath: spec.SourcePath,
-		})
-	}
-	return commands
 }
 
 // SetStateFile points the manager at the pibot state file. An empty path falls back to

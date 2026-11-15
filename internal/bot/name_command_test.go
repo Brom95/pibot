@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
+	"strings"
+	"testing"
 )
 
 // TestTheNameCommandNamesTheSessionThisChatWorksIn is the reader door of row 13.4, the half the Master

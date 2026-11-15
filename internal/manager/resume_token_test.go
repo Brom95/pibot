@@ -1,11 +1,10 @@
 package manager
 
 import (
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"strings"
+	"testing"
 )
 
 // TestTheDeliveryTokenStaysOnTheBridgeSide is row 14.6 after the Master answered it (2026-11-04,

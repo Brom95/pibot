@@ -3,15 +3,14 @@ package bot
 import (
 	"context"
 	"fmt"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/manager"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/manager"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // Row 7.3 of openspec/changes/carry-agent-questions-to-the-interface: the interface side proves it

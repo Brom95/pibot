@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/brom/pibot/internal/agent"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
 	"sync"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // fakeAgent is the concrete agent side as this package's tests need it: one value that answers every

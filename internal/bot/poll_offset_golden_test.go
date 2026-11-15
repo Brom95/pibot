@@ -12,12 +12,11 @@ package bot
 // PIBOT_GOLDEN_UPDATE=1 prints what today's code writes.
 
 import (
+	"github.com/brom/pibot/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
 )
 
 // goldenPollDocument is the whole file the bot writes for the poll offset.

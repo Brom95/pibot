@@ -3,11 +3,10 @@ package manager
 import (
 	"context"
 	"errors"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
+	"testing"
+	"time"
 )
 
 // This file drives the centre's orchestrator of unfinished runs: the resume director. The rules

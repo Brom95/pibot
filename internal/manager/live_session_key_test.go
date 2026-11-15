@@ -1,10 +1,9 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"reflect"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestTheLiveSessionRegistryIsKeyedByConversation is row 14.5 step 2a of the plan, written red against the

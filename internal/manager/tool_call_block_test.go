@@ -8,10 +8,9 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // startCallEvent is one `tool_execution_start` as pi reports it, with the arguments of the live sample

@@ -11,11 +11,10 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
+	"strings"
+	"testing"
 )
 
 // openToolCall is the block the centre emits when a call opens.

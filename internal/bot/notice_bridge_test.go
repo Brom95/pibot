@@ -2,10 +2,9 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestAOneWayNoticeFromTheAgentSideIsShownOnceInAQuietChat proves the delivery door row 4.11

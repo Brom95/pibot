@@ -12,14 +12,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // richTextOf renders a block's rich text as plain text for assertions: a plain

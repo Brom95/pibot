@@ -2,10 +2,9 @@ package bot
 
 import (
 	"context"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
-
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 import "github.com/brom/pibot/internal/manager"

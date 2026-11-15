@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
+	"strings"
+	"testing"
 )
 
 // These tests are about what the bridge does when a capability is *not there*, because a

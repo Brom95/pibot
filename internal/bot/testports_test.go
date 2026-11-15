@@ -2,7 +2,6 @@ package bot
 
 import (
 	"fmt"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/manager"
 )

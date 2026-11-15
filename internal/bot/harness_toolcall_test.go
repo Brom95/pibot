@@ -2,13 +2,12 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
 	"log"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // harnessCallText is a tool call the harness wrote as assistant text rather than as a

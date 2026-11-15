@@ -2,14 +2,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // Row 12.12 released the park the poll loop makes in a *fetch*, and the live journal showed the drain's

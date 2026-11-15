@@ -15,16 +15,14 @@ package bot
 import (
 	"context"
 	"encoding/json"
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/telegram"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // postRemovalPiCommands reads the capture taken after `pibot-wraps-the-global-pi` deleted `pi-extensions/`:
@@ -47,11 +45,11 @@ func postRemovalPiCommands(t *testing.T) []capturedCommandEntry {
 	return captured
 }
 
-func agentCommandFixtures(captured []capturedCommandEntry) []manager.AgentCommand {
-	cmds := make([]manager.AgentCommand, 0, len(captured))
+func agentCommandFixtures(captured []capturedCommandEntry) []agent.CommandSpec {
+	cmds := make([]agent.CommandSpec, 0, len(captured))
 	for _, c := range captured {
-		cmds = append(cmds, manager.AgentCommand{
-			Name: c.Name, Description: c.Description, Source: c.Source,
+		cmds = append(cmds, agent.CommandSpec{
+			Name: c.Name, Description: c.Description, Kind: c.Source,
 			SourcePath: c.SourceInfo.Path, Origin: c.SourceInfo.Origin, Scope: c.SourceInfo.Scope,
 		})
 	}

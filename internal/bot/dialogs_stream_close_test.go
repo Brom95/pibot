@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestTheLiveStreamIsClosedBeforeTheChatIsAskedSomething holds the rule the Master gave on 2026-11-02

@@ -2,13 +2,11 @@ package manager
 
 import (
 	"context"
-	"strings"
-	"testing"
-
-	"path/filepath"
-
 	"github.com/brom/pibot/internal/agent"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"path/filepath"
+	"strings"
+	"testing"
 )
 
 // TestNamingAChatSessionIsRefusedWhenThereIsNothingToName is the centre half of row 13.4 of

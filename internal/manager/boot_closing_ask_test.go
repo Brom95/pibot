@@ -2,16 +2,15 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/agent"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // These tests are row 8.6 of carry-agent-questions-to-the-interface: the drive that asks an agent for a report

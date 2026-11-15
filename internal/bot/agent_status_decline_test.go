@@ -3,15 +3,13 @@ package bot
 import (
 	"bytes"
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"log"
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // The agent side can hand its own status line to a host to show (internal/agent/pi/showonly.go

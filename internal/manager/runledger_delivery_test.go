@@ -1,9 +1,8 @@
 package manager
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // Row 5.4 of layered-module-architecture, the last named item of the run bookkeeping that still

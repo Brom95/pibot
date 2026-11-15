@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // staleTapHarness is the centre that has already closed the question these taps aim at: every tap comes

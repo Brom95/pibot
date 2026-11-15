@@ -4,13 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/brom/pibot/internal/agent"
 	"log"
 	"os"
 	"strings"
 	"testing"
 )
-
-import "github.com/brom/pibot/internal/manager"
 
 // TestARefusedMenuRegistrationNamesWhatItOffered is the observability half of row 4.12's live
 // measurement. The daemon recorded the menu composition only when Telegram accepted the list,
@@ -25,7 +24,7 @@ func TestARefusedMenuRegistrationNamesWhatItOffered(t *testing.T) {
 
 	ft := &fakeTransport{}
 	ft.setCommandsErr = errors.New("telegram api error: method=setMyCommands ok=false error_code=400 description=Bad Request: BOT_COMMANDS_TOO_MUCH")
-	b := menuBot(t, ft, manager.AgentCommand{Name: "deploy", Description: "Deploy the service", Source: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
+	b := menuBot(t, ft, agent.CommandSpec{Name: "deploy", Description: "Deploy the service", Kind: "extension", SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"})
 
 	err := b.applyMenuCommands(context.Background(), 42)
 	if err == nil {

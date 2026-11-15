@@ -1,10 +1,9 @@
 package manager
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // openspec/changes/the-run-reached-for-a-tool-it-was-not-given, decision D4: the journal line that records

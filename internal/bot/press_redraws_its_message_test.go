@@ -4,16 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"log"
-	"os"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	telegram "github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"log"
+	"os"
+	"strings"
+	"testing"
 )
 
 // This file pins what the reader sees when he presses a control of one of the bridge's own menu screens: the

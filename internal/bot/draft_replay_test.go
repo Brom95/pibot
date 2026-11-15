@@ -3,15 +3,14 @@ package bot
 import (
 	"bytes"
 	"context"
+	"github.com/brom/pibot/internal/config"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // The Master asked on 2026-11-03 what happens to a reader who walks back into a chat in the

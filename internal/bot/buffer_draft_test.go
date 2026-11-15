@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // The Master ruled on 2026-11-03, after measuring what my own row-12.3 fix had taken

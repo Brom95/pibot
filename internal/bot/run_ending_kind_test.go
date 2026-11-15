@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // Row 8.1 of openspec/changes/carry-agent-questions-to-the-interface.

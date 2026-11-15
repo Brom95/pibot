@@ -12,10 +12,10 @@ import (
 // asks through cannot hide as a member no call site has ever reached (the seam guard in
 // internal/pi/harness_seam_test.go is what measured that five such members existed).
 //
-// Row 3.5 of the layered-module-architecture change. These stay here because the types they speak -
-// Session, SessionEntry, AgentCommand, PersistedChat, manager.DetailLevels - are still this package's, and
-// the guard forbids the layers below from importing it; 9.3 moves both the types and these ports out
-// when the package itself goes away.
+// Row 3.5 of the layered-module-architecture change, and row 16.13 moved the code that speaks them
+// into this package. The types they speak - Session, PersistedChat, DetailLevels - are the centre's
+// own; the command vocabulary is not: the commands travel as agent.CommandSpec, the core's words,
+// because an interface that shows a command sends the agent's own words back (row 16.8).
 
 // PromptRunner is what the bridge asks when a reader's words have to reach an agent run, and when that run has to be stopped, compressed, described, or let go.
 type PromptRunner interface {
@@ -118,7 +118,7 @@ type UsageReader interface {
 
 // CommandWarmer is what the bridge asks for the commands an agent said it can do in the project a conversation works in, for warming them before a menu is offered, for dropping a cached answer so it is asked again, and for whether a real answer is held at all.
 type CommandWarmer interface {
-	AgentCommands(ctx context.Context, chatID int64) ([]AgentCommand, error)
+	AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error)
 	RefreshAgentCommands(ctx context.Context, chatID int64) error
 	WarmAgentCommands(ctx context.Context, chatID int64) error
 	HasAgentCommands(chatID int64) bool

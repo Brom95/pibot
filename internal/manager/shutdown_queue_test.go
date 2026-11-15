@@ -10,10 +10,9 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
 )
 
 // TestShutdownNamesThePromptsItsQueuesStillHold is the regression for the silent loss: a queue that holds reader

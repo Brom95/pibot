@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // TestTheControlsOfAQuestionTheRunLeftOpenComeOffWhenTheRunEnds is row 3.4: the measured shape is a run that

@@ -3,6 +3,8 @@ package manager
 import (
 	"context"
 	"fmt"
+
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 	"log"
 	"sort"
@@ -117,14 +119,14 @@ func (m *Manager) WarmAgentCommands(ctx context.Context, chatID int64) error {
 		log.Printf("pibot: the command warm for chat=%d was refused by the agent in %s: %v", chatID, dir, err)
 		return fmt.Errorf("the command warm for chat %d was refused by the agent: %w", chatID, err)
 	}
-	commands := agentCommandsFrom(specs)
+	commands := specs
 	if len(commands) == 0 {
 		log.Printf("pibot: the command warm for chat=%d answered no commands and cached nothing", chatID)
 		return nil
 	}
 	m.agentCommandsMu.Lock()
 	if m.agentCommands == nil {
-		m.agentCommands = map[agentCommandsKey][]AgentCommand{}
+		m.agentCommands = map[agentCommandsKey][]agent.CommandSpec{}
 	}
 	m.agentCommands[agentCommandsKey{kind: kind, dir: dir}] = commands
 	m.agentCommandsMu.Unlock()

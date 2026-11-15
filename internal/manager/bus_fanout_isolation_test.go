@@ -2,9 +2,8 @@ package manager
 
 import (
 	"context"
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun is the regression test for the shape the live session

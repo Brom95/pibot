@@ -3,14 +3,13 @@ package bot
 import (
 	"context"
 	"errors"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // conflictPollError is the text Telegram answers with when a second consumer of the same bot token

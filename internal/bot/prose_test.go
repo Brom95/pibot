@@ -1,10 +1,9 @@
 package bot
 
 import (
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
-
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // richTextOf flattens the rich text a paragraph block carries so a test can read

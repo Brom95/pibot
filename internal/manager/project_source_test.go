@@ -2,12 +2,11 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // TestManagerAnswersTheDeclaredProjectSourcePort is row 3.4's port half, first half,

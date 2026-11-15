@@ -2,14 +2,13 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/contract"
+	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // countingTransport records how many getUpdates polls the poll loop issued, which

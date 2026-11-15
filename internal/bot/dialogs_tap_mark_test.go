@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // tapHarness is the centre these tests stand on: it only says whether a tap answered anything at all,

@@ -2,10 +2,9 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestWithTraceIDCarriesCorrelationID verifies that the delivery correlation id

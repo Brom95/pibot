@@ -2,13 +2,12 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
+	"strings"
+	"testing"
+	"time"
 )
 
 // Row 5.5 of layered-module-architecture, the half of it that exists as an ask today: the session

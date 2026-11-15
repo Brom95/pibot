@@ -1,9 +1,8 @@
 package manager
 
 import (
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
+	"testing"
 )
 
 // Row 8.1 of openspec/changes/carry-agent-questions-to-the-interface.

@@ -15,10 +15,9 @@ package manager
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestARebootReachesTheAbandonedStateAndTheDoorInOnePass is the row's own claim, measured against a run

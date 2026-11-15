@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // TestAQuestionThatCannotBeAnsweredFromTheChatIsNamedToTheChat is row 3.4: the notice reaches the reader

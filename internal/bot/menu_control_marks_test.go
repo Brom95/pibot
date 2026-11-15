@@ -2,13 +2,12 @@ package bot
 
 import (
 	"context"
-	"strings"
-	"testing"
-
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	telegram "github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"strings"
+	"testing"
 )
 
 // This file pins the marks a menu control carries (change every-menu-redrawn-in-its-message, rows 1.2-1.4):

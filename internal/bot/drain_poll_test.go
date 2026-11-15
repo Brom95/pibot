@@ -2,12 +2,11 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 // A drain is asked for in the second the stop signal arrives, and it says so: "drain requested, the poll

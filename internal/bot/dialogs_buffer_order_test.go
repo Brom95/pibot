@@ -2,11 +2,10 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/contract"
 )
 
 // TestTheBufferOfAChatIsDrainedBeforeTheQuestionAskedInIt is row 4.5: the rule the Master gave on

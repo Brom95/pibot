@@ -8,12 +8,11 @@ package bot
 import (
 	"bytes"
 	"context"
+	"github.com/brom/pibot/internal/config"
+	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/telegram"
 )
 
 func TestATelegramUpdateIsOneJournalRecord(t *testing.T) {

@@ -3,10 +3,9 @@ package bot
 import (
 	"context"
 	"encoding/json"
+	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
-
-	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // TestAQuestionAskedByTheAgentReachesTheReaderAsItsOwnMessage is row 3.1: the question an agent asked

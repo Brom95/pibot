@@ -3,14 +3,13 @@ package manager
 import (
 	"context"
 	"encoding/json"
+	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/agent"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
-	"github.com/brom/pibot/internal/contract"
 )
 
 // writeSessionRecord puts one session record into a fake agent store the way the agent

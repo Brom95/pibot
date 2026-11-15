@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"encoding/json"
+	"github.com/brom/pibot/internal/agent"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,7 @@ func TestACommandAnswerThatReallyArrivedIsServedForItsProjectWithoutAskingAgain(
 		1: rememberedChat(project, filepath.Join(project, "session.jsonl")),
 	})
 	ctx := context.Background()
-	if err := m.SetAgentCommands(ctx, 1, []AgentCommand{{Name: "goal", Description: "carry a goal", Source: "extension"}}); err != nil {
+	if err := m.SetAgentCommands(ctx, 1, []agent.CommandSpec{{Name: "goal", Description: "carry a goal", Kind: "extension"}}); err != nil {
 		t.Fatalf("the centre refused an answer it was given: %v", err)
 	}
 	commands, err := m.AgentCommands(ctx, 1)
@@ -88,7 +89,7 @@ func TestAChatBoundToAnotherProjectIsNotServedTheAnswerOfTheFirst(t *testing.T) 
 		2: rememberedChat(second, filepath.Join(second, "session.jsonl")),
 	})
 	ctx := context.Background()
-	if err := m.SetAgentCommands(ctx, 1, []AgentCommand{{Name: "goal", Description: "carry a goal", Source: "extension"}}); err != nil {
+	if err := m.SetAgentCommands(ctx, 1, []agent.CommandSpec{{Name: "goal", Description: "carry a goal", Kind: "extension"}}); err != nil {
 		t.Fatalf("the centre refused an answer it was given: %v", err)
 	}
 	commands, err := m.AgentCommands(ctx, 2)

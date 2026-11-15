@@ -14,17 +14,16 @@ package bot
 import (
 	"bytes"
 	"context"
-	"log"
-	"os"
-	"strings"
-	"testing"
-	"time"
-
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
+	"log"
+	"os"
+	"strings"
+	"testing"
+	"time"
 )
 
 // --- the parts these tests read the transport for ---------------------------------------------
