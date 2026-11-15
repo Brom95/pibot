@@ -130,7 +130,10 @@ still for, for four minutes, on the way to a restart its own run had asked for.
 - `internal/manager` holds the centre's side of the seam — `Centre` answers six of `ui.Host`'s 14 asks and refuses
   eight by name — and no production path constructs it. The daemon the reader talks to therefore answers none of
   those asks; the interface side still asks the centre through its ports rather than through `ui.Host`. A package that is correct and unused is
-  still debt, and 7.1 is what spends it.
+  still debt, and row 5.2 is what spends it: the eight refusals are now written against the tree as it stands (commit 54fa373), and they name their own
+  blockers - the run has two holders (the interface side's delivery ledger at 136 production sites, the centre's record at 2), the core has no ask for
+  dropping one named session record, the meaning of a pressed key is composed where the keys are minted, and the offer a reader is shown is composed in
+  the interface side's menu and session files. `ui.Presenter` stays unwired by the root for the same reason until that composition has one home.
 - Identity conversions between a transport identity and a shared one are legal only where the table
   declares them (`contract.ConversationID` ↔ `int64`, the `ui` boundary records). A new conversion
   requires a new row with a reason.
