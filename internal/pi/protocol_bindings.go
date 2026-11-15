@@ -13,10 +13,13 @@ import (
 // no policy — a type alias names the same type, and a bound function or error
 // value is the adapter's own, so a call through one cannot diverge from a call
 // through the other.
+// The alias to the concrete client died with row 16.5: no production or test code of this package holds a
+// client any more (row 16.2 moved the live agent to the launcher, and the tests answer through the ports
+// fake), and the one helper that still spelled a client out had no caller left - the run answers of this
+// package come from that fake. ToolAction went the same way: the only matches for that name in this
+// package are the ToolAction field of the detail levels, which belongs to internal/manager.
 type (
-	Client       = agentpi.Client
 	ImageContent = agentpi.ImageContent
-	ToolAction   = agentpi.ToolAction
 )
 
 // The waiting bounds left this file with row 16.5: AwaitingBound and the two spellings of a bound a

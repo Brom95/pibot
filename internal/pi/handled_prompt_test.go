@@ -99,24 +99,6 @@ func TestAPromptTheAgentStartedKeepsTheRunOpen(t *testing.T) {
 	}
 }
 
-// deliverAnswer answers the requests the client registered under the given ids, the way pi answers a prompt
-// with its disposition. The silent client counts its requests from req_0, so the caller names the ids the
-// stages of this test produce rather than guessing one. A response whose id no request waits under is dropped,
-// so every id in the stage is offered again for as long as that stage's send may still be on its way.
-func deliverAnswer(t *testing.T, client *Client, disposition string, ids ...string) {
-	t.Helper()
-	lines := make([]string, 0, len(ids))
-	for _, id := range ids {
-		lines = append(lines, `{"id":"`+id+`","type":"response","command":"prompt","success":true,"data":{"disposition":"`+disposition+`"}}`)
-	}
-	for i := 0; i < 40; i++ {
-		for _, line := range lines {
-			client.DeliverLine(line)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
 // waitForStatus waits for the session to carry the status a step is supposed to produce. The session lock is
 // held for the whole duration of a send, so this only runs where no send is in flight.
 func waitForStatus(t *testing.T, s *Session, want string, why string) {
