@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/manager"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 // by tool name would put "go test" output on the "go build" line.
 func TestFinishedToolCallLandsOnTheCallItBelongsTo(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, manager.DetailFull))
 
 	out := make(chan contract.Event, 32)
 	m.OutputBus().Subscribe(out)

@@ -176,7 +176,7 @@ type Manager struct {
 
 	// detailStore holds the global detail levels for the thinking and tool-action
 	// streams. It is nil until SetDetailStore is called.
-	detailStore *DetailStore
+	detailStore *manager.DetailStore
 
 	// agentCommandsMu guards agentCommands; it is separate from mu so that
 	// harness-facing agent knowledge reads do not contend with session locks.
@@ -447,7 +447,7 @@ func (m *Manager) SetStateFile(path string) {
 	if path != "" {
 		m.stateStore = manager.NewStateStore(path)
 		// Detail levels live next to the state file so they survive restarts.
-		ds, err := LoadDetailStore(filepath.Join(filepath.Dir(path), "pibot-detail-levels.json"))
+		ds, err := manager.LoadDetailStore(filepath.Join(filepath.Dir(path), "pibot-detail-levels.json"))
 		if err != nil {
 			log.Printf("pibot: failed to load detail levels: %v", err)
 		} else {
@@ -674,21 +674,21 @@ func (m *Manager) Init(ctx context.Context) error {
 
 // SetDetailStore binds the global detail-level store. The manager takes
 // ownership of the store.
-func (m *Manager) SetDetailStore(ds *DetailStore) {
+func (m *Manager) SetDetailStore(ds *manager.DetailStore) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.detailStore = ds
 }
 
-// DetailLevels returns the global detail levels, or the off/off default when
+// manager.DetailLevels returns the global detail levels, or the off/off default when
 // no store is bound. chatID is accepted for interface compatibility and
 // ignored: detail levels are global.
-func (m *Manager) DetailLevels(chatID int64) DetailLevels {
+func (m *Manager) DetailLevels(chatID int64) manager.DetailLevels {
 	m.mu.Lock()
 	ds := m.detailStore
 	m.mu.Unlock()
 	if ds == nil {
-		return *DefaultDetailLevels()
+		return *manager.DefaultDetailLevels()
 	}
 	return ds.Levels()
 }
@@ -696,7 +696,7 @@ func (m *Manager) DetailLevels(chatID int64) DetailLevels {
 // SetDetailLevel sets a single stream's global level ("thinking" or
 // "toolAction"). chatID is accepted for interface compatibility and ignored.
 // Unknown streams are ignored.
-func (m *Manager) SetDetailLevel(chatID int64, stream string, level DetailLevel) {
+func (m *Manager) SetDetailLevel(chatID int64, stream string, level manager.DetailLevel) {
 	m.mu.Lock()
 	ds := m.detailStore
 	m.mu.Unlock()
@@ -2167,14 +2167,14 @@ func (s *Session) onToolBegins(block *contract.Block) {
 	if block == nil {
 		return
 	}
-	level := s.detailLevel(streamToolAction)
-	if level == DetailOff {
+	level := s.detailLevel(manager.StreamToolAction)
+	if level == manager.DetailOff {
 		return
 	}
 	s.mu.Lock()
 	s.runToolCount++
 	s.mu.Unlock()
-	if level == DetailSummary {
+	if level == manager.DetailSummary {
 		// Summary level keeps the count and not its detail: the run's actions are
 		// counted and phrased as one line at the run's end.
 		return
@@ -2194,7 +2194,7 @@ func (s *Session) onToolEnds(block *contract.Block) {
 	if block == nil {
 		return
 	}
-	if s.detailLevel(streamToolAction) != DetailFull {
+	if s.detailLevel(manager.StreamToolAction) != manager.DetailFull {
 		// Summary level keeps its one collapsed line at the run's end; the finished call is
 		// already in the count the collapse reads.
 		return
@@ -2515,12 +2515,12 @@ func (s *Session) finalizeRun(ending *agent.Ending) {
 	// Reasoning is streamed live via thinking_end. Emit it here only as a
 	// fallback for runs whose deltas never arrived, so no reasoning is
 	// silently lost.
-	if !streamThinkingLive && s.detailLevel(streamThinking) != DetailOff {
+	if !streamThinkingLive && s.detailLevel(manager.StreamThinking) != manager.DetailOff {
 		if thinking := ending.Thinking; thinking != "" {
-			switch s.detailLevel(streamThinking) {
-			case DetailSummary:
+			switch s.detailLevel(manager.StreamThinking) {
+			case manager.DetailSummary:
 				s.emitBlock(&contract.Block{Kind: contract.BlockThinking, Text: truncateThinking(thinking)})
-			default: // DetailFull
+			default: // manager.DetailFull
 				s.emitBlock(&contract.Block{Kind: contract.BlockThinking, Text: thinking})
 			}
 		}
@@ -2528,7 +2528,7 @@ func (s *Session) finalizeRun(ending *agent.Ending) {
 
 	// Collapse buffered tool actions for summary-level chats and surface them
 	// before the final answer so they read as context, not noise.
-	if s.detailLevel(streamToolAction) == DetailSummary && toolCount > 0 {
+	if s.detailLevel(manager.StreamToolAction) == manager.DetailSummary && toolCount > 0 {
 		s.emitBlock(&contract.Block{Kind: contract.BlockToolCall, Text: collapsedToolActions(toolCount)})
 	}
 
@@ -2740,10 +2740,10 @@ func (s *Session) applyWords(block *contract.Block) {
 		s.mu.Lock()
 		s.runThoughtLive = true
 		s.mu.Unlock()
-		switch s.detailLevel(streamThinking) {
-		case DetailOff:
+		switch s.detailLevel(manager.StreamThinking) {
+		case manager.DetailOff:
 			return
-		case DetailSummary:
+		case manager.DetailSummary:
 			block.Text = truncateThinking(block.Text)
 		}
 	case contract.BlockAnswer:
@@ -2760,12 +2760,12 @@ func (s *Session) applyWords(block *contract.Block) {
 }
 
 // detailLevel returns the global detail level for a stream, defaulting to off.
-func (s *Session) detailLevel(stream string) DetailLevel {
+func (s *Session) detailLevel(stream string) manager.DetailLevel {
 	if s.Manager == nil || s.Manager.detailStore == nil {
-		return DetailOff
+		return manager.DetailOff
 	}
 	levels := s.Manager.detailStore.Levels()
-	if stream == streamThinking {
+	if stream == manager.StreamThinking {
 		return levels.Thinking
 	}
 	return levels.ToolAction

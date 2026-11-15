@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/manager"
 	"strings"
 	"sync"
 	"testing"
@@ -48,7 +49,7 @@ func (r *askRecorder) all() []agent.Ending {
 func askTestSession(t *testing.T, asks *askRecorder) (*Manager, *Session, chan contract.Event) {
 	t.Helper()
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, manager.DetailFull))
 	out := make(chan contract.Event, 32)
 	m.OutputBus().Subscribe(out)
 	t.Cleanup(func() { m.OutputBus().Unsubscribe(out) })

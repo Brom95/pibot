@@ -171,9 +171,9 @@ func TestCloseAllClearsSessions(t *testing.T) {
 func TestSetStateFileEmptyBindsDefaultDetailStore(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile("")
-	m.SetDetailLevel(42, "thinking", DetailFull)
-	if got := m.DetailLevels(42).Thinking; got != DetailFull {
-		t.Fatalf("Thinking detail level = %q, want %q", got, DetailFull)
+	m.SetDetailLevel(42, "thinking", manager.DetailFull)
+	if got := m.DetailLevels(42).Thinking; got != manager.DetailFull {
+		t.Fatalf("Thinking detail level = %q, want %q", got, manager.DetailFull)
 	}
 }
 
@@ -501,7 +501,7 @@ type streamCall struct {
 // reuse that same id, and a tool action arrives as a preformatted block.
 func TestStreamLifecycleReuseDraftID(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, manager.DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
@@ -582,7 +582,7 @@ func TestStreamLifecycleReuseDraftID(t *testing.T) {
 // NOT appended a second time on finalise (empty finalise text).
 func TestStreamInterleavesLiveBlocks(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, manager.DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
@@ -697,7 +697,7 @@ func TestStreamInterleavesLiveBlocks(t *testing.T) {
 // the finalise text came up empty.
 func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, manager.DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)
@@ -771,7 +771,7 @@ func TestRunEndCarriesFinalAnswerTextWhenStreamedLive(t *testing.T) {
 // blockquote ahead of the finalised answer.
 func TestStreamReasoningFallbackNoDeltas(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, DetailFull))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, manager.DetailFull))
 
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)

@@ -14,7 +14,7 @@ import (
 // internal/pi/harness_seam_test.go is what measured that five such members existed).
 //
 // Row 3.5 of the layered-module-architecture change. These stay here because the types they speak -
-// Session, SessionEntry, AgentCommand, PersistedChat, DetailLevels - are still this package's, and
+// Session, SessionEntry, AgentCommand, PersistedChat, manager.DetailLevels - are still this package's, and
 // the guard forbids the layers below from importing it; 9.3 moves both the types and these ports out
 // when the package itself goes away.
 
@@ -113,8 +113,8 @@ type RestartNoticeCarrier interface {
 
 // VerbositySettings is what the bridge asks for how much of each run stream this conversation shows.
 type VerbositySettings interface {
-	DetailLevels(chatID int64) DetailLevels
-	SetDetailLevel(chatID int64, stream string, level DetailLevel)
+	DetailLevels(chatID int64) manager.DetailLevels
+	SetDetailLevel(chatID int64, stream string, level manager.DetailLevel)
 }
 
 // StatuslineSettings is what the bridge asks for the values behind a conversation's status line - whether it shows, which parts of it show, and where each part sits. The words a reader taps with belong to the interface layer; these are the settings behind them.

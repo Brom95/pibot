@@ -8,6 +8,7 @@ package pi
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/manager"
 	"strings"
 	"testing"
 
@@ -26,10 +27,10 @@ func endCallEvent(callID, tool string, result string, isErr bool, durationMS flo
 
 // collectToolBlocks runs one session at a chosen tool-action level and returns the blocks its run
 // stream carried to the interface side, in the order they left.
-func collectToolBlocks(t *testing.T, level DetailLevel, feed func(s *Session)) []*contract.Block {
+func collectToolBlocks(t *testing.T, level manager.DetailLevel, feed func(s *Session)) []*contract.Block {
 	t.Helper()
 	m := NewManager("/bin/false", nil, "/tmp", 2)
-	m.SetDetailStore(detailStoreWith(t, DetailFull, level))
+	m.SetDetailStore(detailStoreWith(t, manager.DetailFull, level))
 
 	out := make(chan contract.Event, 64)
 	m.OutputBus().Subscribe(out)
@@ -60,7 +61,7 @@ func collectToolBlocks(t *testing.T, level DetailLevel, feed func(s *Session)) [
 // the handle the call is reported under - which is the only thing that later tells two calls of one tool
 // apart.
 func TestToolCallBlockCarriesEveryArgumentOfTheCall(t *testing.T) {
-	blocks := collectToolBlocks(t, DetailFull, func(s *Session) {
+	blocks := collectToolBlocks(t, manager.DetailFull, func(s *Session) {
 		s.feedHarnessEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./...", "timeout": 90}))
 	})
 	if len(blocks) != 1 {
@@ -83,7 +84,7 @@ func TestToolCallBlockCarriesEveryArgumentOfTheCall(t *testing.T) {
 // TestTwoCallsOfOneToolArriveAsTwoCallsWithTheirOwnArguments: `go build` and `go test` in one run are
 // two calls of one tool, and each block speaks of its own call.
 func TestTwoCallsOfOneToolArriveAsTwoCallsWithTheirOwnArguments(t *testing.T) {
-	blocks := collectToolBlocks(t, DetailFull, func(s *Session) {
+	blocks := collectToolBlocks(t, manager.DetailFull, func(s *Session) {
 		s.feedHarnessEvent(startCallEvent("call_build", "bash", map[string]any{"command": "go build ./..."}))
 		s.feedHarnessEvent(startCallEvent("call_test", "bash", map[string]any{"command": "go test ./..."}))
 		s.feedHarnessEvent(endCallEvent("call_test", "bash", "ok  github.com/brom/pibot", false, 140))
@@ -120,7 +121,7 @@ func TestTwoCallsOfOneToolArriveAsTwoCallsWithTheirOwnArguments(t *testing.T) {
 // TestSummaryLevelStillCollapsesTheCalls: the levels stay where the reader left them. What changed under
 // the full level is what one call's block carries, not whether the summary level lists calls at all.
 func TestSummaryLevelStillCollapsesTheCalls(t *testing.T) {
-	blocks := collectToolBlocks(t, DetailSummary, func(s *Session) {
+	blocks := collectToolBlocks(t, manager.DetailSummary, func(s *Session) {
 		s.feedHarnessEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./..."}))
 		s.feedHarnessEvent(endCallEvent("call_a", "bash", "ok", false, 7))
 	})
@@ -131,7 +132,7 @@ func TestSummaryLevelStillCollapsesTheCalls(t *testing.T) {
 
 // TestOffLevelCarriesNoCallAtAll: the same rule from the other side.
 func TestOffLevelCarriesNoCallAtAll(t *testing.T) {
-	blocks := collectToolBlocks(t, DetailOff, func(s *Session) {
+	blocks := collectToolBlocks(t, manager.DetailOff, func(s *Session) {
 		s.feedHarnessEvent(startCallEvent("call_a", "bash", map[string]any{"command": "go test ./..."}))
 	})
 	if len(blocks) != 0 {
@@ -146,7 +147,7 @@ func TestOffLevelCarriesNoCallAtAll(t *testing.T) {
 // reports half the block and stays silent about the other half.
 func TestTheJournalNamesBothHalvesOfACall(t *testing.T) {
 	logged := captureLog(t)
-	collectToolBlocks(t, DetailFull, func(s *Session) {
+	collectToolBlocks(t, manager.DetailFull, func(s *Session) {
 		s.feedHarnessEvent(startCallEvent("call_journal", "bash", map[string]any{"command": "echo one"}))
 		s.feedHarnessEvent(endCallEvent("call_journal", "bash", "one\n", false, 7))
 	})

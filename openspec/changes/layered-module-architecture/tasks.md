@@ -1509,11 +1509,17 @@ and `TestPackageDependencyArrows` at the repository root.
     trip the wire shape forced is gone; the ask door hands an `agent.Ending`; the notices and the wake-up
     travel as purposes with their reasons; a send's refusal and a cut's verdict decide what the centre does;
     the launcher is built by the composition root and reaches the centre as `agent.LiveAgentPorts`.
-    What keeps this row open is measured too: ten bindings remain in the alias file, all of them to
-    `internal/manager` (`DetailLevel`, `DetailLevels`, `DetailStore`, `DetailOff`, `DetailSummary`,
-    `DetailFull`, `streamThinking`, `streamToolAction`, `DefaultDetailLevels`, `LoadDetailStore`), read as
-    second spellings on 31 lines of production and 24 of tests. They leave with the settings and the shapes
-    in rows 16.6 and 16.9; when the last one goes, the file is deleted and this row closes.
+    The last ten bindings in the alias file were to `internal/manager` - `DetailLevel`, `DetailLevels`,
+    `DetailStore`, `DetailOff`, `DetailSummary`, `DetailFull`, `streamThinking`, `streamToolAction`,
+    `DefaultDetailLevels`, `LoadDetailStore` - and the claim written earlier, that they leave with rows
+    16.6 and 16.9, was wrong: measured, nothing outside `internal/pi` names them (a grep over
+    `internal/bot`, `internal/ui` and `internal/app` finds only two comments that mention the old
+    spellings), so they are second spellings of declarations that already live in `internal/manager`, and
+    9.1 exists to delete a second spelling. Naming them at their home on 56 sites across 8 files let
+    `protocol_bindings.go` be deleted, and with it the last thing this row's gate waited on. What 16.6 and
+    16.9 still own is the substance, not the spelling: where the detail levels, the verbosity, the
+    statusline cadence and the image and level shapes come to rest, and which port the bridge asks them
+    through.
   - **The order this row can close in, and why it is not first.** Its gate says the alias file keeps no
     alias. Five of the aliases that remain bind declarations of `internal/manager` (the detail level, its
     store, the stream names), and those go with rows 16.6 to 16.9, not with this one. So 16.5 can be
