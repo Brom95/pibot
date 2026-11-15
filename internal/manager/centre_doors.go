@@ -1,0 +1,56 @@
+package manager
+
+import (
+	"context"
+
+	"github.com/brom/pibot/internal/agent"
+)
+
+// Doors are the capabilities a centre must be handed before it can answer the asks that reach past
+// the components it is built over. A door is not a knob: an ask whose door is missing refuses out
+// loud, naming the door, rather than answering with an empty list the reader would read as "there is
+// nothing here". That is the same rule the centre already states about its own stores, written here so
+// the asks that need something outside the centre can be told apart from the asks whose store was
+// never wired.
+//
+// The doors are handed by whoever raises the centre. NewCentreFor below is that hand for the case that
+// matters: a centre raised over the orchestration this daemon is already running, so the answer and the
+// port the interface side asks today read the same state rather than two copies of it.
+type Doors struct {
+	// Commands is the door onto what the agent said it can do for a conversation's project. The
+	// warming of that answer is already this package's (Manager.agentCommands, row 16.8 put the
+	// vocabulary in agent.CommandSpec); the door is what lets the seam answer with it.
+	Commands commandAnswer
+
+	// Runs is the durable run record. The composition root raises it (internal/app/app.go, the first
+	// piece of row 5.2's run-ownership slice) and hands it here, so the run a reader's message opens
+	// and the run the centre's resume rules read are one record, not two that happen to agree.
+	Runs *RunLedgerStore
+}
+
+// commandAnswer is the door's shape. Manager satisfies it, which is what keeps the answer single-source:
+// the projection into ui.Menu is the only thing the centre adds.
+type commandAnswer interface {
+	AgentCommands(ctx context.Context, chatID int64) ([]agent.CommandSpec, error)
+}
+
+var (
+	_ commandAnswer        = (*Manager)(nil)
+	_ agent.SessionCatalog = (*Manager)(nil)
+)
+
+// NewCentreFor raises the centre's side of the seam over the orchestration that is already running, so
+// the seam's answers come out of the state the daemon keeps rather than out of a second copy of it. The
+// verbosity store, the chat document and the conversation bindings are taken as they are; the command
+// door is the orchestration itself, and the run record is the one the root raised.
+//
+// The report door (agent.Reporter) is deliberately not handed here: an adapter's events reach the
+// centre today through the bus the interface layer subscribes to, and standing the centre into that
+// path would move the reader's message flow - which this change's own rule forbids. Until that moves,
+// a centre raised this way answers every ask except Report, and Report says so by name.
+func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
+	c := NewCentre(&m.bindings, m.detailStore, nil)
+	c.state = m.stateStore
+	c.doors = Doors{Commands: m, Runs: runs}
+	return c
+}

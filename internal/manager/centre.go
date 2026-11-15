@@ -33,6 +33,7 @@ type Centre struct {
 	details  *DetailStore
 	reporter agent.Reporter
 	state    *StateStore
+	doors    Doors
 
 	mu        sync.Mutex
 	announced map[string]bool
@@ -101,13 +102,30 @@ func (c *Centre) SetDetail(ctx context.Context, conv contract.ConversationID, st
 	return nil
 }
 
-// Menu refuses: the command answer this ask needs - what the agent said it can do for the project
-// this conversation works in - arrives through the centre's own command port (CommandWarmer, and
-// agent.CommandSpec since row 16.8), and the centre holds no composition of it: the offer a reader
-// is shown, in the order it is shown with the bounds the transport imposes, is composed on the
-// interface side (internal/ui/telegram/menu.go, moved there by 4.3).
+// Menu answers what the agent said it can do for the project this conversation works in. The answer
+// is a projection, not a second composition: the command answer is already this package's (the
+// warming lives in Manager.agentCommands, and agent.CommandSpec since row 16.8), and the centre adds
+// only the seam's shape - the name as a reader types it and the description as the agent spells it.
+// What the centre does not do is decide how many of those entries reach a reader: the transport's
+// command budget and the reader's wording stay on the interface side, which is where they were measured
+// to be needed.
 func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Menu, error) {
-	return ui.Menu{}, c.refuse("Menu", "the command answer for this conversation's project is still composed on the interface side", "5.2 moves that composition behind this centre's ask")
+	if c.doors.Commands == nil {
+		return ui.Menu{}, c.refuse("Menu", "this centre was handed no door onto the command answer - it warms none of its own", "the one that raises this centre hands Doors.Commands (see NewCentreFor), which is the orchestration's own command answer")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return ui.Menu{}, c.refuse("Menu", "the conversation identity handed to this centre does not carry a chat the command answer is keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	specs, err := c.doors.Commands.AgentCommands(ctx, chatID)
+	if err != nil {
+		return ui.Menu{}, fmt.Errorf("the centre could not ask what the agent can do for this conversation: %w", err)
+	}
+	entries := make([]ui.MenuEntry, 0, len(specs))
+	for _, s := range specs {
+		entries = append(entries, ui.MenuEntry{Name: s.Name, Description: s.Description})
+	}
+	return ui.Menu{Entries: entries}, nil
 }
 
 // Screens refuses: nothing in this centre decides which views a conversation can be shown, so
@@ -132,23 +150,60 @@ func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]
 // removal a reader can ask for today - a project's finished sessions - is answered here already
 // through the centre's own port (manager.SessionCatalogReader.DeleteCompletedSessions).
 
-// Submit, StartRun and EndRun refuse, and not for the reason this change first wrote. The run
-// bookkeeping is the centre's - row 5.4 brought the record and its store here, and row 16.13 carried
-// over the machinery that writes it - and what a reader said reaches the agent through a prompt path
-// the centre declares a port for. What has not happened is the half that matters for these three asks:
-// the run a reader's message opens is opened by the interface side in the delivery ledger it holds,
-// and the same run is recorded in this centre's ledger. Two owners of one fact is the shape Decision 16
-// refuses, so the asks wait for the run to have one holder rather than for a fourth place to say it.
+// Submit, StartRun and EndRun are answered or refused by one thing: the doors. The run record is handed
+// through Doors.Runs (row 5.4 brought the record and its store into this package, row 16.13 carried the
+// machinery that writes it over, and the first piece of the run-ownership slice moved its building to the
+// composition root), so StartRun and EndRun now write and close that one record. Submit still refuses on
+// one named gap: the media a reader attached arrive as opaque handles, and nothing in the core resolves
+// a handle into what the agent side is asked with.
+// Submit refuses, and its reason is now narrow. The prompt path is a port this package declares
+// (PromptRunner) and the orchestration implements, and the run record is handed through the doors - so
+// what is missing is one thing: the media a reader attached arrives as contract.MediaRef handles, and
+// turning a handle into what the agent side is asked with is the agent adapter's answer, which this
+// centre has no door onto yet. Until that door exists, a centre that answered Submit would be guessing
+// what a handle holds.
 func (c *Centre) Submit(ctx context.Context, conv contract.ConversationID, text string, media []contract.MediaRef) error {
-	return c.refuse("Submit", "what a reader said reaches the agent through a prompt path the interface side drives, and this centre records the run that path opens instead of driving it", "5.2 gives the run one holder, then answers here")
+	return c.refuse("Submit", "the media a reader attached travel as opaque handles, and this centre holds no door that resolves a handle into what the agent side is asked with", "5.2 opens that door in the core (agent.SessionCatalog answers reads only), then answers here")
 }
 
+// StartRun opens a run of this centre's own kind for the conversation - what a reader's /new asks for.
+// The run record it writes is the one the composition root raised and handed through the doors, which is
+// the same record the interface side reaches and the same one the centre's resume rules read: after the
+// first piece of row 5.2's run-ownership slice there is one run per conversation in this process, so
+// opening it here cannot create a second one. The session the conversation is on travels with the run,
+// because a run that names no session is a run the resume rules cannot direct.
 func (c *Centre) StartRun(ctx context.Context, conv contract.ConversationID) error {
-	return c.refuse("StartRun", "the run a reader's message opens is opened in the delivery ledger the interface side holds, and this centre records that run rather than opening it", "5.2 gives the run one holder, then answers here")
+	if c.doors.Runs == nil {
+		return c.refuse("StartRun", "this centre was handed no run record to open a run in", "the one that raises this centre hands Doors.Runs (see NewCentreFor): the composition root raises the run record")
+	}
+	if c.bindings == nil {
+		return c.refuse("StartRun", "this centre holds no conversation bindings, so it cannot say which session a run of this conversation belongs to", "5.1 moved the conversation document here; a centre raised without it cannot answer this ask")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("StartRun", "the conversation identity handed to this centre does not carry a chat the bindings are keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	sessionRef := ""
+	if st := c.bindings.Get(chatID); st != nil {
+		sessionRef = st.BoundSession()
+	}
+	c.doors.Runs.OpenRun(conv, sessionRef)
+	return nil
 }
 
+// EndRun closes the run this conversation is in. The identity the interface handed back names the run in
+// the interface's terms; this centre's record keys the open run by the conversation, which is what the
+// drain and the resume rules read - so the identity is not what the lookup goes by, and that is stated
+// here rather than hidden: an ask that closed nothing while reporting success would be the silent
+// emptiness this row exists to avoid, so a conversation with no open run is answered with a refusal.
 func (c *Centre) EndRun(ctx context.Context, conv contract.ConversationID, run contract.RunRef) error {
-	return c.refuse("EndRun", "the delivery half of the run belongs to the ledger the interface side holds, and ending it here would end one holder's copy of a run two places hold", "5.2 gives the run one holder, then answers here")
+	if c.doors.Runs == nil {
+		return c.refuse("EndRun", "this centre was handed no run record to close a run in", "the one that raises this centre hands Doors.Runs (see NewCentreFor)")
+	}
+	if !c.doors.Runs.CloseRun(conv) {
+		return fmt.Errorf("the centre could not end the run of conversation %s: it holds no open run for it (the run identity the interface handed back, %q, is the interface's own and is not what the record goes by)", conv, run)
+	}
+	return nil
 }
 
 // Pressed refuses: the dialog ledger is in the centre, but the table saying what a pressed key
