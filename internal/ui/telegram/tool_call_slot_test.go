@@ -87,15 +87,15 @@ func TestFinishedCallTakesTheOpenLinePlace(t *testing.T) {
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
-	b.StreamUpdateHandler(ctx, 100, openToolCall("call_pair", "bash", "bash\ncommand = go test ./internal/pi"))
-	b.StreamUpdateHandler(ctx, 100, closedToolCall("call_pair", "bash", "bash\ncommand = go test ./internal/pi", "ok  github.com/brom/pibot/internal/pi  8.831s"))
+	b.StreamUpdateHandler(ctx, 100, openToolCall("call_pair", "bash", "bash\ncommand = go test ./internal/agent/pi"))
+	b.StreamUpdateHandler(ctx, 100, closedToolCall("call_pair", "bash", "bash\ncommand = go test ./internal/agent/pi", "ok  github.com/brom/pibot/internal/agent/pi  8.831s"))
 
 	lines := draftToolBlocks(t, ft)
 	if len(lines) != 1 {
 		t.Fatalf("one tool call became %d blocks in the reader's message: %q", len(lines), lines)
 	}
 	one := lines[0]
-	if !strings.Contains(one, "go test ./internal/pi") {
+	if !strings.Contains(one, "go test ./internal/agent/pi") {
 		t.Errorf("the finished block lost the call it reports: %q", one)
 	}
 	if !strings.Contains(one, "8.831s") {

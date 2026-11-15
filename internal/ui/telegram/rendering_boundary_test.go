@@ -40,7 +40,6 @@ func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
 	// cannot survive a second agent.
 	bannedImports := []string{
 		"github.com/brom/pibot/internal/agent/pi",
-		"github.com/brom/pibot/internal/pi",
 	}
 
 	entries, err := os.ReadDir(".")

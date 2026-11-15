@@ -17,8 +17,6 @@ import (
 // run inside one, and it has no business knowing conversations, projects or
 // readers exist.
 var forbiddenUnder = []string{
-	"pibot/internal/pi",
-	"github.com/brom/pibot/internal/pi",
 	"pibot/internal/ui/telegram",
 	"github.com/brom/pibot/internal/ui/telegram",
 	"pibot/internal/manager",

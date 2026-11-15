@@ -138,6 +138,30 @@ var adapterExceptions = map[string]string{
 	// an adapter is the composition root itself.
 }
 
+// TestTheDissolvedPackagesStayDissolved refuses the three packages this change deleted ever appearing in
+// the module graph again: the harness seam, the bridge, and the truncation helpers. The names are held
+// apart from the path because the check is about a package being recreated under a name the tree has
+// already paid for once; the rows of the change carry the full paths in prose.
+func TestTheDissolvedPackagesStayDissolved(t *testing.T) {
+	pkgs, err := modulePackages()
+	if err != nil {
+		t.Fatalf("cannot read the module's packages: %v", err)
+	}
+	dissolved := []string{"pi", "bot", "format"}
+	var found []string
+	for _, pkg := range pkgs {
+		for _, name := range dissolved {
+			if pkg.rel == "internal/"+name {
+				found = append(found, pkg.rel)
+			}
+		}
+	}
+	if len(found) > 0 {
+		t.Fatalf("%d dissolved package(s) are back in the module graph: %s — the change that removed them closed on the packages being gone, not on their code being renamed",
+			len(found), strings.Join(found, ", "))
+	}
+}
+
 // TestPackageDependencyArrows asserts the arrow rules for every package in the module.
 func TestPackageDependencyArrows(t *testing.T) {
 	pkgs, err := modulePackages()
@@ -262,9 +286,6 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 			if contains(allowed, imp) {
 				t.Errorf("%s: %s allows %s, so this case tests nothing — pick an import the rules actually refuse", tc.name, tc.pkg, imp)
 			}
-			if tc.pkg == "internal/pi" && imp == "internal/agent/pi" {
-				t.Errorf("%s: that import is the declared exception, not a violation", tc.name)
-			}
 		}
 		// Same shape as the guard itself: an import outside the row is reported, not tolerated.
 		if !rejectsImport(allowed, tc.pkg, tc.imports) {
@@ -300,9 +321,6 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 func rejectsImport(allowed []string, pkg string, imports []string) bool {
 	for _, imp := range imports {
 		if !contains(allowed, imp) {
-			if pkg == "internal/pi" && imp == "internal/agent/pi" {
-				continue
-			}
 			return true
 		}
 	}

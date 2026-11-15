@@ -105,7 +105,7 @@ func (c *Centre) SetDetail(ctx context.Context, conv contract.ConversationID, st
 // this conversation works in - is held by internal/pi today, while the offer itself is composed by
 // the Telegram interface layer (internal/ui/telegram/menu.go, moved there by 4.3).
 func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Menu, error) {
-	return ui.Menu{}, c.refuse("Menu", "the agent's command answer for this conversation's project is still held by internal/pi", "9.3 moves the command answer into the centre")
+	return ui.Menu{}, c.refuse("Menu", "the command answer for this conversation's project is still composed on the interface side", "5.2 moves that composition behind this centre's ask")
 }
 
 // Screens refuses: nothing in this centre decides which views a conversation can be shown, so

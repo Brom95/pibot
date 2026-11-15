@@ -52,7 +52,6 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/contract": core,
 		"internal/config":   core,
 		// The centre: orchestration. It may use the core; it may not reach into an implementation.
-		"internal/pi": centre,
 		// The concrete agent side: translates pi into the generalized agent language.
 		"internal/agent/pi": agentSide,
 		// The concrete interface side: translates Telegram into the generalized UI language. Since 16.14
