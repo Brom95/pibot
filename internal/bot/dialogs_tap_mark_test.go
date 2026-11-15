@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -23,11 +22,11 @@ type tapHarness struct {
 	// counts as open until an answer or a refusal closes it, which is how the real ledger behaves. A harness
 	// that says "nothing is open" while a question sits unanswered lets the bridge take the controls off a
 	// question its own centre is still asking (row 3.5 of one-question-several-answers).
-	open []pi.OpenDialog
+	open []manager.OpenDialog
 }
 
 func (h *tapHarness) MarkQuestionShown(_ int64, token string, _ string) {
-	h.open = append(h.open, pi.OpenDialog{Token: token})
+	h.open = append(h.open, manager.OpenDialog{Token: token})
 }
 
 // TakeQuestionForReask keeps tapHarness on the question-memory port the bridge asks its centre through: a
@@ -47,10 +46,10 @@ func (h *tapHarness) dropOpen(token string) {
 	h.open = kept
 }
 
-func (h *tapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return h.open }
-func (h *tapHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
-func (h *tapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (h *tapHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return h.open }
+func (h *tapHarness) OpenAnswerableQuestionCount(int64) int              { return 0 }
+func (h *tapHarness) AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
 
 func (h *tapHarness) StatusLineEnabled(int64) bool { return false }
@@ -205,12 +204,12 @@ type silentTapHarness struct {
 	allPorts
 }
 
-func (silentTapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
+func (silentTapHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return nil }
 
 func (silentTapHarness) OpenAnswerableQuestionCount(int64) int { return 0 }
 
-func (silentTapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (silentTapHarness) AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
 
 func (silentTapHarness) AnswerDialogIndex(int64, string, int) bool { return false }

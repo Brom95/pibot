@@ -17,7 +17,6 @@ import (
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -1019,7 +1018,7 @@ func TestDetachRefreshesCommandSet(t *testing.T) {
 
 func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &stubAgent{agentCommands: []pi.AgentCommand{
+	h := &stubAgent{agentCommands: []manager.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 		{Name: "skill:code-review", Source: "skill", Scope: "project",
@@ -1053,7 +1052,7 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 
 func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &stubAgent{agentCommands: []pi.AgentCommand{
+	h := &stubAgent{agentCommands: []manager.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
@@ -1090,7 +1089,7 @@ func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 
 func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 	ft := &fakeTransport{}
-	h := &stubAgent{agentCommands: []pi.AgentCommand{
+	h := &stubAgent{agentCommands: []manager.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
@@ -1156,7 +1155,7 @@ func TestTelegramCommandNameNormalizesAgentCommands(t *testing.T) {
 // the project path. Before 2026-11-14 the answer was a button per command; the reader said what was wrong with
 // that («Мне это не нравится»), and the screen carries none today.
 func TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands(t *testing.T) {
-	agentStub34 := &stubAgent{agentCommands: []pi.AgentCommand{
+	agentStub34 := &stubAgent{agentCommands: []manager.AgentCommand{
 		{Name: "deploy", Description: "Deploy the service", Source: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
@@ -1255,7 +1254,7 @@ type stubAgent struct {
 	// arrival is this stand-in's answer about what became of the reader's last message (row 3.2 of
 	// reader-text-steers-the-run): a test decides which of the two footer words it will see, and the zero
 	// value is the third case - nothing of the reader's is in flight.
-	arrival pi.PromptArrival
+	arrival manager.PromptArrival
 	// sendPark, when non-nil, holds the prompt side busy: the first SendPrompt closes sendParked and then
 	// waits for sendPark itself to be closed. Row 12.14 of emergency-stop-for-runs needs a working side
 	// that is standing inside the very run a drain is asked to stand behind, because that is the only way
@@ -1274,7 +1273,7 @@ type stubAgent struct {
 	outputBus        manager.OutputHub
 	qaExchanges      []agent.QAExchange
 	abortedChats     []int64
-	agentCommands    []pi.AgentCommand
+	agentCommands    []manager.AgentCommand
 	refreshCalls     int
 	// warmedOnly models the centre's rule that an agent command answer exists only
 	// after one really arrived: until WarmAgentCommands succeeded, AgentCommands
@@ -1285,7 +1284,7 @@ type stubAgent struct {
 	warmed          bool
 	warmErr         error
 	agentAnswerHeld bool
-	persistedChats  []pi.PersistedChat
+	persistedChats  []manager.PersistedChat
 	warmCalls       []int64
 	promptCalls     []promptCall
 	// statusLine configures the statusline getters the way a chat with saved
@@ -1349,14 +1348,14 @@ func (f *stubAgent) Abort(ctx context.Context, chatID int64) error {
 // The request lands in abortedChats, the record every existing stop test already reads — a stop asked
 // and a stop answered are the same event to those tests — and the outcome the test installed is what
 // comes back.
-func (f *stubAgent) CutRun(ctx context.Context, chatID int64, why string) pi.CutResult {
+func (f *stubAgent) CutRun(ctx context.Context, chatID int64, why string) manager.CutResult {
 	f.abortedChats = append(f.abortedChats, chatID)
 	f.lastCutWhy = why
 	outcome := f.cutOutcome
 	if outcome == "" {
 		outcome = contract.RunStopAcknowledged
 	}
-	return pi.CutResult{Outcome: outcome, ParkedDialogs: f.cutParked, Reason: f.cutReason}
+	return manager.CutResult{Outcome: outcome, ParkedDialogs: f.cutParked, Reason: f.cutReason}
 }
 
 func (f *stubAgent) Compact(ctx context.Context, chatID int64, instruction string) error {
@@ -1372,7 +1371,7 @@ func (f *stubAgent) State(ctx context.Context, chatID int64) (string, error) {
 
 // LastPromptArrival answers with what the test installed, because the answer is a fact about the centre's
 // run, and a bridge test states that fact rather than building a run to produce it.
-func (f *stubAgent) LastPromptArrival(chatID int64) pi.PromptArrival { return f.arrival }
+func (f *stubAgent) LastPromptArrival(chatID int64) manager.PromptArrival { return f.arrival }
 
 func (f *stubAgent) SetDir(ctx context.Context, chatID int64, dir string) error {
 	f.lastDir = dir
@@ -1383,22 +1382,22 @@ func (f *stubAgent) Close(ctx context.Context, chatID int64) error { return nil 
 
 func (f *stubAgent) CloseAll(ctx context.Context) {}
 
-func (f *stubAgent) Create(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
+func (f *stubAgent) Create(ctx context.Context, chatID int64, dir string) (*manager.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
-	return &pi.Session{ConvID: convOf(chatID), Dir: dir}, nil
+	return &manager.Session{ConvID: convOf(chatID), Dir: dir}, nil
 }
 
 func (f *stubAgent) Detach(ctx context.Context, chatID int64) error { return nil }
 
-func (f *stubAgent) Reattach(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
+func (f *stubAgent) Reattach(ctx context.Context, chatID int64, dir string) (*manager.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
 	f.attachedSessions = append(f.attachedSessions, dir)
-	return &pi.Session{ConvID: convOf(chatID), Dir: dir}, nil
+	return &manager.Session{ConvID: convOf(chatID), Dir: dir}, nil
 }
 
-func (f *stubAgent) GetOrCreate(ctx context.Context, chatID int64, dir string) (*pi.Session, error) {
+func (f *stubAgent) GetOrCreate(ctx context.Context, chatID int64, dir string) (*manager.Session, error) {
 	f.createdDirs = append(f.createdDirs, dir)
-	return &pi.Session{ConvID: convOf(chatID), Dir: dir}, nil
+	return &manager.Session{ConvID: convOf(chatID), Dir: dir}, nil
 }
 
 func (f *stubAgent) SwitchSession(ctx context.Context, chatID int64, sessionPath string) error {
@@ -1431,14 +1430,14 @@ func (f *stubAgent) SetRegistered(chatID int64, dir string) error {
 
 func (f *stubAgent) ProjectDirs() []string { return f.dirs }
 
-func (f *stubAgent) AgentCommands(ctx context.Context, chatID int64) ([]pi.AgentCommand, error) {
+func (f *stubAgent) AgentCommands(ctx context.Context, chatID int64) ([]manager.AgentCommand, error) {
 	if f.warmedOnly && !f.warmed {
 		return nil, nil
 	}
 	return f.agentCommands, nil
 }
 
-func (f *stubAgent) SetAgentCommands(ctx context.Context, chatID int64, commands []pi.AgentCommand) error {
+func (f *stubAgent) SetAgentCommands(ctx context.Context, chatID int64, commands []manager.AgentCommand) error {
 	f.agentCommands = commands
 	return nil
 }
@@ -1463,7 +1462,7 @@ func (f *stubAgent) HasAgentCommands(chatID int64) bool {
 	return false
 }
 
-func (f *stubAgent) PersistedChats() []pi.PersistedChat { return f.persistedChats }
+func (f *stubAgent) PersistedChats() []manager.PersistedChat { return f.persistedChats }
 
 func (f *stubAgent) WarmAgentCommands(ctx context.Context, chatID int64) error {
 	f.warmCalls = append(f.warmCalls, chatID)
@@ -2118,7 +2117,7 @@ func TestStreamUpdateDeliversInterimThinkingImmediately(t *testing.T) {
 }
 
 func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
-	m := pi.NewManager("", nil, "", 2)
+	m := manager.NewManager("", nil, "", 2)
 	ds, err := manager.LoadDetailStore("")
 	if err != nil {
 		t.Fatalf("LoadDetailStore: %v", err)
@@ -3249,7 +3248,7 @@ func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 // change keeps its own command controls and they still route, which is what
 // TestHandleCallbackQueryAgentCommandRoutesToAgent holds.
 func TestTheSessionsScreenCarriesNoAgentCommandControl(t *testing.T) {
-	agentStub43 := &stubAgent{agentCommands: []pi.AgentCommand{
+	agentStub43 := &stubAgent{agentCommands: []manager.AgentCommand{
 		{Name: "compact", Description: "Compact the session history", Source: "core"},
 		{Name: "model", Description: "Show or switch the model", Source: "core"},
 	}}

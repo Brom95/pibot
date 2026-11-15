@@ -5,20 +5,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brom/pibot/internal/pi"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
+
+import "github.com/brom/pibot/internal/manager"
 
 // dialogHarness is the centre this test stands on: it carries only the question half of what the daemon
 // does with a chat, and the rest of the harness door stays unimplemented because a text answer never
 // reaches it.
 type dialogHarness struct {
 	allPorts
-	open       []pi.OpenDialog
+	open       []manager.OpenDialog
 	answerSent string
 }
 
-func (h *dialogHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return h.open }
+func (h *dialogHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return h.open }
 
 func (h *dialogHarness) OpenAnswerableQuestionCount(int64) int { return len(h.open) }
 
@@ -28,9 +29,9 @@ func (h *dialogHarness) AnswerDialogIndex(int64, string, int) bool { return fals
 
 func (h *dialogHarness) RefuseDialog(int64, string) bool { return false }
 
-func (h *dialogHarness) AnswerSoleQuestion(_ int64, value string) (pi.OpenDialog, bool) {
+func (h *dialogHarness) AnswerSoleQuestion(_ int64, value string) (manager.OpenDialog, bool) {
 	if len(h.open) != 1 {
-		return pi.OpenDialog{}, false
+		return manager.OpenDialog{}, false
 	}
 	h.answerSent = value
 	return h.open[0], true
@@ -41,7 +42,7 @@ func (h *dialogHarness) AnswerSoleQuestion(_ int64, value string) (pi.OpenDialog
 // without a word looks like a message the daemon threw away.
 func TestTheNextMessageOfAChatAnswersTheOneOpenTextQuestion(t *testing.T) {
 	ft := &fakeTransport{}
-	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "Which name?"}}}
+	harness := &dialogHarness{open: []manager.OpenDialog{{Token: "7", Prompt: "Which name?"}}}
 	agentStub := harness
 	b := &Bot{tg: ft}
 	wireAllPorts(b, agentStub)
@@ -67,7 +68,7 @@ func TestTheNextMessageOfAChatAnswersTheOneOpenTextQuestion(t *testing.T) {
 // dropped on the way into an answer.
 func TestAMessageCarryingMediaIsNeverTakenAsAnAnswer(t *testing.T) {
 	ft := &fakeTransport{}
-	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "Which name?"}}}
+	harness := &dialogHarness{open: []manager.OpenDialog{{Token: "7", Prompt: "Which name?"}}}
 	agentStub2 := harness
 	b := &Bot{tg: ft}
 	wireAllPorts(b, agentStub2)
@@ -87,7 +88,7 @@ func TestAMessageCarryingMediaIsNeverTakenAsAnAnswer(t *testing.T) {
 // meant is the reader own act, and a guess lands an answer on the wrong run.
 func TestSeveralOpenAnswerableQuestionsAreNamedRatherThanGuessed(t *testing.T) {
 	ft := &fakeTransport{}
-	harness := &dialogHarness{open: []pi.OpenDialog{{Token: "7", Prompt: "First?"}, {Token: "8", Prompt: "Second?"}}}
+	harness := &dialogHarness{open: []manager.OpenDialog{{Token: "7", Prompt: "First?"}, {Token: "8", Prompt: "Second?"}}}
 	agentStub3 := harness
 	b := &Bot{tg: ft}
 	wireAllPorts(b, agentStub3)

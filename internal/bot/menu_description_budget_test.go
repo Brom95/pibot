@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -43,10 +43,10 @@ func TestTheMenuOfferIsFittedToTelegramsDescriptionBudgetBeforeItIsSent(t *testi
 	// project's own commands (source paths under the bound root, the kind the bridge keeps) carrying
 	// descriptions at the per-command bound, the probe length Telegram was pushed to on 2026-11-03.
 	long := strings.Repeat("Описание ", 32) // 256 characters, at the per-command bound
-	captured := make([]pi.AgentCommand, 0, 24)
+	captured := make([]manager.AgentCommand, 0, 24)
 	untouched := 0
 	for i := 0; i < 24; i++ {
-		c := pi.AgentCommand{Name: fmt.Sprintf("proj%02d", i), Description: long, Source: "prompt",
+		c := manager.AgentCommand{Name: fmt.Sprintf("proj%02d", i), Description: long, Source: "prompt",
 			SourcePath: fmt.Sprintf("/tmp/some-project/.pi/prompts/proj%02d.md", i)}
 		captured = append(captured, c)
 		untouched += telegram.Characters(c.Description)

@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -34,14 +34,14 @@ import (
 // run that took it ends, so the send is where the prompt side stands still).
 type laneProbe struct {
 	stubAgent
-	cutDone   chan pi.CutOutcome
-	questions []pi.OpenDialog
+	cutDone   chan manager.CutOutcome
+	questions []manager.OpenDialog
 }
 
 // The dialog door of the same agent side, carried so a test can say what the chat is answering. A lane test
 // cares about it because a message that answers an open question is not a prompt, and the side it belongs to
 // follows from that (controlAnswerUpdate).
-func (p *laneProbe) OpenAnswerableQuestions(int64) []pi.OpenDialog { return p.questions }
+func (p *laneProbe) OpenAnswerableQuestions(int64) []manager.OpenDialog { return p.questions }
 
 func (p *laneProbe) OpenAnswerableQuestionCount(int64) int { return len(p.questions) }
 
@@ -49,11 +49,11 @@ func (p *laneProbe) AnswerDialogIndex(int64, string, int) bool { return false }
 
 func (p *laneProbe) RefuseDialog(int64, string) bool { return false }
 
-func (p *laneProbe) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (p *laneProbe) AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
 
-func (p *laneProbe) CutRun(ctx context.Context, chatID int64, why string) pi.CutResult {
+func (p *laneProbe) CutRun(ctx context.Context, chatID int64, why string) manager.CutResult {
 	res := p.stubAgent.CutRun(ctx, chatID, why)
 	if p.cutDone != nil {
 		p.cutDone <- res.Outcome
@@ -127,7 +127,7 @@ func pressed(updateID int64, data string) *telegram.TelegramUpdate {
 // fetched and then queued behind the run they were typed to end, which went on for 4 min 18.7 s more
 // (research.md of emergency-stop-for-runs, "The live wedge"). A control that ends a run may not wait for it.
 func TestAControlIsWorkedWhileAPromptIsStillInTheHandover(t *testing.T) {
-	probe := &laneProbe{cutDone: make(chan pi.CutOutcome, 4)}
+	probe := &laneProbe{cutDone: make(chan manager.CutOutcome, 4)}
 	probe.sendPark = make(chan struct{})
 	probe.sendParked = make(chan struct{})
 	probe.cutOutcome = contract.RunStopAcknowledged
@@ -162,7 +162,7 @@ func TestAControlIsWorkedWhileAPromptIsStillInTheHandover(t *testing.T) {
 	q.hand()
 	b.workQueuedUpdates(ctx, q.controls, q.ledger)
 
-	var outcome pi.CutOutcome
+	var outcome manager.CutOutcome
 	select {
 	case outcome = <-probe.cutDone:
 	default:
@@ -202,7 +202,7 @@ func TestTheDialogAnswerStillReachesTheAnswersLaneItAlwaysUsed(t *testing.T) {
 	if got := b.laneOf(numbered(10, "просто текст читателя")); got != lanePrompts {
 		t.Fatalf("a reader text was pulled off the prompt side to the %s side", got)
 	}
-	probe.questions = []pi.OpenDialog{{Token: "q1", Prompt: "Which of the two?"}}
+	probe.questions = []manager.OpenDialog{{Token: "q1", Prompt: "Which of the two?"}}
 	if got := b.laneOf(callbackUpdate(tui.DialogCallbackPrefix + "q1")); got != laneAnswers {
 		t.Fatalf("a press answering a dialog question was handed the %s side, and the run that asked it waits on that press", got)
 	}
@@ -232,7 +232,7 @@ func TestTheDialogAnswerStillReachesTheAnswersLaneItAlwaysUsed(t *testing.T) {
 // 2026-11-06); it is not allowed to reorder two texts, because a reader who writes "stop" and then "no wait,
 // do it this way" must not have his second thought worked first.
 func TestTwoReaderTextsOfOneChatAreHandedOverInTheOrderTheyArrived(t *testing.T) {
-	probe := &laneProbe{cutDone: make(chan pi.CutOutcome, 4)}
+	probe := &laneProbe{cutDone: make(chan manager.CutOutcome, 4)}
 	b, _ := newRecordBot(t)
 	wireAllPorts(b, probe)
 

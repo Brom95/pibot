@@ -5,8 +5,7 @@ import (
 	"log"
 
 	"github.com/brom/pibot/internal/contract"
-
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 )
 
 // warmMenusAtStartup hands every chat the centre remembers the menu it would have had,
@@ -31,7 +30,7 @@ func (b *Bot) warmMenusAtStartup(ctx context.Context) {
 		lastChat := b.lastChat
 		b.draftMu.Unlock()
 		if lastChat != 0 {
-			chats = []pi.PersistedChat{{ConvID: contract.ConversationIDFromInt64(lastChat)}}
+			chats = []manager.PersistedChat{{ConvID: contract.ConversationIDFromInt64(lastChat)}}
 		}
 	}
 	for _, chat := range chats {

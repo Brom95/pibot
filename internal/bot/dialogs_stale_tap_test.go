@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -18,10 +18,10 @@ type staleTapHarness struct {
 	allPorts
 }
 
-func (h *staleTapHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
-func (h *staleTapHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
-func (h *staleTapHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (h *staleTapHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return nil }
+func (h *staleTapHarness) OpenAnswerableQuestionCount(int64) int              { return 0 }
+func (h *staleTapHarness) AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
 func (h *staleTapHarness) StatusLineEnabled(int64) bool              { return false }
 func (h *staleTapHarness) SetStatusLineEnabled(int64, bool) error    { return nil }

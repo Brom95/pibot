@@ -6,9 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/brom/pibot/internal/pi"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
+
+import "github.com/brom/pibot/internal/manager"
 
 // The live multiSelect of 2026-11-14 05:56-05:59 laid nine questions in front of the reader for one
 // question he was toggling, although rows 3.1-3.3 were green in the tests. The journal says why: the
@@ -28,7 +29,7 @@ import (
 // the run's own goroutine, while this bridge is still working the answer it was just given.
 type lifecycleHarness struct {
 	allPorts
-	held     []pi.OpenDialog
+	held     []manager.OpenDialog
 	onAnswer func() // the asking side, released, asking its next question right now
 	wg       sync.WaitGroup
 }
@@ -44,8 +45,8 @@ func (h *lifecycleHarness) releaseAskingSide() {
 	}()
 }
 
-func (h *lifecycleHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return h.held }
-func (h *lifecycleHarness) OpenAnswerableQuestionCount(int64) int         { return len(h.held) }
+func (h *lifecycleHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return h.held }
+func (h *lifecycleHarness) OpenAnswerableQuestionCount(int64) int              { return len(h.held) }
 
 func (h *lifecycleHarness) drop(token string) {
 	kept := h.held[:0]
@@ -70,9 +71,9 @@ func (h *lifecycleHarness) RefuseDialog(_ int64, token string) bool {
 
 // AnswerSoleQuestion closes the one question the chat holds, and the asking side asks again from inside the
 // answer, exactly as it does over a pipe.
-func (h *lifecycleHarness) AnswerSoleQuestion(_ int64, _ string) (pi.OpenDialog, bool) {
+func (h *lifecycleHarness) AnswerSoleQuestion(_ int64, _ string) (manager.OpenDialog, bool) {
 	if len(h.held) != 1 {
-		return pi.OpenDialog{}, false
+		return manager.OpenDialog{}, false
 	}
 	sole := h.held[0]
 	h.held = h.held[1:]
@@ -105,7 +106,7 @@ func TestTheNextStepOfAToggledQuestionIsDrawnOnItsMessageAlthoughTheAskingSideAs
 	ctx := context.Background()
 	first := []string{"\u2610 in the change", "\u2610 in the rules", "\u2713 Done - send these"}
 	second := []string{"\u2611 in the change", "\u2610 in the rules", "\u2713 Done - send these"}
-	h.held = []pi.OpenDialog{{Token: "186", Prompt: "Where should this live?"}}
+	h.held = []manager.OpenDialog{{Token: "186", Prompt: "Where should this live?"}}
 
 	b.renderQuestion(ctx, 42, "186", "Where should this live?", first, "")
 	if len(ft.sent) != 1 {
@@ -149,7 +150,7 @@ func TestAQuestionAnsweredByTypedWordsEndsOnItsMessageAndLeavesTheNextRunItsOwn(
 	b, ft, h := lifecycleBot(t)
 	ctx := context.Background()
 	shape := []string{"\u2610 in the change", "\u2610 in the rules", "\u2713 Done - send these"}
-	h.held = []pi.OpenDialog{{Token: "188", Prompt: "Where should this live?"}}
+	h.held = []manager.OpenDialog{{Token: "188", Prompt: "Where should this live?"}}
 
 	b.renderQuestion(ctx, 42, "188", "Where should this live?", shape, "")
 	id := ft.sent[0].id
@@ -169,7 +170,7 @@ func TestAQuestionAnsweredByTypedWordsEndsOnItsMessageAndLeavesTheNextRunItsOwn(
 	}
 
 	// The same wording, from another run. It is a different question and stands on a message of its own.
-	h.held = []pi.OpenDialog{{Token: "189", Prompt: "Where should this live?"}}
+	h.held = []manager.OpenDialog{{Token: "189", Prompt: "Where should this live?"}}
 	b.renderQuestion(ctx, 42, "189", "Where should this live?", shape, "")
 	if len(ft.edited) != 1 {
 		t.Fatalf("the answered message was rewritten %d times after his typed answer, want the controls taken off once: %v", len(ft.edited), ft.edited)
@@ -196,7 +197,7 @@ func TestAQuestionAnsweredByTypedWordsLosesItsControls(t *testing.T) {
 	b, ft, h := lifecycleBot(t)
 	ctx := context.Background()
 	options := []string{"\u2610 in the change", "\u2610 in the rules", "\u2713 Done - send these"}
-	h.held = []pi.OpenDialog{{Token: "190", Prompt: "Where should this live?"}}
+	h.held = []manager.OpenDialog{{Token: "190", Prompt: "Where should this live?"}}
 
 	b.renderQuestion(ctx, 42, "190", "Where should this live?", options, "")
 	id := ft.sent[0].id
@@ -228,7 +229,7 @@ func TestAQuestionTheCentreNoLongerHoldsLosesItsControlsWhenTheNextQuestionIsDra
 	b, ft, h := lifecycleBot(t)
 	ctx := context.Background()
 	dead := []string{"\u2610 keep it open", "\u2610 answer now"}
-	h.held = []pi.OpenDialog{{Token: "185", Prompt: "How long should the question stay open?"}}
+	h.held = []manager.OpenDialog{{Token: "185", Prompt: "How long should the question stay open?"}}
 	b.renderQuestion(ctx, 42, "185", "How long should the question stay open?", dead, "")
 	deadID := ft.sent[0].id
 

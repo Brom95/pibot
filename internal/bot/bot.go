@@ -18,7 +18,6 @@ import (
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -50,9 +49,9 @@ type Bot struct {
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
 	// interface, so a test can be given a stand-in for exactly the capabilities it exercises, and a
 	// capability no call site ever reached cannot keep hiding as a member of a god-seam.
-	prompts  pi.PromptRunner
-	sessions pi.ChatSessionBinder
-	catalog  pi.SessionCatalogReader
+	prompts  manager.PromptRunner
+	sessions manager.ChatSessionBinder
+	catalog  manager.SessionCatalogReader
 	// catalogRead is the same centre value asked a different way: which sessions a project holds,
 	// what one session is, and what a finished session holds are capabilities the core already
 	// declares (agent.SessionCatalog), so the bridge asks them through the core's port instead of a
@@ -64,7 +63,7 @@ type Bot struct {
 	// Row 14.3 slice 1 tried to ask this door through the core instead and measured the blockers, recorded in
 	// rows 14.3 and 14.5: the door is keyed by a chat, the chat-to-session registry lives with the
 	// orchestration this centre holds, and the abstraction refuses transport words in its method names.
-	naming pi.SessionNamer
+	naming manager.SessionNamer
 	// sessionKeyMap is this bridge's own mapping between a session file and the short key a session
 	// button carries. It lives here rather than behind the agent seam because the reason it exists is
 	// a Telegram fact - callback_data carries at most 64 bytes, a session record path is far longer -
@@ -90,17 +89,17 @@ type Bot struct {
 	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
 	// so the reader's tap takes effect with the next block and never queues behind the run's end.
 	cadence  manager.StreamCadenceSettings
-	usage    pi.UsageReader
-	commands pi.CommandWarmer
+	usage    manager.UsageReader
+	commands manager.CommandWarmer
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
 	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
 	// once, in the agent adapter's words, never as a chat message.
-	notices pi.RestartNoticeCarrier
+	notices manager.RestartNoticeCarrier
 	// The two capabilities this bridge used to discover by asserting on the whole centre. Row 5.1
 	// already stated the rule that a declared capability is not discovered by a dynamic probe; these are
 	// fields now, and nil states that the capability is absent, which the asks answer with a reason
 	// rather than with a fallback that pretends the capability was asked for.
-	dialogs  pi.DialogDoor
+	dialogs  manager.DialogDoor
 	resumer  agent.Resumer
 	drafts   map[int64]*tui.Draft
 	draftMu  sync.Mutex
@@ -443,7 +442,7 @@ func (b *Bot) menuCommands(ctx context.Context, chatID int64, base []telegram.Co
 // agentCommands returns the commands the currently selected agent exposes via
 // the manager. Failures degrade to no agent commands so the fixed set still
 // works.
-func (b *Bot) agentCommands(ctx context.Context, chatID int64) []pi.AgentCommand {
+func (b *Bot) agentCommands(ctx context.Context, chatID int64) []manager.AgentCommand {
 	if !b.agentWired() {
 		return nil
 	}
@@ -481,8 +480,8 @@ func telegramCommandName(name string) string { return tui.CommandName(name, botM
 // one with its reason, and the bridge writes it out. An empty root still offers nothing of the agent's: with no
 // project resolved for the chat there is no session's command set to advertise, and the journal names that fact
 // as distinct from a chat that has no agent commands (the half of the old rule that stands).
-func offerableAgentCommands(commands []pi.AgentCommand, root string) (offered []pi.AgentCommand, heldBack int, withoutRoot bool) {
-	offered = make([]pi.AgentCommand, 0, len(commands))
+func offerableAgentCommands(commands []manager.AgentCommand, root string) (offered []manager.AgentCommand, heldBack int, withoutRoot bool) {
+	offered = make([]manager.AgentCommand, 0, len(commands))
 	if root == "" && len(commands) > 0 {
 		// Every one of them is held back because the project the chat works in is unknown, which is a
 		// different fact from "this chat has no session commands" - the journal has to tell them apart.
@@ -491,7 +490,7 @@ func offerableAgentCommands(commands []pi.AgentCommand, root string) (offered []
 	return commands, 0, false
 }
 
-func presentAgentCommands(commands []pi.AgentCommand) []agentCommandPresentation {
+func presentAgentCommands(commands []manager.AgentCommand) []agentCommandPresentation {
 	inputs := make([]tui.AgentCommandInput, 0, len(commands))
 	for _, c := range commands {
 		inputs = append(inputs, tui.AgentCommandInput{Name: c.Name, Description: c.Description, Source: c.Source})
@@ -584,7 +583,7 @@ func New(cfg *config.Config, records agent.SessionRecords, live agent.LiveAgentP
 		return nil, fmt.Errorf("telegram bot token is not configured")
 	}
 	tg := telegram.New(cfg.TelegramBotToken)
-	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
+	pm := manager.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
 	// Row 16.5 of layered-module-architecture: the side that raises live agents is built by the root and
 	// handed down, so the centre stops naming it. It arrives as a bundle of ports, exactly as the reading
 	// of the agent's records does one line below.
@@ -3375,8 +3374,8 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) tui.StatusLinePart
 	// is never created for the sake of this word either - a chat that put every element in its header keeps
 	// having no footer, which is what its own settings say (statusline-element-placement).
 	if len(footerParts) > 0 {
-		if arrival := b.prompts.LastPromptArrival(chatID); arrival != pi.ArrivalNone {
-			footerParts = append(footerParts, tui.StatuslineArrival(arrival == pi.ArrivalJoined))
+		if arrival := b.prompts.LastPromptArrival(chatID); arrival != manager.ArrivalNone {
+			footerParts = append(footerParts, tui.StatuslineArrival(arrival == manager.ArrivalJoined))
 		}
 	}
 	if len(footerParts) > 0 {
@@ -3652,7 +3651,7 @@ func (b *Bot) HandlePrompt(ctx context.Context, msg *telegram.TelegramMessage) e
 	// which is what lets a restarted bridge act on it instead of guessing.
 	b.runs.OpenRun(chatRef(msg.Chat.ID), b.catalog.LastSession(msg.Chat.ID))
 
-	pi.Trace(ctx, msg.Chat.ID, "dispatch", text)
+	manager.Trace(ctx, msg.Chat.ID, "dispatch", text)
 	if err := b.prompts.SendPrompt(ctx, msg.Chat.ID, dir, text, images, attachments); err != nil {
 		b.runs.CloseRun(chatRef(msg.Chat.ID))
 		// The record closed without a run ever starting, so this is the settle point this

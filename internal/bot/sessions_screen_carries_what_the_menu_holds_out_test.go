@@ -23,7 +23,7 @@ import (
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -47,10 +47,10 @@ func postRemovalPiCommands(t *testing.T) []capturedCommandEntry {
 	return captured
 }
 
-func agentCommandFixtures(captured []capturedCommandEntry) []pi.AgentCommand {
-	cmds := make([]pi.AgentCommand, 0, len(captured))
+func agentCommandFixtures(captured []capturedCommandEntry) []manager.AgentCommand {
+	cmds := make([]manager.AgentCommand, 0, len(captured))
 	for _, c := range captured {
-		cmds = append(cmds, pi.AgentCommand{
+		cmds = append(cmds, manager.AgentCommand{
 			Name: c.Name, Description: c.Description, Source: c.Source,
 			SourcePath: c.SourceInfo.Path, Origin: c.SourceInfo.Origin, Scope: c.SourceInfo.Scope,
 		})

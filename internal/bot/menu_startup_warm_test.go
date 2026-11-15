@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 )
 
 // Row 4.14 is the reader-visible half of row 4.12: a command list the interface declares
@@ -27,7 +27,7 @@ import (
 // whose composition names the agent's commands, and a warm that fails still leaves the
 // reader with the interface's declared half.
 
-func warmedMenuHarness(answers []pi.AgentCommand, chats []pi.PersistedChat, warmErr error) *stubAgent {
+func warmedMenuHarness(answers []manager.AgentCommand, chats []manager.PersistedChat, warmErr error) *stubAgent {
 	return &stubAgent{
 		lastDir:        "/tmp/remembered-project",
 		agentCommands:  answers,
@@ -44,7 +44,7 @@ func TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer(t
 
 	answers := agentCommandsUnderRoot("/tmp/remembered-project", 3)
 	ft := &fakeTransport{}
-	h := warmedMenuHarness(answers, []pi.PersistedChat{
+	h := warmedMenuHarness(answers, []manager.PersistedChat{
 		{ConvID: convOf(42), Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
 		{ConvID: convOf(43), Dir: "/tmp/other-project", Session: ""},
 	}, nil)
@@ -86,7 +86,7 @@ func TestAStartupWarmThatFailedLeavesTheReaderTheInterfacesOwnMenu(t *testing.T)
 	defer log.SetOutput(os.Stderr)
 
 	ft := &fakeTransport{}
-	h := warmedMenuHarness(agentCommandsForFallbackTest(3), []pi.PersistedChat{
+	h := warmedMenuHarness(agentCommandsForFallbackTest(3), []manager.PersistedChat{
 		{ConvID: convOf(42), Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
 	}, errors.New("the agent refused"))
 	agentStub2 := h

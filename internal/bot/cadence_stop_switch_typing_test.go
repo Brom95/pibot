@@ -27,7 +27,6 @@ import (
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -293,7 +292,7 @@ func TestTheIndicatorGoesQuietBehindTheQuestionTheChatWasShown(t *testing.T) {
 	// The agent asks, the chat is shown the question with its controls, and the centre holds the token the
 	// controls carry. This test holds that ledger by the handle the question was rendered under.
 	b.renderQuestion(ctx, 15, "q-15", "Which shape should this take?", []string{"the recommended one", "the other"}, "the recommended one")
-	door.byChat = map[int64][]pi.OpenDialog{15: {{Token: "q-15", Prompt: "Which shape should this take?", Kind: agent.DialogText}}}
+	door.byChat = map[int64][]manager.OpenDialog{15: {{Token: "q-15", Prompt: "Which shape should this take?", Kind: agent.DialogText}}}
 
 	// Only the chat that is being asked is due for a renewal: the second chat's indicator is fresh, so
 	// anything the loop puts up this turn would be the parked chat's.

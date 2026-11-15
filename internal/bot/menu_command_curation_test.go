@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -83,9 +83,9 @@ func TestTheTelegramCommandMenuOffersEveryCommandTheAgentReports(t *testing.T) {
 	}
 	captured := capturedPiCommands20261106(t)
 
-	var cmds []pi.AgentCommand
+	var cmds []manager.AgentCommand
 	for _, c := range captured {
-		cmds = append(cmds, pi.AgentCommand{
+		cmds = append(cmds, manager.AgentCommand{
 			Name: c.Name, Description: c.Description, Source: c.Source,
 			SourcePath: c.SourceInfo.Path, Origin: c.SourceInfo.Origin, Scope: c.SourceInfo.Scope,
 		})
@@ -183,9 +183,9 @@ func TestTheOfferAfterThisProjectShipsNoExtension(t *testing.T) {
 		t.Fatalf("the post-removal capture answers %d commands, expected the 17 measured", len(captured))
 	}
 
-	cmds := make([]pi.AgentCommand, 0, len(captured))
+	cmds := make([]manager.AgentCommand, 0, len(captured))
 	for _, c := range captured {
-		cmds = append(cmds, pi.AgentCommand{
+		cmds = append(cmds, manager.AgentCommand{
 			Name: c.Name, Description: c.Description, Source: c.Source,
 			SourcePath: c.SourceInfo.Path, Origin: c.SourceInfo.Origin, Scope: c.SourceInfo.Scope,
 		})
@@ -256,10 +256,10 @@ func TestAWarmedAnswerWithNoProjectRootOffersOnlyBridgeNamesAndSaysWhy(t *testin
 // it - must not be registered behind that name. The menu carries exactly one logs, and it resolves to this
 // bridge, not to the agent (row 2.2 of command-menu-carries-this-project).
 func TestABridgeOwnNameIsNotTakenByAnAgentCommand(t *testing.T) {
-	foreign := pi.AgentCommand{Name: "logs", Description: "read the journal", Source: "extension", Origin: "package", Scope: "user", SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-some-journal/dist/logs.js"}
-	own := pi.AgentCommand{Name: "logs", Description: "this project's own logs command", Source: "extension", Scope: "project", SourcePath: agentCommandsTestRoot + "/pi-extensions/logs/extensions/logs.ts"}
+	foreign := manager.AgentCommand{Name: "logs", Description: "read the journal", Source: "extension", Origin: "package", Scope: "user", SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-some-journal/dist/logs.js"}
+	own := manager.AgentCommand{Name: "logs", Description: "this project's own logs command", Source: "extension", Scope: "project", SourcePath: agentCommandsTestRoot + "/pi-extensions/logs/extensions/logs.ts"}
 
-	for name, command := range map[string]pi.AgentCommand{"installed in the reader environment": foreign, "shipped by this project": own} {
+	for name, command := range map[string]manager.AgentCommand{"installed in the reader environment": foreign, "shipped by this project": own} {
 		t.Run(name, func(t *testing.T) {
 			ft := &fakeTransport{}
 			b := menuBot(t, ft, command)
@@ -299,47 +299,47 @@ func TestTheOfferAsksNothingAboutWhoShipsACommand(t *testing.T) {
 	}
 	rows := []struct {
 		what      string
-		command   pi.AgentCommand
+		command   manager.AgentCommand
 		wantOffer bool
 	}{
 		{
 			what:      "a prompt template this project ships",
-			command:   pi.AgentCommand{Name: "opsx-apply", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/prompts/opsx-apply.md"},
+			command:   manager.AgentCommand{Name: "opsx-apply", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/prompts/opsx-apply.md"},
 			wantOffer: true,
 		},
 		{
 			what:      "an extension command this project ships, carried by a path inside the root",
-			command:   pi.AgentCommand{Name: "goal-close", Source: "extension", Origin: "package", Scope: "user", SourcePath: rootAbs + "/pi-extensions/goal/extensions/goal.ts"},
+			command:   manager.AgentCommand{Name: "goal-close", Source: "extension", Origin: "package", Scope: "user", SourcePath: rootAbs + "/pi-extensions/goal/extensions/goal.ts"},
 			wantOffer: true,
 		},
 		{
 			what:      "a skill this project ships, which the reader's own list carries like any other command",
-			command:   pi.AgentCommand{Name: "skill:ask-the-master", Source: "skill", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/skills/ask-the-master/SKILL.md"},
+			command:   manager.AgentCommand{Name: "skill:ask-the-master", Source: "skill", Origin: "top-level", Scope: "project", SourcePath: rootAbs + "/.pi/skills/ask-the-master/SKILL.md"},
 			wantOffer: true,
 		},
 		{
 			what:      "an extension command the reader installed as a package in his own agent environment",
-			command:   pi.AgentCommand{Name: "logs", Source: "extension", Origin: "package", Scope: "user", SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-background-tasks/dist/extensions/background-tasks.js"},
+			command:   manager.AgentCommand{Name: "logs", Source: "extension", Origin: "package", Scope: "user", SourcePath: "/home/brom/.pi/agent/npm/node_modules/pi-background-tasks/dist/extensions/background-tasks.js"},
 			wantOffer: true,
 		},
 		{
 			what:      "a command the agent ships itself, whose source names a source id where a path belongs",
-			command:   pi.AgentCommand{Name: "mcp", Source: "extension", Origin: "top-level", Scope: "temporary", SourcePath: "builtin:mcp"},
+			command:   manager.AgentCommand{Name: "mcp", Source: "extension", Origin: "top-level", Scope: "temporary", SourcePath: "builtin:mcp"},
 			wantOffer: true,
 		},
 		{
 			what:      "a command whose answer carries no source path at all",
-			command:   pi.AgentCommand{Name: "somewhere", Source: "extension", Origin: "top-level", Scope: "user", SourcePath: ""},
+			command:   manager.AgentCommand{Name: "somewhere", Source: "extension", Origin: "top-level", Scope: "user", SourcePath: ""},
 			wantOffer: true,
 		},
 		{
 			what:      "a relative value where an absolute path belongs, which is still the reader's command",
-			command:   pi.AgentCommand{Name: "relative", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: ".pi/prompts/relative.md"},
+			command:   manager.AgentCommand{Name: "relative", Source: "prompt", Origin: "top-level", Scope: "project", SourcePath: ".pi/prompts/relative.md"},
 			wantOffer: true,
 		},
 	}
 
-	cmds := make([]pi.AgentCommand, 0, len(rows))
+	cmds := make([]manager.AgentCommand, 0, len(rows))
 	for _, r := range rows {
 		cmds = append(cmds, r.command)
 	}

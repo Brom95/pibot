@@ -14,7 +14,7 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -59,7 +59,7 @@ func (h *restarterHarness) RequestServiceRestart(ctx context.Context) error {
 func restartBot(t *testing.T, h allPorts) *Bot {
 	t.Helper()
 	b, _ := newReconcileBot(t, h)
-	if restarter, ok := h.(pi.ServiceRestarter); ok {
+	if restarter, ok := h.(manager.ServiceRestarter); ok {
 		b.SetRestartDoor(testRestartDoor{restarter: restarter})
 	}
 	return b
@@ -68,7 +68,7 @@ func restartBot(t *testing.T, h allPorts) *Bot {
 // testRestartDoor is a test-only adapter: it turns a harness that answers RequestServiceRestart into
 // the door the bridge is handed.
 type testRestartDoor struct {
-	restarter pi.ServiceRestarter
+	restarter manager.ServiceRestarter
 }
 
 func (d testRestartDoor) RequestRestart(ctx context.Context, cause contract.StopCause) error {
@@ -123,7 +123,7 @@ func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 	}{
 		{"no session bound", &stubAgent{}},
 		{"session bound", &stubAgent{lastDir: "/tmp/some-project"}},
-		{"the agent offers the same name", &stubAgent{lastDir: "/tmp/some-project", agentCommands: []pi.AgentCommand{{Name: "restart", Description: "agent's own"}}}},
+		{"the agent offers the same name", &stubAgent{lastDir: "/tmp/some-project", agentCommands: []manager.AgentCommand{{Name: "restart", Description: "agent's own"}}}},
 	}
 	for _, tc := range cases {
 		ft := &fakeTransport{}

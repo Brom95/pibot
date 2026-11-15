@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -24,7 +24,7 @@ func TestTheAgentAnswerTheBridgePresentsIsSomethingTelegramCanTake(t *testing.T)
 	if err != nil {
 		t.Fatalf("the captured agent command answer is missing: %v", err)
 	}
-	var captured []pi.AgentCommand
+	var captured []manager.AgentCommand
 	if err := json.Unmarshal(raw, &captured); err != nil {
 		t.Fatalf("the captured agent command answer does not read: %v", err)
 	}
@@ -62,13 +62,13 @@ func TestTheAgentAnswerTheBridgePresentsIsSomethingTelegramCanTake(t *testing.T)
 // capturedAgentCommands reads the verbatim answer the real pi on this machine gave to
 // get_commands for this project on 2026-11-03, which is the input the menu composition
 // has to carry: 35 extension, 6 prompt and 8 skill entries.
-func capturedAgentCommands(t *testing.T) []pi.AgentCommand {
+func capturedAgentCommands(t *testing.T) []manager.AgentCommand {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/live_pi_commands.json")
 	if err != nil {
 		t.Fatalf("the captured agent command answer is missing: %v", err)
 	}
-	var captured []pi.AgentCommand
+	var captured []manager.AgentCommand
 	if err := json.Unmarshal(raw, &captured); err != nil {
 		t.Fatalf("the captured agent command answer does not read: %v", err)
 	}

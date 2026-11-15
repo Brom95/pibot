@@ -7,7 +7,6 @@ import (
 
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
@@ -24,12 +23,12 @@ type reaskHarness struct {
 func (h *reaskHarness) AnswerDialogIndex(_ int64, _ string, _ int) bool { return false }
 func (h *reaskHarness) RefuseDialog(_ int64, _ string) bool             { return false }
 
-func (h *reaskHarness) AnswerSoleQuestion(_ int64, _ string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (h *reaskHarness) AnswerSoleQuestion(_ int64, _ string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
 
-func (h *reaskHarness) OpenAnswerableQuestionCount(_ int64) int         { return 0 }
-func (h *reaskHarness) OpenAnswerableQuestions(_ int64) []pi.OpenDialog { return nil }
+func (h *reaskHarness) OpenAnswerableQuestionCount(_ int64) int              { return 0 }
+func (h *reaskHarness) OpenAnswerableQuestions(_ int64) []manager.OpenDialog { return nil }
 
 func (h *reaskHarness) MarkQuestionShown(chatID int64, token string, onMessage string) {
 	h.shown = append(h.shown, token+"@"+onMessage)

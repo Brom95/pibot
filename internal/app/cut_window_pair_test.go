@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 )
 
 // Row 12.5 of `emergency-stop-for-runs` put a bound the drain had never named onto its own clock: the
@@ -20,9 +19,9 @@ import (
 // performs the cut on one number. A drain that gives up on a run before the cut's own bound is spent is
 // racing a mechanism it started itself, so the two numbers may not be allowed to become two opinions.
 func TestTheDrainsCutBoundIsTheWaitTheCutItselfUses(t *testing.T) {
-	if manager.DefaultDrainCut != time.Duration(pi.DefaultCutWait) {
+	if manager.DefaultDrainCut != time.Duration(manager.DefaultCutWait) {
 		t.Fatalf("the drain counts %v of cut before it calls a run uncuttable, while the layer that performs the cut waits %v for the agent's end of work: one of the two is describing the other wrongly",
-			manager.DefaultDrainCut, time.Duration(pi.DefaultCutWait))
+			manager.DefaultDrainCut, time.Duration(manager.DefaultCutWait))
 	}
 }
 

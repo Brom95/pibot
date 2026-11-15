@@ -23,7 +23,6 @@ import (
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -754,15 +753,15 @@ func TestThePlainRungOfARedrawCarriesTelegramSafeText(t *testing.T) {
 // questions the reader still owes an answer to, they belong to the chat that was asked, and every ask is
 // counted - so a test can prove which fact the bridge decided from, not only what it did with it.
 type heldQuestionDoor struct {
-	byChat map[int64][]pi.OpenDialog
+	byChat map[int64][]manager.OpenDialog
 	asks   int
 }
 
 func (d *heldQuestionDoor) hold(chatID int64, prompt string) {
 	if d.byChat == nil {
-		d.byChat = map[int64][]pi.OpenDialog{}
+		d.byChat = map[int64][]manager.OpenDialog{}
 	}
-	d.byChat[chatID] = append(d.byChat[chatID], pi.OpenDialog{
+	d.byChat[chatID] = append(d.byChat[chatID], manager.OpenDialog{
 		Token:  "q-" + prompt,
 		Prompt: prompt,
 		Kind:   agent.DialogText,
@@ -789,10 +788,10 @@ func (d *heldQuestionDoor) RefuseDialog(chatID int64, token string) bool {
 	return false
 }
 
-func (d *heldQuestionDoor) AnswerSoleQuestion(chatID int64, value string) (pi.OpenDialog, bool) {
+func (d *heldQuestionDoor) AnswerSoleQuestion(chatID int64, value string) (manager.OpenDialog, bool) {
 	open := d.byChat[chatID]
 	if len(open) != 1 {
-		return pi.OpenDialog{}, false
+		return manager.OpenDialog{}, false
 	}
 	one := open[0]
 	d.byChat[chatID] = nil
@@ -803,7 +802,7 @@ func (d *heldQuestionDoor) OpenAnswerableQuestionCount(chatID int64) int {
 	return len(d.byChat[chatID])
 }
 
-func (d *heldQuestionDoor) OpenAnswerableQuestions(chatID int64) []pi.OpenDialog {
+func (d *heldQuestionDoor) OpenAnswerableQuestions(chatID int64) []manager.OpenDialog {
 	d.asks++
 	return d.byChat[chatID]
 }

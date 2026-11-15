@@ -5,7 +5,6 @@ import (
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 )
 
 // The per-port stand-ins a bridge test can be given. The shared record (stubAgent, renamed from the
@@ -15,15 +14,15 @@ import (
 // which is what row 3.5 exists to make possible, and what the old single god-seam forced every test to
 // fake whether it wanted to or not.
 type stubPorts struct {
-	prompts    pi.PromptRunner
-	sessions   pi.ChatSessionBinder
-	catalog    pi.SessionCatalogReader
+	prompts    manager.PromptRunner
+	sessions   manager.ChatSessionBinder
+	catalog    manager.SessionCatalogReader
 	projects   agent.ProjectSource
 	verbosity  manager.VerbositySettings
 	statusline manager.StatuslineSettings
 	cadence    manager.StreamCadenceSettings
-	usage      pi.UsageReader
-	commands   pi.CommandWarmer
+	usage      manager.UsageReader
+	commands   manager.CommandWarmer
 }
 
 type stubRuns struct{ *stubAgent }
@@ -48,20 +47,20 @@ func (f *stubAgent) NoteCutRun(chatID int64, reason string) {
 }
 
 type allPorts interface {
-	pi.PromptRunner
-	pi.ChatSessionBinder
-	pi.SessionCatalogReader
+	manager.PromptRunner
+	manager.ChatSessionBinder
+	manager.SessionCatalogReader
 	// agent.SessionCatalog is the core's own session port, which is what the bridge asks a session
 	// listing, a single session, and a finished session's exchanges through since row 3.4 closed. It is
 	// installed as its own field rather than folded into pi.SessionCatalogReader because the two ask the
 	// same centre value with different names: one is the centre's own reader port, the other is the core's.
 	agent.SessionCatalog
-	pi.SessionNamer
+	manager.SessionNamer
 	manager.VerbositySettings
 	manager.StatuslineSettings
-	pi.UsageReader
-	pi.CommandWarmer
-	pi.RestartNoticeCarrier
+	manager.UsageReader
+	manager.CommandWarmer
+	manager.RestartNoticeCarrier
 }
 
 // wireAllPorts installs one value across every port. Wiring a bridge through this says the stand-in
@@ -87,7 +86,7 @@ func wireAllPorts(b *Bot, h allPorts) {
 	b.usage = h
 	b.commands = h
 	b.notices = h
-	if door, ok := h.(pi.DialogDoor); ok {
+	if door, ok := h.(manager.DialogDoor); ok {
 		b.dialogs = door
 	}
 	if resumer, ok := h.(agent.Resumer); ok {

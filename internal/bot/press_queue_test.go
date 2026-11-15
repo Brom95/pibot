@@ -10,7 +10,6 @@ import (
 
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -191,13 +190,13 @@ func (h *blockingHarness) SendPrompt(ctx context.Context, chatID int64, dir stri
 }
 
 func (h *blockingHarness) RefuseDialog(chatID int64, token string) bool { return true }
-func (h *blockingHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (h *blockingHarness) AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
-func (h *blockingHarness) OpenAnswerableQuestionCount(int64) int         { return 0 }
-func (h *blockingHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return nil }
-func (h *blockingHarness) StatusLineEnabled(int64) bool                  { return false }
-func (h *blockingHarness) SetStatusLineEnabled(int64, bool) error        { return nil }
+func (h *blockingHarness) OpenAnswerableQuestionCount(int64) int              { return 0 }
+func (h *blockingHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return nil }
+func (h *blockingHarness) StatusLineEnabled(int64) bool                       { return false }
+func (h *blockingHarness) SetStatusLineEnabled(int64, bool) error             { return nil }
 
 // ListSessions is answered with an empty list: this test is about when a press is answered, not about what a
 // session screen looks like.
@@ -208,12 +207,12 @@ func (h *blockingHarness) Sessions(context.Context, string) ([]agent.SessionMeta
 // The rest of the centre this test stands on answers with emptiness: the screens the bridge builds out of
 // these answers are not what this test is about, and a stub that panics the moment the bridge asks a question
 // it never promised to answer would hide the fact these tests drive the poll loop at all.
-func (h *blockingHarness) AgentCommands(context.Context, int64) ([]pi.AgentCommand, error) {
+func (h *blockingHarness) AgentCommands(context.Context, int64) ([]manager.AgentCommand, error) {
 	return nil, nil
 }
 func (h *blockingHarness) RefreshAgentCommands(context.Context, int64) error { return nil }
 func (h *blockingHarness) HasAgentCommands(int64) bool                       { return false }
-func (h *blockingHarness) PersistedChats() []pi.PersistedChat                { return nil }
+func (h *blockingHarness) PersistedChats() []manager.PersistedChat           { return nil }
 func (h *blockingHarness) WarmAgentCommands(context.Context, int64) error    { return nil }
 func (h *blockingHarness) DetailLevels(int64) manager.DetailLevels           { return manager.DetailLevels{} }
 func (h *blockingHarness) ProjectDirs() []string                             { return nil }

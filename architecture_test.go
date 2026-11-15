@@ -48,16 +48,15 @@ var transitionalArrows = map[string]transitionalRow{
 	// TestOnlyTheCompositionRootNamesAConcreteAdapter. 5.x moves it to internal/manager and its row
 	// shrinks to contract, agent and ui.
 	"internal/bot": {
-		imports: []string{"internal/agent", "internal/config", "internal/contract", "internal/manager", "internal/pi", "internal/telegram", "internal/ui/telegram"},
+		imports: []string{"internal/agent", "internal/config", "internal/contract", "internal/manager", "internal/telegram", "internal/ui/telegram"},
 		because: "the bridge is still the transitional centre: it holds the Telegram transport, the harness seam, the draft/buffer formatting and the state file, all of which group 5 hands to the centre and group 6 to the transport. It points at the centre for the run-ledger facts and the resume rules: 5.1 moved the records and the ladder, while the document that holds them and the atomic write are still written here, so this edge exists until the ledger storage moves too. And since 6.2 it points at the abstraction: the resume orchestration lives in the centre, which drives the adapter's capability through agent.Resumer, and the bridge discovers that capability instead of declaring a seam of its own (pi.Resumer and pi.RestartNotice were deleted in the same step). The edge is the one the final row already allows; 9.1 deletes this package and the edge with it",
 	},
-	// The transitional harness seam. It names the concrete agent adapter because it *is* today's
-	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
-	// bounded and re-checked below. 9.3 deletes this package.
-	"internal/pi": {
-		imports: []string{"internal/agent", "internal/contract", "internal/manager"},
-		because: "the orchestration centre, dissolved by 9.3. It stopped talking to the concrete agent side with row 16.5 of layered-module-architecture (2026-11-15): the launcher is built by the composition root and reaches the centre only as the bundle of ports agent.LiveAgentPorts, so no name of one agent's protocol crosses this edge any more. It still asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too. Since row 16.12 it asks the centre for the one shortening contract as well: the formatting leaf that used to hold it is deleted, and a second copy in the seam is what 9.1 exists to refuse",
-	},
+	// The transitional harness seam package `internal/pi` is gone: row 16.13 of
+	// layered-module-architecture moved its run machinery into the centre, so the code that this row used
+	// to sign for is now governed by the centre's own row above. What the merge did not do is move any
+	// knowledge: the row for internal/pi listed agent, contract and manager, and the merged package reads
+	// those same three plus the presentation port it already took.
+
 	"internal/config": {
 		imports: nil,
 		because: "configuration is a leaf: it reads a settings file and knows nothing about the layers",
@@ -144,9 +143,6 @@ func TestPackageDependencyArrows(t *testing.T) {
 		}
 		for _, imp := range pkg.internalImports() {
 			if !contains(allowed, imp) {
-				if pkg.rel == "internal/pi" && imp == "internal/agent/pi" {
-					continue // the declared exception, audited below
-				}
 				t.Errorf("%s imports %s, which %s rules do not allow\n  %s rules allow: %s\n  the package declares imports: %s",
 					pkg.rel, imp, kind, kind, strings.Join(allowed, ", "), strings.Join(pkg.internalImports(), ", "))
 			}

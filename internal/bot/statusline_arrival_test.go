@@ -12,9 +12,9 @@ import (
 	"context"
 	"strings"
 	"testing"
-
-	"github.com/brom/pibot/internal/pi"
 )
+
+import "github.com/brom/pibot/internal/manager"
 
 // TestStatusLineFooterSaysTheReadersTextJoinedTheRun: the agent said it queued the reader's text into the run
 // that was going, and the footer says that much - and only that much. The kernel's own answer about a steer
@@ -22,7 +22,7 @@ import (
 // 1.1), so a footer claiming the agent has the words would say more than the bridge knows.
 func TestStatusLineFooterSaysTheReadersTextJoinedTheRun(t *testing.T) {
 	b, ft, agentStub := newStatusLineBot(t, "running", map[string]string{"state": "footer"})
-	agentStub.arrival = pi.ArrivalJoined
+	agentStub.arrival = manager.ArrivalJoined
 
 	b.StreamStartHandler(context.Background(), 42)
 
@@ -45,7 +45,7 @@ func TestStatusLineFooterSaysTheReadersTextJoinedTheRun(t *testing.T) {
 // not allow extension commands under steering at all (docs/rpc-commands.md:48).
 func TestStatusLineFooterSaysTheReadersTextWaitsForItsRun(t *testing.T) {
 	b, ft, agentStub := newStatusLineBot(t, "running", map[string]string{"state": "footer"})
-	agentStub.arrival = pi.ArrivalWaiting
+	agentStub.arrival = manager.ArrivalWaiting
 
 	b.StreamStartHandler(context.Background(), 42)
 
@@ -65,7 +65,7 @@ func TestStatusLineFooterSaysTheReadersTextWaitsForItsRun(t *testing.T) {
 // way. The footer is asserted to be exactly what the configured elements alone write.
 func TestStatusLineFooterUnchangedWhenTheChatHasNothingInFlight(t *testing.T) {
 	b, ft, agentStub := newStatusLineBot(t, "running", map[string]string{"state": "footer"})
-	agentStub.arrival = pi.ArrivalNone
+	agentStub.arrival = manager.ArrivalNone
 
 	b.StreamStartHandler(context.Background(), 42)
 
@@ -88,7 +88,7 @@ func TestArrivalWordNeverCreatesAFooter(t *testing.T) {
 	b, ft, agentStub := newStatusLineBot(t, "running", map[string]string{
 		"state": "header", "project": "header", "context": "header", "tokens": "header", "session": "header",
 	})
-	agentStub.arrival = pi.ArrivalJoined
+	agentStub.arrival = manager.ArrivalJoined
 
 	b.StreamStartHandler(context.Background(), 42)
 
@@ -106,7 +106,7 @@ func TestArrivalWordNeverCreatesAFooter(t *testing.T) {
 // sending anyway, and the bridge sends nothing of its own about the steering.
 func TestArrivalWordTravelsOnEveryMessageOfTheRunWithoutANewOne(t *testing.T) {
 	b, ft, agentStub := newStatusLineBot(t, "running", map[string]string{"state": "footer"})
-	agentStub.arrival = pi.ArrivalJoined
+	agentStub.arrival = manager.ArrivalJoined
 	ctx := context.Background()
 	b.StreamStartHandler(ctx, 42)
 

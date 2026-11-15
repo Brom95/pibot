@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/pi"
+	"github.com/brom/pibot/internal/manager"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 )
 
@@ -37,12 +37,12 @@ type agentQuestionHarness struct {
 	// stubAgent carries the ports a run touches that this row is not about (the draft door, the agent
 	// door, the status line), so the run path here behaves exactly as it does in every other bridge test.
 	stubAgent
-	open     []pi.OpenDialog
+	open     []manager.OpenDialog
 	refused  []string
 	answered []string
 }
 
-func (h *agentQuestionHarness) OpenAnswerableQuestions(int64) []pi.OpenDialog { return h.open }
+func (h *agentQuestionHarness) OpenAnswerableQuestions(int64) []manager.OpenDialog { return h.open }
 
 func (h *agentQuestionHarness) OpenAnswerableQuestionCount(int64) int { return len(h.open) }
 
@@ -56,8 +56,8 @@ func (h *agentQuestionHarness) RefuseDialog(_ int64, token string) bool {
 	return true
 }
 
-func (h *agentQuestionHarness) AnswerSoleQuestion(int64, string) (pi.OpenDialog, bool) {
-	return pi.OpenDialog{}, false
+func (h *agentQuestionHarness) AnswerSoleQuestion(int64, string) (manager.OpenDialog, bool) {
+	return manager.OpenDialog{}, false
 }
 
 // agentQuestionBridge builds a bridge wired through one centre, with the state a run leaves behind: the
@@ -118,7 +118,7 @@ func allDeliveries(ft *fakeTransport) []delivered {
 // as the run's answer text and never as its outcome line. The run then closes with its own words, and
 // those words are a different message from the one the question rode on.
 func TestAQuestionFromTheAgentReachesTheReaderOnControlsAndNeverAsAnAnswer(t *testing.T) {
-	h := &agentQuestionHarness{open: []pi.OpenDialog{{Token: "11", Prompt: agentQuestionPrompt}}}
+	h := &agentQuestionHarness{open: []manager.OpenDialog{{Token: "11", Prompt: agentQuestionPrompt}}}
 	b, ft := agentQuestionBridge(t, h)
 
 	askAgentQuestion(b)
@@ -189,7 +189,7 @@ func TestAQuestionTheCentreStillHoldsOpenKeepsItsControlsWhileItsRunCloses(t *te
 	// The harness holds the question with no kind spelled out on purpose: the interface reaches the question
 	// through the centre's event - a handle, a prompt, options - and never asks what kind of dialog the
 	// asking side built, because that kind is the asking side's own concept (design D2).
-	h := &agentQuestionHarness{open: []pi.OpenDialog{{Token: "11", Prompt: agentQuestionPrompt}}}
+	h := &agentQuestionHarness{open: []manager.OpenDialog{{Token: "11", Prompt: agentQuestionPrompt}}}
 	b, ft := agentQuestionBridge(t, h)
 
 	askAgentQuestion(b)
@@ -251,7 +251,7 @@ func TestARefusalTapOnAnAgentQuestionIsCarriedAsTheReadersOwnRefusal(t *testing.
 	const prompt = "Как назвать выбор?"
 	cb := tappedCallback(t, -1)
 	chat := strconv.FormatInt(cb.Message.Chat.ID, 10)
-	h := &agentQuestionHarness{open: []pi.OpenDialog{{Token: "7", Prompt: prompt}}}
+	h := &agentQuestionHarness{open: []manager.OpenDialog{{Token: "7", Prompt: prompt}}}
 	b, ft := agentQuestionBridge(t, h)
 
 	b.handleStreamEvent(context.Background(), contract.Event{
