@@ -1582,6 +1582,30 @@ note still run, and the bridge asks the core, not the adapter.
     `internal/ui` cannot import `internal/manager` - the cycle that row names) or one narrow interface per
     settings family declared in the interface core; measure both against
     `TestConceptsAreDeclaredOnceInTheTree` and the arrow table before writing a port.
+  - **The door the measured run chose, and what landed (commit `a3ce6ad`).** Option (b): one narrow port per
+    settings family, declared at the home of the values it carries - `internal/manager/settings_ports.go`,
+    where `DetailLevels`, `DetailLevel` and `Cadence` are already declared. Option (a) was ruled out by the
+    note above and by the measurement, not by taste: `manager.Centre` answers `Details`/`SetDetail` by
+    refusing (`internal/manager/centre.go:159-164`), and 26 bridge call sites speak codes and `string`, so
+    taking `ui.Host` would mean moving the detail and statusline machinery before the settings could move -
+    it also drags the eight asks row 5.2 lists, because `SetDetail` is where the interface-side and
+    centre-side paths fork today. The three ports left `internal/pi/ports.go`; the bridge's three fields read
+    `manager.X`; the compile-time proof that the engine value answers the three stays on the side that knows
+    the answerer, spelled at the port's home; and the cadence port gained the assertion it never had (the gap
+    row 9.4 named). The seam guard learned the category: `movedHome` counts the twelve members whose port
+    declaration moved to the home of their values, three of them members added since the old seam, and the
+    40-member total still closes. Tests with their original names: 28 matching `Detail|StatusLine|Cadence`
+    pass in `internal/bot`, and `go test ./...` is green across the tree.
+  - **The rest of this row is one number: 103 lines.** The twelve methods that answer these ports are still
+    the engine value's, spread over `internal/pi/manager.go:686-1564`. They read the centre's own state, not
+    their own fields - `StatusLineEnabled` asks `m.bindings.Get(chatID)` and falls back to
+    `manager.StatusLineDefaultEnabled` - so the values are already the centre's and only the readers sit on
+    the engine. The next slice moves those 103 lines onto a value of `internal/manager` and hands that value
+    to the bridge's three fields (`internal/bot/bot.go:596` hands one `pm` to every port field today), which
+    is also the half of row 5.2 that refuses `StatusChoices`/`SetStatusChoice` for want of the statusline
+    settings in the centre. Nothing about behaviour changes: same keys, same stored values, same refusals. The
+    row stays open because its Verify line asks that the bridge ask the core, and a read of a settings value
+    still reaches the engine until those readers move.
 - [ ] **16.7 belongs to 14.3: the readers move.** The session catalog, the usage records and the trace of a turn are
 asked of the core. Verify: the tests named in 14.3's note still run, and no read of a records shape reaches  
 `internal/agent/pi` from `internal/pi`.
