@@ -148,20 +148,28 @@ func (a *fakeAgent) Revive(_ context.Context, conv contract.ConversationID) erro
 	return a.reviveErr
 }
 
+// promptMu guards the sends and their answers: the wake-up drive sends on a context of its own, so a
+// test reads these fields while the centre is still sending.
+var promptMu sync.Mutex
+
 func (a *fakeAgent) PromptRun(_ context.Context, _ contract.ConversationID, prompt agent.Prompt) (agent.RunResult, error) {
+	promptMu.Lock()
 	a.prompts = append(a.prompts, prompt)
-	if a.answerErr != nil {
-		return agent.RunResult{}, a.answerErr
-	}
+	sent := len(a.prompts)
 	which := a.answer
-	if len(a.prompts) == 2 && a.answer2 != nil {
+	if sent == 2 && a.answer2 != nil {
 		which = a.answer2
 	}
-	if len(a.prompts) >= 3 {
+	if sent >= 3 {
 		which = a.answer3
 		if which == nil {
 			which = a.answer2
 		}
+	}
+	err := a.answerErr
+	promptMu.Unlock()
+	if err != nil {
+		return agent.RunResult{}, err
 	}
 	if which != nil {
 		return *which, nil
@@ -169,6 +177,15 @@ func (a *fakeAgent) PromptRun(_ context.Context, _ contract.ConversationID, prom
 	// An agent that takes a text and opens a run is the ordinary case a test of this centre writes
 	// nothing about, so the fake answers that unless the test said otherwise.
 	return agent.RunResult{Disposition: agent.DispositionStarted, Trace: contract.TraceIDFrom(context.Background())}, nil
+}
+
+// sent answers which texts the centre put in front of the agent, in the order it sent them.
+func (a *fakeAgent) sent() []agent.Prompt {
+	promptMu.Lock()
+	defer promptMu.Unlock()
+	out := make([]agent.Prompt, len(a.prompts))
+	copy(out, a.prompts)
+	return out
 }
 
 func (a *fakeAgent) Abort(_ context.Context, _ contract.ConversationID) error {

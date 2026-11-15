@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,19 +89,38 @@ func TestTheWakeupNoticeSpendsTheOwedCutRunNotice(t *testing.T) {
 	m.stateMu.Lock()
 	m.noteCutRunLocked(11, "the daemon restarted while this run was working")
 	m.stateMu.Unlock()
-	newFakeAgent(m, contract.ConversationIDFromInt64(11))
+	a := newFakeAgent(m, contract.ConversationIDFromInt64(11))
+	a.answer = startedRun()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = m.WarmAgentCommands(ctx, 11)
 
-	deadline := time.After(12 * time.Second)
-	for m.takeRestartNotice(11) == "" {
+	// The warm woke the session and told its agent about the restart in the same breath. What the row
+	// promises is one restart told once, and the way to read that through the ports is the ask itself:
+	// the reason the bridge owes appears in exactly one send, and nothing is left owed for a later
+	// reader prompt to say a second time.
+	const reason = "the daemon restarted while this run was working"
+	deadline := time.After(3 * time.Second)
+	for len(a.sent()) == 0 {
 		select {
 		case <-deadline:
-			t.Fatalf("the warm left the cut-run notice owed as well: the agent of this session would be told about one restart twice")
-		case <-time.After(20 * time.Millisecond):
+			t.Fatalf("the warm never spoke to the session it woke: the owed notice %q is left for someone else to carry", reason)
+		case <-time.After(10 * time.Millisecond):
 		}
+	}
+	if owed := m.takeRestartNotice(11); owed != "" {
+		t.Fatalf("the warm left %q owed after waking the session: a later reader prompt would tell the agent about one restart twice", owed)
+	}
+	if a.raises != 1 {
+		t.Fatalf("the warm raised %d live agents for this conversation, want the one it woke", a.raises)
+	}
+	mentions := 0
+	for _, prompt := range a.sent() {
+		mentions += strings.Count(prompt.Text, reason)
+	}
+	if mentions != 1 {
+		t.Fatalf("the restart was named %d times across %d sends, want exactly once", mentions, len(a.sent()))
 	}
 }
 
