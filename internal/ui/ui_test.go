@@ -181,18 +181,29 @@ func typeIdents(expr ast.Expr) []string {
 // the assertion below is what it will become, and the skip is a fact about the tree rather than a
 // way of hiding a failure. Today the test asserts the fact that makes the skip honest.
 func TestTheCentreSatisfiesTheSeamsOnceGroupFiveLands(t *testing.T) {
-	if _, err := os.Stat(filepath.Join("..", "manager")); err == nil {
-		// The assertion this placeholder used to demand lives in internal/manager/centre.go instead,
-		// and it has to live there: the compile-time form
-		//
-		//	var _ ui.Host = (*Centre)(nil)
-		//	var _ agent.Reporter = (*Centre)(nil)
-		//
-		// cannot be written in this package, because internal/manager imports internal/ui, and a test
-		// of package ui importing internal/manager would be an import cycle. What this package can
-		// assert - that the seam is declared and that its method set is the one above - it does assert
-		// below; the side that must not lose a method is asserted where the implementation lives.
-		t.Skip("internal/manager now exists; the compile-time assertion lives there, since a ui test cannot import the package that imports ui")
+	// The cycle this placeholder used to hide behind is real and has not gone away: internal/manager
+	// imports internal/ui, so a test of package ui cannot import internal/manager and cannot write the
+	// compile-time form itself. What is no longer a reason to skip is the checking: the assertion 4.2
+	// asks for has lived in internal/manager/centre.go since row 5.2 put it there, and this package can
+	// read that file and refuse if the line stops being there. A source scan is weaker than a compile,
+	// and it is stated as such: the compile-time form is asserted where the implementation lives, and
+	// what is asserted here is that it has not quietly left.
+	centre, err := os.ReadFile(filepath.Join("..", "manager", "centre.go"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			t.Logf("placeholder: internal/manager does not exist yet, so Host and Presenter have no implementation to assert against")
+			return
+		}
+		t.Fatalf("cannot read the centre's facade to check the seam assertion: %v", err)
+	}
+	// The var block is gofmt-aligned, so the spacing around the equals signs is not stable across
+	// edits: compare with the runs of whitespace folded, which is what makes this a check of the
+	// assertion rather than of the formatter.
+	flat := strings.Join(strings.Fields(string(centre)), " ")
+	for _, line := range []string{"_ ui.Host = (*Centre)(nil)", "_ agent.Reporter = (*Centre)(nil)"} {
+		if !strings.Contains(flat, line) {
+			t.Errorf("internal/manager/centre.go no longer carries %q: the seam is satisfied at the implementation or not at all, and this package cannot assert it by importing the package that imports it", line)
+		}
 	}
 	t.Logf("placeholder: internal/manager does not exist yet, so Host and Presenter have no implementation to assert against")
 }
