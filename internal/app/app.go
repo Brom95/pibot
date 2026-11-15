@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -18,6 +19,7 @@ import (
 	"github.com/brom/pibot/internal/bot"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/telegram"
 )
 
 // Daemon is this process as the root assembled it: the bridge it runs, the window the bridge was given
@@ -104,6 +106,24 @@ func drainWindowFromEnvironment(lookup func(string) string) manager.DrainWindow 
 	return window
 }
 
+// raiseInterfaceAndCentre builds the two things the daemon runs on: the transport that carries this
+// process's words to the messenger, and the orchestration with its agent side already handed in. The
+// refusal for a missing token is the bridge's own words, so the operator reads the same sentence as
+// before the constructor moved.
+func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.Manager, error) {
+	if cfg.TelegramBotToken == "" {
+		return nil, nil, fmt.Errorf("telegram bot token is not configured")
+	}
+	centre := manager.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
+	centre.SetStateFile(cfg.StateFile)
+	// Rows 16.5 and 14.5: the side that raises live agents, and the agent side's reading of its own
+	// session records, arrive as ports. The centre no longer names an adapter and no longer derives
+	// where an agent keeps its records.
+	centre.SetLiveAgent(agentpi.NewLauncher(cfg.PiCLIPath, cfg.PiArgs))
+	centre.SetSessionRecords(agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)})
+	return telegram.New(cfg.TelegramBotToken), centre, nil
+}
+
 // Run is the one call the launcher makes: configuration in, the daemon's whole life inside, its end
 // reason out.
 func Run(ctx context.Context, cfg *config.Config) error {
@@ -112,9 +132,16 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	// to the centre. The centre no longer derives where an agent keeps its records.
 	// Two values the bridge used to build for itself: the reading of the agent's own records, and the
 	// side that raises and answers its live agents. Both are handed down as ports (rows 16.5, 16.10).
-	bridge, err := bot.Run(ctx, cfg,
-		agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)},
-		agentpi.NewLauncher(cfg.PiCLIPath, cfg.PiArgs))
+	// Row 16.10 of layered-module-architecture: the root raises the transport and the orchestration,
+	// which the bridge used to build for itself, and hands them down already wired to the concrete agent
+	// side - the reading of the agent's records and the side that raises its live agents. What the bridge
+	// builds for itself now is only its own bookkeeping: the drafts, the batches, the buffer windows.
+	tg, centre, err := raiseInterfaceAndCentre(cfg)
+	if err != nil {
+		log.Printf("pibot: the daemon could not start: %v", err)
+		return err
+	}
+	bridge, err := bot.Run(ctx, cfg, tg, centre)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

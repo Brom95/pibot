@@ -578,20 +578,17 @@ func (b *Bot) newDraftID() string {
 // one says so instead of probing a value for the methods it hoped it had.
 func (b *Bot) agentWired() bool { return b.prompts != nil }
 
-func New(cfg *config.Config, records agent.SessionRecords, live agent.LiveAgentPorts) (*Bot, error) {
-	if cfg.TelegramBotToken == "" {
-		return nil, fmt.Errorf("telegram bot token is not configured")
+func New(cfg *config.Config, tg telegram.Transport, pm *manager.Manager) (*Bot, error) {
+	// Row 16.10 of layered-module-architecture: the transport and the orchestration arrive built. The
+	// bridge used to raise both - `telegram.New` and `manager.NewManager` stood in these three lines -
+	// and the composition root raises them now, because a bridge that constructs its own transport and
+	// its own centre decides what its layers are, which is the root's job and not the bridge's.
+	if tg == nil {
+		return nil, fmt.Errorf("no transport was handed to the bridge")
 	}
-	tg := telegram.New(cfg.TelegramBotToken)
-	pm := manager.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
-	// Row 16.5 of layered-module-architecture: the side that raises live agents is built by the root and
-	// handed down, so the centre stops naming it. It arrives as a bundle of ports, exactly as the reading
-	// of the agent's records does one line below.
-	pm.SetLiveAgent(live)
-	pm.SetStateFile(cfg.StateFile)
-	// Row 14.5 of layered-module-architecture: the reading of the agent's own records is handed
-	// to the centre by the wiring, not derived by the centre and not built by this bridge.
-	pm.SetSessionRecords(records)
+	if pm == nil {
+		return nil, fmt.Errorf("no orchestration was handed to the bridge")
+	}
 	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
@@ -1191,8 +1188,8 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 // Run wires the bot from config and runs it: it builds the transport and the
 // manager, connects the manager output bus to the run stream, and serves the
 // Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *config.Config, records agent.SessionRecords, live agent.LiveAgentPorts) (*Bot, error) {
-	b, err := New(cfg, records, live)
+func Run(ctx context.Context, cfg *config.Config, tg telegram.Transport, pm *manager.Manager) (*Bot, error) {
+	b, err := New(cfg, tg, pm)
 	if err != nil {
 		return nil, err
 	}

@@ -77,8 +77,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// signal handling, and the unit-escape mechanism that can rebuild the service — which lives here and
 	// nowhere else, and reaches the bridge only as agent.RestartDoor.
 	"internal/app": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/bot", "internal/config", "internal/contract", "internal/manager"},
-		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through. 14.5 opened the first half of that: the root names internal/agent/pi because it is the place that builds the concrete agent side and hands the centre its reading of the agent session records - the shape 14.1 says the wiring holds. The bridge still names the agent adapter for the client half, which 14.5 has not moved",
+		imports: []string{"internal/agent", "internal/agent/pi", "internal/bot", "internal/config", "internal/contract", "internal/manager", "internal/telegram"},
+		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through. 14.5 opened the first half of that: the root names internal/agent/pi because it is the place that builds the concrete agent side and hands the centre its reading of the agent session records - the shape 14.1 says the wiring holds. 16.10 adds internal/telegram: the root raises the transport client the bridge runs on, because a bridge that constructs its own transport decides what its own layers are, which is a root's decision and not a bridge's",
 	},
 }
 
