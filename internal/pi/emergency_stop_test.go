@@ -148,6 +148,11 @@ func TestACutNeverSitsOnTheSessionLockWhileItWaits(t *testing.T) {
 // invent that ending.
 func TestACutLeavesTheRunningLabelToTheRunsOwnEnd(t *testing.T) {
 	m := NewManager("", nil, "", 2)
+	// The cut is answered by the ports, not by a process: an agent that never says the session went idle
+	// is a verdict the fake states (not acknowledged, no refusal), and the suite that reads this test must
+	// not raise a harness to check what a verdict does.
+	ports := newFakeAgent(m, convOf(12))
+	ports.cutErr = agentpi.ErrCutUnacknowledged
 	m.setCutWait(Milliseconds(30))
 	out := make(chan contract.Event, 16)
 	m.OutputBus().Subscribe(out)

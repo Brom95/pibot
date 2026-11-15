@@ -2,11 +2,12 @@ package pi
 
 import (
 	"context"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/brom/pibot/internal/agent"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -216,6 +217,7 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 	// names - which is one of the three causes a prompt send acts on.
 	a := newFakeAgent(m, convOf(85))
 	a.answerErr = agentpi.ErrAwaitingCeiling
+	a.refusal = agent.RefusalGaveUpWaiting
 	ctx := context.Background()
 	s := &Session{ConvID: convOf(85), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, draftID: "1", live: true}
 	m.sessions[convOf(85)] = s

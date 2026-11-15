@@ -1005,6 +1005,10 @@ func TestASwitchOntoAWedgedAgentIsRevivedOnceAndAskedAgain(t *testing.T) {
 // could not end the turn instead of saying it did.
 func TestACutOfAStuckRunLeavesNoPromiseBehind(t *testing.T) {
 	m := NewManager("", nil, "", 2)
+	// The cut is answered by the ports: the verdict says the agent never acknowledged it, and no harness is
+	// raised to prove what a verdict does.
+	ports := newFakeAgent(m, convOf(12))
+	ports.cutErr = agentpi.ErrCutUnacknowledged
 	m.setCutWait(Milliseconds(30))
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -1079,6 +1083,7 @@ func TestSendPromptReplacesAClientThatAnswersNoMore(t *testing.T) {
 	a := newFakeAgent(m, convOf(77))
 	// A process that ended answers nothing more, and that is one of the causes a prompt send acts on.
 	a.answerErr = agentpi.ErrProcessGone
+	a.refusal = agent.RefusalHarnessGone
 	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, live: true}
 	m.sessions[convOf(77)] = s
 

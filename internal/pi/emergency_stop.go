@@ -2,11 +2,10 @@ package pi
 
 import (
 	"context"
-	"errors"
 	"log"
 	"time"
 
-	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -138,22 +137,23 @@ func (s *Session) cutRun(ctx context.Context, why string, bound AwaitingBound) C
 	parked := centre.parked.ParkedQuestions(ctx, s.ConvID)
 	// What the cut itself reached is carried apart from the error, and today's outcome is read from the
 	// error alone - the same reading, in the same words, through the port.
-	_, err := centre.runner.CutTurn(ctx, s.ConvID, why, time.Duration(bound), valve)
+	verdict, err := centre.runner.CutTurn(ctx, s.ConvID, why, time.Duration(bound), valve)
 	switch {
-	case err == nil:
+	case verdict.Acknowledged:
 		return CutResult{Outcome: CutAcknowledged, ParkedDialogs: parked}
-	case errors.Is(err, agentpi.ErrCutUnacknowledged):
-		// The journal carries what the reader's chat is not told. The stop notice already says the agent
-		// did not confirm; whether this bridge then ended the process it owns is in the error's own words,
-		// which is the only account of it that knows whether a process was there to end.
+	case verdict.Refusal == agent.RefusalNone:
+		// The agent was asked and never said the session went idle inside the bound the centre wrote down -
+		// the one ending that is neither an acknowledgement nor a refusal, and the one the interface has to
+		// name to its reader. The journal carries what the reader's chat is not told: whether this bridge then
+		// ended the process it owns is in the words the adapter says about the wait it measured.
 		log.Printf("pi: chat %s: the cut was not acknowledged within %v: %v", s.ConvID, time.Duration(bound), err)
 		return CutResult{Outcome: CutUnacknowledged, ParkedDialogs: parked, Err: err}
-	case errors.Is(err, errStopped), errors.Is(err, errProcessGone):
-		// Nothing of ours is running any more — but the reader's stop did not end it, the death did.
+	case verdict.Refusal == agent.RefusalHarnessGone || verdict.Refusal == agent.RefusalHarnessStopped:
+		// Nothing of ours is running any more - but the reader's stop did not end it, the death did.
 		return CutResult{Outcome: CutNothingInFlight, ParkedDialogs: parked, Err: err}
 	default:
 		// The agent's own words travel: "the agent refused" alone is a fact the reader cannot act on,
 		// and this bridge does not improve on what the agent said about itself.
-		return CutResult{Outcome: CutRefused, ParkedDialogs: parked, Err: err, Reason: err.Error()}
+		return CutResult{Outcome: CutRefused, ParkedDialogs: parked, Err: err, Reason: verdict.Reason}
 	}
 }

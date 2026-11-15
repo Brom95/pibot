@@ -53,10 +53,16 @@ type fakeAgent struct {
 	answer3   *agent.RunResult
 	answerErr error
 
+	// refusal is what the port says about the harness when a send did not land — the name the centre acts
+	// on, where the test that predates the port named the error the adapter measured.
+	refusal agent.PromptRefusal
+
 	// cuts records the centre's cuts: what it asked, with what patience and whether it let the process
-	// be ended. cutErr is the adapter's refusal.
-	cuts   []cutAsk
-	cutErr error
+	// be ended. cutErr is the cause the wait ended on; cutVerdict is what the port says the cut reached,
+	// and its zero value says what an unacknowledged cut says: not acknowledged, no refusal.
+	cuts       []cutAsk
+	cutErr     error
+	cutVerdict agent.CutVerdict
 
 	// aborts and compactions count the other two asks of the run driver.
 	aborts     int
@@ -167,9 +173,12 @@ func (a *fakeAgent) PromptRun(_ context.Context, _ contract.ConversationID, prom
 		}
 	}
 	err := a.answerErr
+	refusal := a.refusal
 	promptMu.Unlock()
 	if err != nil {
-		return agent.RunResult{}, err
+		// A send that did not land still answers what the harness is doing: that is the half the centre
+		// decides on, and the adapter is the side that names it.
+		return agent.RunResult{Refusal: refusal, Reason: err.Error()}, err
 	}
 	if which != nil {
 		return *which, nil
@@ -195,7 +204,9 @@ func (a *fakeAgent) Abort(_ context.Context, _ contract.ConversationID) error {
 
 func (a *fakeAgent) CutTurn(_ context.Context, conv contract.ConversationID, reason string, patience time.Duration, mayEndProcess bool) (agent.CutVerdict, error) {
 	a.cuts = append(a.cuts, cutAsk{conv: conv, reason: reason, patience: patience, mayEndProcess: mayEndProcess})
-	return agent.CutVerdict{}, a.cutErr
+	verdict := a.cutVerdict
+	verdict.ParkedQuestions = a.parked
+	return verdict, a.cutErr
 }
 
 func (a *fakeAgent) Compact(_ context.Context, _ contract.ConversationID, instructions string) error {

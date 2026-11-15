@@ -1206,18 +1206,22 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, prompt agent.Promp
 		return nil, errors.New("no live agent answers this conversation")
 	}
 	res, err := m.runner.PromptRun(ctx, s.ConvID, prompt)
-	if err == nil {
+	if err == nil && res.Refusal == agent.RefusalNone {
 		return answerOf(res), nil
 	}
-	// An agent is replaced only for a cause that says it will answer nothing more: its process ended, it
-	// was stopped, or the long wait reached the backstop the adapter wrote down. Any other ending is not
+	// An agent is replaced only for a cause that says it will answer nothing more, and the port names all
+	// three: the harness is gone, the harness was stopped, the long wait gave up at the backstop this side
+	// wrote down. Any other ending is not
 	// the agent failing — and this is the reading that cost a chat its evening: the prompt response is
 	// written when preflight ends, the preflight was an automatic context compaction, the flat 120s
 	// ceiling fired, the bridge called the client wedged and replaced it, and a compaction that was cut
 	// appends nothing, so the fresh process began the same summarization again. Measured in chat
 	// 123456789: five «Контекст сжат» reports, no answer behind any of them, four full summarizations
 	// thrown away.
-	if !errors.Is(err, agentpi.ErrProcessGone) && !errors.Is(err, agentpi.ErrStopped) && !errors.Is(err, agentpi.ErrAwaitingCeiling) {
+	switch res.Refusal {
+	case agent.RefusalHarnessGone, agent.RefusalHarnessStopped, agent.RefusalGaveUpWaiting:
+		// One of the three facts about the harness, named by the side that measured the wait.
+	default:
 		return answerOf(res), err
 	}
 	// A compaction the agent announced outranks all three causes above. The process is alive and said so
