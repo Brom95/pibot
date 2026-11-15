@@ -95,7 +95,9 @@ type Manager struct {
 	switchSession func(ctx context.Context, chatID int64, sessionPath string) error
 	// sendPromptFn overrides how a prompt reaches the session's agent for tests; nil means
 	// the real sendPrompt runs. A test that has to say what a woken agent was told stands in
-	// here, the same way startClientFreshFn stands in for the process start.
+	// here. The process start is no longer this package's to stand in for: since row 16.2 the
+	// centre asks the agent side to raise a live agent, so a test that wants a standing-in
+	// agent is given one as a port, not as a hook on this value.
 	sendPromptFn func(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error)
 	// restartFunc is the injected runner a service restart request is handed to, and
 	// restartMu guards it. The manager performs no restart of its own and knows nothing
@@ -322,7 +324,7 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]agent.Comm
 	}
 	specs, err := m.commander.Commands(ctx, contract.ConversationIDFromInt64(chatID))
 	if err != nil {
-		log.Printf("[agentcmd] AgentCommands chat=%d AgentCommandSpecs err=%v", chatID, err)
+		log.Printf("[agentcmd] AgentCommands chat=%d the agent side refused the command ask: %v", chatID, err)
 		return nil, err
 	}
 	commands := (specs)
