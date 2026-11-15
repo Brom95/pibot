@@ -1563,6 +1563,25 @@ and `TestPackageDependencyArrows` at the repository root.
 - [ ] **16.6 belongs to 14.3: the settings move.** The detail level, the verbosity, the statusline cadence and what
 the statusline prints are asked of the core and answered by the adapter. Verify: the settings tests named in 14.3's
 note still run, and the bridge asks the core, not the adapter.
+  - **How this row is taken, measured 2026-11-15 by the run that closed 16.5, so the next run does not
+    re-derive it.** Three ports are declared in `internal/pi/ports.go` and asserted satisfied by `*Manager`
+    at `ports.go:166`: `VerbositySettings` (2 methods, speaking `manager.DetailLevels` and
+    `manager.DetailLevel`), `StatuslineSettings` (7 methods - enabled, an option, a visibility, and their
+    setters), `StreamCadenceSettings` (2 methods, speaking `manager.Cadence`). The bridge holds them as
+    three fields - `verbosity`, `statusline`, `cadence` at `internal/bot/bot.go:87`, all three assigned
+    from the same `*pi.Manager` at `bot.go:594` - and reads them at 26 sites in non-test `internal/bot`.
+    The ask already exists in the interface core, in that core's own words: `internal/ui/ui.go:245` and
+    `:248` declare `Details(ctx, contract.ConversationID) ([]DetailRow, error)` and
+    `SetDetail(ctx, contract.ConversationID, stream string, level string) error` on `ui.Host`, and row 5.2
+    records that `manager.Centre` answers `Details`, `SetDetail` and the four status asks today. So the move
+    is not to invent a capability: it is for the bridge to ask the interface-shaped one (keyed by
+    `contract.ConversationID`, values carried as codes) instead of the centre-shaped one keyed by a chat
+    `int64` and carrying `internal/manager` types, and for the three `pi.` ports to die with their assertion
+    at `ports.go:166`. What the next run has to decide first, and cannot decide from this note: whether the
+    bridge's door is `ui.Host` as a whole (which drags in the eight asks row 5.2 says are unanswered, and
+    `internal/ui` cannot import `internal/manager` - the cycle that row names) or one narrow interface per
+    settings family declared in the interface core; measure both against
+    `TestConceptsAreDeclaredOnceInTheTree` and the arrow table before writing a port.
 - [ ] **16.7 belongs to 14.3: the readers move.** The session catalog, the usage records and the trace of a turn are
 asked of the core. Verify: the tests named in 14.3's note still run, and no read of a records shape reaches  
 `internal/agent/pi` from `internal/pi`.
