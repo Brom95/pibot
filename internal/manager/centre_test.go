@@ -121,7 +121,7 @@ func TestAnAskWhoseCapabilityTheCentreDoesNotHoldIsRefusedWithThatCapabilityAndT
 		"Submit":   centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what a reader said", nil),
 		"StartRun": centre.StartRun(context.Background(), contract.ConversationIDFromInt64(42)),
 		"EndRun":   centre.EndRun(context.Background(), contract.ConversationIDFromInt64(42), contract.RunRef("run-1")),
-		"Pressed":  centre.Pressed(context.Background(), contract.ConversationIDFromInt64(42), ui.CallbackKey("dlg:1:1")),
+		"Pressed":  centre.Pressed(context.Background(), contract.ConversationIDFromInt64(42), ui.PressedIntent{Owner: "dialog", Item: "1"}),
 	}
 	for _, ask := range asks {
 		err := answers[ask]

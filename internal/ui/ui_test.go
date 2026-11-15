@@ -89,7 +89,7 @@ func TestTheChangeConceptsAreAllDeclaredHere(t *testing.T) {
 	for _, name := range []string{
 		"DraftRef", "DraftUpdate", "DraftKind", "MessageRef",
 		"Menu", "Screen", "Pane", "CallbackKey", "CallbackOwner", "MarkupIntent",
-		"RunView", "SessionRow", "ModelRow", "DetailRow", "View",
+		"RunView", "SessionRow", "ModelRow", "DetailRow", "View", "PressedIntent",
 		"Host", "Presenter",
 	} {
 		if !declared[name] {

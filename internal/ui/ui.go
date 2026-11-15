@@ -173,6 +173,21 @@ type MenuEntry struct {
 // builds it, owns its byte budget, and reads it back.
 type CallbackKey string
 
+// PressedIntent is what one of a reader's presses meant, stated as data the centre can act on: which
+// part of the interface the control belonged to, and the item inside that part.
+//
+// The seam used to hand the centre a CallbackKey and ask what it meant, which it cannot do: a key is
+// minted where the transport's byte rules live (1 to 64 bytes of UTF-8 in Telegram's case), and the
+// spelling of one is the interface's to change. The intent is the other half - the meaning - and the
+// owners whose meanings the centre holds are listed by the centre itself.
+type PressedIntent struct {
+	Owner CallbackOwner
+
+	// Item is the thing inside that part this press is about, spelled in the owner's own shape. An
+	// item the centre cannot read is reported, never repaired.
+	Item string
+}
+
 // CallbackOwner says which part of the interface a key belongs to, so a key that arrives back can
 // be routed without any other layer guessing what it meant. This package names the type and no
 // value: the owners are the interface adapter's own screens.
@@ -322,8 +337,11 @@ type Host interface {
 	// StartRun asks the centre to begin a new conversation turn of its own kind — today's /new.
 	StartRun(ctx context.Context, c contract.ConversationID) error
 
-	// Pressed hands back a key a reader pressed, and asks the centre to act on what it means.
-	Pressed(ctx context.Context, c contract.ConversationID, key CallbackKey) error
+	// Pressed hands the centre what a press meant, as data rather than as the key: the interface mints
+	// and reads its own keys (their byte budget is the transport's rule), and the centre acts on the
+	// meaning a press carried. It answers for the owners whose meaning it holds and refuses the rest by
+	// name, so a press that means nothing to the centre is not absorbed into silence.
+	Pressed(ctx context.Context, c contract.ConversationID, intent PressedIntent) error
 }
 
 // Host no longer carries an ask to drop one session by reference. It used to, and the ask was

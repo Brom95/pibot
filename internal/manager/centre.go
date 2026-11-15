@@ -337,10 +337,86 @@ func (c *Centre) EndRun(ctx context.Context, conv contract.ConversationID, run c
 	return nil
 }
 
-// Pressed refuses: the dialog ledger is in the centre, but the table saying what a pressed key
-// means is still the bridge's, and answering this ask means owning that table.
-func (c *Centre) Pressed(ctx context.Context, conv contract.ConversationID, key ui.CallbackKey) error {
-	return c.refuse("Pressed", "the table saying what a pressed key means is composed where the keys are minted, and the transport's own key rules belong to that side", "5.2 moves the meaning of a key here, with the key staying where the transport owns it")
+// The owners of a press this centre acts on. A press arrives as ui.PressedIntent - the part of the
+// interface the control belonged to, and the item inside it - because the key itself is minted where the
+// transport's byte rules live, and the spelling of one is the interface's to change.
+const (
+	PressedOwnerDetail     = "detail"
+	PressedOwnerStatusline = "statusline"
+)
+
+// PressedOwners names the owners this centre answers for, in the order a refusal lists them.
+func PressedOwners() []string {
+	return []string{PressedOwnerDetail, PressedOwnerStatusline}
+}
+
+// Pressed acts on what a reader's press meant, for the owners whose meaning this centre holds.
+//
+// "detail" carries "<stream>:<level>" and goes through the same verbosity path the seam's SetDetail ask
+// uses, so a press and a settings screen cannot end up holding two sources for one setting. "statusline"
+// carries "enabled", "toggle:<element>" or "position:<element>:<above|below>", and each of those reads the
+// chat document before flipping it, which is what keeps a toggle from depending on what the interface
+// believed the value was. Any other owner is refused by name, with the owners this centre knows listed - a
+// press whose meaning lives on the interface side is not absorbed into silence.
+func (c *Centre) Pressed(ctx context.Context, conv contract.ConversationID, intent ui.PressedIntent) error {
+	switch string(intent.Owner) {
+	case PressedOwnerDetail:
+		stream, level, ok := strings.Cut(intent.Item, ":")
+		if !ok || stream == "" || level == "" {
+			return fmt.Errorf(`pibot: the centre cannot act on a press of the %q owner carrying the item %q, which is not "<stream>:<level>"`, PressedOwnerDetail, intent.Item)
+		}
+		return c.SetDetail(ctx, conv, stream, level)
+	case PressedOwnerStatusline:
+		return c.pressedStatusline(ctx, conv, intent.Item)
+	default:
+		return c.refuse("Pressed", fmt.Sprintf("the meaning of a press owned by %q is composed where that part's controls are minted, and this centre holds no part of it", string(intent.Owner)), "the owners this centre answers for are: "+strings.Join(PressedOwners(), ", "))
+	}
+}
+
+// pressedStatusline flips the status line family out of the per-chat document this centre keeps: the
+// current value is read first, so a press states an intent ("this element, the other way") rather than a
+// value the interface computed on its own.
+func (c *Centre) pressedStatusline(ctx context.Context, conv contract.ConversationID, item string) error {
+	settings, err := c.StatusSettings(ctx, conv)
+	if err != nil {
+		return err
+	}
+	switch {
+	case item == "enabled":
+		return c.SetStatusEnabled(ctx, conv, !settings.Enabled)
+	case strings.HasPrefix(item, "toggle:"):
+		name := strings.TrimPrefix(item, "toggle:")
+		for _, element := range settings.Elements {
+			if element.Name == name {
+				return c.SetStatusElementVisibility(ctx, conv, name, !element.Visible)
+			}
+		}
+		return fmt.Errorf("pibot: the centre cannot toggle %q for the %q owner, because that is not one of the elements a status line is made of", name, PressedOwnerStatusline)
+	case strings.HasPrefix(item, "position:"):
+		name, position, ok := strings.Cut(strings.TrimPrefix(item, "position:"), ":")
+		if !ok || name == "" || !isStatusPosition(position) {
+			return fmt.Errorf(`pibot: the centre cannot move an element from a press carrying the item %q, which is not "position:<element>:<%s|%s>"`, item, PositionHeader, PositionFooter)
+		}
+		for _, element := range settings.Elements {
+			if element.Name == name {
+				return c.SetStatusElementPosition(ctx, conv, name, position)
+			}
+		}
+		return fmt.Errorf("pibot: the centre cannot move %q for the %q owner, because that is not one of the elements a status line is made of", name, PressedOwnerStatusline)
+	default:
+		return fmt.Errorf(`pibot: the centre cannot act on a press of the %q owner carrying the item %q, which is none of "enabled", "toggle:<element>" or "position:<element>:<%s|%s>"`, PressedOwnerStatusline, item, PositionHeader, PositionFooter)
+	}
+}
+
+// isStatusPosition reports whether a press named one of the two places an element can sit, so a malformed
+// item is reported rather than written as a position nothing renders.
+func isStatusPosition(position string) bool {
+	for _, want := range StatusPositions() {
+		if string(want) == position {
+			return true
+		}
+	}
+	return false
 }
 
 // StatusSettings answers, part by part, what a conversation's status line is made of and how each
