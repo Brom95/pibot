@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
-	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // TestARunThatEndedWithItsQuestionOpenIsNotAskedForAnAnswer is the disagreement of 2026-11-05 read from the
@@ -60,8 +60,8 @@ func TestARunThatAskedNothingStillTakesItsOwnEnding(t *testing.T) {
 		t.Fatal("a run that wrote no words and asked nothing was not held for the closing ask row 12.6 established")
 	}
 	waitForAsks(t, asks, 1)
-	if ask := asks.all()[0]; ask != agentpi.ClosingAsk {
-		t.Fatalf("the ask sent for a run that wrote no words is not the sentence row 12.6 records: %q", ask)
+	if asked := asks.all()[0]; asked.Reached != contract.RunEndingWithoutAnswerWords || asked.StoppedOn != "" {
+		t.Fatalf("the ask of a run that wrote no words was handed the ending %v, want the wordless ending row 12.6 is about", asked)
 	}
 }
 
@@ -75,7 +75,10 @@ func TestARunThatClosedOnItsUnexecutedCallIsAskedAboutThatCall(t *testing.T) {
 		t.Fatalf("an ending whose tool call was never executed was not held for an ask: %v", asks.all())
 	}
 	waitForAsks(t, asks, 1)
-	if ask := asks.all()[0]; ask != agentpi.ClosingAskForUnexecutedCallNamed("read") {
-		t.Fatalf("the agent was asked %q instead of the sentence that names the call the bridge did not execute", ask)
+	// The centre hands the ending the run reached, with the call-as-text the harness wrote in its own shape;
+	// naming the call inside it is the core rule the agent side applies to the same field (row 16.5).
+	if asked := asks.all()[0]; asked.Reached != contract.RunEndingCallNotExecuted ||
+		contract.CallAsTextToolName(asked.StoppedOn) != "read" {
+		t.Fatalf("the ask was handed %v, want the unexecuted-call ending naming the call the bridge did not execute", asked)
 	}
 }

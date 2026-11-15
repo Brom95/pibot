@@ -1781,10 +1781,11 @@ type Session struct {
 	closingAskGrace time.Duration
 	// askGraceTimer is the armed closing-ask deadline while an ending is held (guarded by mu).
 	askGraceTimer *time.Timer
-	// askCloser is the door this session asks the agent through. It defaults to the session own client
-	// follow-up queue, and a test may stand in for it because the ask is the point of the run, not a
-	// detail of which pipe it travels down.
-	askCloser func(ctx context.Context, message string) error
+	// askCloser is the door this session asks the agent through, and a test may stand in for it because
+	// the ask is the point of the run, not a detail of which pipe it travels down. What it is handed is the
+	// ending that owed the answer, not a sentence: which words that ending is asked in belongs to the side
+	// that speaks the agent's language (row 16.5).
+	askCloser func(ctx context.Context, ending agent.Ending) error
 
 	// compactionStarted is when the agent said it began narrowing its context and has not yet said how
 	// it ended; zero means no compaction is known to be in flight. compactionTimer is the armed repeat
@@ -2305,7 +2306,6 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 		log.Printf("pibot: run closed with its question still open chat=%s stop=%q kind=%s: no closing ask is sent, the question waits for the reader", conv, stopReason, kind)
 		return false
 	}
-	ask := agentpi.ClosingAskWithToolName(kind, callTool)
 	s.mu.Lock()
 	s.closingAskUsed++
 	s.heldEnd = &heldRunEnd{ending: ending}
@@ -2315,7 +2315,7 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 	s.mu.Unlock()
 	log.Printf("pibot: run closed with no answer chat=%s stop=%q kind=%s%s: asking the agent for the answer it did not write", conv, stopReason, kind, closingAskToolClause(callTool))
 	go func() {
-		err := centre.askCloserCall(ctx, conv, askCloser, ask, live, ending)
+		err := centre.askCloserCall(ctx, conv, askCloser, live, ending)
 		if err != nil {
 			log.Printf("pibot: closing ask refused chat=%s: %v", conv, err)
 			// The ask never reached the agent: there is no continuation to wait for, so the held ending
@@ -2333,9 +2333,13 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 // The closing ask travels as a prompt, not as a follow_up: docs/rpc-commands.md delivers a follow_up
 // only after the agent finishes, and this ask is sent to a session whose turn just finished. See
 // the ClosingAskCommand of the agent adapter for the measured lateness this replaces.
-func (m *Manager) askCloserCall(ctx context.Context, conv contract.ConversationID, ask func(context.Context, string) error, askText string, live bool, ending *agent.Ending) error {
+func (m *Manager) askCloserCall(ctx context.Context, conv contract.ConversationID, ask func(context.Context, agent.Ending) error, live bool, ending *agent.Ending) error {
 	if ask != nil {
-		return ask(ctx, askText)
+		var handed agent.Ending
+		if ending != nil {
+			handed = *ending
+		}
+		return ask(ctx, handed)
 	}
 	if !live {
 		return errors.New("no live agent answers this conversation")

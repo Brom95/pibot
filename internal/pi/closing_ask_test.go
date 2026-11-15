@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -19,15 +20,15 @@ import (
 // carries a lock.
 type askRecorder struct {
 	mu   sync.Mutex
-	asks []string
+	asks []agent.Ending
 }
 
 func newAskRecorder() *askRecorder { return &askRecorder{} }
 
-func (r *askRecorder) record(message string) {
+func (r *askRecorder) record(ending agent.Ending) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.asks = append(r.asks, message)
+	r.asks = append(r.asks, ending)
 }
 
 // count is how many asks have been recorded.
@@ -37,11 +38,11 @@ func (r *askRecorder) count() int {
 	return len(r.asks)
 }
 
-// all is a copy of what was asked, in order.
-func (r *askRecorder) all() []string {
+// all is a copy of the endings the centre handed to the ask door, in order.
+func (r *askRecorder) all() []agent.Ending {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]string{}, r.asks...)
+	return append([]agent.Ending{}, r.asks...)
 }
 
 func askTestSession(t *testing.T, asks *askRecorder) (*Manager, *Session, chan contract.Event) {
@@ -52,8 +53,8 @@ func askTestSession(t *testing.T, asks *askRecorder) (*Manager, *Session, chan c
 	m.OutputBus().Subscribe(out)
 	t.Cleanup(func() { m.OutputBus().Unsubscribe(out) })
 	s := &Session{Manager: m, ConvID: convOf(42), ctx: context.Background()}
-	s.askCloser = func(_ context.Context, message string) error {
-		asks.record(message)
+	s.askCloser = func(_ context.Context, ending agent.Ending) error {
+		asks.record(ending)
 		return nil
 	}
 	return m, s, out
@@ -120,15 +121,13 @@ func TestARunThatLeftNoAnswerIsGivenBackToTheAgentBeforeItCloses(t *testing.T) {
 	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
 	s.feedHarnessEvent(assistantEnd("stop", ""))
 	waitForAsks(t, asks, 1)
-	// The property this asserts is the Master's own wording (2026-11-03): the ask names the final message
-	// the reader never got and asks whether the run really finished. The old ask forbade a tool call; the
-	// Master's question leaves the agent free to finish unfinished work, and the rule that keeps a run from
-	// closing on working blocks lives in the closing delivery's prose rule, not in the ask's phrasing.
-	lowered := strings.ToLower(asks.all()[0])
-	for _, needed := range []string{"without", "final message", "really finish"} {
-		if !strings.Contains(lowered, needed) {
-			t.Fatalf("the ask reads %q: it does not carry %q, which is the Master's sentence", asks.all()[0], needed)
-		}
+	// The property this centre owns: the run that ended with no words is held for an ask about that
+	// ending, and the ending handed through the door is the one the record of the run says. Which sentence
+	// that ending is asked in is the agent side's composition, and the Master's own wording (2026-11-03) -
+	// the final message the reader never got, the question whether the run really finished - is measured
+	// where it is written: TestTheAgentWordsAreStatedInEnglish in internal/agent/pi/agent_words_test.go.
+	if asked := asks.all()[0]; asked.Reached != contract.RunEndingWithoutAnswerWords || asked.StoppedOn != "" {
+		t.Fatalf("the ask was handed the ending %v, want the wordless ending this run ended on", asked)
 	}
 	waitRunClosing(t, out, false, "")
 

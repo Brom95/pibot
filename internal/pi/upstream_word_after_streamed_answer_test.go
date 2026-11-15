@@ -1,9 +1,8 @@
 package pi
 
 import (
+	"github.com/brom/pibot/internal/contract"
 	"testing"
-
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // The Master's point on 2026-11-03: whether a run brought a report is an upstream fact, read from
@@ -42,8 +41,8 @@ func TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutO
 	s.feedHarnessEvent(map[string]any{"type": "agent_end", "messages": []any{map[string]any{"role": "assistant", "stopReason": "end_turn", "content": []any{map[string]any{"type": "toolCall", "name": "bash"}}}}})
 
 	waitForAsks(t, asks, 1)
-	if asks.count() != 1 || asks.all()[0] != agentpi.ClosingAsk {
-		t.Fatalf("the agent was asked %d time(s) %q: a run that streamed its answer downstream and ended carrying no report must be asked once with the closing ask", asks.count(), asks.all())
+	if asks.count() != 1 || asks.all()[0].Reached != contract.RunEndingWithoutAnswerWords {
+		t.Fatalf("the agent was asked %d time(s) %v: a run that streamed its answer downstream and ended carrying no report must be asked once about the ending it reached without a report", asks.count(), asks.all())
 	}
 }
 
@@ -57,6 +56,6 @@ func TestARunThatEndedWithAReportIsNotToldItEndedWithoutOne(t *testing.T) {
 	s.feedHarnessEvent(assistantEnd("end_turn", "отчёт: ран доведён до конца"))
 	waitRunClosing(t, out, true, "a run that brought its report must close itself")
 	if asks.count() != 0 {
-		t.Fatalf("an agent that wrote its report was told it ended without one: %q", asks.all())
+		t.Fatalf("an agent that wrote its report was told it ended without one: %v", asks.all())
 	}
 }
