@@ -185,6 +185,13 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 
+	// Row 7.1 of layered-module-architecture: the join between the two things this root raised is made
+	// here, not inside the side that reads it. The centre is already initialised at this point - the
+	// interface side's constructor called Init, as the bridge's own constructor used to - so the run
+	// stream opens on the same side of the warm it opened on before, and the update loop has not started
+	// yet, so no reader can be mid-conversation while the two halves are still apart.
+	bridge.JoinRunStream(centre.OutputBus())
+
 	fact := declaresRestartability(os.Getenv)
 	window := drainWindowFromEnvironment(os.Getenv)
 	log.Printf("pibot: %s", fact)

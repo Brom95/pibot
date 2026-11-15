@@ -639,19 +639,32 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	// A separate announcement goroutine beside the warm was measured colliding with it on one freshly started
 	// process (rows 12.11-12.12), and the sentence stays the centre own because the bridge may not speak
 	// agent-facing words - TestPackageDependencyArrows refused an import of internal/agent/pi here twice.
-	// Subscribe the run stream to the manager's output bus. The manager publishes
-	// run_start / run_block / run_end per run; the ui maps the universal run output
-	// onto the Telegram rich-message drafts: the draft is created at run_start,
-	// appended on each interim block, and finalised at run_end so the answer is
-	// one message with the reasoning ahead of it.
-	b.streamCh = make(chan contract.Event, 32)
-	pm.OutputBus().Subscribe(b.streamCh)
-	go b.streamLoop(context.Background())
-
 	// Start the batch safety-net ticker.
 	b.startBatchTicker(ctx)
 
 	return b, nil
+}
+
+// JoinRunStream joins this side to the centre's run output bus and starts the loop that carries
+// what the bus publishes onto the draft lifecycle: run_start opens the draft, each interim block is
+// appended to it, and run_end finalises it, so a reader gets one message with the reasoning ahead of
+// the answer. Row 7.1 of layered-module-architecture moves this join to the composition root, because
+// the fact that the two things the root raised speak to each other is a wiring decision and not a
+// constructor's side effect - and the root calls it after the centre is initialised, which is where the
+// constructor held it, so the warm the centre starts on Init cannot be joined mid-flight.
+//
+// The returned channel closes when the loop has taken everything the bus gave it. Production discards
+// it; a test that reads what the loop wrote to its transport waits on it first, because the loop is a
+// goroutine writing to records the test then reads.
+func (b *Bot) JoinRunStream(bus manager.OutputHub) (finished <-chan struct{}) {
+	b.streamCh = make(chan contract.Event, 32)
+	bus.Subscribe(b.streamCh)
+	done := make(chan struct{})
+	go func() {
+		b.streamLoop(context.Background())
+		close(done)
+	}()
+	return done
 }
 
 // streamLoop dispatches universal run events from the output bus onto the

@@ -846,15 +846,12 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	agentStub25 := h
 	b := &Bot{cfg: &Settings{}, tg: ft, drafts: map[int64]*Draft{}}
 	wireAllPorts(b, agentStub25)
-	b.streamCh = make(chan contract.Event, 8)
-	ctx := context.Background()
-	h.OutputBus().Subscribe(b.streamCh)
-	// The loop runs once, and this is the goroutine whose exit the test waits for. It used to run
-	// twice — once here and once further down — and the first one kept writing to the fake transport
-	// while the test read its records. The race detector named that pair, and the test failed under a
-	// loaded `go test ./...` even without -race.
-	loopDone := make(chan struct{})
-	go func() { b.streamLoop(ctx); close(loopDone) }()
+	// The same join the composition root makes when the daemon starts (row 7.1): the channel, the
+	// subscription and the loop are the interface side's JoinRunStream, and the channel it returns is
+	// what this test waits on. The loop used to be started twice, here and further down, and the first
+	// one kept writing to the fake transport while the test read its records - the race detector named
+	// that pair, and the test failed under a loaded `go test ./...` even without -race.
+	loopDone := b.JoinRunStream(h.OutputBus())
 	defer func() { h.OutputBus().Unsubscribe(b.streamCh) }()
 
 	out := make(chan contract.Event, 8)
