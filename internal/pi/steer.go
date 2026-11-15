@@ -21,7 +21,7 @@ import (
 
 	"github.com/brom/pibot/internal/contract"
 
-	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/agent"
 )
 
 // PromptArrival is what became of the last reader text this centre was asked to hand over while his chat
@@ -78,26 +78,28 @@ func (m *Manager) steerWaitBound() AwaitingBound {
 // the prompt without sitting through thirty seconds.
 func (m *Manager) setSteerWait(b AwaitingBound) { m.steerWait = b }
 
-// sendSteer writes one steer frame and waits for the agent's answer about it.
-//
-// It replaces no client, whatever the ending was. A prompt whose send was released by a client that answers
-// no more is evidence about that client (see Manager.sendPrompt); a steer frame that came back unanswered
-// says nothing of the kind - the run this centre was steering into may be streaming its answer right now.
-// The prompt goes to the park, and the client is left alone.
-func (m *Manager) sendSteer(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error) {
+// sendSteer puts one text into the run this chat already has going and waits for the agent's answer about
+// it. It replaces no agent, whatever the ending was. A prompt whose send was released by an agent that
+// answers no more is evidence about that agent (see Manager.sendPrompt); a steer that came back
+// unanswered says nothing of the kind - the run this centre was steering into may be streaming its answer
+// right now. The prompt goes to the park, and the agent is left alone.
+func (m *Manager) sendSteer(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error) {
 	send := m.sendSteerFn
 	if send == nil {
-		send = m.steerOverClient
+		send = m.steerOverAgent
 	}
-	return send(ctx, s, command)
+	return send(ctx, s, prompt)
 }
 
-// steerOverClient is the real send: the frame goes to the session's own agent process.
-func (m *Manager) steerOverClient(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error) {
-	if s == nil || s.Client == nil {
-		return nil, errors.New("pi client is not running")
+// steerOverAgent is the real send: the text is put in front of the run this conversation has in flight,
+// and the purpose says it joins that run rather than opening a new one (agent.PurposeJoinsRun) - which
+// command that becomes is the concrete agent side's answer, not this centre's.
+func (m *Manager) steerOverAgent(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error) {
+	if s == nil || !s.live {
+		return nil, errors.New("no live agent answers this conversation")
 	}
-	return s.Client.SendAwaiting(ctx, command, "steer into the run in flight", m.steerWaitBound())
+	res, err := m.runner.PromptRun(ctx, s.ConvID, prompt)
+	return answerOf(res), err
 }
 
 // steerReaderMessageLocked hands the reader's text to the run this chat already has going, and answers
@@ -110,15 +112,22 @@ func (m *Manager) steerOverClient(ctx context.Context, s *Session, command map[s
 // hazard row 1.1 measured, and the packages installed on this machine (rpiv-ask-user-question,
 // pi-unsloth-webtools, pi-vcc) register handlers of their own: an accepted send is not a delivery.
 //
-// The text that joins is composed exactly as a prompt is (agentpi.AgentFacingMessage), so the agent reads
-// the same reader's words whichever way they arrived.
+// The text that joins is composed the same way a prompt is - the centre states the reader's words, his
+// attachments and the purpose, and the side that speaks pi's protocol composes the frame - so the agent
+// reads the same reader's words whichever way they arrived.
 func (s *Session) steerReaderMessageLocked(ctx context.Context, chatID int64, text string,
 	attachments []string, images []ImageContent) bool {
 	if !steerableText(text) {
 		return false
 	}
-	message := agentpi.AgentFacingMessage(text, attachments)
-	resp, err := s.Manager.sendSteer(ctx, s, agentpi.SteerCommand(message, images))
+	prompt := agent.Prompt{
+		Text:     text,
+		Images:   promptImages(images),
+		Files:    attachments,
+		Purpose:  agent.PurposeJoinsRun,
+		Patience: time.Duration(s.Manager.steerWaitBound()),
+	}
+	resp, err := s.Manager.sendSteer(ctx, s, prompt)
 	if err == nil && resp != nil && resp.Success && resp.SteerQueued() {
 		// The reader spoke: his text joins the run in flight, and the chain of closing asks restarts
 		// here exactly as it does when his text starts one (openspec/changes/the-call-as-text-ending-is-named-and-asked, D2).

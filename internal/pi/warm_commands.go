@@ -99,7 +99,7 @@ func (m *Manager) WarmAgentCommands(ctx context.Context, chatID int64) error {
 		log.Printf("pibot: the command warm for chat=%d reached no agent in %s: %v", chatID, dir, err)
 		return fmt.Errorf("the command warm for chat %d reached no agent: %w", chatID, err)
 	}
-	if s == nil || s.Client == nil {
+	if s == nil || !s.live {
 		log.Printf("pibot: the command warm for chat=%d found no agent session in %s and cached nothing", chatID, dir)
 		return fmt.Errorf("the command warm for chat %d found no agent session in %s", chatID, dir)
 	}
@@ -112,7 +112,7 @@ func (m *Manager) WarmAgentCommands(ctx context.Context, chatID int64) error {
 	// measurements leave standing. The sentence comes before the command query and is conditioned on nothing:
 	// a warm that fails afterwards still told its agent it was restarted.
 	m.announceReboot(chatID, dir)
-	specs, err := s.Client.AgentCommandSpecs(ctx)
+	specs, err := m.commander.Commands(ctx, s.ConvID)
 	if err != nil {
 		log.Printf("pibot: the command warm for chat=%d was refused by the agent in %s: %v", chatID, dir, err)
 		return fmt.Errorf("the command warm for chat %d was refused by the agent: %w", chatID, err)

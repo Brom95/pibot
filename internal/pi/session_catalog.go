@@ -120,9 +120,8 @@ func (m *Manager) NameSession(ctx context.Context, ref agent.SessionRef, name st
 	if !found {
 		return fmt.Errorf("session catalog: no live conversation holds %s, and the agent names a session only through the session it is working in: a finished record cannot be named through this port", ref)
 	}
-	return m.withFreshClient(ctx, chatIDNumber(conv), func(cli *Client) error {
-		_, err := cli.SetSessionName(ctx, name)
-		return err
+	return m.withFreshClient(ctx, chatIDNumber(conv), func() error {
+		return m.agentSession.NameSession(ctx, ref, name)
 	})
 }
 

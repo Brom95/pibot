@@ -126,15 +126,19 @@ func (s *Session) cutRun(ctx context.Context, why string, bound AwaitingBound) C
 	// runs, and a cut asked of a client being retired answers with ErrStopped a moment later rather
 	// than going on to a wait nobody can end.
 	s.mu.Lock()
-	client := s.Client
-	// Whether the valve is open is decided in the same look that hands out the client it applies to.
+	live := s.live
+	// Whether the valve is open is decided in the same look that hands out the liveness it applies to: a
+	// cut of a process this bridge does not own is a process no one owns.
 	valve := s.cutValveOpen()
 	s.mu.Unlock()
-	if client == nil {
+	if !live {
 		return CutResult{Outcome: CutNothingInFlight}
 	}
-	parked := client.OutstandingDialogs()
-	err := client.Cut(ctx, why, bound, valve)
+	centre := s.Manager
+	parked := centre.parked.ParkedQuestions(ctx, s.ConvID)
+	// What the cut itself reached is carried apart from the error, and today's outcome is read from the
+	// error alone - the same reading, in the same words, through the port.
+	_, err := centre.runner.CutTurn(ctx, s.ConvID, why, time.Duration(bound), valve)
 	switch {
 	case err == nil:
 		return CutResult{Outcome: CutAcknowledged, ParkedDialogs: parked}

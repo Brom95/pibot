@@ -102,20 +102,26 @@ type Manager struct {
 	// steerOverClient. It is the twin of sendPromptFn for the same reason: the answer the agent gives
 	// about a steer is the fact the centre acts on, and a test states that answer instead of building a
 	// process to elicit it.
-	sendSteerFn func(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error)
-	// startClient spawns a pi rpc client for a session directory; it is a field
-	// so tests can fake process starts.
-	startClient func(ctx context.Context, dir string) (*Client, error)
-	// startClientFreshFn overrides the fresh client startup for tests; nil
-	// means the real startClientFresh runs.
-	startClientFreshFn func(ctx context.Context, dir string) (*Client, error)
+	sendSteerFn func(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error)
+	// The live agent is the concrete agent side's, and this centre reaches it through the ports
+	// internal/agent declares - row 16.2 of layered-module-architecture under Decision 16, the Master's
+	// «Менеджер отвечает за управление, а адаптер за запуск одного конкретного харнеса». One launcher
+	// value answers all seven; the centre holds the ports and addresses a conversation through them, and
+	// holds no harness of its own.
+	harness      agent.HarnessLauncher
+	runner       agent.RunDriver
+	agentSession agent.LiveSession
+	figures      agent.LiveFigures
+	commander    agent.CommandSource
+	parked       agent.ParkedQuestions
+	answering    agent.AnsweringModel
 	// switchSession fakes the pi session switch RPC for tests; nil means the
 	// real client-backed switch runs.
 	switchSession func(ctx context.Context, chatID int64, sessionPath string) error
 	// sendPromptFn overrides how a prompt reaches the session's agent for tests; nil means
 	// the real sendPrompt runs. A test that has to say what a woken agent was told stands in
 	// here, the same way startClientFreshFn stands in for the process start.
-	sendPromptFn func(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error)
+	sendPromptFn func(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error)
 	// restartFunc is the injected runner a service restart request is handed to, and
 	// restartMu guards it. The manager performs no restart of its own and knows nothing
 	// about how a service is started: without a runner it reports that it cannot restart.
@@ -223,6 +229,9 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 	// process belong to: the configured value is a command name the environment resolves, and the
 	// resolution is the only way to tell two installs of the same machine apart afterwards.
 	agentpi.LogResolvedCLI(cliPath)
+	// One value raises and answers the live agents of this process; the centre keeps only the ports it
+	// answers, and the wiring that hands this value elsewhere is row 16.10.
+	live := agentpi.NewLauncher(cliPath, args)
 	return &Manager{
 		sessions:       map[contract.ConversationID]*Session{},
 		detached:       map[contract.ConversationID]*Session{},
@@ -237,12 +246,16 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		restartNotices: map[contract.ConversationID]string{},
 		runRefs:        manager.NewRunRefs(),
 		projects:       manager.NewProjectRegistry(),
-		startClient: func(ctx context.Context, dir string) (*Client, error) {
-			return Start(ctx, cliPath, args, dir)
-		},
-		agentBus:      manager.NewHub[AgentEvent](),
-		outputBus:     manager.NewHub[contract.Event](),
-		agentCommands: map[agentCommandsKey][]AgentCommand{},
+		harness:        live,
+		runner:         live,
+		agentSession:   live,
+		figures:        live,
+		commander:      live,
+		parked:         live,
+		answering:      live,
+		agentBus:       manager.NewHub[AgentEvent](),
+		outputBus:      manager.NewHub[contract.Event](),
+		agentCommands:  map[agentCommandsKey][]AgentCommand{},
 	}
 }
 
@@ -325,7 +338,7 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 	m.mu.Lock()
 	hasSession := false
 	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
-		hasSession = s.Client != nil
+		hasSession = s.live
 	}
 	m.mu.Unlock()
 	if !hasSession {
@@ -336,11 +349,11 @@ func (m *Manager) AgentCommands(ctx context.Context, chatID int64) ([]AgentComma
 		log.Printf("[agentcmd] AgentCommands chat=%d GetSession err=%v dir=%q", chatID, err, dir)
 		return nil, err
 	}
-	if s == nil || s.Client == nil {
-		log.Printf("[agentcmd] AgentCommands chat=%d s==nil or s.Client==nil dir=%q", chatID, dir)
+	if s == nil || !s.live {
+		log.Printf("[agentcmd] AgentCommands chat=%d no live agent answers this conversation dir=%q", chatID, dir)
 		return []AgentCommand{}, nil
 	}
-	specs, err := s.Client.AgentCommandSpecs(ctx)
+	specs, err := m.commander.Commands(ctx, contract.ConversationIDFromInt64(chatID))
 	if err != nil {
 		log.Printf("[agentcmd] AgentCommands chat=%d AgentCommandSpecs err=%v", chatID, err)
 		return nil, err
@@ -468,13 +481,14 @@ func (m *Manager) captureSession(ctx context.Context, chatID int64) {
 	m.mu.Lock()
 	s := m.sessions[contract.ConversationIDFromInt64(chatID)]
 	m.mu.Unlock()
-	if s == nil || s.Client == nil {
+	if s == nil {
 		return
 	}
-	sessionPath, _, err := s.Client.SessionInfo(ctx)
-	if err != nil || sessionPath == "" {
+	meta, err := m.agentSession.CurrentSession(ctx, s.ConvID)
+	if err != nil || meta.Ref == "" {
 		return
 	}
+	sessionPath := string(meta.Ref)
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
 	m.bindings.Ensure(chatID).BindSession(sessionPath)
@@ -884,27 +898,18 @@ func (m *Manager) Detach(ctx context.Context, chatID int64) error {
 // withFreshClient runs an rpc call against the chat's live session client and,
 // when the call times out (a wedged pi instance), replaces the client with a
 // fresh pi instance started for the session dir and retries once.
-func (m *Manager) withFreshClient(ctx context.Context, chatID int64, run func(*Client) error) error {
-	m.mu.Lock()
-	s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]
-	m.mu.Unlock()
-	if !ok || s == nil {
-		return fmt.Errorf("no session for chat %d", chatID)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	err := run(s.Client)
-	if err == nil || s.Client == nil || !errors.Is(err, errRPCTimeout) {
+func (m *Manager) withFreshClient(ctx context.Context, chatID int64, ask func() error) error {
+	conv := contract.ConversationIDFromInt64(chatID)
+	err := ask()
+	if err == nil || !errors.Is(err, errRPCTimeout) {
 		return err
 	}
-	_ = s.Client.Stop(ctx)
-	s.Client = nil
-	cli, startErr := m.startClientFresh(ctx, s.Dir)
-	if startErr != nil {
-		return startErr
+	// The measurement that licenses a replacement is this centre's, and the replacement itself is the
+	// adapter's Revive: a fresh process in the same project directory, reporting to the same door.
+	if reviveErr := m.harness.Revive(ctx, conv); reviveErr != nil {
+		return reviveErr
 	}
-	s.Client = cli
-	return run(s.Client)
+	return ask()
 }
 
 // SwitchSession switches the chat's live pi session to the given session file
@@ -915,9 +920,8 @@ func (m *Manager) SwitchSession(ctx context.Context, chatID int64, sessionPath s
 	if m.switchSession != nil {
 		return m.switchSession(ctx, chatID, sessionPath)
 	}
-	err := m.withFreshClient(ctx, chatID, func(cli *Client) error {
-		_, err := cli.SwitchSession(ctx, sessionPath)
-		return err
+	err := m.withFreshClient(ctx, chatID, func() error {
+		return m.agentSession.SetSession(ctx, contract.ConversationIDFromInt64(chatID), agent.SessionRef(sessionPath))
 	})
 	if err != nil {
 		return err
@@ -1085,67 +1089,29 @@ func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Sess
 	return s, nil
 }
 
-// startClientFresh spawns a pi rpc client and waits for it to answer a state
-// request. If the freshly spawned instance does not answer (for example a wedged
-// process that leaves the rpc call hanging until the client timeout), the stuck
-// client is stopped and a fresh instance is started once before giving up, so
-// a hung pi process does not wedge session open forever.
-func (m *Manager) startClientFresh(ctx context.Context, dir string) (*Client, error) {
-	if m.startClientFreshFn != nil {
-		return m.startClientFreshFn(ctx, dir)
-	}
-	cli, err := m.startClient(ctx, dir)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := cli.GetState(ctx); err != nil {
-		_ = cli.Stop(ctx)
-		cli, err = m.startClient(ctx, dir)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := cli.GetState(ctx); err != nil {
-			_ = cli.Stop(ctx)
-			return nil, err
-		}
-	}
-	return cli, nil
-}
-
 func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	log.Printf("pibot: startLocked chat=%d dir=%q", chatID, dir)
 	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle", Manager: m, ctx: ctx}
-	cli, err := m.startClientFresh(ctx, dir)
-	if err != nil {
+	// The session's own subscription is opened before the agent is raised: a live agent starts
+	// reporting from the moment it is raised, and a notice that arrives before anyone is listening is
+	// a notice nobody can recover. The address filter in drainAgentBus stays until this step's door
+	// replaces the broadcast it filters.
+	s.agentCh = make(chan AgentEvent, 32)
+	m.agentBus.Subscribe(s.agentCh)
+	s.unsub = func() { m.agentBus.Unsubscribe(s.agentCh) }
+	go func() {
+		s.drainAgentBus(s.agentCh)
+	}()
+	// The raising, the probe that says the raised process answers, the reading of its events and the
+	// reporting of its death are all the concrete agent side's now: this centre hands it the door the
+	// notices come back through and the host its questions are answered by. Row 16.2 of
+	// layered-module-architecture, under Decision 16.
+	if err := m.harness.Raise(ctx, s.ConvID, dir, noticeDoor{m: m, s: s}, chatDialogHost{m: m, convID: s.ConvID}); err != nil {
+		s.unsub()
+		s.unsub = nil
 		return nil, err
 	}
-	s.Client = cli
-	if s.Client != nil {
-		s.reader = agentpi.NewRunReader()
-		s.agentCh = make(chan AgentEvent, 32)
-		// The session channel must be a subscriber of the agent bus, otherwise the
-		// bus fans the notices out to nobody and the dispatcher below never
-		// receives them: the run would never reach its end -> finish -> emit
-		// run_end, and the answer the engine produced would never be delivered.
-		m.agentBus.Subscribe(s.agentCh)
-		s.unsub = func() { m.agentBus.Unsubscribe(s.agentCh) }
-		go func() {
-			s.drainAgentBus(s.agentCh)
-		}()
-		// The reading of this agent's events is the adapter's; the bus underneath this centre carries only
-		// what that reading said, in the generalized agent's words. Row 16.2 of layered-module-architecture
-		// moves the last raw event map out of this package by handing the notices to the centre through
-		// agent.RunNotices instead of through a subscription this centre opened on a harness it raised.
-		s.clientUnsub = s.Client.Subscribe(func(ev map[string]any) {
-			for _, notice := range s.reader.Read(ev) {
-				m.agentBus.Publish(AgentEvent{Notice: notice, Session: s})
-			}
-		})
-		s.Client.SetOnExit(func() { m.onProcessExit(s) })
-		// A question the agent asks its reader is answered by the centre on this chat behalf: the host is
-		// bound here, where a session and its chat are known together.
-		s.Client.SetDialogHost(chatDialogHost{m: m, convID: s.ConvID})
-	}
+	s.live = true
 	m.sessions[contract.ConversationIDFromInt64(chatID)] = s
 	return s, nil
 }
@@ -1162,13 +1128,13 @@ func (m *Manager) removeLocked(ctx context.Context, s *Session) {
 func (m *Manager) endSessionLocked(ctx context.Context, s *Session) {
 	if s.unsub != nil {
 		s.unsub()
+		s.unsub = nil
 	}
-	if s.clientUnsub != nil {
-		s.clientUnsub()
-	}
-	if s.Client != nil {
-		_ = s.Client.Stop(ctx)
-	}
+	// Ending the process is the adapter's Release of this conversation's live agent: what a child agent
+	// started is the adapter's to close (internal/agent/pi/client.go:101-110), and a process left
+	// running here is a process systemd will find in the unit's control group.
+	_ = m.harness.Release(ctx, s.ConvID)
+	s.live = false
 }
 
 // Get returns the session for a chat without creating it.
@@ -1230,49 +1196,46 @@ func (m *Manager) SetDir(ctx context.Context, chatID int64, dir string) error {
 	return nil
 }
 
-// sendPrompt sends a prompt command through the session's live client and, when that send
-// is released by a client which can answer nothing more, replaces the client with a fresh pi
-// instance started for the session dir and re-sends the prompt once. A wait that ends for any
-// other reason — the caller's own deadline, or a compaction the agent is still working
-// through — leaves the client alone. The caller must hold the session lock.
-func (m *Manager) sendPrompt(ctx context.Context, s *Session, command map[string]any) (*RpcResponse, error) {
-	if s.Client == nil {
-		return nil, errors.New("pi client is not running")
+// sendPrompt puts a prompt in front of this conversation's live agent through the run driver, and when
+// the send is released by an agent that can answer nothing more, has the launcher bring a fresh process
+// in the same project directory and sends once more. A wait that ends for any other reason — the
+// caller's own deadline, or a compaction the agent is still working through — leaves the agent alone. The
+// caller must hold the session lock.
+func (m *Manager) sendPrompt(ctx context.Context, s *Session, prompt agent.Prompt) (*sendAnswer, error) {
+	if !s.live {
+		return nil, errors.New("no live agent answers this conversation")
 	}
-	resp, err := s.Client.SendAwaiting(ctx, command, "prompt preflight", m.agentWaitBound())
+	res, err := m.runner.PromptRun(ctx, s.ConvID, prompt)
 	if err == nil {
-		return resp, nil
+		return answerOf(res), nil
 	}
-	// A client is replaced only for a cause that says it will answer nothing more: its process
-	// ended, it was stopped, or the long wait reached the backstop the adapter wrote down. Any
-	// other ending is not the client failing — and this is the reading that cost a chat its
-	// evening: the prompt response is written when preflight ends, the preflight was an
-	// automatic context compaction, the flat 120s ceiling fired, the bridge called the client
-	// wedged and replaced it, and a compaction that was cut appends nothing, so the fresh
-	// process began the same summarization again. Measured in chat 123456789: five «Контекст
-	// сжат» reports, no answer behind any of them, four full summarizations thrown away.
+	// An agent is replaced only for a cause that says it will answer nothing more: its process ended, it
+	// was stopped, or the long wait reached the backstop the adapter wrote down. Any other ending is not
+	// the agent failing — and this is the reading that cost a chat its evening: the prompt response is
+	// written when preflight ends, the preflight was an automatic context compaction, the flat 120s
+	// ceiling fired, the bridge called the client wedged and replaced it, and a compaction that was cut
+	// appends nothing, so the fresh process began the same summarization again. Measured in chat
+	// 123456789: five «Контекст сжат» reports, no answer behind any of them, four full summarizations
+	// thrown away.
 	if !errors.Is(err, agentpi.ErrProcessGone) && !errors.Is(err, agentpi.ErrStopped) && !errors.Is(err, agentpi.ErrAwaitingCeiling) {
-		return resp, err
+		return answerOf(res), err
 	}
 	// A compaction the agent announced outranks all three causes above. The process is alive and said so
 	// out loud, so the story above applies to it rather than being re-told: even a send released by a
-	// death or by the backstop is not evidence about a client that is inside a summarization, and
+	// death or by the backstop is not evidence about an agent that is inside a summarization, and
 	// replacing it would cost the same summarization all over again. The death itself is not lost here —
-	// releasePending wakes this sender before onProcessExit runs, so the manager's own death handling is
-	// already under way while this line declines to add a second recovery on top of it.
+	// releasePending wakes this sender before the exit notice is read, so the manager's own death
+	// handling is already under way while this line declines to add a second recovery on top of it.
 	if s.compactingLocked() {
-		log.Printf("pibot: the prompt send in %s was released (%v) while the agent reports a compaction in flight; the client is left alone", s.Dir, err)
-		return resp, err
+		log.Printf("pibot: the prompt send in %s was released (%v) while the agent reports a compaction in flight; the agent is left alone", s.Dir, err)
+		return answerOf(res), err
 	}
-	log.Printf("pibot: the prompt send in %s was released by a client that answers no more (%v); replacing it", s.Dir, err)
-	_ = s.Client.Stop(ctx)
-	s.Client = nil
-	cli, startErr := m.startClientFresh(ctx, s.Dir)
-	if startErr != nil {
-		return nil, startErr
+	log.Printf("pibot: the prompt send in %s was released by an agent that answers no more (%v); raising a fresh one", s.Dir, err)
+	if reviveErr := m.harness.Revive(ctx, s.ConvID); reviveErr != nil {
+		return nil, reviveErr
 	}
-	s.Client = cli
-	return cli.SendAwaiting(ctx, command, "prompt preflight", m.agentWaitBound())
+	res, err = m.runner.PromptRun(ctx, s.ConvID, prompt)
+	return answerOf(res), err
 }
 
 func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error {
@@ -1318,23 +1281,24 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// A prompt the reader sent is a new run, and a new run gets its own one closing ask (row 12.6).
 	s.readerSpokeLocked()
 	s.heldEnd = nil
-	message := agentpi.AgentFacingMessage(text, attachments)
 	// Row 12.7: the agent of a session whose run a restart cut is told its process was restarted, because
 	// pi does not keep the cut turn in the record a reopened session reads. The notice is carried once,
-	// and a message the agent has to read as a command cannot carry it - that notice stays owed.
-	if notice := m.takeRestartNotice(chatID); notice != "" {
-		if carried, ok := agentpi.CarryRestartNotice(message); ok {
-			message = carried
-			log.Printf("pibot: restart notice carried to chat=%d: %s", chatID, notice)
-		} else {
-			m.noteCutRunLocked(chatID, notice)
-		}
-	}
+	// and a message the agent has to read as a command cannot carry it - that notice stays owed. Whether
+	// this agent could carry it is the concrete side's answer (live.go frame), and it comes back on the
+	// send rather than being decided here by rewriting the text.
+	carryNotice := m.takeRestartNotice(chatID)
 	send := m.sendPrompt
 	if m.sendPromptFn != nil {
 		send = m.sendPromptFn
 	}
-	resp, err := send(ctx, s, agentpi.PromptCommand(message, images))
+	resp, err := send(ctx, s, m.readerPrompt(text, images, attachments, carryNotice != ""))
+	if carryNotice != "" {
+		if resp != nil && resp.Carried {
+			log.Printf("pibot: restart notice carried to chat=%d: %s", chatID, carryNotice)
+		} else {
+			m.noteCutRunLocked(chatID, carryNotice)
+		}
+	}
 	// A prompt the agent announced it is compacting around is already inside that pi process: the command
 	// was written to a live one which took it and went on to summarize before its preflight. Parking such
 	// a prompt to be drained after the next run would deliver the same reader message twice - once from
@@ -1575,19 +1539,12 @@ func (m *Manager) SessionTokenStats(chatID int64) (int, int, int) {
 // to the caller as "nothing to say" rather than as a figure.
 func (m *Manager) sessionStats(chatID int64) (agent.TokenStats, bool) {
 	s, err := m.Get(chatID)
-	if err != nil || s == nil {
+	if err != nil || s == nil || !s.live {
 		return agent.TokenStats{}, false
 	}
-	s.mu.Lock()
-	client := s.Client
-	ctx := s.ctx
-	s.mu.Unlock()
-	if client == nil || ctx == nil {
-		return agent.TokenStats{}, false
-	}
-	stats, err := client.SessionStats(ctx)
+	stats, err := m.figures.Stats(s.ctx, s.ConvID)
 	if err != nil {
-		log.Printf("[stats] SessionStats chat=%d: %v", chatID, err)
+		log.Printf("[stats] Stats chat=%d: %v", chatID, err)
 		return agent.TokenStats{}, false
 	}
 	return stats, true
@@ -1624,13 +1581,12 @@ func (m *Manager) SessionModel(chatID int64) (string, string) {
 		return "", ""
 	}
 	s.mu.Lock()
-	client := s.Client
-	ctx := s.ctx
+	ctx, live := s.ctx, s.live
 	s.mu.Unlock()
-	if client == nil || ctx == nil {
+	if !live || ctx == nil {
 		return "", ""
 	}
-	ref, err := client.ModelState(ctx)
+	ref, err := m.answering.AnsweringModel(ctx, s.ConvID)
 	if err != nil {
 		log.Printf("[state] SessionModel chat=%d: %v", chatID, err)
 		return "", ""
@@ -1681,14 +1637,9 @@ func (m *Manager) Compact(ctx context.Context, chatID int64, instruction string)
 		return nil
 	}
 	s.Status = "running"
-	resp, err := s.Client.Compact(ctx, instruction, m.agentWaitBound())
-	if err != nil {
+	if err := m.runner.Compact(ctx, s.ConvID, instruction); err != nil {
 		s.Status = "idle"
 		return err
-	}
-	if !resp.Success {
-		s.Status = "idle"
-		return fmt.Errorf("pi compact failed: %s", resp.Error)
 	}
 	return nil
 }
@@ -1740,9 +1691,9 @@ func (m *Manager) runIdleCleanup(s *Session) {
 	if s.unsub != nil {
 		s.unsub()
 	}
-	if s.Client != nil {
-		_ = s.Client.Stop(context.Background())
-	}
+	// The process this session stands on is the launcher's: this centre asked for it when the session
+	// began, and asks for it back when the session leaves.
+	_ = m.harness.Release(context.Background(), s.ConvID)
 }
 
 // The parked prompt is the centre's type now: manager.Prompt, carrying the delivery
@@ -1753,8 +1704,10 @@ func (m *Manager) runIdleCleanup(s *Session) {
 type Session struct {
 	ConvID  contract.ConversationID
 	Dir     string
-	Client  *Client
 	Manager *Manager
+	// live says this conversation has a live agent standing behind it, which the centre now
+	// learns from its own raise rather than from a harness value it holds.
+	live    bool
 	ctx     context.Context
 	Status  string
 	mu      sync.Mutex
@@ -1774,20 +1727,10 @@ type Session struct {
 	// agentCh is the session's subscription channel on the manager agent bus;
 	// the dispatcher goroutine below drains it into the session handlers.
 	agentCh chan AgentEvent
-	// clientUnsub stops the raw client listener that publishes into the agent
-	// bus; unsub stops the bus subscription itself.
-	clientUnsub func()
 
 	// chromeRefused counts the terminal-chrome refusals per method, so the refusal row 4.11 requires the
 	// daemon to state stays a decision it named instead of becoming one line per request.
 	chromeRefused map[string]int
-	// reader is this conversation's reading of what its live agent produced: the agent's own events in,
-	// the generalized agent's notices out. Row 16.1 of layered-module-architecture put it here, because the
-	// reconstruction of a run — which incremental pieces belong to one block, when a block is finished,
-	// which result pairs onto which call — is a fact about how *that* agent speaks and not about how a
-	// centre runs. A centre holds one per conversation, because a reconstruction that mixed two of them
-	// would interleave two runs' text.
-	reader *agentpi.RunReader
 	// The four facts below are this session's account of the run in flight, counted from the notices it
 	// received — and they are decisions, not readings: whether the reasoning of this run reached a reader,
 	// and with which words to finalise the answer, are asked about at the run's end by the side that owes
@@ -2303,7 +2246,7 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 		s.mu.Unlock()
 		return false
 	}
-	if s.closingAskUsed >= closingAskChainLimit || (s.Client == nil && s.askCloser == nil) {
+	if s.closingAskUsed >= closingAskChainLimit || (!s.live && s.askCloser == nil) {
 		s.mu.Unlock()
 		return false
 	}
@@ -2339,12 +2282,12 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 	s.closingAskUsed++
 	s.heldEnd = &heldRunEnd{ending: ending}
 	askCloser := s.askCloser
-	client := s.Client
+	live := s.live
 	ctx := s.ctx
 	s.mu.Unlock()
 	log.Printf("pibot: run closed with no answer chat=%s stop=%q kind=%s%s: asking the agent for the answer it did not write", conv, stopReason, kind, closingAskToolClause(callTool))
 	go func() {
-		err := askCloserCall(ctx, askCloser, client, ask, s.Manager.agentWaitBound())
+		err := centre.askCloserCall(ctx, conv, askCloser, ask, live, ending)
 		if err != nil {
 			log.Printf("pibot: closing ask refused chat=%s: %v", conv, err)
 			// The ask never reached the agent: there is no continuation to wait for, so the held ending
@@ -2355,18 +2298,29 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 	return true
 }
 
-func askCloserCall(ctx context.Context, ask func(context.Context, string) error, client *Client, message string, ceiling AwaitingBound) error {
+// askCloserCall sends the ask that closes a run which ended without writing an answer. The ask is a
+// purpose the centre states (agent.PurposeAskToEnding) and the words the agent is asked with are built
+// by the side that knows its protocol - which is why the ending travels, not a pre-composed sentence.
+//
+// The closing ask travels as a prompt, not as a follow_up: docs/rpc-commands.md delivers a follow_up
+// only after the agent finishes, and this ask is sent to a session whose turn just finished. See
+// agentpi.ClosingAskCommand for the measured lateness this replaces.
+func (m *Manager) askCloserCall(ctx context.Context, conv contract.ConversationID, ask func(context.Context, string) error, askText string, live bool, ending *agent.Ending) error {
 	if ask != nil {
-		return ask(ctx, message)
+		return ask(ctx, askText)
 	}
-	// The closing ask travels as a prompt, not as a follow_up: docs/rpc-commands.md delivers a follow_up
-	// only after the agent finishes, and this ask is sent to a session whose turn just finished. See
-	// agentpi.ClosingAskCommand for the measured lateness this replaces.
-	resp, err := client.SendAwaiting(ctx, agentpi.ClosingAskCommand(message), "closing ask preflight", ceiling)
+	if !live {
+		return errors.New("no live agent answers this conversation")
+	}
+	res, err := m.runner.PromptRun(ctx, conv, agent.Prompt{
+		Purpose:  agent.PurposeAskToEnding,
+		Ending:   ending,
+		Patience: time.Duration(m.agentWaitBound()),
+	})
 	if err != nil {
 		return err
 	}
-	if resp == nil || !resp.Success {
+	if res.Refusal != agent.RefusalNone {
 		return errors.New("the agent did not take the closing ask")
 	}
 	return nil
