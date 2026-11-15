@@ -15,7 +15,6 @@ import (
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -66,7 +65,7 @@ func (h *resumingHarness) ResumeRun(ctx context.Context, req agent.ResumeRequest
 	return nil
 }
 
-func (h *resumingHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+func (h *resumingHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
 	h.prompts = append(h.prompts, text)
 	return nil
 }

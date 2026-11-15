@@ -177,7 +177,7 @@ func (h *blockingHarness) AnswerDialogIndex(chatID int64, token string, index in
 
 // SendPrompt is how upstream reaches the agent: a real centre can stand in this call for as long as the run
 // thinks. Held open, it is exactly the work that used to hold the side that also works out control answers.
-func (h *blockingHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+func (h *blockingHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
 	h.rec.add("prompt:" + text)
 	if h.promptHold != nil {
 		select {

@@ -8,6 +8,7 @@ package bot
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
 	"path/filepath"
@@ -15,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/brom/pibot/internal/config"
-	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
 )
 
@@ -48,7 +48,7 @@ type promptOrderProbe struct {
 	seen bool
 }
 
-func (p *promptOrderProbe) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+func (p *promptOrderProbe) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
 	if p.peek != nil {
 		p.seen = p.peek(chatID)
 	}

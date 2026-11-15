@@ -1474,7 +1474,7 @@ func (f *stubAgent) WarmAgentCommands(ctx context.Context, chatID int64) error {
 	return nil
 }
 
-func (f *stubAgent) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+func (f *stubAgent) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
 	f.promptCalls = append(f.promptCalls, promptCall{chatID: chatID, dir: dir, text: text})
 	if f.sendPark != nil {
 		f.sendOnce.Do(func() {

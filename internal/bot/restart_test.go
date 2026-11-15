@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/brom/pibot/internal/agent"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -382,7 +383,7 @@ type failedPromptHarness struct {
 	*restarterHarness
 }
 
-func (h *failedPromptHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []pi.ImageContent, attachments []string) error {
+func (h *failedPromptHarness) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
 	return errors.New("the manager could not take the message")
 }
 

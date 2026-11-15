@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -3689,8 +3688,8 @@ func (b *Bot) ReplyQuote(msg *telegram.TelegramMessage) string {
 	return ""
 }
 
-func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]pi.ImageContent, []string) {
-	var images []pi.ImageContent
+func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]agent.Image, []string) {
+	var images []agent.Image
 	var attachments []string
 	if len(msg.Photo) > 0 {
 		size := msg.Photo[0]
@@ -3710,7 +3709,9 @@ func (b *Bot) Extract(ctx context.Context, msg *telegram.TelegramMessage) ([]pi.
 		if err != nil {
 			return nil, nil
 		}
-		images = append(images, pi.ImageContent{Type: "image", Data: base64.StdEncoding.EncodeToString(data), MimeType: "image/jpeg"})
+		// The bytes travel as the generalized agent's own image; which shape the agent's protocol wants is
+		// that side's affair (row 16.5 of layered-module-architecture).
+		images = append(images, agent.Image{Bytes: data, MimeType: "image/jpeg"})
 		attachments = append(attachments, path)
 	}
 	if msg.Document != nil && msg.Document.FileID != "" {

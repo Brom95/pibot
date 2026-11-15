@@ -1233,7 +1233,7 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, prompt agent.Promp
 	return answerOf(res), err
 }
 
-func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error {
+func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
 	return m.sendPromptPath(ctx, chatID, dir, m.readerPrompt(text, images, attachments, false))
 }
 

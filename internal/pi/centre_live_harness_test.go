@@ -120,10 +120,17 @@ type importedSite struct {
 // productionImportsOfThisPackage reads this package's own non-test sources for the import edge, the
 // same way the module guard does: a test of this package may build the adapter, and that is not debt.
 func productionImportsOfThisPackage(t *testing.T) []importedSite {
+	return productionImportsFrom(t, ".")
+}
+
+// productionImportsFrom reads the same edges out of any directory, which is what lets the probe below
+// prove the reader has teeth against a file written to have the edge, now that this package's own
+// production files no longer declare one (row 16.5 of layered-module-architecture, 2026-11-15).
+func productionImportsFrom(t *testing.T, dir string) []importedSite {
 	t.Helper()
-	entries, err := os.ReadDir(".")
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("cannot read this package's own directory: %v", err)
+		t.Fatalf("cannot read %s: %v", dir, err)
 	}
 	var out []importedSite
 	fset := token.NewFileSet()
@@ -132,7 +139,7 @@ func productionImportsOfThisPackage(t *testing.T) []importedSite {
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(fset, filepath.Join(".", name), nil, parser.ImportsOnly)
+		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ImportsOnly)
 		if err != nil {
 			t.Fatalf("cannot parse %s: %v", name, err)
 		}
@@ -348,9 +355,29 @@ type concreteValueFixture struct {
 	bound agentpi.AwaitingBound
 }
 
+// importEdgeFixture writes a directory holding one production file that imports the concrete agent side,
+// and answers its path. It exists because the reader that feeds the guard above can no longer prove
+// itself on this package: the edge it was written to see is the one row 16.5 removed.
+func importEdgeFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	body := "package probe\n\nimport (\n\t\"bytes\"\n\tagentpi \"" + concreteAgentSide + "\"\n)\n\nvar _ = bytes.MinRead\nvar _ = agentpi.ErrStopped\n"
+	if err := os.WriteFile(filepath.Join(dir, "probe.go"), []byte(body), 0o644); err != nil {
+		t.Fatalf("cannot write the import fixture: %v", err)
+	}
+	return dir
+}
+
 func TestTheCentreHarnessGuardSeesTheEntanglementItNames(t *testing.T) {
-	if got := productionImportsOfThisPackage(t); len(got) == 0 {
-		t.Fatal("the import reader found no edge to the concrete agent side, so the guard it feeds proves nothing: check the reader against the tree before believing the guard")
+	// The edge row 14.5 recorded as debt is paid: row 16.5 emptied the last alias to the concrete agent
+	// side from this package on 2026-11-15, so the reader is no longer proven against production. It is
+	// proven against a file written to carry the edge, which is the pattern this file set for the raw-map
+	// probe when its own debt closed early; and the direction the other way is asserted outright.
+	if got := productionImportsFrom(t, importEdgeFixture(t)); len(got) != 1 {
+		t.Fatalf("the import reader found %d edge(s) in a directory written to declare exactly one, so the guard it feeds proves nothing: %v", len(got), got)
+	}
+	if got := productionImportsOfThisPackage(t); len(got) != 0 {
+		t.Fatalf("this package's production files import the concrete agent side again (%v): row 16.5 said the aliases are gone and the wiring hands the live agent as ports", got)
 	}
 	if got := valuesHeldBy(concreteValueFixture{}); len(got) == 0 {
 		t.Fatal("the reachability walk found no concrete value even in a type built to hold one, so the guard it feeds proves nothing")

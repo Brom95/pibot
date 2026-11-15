@@ -1,26 +1,21 @@
 package pi
 
 import (
-	agentpi "github.com/brom/pibot/internal/agent/pi"
-
 	"github.com/brom/pibot/internal/manager"
 )
 
-// These are bindings, not declarations: each name below is another spelling of
-// one declaration that now lives in internal/agent/pi, kept only so the shrinking
-// bridge keeps compiling while its own copy of the protocol work is being moved
-// out (task 3.3) and the bridge is deleted (task 3.7). They add no vocabulary and
-// no policy — a type alias names the same type, and a bound function or error
-// value is the adapter's own, so a call through one cannot diverge from a call
-// through the other.
-// The alias to the concrete client died with row 16.5: no production or test code of this package holds a
-// client any more (row 16.2 moved the live agent to the launcher, and the tests answer through the ports
-// fake), and the one helper that still spelled a client out had no caller left - the run answers of this
-// package come from that fake. ToolAction went the same way: the only matches for that name in this
-// package are the ToolAction field of the detail levels, which belongs to internal/manager.
-type (
-	ImageContent = agentpi.ImageContent
-)
+// These are bindings, not declarations: each name below is another spelling of one
+// declaration that lives in another package, kept so this package keeps compiling
+// while the vocabulary it speaks is moved to its own home. They add no vocabulary and
+// no policy - a type alias names the same type, and a bound value is the other
+// package's own, so a call through one cannot diverge from a call through the other.
+//
+// What is bound here belongs to internal/manager, and the bindings die with the rows that
+// move those concepts to their own home: the detail level, its store and the two stream
+// names with rows 16.6 and 16.9 of layered-module-architecture. Nothing from the concrete
+// agent side is spelled here any more - row 16.5 emptied that half on 2026-11-15, and the
+// guard TestTheCentreRaisesNoHarnessOfItsOwn asserts the import edge instead of skipping
+// on it.
 
 // The waiting bounds left this file with row 16.5: AwaitingBound and the two spellings of a bound a
 // sender states (Minutes, Milliseconds) are declared in this package now, in waiting_bounds.go, because

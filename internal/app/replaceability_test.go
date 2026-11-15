@@ -68,7 +68,10 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		// pi.DetailFull, pi.VerbositySettings, pi.UsageReader, pi.Trace, pi.StatuslineSettings, pi.SessionNamer,
 		// pi.SessionCatalogReader). The capability each one stands for has to exist in the core - a generalized agent
 		// the bridge can ask - before the import can go, and that is the row 14.3 work, not a rename.
-		"internal/pi|internal/agent/pi": "row 14.5: the centre reaches the concrete agent side directly, because the orchestration and the pi-specific translation share the package internal/pi today",
+		// "internal/pi|internal/agent/pi" left this table with row 16.5 of layered-module-architecture on
+		// 2026-11-15: the centre speaks the generalized agent's ports and the composition root hands it the
+		// bundle that raises one, so the edge row 14.5 recorded as debt is paid and removed debt has to be
+		// taken out. Row 14.5 itself closes when the pi-specific translation leaves the package too.
 	}
 
 	reported := map[string]bool{}

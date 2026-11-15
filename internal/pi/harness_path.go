@@ -1,7 +1,6 @@
 package pi
 
 import (
-	"encoding/base64"
 	"log"
 	"time"
 
@@ -64,21 +63,18 @@ func (a *sendAnswer) SteerQueued() bool {
 // form its agent takes them in (internal/agent/pi/live.go imagesOf turns these bytes back into the form
 // that side's protocol wants). A picture whose bytes cannot be decoded is not sent: a damaged attachment
 // reaching the agent as its own bytes would be a different picture from the one the reader attached.
-func promptImages(images []ImageContent) []agent.Image {
-	if len(images) == 0 {
-		return nil
-	}
+// imagesForPrompt keeps the images a reader's prompt really carries: an entry with no bytes behind it is
+// not an image, and sending it would tell the agent to look for something that is not there. The shape is
+// the generalized agent's own (agent.Image), and which wire shape that becomes is the concrete side's
+// affair - the adapter encodes the bytes it is handed (row 16.5, and the image half of 16.9).
+func imagesForPrompt(images []agent.Image) []agent.Image {
 	out := make([]agent.Image, 0, len(images))
 	for _, im := range images {
-		if im.Data == "" {
+		if len(im.Bytes) == 0 {
+			log.Printf("pibot: a reader's attachment carried no bytes and was not sent (mime=%q)", im.MimeType)
 			continue
 		}
-		buf, err := base64.StdEncoding.DecodeString(im.Data)
-		if err != nil {
-			log.Printf("pibot: a reader's attachment could not be decoded and was not sent (%v)", err)
-			continue
-		}
-		out = append(out, agent.Image{Bytes: buf, MimeType: im.MimeType})
+		out = append(out, im)
 	}
 	if len(out) == 0 {
 		return nil
@@ -91,10 +87,10 @@ func promptImages(images []ImageContent) []agent.Image {
 // readers and their waiting, not about pi - and carrying the notice about a turn a restart cut is asked
 // for here and answered by the adapter, which is the side that knows whether those words can travel in
 // front of a command.
-func (m *Manager) readerPrompt(text string, images []ImageContent, files []string, carryNotice bool) agent.Prompt {
+func (m *Manager) readerPrompt(text string, images []agent.Image, files []string, carryNotice bool) agent.Prompt {
 	return agent.Prompt{
 		Text:              text,
-		Images:            promptImages(images),
+		Images:            imagesForPrompt(images),
 		Files:             files,
 		Purpose:           agent.PurposeReader,
 		Patience:          time.Duration(m.agentWaitBound()),

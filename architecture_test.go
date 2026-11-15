@@ -55,8 +55,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
 	// bounded and re-checked below. 9.3 deletes this package.
 	"internal/pi": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract", "internal/manager"},
-		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then. It also asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too. Since row 16.12 it asks the centre for the one shortening contract as well: the formatting leaf that used to hold it is deleted, and a second copy in the seam is what 9.1 exists to refuse",
+		imports: []string{"internal/agent", "internal/contract", "internal/manager"},
+		because: "the orchestration centre, dissolved by 9.3. It stopped talking to the concrete agent side with row 16.5 of layered-module-architecture (2026-11-15): the launcher is built by the composition root and reaches the centre only as the bundle of ports agent.LiveAgentPorts, so no name of one agent's protocol crosses this edge any more. It still asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too. Since row 16.12 it asks the centre for the one shortening contract as well: the formatting leaf that used to hold it is deleted, and a second copy in the seam is what 9.1 exists to refuse",
 	},
 	"internal/config": {
 		imports: nil,
@@ -117,7 +117,9 @@ var compositionRoots = map[string]string{
 // reason and the task that ends it. The guard refuses an exception that is no longer exercised, so an
 // exemption cannot outlive the edge it excuses.
 var adapterExceptions = map[string]string{
-	"internal/pi": "the harness seam wires the agent client today; 9.3 dissolves it",
+	// internal/pi held an exemption here until row 16.5 of layered-module-architecture emptied the last
+	// alias to the concrete agent side on 2026-11-15: a centre that speaks only ports names no adapter,
+	// and this guard refuses an exemption whose edge is gone, so the exemption went with the edge.
 	// The bridge composes the interface adapter directly, because 4.3 moved the Telegram wire shape
 	// there and the bridge is the only thing that shows a keyboard until 5.1 creates internal/manager.
 	// 5.5 moves this wiring to the composition root and 9.3 dissolves the bridge; until then the
