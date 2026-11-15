@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -196,12 +196,12 @@ func TestAWokenSessionThatOwesItsOwnWakeUpIsWokenWithTheAsk(t *testing.T) {
 	m.noteSelfWake(convOf(24), owedSelfWake{Ask: "Тап читателя: «чтобы ты мог сам себя разбудить после перезагрузки»", At: time.Now().Add(-90 * time.Second)})
 	wakeRememberedSession(t, m, 24)
 
-	got := door.only(t, "the wake-up of a session that owes its own restart")
-	if !strings.Contains(got, agentpi.SelfWakeNotice) {
-		t.Fatalf("the agent was woken with %q, want the self-wake prompt that names who ended the host and why", got)
+	spoken := door.only(t, "the wake-up of a session that owes its own restart")
+	if spoken.Purpose != agent.PurposeSelfWake {
+		t.Fatalf("the agent was woken with purpose=%q, want the self-wake purpose that says who ended the host and why", spoken.Purpose)
 	}
-	if !strings.Contains(got, "сам себя разбудить после перезагрузки") {
-		t.Fatalf("the reader's ask did not travel into the prompt the agent reads: %q", got)
+	if !strings.Contains(spoken.Reason, "сам себя разбудить после перезагрузки") {
+		t.Fatalf("the reader's ask did not travel into the wake-up prompt: %q", spoken.Reason)
 	}
 	if countLines(logs, "self-restart wake-up of chat=24 spent at its session wake-up") != 1 {
 		t.Fatalf("the spend at the session wake-up was not said out loud: %q", logs.String())
@@ -216,8 +216,8 @@ func TestAWokenSessionThatOwesItsOwnWakeUpIsWokenWithTheAsk(t *testing.T) {
 	// of this session speaks the ordinary wake-up sentence and no other. No second warm here - the session is
 	// already raised in this centre, and a test that warms it again spends thirty seconds sitting in an rpc that
 	// has no pi behind it, which is a test waiting on a clock.
-	if text, owed := m.selfWakePromptFor(24, m.LastDir(24)); owed {
-		t.Fatalf("the same ask was owed a second time, and it would hand the agent %q", text)
+	if again, owed := m.selfWakePromptFor(24, m.LastDir(24)); owed {
+		t.Fatalf("the same ask was owed a second time, and it would hand the agent purpose=%q reason=%q", again.Purpose, again.Reason)
 	}
 }
 
@@ -234,9 +234,9 @@ func TestTheSelfWakeDriveWakesTheAgentOnceWithTheAskAndSaysOneLine(t *testing.T)
 	m.noteSelfWake(convOf(25), owedSelfWake{Ask: "Тап читателя: «продолжай»", At: time.Now().Add(-2 * time.Minute)})
 	m.driveSelfWake(25)
 
-	got := door.only(t, "the drive the exit starts")
-	if !strings.Contains(got, agentpi.SelfWakeNotice) || !strings.Contains(got, "«продолжай»") {
-		t.Fatalf("the woken agent was handed %q, want the self-wake prompt carrying the ask it was owed", got)
+	spoken := door.only(t, "the drive the exit starts")
+	if spoken.Purpose != agent.PurposeSelfWake || !strings.Contains(spoken.Reason, "«продолжай»") {
+		t.Fatalf("the woken agent was handed purpose=%q reason=%q, want the self-wake purpose carrying the ask it was owed", spoken.Purpose, spoken.Reason)
 	}
 
 	var elapsed time.Duration
@@ -301,9 +301,9 @@ func TestTheWakeUpDebtSurvivesABridgeThatDiedBeforeDrivingIt(t *testing.T) {
 	door := wireTheAgentDoor(second)
 	wakeRememberedSession(t, second, 26)
 
-	got := door.only(t, "the first wake-up of a session whose debt was written by a bridge that died")
-	if !strings.Contains(got, agentpi.SelfWakeNotice) || !strings.Contains(got, "сам себя разбудить после перезагрузки") {
-		t.Fatalf("the bridge that inherited the debt woke the agent with %q, want the self-wake prompt carrying the ask the record holds", got)
+	spoken := door.only(t, "the first wake-up of a session whose debt was written by a bridge that died")
+	if spoken.Purpose != agent.PurposeSelfWake || !strings.Contains(spoken.Reason, "сам себя разбудить после перезагрузки") {
+		t.Fatalf("the bridge that inherited the debt woke the agent with purpose=%q reason=%q, want the self-wake purpose carrying the ask the record holds", spoken.Purpose, spoken.Reason)
 	}
 	if countLines(logs, "is owed from the record of a bridge that did not live to drive it") != 1 {
 		t.Fatalf("the inherited debt was spent without saying where it came from: %q", logs.String())
@@ -337,9 +337,9 @@ func TestASpentWakeUpIsNotOwedAgainToAFreshProcessInTheSameWindow(t *testing.T) 
 	wakeRememberedSession(t, second, 27)
 	// The second process still says what a new process always says to a session it raises - that is not the debt.
 	// What must not be said again is the wake-up with the ask in it.
-	got := door.only(t, "the wake-up of a session whose self-wake was already spent")
-	if strings.Contains(got, agentpi.SelfWakeNotice) {
-		t.Fatalf("a wake-up already spent was handed to a fresh process again: %q", got)
+	spoken := door.only(t, "the wake-up of a session whose self-wake was already spent")
+	if spoken.Purpose == agent.PurposeSelfWake {
+		t.Fatalf("a wake-up already spent was handed to a fresh process again: reason=%q", spoken.Reason)
 	}
 	if rec2, ok := readSelfWakeRecord(dir); !ok || rec2.SpentMs == 0 {
 		t.Fatalf("the record stopped saying spent: %+v (ok=%v)", rec2, ok)

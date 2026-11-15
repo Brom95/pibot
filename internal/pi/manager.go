@@ -2833,10 +2833,13 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 	// says that ending calls for; every other session hears the reboot sentence it heard before. The read
 	// is one bounded tail of one file, for one chat, on the path that was going to start this session
 	// anyway — nothing of it is on the way a stop or a drain travels.
-	text := agentpi.RebootNotice
-	ask, ending := m.closingAskTheRecordOwes(ctx, chatID)
-	if ask != "" {
-		text = ask
+	// The centre states which fact the woken agent is being told and what the record says about the turn
+	// that ended; the sentence the agent reads is composed by the side that speaks its language, when the
+	// prompt leaves (row 16.5). Every branch of the choice below is a purpose, not a wording.
+	prompt := agent.Prompt{Purpose: agent.PurposeTellReboot, Reason: reason}
+	ending, askedFromRecord := m.closingAskTheRecordOwes(ctx, chatID)
+	if askedFromRecord {
+		prompt.Ending = &agent.Ending{Reached: ending.Reached, StoppedOn: ending.Tool}
 	}
 	// A conversation whose own host ended by an accepted self-restart ask is woken with the ask itself, and
 	// that comes before either sentence above. The reason it wins is that the reader is the one who asked, and
@@ -2844,19 +2847,16 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 	// death, and reaching here means the session came up another way first - by the next reader message, or
 	// because that drive could not open the session and left the wake-up owed.
 	if wake, owed := m.selfWakePromptFor(chatID, dir); owed {
-		text = wake
-	}
-	if named := strings.TrimSpace(reason); named != "" {
-		text += " The bridge names the reason it gave up on the run: " + named
+		prompt = wake
 	}
 	// The prompt travels on an unbounded context of its own: the prompt opens a run, and a run must not die
 	// when the helper that carried the notice finishes its own short job. A cancelled context here would end
 	// the wake-up announcement the same way the live journal recorded a session dying at 16:58:36.
-	if err := m.SendPrompt(context.Background(), chatID, dir, text, nil, nil); err != nil {
+	if err := m.sendPromptPath(context.Background(), chatID, dir, prompt); err != nil {
 		log.Printf("pibot: reboot announcement for chat=%d did not reach the agent: %v", chatID, err)
 		return
 	}
-	if ask != "" {
+	if askedFromRecord {
 		log.Printf("pibot: closing ask re-driven from the record chat=%d kind=%s stop=%q session=%s: owed=%v", chatID, ending.Reached, ending.Kind, m.LastSession(chatID), owed)
 		return
 	}
@@ -2869,20 +2869,22 @@ func (m *Manager) announceReboot(chatID int64, dir string) {
 // read could not happen, or when the conversation has no session bound to it. Every one of those answers is
 // the reboot sentence of before, because the ask improves a sentence that is already spoken rather than
 // becoming something the wake-up cannot proceed without.
-func (m *Manager) closingAskTheRecordOwes(ctx context.Context, chatID int64) (string, agent.TurnEnding) {
+func (m *Manager) closingAskTheRecordOwes(ctx context.Context, chatID int64) (agent.TurnEnding, bool) {
 	ref := agent.SessionRef(m.LastSession(chatID))
 	if ref == "" {
-		return "", agent.TurnEnding{}
+		return agent.TurnEnding{}, false
 	}
 	ending, held, err := m.recordReading().TurnEnding(ctx, ref)
 	if err != nil {
 		log.Printf("pibot: the wake-up read of the session record of chat=%d could not be made: %v", chatID, err)
-		return "", agent.TurnEnding{}
+		return agent.TurnEnding{}, false
 	}
-	if !held {
-		return "", agent.TurnEnding{}
+	// The record is only an ask when it names how the turn ended: a record that stops mid-action says the
+	// turn never reached an end, and a turn that never reached one never owed a report to ask for.
+	if !held || ending.Reached == "" {
+		return agent.TurnEnding{}, false
 	}
-	return agentpi.ClosingAskAfterRestart(ending.Reached, ending.Tool), ending
+	return ending, true
 }
 
 // driveNoticeTimeout bounds a notice drive: it is a fact being carried, not a task to finish, and a drive
@@ -2918,11 +2920,9 @@ func (m *Manager) driveRestartNotice(chatID int64) {
 		m.stateMu.Unlock()
 		return
 	}
-	text := agentpi.RestartNotice
-	if named := strings.TrimSpace(reason); named != "" {
-		text += " The bridge names the reason: " + named
-	}
-	if err := m.SendPrompt(ctx, chatID, dir, text, nil, nil); err != nil {
+	// The fact is the cut turn and the reason it was cut; the words are the adapter's (row 16.5).
+	prompt := agent.Prompt{Purpose: agent.PurposeTellCutRun, Reason: reason}
+	if err := m.sendPromptPath(ctx, chatID, dir, prompt); err != nil {
 		log.Printf("pibot: restart notice drive for chat=%d did not reach the agent: %v", chatID, err)
 		return
 	}

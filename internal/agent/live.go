@@ -213,6 +213,11 @@ const (
 	// comes up rather than at the reader's next message, and it carries the ask for a missing answer when
 	// this centre's reading of the agent's own record says the cut turn left its reader without a report.
 	PurposeTellReboot PromptPurpose = "tell_about_the_reboot"
+
+	// PurposeSelfWake wakes a process this bridge ended itself, at the reader's accepted tap, and tells it
+	// what moved and what did not. The ask in the marker is the reader's own wording, so it travels as the
+	// reason and the sentence the agent reads is the one this agent's side says a self-ending calls for.
+	PurposeSelfWake PromptPurpose = "wake_after_the_bridge_ended_itself"
 )
 
 // PromptRefusal is why a text did not reach the agent, in the names the centre acts on. The set is

@@ -338,6 +338,8 @@ func (l *Launcher) frame(conv contract.ConversationID, prompt agent.Prompt) (map
 		return PromptCommand(rebootSentence(ending(prompt.Ending), prompt.Reason), nil), false, nil
 	case agent.PurposeTellCutRun:
 		return PromptCommand(cutRunSentence(prompt.Reason), nil), false, nil
+	case agent.PurposeSelfWake:
+		return PromptCommand(SelfWakeNoticeWithAsk(prompt.Reason), nil), false, nil
 	case agent.PurposeReader, "":
 		// The notice about a cut turn travels in front of the reader's words, so the agent reads the cut
 		// before it reads what he asked. Gluing it in front of words pi must read as a command would make

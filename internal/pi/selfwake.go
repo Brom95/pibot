@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 )
 
@@ -254,10 +254,12 @@ func (m *Manager) driveSelfWake(chatID int64) {
 		return
 	}
 	cancel()
-	text := agentpi.SelfWakeNoticeWithAsk(wake.Ask)
+	// The wake-up says which fact it states and carries the reader's own words as the reason; the sentence
+	// the agent reads is this agent's side's (row 16.5).
+	prompt := agent.Prompt{Purpose: agent.PurposeSelfWake, Reason: wake.Ask}
 	// The prompt travels on a context of its own, for the reason announceReboot spells out: a cancelled helper
 	// context would end the wake-up the way the live journal recorded a session dying at 16:58:36.
-	if err := m.SendPrompt(context.Background(), chatID, dir, text, nil, nil); err != nil {
+	if err := m.sendPromptPath(context.Background(), chatID, dir, prompt); err != nil {
 		m.noteSelfWake(conv, wake)
 		log.Printf("pibot: self-restart wake-up for chat=%d did not reach the agent: %v; the wake-up stays owed", chatID, err)
 		return
@@ -278,14 +280,14 @@ func (m *Manager) emitSelfWakeReport(conv contract.ConversationID, wake owedSelf
 // selfWakePromptFor hands the wake-up to a session that is starting for its own reasons - the reboot path of
 // announceReboot - and answers the text to speak and whether anything was owed. The debt is spent here so a
 // wake-up is not handed to the agent twice: once by the drive at the exit and again at the next session start.
-func (m *Manager) selfWakePromptFor(chatID int64, dir string) (string, bool) {
+func (m *Manager) selfWakePromptFor(chatID int64, dir string) (agent.Prompt, bool) {
 	conv := contract.ConversationIDFromInt64(chatID)
 	m.oweFromTheWakeFile(conv, dir)
 	wake, held := m.takeSelfWake(conv)
 	if !held {
-		return "", false
+		return agent.Prompt{}, false
 	}
 	defer m.emitSelfWakeReport(conv, wake)
 	log.Printf("pibot: self-restart wake-up of chat=%d spent at its session wake-up: the ask was accepted %s ago", chatID, time.Since(wake.At).Round(time.Second))
-	return agentpi.SelfWakeNoticeWithAsk(wake.Ask), true
+	return agent.Prompt{Purpose: agent.PurposeSelfWake, Reason: wake.Ask}, true
 }

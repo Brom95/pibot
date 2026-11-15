@@ -37,14 +37,9 @@ func TestAWokenSessionWhoseRecordEndedWithoutAReportIsAskedForIt(t *testing.T) {
 	wakeRememberedSession(t, m, 7)
 
 	got := door.only(t, "the wake-up of a session whose record ends wordless")
-	if !strings.Contains(got, agentpi.ClosingAsk) {
-		t.Fatalf("a woken session whose last turn closed with no words was told %q, want the ask for the report that ending owes", got)
-	}
-	if !strings.Contains(got, "a new process of the bridge is reading this session") {
-		t.Fatalf("the ask reached the agent without the fact that a new process is reading its session: %q", got)
-	}
-	if strings.Contains(got, "The turn that was cut is not in your record") {
-		t.Fatalf("a turn the record says closed on its own was told its turn was cut: %q", got)
+	if got.Purpose != agent.PurposeTellReboot || got.Ending == nil ||
+		got.Ending.Reached != contract.RunEndingWithoutAnswerWords {
+		t.Fatalf("a woken session whose last turn closed with no words was handed purpose=%q ending=%v, want the reboot purpose carrying the ending the record says", got.Purpose, got.Ending)
 	}
 	// The line the live sighting of row 8.7 is read by: it names the chat, the kind, the stopReason the record
 	// spells and the record itself, so a journal entry says the same thing this test asserts.
@@ -65,8 +60,9 @@ func TestAWokenSessionWhoseRecordWroteACallAsTextIsAskedForThatEnding(t *testing
 	wakeRememberedSession(t, m, 8)
 
 	got := door.only(t, "the wake-up of a session whose last turn wrote a call as text")
-	if !strings.Contains(got, agentpi.ClosingAskForUnexecutedCallNamed("read")) {
-		t.Fatalf("a wordless turn that wrote a tool call as text was asked with the wrong sentence: %q", got)
+	if got.Purpose != agent.PurposeTellReboot || got.Ending == nil ||
+		got.Ending.Reached != contract.RunEndingCallNotExecuted || got.Ending.StoppedOn != "read" {
+		t.Fatalf("a wordless turn that wrote a tool call as text was handed purpose=%q ending=%v, want the reboot purpose with that ending and the call the turn stopped on", got.Purpose, got.Ending)
 	}
 	if countLines(logs, "closing ask re-driven from the record chat=8 kind="+contract.RunEndingCallNotExecuted) != 1 {
 		t.Fatalf("the drive did not name the ending the record says, journal was:\n%s", logs.String())
@@ -83,8 +79,8 @@ func TestAWokenSessionWhoseRecordWasCutMidActionStillHearsTheRebootSentence(t *t
 	wakeRememberedSession(t, m, 9)
 
 	got := door.only(t, "the wake-up of a session whose record ends mid-action")
-	if got != toldToTheAgent(agentpi.RebootNotice) {
-		t.Fatalf("a session whose turn a restart cut was told %q, want the reboot sentence it was told before, unchanged", got)
+	if !ordinaryWakeUp(got) {
+		t.Fatalf("a session whose turn a restart cut was handed purpose=%q ending=%v, want the plain wake-up it was told before, unchanged", got.Purpose, got.Ending)
 	}
 	if countLines(logs, "reboot announced to chat=9") != 1 {
 		t.Fatalf("the reboot sentence was driven without saying so, journal was:\n%s", logs.String())
@@ -102,8 +98,8 @@ func TestAWokenSessionThatAlreadyWroteItsReportIsNotAskedForOne(t *testing.T) {
 	door := wireTheAgentDoor(m)
 	wakeRememberedSession(t, m, 10)
 
-	if got := door.only(t, "the wake-up of a session that reported itself"); got != toldToTheAgent(agentpi.RebootNotice) {
-		t.Fatalf("a session whose last turn wrote its report was asked for one again: %q", got)
+	if got := door.only(t, "the wake-up of a session that reported itself"); !ordinaryWakeUp(got) {
+		t.Fatalf("a session whose last turn wrote its report was handed purpose=%q ending=%v, want the plain wake-up and not a second ask", got.Purpose, got.Ending)
 	}
 }
 
@@ -118,8 +114,9 @@ func TestAReportThatArrivedIsNotAskedForByTheNextStart(t *testing.T) {
 	)
 	door := wireTheAgentDoor(m)
 	wakeRememberedSession(t, m, 11)
-	if got := door.only(t, "the first wake-up, which owes the ask"); !strings.Contains(got, agentpi.ClosingAsk) {
-		t.Fatalf("the first start did not ask for the owed report: %q", got)
+	if got := door.only(t, "the first wake-up, which owes the ask"); got.Ending == nil ||
+		got.Ending.Reached != contract.RunEndingWithoutAnswerWords {
+		t.Fatalf("the first start did not ask for the owed report: purpose=%q ending=%v", got.Purpose, got.Ending)
 	}
 
 	// The ask opened a turn, and the turn the agent wrote landed in the same record: that is the ordinary
@@ -132,8 +129,8 @@ func TestAReportThatArrivedIsNotAskedForByTheNextStart(t *testing.T) {
 	next := aCentreOverTheSameRecords(t, 11, record)
 	asked := wireTheAgentDoor(next)
 	wakeRememberedSession(t, next, 11)
-	if got := asked.only(t, "the second wake-up, over the record the answer changed"); got != toldToTheAgent(agentpi.RebootNotice) {
-		t.Fatalf("the next start asked a second time for a report the record says arrived: %q", got)
+	if got := asked.only(t, "the second wake-up, over the record the answer changed"); !ordinaryWakeUp(got) {
+		t.Fatalf("the next start asked a second time for a report the record says arrived: purpose=%q ending=%v", got.Purpose, got.Ending)
 	}
 }
 
@@ -149,8 +146,8 @@ func TestASessionWokenByACentreNobodyHandedTheRecordsIsStillWoken(t *testing.T) 
 	door := wireTheAgentDoor(m)
 	wakeRememberedSession(t, m, 12)
 
-	if got := door.only(t, "the wake-up of a session whose records nobody wired"); got != toldToTheAgent(agentpi.RebootNotice) {
-		t.Fatalf("an unwired record reading changed the sentence the agent is told: %q", got)
+	if got := door.only(t, "the wake-up of a session whose records nobody wired"); !ordinaryWakeUp(got) {
+		t.Fatalf("an unwired record reading changed what the agent is told at a wake-up: purpose=%q ending=%v", got.Purpose, got.Ending)
 	}
 	if countLines(logs, "no agent session records were handed to this centre") == 0 {
 		t.Fatalf("the missing wiring was not said out loud, journal was:\n%s", logs.String())
@@ -251,7 +248,7 @@ func (c *countRecordReads) TurnEnding(ctx context.Context, ref agent.SessionRef)
 // to read is the sentence the agent was given, and the door is where that is visible.
 type agentDoor struct {
 	mu      sync.Mutex
-	prompts []string
+	prompts []agent.Prompt
 }
 
 // wireTheAgentDoor stands in at the agent door and at the process start, since a woken session needs both: a
@@ -261,7 +258,7 @@ func wireTheAgentDoor(m *Manager) *agentDoor {
 	m.sendPromptFn = func(_ context.Context, _ *Session, prompt agent.Prompt) (*sendAnswer, error) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		d.prompts = append(d.prompts, prompt.Text)
+		d.prompts = append(d.prompts, prompt)
 		return &sendAnswer{Success: true}, nil
 	}
 	// The waking of a session asks the launcher for a live agent, so what a test stands in for the
@@ -276,7 +273,7 @@ func wireTheAgentDoor(m *Manager) *agentDoor {
 
 // only answers with the one sentence a wake-up spoke, and fails the test over both ways it can be wrong: a
 // wake-up that said nothing, and a wake-up that spoke twice to one agent.
-func (d *agentDoor) only(t *testing.T, when string) string {
+func (d *agentDoor) only(t *testing.T, when string) agent.Prompt {
 	t.Helper()
 	deadline := time.After(2 * time.Second)
 	for {
@@ -295,7 +292,7 @@ func (d *agentDoor) only(t *testing.T, when string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if len(d.prompts) != 1 {
-		t.Fatalf("%s spoke %d sentences to one woken agent, want one: %q", when, len(d.prompts), d.prompts)
+		t.Fatalf("%s spoke %d prompts to one woken agent, want one: %v", when, len(d.prompts), d.prompts)
 	}
 	return d.prompts[0]
 }
@@ -308,13 +305,14 @@ func (d *agentDoor) count() int {
 	return len(d.prompts)
 }
 
-// toldToTheAgent is a sentence put through the door a reader message travels, which is the shape the wake-up
-// prompt arrives in: the bridge marks whose words these are before the agent reads them. The marker belongs to
-// that door, so no test here spells it out.
-// toldToTheAgent names the words the centre puts in front of the agent for a wake-up. The centre states a
-// text and a purpose; the composition of pi's own frame around those words is the concrete side's, and it
-// is measured there (TestTheWordsTheAgentIsGivenAreTheWordsThisSideComposed, internal/agent/pi/live_test.go:487).
-func toldToTheAgent(sentence string) string { return sentence }
+// ordinaryWakeUp is the wake-up this centre speaks when nothing in the record asks for more: it states the
+// reboot and no ending. Which sentence the agent reads for that purpose is the agent side's composition, and
+// it is measured where it is written - TestEveryReasonForATextChoosesTheFramePiReadsItIn and the two reboot
+// notice tests in internal/agent/pi. Row 16.5 moved those assertions there and left here the decision this
+// centre makes: which fact the woken agent is told, and what the record says about the turn that ended.
+func ordinaryWakeUp(p agent.Prompt) bool {
+	return p.Purpose == agent.PurposeTellReboot && p.Ending == nil
+}
 
 // wakeRememberedSession travels the startup door: the command warm that raises a remembered session and tells
 // its agent the process reading it is a new one. What the warm answers about commands is not what these tests

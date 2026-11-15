@@ -117,7 +117,10 @@ func TestTheWakeupNoticeSpendsTheOwedCutRunNotice(t *testing.T) {
 	}
 	mentions := 0
 	for _, prompt := range a.sent() {
-		mentions += strings.Count(prompt.Text, reason)
+		// The wake-up names the restart as the fact it is stating, in the Reason field of the prompt; the
+		// sentence those words become belongs to the agent side and is counted there, in
+		// internal/agent/pi/live_test.go. A reader prompt that carries the notice still says it in its text.
+		mentions += strings.Count(prompt.Reason, reason) + strings.Count(prompt.Text, reason)
 	}
 	if mentions != 1 {
 		t.Fatalf("the restart was named %d times across %d sends, want exactly once", mentions, len(a.sent()))

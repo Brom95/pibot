@@ -1497,6 +1497,11 @@ and `TestPackageDependencyArrows` at the repository root.
     being measured where it is written (`internal/agent/pi/reboot_notice_test.go`).
     `manager.go:1326` and `:2307` are comments naming the adapter as the source of a measurement; they are
     re-pointed to the file that carries the rule, not deleted.
+  - **The order this row can close in, and why it is not first.** Its gate says the alias file keeps no
+    alias. Five of the aliases that remain bind declarations of `internal/manager` (the detail level, its
+    store, the stream names), and those go with rows 16.6 to 16.9, not with this one. So 16.5 can be
+    *worked* first - and was, in four slices - but it closes only after 16.6 to 16.9 emptied the file, or
+    the tick would be a claim about a gate that is not shut.
   - **The residue, counted on 2026-11-15 after the first two slices: 7 naming lines.** The two comments are
     re-pointed; the CLI-resolution journal line moved into `NewLauncher`, the side that resolves the
     executable (measured: `go test ./internal/pi ./internal/agent/pi -count=1` both ok after the move). What

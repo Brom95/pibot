@@ -465,6 +465,35 @@ func TestEveryReasonForATextChoosesTheFramePiReadsItIn(t *testing.T) {
 		t.Fatalf("the reboot sentence came out as %q", message)
 	}
 
+	// A reboot whose record says the cut turn left its reader without a report is asked for that report in
+	// the same sentence, and is not told the turn was cut as well: the record is the fact, and it says the
+	// turn reached its end. This is the pair the centre used to assert over the sentence itself (row 16.5
+	// moves the assertion to where the sentence is written).
+	command, _, err = l.frame(conv, agent.Prompt{
+		Purpose: agent.PurposeTellReboot,
+		Ending:  &agent.Ending{Reached: contract.RunEndingWithoutAnswerWords},
+	})
+	if err != nil || command["type"] != "prompt" {
+		t.Fatalf("the reboot ask over a record ending was framed as %v (err %v)", command, err)
+	}
+	message, _ = command["message"].(string)
+	if !strings.Contains(message, ClosingAsk) || !strings.Contains(message, "a new process of the bridge is reading this session") {
+		t.Fatalf("the reboot ask over a record ending came out as %q, want the ask for the report and the new process named", message)
+	}
+	if strings.Contains(message, "The turn that was cut is not in your record") {
+		t.Fatalf("a turn the record says reached its end was told it was cut: %q", message)
+	}
+
+	// A process the bridge ended itself at the reader's tap is woken with the standing words about that,
+	// and with the reader's own ask inside them: the ask is his wording, so it travels as the reason.
+	command, _, err = l.frame(conv, agent.Prompt{Purpose: agent.PurposeSelfWake, Reason: "«продолжай»"})
+	if err != nil || command["type"] != "prompt" {
+		t.Fatalf("the self-restart wake-up was framed as %v (err %v)", command, err)
+	}
+	if message, _ := command["message"].(string); !strings.Contains(message, SelfWakeNotice) || !strings.Contains(message, "«продолжай»") {
+		t.Fatalf("the self-restart wake-up came out as %q, want the standing wake-up words carrying the reader's ask", message)
+	}
+
 	// A notice about a cut turn says what the bridge named as its reason, and the standing words when the
 	// centre named none — which is the case a session that woke blind is in.
 	command, _, err = l.frame(conv, agent.Prompt{Purpose: agent.PurposeTellCutRun})
