@@ -1606,6 +1606,16 @@ note still run, and the bridge asks the core, not the adapter.
     settings in the centre. Nothing about behaviour changes: same keys, same stored values, same refusals. The
     row stays open because its Verify line asks that the bridge ask the core, and a read of a settings value
     still reaches the engine until those readers move.
+  - **Measured before anyone starts it: those 103 lines are not a mechanical move, and the reason is a lock.**
+    Each reader takes the engine's own `stateMu` (`internal/pi/manager.go:171`), which the file says guards
+    "the persisted state and the merged working set", and then reads `m.bindings` - a `manager.Bindings` value
+    that carries a lock and a map of its own (`internal/manager/bindings.go:23-26`). So the readers do not
+    merely read the centre's state; they read it under a second lock the centre does not own, over a working
+    set the engine merges. Moving the readers to `internal/manager` therefore moves the lock discipline and
+    the single writer of the state document with them, which is row 10.1's single ownership rather than a
+    cut of this row's own. The next slice has to take them together or keep the readers where they are: a
+    centre reader that took `Bindings.mu` while the engine still wrote the same document under `stateMu` is
+    the torn write row 10.1 was written to stop.
 - [ ] **16.7 belongs to 14.3: the readers move.** The session catalog, the usage records and the trace of a turn are
 asked of the core. Verify: the tests named in 14.3's note still run, and no read of a records shape reaches  
 `internal/agent/pi` from `internal/pi`.
