@@ -1509,6 +1509,16 @@ and `TestPackageDependencyArrows` at the repository root.
     parks a text behind a run in flight. If the centre stops composing the sentence, the parked thing must
     be the *purpose and the reason*, not a string - otherwise a notice loses its wording in the queue. So
     the queue and the steer path carry an `agent.Prompt`, and the adapter words it when the prompt leaves.
+  - **The plumbing question, read off `Manager.SendPrompt` on 2026-11-15, and the answer this row must
+    keep.** Every notice and every closing ask travels the reader path today: the same `SendPrompt` body
+    that steers a text into a run in flight (`steerReaderMessageLocked`), parks a text the agent did not
+    take (`s.queue.Park(agent.Prompt{Text, Trace})`), and marks the session running. Two facts decide the
+    shape. The park already stores an `agent.Prompt`, not a string, so a notice can keep its purpose and
+    reason through the queue with no new machinery - the drain only has to send the parked prompt as the
+    prompt it is instead of rebuilding it as a reader text. And steering a notice into a live run is
+    behaviour this bridge has today, which this row may not change: so the steer path keeps its door and
+    the adapter is the side that words the sentence on both doors, which is what `frame` already does for
+    prompts and what the steer command has to be given as a purpose too.
     The ask seam has the same shape: `Session.askCloser func(ctx, message string) error` hands the seam a
     sentence today, while production already sends `PurposeAskToEnding` with the `Ending`. Measured cascade
     for taking the seam as an `agent.Ending` instead: four test files assert the ask sentence by equality
