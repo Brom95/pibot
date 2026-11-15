@@ -28,7 +28,7 @@ func TestAHandledPromptNeverOpensARun(t *testing.T) {
 	s := &Session{ConvID: convOf(41), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
 	client := newSilentClient()
 	m.sessions[convOf(41)] = s
-	s.Client = client
+	s.live = true
 
 	// A run the agent started: its prompt is answered "started", and the chat is running by the agent's word.
 	go func() {
@@ -77,7 +77,7 @@ func TestAPromptTheAgentStartedKeepsTheRunOpen(t *testing.T) {
 	s := &Session{ConvID: convOf(43), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
 	client := newSilentClient()
 	m.sessions[convOf(43)] = s
-	s.Client = client
+	s.live = true
 
 	go func() {
 		_ = m.SendPrompt(context.Background(), 43, "/tmp", "hello", nil, nil)

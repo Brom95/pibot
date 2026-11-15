@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/brom/pibot/internal/manager"
 	"os"
@@ -188,10 +189,8 @@ func TestGetSessionAttachesPersistedSessionAfterRestart(t *testing.T) {
 		return nil
 	}
 	var startedDirs []string
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		startedDirs = append(startedDirs, dir)
-		return newSilentClient(), nil
-	}
+	a := newFakeAgent(m, contract.ConversationIDFromInt64(77))
+	a.raiseHook = func(_ contract.ConversationID, d string) { startedDirs = append(startedDirs, d) }
 
 	s, err := m.GetSession(context.Background(), 77, "/tmp")
 	if err != nil {
@@ -328,10 +327,8 @@ func TestGetSessionReusesDetachedSession(t *testing.T) {
 func TestGetSessionSpawnsWhenNoDetachedSession(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	var startedDirs []string
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		startedDirs = append(startedDirs, dir)
-		return newSilentClient(), nil
-	}
+	a := newFakeAgent(m, contract.ConversationIDFromInt64(77))
+	a.raiseHook = func(_ contract.ConversationID, d string) { startedDirs = append(startedDirs, d) }
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	got, err := m.GetSession(ctx, 77, "/tmp")
@@ -342,7 +339,7 @@ func TestGetSessionSpawnsWhenNoDetachedSession(t *testing.T) {
 		t.Fatal("GetSession: expected session, got nil")
 	}
 	if len(startedDirs) != 1 || startedDirs[0] != "/tmp" {
-		t.Fatalf("expected one client start for /tmp, got %v", startedDirs)
+		t.Fatalf("expected one agent raised for /tmp, got %v", startedDirs)
 	}
 }
 
@@ -350,9 +347,7 @@ func TestGetSessionSpawnsWhenNoDetachedSession(t *testing.T) {
 // which died is not reused: the death retires it and the next prompt spawns.
 func TestGetSessionDeadDetachedFallsBackToSpawn(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		return newSilentClient(), nil
-	}
+	newFakeAgent(m, contract.ConversationIDFromInt64(42))
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	chatID, dir := int64(42), "/tmp/proj"
@@ -940,47 +935,65 @@ func TestOnProcessExitFinalizesRunningSession(t *testing.T) {
 	}
 }
 
-func TestStartClientRetriesAfterHungInstance(t *testing.T) {
+// TestTheCentreRaisesOneLiveAgentPerConversationAndKeepsNoSessionBehindAFailedRaise is the centre's half
+// of the raising row 16.2 moved to the launcher: the centre asks for a live agent, hands the raise its
+// door and its question host, and keeps no process of its own. What a fresh process that answers nothing
+// costs - the readiness probe and the one retry - is now measured where it happens, as
+// TestAFreshHarnessThatAnswersNoUsableReadIsRaisedOnceMoreAndThenGivenUpOn (internal/agent/pi/live_test.go:230);
+// what is measured here is that the centre neither stores a session nor replaces an agent on its own.
+func TestTheCentreRaisesOneLiveAgentPerConversationAndKeepsNoSessionBehindAFailedRaise(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	var starts int
-	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
-		starts++
-		// A wedged instance: the rpc call hangs until the client context timeout.
-		return newSilentClient(), nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	a := newFakeAgent(m, convOf(4242))
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 
-	starts = 0
-	if _, err := m.startLocked(ctx, 4242, "/tmp"); err == nil {
-		t.Fatalf("startLocked: expected error when the instance never answers")
+	s, err := m.startLocked(ctx, 4242, "/tmp")
+	if err != nil {
+		t.Fatalf("startLocked: the raise was refused: %v", err)
 	}
-	if starts != 2 {
-		t.Fatalf("startLocked: expected 2 client starts (retry after hang), got %d", starts)
+	if a.raises != 1 {
+		t.Fatalf("startLocked asked for %d live agents, want exactly one", a.raises)
+	}
+	if !s.live {
+		t.Fatal("a session whose agent was raised is not marked live")
+	}
+	if a.notices == nil || a.dialogHost == nil {
+		t.Fatal("the raise was made without the door its notices come back through and the host its questions are answered by")
+	}
+
+	a.raiseErr = errors.New("this machine has no pi on it")
+	if _, err := m.startLocked(ctx, 4343, "/tmp"); err == nil {
+		t.Fatal("startLocked reported a session for a raise that was refused")
+	}
+	if _, ok := m.sessions[convOf(4343)]; ok {
+		t.Fatal("a session whose agent could not be raised stands in the manager's map")
+	}
+	if a.revives != 0 {
+		t.Fatalf("a refused raise led to %d revivals; the centre replaces nothing by itself", a.revives)
 	}
 }
 
-// TestSwitchSessionRestartsWedgedClient guards the daemon bug where opening a
-// session failed with a pi rpc timeout against a wedged live client: the manager
-// must kill the stuck instance and retry the switch on a fresh one.
-func TestSwitchSessionRestartsWedgedClient(t *testing.T) {
+// TestASwitchOntoAWedgedAgentIsRevivedOnceAndAskedAgain guards the daemon bug where opening a session
+// failed with a timeout against a wedged live agent. The measurement stays this centre's - a timeout is
+// the cause it licenses a replacement - and the replacement itself is the launcher's Revive, which is
+// measured on its own side as TestTheLauncherReplacesAHarnessWithoutMovingItsDoor
+// (internal/agent/pi/live_test.go:275).
+func TestASwitchOntoAWedgedAgentIsRevivedOnceAndAskedAgain(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	var starts int
-	m.startClient = func(ctx context.Context, dir string) (*Client, error) {
-		starts++
-		return newSilentClient(), nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	a := newFakeAgent(m, convOf(4242))
+	a.setErr = errRPCTimeout
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	m.sessions[convOf(4242)] = &Session{ConvID: convOf(4242), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	m.sessions[convOf(4242)].Client = newSilentClient()
+	m.sessions[convOf(4242)] = &Session{ConvID: convOf(4242), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, live: true}
 
-	err := m.SwitchSession(ctx, 4242, "/tmp/sessions/test.jsonl")
-	if err == nil {
-		t.Fatalf("SwitchSession: expected error when client never answers")
+	if err := m.SwitchSession(ctx, 4242, "/tmp/session.jsonl"); err == nil {
+		t.Fatal("SwitchSession: expected the timeout of an agent that answers nothing")
 	}
-	if starts != 2 {
-		t.Fatalf("SwitchSession: expected 2 fresh client starts after hang, got %d", starts)
+	if len(a.switched) != 2 {
+		t.Fatalf("SwitchSession asked the agent %d times, want twice: once against the wedged one, once after the revival", len(a.switched))
+	}
+	if a.revives != 1 {
+		t.Fatalf("a wedged agent was revived %d times, want exactly once", a.revives)
 	}
 }
 
@@ -997,7 +1010,7 @@ func TestACutOfAStuckRunLeavesNoPromiseBehind(t *testing.T) {
 	defer cancel()
 	s := &Session{ConvID: convOf(12), Dir: "/tmp", Status: "running", Manager: m, ctx: ctx}
 	m.sessions[convOf(12)] = s
-	s.Client = newSilentClient()
+	s.live = true
 
 	err := m.Abort(ctx, 12)
 	if err == nil {
@@ -1063,30 +1076,25 @@ func TestSendPromptReplacesAClientThatAnswersNoMore(t *testing.T) {
 	m.setAgentWait(Milliseconds(60))
 	ctx := context.Background()
 
-	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	retired := newSilentClient()
+	a := newFakeAgent(m, convOf(77))
+	// A process that ended answers nothing more, and that is one of the causes a prompt send acts on.
+	a.answerErr = agentpi.ErrProcessGone
+	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, live: true}
 	m.sessions[convOf(77)] = s
-	s.Client = retired
-	replacements := 0
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		replacements++
-		return newSilentClient(), nil
-	}
-	// A client being retired answers nothing more, and that is one of the causes sendPrompt acts on.
-	if err := retired.Stop(ctx); err != nil {
-		t.Fatalf("retire the client: %v", err)
-	}
 
 	if err := m.SendPrompt(ctx, 77, "/tmp", "hello", nil, nil); err != nil {
 		t.Fatalf("SendPrompt: %v", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if replacements != 1 {
-		t.Fatalf("a client that answers no more was replaced %d times, want exactly once", replacements)
+	if a.revives != 1 {
+		t.Fatalf("an agent that answers no more was revived %d times, want exactly once", a.revives)
 	}
-	if s.Client == retired {
-		t.Fatal("SendPrompt kept the session on a client that answers nothing")
+	if len(a.prompts) != 2 {
+		t.Fatalf("the prompt was sent %d times, want twice: once against the dead agent, once against the fresh one", len(a.prompts))
+	}
+	if !s.live {
+		t.Fatal("the session stayed on an agent that answers nothing")
 	}
 }
 
@@ -1105,26 +1113,23 @@ func TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx}
-	working := newSilentClient()
+	a := newFakeAgent(m, convOf(77))
+	// The wait ended because the caller walked away, which is none of the three causes: the agent is
+	// simply still working, and this is the reading that used to burn a compaction.
+	a.answerErr = context.DeadlineExceeded
+	s := &Session{ConvID: convOf(77), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, live: true}
 	m.sessions[convOf(77)] = s
-	s.Client = working
-	replacements := 0
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		replacements++
-		return newSilentClient(), nil
-	}
 
-	// Whatever the caller makes of the failed send, the client is not its business: it is
+	// Whatever the caller makes of the failed send, the agent is not its business: it is
 	// simply still working, and moving the session off it is what destroyed the work.
 	_ = m.SendPrompt(ctx, 77, "/tmp", "hello", nil, nil)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if replacements != 0 {
-		t.Fatalf("a caller's deadline replaced a client that had done nothing wrong (%d times)", replacements)
+	if a.revives != 0 {
+		t.Fatalf("a caller's deadline revived an agent that had done nothing wrong (%d times)", a.revives)
 	}
-	if s.Client != working {
-		t.Fatal("the session was moved off a client that is merely still working")
+	if !s.live {
+		t.Fatal("the session was moved off an agent that is merely still working")
 	}
 }
 
@@ -1138,10 +1143,7 @@ func TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp(t *testing.T) {
 func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	var client *Client
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		client = newSilentClient()
-		return client, nil
-	}
+	newFakeAgent(m, contract.ConversationIDFromInt64(0))
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	s, err := m.GetSession(ctx, 42, "/tmp")

@@ -13,17 +13,19 @@ package pi
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	"testing"
-
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // steerRecorder stands in for the session's agent and answers every steer frame with the answer the test
 // names. It records the frames, so a test can say what was asked as well as what was decided.
-func steerRecorder(answer *RpcResponse, err error) (*[]map[string]any, func(context.Context, *Session, map[string]any) (*RpcResponse, error)) {
-	frames := &[]map[string]any{}
-	return frames, func(_ context.Context, _ *Session, command map[string]any) (*RpcResponse, error) {
-		*frames = append(*frames, command)
+// steerRecorder stands in for the session's agent and answers every send with the answer the test
+// names. It records what the centre asked for, so a test can say as well what was put in front of the
+// agent - a text, its purpose, the patience it was waited for with - as what was decided about it.
+func steerRecorder(answer *sendAnswer, err error) (*[]agent.Prompt, func(context.Context, *Session, agent.Prompt) (*sendAnswer, error)) {
+	frames := &[]agent.Prompt{}
+	return frames, func(_ context.Context, _ *Session, prompt agent.Prompt) (*sendAnswer, error) {
+		*frames = append(*frames, prompt)
 		return answer, err
 	}
 }
@@ -36,10 +38,10 @@ func steerRecorder(answer *RpcResponse, err error) (*[]map[string]any, func(cont
 func TestAReadersTextReachesTheRunThatIsAlreadyGoing(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(51), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "1"}
-	s.Client = newSilentClient()
+	s.live = true
 	m.sessions[convOf(51)] = s
 
-	answer := &RpcResponse{Command: "steer", Success: true, Data: map[string]any{"disposition": "queued"}}
+	answer := &sendAnswer{Success: true, Disposition: agent.DispositionQueued}
 	frames, send := steerRecorder(answer, nil)
 	m.sendSteerFn = send
 
@@ -52,11 +54,14 @@ func TestAReadersTextReachesTheRunThatIsAlreadyGoing(t *testing.T) {
 		t.Fatalf("the running chat received %d steer frames, want exactly one", len(*frames))
 	}
 	frame := (*frames)[0]
-	if frame["type"] != "steer" {
-		t.Fatalf("the running chat was handed a %v frame; a run in flight takes steering, and only steering", frame["type"])
+	// What the centre decides is why a text is sent: a run in flight takes text that joins it
+	// (agent.PurposeJoinsRun), and which command pi reads that as is the adapter's own measurement
+	// (TestEveryReasonForATextChoosesTheFramePiReadsItIn, internal/agent/pi/live_test.go:400).
+	if frame.Purpose != agent.PurposeJoinsRun {
+		t.Fatalf("the running chat was handed a text of purpose %q; a run in flight takes text that joins it, and only that", frame.Purpose)
 	}
-	if want := agentpi.AgentFacingMessage(text, nil); frame["message"] != want {
-		t.Fatalf("the steered text arrived as %v, want the same agent-facing message a prompt carries: %v", frame["message"], want)
+	if frame.Text != text {
+		t.Fatalf("the steered text arrived as %q, want the reader's own words", frame.Text)
 	}
 	s.mu.Lock()
 	waiting := s.queue.Len()
@@ -85,10 +90,10 @@ func TestAReadersTextReachesTheRunThatIsAlreadyGoing(t *testing.T) {
 func TestASteerTheKernelDidNotQueueStandsInThePark(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(52), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "1"}
-	s.Client = newSilentClient()
+	s.live = true
 	m.sessions[convOf(52)] = s
 
-	answer := &RpcResponse{Command: "steer", Success: true, Data: map[string]any{"disposition": "handled"}}
+	answer := &sendAnswer{Success: true, Disposition: agent.DispositionConsumed}
 	frames, send := steerRecorder(answer, nil)
 	m.sendSteerFn = send
 
@@ -122,8 +127,7 @@ func TestASteerThatNeverAnswersParksTheTextAndLeavesTheClientAlone(t *testing.T)
 	m := NewManager("", nil, "", 2)
 	m.setSteerWait(Milliseconds(20))
 	s := &Session{ConvID: convOf(53), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "1"}
-	client := newSilentClient()
-	s.Client = client
+	s.live = true
 	m.sessions[convOf(53)] = s
 
 	if err := m.SendPrompt(context.Background(), 53, "/tmp", "тишина из-за молчания агента", nil, nil); err != nil {
@@ -132,7 +136,7 @@ func TestASteerThatNeverAnswersParksTheTextAndLeavesTheClientAlone(t *testing.T)
 	s.mu.Lock()
 	waiting := s.queue.Len()
 	arrival := s.promptArrival
-	stillSame := s.Client == client
+	stillSame := s.live
 	s.mu.Unlock()
 	if waiting != 1 {
 		t.Fatalf("a steer that never answered left %d parked prompts, want 1", waiting)
@@ -153,10 +157,10 @@ func TestASteerThatNeverAnswersParksTheTextAndLeavesTheClientAlone(t *testing.T)
 func TestACommandOfTheReaderIsNeverHandedToSteering(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(54), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "1"}
-	s.Client = newSilentClient()
+	s.live = true
 	m.sessions[convOf(54)] = s
 
-	frames, send := steerRecorder(&RpcResponse{Command: "steer", Success: true, Data: map[string]any{"disposition": "queued"}}, nil)
+	frames, send := steerRecorder(&sendAnswer{Success: true, Disposition: agent.DispositionQueued}, nil)
 	m.sendSteerFn = send
 
 	if err := m.SendPrompt(context.Background(), 54, "/tmp", "/search-config mcp", nil, nil); err != nil {
@@ -180,15 +184,15 @@ func TestACommandOfTheReaderIsNeverHandedToSteering(t *testing.T) {
 func TestAChatWithNoRunGoingStillStartsItsRun(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(55), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
-	s.Client = newSilentClient()
+	s.live = true
 	m.sessions[convOf(55)] = s
 
 	steerFrames, steer := steerRecorder(nil, nil)
 	m.sendSteerFn = steer
-	var promptFrames []map[string]any
-	m.sendPromptFn = func(_ context.Context, _ *Session, command map[string]any) (*RpcResponse, error) {
-		promptFrames = append(promptFrames, command)
-		return &RpcResponse{Command: "prompt", Success: true, Data: map[string]any{"disposition": "started"}}, nil
+	var promptFrames []agent.Prompt
+	m.sendPromptFn = func(_ context.Context, _ *Session, prompt agent.Prompt) (*sendAnswer, error) {
+		promptFrames = append(promptFrames, prompt)
+		return &sendAnswer{Success: true, Disposition: agent.DispositionStarted}, nil
 	}
 
 	if err := m.SendPrompt(context.Background(), 55, "/tmp", "собери отчёт", nil, nil); err != nil {
@@ -197,7 +201,7 @@ func TestAChatWithNoRunGoingStillStartsItsRun(t *testing.T) {
 	if len(*steerFrames) != 0 {
 		t.Fatalf("an idle chat was steered (%d frames): a queue nobody started a run over never delivers the text", len(*steerFrames))
 	}
-	if len(promptFrames) != 1 || promptFrames[0]["type"] != "prompt" {
+	if len(promptFrames) != 1 || promptFrames[0].Purpose != agent.PurposeReader {
 		t.Fatalf("the idle chat did not start its own run: %#v", promptFrames)
 	}
 	s.mu.Lock()
@@ -218,7 +222,7 @@ func TestAChatWithNoRunGoingStillStartsItsRun(t *testing.T) {
 func TestARunEndingLetsGoOfTheClaimThatTheTextJoined(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(56), Dir: "/tmp", Status: "running", Manager: m, ctx: context.Background(), draftID: "1"}
-	s.Client = newSilentClient()
+	s.live = true
 	m.sessions[convOf(56)] = s
 	s.mu.Lock()
 	s.promptArrival = ArrivalJoined

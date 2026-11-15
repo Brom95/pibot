@@ -41,11 +41,7 @@ func (f framesOn) speak(t *testing.T, lines ...string) {
 func TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun(t *testing.T) {
 	m := NewManager("", nil, "", 4)
 	var raised []*Client
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		client := newSilentClient()
-		raised = append(raised, client)
-		return client, nil
-	}
+	newFakeAgent(m, contract.ConversationIDFromInt64(0))
 	out := make(chan contract.Event, 64)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)

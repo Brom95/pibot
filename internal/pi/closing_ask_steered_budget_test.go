@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	"github.com/brom/pibot/internal/agent"
 	"testing"
 )
 
@@ -14,11 +15,11 @@ import (
 // lesson came back through it: the reader spoke, the chain did not restart, and the next silent ending of
 // that run closed with its outcome line and no continuation.
 
-func spentBudgetSteeringSession(t *testing.T, asks *askRecorder, answer *RpcResponse, sendErr error) (*Manager, *Session, *[]map[string]any) {
+func spentBudgetSteeringSession(t *testing.T, asks *askRecorder, answer *sendAnswer, sendErr error) (*Manager, *Session, *[]agent.Prompt) {
 	t.Helper()
 	m, s, _ := askTestSession(t, asks)
 	m.sessions[convOf(42)] = s
-	s.Client = newSilentClient()
+	s.live = true
 	s.Status = "running"
 	s.draftID = "1"
 	// The earlier runs of this chat already spent the whole chain.
@@ -36,7 +37,7 @@ func spentBudgetSteeringSession(t *testing.T, asks *askRecorder, answer *RpcResp
 func TestASteeredReadersMessageRefillsTheAskBudget(t *testing.T) {
 	logs := captureLog(t)
 	asks := newAskRecorder()
-	joined := &RpcResponse{Command: "steer", Success: true, Data: map[string]any{"disposition": "queued"}}
+	joined := &sendAnswer{Success: true, Disposition: agent.DispositionQueued}
 	m, s, frames := spentBudgetSteeringSession(t, asks, joined, nil)
 
 	if err := m.SendPrompt(context.Background(), 42, "/tmp", "покажи сначала диф, потом отчёт", nil, nil); err != nil {
@@ -58,7 +59,7 @@ func TestASteeredReadersMessageRefillsTheAskBudget(t *testing.T) {
 func TestAParkedReadersMessageRefillsTheAskBudget(t *testing.T) {
 	logs := captureLog(t)
 	asks := newAskRecorder()
-	refused := &RpcResponse{Command: "steer", Success: false, Error: "the kernel took no steer"}
+	refused := &sendAnswer{Success: false, Error: "the kernel took no steer", Refusal: agent.RefusalAgentRefused}
 	m, s, frames := spentBudgetSteeringSession(t, asks, refused, nil)
 
 	if err := m.SendPrompt(context.Background(), 42, "/tmp", "подожди с отчётом", nil, nil); err != nil {

@@ -33,9 +33,6 @@ func TestARunThatStreamedItsAnswerAndEndedWithNoReportIsStillToldItEndedWithoutO
 	// measure nothing, because agent_start builds the run's stream - which an earlier version of
 	// this test did, and it passed for the wrong reason.
 	s.feedHarnessEvent(map[string]any{"type": "agent_start"})
-	if s.reader == nil {
-		t.Fatalf("agent_start left no reading of this conversation to stream an answer through")
-	}
 	streamOneAnswerParagraph(s)
 	if s.runLiveAnswer == "" {
 		t.Fatalf("the test itself failed to stream an answer downstream: this run accounted no answer words")

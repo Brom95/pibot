@@ -1,7 +1,7 @@
 package pi
 
 import (
-	"context"
+	"github.com/brom/pibot/internal/contract"
 	"testing"
 	"time"
 )
@@ -16,10 +16,7 @@ func TestAConversationWhoseRunARestartCutIsDrivenItsNotice(t *testing.T) {
 	m.bindings.Replace(map[int64]*ChatState{42: {Dir: dir}})
 
 	started := make(chan string, 4)
-	m.startClientFreshFn = func(_ context.Context, d string) (*Client, error) {
-		started <- d
-		return newSilentClient(), nil
-	}
+	newFakeAgent(m, contract.ConversationIDFromInt64(0))
 
 	m.NoteCutRun(42, "the daemon restarted while this conversation's run was in progress")
 
@@ -42,9 +39,7 @@ func TestAConversationWhoseRunARestartCutIsDrivenItsNotice(t *testing.T) {
 // directory for cannot be woken, and the notice stays owed rather than being spent on nothing.
 func TestAConversationWithNoSessionBindingIsNotDrivenKeepsTheNoticeOwed(t *testing.T) {
 	m := NewManager("", nil, t.TempDir(), 2)
-	m.startClientFreshFn = func(_ context.Context, _ string) (*Client, error) {
-		return newSilentClient(), nil
-	}
+	newFakeAgent(m, contract.ConversationIDFromInt64(0))
 	m.NoteCutRun(99, "the daemon restarted while this conversation's run was in progress")
 	time.Sleep(250 * time.Millisecond)
 	if m.takeRestartNotice(99) == "" {

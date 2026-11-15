@@ -3,6 +3,7 @@ package pi
 import (
 	"github.com/brom/pibot/internal/agent"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"sync"
 )
 
 // The two doors a test of this package speaks through, and why they are two.
@@ -19,11 +20,24 @@ import (
 // feedHarnessEvent hands one of the live agent's own events through the reading this session was given, and
 // delivers the notices it says. An event the reading says nothing about reaches the centre as nothing, which
 // is the same answer the live bus gives.
+// A test that feeds raw pi events still needs one reading per session, because the reconstruction of a
+// run spans events: the pieces of one block, the result paired onto one call. Row 16.2 moved the
+// reading to the side that raises the agent, so the reader a test holds is kept here, outside the
+// Session, rather than as a field of it.
+var testReaders = struct {
+	mu sync.Mutex
+	m  map[*Session]*agentpi.RunReader
+}{m: map[*Session]*agentpi.RunReader{}}
+
 func (s *Session) feedHarnessEvent(ev map[string]any) {
-	if s.reader == nil {
-		s.reader = agentpi.NewRunReader()
+	testReaders.mu.Lock()
+	reader := testReaders.m[s]
+	if reader == nil {
+		reader = agentpi.NewRunReader()
+		testReaders.m[s] = reader
 	}
-	for _, notice := range s.reader.Read(ev) {
+	testReaders.mu.Unlock()
+	for _, notice := range reader.Read(ev) {
 		s.handleNotice(notice)
 	}
 }

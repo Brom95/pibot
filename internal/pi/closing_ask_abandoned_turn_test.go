@@ -27,7 +27,7 @@ func abandonedAsk(t *testing.T, chat int64, compacting bool) *lockedBuffer {
 	s.closingAskGrace = 10 * time.Millisecond
 	m.setCutWait(Milliseconds(20))
 	s.mu.Lock()
-	s.Client = newSilentClient()
+	s.live = true
 	s.mu.Unlock()
 
 	go func() {

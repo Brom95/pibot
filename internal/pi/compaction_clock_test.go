@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"strings"
 	"testing"
 	"time"
@@ -211,15 +212,12 @@ func TestAFailedCompactionCarriesTheAgentsOwnReason(t *testing.T) {
 func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	m.setAgentWait(Milliseconds(40))
-	replacements := 0
-	m.startClientFreshFn = func(ctx context.Context, dir string) (*Client, error) {
-		replacements++
-		return newSilentClient(), nil
-	}
+	// The agent answers nothing more within the bound this centre wrote down - the backstop the adapter
+	// names - which is one of the three causes a prompt send acts on.
+	a := newFakeAgent(m, convOf(85))
+	a.answerErr = agentpi.ErrAwaitingCeiling
 	ctx := context.Background()
-	s := &Session{ConvID: convOf(85), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, draftID: "1"}
-	alive := newSilentClient()
-	s.Client = alive
+	s := &Session{ConvID: convOf(85), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, draftID: "1", live: true}
 	m.sessions[convOf(85)] = s
 
 	s.feedHarnessEvent(map[string]any{"type": "compaction_start", "reason": "threshold"})
@@ -229,11 +227,11 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 	if err := m.SendPrompt(ctx, 85, "/tmp", "hello", nil, nil); err != nil {
 		t.Fatalf("the bridge reported the prompt as a failure it knew nothing about: %v", err)
 	}
-	if replacements != 0 {
-		t.Fatalf("a client inside a compaction was replaced %d times; the replacement throws the summarization away and the fresh process starts it again", replacements)
+	if a.revives != 0 {
+		t.Fatalf("an agent inside a compaction was revived %d times; the revival throws the summarization away and the fresh process starts it again", a.revives)
 	}
-	if s.Client != alive {
-		t.Fatal("the client the agent is compacting inside was swapped out from under it")
+	if !s.live {
+		t.Fatal("the agent this bridge is compacting inside stopped being live")
 	}
 	if !s.compacting() {
 		t.Fatal("a send that gave up un-armed the clock the agent armed")
@@ -258,11 +256,11 @@ func TestAPromptWaitReleasedByItsBoundWhileTheAgentCompactsReplacesNoClient(t *t
 	if err := m.SendPrompt(ctx, 85, "/tmp", "hello again", nil, nil); err != nil {
 		t.Fatalf("the second prompt send was expected to be handled by the queue, not by an error: %v", err)
 	}
-	if replacements != 1 {
-		t.Fatalf("a released wait with no clock running replaced the client %d times, want exactly once", replacements)
+	if a.revives != 1 {
+		t.Fatalf("a released wait with no clock running revived the agent %d times, want exactly once", a.revives)
 	}
 	out := logged.String()
-	if !strings.Contains(out, "released by a client that answers no more") {
+	if !strings.Contains(out, "released by an agent that answers no more") {
 		t.Fatalf("the recycle did not say what it acted on, so the journal cannot answer which client it replaced and why.\nlogged: %s", out)
 	}
 	if !strings.Contains(out, "pi long wait gave up") {

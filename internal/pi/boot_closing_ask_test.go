@@ -258,16 +258,16 @@ type agentDoor struct {
 // client to hold and a place its prompt goes.
 func wireTheAgentDoor(m *Manager) *agentDoor {
 	d := &agentDoor{}
-	m.sendPromptFn = func(_ context.Context, _ *Session, command map[string]any) (*RpcResponse, error) {
-		message, _ := command["message"].(string)
+	m.sendPromptFn = func(_ context.Context, _ *Session, prompt agent.Prompt) (*sendAnswer, error) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		d.prompts = append(d.prompts, message)
-		return &RpcResponse{Success: true}, nil
+		d.prompts = append(d.prompts, prompt.Text)
+		return &sendAnswer{Success: true}, nil
 	}
-	m.startClientFreshFn = func(_ context.Context, _ string) (*Client, error) {
-		return newSilentClient(), nil
-	}
+	// The waking of a session asks the launcher for a live agent, so what a test stands in for the
+	// process is the agent side itself: one fake answering the ports this centre holds, raising with no
+	// process behind it.
+	newFakeAgent(m, contract.ConversationIDFromInt64(0))
 	// The remembered session is attached by the switch RPC, and a client with no pi behind it answers nothing:
 	// without this seam the warm never reaches the agent and never speaks the wake-up sentence at all.
 	m.switchSession = func(_ context.Context, _ int64, _ string) error { return nil }

@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/brom/pibot/internal/agent"
+	"github.com/brom/pibot/internal/contract"
 )
 
 // TestTheStartupWarmTellsEveryRememberedSessionItWarmed is the rule the Master gave on 2026-11-03
@@ -23,10 +26,11 @@ func TestTheStartupWarmTellsEveryRememberedSessionItWarmed(t *testing.T) {
 	})
 
 	started := make(chan string, 4)
-	m.startClientFreshFn = func(_ context.Context, d string) (*Client, error) {
-		started <- d
-		return newSilentClient(), nil
-	}
+	// The raising of a live agent is the launcher's, so what a test stands in for it is the agent side
+	// itself: one fake that answers the ports this centre holds, and says which directory it was asked
+	// to raise in.
+	a := newFakeAgent(m, contract.ConversationIDFromInt64(7))
+	a.raiseHook = func(_ contract.ConversationID, d string) { started <- d }
 	// A remembered session is reached through the switch RPC, and the sentence is handed over the agent door.
 	// A client with no pi behind it answers neither, so without these two seams the warm never reaches its
 	// agent — which is how this test came to assert the starting of two processes while its name claimed the
@@ -34,8 +38,8 @@ func TestTheStartupWarmTellsEveryRememberedSessionItWarmed(t *testing.T) {
 	// wired the same door for real: the warm of a remembered chat failed with "the command warm for chat=10
 	// reached no agent … pi rpc timeout", and no wake-up sentence was spoken at all.
 	m.switchSession = func(_ context.Context, _ int64, _ string) error { return nil }
-	m.sendPromptFn = func(_ context.Context, _ *Session, _ map[string]any) (*RpcResponse, error) {
-		return &RpcResponse{Success: true}, nil
+	m.sendPromptFn = func(_ context.Context, _ *Session, _ agent.Prompt) (*sendAnswer, error) {
+		return &sendAnswer{Success: true}, nil
 	}
 	logs := captureLog(t)
 
@@ -84,9 +88,7 @@ func TestTheWakeupNoticeSpendsTheOwedCutRunNotice(t *testing.T) {
 	m.stateMu.Lock()
 	m.noteCutRunLocked(11, "the daemon restarted while this run was working")
 	m.stateMu.Unlock()
-	m.startClientFreshFn = func(_ context.Context, _ string) (*Client, error) {
-		return newSilentClient(), nil
-	}
+	newFakeAgent(m, contract.ConversationIDFromInt64(11))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

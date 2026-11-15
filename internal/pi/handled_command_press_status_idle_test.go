@@ -29,7 +29,7 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	s := &Session{ConvID: convOf(chat), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
 	client := newSilentClient()
 	m.sessions[convOf(chat)] = s
-	s.Client = client
+	s.live = true
 
 	// The run that was already going when the reader tapped the control.
 	go func() {

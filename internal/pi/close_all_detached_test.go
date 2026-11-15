@@ -32,7 +32,7 @@ import (
 func TestACloseAllStopsTheProcessOfADetachedChat(t *testing.T) {
 	m := NewManager("", nil, "/tmp", 4)
 	waiting := newSilentClient()
-	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", Client: waiting, detached: true}
+	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", live: true, detached: true}
 
 	m.CloseAll(context.Background())
 
@@ -53,8 +53,8 @@ func TestACloseAllStopsEveryProcessItHolds(t *testing.T) {
 	m := NewManager("", nil, "/tmp", 4)
 	routed := newSilentClient()
 	waiting := newSilentClient()
-	m.sessions[convOf(71)] = &Session{ConvID: convOf(71), Dir: "/tmp", Client: routed}
-	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", Client: waiting, detached: true}
+	m.sessions[convOf(71)] = &Session{ConvID: convOf(71), Dir: "/tmp", live: true}
+	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", live: true, detached: true}
 
 	m.CloseAll(context.Background())
 
