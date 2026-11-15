@@ -205,24 +205,28 @@ function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: s
 			killed = true;
 			child.kill("SIGKILL");
 		});
-		child.stdout.on("data", (d) => (stdout += String(d)));
-		child.stderr.on("data", (d) => (stderr += String(d)));
-		child.on("error", (e) => {
+		child.stdout.on("data", (d: unknown) => (stdout += String(d)));
+		child.stderr.on("data", (d: unknown) => (stderr += String(d)));
+		child.on("error", (e: Error) => {
 			clearTimeout(timer);
 			done({ code: null, stdout: "", stderr: "", killed: false, failedToStart: String((e as Error).message) });
 		});
-		child.on("close", (code) => {
+		child.on("close", (code: number | null) => {
 			clearTimeout(timer);
 			done({ code: code, stdout: stdout, stderr: stderr, killed: killed, failedToStart: null });
 		});
 	});
 }
 
+// What the release API answers through: a stream that carries data and says when it is done. Named here
+// because this file declares no dependency on @types/node, so the http module's own type is not in reach.
+type StreamOut = { on: (event: "data", listener: (chunk: unknown) => void) => unknown; on: (event: "end", listener: () => void) => unknown };
+
 function fetchUpstream(url: string): Promise<Upstream> {
 	return new Promise((done) => {
-		const req = get(url, { headers: { "user-agent": "pibot-openspec-tool", accept: "application/vnd.github+json" } }, (res) => {
+		const req = get(url, { headers: { "user-agent": "pibot-openspec-tool", accept: "application/vnd.github+json" } }, (res: StreamOut) => {
 			let body = "";
-			res.on("data", (d) => (body += String(d)));
+			res.on("data", (d: unknown) => (body += String(d)));
 			res.on("end", () => {
 				try {
 					const j = JSON.parse(body);

@@ -1391,7 +1391,7 @@ function readWork(root, name) {
 	}
 }
 
-test("the work door is registered, and its six actions are the only questions it answers (2.1)", () => {
+test("the work door is registered, and its seven actions are the only questions it answers (2.1)", () => {
 	const f = fakeDeps();
 	const w = tool(f, "openspec_work");
 	assert.deepEqual(w.parameters.properties.action.enum, ["next", "state", "ready", "note", "block", "unblock", "goal"], "the door answers the questions the record can be moved by, and no others: " + JSON.stringify(w.parameters.properties.action.enum));
@@ -1450,6 +1450,12 @@ test("a blocked row is skipped and its reason and its hands travel with the answ
 	const second = text(await tool(f, "openspec_work").execute("t4", { action: "next", change: "beta-change", project: all }));
 	assert.match(second, /no row of the change is actionable|nothing is actionable/, "every open row blocked is an answer, not an empty row: " + second);
 	assert.ok(second.includes("the reader") && second.includes("another row"), "and each row names whose hands it is in: " + second);
+	// The block is not a wall: the door that declared it can lift it, and the row is offered again. This is the
+	// half of the row that keeps a block from becoming a silent dead end.
+	const lifted = text(await tool(f, "openspec_work").execute("t4b", { action: "unblock", change: "alpha-change", row: "1.2", project: root }));
+	assert.ok(!/refused/.test(JSON.stringify((await tool(f, "openspec_work").execute("t4c", { action: "next", change: "alpha-change", project: root })).details || {})), lifted);
+	const again = text(await tool(f, "openspec_work").execute("t4d", { action: "next", change: "alpha-change", project: root }));
+	assert.match(again, /row 1\.2/, "with the block lifted, the row is offered again: " + again.split("\n").slice(0, 6).join(" / "));
 });
 
 test("note, block and goal write the record, and the door answers what it wrote (2.4)", async () => {
@@ -1502,6 +1508,47 @@ test("a second active goal in the same project is refused naming both changes (2
 	const held = text(await w.execute("t11b", { action: "next", project: root }));
 	assert.match(held, /beta-change/, "the session that took beta-change is answered about beta-change: " + held.split("\n")[0]);
 	assert.match(held, /session took it|this session took/, "and the answer says why that change: " + held.split("\n")[0]);
+});
+
+// The rule the pushing at the settle boundary leans on, asked before the loop exists: which change a run's
+// stopping concerns. Four recorded rules, in this order, and no fifth way to decide (design D3).
+async function twoChanges(extra) {
+	const root = mkdtempSync(join(tmpdir(), "work-concerns-"));
+	for (const name of ["alpha-change", "beta-change"]) {
+		mkdirSync(join(root, "openspec", "changes", name), { recursive: true });
+		writeFileSync(join(root, "openspec", "changes", name, "tasks.md"), WORK_TASKS);
+	}
+	if (extra) extra(root);
+	return root;
+}
+
+test("which change a run's stopping concerns is one of four recorded answers, never a guess (4.1)", async () => {
+	// One open change: it concerns that change, and the answer says which rule picked.
+	const one = workProject("solo-change");
+	const first = text(await tool(fakeDeps(), "openspec_work").execute("c1", { action: "next", project: one }));
+	assert.match(first, /solo-change/, "exactly one open change concerns it: " + first.split("\n")[0]);
+	assert.match(first, /holds exactly one open change/, "and the answer names the rule that chose it: " + first.split("\n")[0]);
+	// Two open changes, no goal recorded, a session that took neither: both are named, and the call that picks
+	// one is spelled out. Nothing is offered from a change nobody chose.
+	const pair = await twoChanges();
+	const second = await tool(fakeDeps(), "openspec_work").execute("c2", { action: "next", project: pair });
+	assert.ok(second.details.refused, "two unheld changes are refused, not guessed between: " + text(second).split("\n")[0]);
+	assert.ok(text(second).includes("alpha-change") && text(second).includes("beta-change"), "and both are named: " + text(second).split("\n")[0]);
+	assert.match(text(second), /action: "next", change: "<change>"/, "with the call that picks one spelled out: " + text(second).split("\n")[0]);
+	// A session that did take one is answered about that one: the held change outranks the goal rule, which is
+	// the seam the loop reads at the boundary.
+	const heldDoor = tool(fakeDeps(), "openspec_work");
+	await heldDoor.execute("c3", { action: "state", change: "beta-change", project: pair });
+	const third = text(await heldDoor.execute("c4", { action: "next", project: pair }));
+	assert.match(third, /^next task in beta-change/, "the change this session took is the one answered about: " + third.split("\n")[0]);
+	assert.match(third, /this session took it/, "and the answer says so: " + third.split("\n")[0]);
+	// A project with nothing open concerns nothing: refused in words, with no row and no counts invented.
+	const empty = mkdtempSync(join(tmpdir(), "work-empty-"));
+	mkdirSync(join(empty, "openspec", "changes"), { recursive: true });
+	const fourth = await tool(fakeDeps(), "openspec_work").execute("c5", { action: "next", project: empty });
+	assert.ok(fourth.details.refused, "no open change is an answer, not an empty row: " + text(fourth).split("\n")[0]);
+	assert.match(text(fourth), /no open change|Nothing is open/, "said in words the agent can act on: " + text(fourth).split("\n")[0]);
+	assert.ok(!/^row /m.test(text(fourth)), "and no row is invented for a change that is not there: " + text(fourth).split("\n")[0]);
 });
 
 test("state answers the record as it stands, and names an entry that no row of the checklist holds (2.4)", async () => {
