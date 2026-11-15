@@ -1436,11 +1436,20 @@ second assertion of `TestTheCentreRaisesNoHarnessOfItsOwn` turned from a counted
     (a steer the kernel queued parks, an ask that brought nothing closes with the outcome line, a handled
     command opens no run). Roughly 250 production lines and 400-700 test lines: a dedicated run, not a side step
     inside another row.
-  - **The protocol that keeps the tree runnable while this is taken.** The step is taken on a branch. A window
-    that starts it either finishes - gates green, `Session.Client` gone, the guard's second assertion asserting,
-    rows ticked - and merges, or it leaves the work-in-progress commit on the branch and the trunk at the last
-    green commit. A half-moved `Session.Client` never sits on the trunk, because a tree between steps is the
-    tree the daemon runs.
+  - **The protocol changed by the Master's word on 2026-11-15, so it is written here rather than remembered.**
+    Asked to bring this change to archiving, he lifted the rule that the tree is runnable between steps: «ты
+    можешь закрывать задачи из списка последовательно и продолжать с того места, где остановился, допустимо
+    держать в это время всё в красном состоянии», and he set the cadence of verification - «тесты проводились не
+    на каждой микрозадаче, а в рамках секции». So this step is taken as a run of commits, red ones allowed, each
+    one naming where it stopped; `go build` runs where the compiler is the cheapest teacher, and `go test ./...`
+    runs once the section lands. The trunk is green at `fb780df` when the step starts, and a row is ticked only
+    when its gate has been run green.
+  - **Where the step starts.** At the raise path: `startLocked` raising through `agent.HarnessLauncher.Raise`
+    with the centre standing behind an `agent.RunNotices` door, `endSessionLocked` asking `Release`,
+    `withFreshClient` asking `Revive`, and `Session.Client`, `Session.reader` and `Session.clientUnsub` gone in
+    the same pass. The address filter in `drainAgentBus` (its own comment names this row as the one that removes
+    it) goes with it: once the door is `RunNotices`, the conversation is a parameter of the call and no notice
+    arrives at a session it does not belong to.
 - [ ] **16.3 belongs to 14.5: the prompt path, the steer path and the ask that closes a run go through the
 driver.** The frame is built once, in the adapter, and `agent.Prompt.Purpose` says what the answer is for.
 Verify: `rg 's\.client\.(Prompt|PromptText|SendAwaiting|SendUserSteer|BuildPromptContent)' internal/pi/*.go`
