@@ -27,7 +27,14 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	const chat = 45
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(chat), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
-	client := newSilentClient()
+	// The answer to a send comes from the agent side through the run driver: this test needs an
+	// agent that says it started a run, and - where the park hands a tapped command over - one that
+	// says it handled that one and opened nothing.
+	a := newFakeAgent(m, convOf(chat))
+	a.answer = startedRun()
+	a.answer2 = consumedRun()
+	// The reader writes again after the handled command: that message opens its own run.
+	a.answer3 = startedRun()
 	m.sessions[convOf(chat)] = s
 	s.live = true
 
@@ -35,7 +42,6 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	go func() {
 		_ = m.SendPrompt(context.Background(), chat, "/tmp", "write the report", nil, nil)
 	}()
-	deliverAnswer(t, client, "started", "req_0")
 	waitForStatus(t, s, "running", "a prompt the agent started should have the chat running")
 
 	// The tap: an agent command, which pi does not allow under steering at all, so it waits in the park.
@@ -56,7 +62,6 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	}
 
 	// The agent's answer to the handed-over command, as it was measured live: handled, and no run.
-	deliverAnswer(t, client, "handled", "req_1", "req_2")
 
 	// End one of the row, read through the door `/status` opens. State is the ask
 	// `internal/bot/bot.go` makes for `/status`, so an answer of "running" here is the «⏳ running» the reader
@@ -75,7 +80,6 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	go func() {
 		_ = m.SendPrompt(context.Background(), chat, "/tmp", "Продолжай, пишу тебе как раз из телеграм", nil, nil)
 	}()
-	deliverAnswer(t, client, "started", "req_2", "req_3")
 	waitForStatus(t, s, "running", "the message written after a handled command must travel to the agent, not park behind a run the agent never started")
 	s.mu.Lock()
 	waiting := s.queue.Len()

@@ -2,9 +2,8 @@ package pi
 
 import (
 	"context"
-	"errors"
+	"github.com/brom/pibot/internal/contract"
 	"testing"
-	"time"
 )
 
 // This file holds the red test row 13.5 of layered-module-architecture was waiting on: a restart
@@ -31,19 +30,20 @@ import (
 // while CloseAll walks only m.sessions - the detached client keeps accepting a send.
 func TestACloseAllStopsTheProcessOfADetachedChat(t *testing.T) {
 	m := NewManager("", nil, "/tmp", 4)
-	waiting := newSilentClient()
+	a := newFakeAgent(m, convOf(72))
 	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", live: true, detached: true}
 
 	m.CloseAll(context.Background())
 
 	if _, ok := m.detached[convOf(72)]; ok {
-		t.Fatal("CloseAll left the detached chat in the pool: its pi process outlives the daemon that started it")
+		t.Fatal("CloseAll left the detached chat in the pool: its agent outlives the daemon that started it")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	if _, err := waiting.Send(ctx, map[string]any{"type": "ping"}); !errors.Is(err, errStopped) {
-		t.Fatalf("send to the detached chat after CloseAll = %v, want %v: the chat still holds a live pi process",
-			err, errStopped)
+	// The centre holds no process, so what is read is the ask it made: the launcher was told to give
+	// back the agent of this conversation. An agent nobody asked to release is an agent still running
+	// in the unit's control group when the daemon exits.
+	if a.releases != 1 || len(a.released) != 1 || a.released[0] != convOf(72) {
+		t.Fatalf("CloseAll released %v (%d releases): the waiting chat still stands on a live agent",
+			a.released, a.releases)
 	}
 }
 
@@ -51,8 +51,7 @@ func TestACloseAllStopsTheProcessOfADetachedChat(t *testing.T) {
 // chat and a waiting chat must both end, and closing one must not quietly drop the other.
 func TestACloseAllStopsEveryProcessItHolds(t *testing.T) {
 	m := NewManager("", nil, "/tmp", 4)
-	routed := newSilentClient()
-	waiting := newSilentClient()
+	a := newFakeAgent(m, convOf(71))
 	m.sessions[convOf(71)] = &Session{ConvID: convOf(71), Dir: "/tmp", live: true}
 	m.detached[convOf(72)] = &Session{ConvID: convOf(72), Dir: "/tmp", live: true, detached: true}
 
@@ -64,11 +63,18 @@ func TestACloseAllStopsEveryProcessItHolds(t *testing.T) {
 	if len(m.detached) != 0 {
 		t.Fatalf("CloseAll left %d waiting chat(s) behind", len(m.detached))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	for name, client := range map[string]*Client{"routed": routed, "waiting": waiting} {
-		if _, err := client.Send(ctx, map[string]any{"type": "ping"}); !errors.Is(err, errStopped) {
-			t.Fatalf("%s chat: send after CloseAll = %v, want %v", name, err, errStopped)
+	wanted := map[contract.ConversationID]bool{convOf(71): false, convOf(72): false}
+	for _, conv := range a.released {
+		if _, held := wanted[conv]; held {
+			wanted[conv] = true
 		}
+	}
+	for conv, released := range wanted {
+		if !released {
+			t.Fatalf("CloseAll released %v: a chat the pool holds is a live agent the launcher was never asked to give back (conv %s)", a.released, conv)
+		}
+	}
+	if a.releases != 2 {
+		t.Fatalf("CloseAll made %d release asks for two held chats: %v", a.releases, a.released)
 	}
 }

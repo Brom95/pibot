@@ -26,7 +26,12 @@ import (
 func TestAHandledPromptNeverOpensARun(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(41), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
-	client := newSilentClient()
+	// The answer to a send comes from the agent side through the run driver: this test needs an
+	// agent that says it started a run, and - where the park hands a tapped command over - one that
+	// says it handled that one and opened nothing.
+	a := newFakeAgent(m, convOf(41))
+	a.answer = startedRun()
+	a.answer2 = consumedRun()
 	m.sessions[convOf(41)] = s
 	s.live = true
 
@@ -34,7 +39,6 @@ func TestAHandledPromptNeverOpensARun(t *testing.T) {
 	go func() {
 		_ = m.SendPrompt(context.Background(), 41, "/tmp", "write the report", nil, nil)
 	}()
-	deliverAnswer(t, client, "started", "req_0")
 	waitForStatus(t, s, "running", "a prompt the agent started should have the chat running")
 
 	// The reader taps a command while that run is going, so his tap waits in the per-chat queue.
@@ -56,7 +60,6 @@ func TestAHandledPromptNeverOpensARun(t *testing.T) {
 
 	// The agent's answer to the handed-over command: it handled it, and it started no run. This is the answer
 	// measured live on 2026-11-06 for /search-config, which needs interactive mode.
-	deliverAnswer(t, client, "handled", "req_1", "req_2")
 
 	// What the reader has to be able to rely on: the chat is not held by a run that never started, so his next
 	// message reaches the agent instead of joining a queue behind it.
@@ -75,14 +78,17 @@ func TestAHandledPromptNeverOpensARun(t *testing.T) {
 func TestAPromptTheAgentStartedKeepsTheRunOpen(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	s := &Session{ConvID: convOf(43), Dir: "/tmp", Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
-	client := newSilentClient()
+	// The answer to a send comes from the agent side through the run driver: this test needs an
+	// agent that says it started a run, and - where the park hands a tapped command over - one that
+	// says it handled that one and opened nothing.
+	a := newFakeAgent(m, convOf(43))
+	a.answer = startedRun()
 	m.sessions[convOf(43)] = s
 	s.live = true
 
 	go func() {
 		_ = m.SendPrompt(context.Background(), 43, "/tmp", "hello", nil, nil)
 	}()
-	deliverAnswer(t, client, "started", "req_0")
 	time.Sleep(200 * time.Millisecond)
 
 	s.mu.Lock()

@@ -23,25 +23,9 @@ import (
 // to — so the routing is the parameter list, and there is no event on this bus that could arrive at the
 // wrong session by being read by the wrong session.
 
-// framesOn is one live agent's own words, delivered as that agent would deliver them.
-type framesOn struct {
-	client *Client
-}
-
-func (f framesOn) speak(t *testing.T, lines ...string) {
-	t.Helper()
-	if f.client == nil {
-		t.Fatal("a conversation was asked to speak with no agent raised for it")
-	}
-	for _, line := range lines {
-		f.client.DeliverLine(line)
-	}
-}
-
 func TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun(t *testing.T) {
 	m := NewManager("", nil, "", 4)
-	var raised []*Client
-	newFakeAgent(m, contract.ConversationIDFromInt64(0))
+	a := newFakeAgent(m, convOf(11))
 	out := make(chan contract.Event, 64)
 	m.OutputBus().Subscribe(out)
 	defer m.OutputBus().Unsubscribe(out)
@@ -59,14 +43,14 @@ func TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun(t *testing.T) {
 		t.Fatalf("the second conversation could not be raised: %v", err)
 	}
 	m.mu.Unlock()
-	if len(raised) != 2 {
-		t.Fatalf("the centre raised %d agents for two conversations", len(raised))
+	if len(a.raisedConvs) != 2 {
+		t.Fatalf("the centre raised %d agents for two conversations", len(a.raisedConvs))
 	}
 	// Drain what the raising itself put on the bus, so the count below measures the run and nothing else.
 	drainReports(t, out)
 
 	// Conversation one opens a run. Conversation two says nothing at all — and must stay silent.
-	framesOn{raised[0]}.speak(t, `{"type":"agent_start"}`, `{"type":"agent_settled"}`)
+	a.speakProtocol(t, convOf(11), `{"type":"agent_start"}`, `{"type":"agent_settled"}`)
 
 	evs := drainReports(t, out)
 	seen := map[contract.ConversationID]int{}

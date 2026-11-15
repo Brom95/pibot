@@ -1142,16 +1142,15 @@ func TestSendPromptLeavesTheClientAloneWhenTheCallerGivesUp(t *testing.T) {
 // run_end for the deliver stage.
 func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 	m := NewManager("", nil, "", 2)
-	var client *Client
-	newFakeAgent(m, contract.ConversationIDFromInt64(0))
+	a := newFakeAgent(m, convOf(42))
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	s, err := m.GetSession(ctx, 42, "/tmp")
 	if err != nil {
 		t.Fatalf("GetSession: %v", err)
 	}
-	if client == nil {
-		t.Fatal("GetSession: expected a client to be started for the session")
+	if a.raises != 1 {
+		t.Fatalf("GetSession raised %d live agents, want one: nothing reaches the bus until the centre raises an agent for this conversation", a.raises)
 	}
 	if s == nil || s.agentCh == nil {
 		t.Fatalf("GetSession: session agentCh = %v, want a live channel", s.agentCh)
@@ -1165,7 +1164,7 @@ func TestAgentBusRoutesAgentEventsIntoSessionDispatcher(t *testing.T) {
 	// uses — one protocol line reaching the client — so the manager listener
 	// publishes on the agent bus, the session dispatcher drains the session
 	// channel, and finish() emits run_end.
-	client.DeliverLine(`{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"Final answer."}]}]}`)
+	a.speakProtocol(t, convOf(42), `{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"Final answer."}]}]}`)
 
 	var ev contract.Event
 	select {

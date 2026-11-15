@@ -1,6 +1,7 @@
 package pi
 
 import (
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,10 @@ func abandonedAsk(t *testing.T, chat int64, compacting bool) *lockedBuffer {
 	s.ConvID = convOf(chat)
 	s.closingAskGrace = 10 * time.Millisecond
 	m.setCutWait(Milliseconds(20))
+	// The cut of the abandoned turn is answered by the launcher. What these tests judge is the centre's
+	// reading of that answer: an agent that never acknowledged the cut within the bound.
+	a := newFakeAgent(m, convOf(chat))
+	a.cutErr = agentpi.ErrCutUnacknowledged
 	s.mu.Lock()
 	s.live = true
 	s.mu.Unlock()

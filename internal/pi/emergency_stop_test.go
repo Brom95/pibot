@@ -2,6 +2,7 @@ package pi
 
 import (
 	"context"
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"testing"
 	"time"
 
@@ -30,6 +31,12 @@ func TestTheStatusLabelDoesNotDecideWhetherARunIsCut(t *testing.T) {
 	m.sessions[convOf(7)] = s
 	s.live = true
 
+	// The cut is the launcher's now. What is measured here is what the centre makes of the adapter's
+	// answer: an agent that never acknowledged the cut within the bound, which is the cause the
+	// interface has to name.
+	a := newFakeAgent(m, convOf(7))
+	a.cutErr = agentpi.ErrCutUnacknowledged
+
 	res := m.CutRun(context.Background(), 7, "the reader stopped the run")
 	if res.Outcome != CutUnacknowledged {
 		t.Fatalf("outcome = %v, want CutUnacknowledged: a session labelled idle still had its agent asked to end the run", res.Outcome)
@@ -56,6 +63,12 @@ func TestADetachedChatIsStillCuttable(t *testing.T) {
 	m.detached[convOf(9)] = s
 	m.mu.Unlock()
 	s.live = true
+
+	// The cut is the launcher's now. What is measured here is what the centre makes of the adapter's
+	// answer: an agent that never acknowledged the cut within the bound, which is the cause the
+	// interface has to name.
+	a := newFakeAgent(m, convOf(9))
+	a.cutErr = agentpi.ErrCutUnacknowledged
 
 	if res := m.CutRun(context.Background(), 9, "the reader stopped the run"); res.Outcome != CutUnacknowledged {
 		t.Fatalf("outcome = %v, want CutUnacknowledged: a detached session still holds this chat's run", res.Outcome)
@@ -93,6 +106,12 @@ func TestACutNeverSitsOnTheSessionLockWhileItWaits(t *testing.T) {
 	s.live = true
 
 	done := make(chan CutResult, 1)
+	// The cut is the launcher's now. What is measured here is what the centre makes of the adapter's
+	// answer: an agent that never acknowledged the cut within the bound, which is the cause the
+	// interface has to name.
+	a := newFakeAgent(m, convOf(11))
+	a.cutErr = agentpi.ErrCutUnacknowledged
+
 	go func() { done <- m.CutRun(context.Background(), 11, "the reader stopped the run") }()
 
 	// The cut is waiting for an agent that answers nothing. Give it a moment to be in its wait, then

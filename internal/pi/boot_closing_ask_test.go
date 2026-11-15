@@ -311,7 +311,10 @@ func (d *agentDoor) count() int {
 // toldToTheAgent is a sentence put through the door a reader message travels, which is the shape the wake-up
 // prompt arrives in: the bridge marks whose words these are before the agent reads them. The marker belongs to
 // that door, so no test here spells it out.
-func toldToTheAgent(sentence string) string { return agentpi.AgentFacingMessage(sentence, nil) }
+// toldToTheAgent names the words the centre puts in front of the agent for a wake-up. The centre states a
+// text and a purpose; the composition of pi's own frame around those words is the concrete side's, and it
+// is measured there (TestTheWordsTheAgentIsGivenAreTheWordsThisSideComposed, internal/agent/pi/live_test.go:487).
+func toldToTheAgent(sentence string) string { return sentence }
 
 // wakeRememberedSession travels the startup door: the command warm that raises a remembered session and tells
 // its agent the process reading it is a new one. What the warm answers about commands is not what these tests

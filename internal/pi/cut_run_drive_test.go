@@ -16,7 +16,8 @@ func TestAConversationWhoseRunARestartCutIsDrivenItsNotice(t *testing.T) {
 	m.bindings.Replace(map[int64]*ChatState{42: {Dir: dir}})
 
 	started := make(chan string, 4)
-	newFakeAgent(m, contract.ConversationIDFromInt64(0))
+	a := newFakeAgent(m, contract.ConversationIDFromInt64(42))
+	a.raiseHook = func(_ contract.ConversationID, d string) { started <- d }
 
 	m.NoteCutRun(42, "the daemon restarted while this conversation's run was in progress")
 
@@ -39,7 +40,7 @@ func TestAConversationWhoseRunARestartCutIsDrivenItsNotice(t *testing.T) {
 // directory for cannot be woken, and the notice stays owed rather than being spent on nothing.
 func TestAConversationWithNoSessionBindingIsNotDrivenKeepsTheNoticeOwed(t *testing.T) {
 	m := NewManager("", nil, t.TempDir(), 2)
-	newFakeAgent(m, contract.ConversationIDFromInt64(0))
+	newFakeAgent(m, contract.ConversationIDFromInt64(99))
 	m.NoteCutRun(99, "the daemon restarted while this conversation's run was in progress")
 	time.Sleep(250 * time.Millisecond)
 	if m.takeRestartNotice(99) == "" {
