@@ -2891,7 +2891,7 @@ func (b *Bot) sessionListRows(projectDir string, entries []agent.SessionMeta, pa
 	rows := []tui.Row{tui.Row{tui.Button{Text: tui.Sentence(tui.SessionNew), CallbackData: tui.NewActionCallback(b.dirKeys().KeyFor(projectDir)), StylePrimary: true}}}
 	for _, e := range entries[start:end] {
 		label := sessionLabel(e)
-		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(projectDir, b.sessionKeys().KeyFor(string(e.Ref), projectDir)), StylePrimary: false}})
+		rows = append(rows, tui.Row{tui.Button{Text: label, CallbackData: tui.SessionActionCallback(b.sessionKeys().KeyFor(string(e.Ref), projectDir)), StylePrimary: false}})
 	}
 	if p.HasPagination() {
 		dirs := b.mergedProjectDirs(context.TODO())

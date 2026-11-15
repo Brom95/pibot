@@ -54,7 +54,7 @@ func TestAssembleRefusesAnOverLongCallbackKey(t *testing.T) {
 // still a keyboard Telegram accepts and must not be truncated here.
 func TestAssembleCarriesNoRefusalForAKeyboardWithinTheLimit(t *testing.T) {
 	rows := []Row{
-		{Button{Text: "Open", CallbackData: SessionActionCallback("/some/project", "sess-1")}},
+		{Button{Text: "Open", CallbackData: SessionActionCallback("sess-1")}},
 		{Button{Text: "Levels", CallbackData: DetailLevelCallback("thinking", "full")}},
 		{Button{Text: "Cancel", CallbackData: BackToProjectsCallback()}},
 	}

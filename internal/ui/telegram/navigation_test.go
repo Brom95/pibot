@@ -24,7 +24,7 @@ func TestPageCallback(t *testing.T) {
 }
 
 func TestSessionActionCallback(t *testing.T) {
-	cb := SessionActionCallback("/p/dir", "sess1")
+	cb := SessionActionCallback("sess1")
 	if cb != "nav:action:sessions:sess1" {
 		t.Fatalf("expected nav:action:sessions:sess1, got %s", cb)
 	}

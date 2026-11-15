@@ -161,7 +161,7 @@ func TestASessionKeyTravelsInsideWhatAButtonCanCarry(t *testing.T) {
 		t.Fatalf("the fixture path is only %d bytes; this test needs one a button cannot carry", len(longPath))
 	}
 	key := r.KeyFor(longPath, deepDir)
-	callback := SessionActionCallback(deepDir, key)
+	callback := SessionActionCallback(key)
 	if err := telegram.CheckCallbackKey(callback); err != nil {
 		t.Fatalf("the session menu own callback does not fit what a button can carry: %v", err)
 	}

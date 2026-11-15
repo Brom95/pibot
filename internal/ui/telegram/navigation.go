@@ -65,8 +65,16 @@ func PageCallback(screen ScreenKind, id string, page int) string {
 
 // SessionActionCallback builds the unified session switch callback from a
 // short session key: nav:action:sessions:<key>.
-func SessionActionCallback(project string, sessionID string) string {
-	return "nav:action:sessions:" + sessionID
+//
+// It takes the key and nothing else. Row 12.5c settled the mapping this closes on: the
+// pairing of a session with the project it belongs to is kept by SessionKeys, which is
+// where KeyFor records it, and a Telegram control carries only the short key this
+// interface issued - which is what the rule «a press names a key this interface issued»
+// asks of a builder. An unread project argument here was a second, unused spelling of
+// the same fact, and a path glued onto a control is what produced a 95-byte key the
+// daemon of 2026-11-03 20:24:40 sent and Telegram refused.
+func SessionActionCallback(sessionKey string) string {
+	return "nav:action:sessions:" + sessionKey
 }
 
 // NewActionCallback builds the new session callback for a directory. The argument is the short key
