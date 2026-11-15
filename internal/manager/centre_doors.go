@@ -32,6 +32,12 @@ type Doors struct {
 	// (session_catalog.go:18 says so at compile time) and asks the agent adapter through it, so the
 	// centre's session answers read the same catalogue the interface side reads today.
 	Catalog agent.SessionCatalog
+
+	// Prompts is the door onto the path that hands what a reader said to the agent. The orchestration
+	// implements it (ports.go:133 states that at compile time), so a centre raised over a running
+	// orchestration sends the reader's words through the same path the interface side uses - not a
+	// second way of starting a run.
+	Prompts PromptRunner
 }
 
 // commandAnswer is the door's shape. Manager satisfies it, which is what keeps the answer single-source:
@@ -57,6 +63,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m}
 	return c
 }

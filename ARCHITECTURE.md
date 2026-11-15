@@ -127,10 +127,13 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   declared in an adapter; `internal/agent/pi` is named by exactly one production package, `internal/app`, the
   composition root, which is what the rule allows a root to do and what its arrow row declares with the task
   that put it there.
-- `internal/manager` holds the centre's side of the seam — `Centre` answers nine of `ui.Host`'s 13 asks
+- `internal/manager` holds the centre's side of the seam — `Centre` answers ten of `ui.Host`'s 13 asks
   once it is handed the doors (`NewCentreFor` raises it over the orchestration the daemon is already
   running: `Menu` projects the package's own command answer, `StartRun` and `EndRun` write and close the
-  one run record), and refuses four by name: `Screens`, `Sessions`, `Submit` and `Pressed`. No production
+  one run record, `Sessions` answers the catalogue as state, `Submit` sends what a reader said through
+  the orchestration's own prompt path, and that last one refuses a prompt carrying media because the core
+  has no ask that resolves a media handle into what the agent side is asked with). Two asks refuse by
+  name: `Screens` and `Pressed`. No production
   path constructs it, so the daemon the reader talks to still answers none of
   those asks; the interface side still asks the centre through its ports rather than through `ui.Host`. A package that is correct and unused is
   still debt, and row 5.2 is what spends it: the remaining refusals are now written against the tree as it stands (commit 54fa373, and the doors

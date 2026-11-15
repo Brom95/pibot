@@ -191,14 +191,39 @@ func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]
 // composition root), so StartRun and EndRun now write and close that one record. Submit still refuses on
 // one named gap: the media a reader attached arrive as opaque handles, and nothing in the core resolves
 // a handle into what the agent side is asked with.
-// Submit refuses, and its reason is now narrow. The prompt path is a port this package declares
-// (PromptRunner) and the orchestration implements, and the run record is handed through the doors - so
-// what is missing is one thing: the media a reader attached arrives as contract.MediaRef handles, and
-// turning a handle into what the agent side is asked with is the agent adapter's answer, which this
-// centre has no door onto yet. Until that door exists, a centre that answered Submit would be guessing
-// what a handle holds.
+// Submit hands the centre what a reader said. The prompt path is a port this package declares
+// (PromptRunner) and the orchestration implements (ports.go:133), so a prompt sent through this ask
+// travels the same path the interface side sends through today, with the project the conversation is
+// bound to chosen by the centre rather than by the caller.
+//
+// A prompt that carries media refuses, and the gap is named rather than worked around: the media arrive
+// as contract.MediaRef handles, and turning a handle into what the agent side is asked with (agent.Image
+// bytes and a mime type, or an attachment path) is an ask the core does not have - measured, nothing in
+// this tree ever produces a MediaRef value, so no reader is being refused something that works today.
+// Passing the handles through as attachment paths would be the centre guessing what a handle holds,
+// which is exactly the kind of confident wrong answer this row exists to prevent.
 func (c *Centre) Submit(ctx context.Context, conv contract.ConversationID, text string, media []contract.MediaRef) error {
-	return c.refuse("Submit", "the media a reader attached travel as opaque handles, and this centre holds no door that resolves a handle into what the agent side is asked with", "5.2 opens that door in the core (agent.SessionCatalog answers reads only), then answers here")
+	if c.doors.Prompts == nil {
+		return c.refuse("Submit", "this centre was handed no door onto the prompt path - it drives no agent of its own", "the one that raises this centre hands Doors.Prompts (see NewCentreFor), which is the orchestration's own prompt path")
+	}
+	if len(media) > 0 {
+		return c.refuse("Submit", fmt.Sprintf("the prompt carries %d media handles, and the core has no ask that resolves a handle into what the agent side is asked with", len(media)), "5.2 opens that ask in the core (agent.SessionCatalog answers reads only), then answers here")
+	}
+	if c.bindings == nil {
+		return c.refuse("Submit", "this centre holds no conversation bindings, so it cannot say which project this prompt belongs to", "5.1 moved the conversation document here; a centre raised without it cannot answer this ask")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return c.refuse("Submit", "the conversation identity handed to this centre does not carry a chat the prompt path is keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	st := c.bindings.Get(chatID)
+	if st == nil || st.Dir == "" {
+		return c.refuse("Submit", "this conversation is not bound to a project directory, so there is nowhere for its prompt to run", "a conversation the reader never pointed at a project has no working directory to answer from")
+	}
+	if err := c.doors.Prompts.SendPrompt(ctx, chatID, st.Dir, text, nil, nil); err != nil {
+		return fmt.Errorf("the centre could not hand this conversation's prompt to the agent side: %w", err)
+	}
+	return nil
 }
 
 // StartRun opens a run of this centre's own kind for the conversation - what a reader's /new asks for.
