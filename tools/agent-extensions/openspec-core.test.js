@@ -876,6 +876,23 @@ function askPair(id, name, resultText) {
 
 // The entry the pushing appends is built here, in the pure module, so its words are a fact a test holds
 // before a session ever sees them (row 3.4: a machine-added entry names its origin in the machine's voice).
+// A row's own note lines, read back without its criterion: the checklist is where a row's context lives when
+// no record was written, and a hand that pastes the Verify line in twice says nothing new.
+test("the note written under a row in the checklist comes back without the Verify line (4.2)", () => {
+	const rows = core.parseTasks([
+		"- [ ] 1.2 A row with a note beside it",
+		"  - Verify: the fixture prints the count.",
+		"  Beware the wrapped line: the parser stops at a blank one.",
+		"  Use the seam in core, not the glue.",
+		"- [ ] 1.3 A row with nothing beside it",
+	].join("\n"));
+	const note = core.rowNote(rows[0]);
+	assert.match(note, /Beware the wrapped line: the parser stops at a blank one\./, "the first note line comes: " + JSON.stringify(note));
+	assert.match(note, /Use the seam in core, not the glue\./, "and the second: " + JSON.stringify(note));
+	assert.equal(/Verify:/.test(note), false, "the criterion is not repeated as a note: " + JSON.stringify(note));
+	assert.equal(core.rowNote(rows[1]), "", "a row with nothing beside it has no note, invented by nothing: " + JSON.stringify(core.rowNote(rows[1])));
+});
+
 const HAND = {
 	change: "alpha-change",
 	next: { id: "1.2", title: "1.2 The loop hands the row", verify: "a test that cannot pass\nwithout the work it describes", note: "the parser reads the line; the writer is next", files: ["a.ts", "b.ts"], block: null },

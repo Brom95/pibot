@@ -47,7 +47,7 @@ function fakeDeps(opts) {
 	const dir = mkdtempSync(join(tmpdir(), "openspec-tool-"));
 	const binaryFile = join(dir, "fake-openspec-binary");
 	writeFileSync(binaryFile, "fake binary v1\n");
-	const calls = { cli: [], cwd: [], install: [], upstream: 0 };
+	const calls = { cli: [], cwd: [], install: [], upstream: 0, log: [] };
 	const deps = {
 		binary: "openspec",
 		runCli: async (argv, _timeoutMs, _signal, cwd) => {
@@ -59,6 +59,7 @@ function fakeDeps(opts) {
 			return { code: 0, stdout: o.cliStdout || "{\"ok\":true}", stderr: "", killed: false, failedToStart: null };
 		},
 		cwd: () => dir,
+		log: (line) => { calls.log.push(String(line)); },
 		readFile: (p) => readFileSync(p, "utf8"),
 		writeFile: (p, t) => writeFileSync(p, t),
 		existsDir: (p) => {
@@ -1615,6 +1616,13 @@ test("the settle handler answers nothing when the loop takes no turn, and leaves
 	const event = { type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } };
 	const out = await pi.handlers.agent_before_settle(event, { cwd: root });
 	assert.equal(out, undefined, "a project with no open change gets no proposal from this handler at all: " + JSON.stringify(out));
+	// A project with nothing open is not an end the loop announces - it is the ordinary state of most of this
+	// machine's sessions, and naming it at every settle would be noise. An end the agent chose is different:
+	// a change whose rows are all closed is stated in the journal, in the words the reader can quote back.
+	const closed = workProject("mu-change", { tasks: WORK_TASKS.replace(/- \[ \] 1\.2/, "- [x] 1.2").replace(/- \[ \] 1\.3/, "- [x] 1.3").replace(/- \[ \] 1\.4/, "- [x] 1.4") });
+	const closedOut = await pi.handlers.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } }, { cwd: closed });
+	assert.equal(closedOut, undefined, "a change with every row closed asks for no turn: " + JSON.stringify(closedOut));
+	assert.match(f.calls.log.join("\n"), /openspec-work-loop: the pushing ends - every row of this change is closed/, "the end it took is named where the next reader looks: " + f.calls.log.join(" | "));
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -1622,11 +1630,20 @@ test("the first run of a session is briefed, the second is not, and neither touc
 	const f = fakeDeps();
 	const pi = fakePi(f);
 	const root = workProject("lambda-change");
-	const first = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "work on it", images: [] }, { cwd: root });
+	const briefEvent = { type: "before_agent_start", prompt: "work on it", images: [] };
+	const first = await pi.handlers.before_agent_start(briefEvent, { cwd: root });
 	assert.ok(first && first.message, "the first run is handed the state of the work: " + JSON.stringify(first));
 	assert.equal(first.message.customType, "openspec-work-briefing");
 	assert.equal(first.message.display, false, "the briefing is not shown as a reader's message: " + JSON.stringify(first.message.display));
 	assert.match(first.message.content, /lambda-change/, "it names the change: " + first.message.content);
+	assert.equal(briefEvent.prompt, "work on it", "the briefing is an injected message, never a prompt rewrite: the run's own prompt text is untouched: " + JSON.stringify(briefEvent.prompt));
+	assert.ok(!("systemPrompt" in first), "and the handler returns no system-prompt change at all: " + Object.keys(first).join(", "));
+	// The journal is where a machine-injected message leaves a trace: an entry the reader never sees and never
+	// asked for should at least be nameable after the fact.
+	const logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-work-briefing/, "the injected briefing is written to the journal: " + logged);
+	assert.match(logged, /lambda-change/, "and names the change it speaks of: " + logged);
+
 	const again = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "go on", images: [] }, { cwd: root });
 	assert.ok(!again || again.message === undefined, "the second run of the same session is not briefed again: " + JSON.stringify(again));
 	const other = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "elsewhere", images: [] }, { cwd: join(root, "openspec") });
@@ -1733,7 +1750,7 @@ test("the same row is handed again with the same counts, and no counter ends the
 	rmSync(root, { recursive: true, force: true });
 });
 
-test("a hand is not only a row: the row's own state and its attached context change what is handed (4.5)", async () => {
+test("a hand is not only a row: the row's own state and its attached context change what is handed (4.2)", async () => {
 	const f = fakeDeps();
 	const root = workProject("theta-change");
 	const work = makeWorkState();
@@ -1774,7 +1791,7 @@ test("two open changes with nothing held are handed up to the session, not guess
 	rmSync(root, { recursive: true, force: true });
 });
 
-test("a question the reader has not answered holds the pushing back, and an answered one does not (4.6)", async () => {
+test("a question the reader has not answered holds the pushing back, and an answered one does not (4.5)", async () => {
 	const f = fakeDeps();
 	const root = workProject("zeta-change");
 	const work = makeWorkState();

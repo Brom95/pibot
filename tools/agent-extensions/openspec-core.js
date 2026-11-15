@@ -248,6 +248,21 @@ const ROW = /^(\s*)- \[([ xX])\]\s+(.*)$/;
 
 // Read a tasks.md into rows. A row carries its tick state, its address (the "2.1" prefix when the
 // file numbers its rows, otherwise its title), its title, its Verify line and its note lines.
+// A row's own note lines as prose: the Verify line is its criterion and comes back in the hand beside the
+// note, so it is not pasted twice; a bullet marker and the indentation of the checklist are not part of the
+// sentence. A row with nothing written beside it has no note, and nothing is invented for it.
+function rowNote(row) {
+	const r = row || {};
+	const lines = Array.isArray(r.noteLines) ? r.noteLines : [];
+	const kept = [];
+	for (const line of lines) {
+		const t = String(line).trim().replace(/^[-*+]\s*/, "").trim();
+		if (t === "" || VERIFY_LABEL.test(t)) continue;
+		kept.push(t);
+	}
+	return kept.join(" ");
+}
+
 function parseTasks(text) {
 	const lines = String(text).split("\n");
 	const rows = [];
@@ -1366,6 +1381,7 @@ module.exports = {
 	preflightRows: preflightRows,
 	rowRefs: rowRefs,
 	chooseChange: chooseChange,
+	rowNote: rowNote,
 	cutRowList: cutRowList,
 	rowListOmission: rowListOmission,
 	questionOutstanding: questionOutstanding,

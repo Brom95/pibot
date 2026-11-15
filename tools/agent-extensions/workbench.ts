@@ -475,7 +475,7 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 		const work0 = n.context || {};
 		const content = core.pushHand({
 			change: change,
-			next: { id: n.row.id, title: n.row.title, verify: n.row.verify, note: ((work0.notes || []).join("; ") || n.row.note || ""), files: work0.files || [], block: null },
+			next: { id: n.row.id, title: n.row.title, verify: n.row.verify, note: (work0.notes || []).join("; ") || core.rowNote(n.row), files: work0.files || [], block: null },
 			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
 			goal: goal,
 			blocked: n.blocked,
@@ -508,6 +508,9 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		const n = core.nextTask(tasksText, readRecord(deps, recordPath(deps, root, change)));
 		if (n.noOpen) return null;
 		work.briefedFor = root;
+		// A message the reader never sees and never asked for should at least be nameable afterwards: the journal
+		// says what was injected, on whose first run, and how big it was.
+		deps.log("openspec-work-briefing: " + change + " - the state of the work handed to this session's first run, unasked");
 		const counts = n.counts;
 		const share = core.shareOf(counts);
 		return {
@@ -1675,7 +1678,12 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 				change: work.heldChange,
 				messages: (event && event.context && event.context.contextMessages) || [],
 			});
-			if (got.kind !== "continue" || !got.entry) return undefined;
+			if (got.kind !== "continue" || !got.entry) {
+				// An end is worth reading afterwards: the journal says which end the pushing took, in the words
+				// the reader's own /status line will carry later (the state of the work, not a count of turns).
+				if (got.kind === "end") deps.log("openspec-work-loop: the pushing ends - " + got.say);
+				return undefined;
+			}
 			deps.log("openspec-work-loop: " + got.say + "; one further turn asked for");
 			return { entries: [...((event && event.entries) || []), got.entry], continue: true };
 		});

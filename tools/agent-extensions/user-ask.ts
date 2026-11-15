@@ -182,7 +182,7 @@ async function askSeveralAnswers(deps: Deps, dialogs: Dialogs, question: any, po
 		// this question and the walk swallowed every one of them, because a value that named no control
 		// moved no mark and ended nothing - the reader watched a question that would not close.
 		const bare = core.stripMark(tapped);
-		const named = (Array.isArray(question.options) ? question.options : []).some((option) => core.clean(option.label) === bare);
+		const named = (Array.isArray(question.options) ? question.options : []).some((option: any) => core.clean(option.label) === bare);
 		if (!named) {
 			return { ended: "answered", line: core.typedLine(position, total, question, tapped), stopped: "" };
 		}
