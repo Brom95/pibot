@@ -61,6 +61,20 @@ func NewLauncher(cliPath string, args []string) *Launcher {
 	return &Launcher{cliPath: cliPath, args: args, live: map[contract.ConversationID]*live{}}
 }
 
+// The ports this side answers, proven by a compile rather than by a test that happens to call one
+// method. Row 16.2 of layered-module-architecture hands the centre these ports instead of a harness
+// value, and the centre compiles against the port - so the assertion belongs here, where the answer
+// lives, in the shape row 5.2 set for agent.Reporter.
+var (
+	_ agent.HarnessLauncher = (*Launcher)(nil)
+	_ agent.RunDriver       = (*Launcher)(nil)
+	_ agent.LiveSession     = (*Launcher)(nil)
+	_ agent.LiveFigures     = (*Launcher)(nil)
+	_ agent.CommandSource   = (*Launcher)(nil)
+	_ agent.ParkedQuestions = (*Launcher)(nil)
+	_ agent.AnsweringModel  = (*Launcher)(nil)
+)
+
 // SetSpawn replaces the spawn. It exists for the tests that measure a raise, a probe or a replacement,
 // and production never calls it: the default is the only way this package knows to raise pi.
 func (l *Launcher) SetSpawn(fn func(ctx context.Context, cliPath string, args []string, cwd string) (*Client, error)) {
