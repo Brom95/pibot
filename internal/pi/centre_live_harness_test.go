@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // TestTheCentreRaisesNoHarnessOfItsOwn is the red-first guard row 14.5 of
@@ -39,9 +41,12 @@ const concreteAgentSide = "github.com/brom/pibot/internal/agent/pi"
 // green on nothing.
 //
 // Since row 16.1 landed, the three assertions no longer share one state, so each carries its own:
-//   - the import edge is still open, and the skip names the files and the row that closes it;
-//   - the concrete harness held by the centre is still open (Session.Client), and the skip names it;
-//   - the raw event payload on the centre's bus is closed — row 16.1 — so that one asserts, with no skip.
+//   - the import edge: one production file of this package still imports the concrete agent side, and it
+//     is the alias file itself (protocol_bindings.go), so that skip names the one file and the row;
+//   - the concrete values held by the centre's own types: closed on 2026-11-15 by rows 16.2 and 16.5 -
+//     the launcher took the live agent and waiting_bounds.go made the bounds the centre's own - so that
+//     one asserts, with no skip;
+//   - the raw event payload on the centre's bus is closed by row 16.1, and asserts with no skip.
 func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
 	t.Run("the centre's own package does not import the concrete agent side", func(t *testing.T) {
 		still := productionImportsOfThisPackage(t)
@@ -335,12 +340,23 @@ type rawMapFixture struct {
 	Raw map[string]any
 }
 
+// concreteValueFixture holds a value of the concrete agent side on purpose. Row 16.5 took the last such
+// value out of the centre's own types - the waiting bound was an alias of the adapter's - so a probe
+// pointed at Session would now read green because it matched nothing. This is the probe that keeps the
+// reachability walk honest from here on: it has to find the value in a type built to carry one.
+type concreteValueFixture struct {
+	bound agentpi.AwaitingBound
+}
+
 func TestTheCentreHarnessGuardSeesTheEntanglementItNames(t *testing.T) {
 	if got := productionImportsOfThisPackage(t); len(got) == 0 {
 		t.Fatal("the import reader found no edge to the concrete agent side, so the guard it feeds proves nothing: check the reader against the tree before believing the guard")
 	}
-	if got := valuesHeldBy(Session{}); len(got) == 0 {
-		t.Fatal("the reachability walk found no concrete value in Session, so the guard it feeds proves nothing")
+	if got := valuesHeldBy(concreteValueFixture{}); len(got) == 0 {
+		t.Fatal("the reachability walk found no concrete value even in a type built to hold one, so the guard it feeds proves nothing")
+	}
+	if got := valuesHeldBy(Session{}, Manager{}); len(got) != 0 {
+		t.Fatalf("the centre's own types hold %d value(s) of the concrete agent side again (%v): row 16.2 gave the live agent to the launcher and row 16.5 made the waiting bounds this package's own", len(got), got)
 	}
 	if got := rawEventPayloads(rawMapFixture{}); len(got) == 0 {
 		t.Fatal("the raw-payload reader finds no map even on a value built to carry one, so the assertion it feeds proves nothing")

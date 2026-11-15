@@ -14,18 +14,16 @@ import (
 // value is the adapter's own, so a call through one cannot diverge from a call
 // through the other.
 type (
-	Client        = agentpi.Client
-	ImageContent  = agentpi.ImageContent
-	ToolAction    = agentpi.ToolAction
-	AwaitingBound = agentpi.AwaitingBound
+	Client       = agentpi.Client
+	ImageContent = agentpi.ImageContent
+	ToolAction   = agentpi.ToolAction
 )
 
-var (
-	// The two spellings of a bound a sender states. A production call site writes minutes; a
-	// test writes milliseconds and finishes in milliseconds.
-	Minutes      = agentpi.Minutes
-	Milliseconds = agentpi.Milliseconds
-)
+// The waiting bounds left this file with row 16.5: AwaitingBound and the two spellings of a bound a
+// sender states (Minutes, Milliseconds) are declared in this package now, in waiting_bounds.go, because
+// what a wait ending means - replace the agent, call a stop unacknowledged, park a text - is the centre's
+// decision, and a bound crossing the port is a plain duration. The adapter keeps its own bound type for
+// the waits it measures itself.
 
 // Deleted with this edit, because nothing in the tree called them any more: RpcResponse (no caller),
 // Start and NewSilentClient (the tests that raised a silent process in the old shape are gone, and the
