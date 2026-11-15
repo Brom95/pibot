@@ -41,6 +41,13 @@ is a proposal, a number, or a question - never an implementation done in advance
 
 ## What a Verify line and an evidence line owe
 
+- **The test goes red first, and the evidence names that red.** Write the test, run it, read it fail for the
+  reason the Verify line expects, and only then write the code that turns it green. A test written after the
+  code agrees with whatever the code happens to do: it cannot say what it would have caught, and the row it
+  closes is left unguarded. The note under a closed row quotes the failure the test printed first - the
+  assertion that did not hold, the compile error, the missing symbol - before it quotes the count that closed
+  the row. Where the row's measurement is not a test (a count from a file, a log line the machine already
+  printed, a document), the Verify line says so and the note quotes the number instead.
 - A Verify line names something that can be measured after the work: a test file and the case inside it,
   a command and the number it must print, a commit, a line quoted from a log. "Works", "is tested",
   "handled" are not Verify lines; neither is a row without one - that row cannot be closed by anybody.

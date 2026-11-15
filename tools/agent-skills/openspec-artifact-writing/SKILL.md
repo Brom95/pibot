@@ -55,6 +55,14 @@ grep -rEh "^func [A-Z][A-Za-z]+\(" internal/ | sort -u | head -40
 
 ## The Verify line has to be able to fail
 
+The order is fixed: the test is written first, run, and read failing for the reason the line expects - a missing
+symbol, a figure that did not move, an answer that stayed silent - and only then is the implementation written
+that turns it green. The note under a closed row names that first failure beside the number that closed the row.
+A row whose test was written after its code has no red to name, and its note is the sound of a row closed on a
+test that only agrees with what the code already does. Where the row's measurement is not a test - a count read
+from a file, a line the machine already printed, a document - the Verify line says so and the note quotes the
+number instead.
+
 A Verify line names the thing that **fails** when the requirement does not hold:
 
 > Verify: an offer the transport refuses is retried, and the journal records the kind it refused.

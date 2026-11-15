@@ -40,7 +40,17 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    search the internet. A fact the repository does not hold is usually one search away, and a guess about it
    costs more than the search did.
 
-5. **A script handed to a tool is passed as written, so the quoting inside it belongs to the writer.** JavaScript
+5. **A test goes red before the code that turns it green.** Write the test that names the behaviour the row
+   asks for, run it, and read it fail for the reason the row's Verify line expects; only then write the
+   implementation. A test written after the code agrees with whatever the code happens to do, so it cannot say
+   what it would have caught, and the row it closes is left unguarded. A measurement that is not a test - a
+   count, a log line read from what the machine already printed, a document - says so in its Verify line, and
+   its evidence quotes the number. The evidence under a closed row names the failure the test printed first,
+   in the words it printed it. Measured 2026-11-15: the first three rows of
+   `agent-works-until-the-change-closes` were written code-then-test, and their notes name no failing run; the
+   reader's word is that this is the order to write down.
+
+6. **A script handed to a tool is passed as written, so the quoting inside it belongs to the writer.** JavaScript
    given to `codemode` is source, not a string: a template literal ends at the first backtick, and a here-document
    ends at the first line that matches its name. Text meant for another program - a commit message, a quoted
    sentence, a file's contents - is a separate value, never text folded into one. Measured 2026-11-14: a batch of
