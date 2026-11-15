@@ -466,7 +466,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		// action "archive" built "archive <name> --json --yes" and ran it, so a read answered with an archive
 		// and never asked for the reader's named word).
 		if (!core.isReadOnlyAction(action)) {
-			if (!core.ACTIONS[action]) {
+			// The table is a plain JS object keyed by action name; the key here is any string the call carried.
+			if (!(core.ACTIONS as Record<string, unknown>)[action]) {
 				const built0 = core.buildArgv(action, args);
 				return refuse(built0.error || "unknown action " + JSON.stringify(action), { actions: Object.keys(core.ACTIONS) });
 			}
@@ -532,7 +533,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				refused: false,
 			};
 		}
-		if (!answer.ok) return refuse(answer.message, { exit: (answer as any).exit ?? null, argv: built.argv, cliRuns: 1 });
+		if (!answer.ok) return refuse(answer.message || "the CLI answered with no message at all", { exit: (answer as any).exit ?? null, argv: built.argv, cliRuns: 1 });
 		// Two shapes of one question, both about size. Measured 2026-11-14 on this repository's biggest spec,
 		// telegram-bridge: its whole JSON answer is 153,615 characters against the bound this tool keeps of
 		// 24,000, and the clipped answer carried 88 of its 122 requirement names, stopped mid-string, with the
@@ -849,22 +850,26 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			}
 			const res = core.renderClose(text, params.row as string, params.evidence as string, { now: new Date(deps.now()).toISOString().slice(0, 10) });
 			if (res.error) return textResult("openspec_row_close: " + res.error, { refused: true, verify: res.verify || "", file: file });
-			deps.writeFile(file, res.text);
+			// SAFETY: renderClose answers with the refusal shape or with this whole shape, never a mix, and the
+			// refusal shape was returned a line ago - so every field named below is present on this path. The
+			// pure module keeps that either/or (openspec-core.js renderClose), which is what TypeScript cannot see.
+			const closed = res as unknown as { rowId: string; before: string; after: string; note: string; diff: string; text: string; counts: { open: number; done: number; total: number } };
+			deps.writeFile(file, closed.text);
 			const lines = [
-				"Closed row " + res.rowId + " of change " + change + " (" + file + ")",
-				"  before: " + res.before.trim(),
-				"  after:  " + res.after.trim(),
-				"  note:   " + res.note.trim(),
-				"counts now: " + res.counts.open + " open, " + res.counts.done + " closed, " + res.counts.total + " total",
+				"Closed row " + closed.rowId + " of change " + change + " (" + file + ")",
+				"  before: " + closed.before.trim(),
+				"  after:  " + closed.after.trim(),
+				"  note:   " + closed.note.trim(),
+				"counts now: " + closed.counts.open + " open, " + closed.counts.done + " closed, " + closed.counts.total + " total",
 				"diff:",
-				res.diff,
+				closed.diff,
 			];
 			return textResult(clip(lines.join("\n"), deps.maxAnswerChars), {
 				change: change,
-				row: res.rowId,
-				open: res.counts.open,
-				done: res.counts.done,
-				total: res.counts.total,
+				row: closed.rowId,
+				open: closed.counts.open,
+				done: closed.counts.done,
+				total: closed.counts.total,
 				file: file,
 			});
 		},
@@ -1276,7 +1281,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				rows,
 			);
 			if (written.error) return textResult("openspec_work: " + written.error + " Nothing was written.", { refused: true, ran: false });
-			deps.writeFile(file, written.text);
+			deps.writeFile(file, written.text || "");
 			const after = core.parseWork(written.text || "");
 			const share = core.shareOf(core.countRows(tasksText));
 			const lines = ["the record for " + change + " was written at " + relative(root, file) + " (" + (share.text === "" ? "no checklist read" : share.text + " closed") + ")"];
