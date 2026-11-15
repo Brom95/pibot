@@ -33,6 +33,11 @@ type Doors struct {
 	// centre's session answers read the same catalogue the interface side reads today.
 	Catalog agent.SessionCatalog
 
+	// Projects is the door onto the set of project directories this daemon knows. It is what lets the
+	// centre's screens answer say honestly whether the project views have anything in them, instead of
+	// asserting availability it cannot prove.
+	Projects *ProjectRegistry
+
 	// Prompts is the door onto the path that hands what a reader said to the agent. The orchestration
 	// implements it (ports.go:133 states that at compile time), so a centre raised over a running
 	// orchestration sends the reader's words through the same path the interface side uses - not a
@@ -63,6 +68,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects}
 	return c
 }

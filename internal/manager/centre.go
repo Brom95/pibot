@@ -128,12 +128,83 @@ func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Men
 	return ui.Menu{Entries: entries}, nil
 }
 
-// Screens refuses: nothing in this centre decides which views a conversation can be shown, so
-// answering with a list would be the interface side's screen logic wearing a new name. The centre is
-// not ignorant of screens - it knows what a drain and a restart can show - but the set a reader may
-// navigate is composed where the screens are drawn.
-func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]ui.Screen, error) {
-	return nil, c.refuse("Screens", "the set of views a conversation may navigate is composed where the screens are drawn, and this centre holds no part of that composition", "5.2 moves that composition ask by ask, with the screens still drawn on the interface side")
+// ScreenIDs is the vocabulary of views this centre names in its Screens answer. The names are the
+// centre's, the screens they stand for are the interface's, and the interface's own screen inventory is
+// checked against this list by a test in internal/ui/telegram, so neither side can drift into naming a
+// view the other does not have. The order is the order an answer comes back in, which keeps a caller
+// from sorting a list that has no reason to move.
+func ScreenIDs() []string {
+	return []string{
+		"start", "projects", "manage-project", "dir-browser", "sessions",
+		"detail", "detail-stream",
+		"statusline", "statusline-element", "cadence",
+	}
+}
+
+// Screens answers which views this conversation is in a state to be shown, as identities with an
+// availability and a barrier code. What it does not answer is the screen itself: ui.Screen carries a
+// title and rows carrying keys, and the layer-boundaries spec gives a sentence shown to a reader to the
+// layer that shows it and a button key to the layer that mints it.
+//
+// The answer is a statement about state this centre holds, which is also its limit: a view is excluded
+// only when something here excludes it (no catalogue door, no project registry, a conversation bound to
+// no directory, no store behind a settings family). A view the centre holds nothing about is answered
+// available rather than refused, because the absence of an exclusion is the fact the centre can prove -
+// and each exclusion names the state it is missing, so a reader of the answer learns what would change
+// it.
+func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]ui.View, error) {
+	chatID, ok := conv.Int64()
+	if !ok {
+		return nil, c.refuse("Screens", "the conversation identity handed to this centre does not carry a chat the state is keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	var st *ChatState
+	if c.bindings != nil {
+		st = c.bindings.Get(chatID)
+	}
+	projectCount := -1
+	if c.doors.Projects != nil {
+		projectCount = c.doors.Projects.Count()
+	}
+
+	views := make([]ui.View, 0, len(ScreenIDs()))
+	for _, id := range ScreenIDs() {
+		view := ui.View{ID: id, Available: true}
+		switch id {
+		case "sessions":
+			switch {
+			case c.doors.Catalog == nil:
+				view.Available, view.Barrier = false, "no-catalogue-door"
+			case c.bindings == nil:
+				view.Available, view.Barrier = false, "no-conversation-bindings"
+			case st == nil || st.Dir == "":
+				view.Available, view.Barrier = false, "conversation-not-bound-to-a-project"
+			}
+		case "projects", "manage-project":
+			switch {
+			case c.doors.Projects == nil:
+				view.Available, view.Barrier = false, "no-project-registry-door"
+			case projectCount == 0:
+				view.Available, view.Barrier = false, "no-projects-registered"
+			case id == "manage-project" && (st == nil || st.Dir == "" || !c.doors.Projects.Has(st.Dir)):
+				view.Available, view.Barrier = false, "conversation-not-in-a-registered-project"
+			}
+		case "detail", "detail-stream":
+			if c.details == nil {
+				view.Available, view.Barrier = false, "no-verbosity-store"
+			}
+		case "statusline", "statusline-element", "cadence":
+			if c.state == nil {
+				view.Available, view.Barrier = false, "no-chat-document"
+			}
+		case "start", "dir-browser":
+			// Nothing this centre holds excludes these. Browsing a directory is a walk of the
+			// filesystem the deployment allows, and the start view is where a reader who has bound
+			// nothing at all still lands; a centre that claimed either closed would be naming a
+			// condition it does not own.
+		}
+		views = append(views, view)
+	}
+	return views, nil
 }
 
 // Sessions answers the sessions this conversation can be moved onto. The catalogue is already this

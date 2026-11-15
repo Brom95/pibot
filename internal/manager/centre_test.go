@@ -105,16 +105,18 @@ func TestTheCentreSetsALevelAndRefusesAnUnknownOneByNameRatherThanDefaultingIt(t
 
 func TestAnAskWhoseCapabilityTheCentreDoesNotHoldIsRefusedWithThatCapabilityAndTheTask(t *testing.T) {
 	centre := NewCentre(NewBindings(), mustDetailStore(t), &recordingReporter{})
-	asks := []string{"Menu", "Screens", "Sessions", "Submit", "StartRun", "EndRun", "Pressed"}
+	// Screens is gone from this table: the ask answers now, from the state this centre holds, and names a
+	// barrier code for each view it excludes rather than refusing the whole question (see ScreenIDs and
+	// centre_screens_test.go). What stays here is the list of asks a centre raised without its doors still
+	// has to refuse out loud.
+	asks := []string{"Menu", "Sessions", "Submit", "StartRun", "EndRun", "Pressed"}
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 
-	_, screensErr := centre.Screens(context.Background(), contract.ConversationIDFromInt64(42))
 	_, sessionsErr := centre.Sessions(context.Background(), contract.ConversationIDFromInt64(42))
 	answers := map[string]error{
 		"Menu":     errOf(centre.Menu(context.Background(), contract.ConversationIDFromInt64(42))),
-		"Screens":  screensErr,
 		"Sessions": sessionsErr,
 		"Submit":   centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what a reader said", nil),
 		"StartRun": centre.StartRun(context.Background(), contract.ConversationIDFromInt64(42)),

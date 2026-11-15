@@ -84,6 +84,29 @@ type Screen struct {
 	Panes []Pane
 }
 
+// View is one thing a reader could be shown for a conversation, stated as state: the identity the
+// interface maps to a screen of its own, whether this conversation can be shown that view right now,
+// and - when it cannot - a code the interface words a reason with.
+//
+// It exists because ui.Screen is not an answer the centre may give: a Screen carries a Title and Panes
+// of Rows, which are a sentence and a transport key, and the layer-boundaries spec gives both to the
+// layer that shows them (a sentence shown to a user is the interface's, and a button key is minted
+// where the transport's byte rules live). The centre answers which views a conversation is in a state
+// to be shown, and the interface turns an identity into a screen.
+type View struct {
+	// ID is the identity of the view, from a vocabulary the centre declares and the interface's own
+	// screen inventory is checked against, so neither side can drift into naming a screen the other
+	// does not have.
+	ID string
+
+	// Available reports that nothing this centre holds excludes the view for this conversation.
+	Available bool
+
+	// Barrier is the centre's code for why the view is not on offer - the name of the state it lacks,
+	// never a sentence. An empty Barrier with Available=false is a hole in the answer, not a default.
+	Barrier string
+}
+
 // Pane is one section inside a screen: a titled run of rows, and whether the rows of this pane
 // are buttons the reader can press. A screen is a list of panes because that is what today's
 // keyboards actually are — a header line, a group of entries, and a row of navigation buttons.
@@ -251,8 +274,10 @@ type DetailRow struct {
 // asks for an agent: it asks for what the centre already knows about the conversation the agent
 // is serving.
 type Host interface {
-	// Screens answers which views this conversation can be shown right now.
-	Screens(ctx context.Context, c contract.ConversationID) ([]Screen, error)
+	// Screens answers which views this conversation can be shown right now, as identities with
+	// availability and a reason code. It does not answer with ui.Screen: that type carries a title and
+	// rows with keys, which are the interface's to word and mint.
+	Screens(ctx context.Context, c contract.ConversationID) ([]View, error)
 
 	// Menu answers which commands this conversation can be offered, with the interface's entry
 	// limit already applied by whoever composes the answer.
