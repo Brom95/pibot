@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildTools, makeDeps, makeHostRestartState, hostSettledGuard, default as activate } from "./workbench.ts";
+import { buildTools, makeDeps, makeHostRestartState, hostSettledGuard, makeWorkState, boundaryContinue, workBriefing, default as activate } from "./workbench.ts";
 import core from "./openspec-core.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -133,7 +133,11 @@ test("and it subscribes to the two events its guards need", () => {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		stateFile: join(tmpdir(), "openspec-events-" + process.pid + ".json"),
 	});
-	assert.deepEqual(events.sort(), ["agent_settled", "tool_call"], "tool_call for the two pointers, agent_settled for the armed restart");
+	assert.deepEqual(
+		events.sort(),
+		["agent_before_settle", "agent_settled", "before_agent_start", "tool_call"],
+		"tool_call for the two pointers, before_agent_start for the work briefing, agent_before_settle for the loop that keeps a run at its change, agent_settled for the armed restart"
+	);
 });
 
 test("changes: every active change comes back with its open and closed row counts", async () => {
@@ -1157,6 +1161,65 @@ test("live: this repository's active changes answer what each is about in one ca
 // that belongs - in at least three or four sentences, with a worked example where the arguments are not
 // obvious, and parameter names that mean one thing. Measured before this change, in one session log: 4 of 14
 // openspec_query calls refused over an argument name, 15 reads of live specs the tool could answer.
+// The row listing keeps its bound without hiding the work: the counts in the answer stay the whole counts,
+// and what was left out is named with the call that lists the rest (row 6.1).
+function manyRowsTasks(total) {
+	const lines = ["## 1. A group", ""];
+	for (let i = 1; i <= total; i += 1) {
+		lines.push("- [ ] 1." + i + " A row of work number " + i);
+		lines.push("  - Verify: the fixture prints " + i + ", and prints nothing else.");
+		lines.push("");
+	}
+	return lines.join("\n");
+}
+
+function manyRowsProject(name, total) {
+	const root = mkdtempSync(join(tmpdir(), "rows-limit-"));
+	mkdirSync(join(root, "openspec", "changes", name), { recursive: true });
+	writeFileSync(join(root, "openspec", "changes", name, "tasks.md"), manyRowsTasks(total));
+	return root;
+}
+
+test("a limited rows answer lists the rows it was asked for and keeps the whole counts (6.1)", async () => {
+	const f = fakeDeps();
+	const root = manyRowsProject("many-change", 23);
+	const res = await tool(f, "openspec_query").execute("rl1", { action: "rows", args: { change: "many-change", limit: 5 }, project: root });
+	const body = text(res);
+	assert.equal((body.match(/^  \[ \] 1\./gm) || []).length, 5, "five rows are listed, no more: " + (body.match(/^  \[ \] 1\./gm) || []).length);
+	assert.equal((body.match(/Verify: the fixture prints/g) || []).length, 5, "and each listed row carries its Verify line: " + body);
+	assert.match(body, /23 open of 23 rows/, "the counts stay the whole counts, never the number listed: " + body.split("\n")[0]);
+	assert.equal(res.details.open, 23, "the open count in the details is 23: " + JSON.stringify(res.details));
+	assert.equal(res.details.shown, 5, "and the answer says how many it showed: " + JSON.stringify(res.details));
+	assert.match(body, /18 open rows are not listed here/, "the left-out count is named: " + body.split("\n").slice(-3).join(" / "));
+	assert.match(body, /openspec_query \{ action: "rows", args: \{ change: "many-change", limit: 23 \} \}/, "with the call that lists the rest spelled out: " + body.split("\n").slice(-3).join(" / "));
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("a rows answer with no limit lists every open row, as it did before the limit existed (6.1)", async () => {
+	const f = fakeDeps();
+	const root = manyRowsProject("many-change", 23);
+	const body = text(await tool(f, "openspec_query").execute("rl2", { action: "rows", args: { change: "many-change" }, project: root }));
+	assert.equal((body.match(/^  \[ \] 1\./gm) || []).length, 23, "every open row is listed: " + (body.match(/^  \[ \] 1\./gm) || []).length);
+	assert.ok(!/are not listed here/.test(body), "and nothing is named as left out");
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("a limit that is not a number is refused naming the argument, and the linked answer honours the same limit (6.1)", async () => {
+	const f = fakeDeps();
+	const root = manyRowsProject("many-change", 23);
+	const bad = await tool(f, "openspec_query").execute("rl3", { action: "rows", args: { change: "many-change", limit: "plenty" }, project: root });
+	assert.ok(bad.details.refused, "a limit that is not a count is refused: " + text(bad).split("\n")[0]);
+	assert.match(text(bad), /limit/, "naming the argument it refuses: " + text(bad).split("\n")[0]);
+	const cli = f.calls.cli.length;
+	const linked = await tool(f, "openspec_query").execute("rl4", { action: "linked", args: { change: "many-change", limit: 5 }, project: root });
+	const lbody = text(linked);
+	assert.equal((lbody.match(/^  \[ \] 1\./gm) || []).length, 5, "the linked answer's row part lists five: " + (lbody.match(/^  \[ \] 1\./gm) || []).length);
+	assert.match(lbody, /open rows \(from [^)]*\): 23 of 23/, "with the whole counts named: " + lbody.split("\n").filter((l) => /open rows \(from/.test(l)).join(" / "));
+	assert.match(lbody, /18 open rows are not listed here/, "and the left-out count with the call that lists the rest");
+	assert.equal(f.calls.cli.length, cli + 2, "one limit costs no extra CLI call: " + JSON.stringify(f.calls.cli.slice(cli)));
+	rmSync(root, { recursive: true, force: true });
+});
+
 test("openspec_query names the argument each action reads, and says it never writes (4.1)", () => {
 	const f = fakeDeps();
 	const d = tool(f, "openspec_query").description;
@@ -1508,6 +1571,247 @@ test("a second active goal in the same project is refused naming both changes (2
 	const held = text(await w.execute("t11b", { action: "next", project: root }));
 	assert.match(held, /beta-change/, "the session that took beta-change is answered about beta-change: " + held.split("\n")[0]);
 	assert.match(held, /session took it|this session took/, "and the answer says why that change: " + held.split("\n")[0]);
+});
+
+// The wiring of the loop: the extension subscribes to pi's final actionable boundary and to the start of a
+// run, and what those handlers return is the whole of what the loop can do.
+function fakePi(f) {
+	const handlers = {};
+	const pi = {
+		handlers: handlers,
+		registerTool: (t) => {},
+		on: (name, fn) => {
+			handlers[name] = fn;
+		},
+	};
+	activate(pi, f.deps);
+	return pi;
+}
+
+test("the extension subscribes to the settle boundary and to the start of a run (4.2, 5.1)", () => {
+	const pi = fakePi(fakeDeps());
+	assert.ok(pi.handlers.agent_before_settle, "the loop registers at pi's final actionable boundary: " + Object.keys(pi.handlers).join(", "));
+	assert.ok(pi.handlers.before_agent_start, "and at the start of a run, where the briefing belongs: " + Object.keys(pi.handlers).join(", "));
+});
+
+test("the settle handler appends its entry beside the ones already proposed and asks for one turn (4.2)", async () => {
+	const f = fakeDeps();
+	const pi = fakePi(f);
+	const root = workProject("kappa-change");
+	const event = { type: "agent_before_settle", entries: [{ type: "custom", customType: "someone-else" }], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } };
+	const out = await pi.handlers.agent_before_settle(event, { cwd: root });
+	assert.equal(out.continue, true, "the run that stopped short is asked for one further turn: " + JSON.stringify(out.continue));
+	assert.equal(out.entries.length, 2, "the entry joins the ones already proposed, not replacing them: " + JSON.stringify(out.entries.map((e) => e.customType || e.type)));
+	assert.equal(out.entries[0].customType, "someone-else", "a proposal another handler made keeps its place: " + JSON.stringify(out.entries[0].customType));
+	assert.equal(out.entries[1].customType, "openspec-work-next-task", "and this handler's entry is appended beside it, not in place of it: " + JSON.stringify(out.entries[1].customType));
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("the settle handler answers nothing when the loop takes no turn, and leaves the other proposals alone (4.3)", async () => {
+	const f = fakeDeps();
+	const pi = fakePi(f);
+	const root = mkdtempSync(join(tmpdir(), "no-change-"));
+	mkdirSync(join(root, "openspec", "changes"), { recursive: true });
+	const event = { type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } };
+	const out = await pi.handlers.agent_before_settle(event, { cwd: root });
+	assert.equal(out, undefined, "a project with no open change gets no proposal from this handler at all: " + JSON.stringify(out));
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("the first run of a session is briefed, the second is not, and neither touches the other's shape (5.1, 5.2)", async () => {
+	const f = fakeDeps();
+	const pi = fakePi(f);
+	const root = workProject("lambda-change");
+	const first = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "work on it", images: [] }, { cwd: root });
+	assert.ok(first && first.message, "the first run is handed the state of the work: " + JSON.stringify(first));
+	assert.equal(first.message.customType, "openspec-work-briefing");
+	assert.equal(first.message.display, false, "the briefing is not shown as a reader's message: " + JSON.stringify(first.message.display));
+	assert.match(first.message.content, /lambda-change/, "it names the change: " + first.message.content);
+	const again = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "go on", images: [] }, { cwd: root });
+	assert.ok(!again || again.message === undefined, "the second run of the same session is not briefed again: " + JSON.stringify(again));
+	const other = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "elsewhere", images: [] }, { cwd: join(root, "openspec") });
+	assert.ok(!other || other.message === undefined, "a run in a directory with no open change is not briefed: " + JSON.stringify(other));
+	rmSync(root, { recursive: true, force: true });
+});
+
+// ---- the pushing at the settle boundary (change-work-continuity) ----
+
+// The seam is the function pi's agent_before_settle handler calls. It is driven directly here, with the facts
+// the boundary has: the project directory, the change this session took, whether the run was aborted, and
+// whether a question the reader owes is still open in the conversation. pi's own docs put it plainly: an
+// unconditional continue: true "can create an endless loop" - so the guard, not the ask, is what this change
+// is responsible for.
+async function boundary(f, work, facts) {
+	const opts = Object.assign({ aborted: false, question: null }, facts || {});
+	return await boundaryContinue(depsOf(f), work)(opts);
+}
+
+function depsOf(f) {
+	return f.deps;
+}
+
+function askFixture(question, answered) {
+	const call = { type: "toolCall", id: "q1", name: "ask_user_question", arguments: { questions: [{ question: question }] } };
+	const resultText = answered ? "The reader chose: keep going." : "Question 1 of 1 [park]: " + question + ": the answer never came - the wait ran out.";
+	const result = { role: "toolResult", toolCallId: "q1", toolName: "ask_user_question", content: [{ type: "text", text: resultText }] };
+	const messages = [{ role: "assistant", content: [call] }];
+	if (answered !== null) messages.push(result);
+	return messages;
+}
+
+test("at the boundary an open change with an open row asks for one further turn, carrying the row whole (4.2)", async () => {
+	const f = fakeDeps();
+	const work = makeWorkState();
+	const root = workProject("alpha-change");
+	const got = await boundary(f, work, { project: root, now: { value: 1000 } });
+	assert.equal(got.kind, "continue", "a change with open rows does not settle: " + got.kind + " - " + (got.say || ""));
+	assert.equal(got.entry.customType, "openspec-work-next-task", "the entry is the machine's own, named for what it carries: " + got.entry.customType);
+	assert.equal(got.entry.display, false, "the pushed entry is not shown as a chat message: " + JSON.stringify(got.entry.display));
+	assert.match(got.entry.content, /^The agent harness of this repository added this entry, not the reader and not the model:/, "the entry says the machine made it: " + got.entry.content.slice(0, 120));
+	assert.match(got.entry.content, /row 1\.2: 1\.2 An open row with a wrapped criterion/, "it carries the row's number and title: " + got.entry.content);
+	assert.ok(got.entry.content.includes(WORK_VERIFY), "and its Verify line whole: " + got.entry.content);
+	assert.match(got.entry.content, /1\/4 \(25%\) closed, 3 open/, "and the counts of the checklist: " + got.entry.content);
+	assert.match(got.entry.content, /openspec_work \{ action: "goal".*state: "paused"/s, "it spells out the one call that ends the pushing: " + got.entry.content);
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("the ends of the pushing are the named ones, and each says which end it took (4.3)", async () => {
+	// Every row closed.
+	const closed = fakeDeps();
+	const closedRoot = workProject("closed-change", { tasks: WORK_TASKS.replace(/- \[ \] 1\.2/, "- [x] 1.2").replace(/- \[ \] 1\.3/, "- [x] 1.3").replace(/- \[ \] 1\.4/, "- [x] 1.4") });
+	const one = await boundary(closed, makeWorkState(), { project: closedRoot });
+	assert.equal(one.kind, "end");
+	assert.match(one.say, /every row of this change is closed/i, "closed rows are an end, and the end is named: " + one.say);
+	// The goal of the change set to blocked with a reason.
+	const blockedGoal = fakeDeps();
+	const bg = workProject("bg-change", { work: { goal: { state: "blocked", reason: "the reader stopped it", at: "2026-11-15", holder: "s" } } });
+	const two = await boundary(blockedGoal, makeWorkState(), { project: bg });
+	assert.equal(two.kind, "end");
+	assert.match(two.say, /its goal is blocked - the reader stopped it/, "a blocked goal is an end, with its reason quoted: " + two.say);
+	// Every open row declared blocked.
+	const blockedRows = fakeDeps();
+	const br = workProject("br-change", { work: { tasks: { "1.2": { block: { reason: "the transport is not merged", whose: "another change" } }, "1.3": { block: { reason: "waiting on the reader", whose: "the reader" } }, "1.4": { block: { reason: "waiting on 1.2", whose: "another row" } } } } });
+	const three = await boundary(blockedRows, makeWorkState(), { project: br });
+	assert.equal(three.kind, "end");
+	assert.match(three.say, /no open row of the change is actionable/, "nothing actionable is an end: " + three.say);
+	assert.ok(three.say.includes("the transport is not merged"), "and the reasons travel to the reader's line: " + three.say);
+	// A goal set to blocked in the middle of a run: the first pass continues, the next pass ends.
+	const mid = fakeDeps();
+	const midRoot = workProject("mid-change");
+	const midWork = makeWorkState();
+	const first = await boundary(mid, midWork, { project: midRoot });
+	assert.equal(first.kind, "continue", "while the goal is unset the work goes on: " + first.kind);
+	await tool(mid, "openspec_work").execute("mid-1", { action: "goal", change: "mid-change", state: "blocked", reason: "the shape of the seam is wrong", project: midRoot });
+	const second = await boundary(mid, midWork, { project: midRoot });
+	assert.equal(second.kind, "end", "a goal set mid-run ends the pushing at the next boundary: " + second.kind);
+	assert.match(second.say, /the shape of the seam is wrong/, "with the reason the agent recorded: " + second.say);
+	// An aborted run asks for nothing, and pi suppresses a requested continuation anyway.
+	const aborted = await boundary(fakeDeps(), makeWorkState(), { project: workProject("alpha-change"), aborted: true });
+	assert.equal(aborted.kind, "none");
+	assert.equal(aborted.entry, null, "an aborted run appends nothing: " + JSON.stringify(aborted.entry));
+	rmSync(closedRoot, { recursive: true, force: true });
+	rmSync(bg, { recursive: true, force: true });
+	rmSync(br, { recursive: true, force: true });
+	rmSync(midRoot, { recursive: true, force: true });
+});
+
+test("the same row is handed again with the same counts, and no counter ends the pushing (4.4)", async () => {
+	const f = fakeDeps();
+	const root = workProject("epsilon-change");
+	const work = makeWorkState();
+	const first = await boundary(f, work, { project: root });
+	const second = await boundary(f, work, { project: root });
+	const third = await boundary(f, work, { project: root });
+	assert.equal(first.kind, "continue");
+	assert.equal(second.kind, "continue", "a turn that closed nothing is followed by another: " + second.say);
+	assert.equal(third.kind, "continue", "and a third, and a fourth: the pushing ends at a named end, never at a count: " + third.say);
+	assert.deepEqual(
+		{ row: second.entry.content.match(/row ([0-9.]+)/)[1], counts: second.entry.content.match(/\d+\/\d+ \(\d+%\) closed, \d+ open/)[0] },
+		{ row: first.entry.content.match(/row ([0-9.]+)/)[1], counts: first.entry.content.match(/\d+\/\d+ \(\d+%\) closed, \d+ open/)[0] },
+		"the same row and the same counts travel again, which is what the delta's scenario asks for"
+	);
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("a hand is not only a row: the row's own state and its attached context change what is handed (4.5)", async () => {
+	const f = fakeDeps();
+	const root = workProject("theta-change");
+	const work = makeWorkState();
+	const plain = await boundary(f, work, { project: root });
+	assert.ok(!/in the middle - work attached:/.test(plain.entry.content), "with nothing attached the hand says nothing about attachments: " + plain.entry.content);
+	// The agent records where it got to, and the next hand carries it.
+	await tool(f, "openspec_work").execute("t1", { action: "note", change: "theta-change", row: "1.2", files: ["tools/agent-extensions/workbench.ts", "tools/agent-extensions/openspec-core.js"], notes: ["the parser reads the wrapped line", "the writer is next"], project: root });
+	const attached = await boundary(f, work, { project: root });
+	assert.match(attached.entry.content, /work attached: the parser reads the wrapped line; the writer is next/, "the note travels: " + attached.entry.content);
+	assert.match(attached.entry.content, /files: tools\/agent-extensions\/workbench\.ts, tools\/agent-extensions\/openspec-core\.js/, "and so do the files: " + attached.entry.content);
+	// A row declared blocked is not handed again, and the hand names whose hand it is in.
+	const blocked = fakeDeps();
+	const broot = workProject("iota-change");
+	await tool(blocked, "openspec_work").execute("i1", { action: "block", change: "iota-change", row: "1.2", reason: "the transport is not merged", whose: "another change", project: broot });
+	const handed = await boundary(blocked, makeWorkState(), { project: broot });
+	assert.match(handed.entry.content, /row 1\.3/, "the blocked row is stepped over: " + handed.entry.content.split("\n")[1]);
+	rmSync(root, { recursive: true, force: true });
+	rmSync(broot, { recursive: true, force: true });
+});
+
+test("two open changes with nothing held are handed up to the session, not guessed by the loop (4.1)", async () => {
+	const f = fakeDeps();
+	const root = mkdtempSync(join(tmpdir(), "two-changes-"));
+	mkdirSync(join(root, "openspec", "changes", "alpha-change"), { recursive: true });
+	mkdirSync(join(root, "openspec", "changes", "beta-change"), { recursive: true });
+	writeFileSync(join(root, "openspec", "changes", "alpha-change", "tasks.md"), WORK_TASKS);
+	writeFileSync(join(root, "openspec", "changes", "beta-change", "tasks.md"), WORK_TASKS);
+	const work = makeWorkState();
+	const got = await boundary(f, work, { project: root });
+	assert.equal(got.kind, "continue", "the boundary still asks for a turn, so the session can ask the reader: " + got.kind + " - " + (got.say || ""));
+	assert.match(got.entry.content, /alpha-change.*beta-change|beta-change.*alpha-change/s, "and the entry names both changes rather than picking one: " + got.entry.content);
+	assert.match(got.entry.content, /ask the reader which change this session works/, "and says plainly what to do about it: " + got.entry.content);
+	assert.ok(!/row 1\.2/.test(got.entry.content), "it does not hand a row of a change it did not choose: " + got.entry.content);
+	// The session takes one; from then on the loop knows which change the run concerns.
+	work.heldChange = "beta-change";
+	const chose = await boundary(f, work, { project: root });
+	assert.match(chose.entry.content, /row 1\.2/, "with one change held the row is handed again: " + chose.entry.content.split("\n")[1]);
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("a question the reader has not answered holds the pushing back, and an answered one does not (4.6)", async () => {
+	const f = fakeDeps();
+	const root = workProject("zeta-change");
+	const work = makeWorkState();
+	// A question asked at the boundary whose answer never came: the reader owes nothing, and the machine waits.
+	const parked = await boundary(f, work, { project: root, messages: askFixture("keep the sidecar or not?", null) });
+	assert.equal(parked.kind, "none", "an unanswered question at the boundary stops the pushing: " + parked.kind + " - " + (parked.say || ""));
+	assert.equal(parked.entry, null, "and nothing is appended while the reader has the floor: " + JSON.stringify(parked.entry));
+	// The same state with the answer recorded: the pushing is back on.
+	const answered = await boundary(f, work, { project: root, messages: askFixture("keep the sidecar or not?", true) });
+	assert.equal(answered.kind, "continue", "with the answer in the conversation the work goes on: " + answered.kind + " - " + (answered.say || ""));
+	assert.match(answered.entry.content, /row 1\.2/, "and the row is handed as before: " + answered.entry.content.split("\n").slice(0, 3).join(" / "));
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("the first run of a session in a project holding an open change is briefed once, and the briefing is small (5.1, 5.2)", async () => {
+	const f = fakeDeps();
+	const root = workProject("eta-change");
+	const work = makeWorkState();
+	const first = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	assert.ok(first, "the first run of a session is handed the state of the work");
+	assert.equal(first.customType, "openspec-work-briefing", "the injected message is named for what it is: " + first.customType);
+	assert.match(first.content, /eta-change/, "it names the change: " + first.content);
+	assert.match(first.content, /1\/4 \(25%\) closed, 3 open of 4/, "with closed, open, total and the share: " + first.content);
+	assert.match(first.content, /goal: none recorded|goal: /, "and the goal state: " + first.content);
+	assert.match(first.content, /next row 1\.2/, "and the row that is next: " + first.content);
+	console.log("WORK BRIEFING LENGTH now: " + first.content.length + " characters for a change of 4 rows");
+	assert.ok(first.content.length < 700, "the briefing is small enough to pay once: " + first.content.length + " characters");
+	// A later run of the same session gets no second briefing.
+	const later = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	assert.equal(later, null, "one briefing per session, not one per run: " + JSON.stringify(later));
+	// A project with no open change injects nothing at all.
+	const empty = mkdtempSync(join(tmpdir(), "brief-empty-"));
+	mkdirSync(join(empty, "openspec", "changes"), { recursive: true });
+	const none = await workBriefing(depsOf(f), work)({ project: empty, firstRunOfSession: true });
+	assert.equal(none, null, "no open change, no briefing: " + JSON.stringify(none));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(empty, { recursive: true, force: true });
 });
 
 // The rule the pushing at the settle boundary leans on, asked before the loop exists: which change a run's

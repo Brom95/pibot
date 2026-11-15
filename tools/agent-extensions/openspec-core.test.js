@@ -862,6 +862,109 @@ test("the share is the checklist's own numbers, and no total buys no percentage 
 	assert.deepEqual({ done: whole.done, open: whole.open, total: whole.total, percent: whole.percent }, { done: 1, open: 2, total: 3, percent: 33 }, "the share of the fixture is counted from the file: " + JSON.stringify(whole));
 });
 
+// The bound on a row listing is about size, not about hiding the work: the counts in the answer stay the
+// whole counts, and what was left out is named with the call that lists it (row 6.1).
+// A limit on the rows listed is the wrapper's own filter, not a CLI option: the argv stays exactly what it
+// is today, and an action that lists no rows still refuses one.
+// The fact the pushing reads before it pushes: is a question to the reader still standing unanswered in the
+// conversation this boundary is about? The answer comes from the conversation, not from a guess (row 4.5).
+function askPair(id, name, resultText) {
+	const messages = [{ role: "assistant", content: [{ type: "toolCall", id: id, name: name, arguments: {} }] }];
+	if (resultText !== null) messages.push({ role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: resultText }] });
+	return messages;
+}
+
+// The entry the pushing appends is built here, in the pure module, so its words are a fact a test holds
+// before a session ever sees them (row 3.4: a machine-added entry names its origin in the machine's voice).
+const HAND = {
+	change: "alpha-change",
+	next: { id: "1.2", title: "1.2 The loop hands the row", verify: "a test that cannot pass\nwithout the work it describes", note: "the parser reads the line; the writer is next", files: ["a.ts", "b.ts"], block: null },
+	counts: { done: 3, open: 5, total: 8, share: 38 },
+	goal: { state: "active", reason: "", holder: "s1" },
+	blocked: [{ id: "1.4", reason: "the transport is not merged", whose: "another change" }],
+};
+
+test("the handed entry carries the row whole, its context, the counts, and the one call that ends the pushing (4.2, 4.5)", () => {
+	const entry = core.pushHand(HAND);
+	assert.match(entry, /^The agent harness of this repository added this entry, not the reader and not the model:/, "it names its own origin in the machine's voice: " + entry.slice(0, 90));
+	assert.match(entry, /the change is alpha-change/, "it names the change: " + entry);
+	assert.match(entry, /row 1\.2: 1\.2 The loop hands the row/, "the row's number and title: " + entry);
+	assert.match(entry, /Verify: a test that cannot pass without the work it describes/, "the Verify line arrives whole, its line fold closed: " + entry);
+	assert.match(entry, /work attached: the parser reads the line; the writer is next/, "the note recorded under the row: " + entry);
+	assert.match(entry, /files: a\.ts, b\.ts/, "and the files attached to it: " + entry);
+	assert.match(entry, /3\/8 \(38%\) closed, 5 open/, "the counts of the checklist: " + entry);
+	assert.match(entry, /1\.4 the transport is not merged \(another change\)/, "and a row stepped over, with whose hand it is in: " + entry);
+	assert.match(entry, /openspec_work \{ action: "goal", change: "alpha-change", state: "paused", reason: "<why>" \}/, "one call that ends the pushing, spelled out: " + entry);
+	assert.equal(core.pushHand({ ...HAND, note: "", files: [], blocked: [], goal: null }).includes("work attached:"), false, "a fact the record does not hold is not invented");
+});
+
+test("when the change is not settled the entry hands the choice up instead of picking one (4.1)", () => {
+	const entry = core.pushChoose({ open: ["alpha-change", "beta-change"], source: "two changes are open and neither has been taken: alpha-change and beta-change" });
+	assert.match(entry, /^The agent harness of this repository added this entry/, "the machine's own voice again: " + entry.slice(0, 60));
+	assert.match(entry, /ask the reader which change this session works/, "and what to do about it, plainly: " + entry);
+	assert.match(entry, /alpha-change/, "both changes named: " + entry);
+	assert.match(entry, /beta-change/, "both changes named: " + entry);
+	assert.match(entry, /openspec_work \{ action: "next", change: "<one of them>" \}/, "with the call that records the choice: " + entry);
+	assert.equal(/row [0-9]/.test(entry), false, "and no row of a change it did not choose: " + entry);
+});
+
+test("a question the reader has not answered is a fact about the conversation, and answered is another (4.5)", () => {
+	const owed = core.questionOutstanding(askPair("q1", "ask_user_question", null));
+	assert.equal(owed.open, true, "a question call with no result is standing: " + JSON.stringify(owed));
+	assert.equal(owed.id, "q1", "and the answer names the call it is standing on");
+	const waited = core.questionOutstanding(askPair("q2", "ask_user_question", "Question 1 of 1 [park]: keep going?: the answer never came - the wait ran out."));
+	assert.equal(waited.open, true, "a wait that ran out is not an answer: " + JSON.stringify(waited));
+	assert.match(waited.reason, /the answer never came/, "and the answer says why in the tool's own words: " + waited.reason);
+	const refused = core.questionOutstanding(askPair("q3", "ask_user_question", "Question 1 of 1 [park]: keep going?: the reader refused this question."));
+	assert.equal(refused.open, true, "a refusal is not an answer either - the reader has the floor, not the machine: " + JSON.stringify(refused));
+	const typed = core.questionOutstanding(askPair("q4", "ask_user_question", "The reader chose: keep the sidecar."));
+	assert.equal(typed.open, false, "an answer is an answer: " + JSON.stringify(typed));
+	assert.equal(typed.id, "", "and nothing stands open");
+	const otherTool = core.questionOutstanding(askPair("t1", "bash", null));
+	assert.equal(otherTool.open, false, "an unanswered call of another tool is not a question to the reader");
+	const after = askPair("q5", "ask_user_question", "Question 1 of 1 [park]: keep going?: the answer never came - the wait ran out.");
+	after.push({ role: "user", content: [{ type: "text", text: "keep the sidecar" }] });
+	assert.equal(core.questionOutstanding(after).open, false, "the reader's own later message answers the standing question");
+	const noAsk = core.questionOutstanding([{ role: "user", content: [{ type: "text", text: "hello" }] }]);
+	assert.equal(noAsk.open, false, "a conversation with no question at all is not a waiting one");
+});
+
+test("a limit on the rows listed is accepted by the wrapper and never reaches the CLI (6.1)", () => {
+	const withLimit = core.buildArgv("rows", { change: "my-change", limit: 5 });
+	assert.ok(!withLimit.error, "a limit is an argument rows reads: " + JSON.stringify(withLimit));
+	assert.deepEqual(withLimit.argv, ["instructions", "apply", "--change", "my-change", "--json"], "and it is not a CLI flag: " + JSON.stringify(withLimit.argv));
+	const linkedLimit = core.buildArgv("linked", { change: "my-change", limit: 5 });
+	assert.ok(!linkedLimit.error, "linked reads it too: " + JSON.stringify(linkedLimit));
+	const wrong = core.buildArgv("rows", { change: "my-change", limit: "plenty" });
+	assert.ok(wrong.error && /limit/.test(wrong.error), "a limit that is not a number is refused naming the argument: " + JSON.stringify(wrong));
+	const zero = core.buildArgv("rows", { change: "my-change", limit: 0 });
+	assert.ok(zero.error && /limit/.test(zero.error), "a limit of nothing is refused, not honoured: " + JSON.stringify(zero));
+	const elsewhere = core.buildArgv("status", { change: "my-change", limit: 5 });
+	assert.ok(elsewhere.error && /does not take limit/.test(elsewhere.error), "an action that lists no rows refuses the argument: " + JSON.stringify(elsewhere));
+});
+
+test("a limited row listing cuts the list and keeps the counts whole (6.1)", () => {
+	const open = [];
+	for (let i = 1; i <= 23; i += 1) open.push({ id: "1." + i, title: "1." + i + " A row of work", verify: "the fixture prints " + i + " and nothing else" });
+	const cut = core.cutRowList(open, 5);
+	assert.equal(cut.listed.length, 5, "five rows are listed: " + cut.listed.length);
+	assert.equal(cut.shown, 5);
+	assert.equal(cut.omitted, 18, "and 18 are named as left out: " + cut.omitted);
+	assert.equal(cut.open, 23, "the open count in the answer stays the whole 23, never the number listed");
+	const whole = core.cutRowList(open, 0);
+	assert.equal(whole.omitted, 0, "with no limit every open row is listed, as today");
+	assert.equal(whole.listed.length, 23);
+	const past = core.cutRowList(open, 40);
+	assert.equal(past.omitted, 0, "a limit past the open count is not a refusal and lists everything");
+	assert.equal(core.cutRowList(open, 3).listed[2].verify, "the fixture prints 3 and nothing else", "a listed row keeps its Verify line");
+});
+
+test("the sentence that names what was left out spells out the call that lists the rest (6.1)", () => {
+	const said = core.rowListOmission({ change: "my-change", open: 23, shown: 5 });
+	assert.equal(said, "18 open rows are not listed here - openspec_query { action: \"rows\", args: { change: \"my-change\", limit: 23 } } lists them all, and openspec_work { action: \"next\" } hands them one at a time", said);
+	assert.equal(core.rowListOmission({ change: "my-change", open: 5, shown: 5 }), "", "nothing left out, nothing to say");
+});
+
 test("the next task is the first open row in the file's order, with the counts beside it (1.3)", () => {
 	const n = core.nextTask(RECORD_TASKS, "");
 	assert.equal(n.row.id, "1.2", "the first open row, in the file's own order: " + n.row.id);

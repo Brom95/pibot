@@ -10,7 +10,7 @@ context window the state of the work instead of leaving it to rediscover the wor
 ### Requirement: A run that stops short is handed the next task
 
 The system SHALL, at the boundary where a run would finish, ask for one more turn whenever the project the run
-works in holds an open change with open rows and that change's goal is active, and the message of that turn
+works in holds an open change with open rows and that change's goal is not set to `blocked` or `paused`, and the message of that turn
 carries the row that is next with its Verify line and what is attached to it.
 
 #### Scenario: Open rows and a run that ended

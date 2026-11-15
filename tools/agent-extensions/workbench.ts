@@ -220,7 +220,10 @@ function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: s
 
 // What the release API answers through: a stream that carries data and says when it is done. Named here
 // because this file declares no dependency on @types/node, so the http module's own type is not in reach.
-type StreamOut = { on: (event: "data", listener: (chunk: unknown) => void) => unknown; on: (event: "end", listener: () => void) => unknown };
+// The two events are one overloaded member, not two members of the same name.
+type StreamOut = {
+	on: ((event: "data", listener: (chunk: unknown) => void) => unknown) & ((event: "end", listener: () => void) => unknown);
+};
 
 function fetchUpstream(url: string): Promise<Upstream> {
 	return new Promise((done) => {
@@ -410,10 +413,115 @@ async function upstreamFacts(deps: Deps) {
  * (change-work-continuity) reads the same value, so the door that hands the next task and the loop that
  * hands it again cannot disagree about which change a run is working in.
  */
-export type WorkState = { heldChange: string };
+export type WorkState = { heldChange: string; briefedFor: string };
 
 export function makeWorkState(): WorkState {
-	return { heldChange: "" };
+	return { heldChange: "", briefedFor: "" };
+}
+
+// What the settle boundary hands the decision, as plain data: where the run works, which change this session
+// took, whether the run was aborted, and the conversation - which is the only place a question to the reader
+// can be seen, and the only honest source for whether it has been answered.
+export type BoundaryFacts = { project?: string; change?: string; aborted?: boolean; messages?: unknown[] };
+
+// The three answers the boundary can take: ask for one further turn with this entry, stop the pushing and say
+// which end it took, or ask for nothing at all.
+export type BoundaryAnswer = { kind: "continue" | "end" | "none"; entry: Record<string, unknown> | null; say: string };
+
+// The decision at the boundary where a run would finish. The ends of the pushing are states, never a count of
+// turns: every row closed, the goal set to blocked or paused, no open row left actionable, the reader stopping
+// the run, and a question the reader has not answered. pi's own docs warn that an unconditional `continue: true`
+// "can create an endless loop", and they are right - which is why every hand names the call that ends it, and
+// why a row nobody can close is a row whose record says so before the loop stops.
+export function boundaryContinue(deps: Deps, work: WorkState) {
+	return async (facts: BoundaryFacts): Promise<BoundaryAnswer> => {
+		if (facts.aborted) return { kind: "none", entry: null, say: "the reader stopped this run: the loop asks for nothing over a run he stopped" };
+		const asked = core.questionOutstanding(facts.messages || []);
+		if (asked.open) return { kind: "none", entry: null, say: "a question to the reader is still standing in this conversation, and the pushing waits for his answer" };
+		const where = locateRoot(deps, facts.project);
+		if (where.reason !== "") return { kind: "none", entry: null, say: "no OpenSpec root to ask about: " + where.reason };
+		const root = where.root;
+		const open = activeChanges(deps, root);
+		if (open.length === 0) return { kind: "none", entry: null, say: "no change is open in " + root + ": there is no work here for the loop to carry on" };
+		const goals = goalStates(deps, root);
+		const picked = core.chooseChange({ sessionChange: facts.change || work.heldChange, activeChanges: open, goals: goals });
+		if (picked.change === "") {
+			// Two changes open and neither taken: the loop does not guess which one a run is working on. It hands
+			// the choice up, and the session asks the reader (row 4.1).
+			return { kind: "continue", entry: { type: "custom_message", customType: "openspec-work-choose-change", content: core.pushChoose({ open: picked.open, source: picked.source }), display: false }, say: picked.source };
+		}
+		const change = picked.change;
+		const tasksFile = tasksPath(deps, root, change);
+		let tasksText = "";
+		try {
+			tasksText = deps.readFile(tasksFile);
+			}
+		catch {
+			return { kind: "none", entry: null, say: "change " + change + " holds no tasks.md at " + tasksFile + ": the checklist is the work, and there is none to hand" };
+		}
+		const recordText = readRecord(deps, recordPath(deps, root, change));
+		const n = core.nextTask(tasksText, recordText);
+		const goal = n.record.goal;
+		if (goal && (goal.state === "blocked" || goal.state === "paused")) {
+			return { kind: "end", entry: null, say: change + ": its goal is " + goal.state + (goal.reason ? " - " + goal.reason : "") + " - the work is at rest by the agent's own record" };
+		}
+		if (n.noOpen) return { kind: "end", entry: null, say: "every row of this change is closed (" + change + "): the change is done, and the archive is the reader's word" };
+		if (n.noneActionable) {
+			return { kind: "end", entry: null, say: "no open row of the change is actionable: " + n.blocked.map((b: any) => b.id + " " + b.reason + " (" + b.whose + ")").join("; ") };
+		}
+		if (!n.row) return { kind: "none", entry: null, say: "no open row of " + change + " is handed: the checklist answered nothing" };
+		const counts = n.counts;
+		const share = core.shareOf(counts);
+		const work0 = n.context || {};
+		const content = core.pushHand({
+			change: change,
+			next: { id: n.row.id, title: n.row.title, verify: n.row.verify, note: ((work0.notes || []).join("; ") || n.row.note || ""), files: work0.files || [], block: null },
+			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
+			goal: goal,
+			blocked: n.blocked,
+		});
+		return { kind: "continue", entry: { type: "custom_message", customType: "openspec-work-next-task", content: content, display: false }, say: "row " + n.row.id + " of " + change + " is still open" };
+	};
+}
+
+// The briefing a session's first run is handed, so a fresh context window starts from the state of the work
+// instead of spending its first turns rediscovering it (row 5.1). One briefing per session, in one project.
+export function workBriefing(deps: Deps, work: WorkState) {
+	return (facts: { project?: string }): Record<string, unknown> | null => {
+		const where = locateRoot(deps, facts.project);
+		if (where.reason !== "") return null;
+		const root = where.root;
+		if (work.briefedFor === root) return null;
+		const open = activeChanges(deps, root);
+		if (open.length === 0) return null;
+		const goals = goalStates(deps, root);
+		const picked = core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goals });
+		const change = picked.change === "" ? open[0] : picked.change;
+		const tasksFile = tasksPath(deps, root, change);
+		let tasksText = "";
+		try {
+			tasksText = deps.readFile(tasksFile);
+		}
+		catch {
+			return null;
+		}
+		const n = core.nextTask(tasksText, readRecord(deps, recordPath(deps, root, change)));
+		if (n.noOpen) return null;
+		work.briefedFor = root;
+		const counts = n.counts;
+		const share = core.shareOf(counts);
+		return {
+			customType: "openspec-work-briefing",
+			content: core.briefingText({
+				change: change,
+				counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
+				goal: n.record.goal,
+				next: n.row ? { id: n.row.id, title: n.row.title, verify: n.row.verify } : {},
+			}),
+			display: false,
+			details: { change: change, open: counts.open, done: counts.done, total: counts.total },
+		};
+	};
 }
 
 // Where a change's work record lives: beside its checklist, in the change's own directory (design D2).
@@ -614,14 +722,19 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			const s = rowSummary(deps, file);
 			if (!s.present) return refuse("no tasks.md for change " + JSON.stringify(change) + " under " + changesDir(deps, root), { file: file });
 			const open = s.rows.filter((r: any) => !r.done);
-			const lines: string[] = ["Change " + change + ": " + open.length + " open of " + s.total + " rows (" + s.done + " closed) - " + file];
-			for (const r of open) {
+			// A limit cuts the list and never the counts: the answer says 23 open whether it lists 5 or 23, and
+			// what it left out is named with the call that lists the rest (row 6.1 of the change).
+			const cut = core.cutRowList(open, Number(args.limit || 0));
+			const lines: string[] = ["Change " + change + ": " + cut.open + " open of " + s.total + " rows (" + s.done + " closed) - " + file];
+			for (const r of cut.listed) {
 				const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
 				lines.push("  [ ] " + label);
 				if (r.verify) lines.push("      Verify: " + r.verify);
 			}
-			if (open.length === 0) lines.push("  (every row is closed)");
-			return { text: clip(lines.join("\n"), deps.maxAnswerChars), details: { root: root, change: change, open: open.length, done: s.done, total: s.total, file: file, argv: built.argv, cliRuns: 1 }, refused: false };
+			if (cut.open === 0) lines.push("  (every row is closed)");
+			const left = core.rowListOmission({ change: change, open: cut.open, shown: cut.shown });
+			if (left !== "") lines.push("  " + left);
+			return { text: clip(lines.join("\n"), deps.maxAnswerChars), details: { root: root, change: change, open: cut.open, shown: cut.shown, omitted: cut.omitted, done: s.done, total: s.total, file: file, argv: built.argv, cliRuns: 1 }, refused: false };
 		}
 		if (action === "linked") {
 			const change = String(args.change || "");
@@ -655,13 +768,16 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			if (!s.present) lines.push("open rows (from " + rel + "): no tasks.md for this change");
 			else {
 				const open = s.rows.filter((r: any) => !r.done);
-				lines.push("open rows (from " + rel + "): " + open.length + " of " + s.total);
-				for (const r of open) {
+				const cut = core.cutRowList(open, Number(args.limit || 0));
+				lines.push("open rows (from " + rel + "): " + cut.open + " of " + s.total);
+				for (const r of cut.listed) {
 					const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
 					lines.push("  [ ] " + label);
 					if (r.verify) lines.push("      Verify: " + r.verify);
 				}
-				if (open.length === 0) lines.push("  (every row is closed)");
+				if (cut.open === 0) lines.push("  (every row is closed)");
+				const left = core.rowListOmission({ change: change, open: cut.open, shown: cut.shown });
+				if (left !== "") lines.push("  " + left);
 			}
 			// Part 4: the capabilities the delta touches - the one read the tool did not have before this
 			// change, so the answer can say "no specs/" instead of being silent about it.
@@ -1525,7 +1641,10 @@ export function rowTickGuard(deps: Deps, state?: { refused: Set<string> }) {
 export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	const deps = makeDeps(injected);
 	const host = makeHostRestartState();
-	for (const tool of buildTools(deps, host)) pi.registerTool(tool);
+	// One session's memory of which change it is working on: the work door writes it, the loop at the settle
+	// boundary reads it, and the two cannot disagree about which change a run concerns.
+	const work = makeWorkState();
+	for (const tool of buildTools(deps, host, work)) pi.registerTool(tool);
 	if (typeof pi.on === "function") {
 		// One subscription, two questions asked of every tool call: is this the CLI in a shell, and is this a row
 		// ticked without its evidence. Each guard keeps its own memory, and the first one that answers wins.
@@ -1535,6 +1654,30 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			const fromPointer = await pointer(event);
 			if (fromPointer !== undefined) return fromPointer;
 			return ticks(event);
+		});
+		// A session's first run in a project holding an open change is handed the state of that work, unasked, so
+		// a fresh context window does not spend its first turns rediscovering what the checklist already says.
+		const brief = workBriefing(deps, work);
+		pi.on("before_agent_start", async (_event: any, ctx: any) => {
+			const handed = brief({ project: (ctx && ctx.cwd) || "" });
+			return handed ? { message: handed } : undefined;
+		});
+		// The loop that keeps a run at its change: pi's final actionable boundary, where a handler may append
+		// entries and ask for one further turn. pi's docs warn that an unconditional `continue: true` "can create
+		// an endless loop", and they are right - so the decision belongs to the state of the work and its record,
+		// and every hand names the one call that ends the pushing. An aborted run never reaches this boundary:
+		// pi goes from agent_end to agent_settled, skipping it (docs, the lifecycle diagram).
+		const push = boundaryContinue(deps, work);
+		pi.on("agent_before_settle", async (event: any, ctx: any) => {
+			if (event && event.context && event.context.canContinue === false) return undefined;
+			const got = await push({
+				project: (ctx && ctx.cwd) || "",
+				change: work.heldChange,
+				messages: (event && event.context && event.context.contextMessages) || [],
+			});
+			if (got.kind !== "continue" || !got.entry) return undefined;
+			deps.log("openspec-work-loop: " + got.say + "; one further turn asked for");
+			return { entries: [...((event && event.entries) || []), got.entry], continue: true };
 		});
 		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
 		// pi's final boundary - after the answer this run wrote has been delivered.

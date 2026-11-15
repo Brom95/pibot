@@ -34,7 +34,7 @@ const ACTIONS = {
 	// validate, archive, new change all take the flag; store list, templates and init do not). buildArgv
 	// appends it, so the argv builders below stay about the question.
 	changes: { argv: () => ["list", "--json"], args: { store: "value" }, want: [] },
-	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value", store: "value" }, want: ["change"] },
+	rows: { argv: (p) => ["instructions", "apply", "--change", p.change, "--json"], args: { change: "value", store: "value", limit: "local" }, want: ["change"], check: checkRowLimit },
 	status: { argv: (p) => (p.change ? ["status", "--change", p.change, "--json"] : ["status", "--all", "--json"]), args: { change: "value", store: "value" }, want: [] },
 	// One item validates alone and strictly (measured 2026-11-09: "--all" walks every change and spec in
 	// the tree, which is not what a caller asking about one change wants).
@@ -96,7 +96,7 @@ const ACTIONS = {
 	},
 	// The linked set - root, store, schema, git state - in one call: status --change answers it
 	// (measured 2026-11-09: bare status --json exits 1 with "Missing required option --change").
-	linked: { argv: (p) => ["status", "--change", p.change, "--json"], args: { change: "value", store: "value" }, want: ["change"] },
+	linked: { argv: (p) => ["status", "--change", p.change, "--json"], args: { change: "value", store: "value", limit: "local" }, want: ["change"], check: checkRowLimit },
 	// The three answers a project needs that were the last steps left in the shell (the change that retired
 	// the generated skills measured them). None of them takes a store: `openspec store list --help`,
 	// `openspec templates --help` and `openspec init --help` show no such flag.
@@ -668,6 +668,147 @@ function preflightRows(tasksText, workText) {
 // Which change the work stands on: the change this session named for itself first, then the project's one
 // open change, then the change whose record holds an active goal. Two open changes and no held goal is an
 // ambiguity the machine does not guess between.
+// A row listing cut to a size, with the counts kept whole: the bound is about the answer's size, never about
+// how much of the work the answer admits to. A `limit` of 0, or one past the open count, lists everything.
+function cutRowList(openRows, limit) {
+	const open = Array.isArray(openRows) ? openRows : [];
+	const want = typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+	const listed = want === 0 ? open.slice() : open.slice(0, want);
+	return { listed: listed, shown: listed.length, omitted: open.length - listed.length, open: open.length };
+}
+
+// The sentence that names what was left out, with the call that lists the rest spelled out. Kept pure so the
+// shape of that call is a fact a test holds: an agent reading the answer should be able to copy it.
+function rowListOmission(facts) {
+	const f = facts || {};
+	const open = Number(f.open) || 0;
+	const shown = Number(f.shown) || 0;
+	if (open - shown <= 0) return "";
+	return (
+		open - shown +
+		" open rows are not listed here - openspec_query { action: \"rows\", args: { change: " +
+		JSON.stringify(String(f.change || "")) +
+		", limit: " +
+		open +
+		" } } lists them all, and openspec_work { action: \"next\" } hands them one at a time"
+	);
+}
+
+// A limit on the rows listed is the wrapper's own filter, so it is checked here rather than left for the CLI
+// to misread: the number says how many open rows the answer lists, and the whole counts travel beside it.
+function checkRowLimit(p) {
+	if (p.limit === undefined || p.limit === null || String(p.limit) === "") return "";
+	const n = Number(p.limit);
+	if (!Number.isFinite(n) || Math.floor(n) !== n || n <= 0) return 'limit must be a whole number of rows above zero - { args: { limit: 5 } } lists the first five open rows and names the rest as left out, and leaving limit out lists them all; got ' + JSON.stringify(String(p.limit));
+	return "";
+}
+
+// Is a question to the reader still standing unanswered in the conversation this boundary is about? The
+// question tool answers a wait that ran out, a refusal with no word, and a bridge refusal with their own
+// sentences, and none of those is an answer: the reader still has the floor. A user message after the
+// unanswered call is the reader speaking, which closes it.
+const NO_ANSWER = [
+	/the answer never came/,
+	/the reader refused this question/,
+	/the wait simply ran out/,
+	/ask_the_master\(open_question\)/,
+];
+
+function questionOutstanding(messages) {
+	const list = Array.isArray(messages) ? messages : [];
+	const asks = [];
+	const spoken = [];
+	const answered = new Map();
+	list.forEach((m, i) => {
+		if (!m || typeof m !== "object") return;
+		const blocks = Array.isArray(m.content) ? m.content : [];
+		for (const b of blocks) {
+			if (b && b.type === "toolCall" && b.name === "ask_user_question") asks.push({ id: String(b.id), at: i });
+			if (b && b.type === "text" && m.role === "user") spoken.push(i);
+		}
+		if (m.role === "user" && typeof m.content === "string") spoken.push(i);
+		if (m.role === "toolResult") {
+			const t = blocks.filter((b) => b && b.type === "text").map((b) => String(b.text || "")).join("\n");
+			answered.set(String(m.toolCallId || ""), { text: t, at: i });
+		}
+	});
+	const spokeAfter = (at) => spoken.some((i) => i > at);
+	for (const a of asks) {
+		const got = answered.get(a.id);
+		if (!got) {
+			if (spokeAfter(a.at)) continue;
+			return { open: true, id: a.id, reason: "the question this conversation asked has no answer in it yet" };
+		}
+		if (NO_ANSWER.some((re) => re.test(got.text)) && !spokeAfter(got.at)) {
+			return { open: true, id: a.id, reason: got.text };
+		}
+	}
+	return { open: false, id: "", reason: "" };
+}
+
+// The entry the pushing appends at the settle boundary. Its words live in the pure module so that a test holds
+// them before a session reads them, and they carry the three things the row's criterion needs: the row whole,
+// what is attached to it, and the one call that ends the pushing. The first line names who wrote the entry -
+// a machine entry that reads like the reader's own words is the failure the guide warns about.
+const VOICE = "The agent harness of this repository added this entry, not the reader and not the model:";
+
+function flat(text) {
+	return String(text === undefined || text === null ? "" : text).replace(/\s+/g, " ").trim();
+}
+
+function pushHand(facts) {
+	const f = facts || {};
+	const next = f.next || {};
+	const counts = f.counts || {};
+	const note = flat(f.note !== undefined ? f.note : next.note);
+	const files = (Array.isArray(f.files) ? f.files : Array.isArray(next.files) ? next.files : []).map(String).filter(Boolean);
+	const blocked = Array.isArray(f.blocked) ? f.blocked : [];
+	const lines = [VOICE];
+	lines.push("The run at this boundary stopped while the change it works in still holds open rows: the change is " + String(f.change || "") + ".");
+	lines.push("The task to work now is row " + String(next.id || "") + ": " + flat(next.title || next.id));
+	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
+	if (note !== "") lines.push("work attached: " + note);
+	if (files.length) lines.push("files: " + files.join(", "));
+	lines.push("The checklist of " + String(f.change || "") + ": " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open.");
+	if (blocked.length) {
+		lines.push("rows stepped over as blocked: " + blocked.map((b) => String(b.id) + " " + flat(b.reason) + " (" + flat(b.whose) + ")").join("; "));
+	}
+	const goal = f.goal;
+	if (goal && goal.state) lines.push("goal: " + goal.state + (flat(goal.reason) !== "" ? " - " + flat(goal.reason) : "") + (goal.holder ? " (held by session " + goal.holder + ")" : ""));
+	lines.push("To close a row: openspec_row_close { change: " + JSON.stringify(String(f.change || "")) + ", row: " + JSON.stringify(String(next.id || "")) + ", evidence: \"<the measurement this Verify line asks for>\" }.");
+	lines.push("To end this pushing while rows stay open: openspec_work { action: \"goal\", change: " + JSON.stringify(String(f.change || "")) + ", state: \"paused\", reason: \"<why>\" } - the reason is what the reader and the next session read. Every further turn brings the same row back; no count of turns ends it.");
+	return lines.join("\n");
+}
+
+// The case the loop refuses to guess: the project holds more than one open change and this session has taken
+// none. The entry names the changes and hands the choice up, rather than picking a row from one of them.
+function pushChoose(facts) {
+	const f = facts || {};
+	const open = (Array.isArray(f.open) ? f.open : []).map(String).filter(Boolean);
+	const lines = [VOICE];
+	lines.push(String(f.source || "the change this run works in is not settled") + ". The loop will not guess which one a run is working on.");
+	lines.push("ask the reader which change this session works, then record the answer with openspec_work { action: \"next\", change: \"<one of them>\" } - from that turn on the loop knows which change a run concerns.");
+	lines.push("the open changes: " + open.join(", "));
+	return lines.join("\n");
+}
+
+// The briefing a session's first run is handed, so a fresh context window starts from the state of the work
+// instead of rediscovering it. One line each: the change, the counts with their share, the goal, the row next.
+function briefingText(facts) {
+	const f = facts || {};
+	const counts = f.counts || {};
+	const goal = f.goal;
+	const next = f.next || {};
+	const lines = [VOICE];
+	lines.push("This session has not been told about the open change in this project, so here it is: " + String(f.change || "") + ".");
+	lines.push("rows: " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open of " + Number(counts.total || 0) + ".");
+	lines.push("goal: " + (goal && goal.state ? goal.state + (flat(goal.reason) !== "" ? " - " + flat(goal.reason) : "") : "none recorded for this change") + ".");
+	lines.push("next row " + String(next.id || "") + ": " + flat(next.title || next.id));
+	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
+	lines.push("Asks openspec_work { action: \"next\", change: " + JSON.stringify(String(f.change || "")) + " } for the row with its context, and { action: \"state\", change: ... } for the record of what is attached to it.");
+	return lines.join("\n");
+}
+
 function chooseChange(facts) {
 	const f = facts || {};
 	const held = String(f.sessionChange || "").trim();
@@ -1225,6 +1366,12 @@ module.exports = {
 	preflightRows: preflightRows,
 	rowRefs: rowRefs,
 	chooseChange: chooseChange,
+	cutRowList: cutRowList,
+	rowListOmission: rowListOmission,
+	questionOutstanding: questionOutstanding,
+	pushHand: pushHand,
+	pushChoose: pushChoose,
+	briefingText: briefingText,
 	cutHereDocs: cutHereDocs,
 	CREATES_ROOT: ["init"],
 };
