@@ -440,6 +440,252 @@ function stateAnswer(facts) {
 	return { text: lines.filter((l) => l !== null).join("\n"), behind: cmp.behind, fresh: fresh };
 }
 
+// ---------- a change's work record ----------
+
+// One file per change, in the change's own directory: openspec/changes/<change>/work.json. It is the record
+// of the work, not the checklist: tasks.md keeps the row, its Verify line, its tick and its Measured evidence,
+// and this file keeps only what hangs around a row and what the change's goal is. No fact lives in both.
+//
+//   {
+//     "goal":  {"state": "active" | "blocked" | "paused", "reason": "...", "at": "ISO date",
+//               "holder": "the session that took the change"},
+//     "tasks": {"<row number>": {"files": ["path", ...], "notes": ["...", ...],
+//                                "block": {"reason": "...", "whose": "whose hands it is in"}}}
+//   }
+//
+// JSON rather than notes inside the checklist, because the checklist is the file the CLI parses and the
+// archive syncs, and a model left to rewrite a Markdown checklist rewrites the rows (the article's finding:
+// a structured file is less likely to be inappropriately edited). A row's own text already carries two blocks
+// - its Verify line and its Measured evidence - and a third of prose would make the checklist hard to read.
+//
+// A read never creates the file. An entry naming a row the checklist does not hold is reported as stale and
+// left where it is: deleting the reader's writing is the worse mistake of the two.
+const WORK_FILE = "work.json";
+const GOAL_STATES = ["active", "blocked", "paused"];
+
+// An absent file is a state, not a failure: a change written before this record existed has no record, and
+// every question about it is answered from the checklist alone.
+function parseWork(text) {
+	if (text === null || text === undefined || String(text).trim() === "") {
+		return { present: false, goal: null, tasks: {}, stale: [], problems: [] };
+	}
+	let raw = null;
+	try {
+		raw = JSON.parse(String(text));
+	} catch (e) {
+		return { present: true, goal: null, tasks: {}, stale: [], problems: ["the work record is not readable JSON: " + (e && e.message ? e.message : "unparseable") + "; the checklist is untouched and the row answers come from it alone"] };
+	}
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		return { present: true, goal: null, tasks: {}, stale: [], problems: ["the work record holds no object to read; the checklist answers alone"] };
+	}
+	const problems = [];
+	let goal = null;
+	if (raw.goal !== undefined && raw.goal !== null) {
+		if (typeof raw.goal !== "object" || Array.isArray(raw.goal)) problems.push("the record's goal is not an object, so the goal state is read as unset");
+		else {
+			const state = String(raw.goal.state || "");
+			if (GOAL_STATES.indexOf(state) === -1) problems.push('the record names a goal state "' + state + '" that is not one of ' + GOAL_STATES.join(", ") + ", so the goal is read as unset");
+			goal = { state: GOAL_STATES.indexOf(state) >= 0 ? state : "", reason: String(raw.goal.reason || ""), at: String(raw.goal.at || ""), holder: String(raw.goal.holder || "") };
+		}
+	}
+	const tasks = {};
+	if (raw.tasks !== undefined && raw.tasks !== null) {
+		if (typeof raw.tasks !== "object" || Array.isArray(raw.tasks)) problems.push('the record\'s "tasks" is not an object of row entries, so no row context was read');
+		else {
+			for (const id of Object.keys(raw.tasks)) {
+				const e = raw.tasks[id];
+				if (!e || typeof e !== "object" || Array.isArray(e)) {
+					problems.push('the record\'s entry for row "' + id + '" is not an object, so nothing is read for that row');
+					continue;
+				}
+				const entry = { files: Array.isArray(e.files) ? e.files.map(String) : [], notes: Array.isArray(e.notes) ? e.notes.map(String) : [], block: null };
+				if (e.block && typeof e.block === "object" && !Array.isArray(e.block)) {
+					entry.block = { reason: String(e.block.reason || ""), whose: String(e.block.whose || "") };
+					if (!entry.block.reason) problems.push('the record blocks row "' + id + '" with no reason, so the answer says the row is blocked without saying why');
+				} else if (e.block !== undefined && e.block !== null) problems.push('the record blocks row "' + id + '" with something that is not {reason, whose}');
+				tasks[id] = entry;
+			}
+		}
+	}
+	return { present: true, goal: goal, tasks: tasks, stale: [], problems: problems };
+}
+
+// The entries of the record that name no row of the checklist, in the record's own order. Reported and kept:
+// a row retitled or renumbered by hand shows up here rather than vanishing.
+function staleWorkEntries(work, rows) {
+	if (!work || !work.present) return [];
+	const held = {};
+	for (const r of rows) held[r.id] = true;
+	return Object.keys(work.tasks).filter((id) => !held[id]);
+}
+
+// One write to the record: attach context to a row, block a row, lift a block, or set the goal. It returns the
+// whole new text; the glue writes the file. A row the checklist does not hold is refused with the row numbers
+// the checklist does hold, and no write ever touches the checklist.
+function renderWork(current, op, rows) {
+	const o = op || {};
+	const kind = String(o.kind || "");
+	const work = parseWork(current);
+	if (work.problems.length && kind !== "goal") return { error: "refusing to rewrite a work record this reader cannot make sense of: " + work.problems.join("; ") + ". Fix the file by hand or say so in the report; nothing was written." };
+	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, holder: work.goal.holder } : null, tasks: {} };
+	for (const id of Object.keys(work.tasks)) doc.tasks[id] = Object.assign({}, work.tasks[id], { files: work.tasks[id].files.slice(), notes: work.tasks[id].notes.slice() }, work.tasks[id].block ? { block: Object.assign({}, work.tasks[id].block) } : {});
+	if (kind === "goal") {
+		const state = String(o.state || "");
+		if (GOAL_STATES.indexOf(state) === -1) {
+			return { error: 'the goal state is one of ' + GOAL_STATES.join(", ") + ": got " + JSON.stringify(state) + '. Try { action: "goal", change: "' + (o.change || "<change>") + '", state: "' + GOAL_STATES[0] + '", reason: "..." }.' };
+		}
+		const reason = String(o.reason || "").replace(/\s+/g, " ").trim();
+		if (state !== "active" && reason === "") return { error: 'a goal set to "' + state + '" owes the reason it was set, because that reason is what the reader and the next session read. Pass reason: "...".' };
+		doc.goal = { state: state, reason: reason, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || work.goal && work.goal.holder || "") };
+		if (state === "active" && doc.goal.holder === "") return { error: 'a goal set to "active" names the session that took the change, or the next session cannot tell who holds it. The holder is this session\'s own id.' };
+	} else {
+		const rowId = String(o.row || "").trim();
+		if (!rowId) return { error: 'a "' + kind + '" write names the row it belongs to: its number (2.1), its title, or a part of a title.' };
+		const found = findRow(rows || [], rowId);
+		if (found.error) {
+			// The nearest titles when there are any, and the row numbers the change holds when the address is
+			// not close to any title at all: a caller who typed 9.9 wants the numbers that exist, not silence.
+			const nearTitles = found.nearest && found.nearest.length ? found.nearest.join(" | ") : "";
+			const nearIds = (rows || []).filter((r) => !r.done).map((r) => r.id).slice(0, 10).join(", ");
+			if (nearTitles) return { error: found.error + "; the rows this change does hold, nearest first: " + nearTitles };
+			return { error: found.error + (nearIds ? "; the row numbers this change holds: " + nearIds : "; this change holds no rows at all") };
+		}
+		const row = found.row;
+		const entry = doc.tasks[row.id] || { files: [], notes: [], block: null };
+		if (kind === "note") {
+			const files = Array.isArray(o.files) ? o.files.map((f) => String(f).trim()).filter(String) : [];
+			const notes = Array.isArray(o.notes) ? o.notes.map((n) => String(n).replace(/\s+/g, " ").trim()).filter(String) : [];
+			if (!files.length && !notes.length) return { error: "attaching context needs something to attach: files: [\"path\", ...] or notes: [\"...\"], one sentence each. Nothing was written." };
+			if (files.length) entry.files = files;
+			if (notes.length) entry.notes = entry.notes.concat(notes);
+			doc.tasks[row.id] = entry;
+		} else if (kind === "block") {
+			const reason = String(o.reason || "").replace(/\s+/g, " ").trim();
+			const whose = String(o.whose || "").replace(/\s+/g, " ").trim();
+			if (!reason || !whose) return { error: 'a blocked row names the reason it cannot be worked and the hands it is in: block { change: "<change>", row: "' + row.id + '", reason: "...", whose: "the reader | another change | another row" }.' };
+			entry.block = { reason: reason, whose: whose };
+			doc.tasks[row.id] = entry;
+		} else if (kind === "unblock") {
+			if (!entry.block) return { error: 'row "' + row.id + '" is not blocked, so there is nothing to lift.' };
+			entry.block = null;
+			doc.tasks[row.id] = entry;
+		} else {
+			const near = nearest(kind, ["note", "block", "unblock", "goal"]);
+			return { error: 'unknown write "' + kind + '"; the record is written by note, block, unblock and goal' + (near.length ? " (nearest: " + near.join(", ") + ")" : "") + "." };
+		}
+	}
+	for (const id of Object.keys(doc.tasks)) {
+		const e = doc.tasks[id];
+		if (!e.files.length && !e.notes.length && !e.block) delete doc.tasks[id];
+	}
+	const out = { goal: null, tasks: doc.tasks };
+	if (doc.goal) out.goal = doc.goal;
+	for (const id of Object.keys(out.tasks)) {
+		if (!out.tasks[id].block) delete out.tasks[id].block;
+	}
+	return { text: JSON.stringify(out, null, 2) + "\n", goal: out.goal, tasks: out.tasks };
+}
+
+// The share the checklist's own numbers answer with. No total, no share: a change with no checklist is not
+// answered with a percentage of nothing.
+function shareOf(counts) {
+	const c = counts || { open: 0, done: 0, total: 0 };
+	if (!c.total) return { done: c.done || 0, open: c.open || 0, total: c.total || 0, percent: null, text: "" };
+	return { done: c.done, open: c.open, total: c.total, percent: Math.round((c.done / c.total) * 100), text: c.done + "/" + c.total + " (" + Math.round((c.done / c.total) * 100) + "%)" };
+}
+
+// The row that is next, in the checklist's own order, with the record read beside it. A blocked row is not
+// offered and is named with its reason and its hands, so nothing is silently skipped.
+function nextTask(tasksText, workText) {
+	const rows = parseTasks(tasksText || "");
+	const work = parseWork(workText);
+	const stale = staleWorkEntries(work, rows);
+	const open = rows.filter((r) => !r.done);
+	const blocked = [];
+	for (const r of open) {
+		const e = work.tasks[r.id];
+		if (e && e.block) blocked.push({ id: r.id, title: r.title, reason: e.block.reason, whose: e.block.whose });
+	}
+	const blockedIds = {};
+	for (const b of blocked) blockedIds[b.id] = true;
+	const actionable = open.filter((r) => !blockedIds[r.id]);
+	const row = actionable.length ? actionable[0] : null;
+	const counts = countRows(tasksText || "");
+	return {
+		row: row,
+		counts: counts,
+		share: shareOf(counts),
+		blocked: blocked,
+		noOpen: open.length === 0,
+		noneActionable: open.length > 0 && actionable.length === 0,
+		context: row ? work.tasks[row.id] || null : null,
+		record: work,
+		stale: stale,
+		follow: actionable.slice(1, 6).map((r) => r.id),
+	};
+}
+
+// What the preflight reads out of the checklist: rows no one can close, rows that wait on a still-open row of
+// the same change, and rows carrying no attached context. The row's own number is not a reference to another
+// row, and a number that is not a row of this change is no reference either - that keeps the reading honest
+// about rows that name a decision, a date or a bound.
+function rowRefs(text, rows, selfId) {
+	const ids = {};
+	for (const r of rows) ids[r.id] = true;
+	const body = String(text || "");
+	const own = new RegExp("^\\s*" + String(selfId || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[.)\\s]", "i");
+	const rest = body.replace(own, " ");
+	const hits = [];
+	for (const m of rest.matchAll(/\b(\d+\.\d+)\b/g)) {
+		const id = m[1];
+		if (id === selfId || !ids[id]) continue;
+		if (hits.indexOf(id) === -1) hits.push(id);
+	}
+	return hits;
+}
+
+function preflightRows(tasksText, workText) {
+	const rows = parseTasks(tasksText || "");
+	const work = parseWork(workText);
+	const open = rows.filter((r) => !r.done);
+	const noVerify = [];
+	const waiting = [];
+	const noContext = [];
+	for (const r of open) {
+		if (!r.verify) noVerify.push({ id: r.id, title: r.title });
+		const e = work.tasks[r.id];
+		if (!e || (!e.files.length && !e.notes.length)) noContext.push({ id: r.id, title: r.title });
+		const blocked = e && e.block;
+		if (blocked) continue;
+		for (const ref of rowRefs(r.title + " " + (r.body || []).join(" "), rows, r.id)) {
+			const target = rows.filter((x) => x.id === ref)[0];
+			if (target && !target.done) waiting.push({ id: r.id, title: r.title, waitsOn: ref });
+		}
+	}
+	return { open: open.length, total: rows.length, noVerify: noVerify, noContext: noContext, waiting: waiting, problems: work.problems, stale: staleWorkEntries(work, rows) };
+}
+
+// Which change the work stands on: the change this session named for itself first, then the project's one
+// open change, then the change whose record holds an active goal. Two open changes and no held goal is an
+// ambiguity the machine does not guess between.
+function chooseChange(facts) {
+	const f = facts || {};
+	const held = String(f.sessionChange || "").trim();
+	const list = Array.isArray(f.activeChanges) ? f.activeChanges.filter(String) : [];
+	if (held && list.indexOf(held) === -1) {
+		return { change: held, source: "this session named it, and it is no longer an open change", ambiguous: false, open: list };
+	}
+	if (held) return { change: held, source: "this session took it", ambiguous: false, open: list };
+	if (list.length === 1) return { change: list[0], source: "the project holds exactly one open change", ambiguous: false, open: list };
+	const activeGoal = (Array.isArray(f.goals) ? f.goals : []).filter((g) => g && g.state === "active").map((g) => g.change);
+	if (list.length === 0) return { change: "", source: "the project holds no open change", ambiguous: false, open: [] };
+	if (activeGoal.length === 1) return { change: activeGoal[0], source: "its record is the one holding an active goal", ambiguous: false, open: list };
+	if (activeGoal.length > 1) return { change: "", source: "more than one change holds an active goal, which the tools refuse", ambiguous: true, open: list };
+	const named = list.join(" and ");
+	if (list.length === 2) return { change: "", source: "two changes are open and neither has been taken: " + named, ambiguous: true, open: list };
+	return { change: "", source: list.length + " changes are open and none of them has been taken: " + named, ambiguous: true, open: list };
+}
+
 // ---------- what the wrapper may write ----------
 
 // The one file shape the wrapper produces. Proposal, spec delta, design and config stay the agent's
@@ -969,6 +1215,16 @@ module.exports = {
 	handTickedRows: handTickedRows,
 	activeTasksChange: activeTasksChange,
 	rowKey: rowKey,
+	WORK_FILE: WORK_FILE,
+	GOAL_STATES: GOAL_STATES,
+	parseWork: parseWork,
+	staleWorkEntries: staleWorkEntries,
+	renderWork: renderWork,
+	shareOf: shareOf,
+	nextTask: nextTask,
+	preflightRows: preflightRows,
+	rowRefs: rowRefs,
+	chooseChange: chooseChange,
 	cutHereDocs: cutHereDocs,
 	CREATES_ROOT: ["init"],
 };

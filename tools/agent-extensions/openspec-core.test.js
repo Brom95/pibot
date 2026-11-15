@@ -716,3 +716,172 @@ test("the words kept for one change stop at a whole word and count what they cos
 	assert.deepEqual(cut, { text: "alpha bravo", leftOut: 14 }, "cutWords keeps whole words and counts the tail it dropped: " + JSON.stringify(cut));
 	assert.deepEqual(core.cutWords("alpha bravo", 100), { text: "alpha bravo", leftOut: 0 }, "text inside the bound comes back untouched");
 });
+
+// ---------- a change's work record (group 1) ----------
+
+const RECORD_TASKS = [
+	"# Tasks",
+	"",
+	"## 1. A group",
+	"",
+	"- [x] 1.1 A closed row",
+	"  - Verify: the closed row's own measurement.",
+	"  Measured 2026-11-16: 4 of 4.",
+	"- [ ] 1.2 An open row with a wrapped criterion",
+	"  - Verify: the fixture names the row and",
+	"    the count it must print,",
+	"    and nothing else.",
+	"- [ ] 1.3 Another open row",
+	"  - Verify: a test that cannot pass without the work.",
+	"",
+].join("\n");
+
+test("an absent record is a state, not a failure, and a read creates nothing (1.1)", () => {
+	for (const absent of ["", "   ", null, undefined]) {
+		const w = core.parseWork(absent);
+		assert.equal(w.present, false, "no file answers present:false: " + JSON.stringify(absent));
+		assert.deepEqual(w.problems, [], "an absent record raises no complaint: " + JSON.stringify(w));
+		assert.equal(w.goal, null);
+		assert.deepEqual(w.tasks, {});
+	}
+});
+
+test("a record that is not readable JSON answers in words and leaves the row answers to the checklist (1.1)", () => {
+	const w = core.parseWork("{ goal: active, ");
+	assert.equal(w.present, true, "the file exists, and that is what the answer says");
+	assert.equal(w.problems.length, 1, "one complaint, in words: " + JSON.stringify(w.problems));
+	assert.match(w.problems[0], /not readable JSON/, w.problems[0]);
+	assert.match(w.problems[0], /checklist is untouched/, "the sentence says what still answers: " + w.problems[0]);
+	assert.equal(core.parseWork("[1,2]").problems.length, 1, "a record holding an array is unreadable in the same way");
+	const badGoal = core.parseWork('{"goal":{"state":"working"}}');
+	assert.equal(badGoal.goal.state, "", "a goal state the machine does not hold reads as unset");
+	assert.match(badGoal.problems[0], /active, blocked, paused/, "and the complaint names the states that are held: " + badGoal.problems[0]);
+});
+
+test("a well-formed record reads its goal and its row entries (1.1)", () => {
+	const w = core.parseWork(JSON.stringify({
+		goal: { state: "active", reason: "working it", at: "2026-11-16", holder: "session-7" },
+		tasks: { "1.2": { files: ["internal/manager/chatstate.go"], notes: ["the order is canonical"], block: { reason: "waits on the reader", whose: "the reader" } } },
+	}));
+	assert.equal(w.problems.length, 0, "a clean record says nothing: " + JSON.stringify(w.problems));
+	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", holder: "session-7" });
+	assert.deepEqual(w.tasks["1.2"].files, ["internal/manager/chatstate.go"]);
+	assert.deepEqual(w.tasks["1.2"].block, { reason: "waits on the reader", whose: "the reader" });
+	const noHands = core.parseWork('{"tasks":{"1.2":{"block":{"reason":""}}}}');
+	assert.equal(noHands.problems.length, 1, "a block with no reason is a complaint, not a silent skip: " + JSON.stringify(noHands.problems));
+});
+
+test("a record entry naming a row the checklist does not hold is stale, reported and kept (1.1)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const w = core.parseWork('{"tasks":{"1.2":{"notes":["one"]},"9.9":{"notes":["orphan"]},"1.3.0":{"notes":["also orphan"]}}}');
+	assert.deepEqual(core.staleWorkEntries(w, rows), ["9.9", "1.3.0"], "stale by the record's own order, named by row number: " + JSON.stringify(core.staleWorkEntries(w, rows)));
+	assert.deepEqual(core.staleWorkEntries(core.parseWork(""), rows), [], "an absent record has nothing stale about it");
+});
+
+test("a note write and a block write answer the whole record text (1.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const noted = core.renderWork("", { kind: "note", row: "1.2", files: ["a.go", "b.go"], notes: ["a trap", "another trap"] }, rows);
+	assert.ok(!noted.error, noted.error);
+	const back = core.parseWork(noted.text);
+	assert.deepEqual(back.tasks["1.2"].files, ["a.go", "b.go"], "the files land beside the row's number: " + noted.text);
+	assert.deepEqual(back.tasks["1.2"].notes, ["a trap", "another trap"]);
+	const blocked = core.renderWork(noted.text, { kind: "block", row: "1.2", reason: "the transport is not merged", whose: "another change" }, rows);
+	assert.ok(!blocked.error, blocked.error);
+	const back2 = core.parseWork(blocked.text);
+	assert.deepEqual(back2.tasks["1.2"].block, { reason: "the transport is not merged", whose: "another change" });
+	assert.deepEqual(back2.tasks["1.2"].files, ["a.go", "b.go"], "blocking a row keeps what was already attached to it: " + blocked.text);
+	const lifted = core.renderWork(blocked.text, { kind: "unblock", row: "1.2", change: "x" }, rows);
+	assert.ok(!lifted.error, lifted.error);
+	assert.equal(core.parseWork(lifted.text).tasks["1.2"].block, null, "an lifted block leaves the context standing");
+	const again = core.renderWork(lifted.text, { kind: "unblock", row: "1.2" }, rows);
+	assert.ok(again.error && /not blocked/.test(again.error), "lifting a block that is not there is refused: " + JSON.stringify(again));
+});
+
+test("a write to a row the checklist does not hold is refused with the rows it does hold (1.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const r = core.renderWork("", { kind: "note", row: "9.9", files: ["a.go"] }, rows);
+	assert.ok(r.error, "row 9.9 of a change whose rows are 1.1, 1.2, 1.3 is refused");
+	assert.match(r.error, /no row "9.9"/, r.error);
+	assert.match(r.error, /this change (does hold|holds)/, "the refusal names the rows that exist: " + r.error);
+	assert.ok(/1\.1|1\.2|1\.3/.test(r.error), "with the nearest numbers the change does hold: " + r.error);
+	const noRow = core.renderWork("", { kind: "note" }, rows);
+	assert.ok(noRow.error && /names the row it belongs to/.test(noRow.error), JSON.stringify(noRow));
+	const noPayload = core.renderWork("", { kind: "note", row: "1.2" }, rows);
+	assert.ok(noPayload.error && /needs something to attach/.test(noPayload.error), "a note with neither files nor notes is refused rather than written empty: " + JSON.stringify(noPayload));
+	const badBlock = core.renderWork("", { kind: "block", row: "1.2", reason: "only a reason" }, rows);
+	assert.ok(badBlock.error && /hands it is in/.test(badBlock.error), "a block without the hands is refused with the shape of a good one: " + JSON.stringify(badBlock));
+	const badKind = core.renderWork("", { kind: "tick", row: "1.2" }, rows);
+	assert.ok(badKind.error && /note, block, unblock and goal/.test(badKind.error), JSON.stringify(badKind));
+});
+
+test("the goal write answers a state it holds, owes a reason, and names its holder (1.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const good = core.renderWork("", { kind: "goal", state: "active", reason: "", holder: "session-7", at: "2026-11-16" }, rows);
+	assert.ok(!good.error, good.error);
+	assert.deepEqual(good.goal, { state: "active", reason: "", at: "2026-11-16", holder: "session-7" }, good.text);
+	const noHolder = core.renderWork("", { kind: "goal", state: "active", at: "2026-11-16" }, rows);
+	assert.ok(noHolder.error && /names the session/.test(noHolder.error), "an active goal with no holder is refused: " + JSON.stringify(noHolder));
+	const noReason = core.renderWork("", { kind: "goal", state: "blocked" }, rows);
+	assert.ok(noReason.error && /owes the reason/.test(noReason.error), "a blocked goal without a reason is refused: " + JSON.stringify(noReason));
+	const wrong = core.renderWork("", { kind: "goal", state: "working", reason: "x" }, rows);
+	assert.ok(wrong.error && /active, blocked, paused/.test(wrong.error), "a state the machine does not hold is refused naming the three: " + JSON.stringify(wrong));
+	const paused = core.renderWork(good.text, { kind: "goal", state: "paused", reason: "the reader asked to stop", at: "2026-11-16" }, rows);
+	assert.equal(core.parseWork(paused.text).goal.state, "paused");
+	assert.equal(core.parseWork(paused.text).goal.holder, "session-7", "a pause keeps the holder it was set under: " + paused.text);
+});
+
+test("no write touches the checklist: the bytes of tasks.md are identical before and after (1.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "work-record-"));
+	const tasksPath = path.join(dir, "tasks.md");
+	const workPath = path.join(dir, "work.json");
+	fs.writeFileSync(tasksPath, RECORD_TASKS);
+	const before = sha(tasksPath);
+	for (const op of [
+		{ kind: "note", row: "1.2", files: ["a.go"], notes: ["trap"] },
+		{ kind: "block", row: "1.2", reason: "waiting", whose: "the reader" },
+		{ kind: "unblock", row: "1.2" },
+		{ kind: "goal", state: "active", holder: "s", at: "2026-11-16" },
+	]) {
+		const w = core.renderWork(fs.existsSync(workPath) ? fs.readFileSync(workPath, "utf8") : "", op, rows);
+		assert.ok(!w.error, op.kind + ": " + JSON.stringify(w));
+		fs.writeFileSync(workPath, w.text);
+		assert.equal(sha(tasksPath), before, op.kind + " wrote to tasks.md");
+	}
+	assert.ok(fs.readFileSync(workPath, "utf8").length > 0, "and the record itself did move");
+});
+
+test("the share is the checklist's own numbers, and no total buys no percentage (1.3)", () => {
+	const s = core.shareOf({ done: 12, open: 28, total: 40 });
+	assert.equal(s.percent, 30, "12 of 40 is 30%: " + JSON.stringify(s));
+	assert.equal(s.text, "12/40 (30%)", "the figure the reader and the agent both quote: " + s.text);
+	const none = core.shareOf({ done: 0, open: 0, total: 0 });
+	assert.equal(none.percent, null, "no checklist buys no percentage: " + JSON.stringify(none));
+	assert.equal(none.text, "");
+	const whole = core.shareOf(core.countRows(RECORD_TASKS));
+	assert.deepEqual({ done: whole.done, open: whole.open, total: whole.total, percent: whole.percent }, { done: 1, open: 2, total: 3, percent: 33 }, "the share of the fixture is counted from the file: " + JSON.stringify(whole));
+});
+
+test("the next task is the first open row in the file's order, with the counts beside it (1.3)", () => {
+	const n = core.nextTask(RECORD_TASKS, "");
+	assert.equal(n.row.id, "1.2", "the first open row, in the file's own order: " + n.row.id);
+	assert.equal(n.counts.total, 3);
+	assert.equal(n.share.text, "1/3 (33%)", "the counts travel with the row: " + n.share.text);
+	assert.deepEqual(n.follow, ["1.3"], "what follows is named by number only, not past five rows: " + JSON.stringify(n.follow));
+	assert.equal(n.context, null, "a row with no record entry carries nothing attached");
+	const empty = core.nextTask("", "");
+	assert.equal(empty.share.percent, null, "a change with no checklist answers with no share");
+	assert.equal(empty.noOpen, true, "and says there is nothing open in what it could read");
+});
+
+test("a blocked row is skipped and named with its reason and its hands (1.3)", () => {
+	const record = JSON.stringify({ tasks: { "1.2": { block: { reason: "the transport is not merged", whose: "another change" } } } });
+	const n = core.nextTask(RECORD_TASKS, record);
+	assert.equal(n.row.id, "1.3", "the next task is the later open row: " + n.row.id);
+	assert.deepEqual(n.blocked, [{ id: "1.2", title: n.blocked[0].title, reason: "the transport is not merged", whose: "another change" }]);
+	const all = core.nextTask(RECORD_TASKS, JSON.stringify({ tasks: { "1.2": { block: { reason: "a", whose: "the reader" } }, "1.3": { block: { reason: "b", whose: "another change" } } } }));
+	assert.equal(all.row, null);
+	assert.equal(all.noneActionable, true, "open rows with nothing actionable: " + JSON.stringify({ blocked: all.blocked.length, noOpen: all.noOpen }));
+	const lifted = core.nextTask(RECORD_TASKS, JSON.stringify({ tasks: { "1.2": { block: null } } }));
+	assert.equal(lifted.row.id, "1.2", "a row whose block is gone is offered again: " + lifted.row.id);
+});
