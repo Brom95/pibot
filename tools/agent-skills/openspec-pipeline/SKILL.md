@@ -73,6 +73,25 @@ is a proposal, a number, or a question - never an implementation done in advance
 - An investigation of an existing failure (a log, a process, a session file) is a step before the edit, not
   the thing that closes a row.
 
+## The work record beside the checklist
+
+A change carries two files, and they answer different questions. `tasks.md` is the checklist: rows, their
+number, their Verify line, and the evidence note under a closed row. `work.json` beside it is the record: what
+the work is waiting on, in the shape `openspec_work` writes and reads.
+
+- `goal`: `active`, `blocked` or `paused`, with a `reason` and the session that set it. One project holds one
+  `active` goal; a second is refused, because the machine pushing at the work cannot say which change it is
+  pushing on.
+- `tasks`, keyed by row number: `files` the row touches, `notes` - what the row needs that its Verify line does
+  not say, one short sentence each - and `block` with its `reason` and `whose` hands it is in.
+- `hold`: which session took the change, and when.
+
+Only the door writes it: `openspec_work` with action `note`, `block`, `unblock` or `goal`. A record edited by
+hand is a record the next reader cannot trust, and a row whose `Verify:` line carries a blocker buries the fact
+where the status line cannot read it. A row declared `block`ed is stepped over by the hand that offers the next
+task, and the reason travels with it; setting a goal to `blocked` or `paused` is one of the ways the pushing at
+the settle boundary ends.
+
 ## What stays the reader's word
 
 - The archive of a change; a secret he holds; a tap in his Telegram; an update of the installed CLI. None of

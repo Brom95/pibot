@@ -27,9 +27,18 @@ grep -nE "^#{2,3} " openspec/specs/<capability>/spec.md | head -20   # what the 
 | design.md | numbered decisions - why this and not that, and what was rejected |
 | specs/<capability>/spec.md | ADDED Requirements, MODIFIED Requirements, REMOVED Requirements |
 | tasks.md | numbered groups of rows; each row ends in the measurement that closes it |
+| work.json (beside tasks.md) | the record of the work: the change's `goal` state with its reason, per row the `files` it touches and the `notes` about what it needs, and any `block` with its reason and whose hands it is in |
 
 `Capabilities` names only directories that exist under `openspec/specs/`. A capability invented
 here is a spec file that will never be written.
+
+A checklist row and a record entry answer different questions, and putting one in the other's place is
+what makes both unreadable. The row carries the work, its number, its criterion, and the evidence under a
+closed row. The record carries what the work is waiting on - a row that cannot go on until something else
+moves, the files it touches, the sentences that tell whoever picks it next where it got to, and the state
+of the goal. `openspec_work` (actions `note`, `block`, `unblock`, `goal`) is the only thing that writes the
+record, because the same file is read by the hand that offers the next task, by the reader's status line and
+by the next session: prose in the row's own text is read by none of them.
 
 ## Name what changes, not the mechanism
 
