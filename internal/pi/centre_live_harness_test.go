@@ -59,17 +59,30 @@ func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
 	})
 
 	t.Run("the centre holds no harness of a specific agent", func(t *testing.T) {
+		// Row 16.2 turned this from a counted skip into an assertion: the centre holds no value of the
+		// concrete agent side, because the launcher raises, releases and revives the live agent of each
+		// conversation and the centre addresses it by conversation. A centre that holds a process owns a
+		// live agent twice, which is the shape Decision 16 refuses.
+		// Row 16.2 turned this from a counted skip into an assertion about what a live agent is: the process,
+		// the client standing on it, the reading of one run. The launcher owns those (Decision 16), and a
+		// centre that holds one owns a live agent twice. What the centre still names from the concrete side -
+		// the waiting bounds - is not a live agent: rows 16.5 and 16.6 move those, and the guard goes on
+		// counting them with the row that owes them named.
 		held := valuesHeldBy(Session{}, Manager{})
-		if len(held) > 0 {
-			paths := make([]string, 0, len(held))
-			for _, value := range held {
-				paths = append(paths, value.via+": "+value.path)
-			}
-			t.Skipf("row 16.2 of layered-module-architecture is the one that removes this: the centre still holds %d value(s) of the concrete agent side (%v)", len(held), paths)
-		}
+		var harness, others []string
 		for _, value := range held {
-			t.Errorf("%s is held by the centre and belongs to the concrete agent side (%s): the wiring holds the concrete adapter, not the centre",
-				value.path, value.via)
+			where := value.via + ": " + value.path
+			if namesHarnessValue(value.path) {
+				harness = append(harness, where)
+				continue
+			}
+			others = append(others, where)
+		}
+		if len(harness) > 0 {
+			t.Fatalf("the centre holds %d live-agent value(s) (%v): row 16.2 gave those to the launcher, and a centre that raises a process of its own owns one live agent twice", len(harness), harness)
+		}
+		if len(others) > 0 {
+			t.Skipf("rows 16.5 and 16.6 of layered-module-architecture are the ones that move these: the centre still names %d value(s) of the concrete agent side that are not a live agent (%v)", len(others), others)
 		}
 	})
 
@@ -335,4 +348,17 @@ func TestTheCentreHarnessGuardSeesTheEntanglementItNames(t *testing.T) {
 	if got := rawEventPayloads(AgentEvent{}); len(got) != 0 {
 		t.Fatalf("the centre's agent bus carries a raw event map again (%v): row 16.1 said this package stopped reading an implementation's event maps", got)
 	}
+}
+
+// namesHarnessValue says whether a value of the concrete agent side is a live agent: the process, the
+// client standing on it, or the reading of one run of it. Decision 16 gives those to the launcher, and the
+// centre is forbidden to hold them while the launcher holds them too. A duration or a label is not a live
+// agent - rows 16.5 and 16.6 move those - so the guard counts the two groups apart.
+func namesHarnessValue(path string) bool {
+	for _, name := range []string{".Client", ".Launcher", ".RunReader", ".RunStream", ".ShowOnlyReader"} {
+		if strings.HasSuffix(path, name) {
+			return true
+		}
+	}
+	return false
 }
