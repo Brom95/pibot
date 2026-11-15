@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/brom/pibot/internal/bot"
 	"github.com/brom/pibot/internal/config"
+	bridge "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // TestTheSettingsStoreWritesWhereTheSettingsCameFrom holds the half of Decision 18 of
@@ -55,7 +55,7 @@ func TestTheSettingsStoreWritesWhereTheSettingsCameFrom(t *testing.T) {
 	// Settings this process made up rather than loaded have no file, and the store says so in the
 	// interface side's words so the bridge's own sentence still reaches the journal.
 	_, handMade := settingsForConfig(&config.Config{WorkingDir: "/tmp"})
-	if err := handMade.KeepAllowedUser(7); err != bot.ErrNoSettingsFile {
+	if err := handMade.KeepAllowedUser(7); err != bridge.ErrNoSettingsFile {
 		t.Fatalf("the store answered %v for settings never loaded from a file, want ErrNoSettingsFile", err)
 	}
 }

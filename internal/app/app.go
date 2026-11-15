@@ -17,10 +17,10 @@ import (
 	"time"
 
 	agentpi "github.com/brom/pibot/internal/agent/pi"
-	"github.com/brom/pibot/internal/bot"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
+	bridge "github.com/brom/pibot/internal/ui/telegram"
 )
 
 // Daemon is this process as the root assembled it: the bridge it runs, the window the bridge was given
@@ -28,10 +28,10 @@ import (
 // all.
 //
 // The transitional half is named rather than hidden: the bridge is still what builds the centre and the
-// adapters it drives (bot.Run). What the root does today is take away the decisions the bridge must not
+// adapters it drives (bridge.Run). What the root does today is take away the decisions the bridge must not
 // make for itself; 5.x and 9.3 are what hand it the construction as well.
 type Daemon struct {
-	bridge *bot.Bot
+	bridge *bridge.Bot
 	window manager.DrainWindow
 	fact   RestartFact
 }
@@ -131,8 +131,8 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 // settings file on this side of the boundary, so the refusal the settings package makes for a
 // configuration that was never loaded from a file is restated as the interface side's own sentence and
 // the bridge logs the words it logged before.
-func settingsForConfig(cfg *config.Config) (*bot.Settings, bot.SettingsStore) {
-	return &bot.Settings{
+func settingsForConfig(cfg *config.Config) (*bridge.Settings, bridge.SettingsStore) {
+	return &bridge.Settings{
 		StateFile:             cfg.StateFile,
 		WorkingDir:            cfg.WorkingDir,
 		TelegramProjectRoot:   cfg.TelegramProjectRoot,
@@ -154,7 +154,7 @@ func (s settingsStore) KeepAllowedUser(userID int64) error {
 	s.cfg.TelegramAllowedUserID = userID
 	if err := config.Save(s.cfg); err != nil {
 		if errors.Is(err, config.ErrNoConfigFile) {
-			return bot.ErrNoSettingsFile
+			return bridge.ErrNoSettingsFile
 		}
 		return err
 	}
@@ -179,7 +179,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	settings, store := settingsForConfig(cfg)
-	bridge, err := bot.Run(ctx, settings, tg, centre, store)
+	bridge, err := bridge.Run(ctx, settings, tg, centre, store)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

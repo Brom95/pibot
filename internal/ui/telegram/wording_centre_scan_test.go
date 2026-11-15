@@ -14,14 +14,14 @@ import (
 // rather than an intention - the literals below are the sentences themselves, so a future edit that
 // spells one of them back into the centre fails here.
 func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
-	raw, err := os.ReadFile("../../bot/bot.go")
+	raw, err := os.ReadFile("bot.go")
 	if err != nil {
-		t.Fatalf("the scan could not read the bridge source: %v", err)
+		t.Fatalf("the scan could not read this side's source: %v", err)
 	}
 	code := stripGoComments(string(raw))
 	for _, spelling := range []string{"\u25c0 \u041d\u0430\u0437\u0430\u0434", "\u25c0 Back", "Tool actions", "\"Tools: \"", "Status line:", "Status line \u25b8", "Detail levels:", "\" detail: \"", "\"\u2713\"", "\"Enabled: \"", "\"Visibility: \"", "\"State \u25b8\"", "\"Project \u25b8\"", "\"Context \u25b8\"", "\"Tokens \u25b8\"", "\"Session \u25b8\"", "Failed to update statusline", "\"Failed to \"", "\"Position: \"", "\"Footer: \"", "\"Header: \""} {
 		if strings.Contains(code, spelling) {
-			t.Fatalf("the bridge spells %s in its own source; the words a reader reads belong to this package, and the table already has a code for it", spelling)
+			t.Fatalf("this side spells %s in its own source; the words a reader reads belong to this package, and the table already has a code for it", spelling)
 		}
 	}
 	// The offers a reader presses are labelled by code too: no Text: literal is left in the bridge, and
@@ -32,7 +32,7 @@ func TestTheCentreNoLongerSpellsTheDetailWording(t *testing.T) {
 	}
 	for _, label := range []string{"🚀 New session", "🗂 Projects", "⬅ Prev", "➕ New session", "▸ Удалить", "Отмена"} {
 		if strings.Contains(code, label) {
-			t.Fatalf("the bridge spells the offer %s in its own source", label)
+			t.Fatalf("this side spells the offer %s in its own source", label)
 		}
 	}
 }
@@ -101,15 +101,21 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 // and this table words each one. The scan reads every source of the bridge package, so a sentence
 // spelled back into any file of it fails here rather than in a chat.
 func TestTheBridgeStopsSpellingRestartSentences(t *testing.T) {
-	dir := filepath.Join("..", "..", "bot")
+	dir := filepath.Join(".")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("the scan could not read the bridge package: %v", err)
+		t.Fatalf("the scan could not read this package: %v", err)
 	}
 	needles := []string{`"Restart not issued`, `"Restarting:`, `"Restart scheduled`, `"Restart already underway`}
 	var found []string
 	for _, entry := range entries {
 		if entry.IsDir() || strings.HasSuffix(entry.Name(), "_test.go") || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		// Row 16.14 (Decision 18) moved the side that asks into the package that holds the table, so the
+		// file this guard delegates to is now inside the scan. The sentences belong there and nowhere
+		// else, and that is exactly what the guard asks of every other file in this package.
+		if strings.HasPrefix(entry.Name(), "wording") {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
@@ -126,7 +132,7 @@ func TestTheBridgeStopsSpellingRestartSentences(t *testing.T) {
 		}
 	}
 	if len(found) > 0 {
-		t.Fatalf("the bridge spells %d restart sentence(s) in its own source; naming the outcome is the centre's job and wording it is this table's:\n%s", len(found), strings.Join(found, "\n"))
+		t.Fatalf("this side spells %d restart sentence(s) in its own source; naming the outcome is the centre's job and wording it is this table's:\n%s", len(found), strings.Join(found, "\n"))
 	}
 }
 

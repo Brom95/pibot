@@ -12,7 +12,7 @@ import (
 
 // These tests belong to the mechanism at the composition root: the door that starts the unit which
 // rebuilds the service, and the record it reads to know where a rebuild can happen at all. The bridge
-// is tested where the chat is (internal/bot/restart_test.go); what is tested here is the half that
+// is tested where the chat is (internal/ui/telegram/restart_test.go); what is tested here is the half that
 // could actually start something.
 
 // A directory that carries no installer is not a rebuild. The door refuses before it starts anything,

@@ -27,30 +27,42 @@ const modulePrefix = "github.com/brom/pibot/"
 // finalArrows is the graph design.md D1 draws, enforced as a ceiling on the packages that already sit
 // at their target: an import outside the row is a violation, and so is a row nobody has filled yet —
 // the rows are ceilings today, and the tasks that have to fill them are recorded in the change.
-var finalArrows = map[string][]string{
-	"internal/contract":    nil,
-	"internal/agent":       {"internal/contract"},
-	"internal/agent/pi":    {"internal/agent", "internal/contract"},
-	"internal/ui":          {"internal/contract"},
-	"internal/ui/telegram": {"internal/ui", "internal/contract"},
-	// The centre, created by 5.1. The row is the ceiling 8.1 asks the guard to assert — the centre may
-	// reach the shared vocabulary, the agent port it drives and the presentation port it answers to —
-	// and it is a ceiling rather than a description: the package imports none of them yet, because only
-	// the idle policy has arrived. The tasks that have to fill it are 5.1 to 5.5.
-	"internal/manager": {"internal/agent", "internal/contract", "internal/ui"},
+// finalRow is one row of the final graph: the packages a package may reach, and the reason each edge
+// is allowed. 8.1 asks an edge to carry its reason; Decision 18 of layered-module-architecture asks the
+// same of a final row, so the reasons are in the table rather than in a comment above it.
+type finalRow struct {
+	imports []string
+	because string
+}
+
+var finalArrows = map[string]finalRow{
+	"internal/contract": {nil, "the shared vocabulary is a leaf: it names no layer, so it reaches none"},
+	"internal/agent":    {[]string{"internal/contract"}, "2.1: the generalized agent speaks only the shared vocabulary"},
+	"internal/agent/pi": {[]string{"internal/agent", "internal/contract"}, "3.4: an adapter answers its own abstraction and speaks the shared vocabulary, and names no other side of the boundary"},
+	"internal/ui":       {[]string{"internal/contract"}, "4.1: the presentation abstraction speaks only the shared vocabulary"},
+	"internal/manager":  {[]string{"internal/agent", "internal/contract", "internal/ui"}, "5.1 and 16.13: the centre drives the agent port, answers the presentation port and speaks the shared vocabulary - and names no implementation (14.5)"},
+	// The one concrete interface side, since row 16.14 (Decision 18) took the bridge into it. Each edge
+	// is named with its reason: the transport client is the words this side speaks; the centre is where
+	// the capabilities it renders live; the abstraction is the vocabulary of the prompt path, the command
+	// vocabulary and the notice door; the shared vocabulary is the events and identities both sides
+	// speak; and internal/ui is the presentation port whose notices this side draws. Nothing here lets
+	// the interface side name a concrete agent side - that is what 14.3 and 14.5 made impossible, and the
+	// row only records the impossibility.
+	"internal/ui/telegram": {
+		imports: []string{"internal/agent", "internal/contract", "internal/manager", "internal/telegram", "internal/ui"},
+		because: "16.14: internal/telegram is the transport client this side's words travel on, signed by Decision 18; internal/manager is the centre whose ports carry the capabilities this side renders; internal/agent is the generalized agent's vocabulary (16.5, 16.8, 14.3); internal/contract is the shared events and identities; internal/ui is the presentation port whose notices this side draws. No concrete agent side, and no settings package - Decision 18 hands the settings in from the wiring",
+	},
 }
 
 // transitionalArrows is what the tree is allowed to import right now, package by package, with the
 // reason written beside each edge rather than left implied. Anything not on this list is refused.
 var transitionalArrows = map[string]transitionalRow{
-	// The bridge. It may talk to the transport client and to the transitional harness, and to the
-	// shared vocabulary; it may not name the agent adapter, which is the point of
-	// TestOnlyTheCompositionRootNamesAConcreteAdapter. 5.x moves it to internal/manager and its row
-	// shrinks to contract, agent and ui.
-	"internal/bot": {
-		imports: []string{"internal/agent", "internal/contract", "internal/manager", "internal/telegram", "internal/ui/telegram"},
-		because: "the bridge is still the transitional centre: it holds the Telegram transport, the harness seam, the draft/buffer formatting and the state file, all of which group 5 hands to the centre and group 6 to the transport. It points at the centre for the run-ledger facts and the resume rules: 5.1 moved the records and the ladder, while the document that holds them and the atomic write are still written here, so this edge exists until the ledger storage moves too. And since 6.2 it points at the abstraction: the resume orchestration lives in the centre, which drives the adapter's capability through agent.Resumer, and the bridge discovers that capability instead of declaring a seam of its own (pi.Resumer and pi.RestartNotice were deleted in the same step). The edge is the one the final row already allows; 9.1 deletes this package and the edge with it",
-	},
+	// The bridge package `internal/bot` is gone: row 16.14 of layered-module-architecture (Decision 18)
+	// moved it under the concrete interface side, so the code that row signed is now governed by
+	// internal/ui/telegram's final row above. What the move did not do is add a reach: the merged package
+	// reads the same five packages that row listed, and the settings edge that row also carried is gone -
+	// Decision 18 hands the settings in from the wiring, and the bridge stopped reaching the package that
+	// reads them in the same step.
 	// The transitional harness seam package `internal/pi` is gone: row 16.13 of
 	// layered-module-architecture moved its run machinery into the centre, so the code that this row used
 	// to sign for is now governed by the centre's own row above. What the merge did not do is move any
@@ -77,8 +89,8 @@ var transitionalArrows = map[string]transitionalRow{
 	// signal handling, and the unit-escape mechanism that can rebuild the service — which lives here and
 	// nowhere else, and reaches the bridge only as agent.RestartDoor.
 	"internal/app": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/bot", "internal/config", "internal/contract", "internal/manager", "internal/telegram"},
-		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through. 14.5 opened the first half of that: the root names internal/agent/pi because it is the place that builds the concrete agent side and hands the centre its reading of the agent session records - the shape 14.1 says the wiring holds. 16.10 adds internal/telegram: the root raises the transport client the bridge runs on, because a bridge that constructs its own transport decides what its own layers are, which is a root's decision and not a bridge's",
+		imports: []string{"internal/agent", "internal/agent/pi", "internal/config", "internal/contract", "internal/manager", "internal/telegram", "internal/ui/telegram"},
+		because: "the composition root wires what it is given; 5.5 and 9.3 give it the adapters and the centre to wire, and this row shrinks to the abstractions it wires them through. 14.5 opened the first half of that: the root names internal/agent/pi because it is the place that builds the concrete agent side and hands the centre its reading of the agent session records - the shape 14.1 says the wiring holds. 16.10 adds internal/telegram: the root raises the transport client the interface side runs on, because a side that constructs its own transport decides what its own layers are, which is a root's decision and not a side's. 16.14 names internal/ui/telegram in place of the bridge package: the interface side is an adapter now, and naming it is exactly what this row exists for",
 	},
 }
 
@@ -91,7 +103,7 @@ type transitionalRow struct {
 // governed by the final arrows; everything else by the transitional table, with its reason attached.
 func rulesFor(pkg string) (allowed []string, kind string, ok bool) {
 	if final, isFinal := finalArrows[pkg]; isFinal {
-		return final, "final", true
+		return final.imports, "final", true
 	}
 	if row, isTransitional := transitionalArrows[pkg]; isTransitional {
 		return row.imports, "transitional", true
@@ -119,11 +131,11 @@ var adapterExceptions = map[string]string{
 	// internal/pi held an exemption here until row 16.5 of layered-module-architecture emptied the last
 	// alias to the concrete agent side on 2026-11-15: a centre that speaks only ports names no adapter,
 	// and this guard refuses an exemption whose edge is gone, so the exemption went with the edge.
-	// The bridge composes the interface adapter directly, because 4.3 moved the Telegram wire shape
-	// there and the bridge is the only thing that shows a keyboard until 5.1 creates internal/manager.
-	// 5.5 moves this wiring to the composition root and 9.3 dissolves the bridge; until then the
-	// exemption is declared here rather than smuggled into the arrow table.
-	"internal/bot": "the transitional centre renders the keyboards the reader presses today; 5.1 moves the centre and 5.5 moves this wiring to the composition root",
+	// The bridge held an exemption here until row 16.14 of layered-module-architecture (Decision 18)
+	// moved the bridge under the concrete interface side: the code that composed the interface adapter
+	// now lives inside that adapter, which names itself and needs no exemption, and this guard refuses an
+	// exemption whose edge is gone. What remains outside the root is nothing: the only package that names
+	// an adapter is the composition root itself.
 }
 
 // TestPackageDependencyArrows asserts the arrow rules for every package in the module.
@@ -236,10 +248,10 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 		imports  []string
 		ruleName string
 	}{
-		{"centre naming the agent adapter", "internal/bot", []string{"internal/agent/pi"}, "TestPackageDependencyArrows"},
+		{"interface side naming the agent adapter", "internal/ui/telegram", []string{"internal/agent/pi"}, "TestPackageDependencyArrows"},
 		{"centre naming a foreign transport from the abstraction side", "internal/agent", []string{"internal/telegram"}, "TestPackageDependencyArrows"},
 		{"adapter importing across the boundary", "internal/agent/pi", []string{"internal/ui/telegram"}, "TestPackageDependencyArrows"},
-		{"transport importing the centre", "internal/telegram", []string{"internal/bot"}, "TestPackageDependencyArrows"},
+		{"the transport importing the interface side", "internal/telegram", []string{"internal/ui/telegram"}, "TestPackageDependencyArrows"},
 	}
 	for _, tc := range cases {
 		allowed, _, ok := rulesFor(tc.pkg)
@@ -262,7 +274,7 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 	// And the file-level path, end to end: a file that declares a forbidden import is refused by the
 	// same reader the guard uses, in a temporary directory that is gone when the test returns.
 	dir := t.TempDir()
-	body := "package bot\n\nimport (\n\t\"github.com/brom/pibot/internal/agent/pi\"\n)\n\nvar _ = pi.Harness(nil)\n"
+	body := "package telegram\n\nimport (\n\t\"github.com/brom/pibot/internal/agent/pi\"\n)\n\nvar _ = pi.Harness(nil)\n"
 	if err := os.WriteFile(filepath.Join(dir, "temp_violation.go"), []byte(body), 0o644); err != nil {
 		t.Fatalf("cannot write the temporary violating file: %v", err)
 	}
@@ -277,7 +289,7 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 	if !contains(violating, "internal/agent/pi") {
 		t.Fatalf("the import reader did not find the violating import: %v", imports)
 	}
-	if rejectsImport(transitionalArrows["internal/bot"].imports, "internal/bot", violating) {
+	if rejectsImport(finalArrows["internal/ui/telegram"].imports, "internal/ui/telegram", violating) {
 		return
 	}
 	t.Fatal("a file importing internal/agent/pi from the centre was not refused by the guard's own reader")

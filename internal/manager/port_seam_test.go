@@ -36,7 +36,7 @@ func TestEachPortDeclaresOnlyWhatTheBridgeAsksThrough(t *testing.T) {
 			if strings.Contains(bridge, "."+member+"(") {
 				continue
 			}
-			t.Errorf("port %s declares %s which the bridge never calls: no call site in internal/bot asks for it, so it is a capability of nobody", port, member)
+			t.Errorf("port %s declares %s which the bridge never calls: no call site in internal/ui/telegram asks for it, so it is a capability of nobody", port, member)
 		}
 	}
 }
@@ -214,7 +214,7 @@ func readPorts(path string) (map[string][]string, error) {
 }
 
 func readBridgeSources() (string, error) {
-	dir := filepath.Join("..", "bot")
+	dir := filepath.Join("..", "ui", "telegram")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", err

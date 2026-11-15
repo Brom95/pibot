@@ -33,12 +33,14 @@ func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
 		"extension_ui_request", "select", "confirm", "input", "editor",
 		"ask_user_question", "AskUserQuestion", "rpiv-ask-user-question",
 	}
+	// Row 16.14 (Decision 18) made this package the one concrete interface side, and its own arrow row
+	// signs the edges to the centre, the transport client and the generalized agent: reading those is what
+	// this side is for. What stays refused is the other side's concrete implementation and any agent
+	// program's wire field, because a rendering decision made from one agent's protocol is a decision that
+	// cannot survive a second agent.
 	bannedImports := []string{
-		"github.com/brom/pibot/internal/agent",
+		"github.com/brom/pibot/internal/agent/pi",
 		"github.com/brom/pibot/internal/pi",
-		"github.com/brom/pibot/internal/bot",
-		"github.com/brom/pibot/internal/manager",
-		"github.com/brom/pibot/internal/telegram",
 	}
 
 	entries, err := os.ReadDir(".")

@@ -55,10 +55,11 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/pi": centre,
 		// The concrete agent side: translates pi into the generalized agent language.
 		"internal/agent/pi": agentSide,
-		// The concrete interface side: translates Telegram into the generalized UI language.
+		// The concrete interface side: translates Telegram into the generalized UI language. Since 16.14
+		// (Decision 18) it is one package: the transport shapes, the screens and the update loop that used
+		// to be the bridge.
 		"internal/telegram":    uiSide,
 		"internal/ui/telegram": uiSide,
-		"internal/bot":         uiSide,
 		// The wiring: the only group that may name a concrete side at all.
 		"internal/app": wiring,
 	}

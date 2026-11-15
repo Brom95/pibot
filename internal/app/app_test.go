@@ -128,6 +128,6 @@ func TestTheDrainWindowIsWhatTheRootReadsAndNothingElse(t *testing.T) {
 
 	// What the root hands the centre when it asks for nothing is the empty window, and the centre is the
 	// one that turns it into numbers a drain can spend (manager.DrainWindow). The two layers do not each
-	// keep their own copy of the same timer: internal/bot's own test is where a bridge with no window
+	// keep their own copy of the same timer: the interface side's own test is where a bridge with no window
 	// handed to it is checked to still get one.
 }

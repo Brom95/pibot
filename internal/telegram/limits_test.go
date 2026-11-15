@@ -30,7 +30,7 @@ func TestTelegramImposedBudgetsAreDeclaredHere(t *testing.T) {
 	}{
 		{"the formatting helper moved to the interface module (4.4)", "../ui/telegram/markdown_entities.go", []string{"4096"}},
 		{"the presentation", "../ui/telegram/wire.go", []string{"MaxCallbackBytes", "func CheckCallbackKey"}},
-		{"the bridge", "../bot/bot.go", []string{"const maxTelegramMenuCommands", "maxTelegramCommandDescriptionLen = 256", "format.MaxMessageLength", "tui.CheckCallbackKey"}},
+		{"the interface side since 16.14", "../ui/telegram/bot.go", []string{"const maxTelegramMenuCommands", "maxTelegramCommandDescriptionLen = 256", "format.MaxMessageLength", "tui.CheckCallbackKey"}},
 	}
 	for _, read := range copies {
 		data, err := os.ReadFile(read.path)
