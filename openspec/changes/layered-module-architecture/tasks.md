@@ -1497,6 +1497,23 @@ and `TestPackageDependencyArrows` at the repository root.
     being measured where it is written (`internal/agent/pi/reboot_notice_test.go`).
     `manager.go:1326` and `:2307` are comments naming the adapter as the source of a measurement; they are
     re-pointed to the file that carries the rule, not deleted.
+  - **Where the row stands on 2026-11-15, measured after ten slices (commits 0367896..c7d0251).** All twelve
+    adapter names production `internal/pi` spoke are gone, the alias file binds nothing from the concrete
+    agent side, and `TestTheCentreRaisesNoHarnessOfItsOwn` now asserts all three of its assertions with no
+    skip: the import reader is proven against `importEdgeFixture` (one edge in a directory written to carry
+    one) and against production, where it must find none; the reachability walk is proven against
+    `concreteValueFixture` and finds no concrete value held by `Session` or `Manager`. The paid edge came out
+    of both tables that recorded it - the arrow table and the adapter exemption in `architecture_test.go`,
+    and the `internal/pi|internal/agent/pi` entry in `internal/app/replaceability_test.go`. The image a
+    prompt carries is the core's shape (`agent.Image`) from the bridge to the adapter, so the base64 round
+    trip the wire shape forced is gone; the ask door hands an `agent.Ending`; the notices and the wake-up
+    travel as purposes with their reasons; a send's refusal and a cut's verdict decide what the centre does;
+    the launcher is built by the composition root and reaches the centre as `agent.LiveAgentPorts`.
+    What keeps this row open is measured too: ten bindings remain in the alias file, all of them to
+    `internal/manager` (`DetailLevel`, `DetailLevels`, `DetailStore`, `DetailOff`, `DetailSummary`,
+    `DetailFull`, `streamThinking`, `streamToolAction`, `DefaultDetailLevels`, `LoadDetailStore`), read as
+    second spellings on 31 lines of production and 24 of tests. They leave with the settings and the shapes
+    in rows 16.6 and 16.9; when the last one goes, the file is deleted and this row closes.
   - **The order this row can close in, and why it is not first.** Its gate says the alias file keeps no
     alias. Five of the aliases that remain bind declarations of `internal/manager` (the detail level, its
     store, the stream names), and those go with rows 16.6 to 16.9, not with this one. So 16.5 can be
