@@ -108,7 +108,7 @@ func TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun(t *testing.T) {
 		// From reader-text-steers-the-run row 4.1, /restart joins them: it is a command the bridge answers
 		// itself, and every one of those is recognised before a lane is chosen. This does not loosen what row
 		// 2 of this change promised about /restart waiting for the run's settle - that waiting is the restart
-		// door's doing (internal/bot/restart.go, firePendingRestart), not a lane's, and restart_test.go holds
+		// door's doing (restart.go in this package, firePendingRestart), not a lane's, and restart_test.go holds
 		// it. A control worked at once that asks for a restart at the settle is what the reader wanted in the
 		// first place; a control that had to queue for it is the stand-off this row was written about.
 		"a typed /restart": messageUpdate("/restart"),

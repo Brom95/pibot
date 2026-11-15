@@ -2777,7 +2777,7 @@ func (m *Manager) NoteCutRun(chatID int64, reason string) {
 // conditioned on records is also a notice that never arrives - measured the same day, every call site of
 // the record-reading path in this tree was a test.
 //
-// It lives in the centre because the sentence belongs to the agent adapter module: internal/bot may not
+// It lives in the centre because the sentence belongs to the agent adapter module: the interface side may not
 // import internal/agent/pi (measured twice by TestPackageDependencyArrows). It travels the door a reader
 // message travels, and it takes the owed cut-run notice with it, so one restart is not told twice.
 
@@ -2870,7 +2870,7 @@ const driveNoticeTimeout = 45 * time.Second
 
 // driveRestartNotice wakes the conversation own session and puts the restart notice in front of the agent.
 // It lives in the centre on purpose: the wording the agent is spoken to belongs to the agent adapter
-// module, and internal/bot is not allowed to reach into internal/agent/pi (measured twice today by
+// module, and the interface side is not allowed to reach into the concrete agent side (measured twice today by
 // TestPackageDependencyArrows). The notice is taken off the owed list before it is sent, so one restart is
 // not told twice - once by this drive and again carried in front of the next reader prompt.
 func (m *Manager) driveRestartNotice(chatID int64) {

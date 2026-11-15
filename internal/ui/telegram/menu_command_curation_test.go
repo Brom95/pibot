@@ -69,7 +69,7 @@ func menuName(name string) string {
 }
 
 // TestTheTelegramCommandMenuOffersEveryCommandTheAgentReports drives the captured live answer through the real
-// composition, with the chat bound to this very repo (the test runs in internal/bot, so the project root
+// composition, with the chat bound to this very repo (the test runs on the interface side, so the project root
 // resolves from the working directory). Every expectation is derived from the capture itself, so the test
 // cannot drift from what the machine answered. The rule it pins is row 4.5's: the offer carries everything the
 // agent reported - prompt template, extension command, skill, installed package, the agent's own command - and

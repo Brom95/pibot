@@ -11,7 +11,7 @@ package manager
 // handled answer, and the running mark coming down. What it does not read is the two ends the row states:
 // what `/status` answers afterwards, and whether the reader's next message reaches the agent. This test reads
 // exactly those, and it reads them through the same doors the reader's `/status` and the reader's next message
-// travel through - `Manager.State` is the ask `internal/bot/bot.go` makes for `/status`, and the queue length
+// travel through - `Manager.State` is the ask the interface side's bot.go makes for `/status`, and the queue length
 // is the difference between his message reaching the agent and standing in a park behind a run that never
 // started.
 //
@@ -64,7 +64,7 @@ func TestAHandledCommandPressLeavesStatusIdleAndSendsTheNextMessage(t *testing.T
 	// The agent's answer to the handed-over command, as it was measured live: handled, and no run.
 
 	// End one of the row, read through the door `/status` opens. State is the ask
-	// `internal/bot/bot.go` makes for `/status`, so an answer of "running" here is the «⏳ running» the reader
+	// the interface side's bot.go makes for `/status`, so an answer of "running" here is the «⏳ running» the reader
 	// read at 10:13:24 on 2026-11-06 while pi had been idle for two minutes.
 	state, err := m.State(context.Background(), chat)
 	if err != nil {

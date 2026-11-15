@@ -25,7 +25,7 @@ func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
 	// `extension_ui_request`), which `internal/agent/pi/dialog.go` maps into `agent.Dialog`, and the name of
 	// the question package a reader installs today. Measured on 2026-11-06: none of them appeared in this
 	// package before, so adding them costs nothing and stops a decision that reads a facade name from
-	// landing here silently. `internal/bot` keeps the same guard over its own sources
+	// landing here silently. The bridge kept the same guard over its own sources
 	// (TestTheBridgeReadsNoAgentDialogFacadeName), because the rendering package cannot see that half.
 	bannedFields := []string{
 		"tool_call", "toolcall", "message_update", "agent_end", "agent_start", "agent_settled",

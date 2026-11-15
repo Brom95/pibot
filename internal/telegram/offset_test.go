@@ -26,7 +26,7 @@ func TestPollOffsetSurvivesARestart(t *testing.T) {
 // {"Offset":988561728}: the writer spells the key with a capital and the reader asks for a
 // lowercase one, and the file works only because Go matches JSON keys case-insensitively.
 // The store in the transport inherits that hazard instead of "fixing" one side, which is
-// what internal/bot/poll_offset_golden_test.go pinned on purpose.
+// what poll_offset_golden_test.go in the interface side's package pinned on purpose.
 func TestPollOffsetFileKeepsTheShapeTheDaemonAlreadyWrote(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pibot-poll.json")
 	if err := os.WriteFile(path, []byte("{\"Offset\":4242}"), 0600); err != nil {

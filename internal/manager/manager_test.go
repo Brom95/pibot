@@ -395,7 +395,7 @@ func writeFixtureSession(t *testing.T, path, cwd string, age time.Duration) {
 // conversation sits on is reported as the current one, and a record it does not hold is refused with the
 // identity named rather than answered as a blank session. The listing half of this reading - which
 // sessions a project holds, and in what order a reader walks them - moved to the screen that renders the
-// listing (internal/bot/session_listing_order_test.go), because ordering a list a person reads is not
+// listing (session_listing_order_test.go in the interface side's package), because ordering a list a person reads is not
 // something the agent store promised.
 func TestSessionByRefReportsOrRefuses(t *testing.T) {
 	projectDir := filepath.Join(t.TempDir(), "project")

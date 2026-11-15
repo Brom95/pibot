@@ -15,7 +15,7 @@ import (
 // What this package owns of that rule is the shape of the asking: the controls, the numbered lines the reader
 // reads whole beside them, and the reading back of a tap into the word the reader chose. The other half - which
 // message a question rides on, whether its controls stay up when its run closes - belongs to the bridge, and it
-// is pinned there (TestAQuestionTheCentreStillHoldsOpenKeepsItsControlsWhileItsRunCloses in internal/bot).
+// is pinned there (TestAQuestionTheCentreStillHoldsOpenKeepsItsControlsWhileItsRunCloses in this package).
 //
 // These three tests came in with the row. They arrived green: the question card, the numbering and the reading
 // back were already built this way, so what they add is the pin, not the fix. The red this row measured first

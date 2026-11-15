@@ -34,7 +34,7 @@ func (j *journalSink) String() string {
 }
 
 // captureJournal points the standard logger at a sink for the duration of the test, the way the
-// bridge's own tests do it (internal/bot/drain_handoff_test.go is the idiom).
+// interface side's own tests do it (drain_handoff_test.go in that package is the idiom).
 func captureJournal(t *testing.T) *journalSink {
 	t.Helper()
 	sink := &journalSink{}

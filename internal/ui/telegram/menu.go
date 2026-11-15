@@ -20,7 +20,7 @@ import (
 // same shape this package already uses for a callback key, where the transport's check is
 // handed in rather than imported.
 //
-// The decision bodies here are the ones internal/bot had, moved unchanged: a move of this
+// The decision bodies here are the ones the bridge had, moved unchanged: a move of this
 // row is a relocation, not a rewrite, and the tests that pinned them stay green on the same
 // rules.
 

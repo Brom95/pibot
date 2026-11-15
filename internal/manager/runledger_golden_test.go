@@ -4,7 +4,7 @@ package manager
 //
 // Task 1.2 of layered-module-architecture captured this document from the daemon that was
 // running then -- real ids, real message ids, real timestamps -- and task 5.4 moved the writer of
-// that document from internal/bot into this package. The point of keeping the capture is the byte
+// that document from the bridge into this package. The point of keeping the capture is the byte
 // comparison below: a restarted daemon reads a document a process that is already gone wrote, so
 // a storage move that changed the bytes would silently change crash behaviour, and it would
 // change it only on the next crash.

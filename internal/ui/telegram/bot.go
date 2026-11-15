@@ -1355,7 +1355,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	//     waiting for is a stand-off - and the journal of 2026-11-02 shows the reader breaking it by restarting
 	//     the service;
 	//   - the controls side carries every command the bridge answers out of the same switch a reader's text
-	//     falls through to (`internal/bot/bot.go`, HandleUpdate): /stop, /reboot, /restart, /status, /compact,
+	//     falls through to (this file, HandleUpdate): /stop, /reboot, /restart, /status, /compact,
 	//     /start and the rest of them. It is a lane of its own because the prompt side sits inside the send
 	//     that waits for a run to answer, so a control on that side waits behind the work it is naming - which
 	//     is the shape the reader was in on 2026-11-06 when he pressed for a stop five times and the run kept
@@ -2858,7 +2858,7 @@ func (b *Bot) SendSessionList(ctx context.Context, chatID int64, projectDirOrInd
 	// core port reports which sessions exist, and how a reader walks them is this interface's call.
 	// The test that used to assert this order sat in the centre next to a listing entry type only this
 	// screen used, and it moved here with the order (TestSessionsAreListedMostRecentFirstAndCurrentFirst
-	// in internal/bot/session_listing_order_test.go).
+	// in session_listing_order_test.go, in this package).
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].LastActiveAt.After(entries[j].LastActiveAt) })
 	name := filepath.Base(projectDir)
 	if name == "" {

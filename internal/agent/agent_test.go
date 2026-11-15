@@ -547,7 +547,7 @@ func TestAbstractionImportsOnlyContractAndStdlib(t *testing.T) {
 			t.Errorf("internal/agent depends on %s; it may import only internal/contract and the standard library", p)
 		}
 	}
-	for _, banned := range []string{"github.com/brom/pibot/internal/pi", "github.com/brom/pibot/internal/bot"} {
+	for _, banned := range []string{"github.com/brom/pibot/internal/manager", "github.com/brom/pibot/internal/agent/pi", "github.com/brom/pibot/internal/ui/telegram"} {
 		for _, p := range project {
 			if p == banned {
 				t.Errorf("internal/agent depends on %s, which would make the abstraction depend on the implementation", banned)

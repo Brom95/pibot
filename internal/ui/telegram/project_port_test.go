@@ -32,7 +32,7 @@ func (s *portProjectStub) MergedProjects(ctx context.Context) ([]agent.ProjectMe
 // TestBridgeProjectReadsGoThroughTheDeclaredProjectPort is the bridge half of row 3.4,
 // written red first. Measured on ddc06ae: every project directory a reader is offered
 // comes from b.catalog - pi.SessionCatalogReader, the bridge's own ten-method reader -
-// at internal/bot/bot.go:1596, 2018, 2028, 2287 and 2440, while the abstraction's
+// at the bridge's bot.go:1596, 2018, 2028, 2287 and 2440, before row 16.14 moved it, while the abstraction's
 // project port (agent.ProjectSource, internal/agent/ports.go:75) is answered only by a
 // fake inside internal/agent/agent_test.go. A port nobody reads through is vocabulary,
 // not a boundary; the bridge has to read through it for the boundary to exist.

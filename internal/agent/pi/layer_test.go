@@ -19,8 +19,8 @@ import (
 var forbiddenUnder = []string{
 	"pibot/internal/pi",
 	"github.com/brom/pibot/internal/pi",
-	"pibot/internal/bot",
-	"github.com/brom/pibot/internal/bot",
+	"pibot/internal/ui/telegram",
+	"github.com/brom/pibot/internal/ui/telegram",
 	"pibot/internal/manager",
 	"github.com/brom/pibot/internal/manager",
 	"pibot/internal/hub",

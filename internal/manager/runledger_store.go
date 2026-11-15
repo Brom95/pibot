@@ -17,7 +17,7 @@ import (
 // centre's DeliveryRefs (the identity of the last message delivered to a chat) together
 // with the one document they are read from and written to.
 //
-// Task 5.4 of layered-module-architecture moved this here from internal/bot, where it was
+// Task 5.4 of layered-module-architecture moved this here from the bridge, where it was
 // the bridge's own file. The document keeps the shape 8.3 pinned -- same section names,
 // same numeric keys, same field tags, same two-space indentation, same trailing newline,
 // same temporary-file-then-rename write, same 0600 mode -- because a restarted daemon reads

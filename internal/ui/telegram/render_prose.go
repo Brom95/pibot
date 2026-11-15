@@ -5,7 +5,7 @@ import (
 )
 
 // These are the prose and rich-text rendering rules of the interface side, moved out of
-// internal/bot/bot.go by 4.4 after the markdown and entity rules moved here first. They use the
+// the bridge's bot.go by 4.4 after the markdown and entity rules moved here first. They use the
 // standard library and this package only: the budgets Telegram imposes stay declared in
 // internal/telegram and reach them as numbers the caller passes.
 

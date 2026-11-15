@@ -57,7 +57,7 @@ var finalArrows = map[string]finalRow{
 // transitionalArrows is what the tree is allowed to import right now, package by package, with the
 // reason written beside each edge rather than left implied. Anything not on this list is refused.
 var transitionalArrows = map[string]transitionalRow{
-	// The bridge package `internal/bot` is gone: row 16.14 of layered-module-architecture (Decision 18)
+	// The bridge package is gone: row 16.14 of layered-module-architecture (Decision 18)
 	// moved it under the concrete interface side, so the code that row signed is now governed by
 	// internal/ui/telegram's final row above. What the move did not do is add a reach: the merged package
 	// reads the same five packages that row listed, and the settings edge that row also carried is gone -

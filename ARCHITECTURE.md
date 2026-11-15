@@ -22,11 +22,10 @@ constructor-by-constructor picture of who builds what, are in
 | `internal/agent/pi` | the agent adapter: the client for the agent runtime. | agent, contract |
 | `internal/ui` | the interface abstraction: what an interface must be able to show and accept. | contract |
 | `internal/ui/telegram` | the interface adapter: Telegram's wire shape and the update loop. | ui, contract |
-| `internal/manager` | the centre: drain, resume, run records and their store, delivery windows, drafts, bindings, dialogs, output hub, the two shortening contracts (`TruncateContent`, `TruncateTotal`), and the `Centre` facade that answers `ui.Host` — 4 818 production lines, and the facade is built only by tests today. | agent, contract, ui |
-| `internal/app` | the composition root: configuration, restartability and the door it justifies, the drain window, signals, the order of startup, and the one concrete value it hands down — the agent's own record store. 313 lines. | its declared row (everything, but audited: it is one of the two packages the adapter rule allows to name an adapter) |
+| `internal/manager` | the centre, and one package rather than two since row 16.13 carried the run machinery out of the seam package into it: drain, resume, run records and their store, delivery windows, drafts, bindings, dialogs, output hub, the two shortening contracts (`TruncateContent`, `TruncateTotal`), and the `Centre` facade that answers `ui.Host` — 4 818 production lines, and the facade is built only by tests today. | agent, contract, ui |
+| `internal/app` | the composition root: configuration, restartability and the door it justifies, the drain window, signals, the order of startup, and the values it hands down — the agent's record reading, its live-agent side, the settings restated for the interface side and the store that writes back what that side learns, the transport client and the centre it raises itself (16.10). 400 lines. | its declared row (everything, but audited: it is one of the two packages the adapter rule allows to name an adapter) |
 | (root of the module) | the launcher: configuration plus one call into the root. | app, config |
-| `internal/bot` | the bridge, **transitional**: 6 390 production lines, 326 methods on `*Bot`, `bot.go` alone 4 962. Still builds the centre (`pi.NewManager`, `bot.go:610`) and the transport client (`telegram.New`, `:609`), still composes every screen and keyboard, still holds the state files and the draft/buffer formatting. | its declared row |
-| `internal/pi` | the orchestration that runs today, **transitional**: 4 725 production lines, the live session pools, the prompt path, the closing ask, the warm, steer, emergency stop, trace, and the reader doors. 125 methods on `*Manager`, 85 of them exported. Dissolved by 9.3. | its declared row |
+| `internal/ui/telegram` | the one concrete interface side, since row 16.14 (Decision 18) took the bridge into it: Telegram's wire shape, every screen and keyboard, the update loop and its dispatch, the draft and batch cadence, delivery, the drain's chat half, reconcile, the restart sentences as they reach a reader. 11 227 production lines in 34 files, 23 329 lines of its own tests in 125 files, 173 methods on `*Bot`. | ui, contract, telegram, manager, agent |
 | `internal/telegram` | the Bot API protocol client, protocol-only by rule. | — |
 | `internal/config` | configuration loading. | — |
 
@@ -108,18 +107,22 @@ still for, for four minutes, on the way to a restart its own run had asked for.
 
 ## What is still transitional, stated as debt
 
-- `internal/bot` is 6 125 lines of non-test source and 17 975 of test source; it still builds the centre and the
-  transport and still composes every screen. 7.1 stays open until the root constructs them, and until then
-  `internal/pi` and `internal/bot` remain declared exemptions in the adapter table rather than disappearing from
-  it. `internal/app` is not an exemption: it is one of the two packages `compositionRoots` names as the root, so
-  naming `internal/agent/pi` for the record store is what the rule allows a root to do, and its arrow row in
-  `transitionalArrows` declares that import with the task that put it there.
-- The seam in `internal/pi` is no longer one wide interface: `internal/pi/ports.go` declares ten reader doors and
-  40 methods between them, and `*Manager` itself has 125 methods (85 exported). The `Harness` type the proposal
-  removed is gone from the tree. What has not shrunk is the reach: production `internal/pi` still names the
-  concrete agent side 46 times, in `manager.go` (30), `protocol_bindings.go` (12 — five type aliases and six bound
-  values onto `internal/agent/pi`), `steer.go` (3) and `emergency_stop.go` (1), and production `internal/bot`
-  names `internal/pi` at 29 sites across 19 distinct symbols. Those two numbers are row 14.5 and row 14.3.
+- **The bridge is no longer a package.** Row 16.14 of `layered-module-architecture` (Decision 18) moved it
+  under the concrete interface side, so the screens, the update loop and the delivery cadence are one
+  package: `internal/ui/telegram`, 11 227 production lines in 34 files and 23 329 lines of tests of its own
+  in 125 files, 173 methods on `*Bot`. What it still holds — the drafts, the batches, the buffer windows, the
+  stopped chats, the run-ledger file it reads at startup — is the half row 9.3 has not moved. The exemptions
+  the adapter table used to declare for the bridge and the seam package are gone, and the guard refuses an
+  exemption whose edge is gone, so their absence is a fact about the tree rather than a cleaned-up list.
+- **The seam package and its reach are history, and the numbers that replaced them are stated here rather
+  than remembered.** `internal/pi` was the orchestration and the harness seam until row 16.13 carried its run
+  machinery into the centre and row 16.5 deleted the last alias to the concrete agent side; rows 14.3 and 14.5
+  closed on the measurement, not on the intention. What stands now, measured at `go list`: the centre imports
+  `internal/agent`, `internal/contract` and `internal/ui` and names no implementation; the interface side asks
+  the centre at 272 sites across 70 distinct names and the abstraction at 199 across 19, and no name it asks is
+  declared in an adapter; `internal/agent/pi` is named by exactly one production package, `internal/app`, the
+  composition root, which is what the rule allows a root to do and what its arrow row declares with the task
+  that put it there.
 - `internal/manager` holds the centre's side of the seam — `Centre` answers six of `ui.Host`'s 14 asks and refuses
   eight by name — and no production path constructs it. The daemon the reader talks to therefore answers none of
   those asks; the bridge still goes through `internal/pi`'s thin wrappers. A package that is correct and unused is

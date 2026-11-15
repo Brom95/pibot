@@ -111,7 +111,7 @@ func TestTheRunRecordDocumentSitsBesideTheStateDocument(t *testing.T) {
 
 // TestTheBridgeKeepsNoRunRecordRules walks the source of this package and asserts that what
 // task 5.4 moved did not leave a copy behind: no document writer, no record field shape, no
-// resume ladder and no stop-note budget in internal/bot, and all of them present in the centre
+// resume ladder and no stop-note budget on the interface side, and all of them present in the centre
 // file that took them over. It reads source rather than behaviour because the point of the move
 // is where a rule can be changed -- a second writer or a second ladder would keep working until
 // the two disagreed, which is after a crash.
