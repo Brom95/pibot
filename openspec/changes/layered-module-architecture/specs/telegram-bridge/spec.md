@@ -100,17 +100,6 @@ A control that names a working directory SHALL carry a short key this interface 
 - **THEN** the press is refused, the reader is told in this interface own words that the button names no directory this menu offered, and the journal names the key
 - **AND** nothing is registered as this chat's project
 
-### Requirement: A session woken after a restart is told its run was ended
-A conversation whose run a restart left open, or whose run the shutdown drain ended, SHALL be woken by the centre and handed the restart notice in front of its agent at that wake-up, once for one cut run, and a conversation the centre cannot wake keeps the notice owed instead of spending it.
-
-#### Scenario: A run the drain ended at shutdown
-- **WHEN** a starting bridge reads a stop note naming a restart
-- **THEN** the centre wakes that conversation and carries the notice to its agent there
-- **AND** the note is taken off the record, so the same cut is not told at every later start
-
-#### Scenario: A session the centre cannot wake
-- **WHEN** the notice owes to a conversation this centre has no working directory for
-- **THEN** nothing is spent on the notice, and it stays owed for a start that can reach the session
 ## MODIFIED Requirements
 
 ### Requirement: Reconcile unfinished runs at startup by driving the agent, not the chat
@@ -172,50 +161,6 @@ The centre SHALL bound resume attempts per chat the way a supervisor bounds rest
 - **WHEN** the agent adapter has accepted the return to the recorded session
 - **THEN** the centre makes no further attempt while that run works, and the continued run itself is recorded as unfinished so that its own end settles it and its death is reconciled by a later start
 
-### Requirement: Restart the daemon service on command
-
-The system SHALL expose an interface-handled command that rebuilds and restarts the service, reached through a seam of the centre, and SHALL NOT give a run the ability to restart the process that owns it. The command is handled by the interface layer and available only on the chat that interface answers; the centre decides when it may be issued, and the mechanism that performs it is supplied by the composition root and lives outside the service's own cgroup.
-
-#### Scenario: The command restarts when nothing is in flight
-
-- **WHEN** the restart command arrives and no run of any chat is in flight
-- **THEN** the centre issues the restart immediately and the interface tells the chat what it started
-
-#### Scenario: The command asks for the restart only after the run's end is recorded
-
-- **WHEN** the restart command arrives while a run is in flight
-- **THEN** the centre holds the request until that run's own end is recorded and only then issues it. Delivery and the stop path themselves belong to the drain requirement, and this command adds no second way to stop the daemon
-
-#### Scenario: A run cannot restart its own process
-
-- **WHEN** a run is working through an interface
-- **THEN** no capability given to that run restarts the service, and no prompt, tool or composed text hands the interface's rebuild-and-restart command to the agent
-
-#### Scenario: The request is issued outside the service cgroup
-
-- **WHEN** a restart is issued
-- **THEN** it starts as a separate transient unit through the mechanism the composition root supplied, rather than signalling or killing its own process, so the interface is still alive to finish what it was delivering
-
-#### Scenario: Repeated requests collapse
-
-- **WHEN** another restart request arrives while one is already pending or already issued
-- **THEN** no second restart is queued and the chat is told the restart is already underway
-
-#### Scenario: No runner, no silent self-kill
-
-- **WHEN** the restart cannot be issued because the composition root supplied no runner
-- **THEN** the chat is told the restart was not issued, the reason is recorded, and neither the centre nor the interface terminates the process as a substitute
-
-#### Scenario: A restart the centre issued is not waited for by its own drain
-
-- **WHEN** the centre issued a restart because nothing was in flight, and a record appears on the centre's own registers only afterwards - the delivery of the announcement of that restart, or the next thing an interface opened on its way out
-- **THEN** the drain that follows waits for what was unsettled when the door was asked and for nothing that appeared after it; it neither spends the window on that record nor gives it up on, and the record stays open for the process that starts next to act on through the durable run record and the resume path
-
-#### Scenario: The command is registered as an online command
-
-- **WHEN** the interface registers the chat's contextual command set
-- **THEN** the restart command is part of that set, within the menu's entry limit, deduplicated against the agent's own commands like every other command
-
 ### Requirement: The drain asks the manager to end a run it cannot wait for
 
 The centre SHALL, once a drain has given a run in flight a short grace and that run has not ended, ask the agent adapter to end that run's turn and then wait for that run's delivery inside the remaining drain window. A run that ends during the grace SHALL NOT be aborted. A run whose record is still open once the delivery wait its ended turn was promised is spent SHALL be given up on at that point rather than at the end of the window, because a run that will not end is the run a process must not stand still for; a run that has reported its end and still owes its delivery keeps the rest of the window. The notifying line of a run the drain ended names the daemon restart, and names the wait the centre actually spent.
@@ -239,6 +184,11 @@ The centre SHALL, once a drain has given a run in flight a short grace and that 
 
 - **WHEN** a run reported its end inside the delivery wait and its delivery is still in progress when that wait is spent
 - **THEN** the drain keeps the rest of its window for that delivery and announces nothing early
+
+#### Scenario: A restart the centre issued is not waited for by its own drain
+
+- **WHEN** the centre issued a restart because nothing was in flight, and a record appears on the centre's own registers only afterwards - the delivery of the announcement of that restart, or the next thing an interface opened on its way out
+- **THEN** the drain that follows waits for what was unsettled when the door was asked and for nothing that appeared after it; it neither spends the window on that record nor gives it up on, and the record stays open for the process that starts next to act on through the durable run record and the resume path
 
 #### Scenario: The chat is told which restart cut it
 
