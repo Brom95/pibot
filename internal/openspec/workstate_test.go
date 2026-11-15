@@ -1,0 +1,232 @@
+// The reading a project's planning state gets when a reader asks what its work stands on: the open changes,
+// each one's row counts and share, the state of its goal, and the row that is next. The fixture tree is the
+// shape this repository's own changes have - a checklist whose Verify lines wrap, a record written beside it by
+// the extension, and one change that has no record at all.
+package openspec_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	openspec "github.com/brom/pibot/internal/openspec"
+)
+
+func write(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func fixture(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	changes := filepath.Join(root, "openspec", "changes")
+
+	// A change with every row closed: the counts say so, and nothing is next.
+	write(t, filepath.Join(changes, "done-change", "tasks.md"), `# Tasks
+
+## 1. A group
+
+- [x] 1.1 A closed row
+  - Verify: the closed row's own measurement.
+  Measured 2026-11-15: 4 of 4.
+- [x] 1.2 Another closed row
+  - Verify: a test that ran.
+`)
+
+	// A change whose Verify line wraps over three lines, with a record beside it naming a blocked row and an
+	// active goal held by a session.
+	write(t, filepath.Join(changes, "open-change", "tasks.md"), `# Tasks
+
+## 1. A group
+
+- [x] 1.1 A closed row
+  - Verify: the closed row's own measurement.
+- [ ] 1.2 An open row with a wrapped criterion
+  - Verify: the fixture names the row and
+    the count it must print,
+    and prints nothing else.
+- [ ] 1.3 Another open row
+  - Verify: a test that cannot pass without the work.
+
+## 2. Another group
+
+- [ ] 2.1 A row that waits on the transport
+  - Verify: the transport answers, and the answer is quoted.
+`)
+	write(t, filepath.Join(changes, "open-change", "work.json"), `{"goal":{"state":"active","reason":"the reader asked for the loop","at":"2026-11-15","holder":"session-7"},"tasks":{"1.3":{"files":["internal/openspec/workstate.go"],"notes":["the parser stops at a blank line"]},"2.1":{"block":{"reason":"the transport is not merged","whose":"another change"}}}}`)
+
+	// A change with open rows and no record at all: the checklist answers alone, and the goal is not invented.
+	write(t, filepath.Join(changes, "recordless-change", "tasks.md"), `# Tasks
+
+- [ ] 1.1 A row with no record beside it
+  - Verify: a test named in the row itself.
+`)
+
+	// An archived change is not open work, and a directory with no checklist is not a change either.
+	write(t, filepath.Join(changes, "archive", "2026-11-01-old-change", "tasks.md"), `# Tasks
+
+- [ ] 1.1 A row left open in an archived change
+  - Verify: nothing, because this change is archived.
+`)
+	write(t, filepath.Join(changes, "proposal-only-change", "proposal.md"), `# Proposal
+
+Why: nothing but a proposal.
+`)
+	return root
+}
+
+func TestOpenChangesAreTheOnesUnderChangesExcludingArchive(t *testing.T) {
+	got, err := openspec.ReadProject(fixture(t))
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	names := map[string]bool{}
+	for _, c := range got.Changes {
+		names[c.Name] = true
+	}
+	for _, want := range []string{"done-change", "open-change", "recordless-change"} {
+		if !names[want] {
+			t.Errorf("change %q is missing from the open changes: %v", want, names)
+		}
+	}
+	for _, never := range []string{"2026-11-01-old-change", "archive", "proposal-only-change"} {
+		if names[never] {
+			t.Errorf("%q is not open work and must not be answered as if it were: %v", never, names)
+		}
+	}
+}
+
+func TestCountsAndShareComeFromTheChecklistItself(t *testing.T) {
+	got, err := openspec.ReadProject(fixture(t))
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	byName := map[string]openspec.Change{}
+	for _, c := range got.Changes {
+		byName[c.Name] = c
+	}
+	open := byName["open-change"]
+	if open.Total != 4 || open.Closed != 1 || open.Open != 3 {
+		t.Errorf("open-change counts: want 1 closed of 4, got %d closed, %d open, %d total", open.Closed, open.Open, open.Total)
+	}
+	if open.Share != 25 {
+		t.Errorf("open-change share: want 25, got %d", open.Share)
+	}
+	done := byName["done-change"]
+	if done.Total != 2 || done.Closed != 2 || done.Open != 0 || done.Share != 100 {
+		t.Errorf("done-change counts: want 2 of 2 closed at 100, got %+v", done)
+	}
+	if _, hasNext := done.NextOpenRow(); hasNext {
+		t.Errorf("a change with every row closed has no next open row to hand")
+	}
+	// A change of no rows at all answers 0 of 0, and no share invented out of a division by nothing.
+	empty := openspec.Change{Name: "empty", Total: 0}
+	if _, hasNext := empty.NextOpenRow(); hasNext {
+		t.Errorf("an empty change has no next row")
+	}
+}
+
+func TestNextOpenRowIsTheFirstOpenRowInTheFilesOrderAndCarriesItsOwnVerifyLine(t *testing.T) {
+	got, err := openspec.ReadProject(fixture(t))
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	var open openspec.Change
+	for _, c := range got.Changes {
+		if c.Name == "open-change" {
+			open = c
+		}
+	}
+	row, found := open.NextOpenRow()
+	if !found {
+		t.Fatalf("open-change holds open rows and answers none")
+	}
+	if row.ID != "1.2" {
+		t.Errorf("next open row: want 1.2, got %q", row.ID)
+	}
+	if row.Title != "1.2 An open row with a wrapped criterion" {
+		t.Errorf("next open row title: %q", row.Title)
+	}
+	// The criterion wraps over three lines in the file and arrives as one sentence: a reader who is told to
+	// measure a thing cannot be handed half of it.
+	want := "the fixture names the row and the count it must print, and prints nothing else."
+	if row.Verify != want {
+		t.Errorf("wrapped Verify line:\n want %q\n got  %q", want, row.Verify)
+	}
+}
+
+func TestGoalStateAndHolderComeFromTheRecordAndNothingIsInventedForAChangeThatHasNone(t *testing.T) {
+	got, err := openspec.ReadProject(fixture(t))
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	byName := map[string]openspec.Change{}
+	for _, c := range got.Changes {
+		byName[c.Name] = c
+	}
+	open := byName["open-change"]
+	if open.Goal.State != "active" {
+		t.Errorf("goal state: want active, got %q", open.Goal.State)
+	}
+	if open.Goal.Reason != "the reader asked for the loop" {
+		t.Errorf("goal reason: %q", open.Goal.Reason)
+	}
+	if open.Goal.Holder != "session-7" {
+		t.Errorf("goal holder: %q", open.Goal.Holder)
+	}
+	if open.BlockedRows()["2.1"].Reason != "the transport is not merged" || open.BlockedRows()["2.1"].Whose != "another change" {
+		t.Errorf("a row declared blocked must arrive with its reason and whose hands it is in: %+v", open.BlockedRows())
+	}
+	recordless := byName["recordless-change"]
+	if recordless.Goal.State != "" {
+		t.Errorf("a change with no record has no goal state, and none is invented: %q", recordless.Goal.State)
+	}
+	if len(recordless.BlockedRows()) != 0 {
+		t.Errorf("a change with no record has no blocked rows: %+v", recordless.BlockedRows())
+	}
+	if recordless.Total != 1 || recordless.Closed != 0 {
+		t.Errorf("recordless-change counts: %+v", recordless)
+	}
+}
+
+// The record is written by the extension, so a broken one is a thing the reader has to be told about rather
+// than a thing answered with an empty state that looks like a state.
+func TestARecordThatIsNotReadSaysSoInsteadOfAnsweringAsIfItWereEmpty(t *testing.T) {
+	root := fixture(t)
+	write(t, filepath.Join(root, "openspec", "changes", "open-change", "work.json"), `{"goal": `)
+	got, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	var open openspec.Change
+	for _, c := range got.Changes {
+		if c.Name == "open-change" {
+			open = c
+		}
+	}
+	if open.RecordError == "" {
+		t.Fatalf("a record that is not JSON is reported, not read as no record: %+v", open)
+	}
+	if open.Total != 4 {
+		t.Errorf("a broken record does not unmake the checklist: %+v", open)
+	}
+}
+
+// A project with no OpenSpec root is an answer, not an error: the reader's status line is drawn in every chat,
+// and a chat whose project holds no planning state must still be drawn.
+func TestAProjectWithNoPlanningStateAnswersWithNoChanges(t *testing.T) {
+	root := t.TempDir()
+	got, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("ReadProject over a project with no openspec directory: %v", err)
+	}
+	if len(got.Changes) != 0 {
+		t.Errorf("want no changes, got %+v", got.Changes)
+	}
+}

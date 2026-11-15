@@ -73,6 +73,16 @@ var transitionalArrows = map[string]transitionalRow{
 		imports: nil,
 		because: "configuration is a leaf: it reads a settings file and knows nothing about the layers",
 	},
+	// The planning reader agent-works-until-the-change-closes (7.1) adds: the open changes of a project, their
+	// row counts and share, their goal state and their next open row, read off the files the extension writes.
+	// It is a leaf like internal/config - it names no layer and makes no call to the OpenSpec CLI - so the
+	// figures a reader reads and the figures an agent's tool answers are one reading of the same two files
+	// rather than two derivations that can drift. The centre asks it through a port the wiring fills (8.3), so
+	// no row of this table hands it a reach: a leaf reaches nothing, and nothing of the layers lives in it.
+	"internal/openspec": {
+		imports: nil,
+		because: "7.1: the planning reader is a leaf - it reads a project's openspec/ files, names no layer and reaches no package of this module",
+	},
 	"internal/telegram": {
 		imports: nil,
 		because: "the transport client is a leaf: it speaks Telegram's HTTP shapes and nothing else",
@@ -288,7 +298,7 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 			}
 		}
 		// Same shape as the guard itself: an import outside the row is reported, not tolerated.
-		if !rejectsImport(allowed, tc.pkg, tc.imports) {
+		if !rejectsImport(allowed, tc.imports) {
 			t.Errorf("%s: %s does not report %v as a violation, so %s cannot catch it", tc.name, tc.pkg, tc.imports, tc.ruleName)
 		}
 	}
@@ -310,15 +320,16 @@ func TestDependencyGuardRejectsAViolatingImport(t *testing.T) {
 	if !contains(violating, "internal/agent/pi") {
 		t.Fatalf("the import reader did not find the violating import: %v", imports)
 	}
-	if rejectsImport(finalArrows["internal/ui/telegram"].imports, "internal/ui/telegram", violating) {
+	if rejectsImport(finalArrows["internal/ui/telegram"].imports, violating) {
 		return
 	}
 	t.Fatal("a file importing internal/agent/pi from the centre was not refused by the guard's own reader")
 }
 
 // rejectsImport is the rule TestPackageDependencyArrows applies, factored out so the teeth can be
-// proven against imports that do not exist in the tree yet.
-func rejectsImport(allowed []string, pkg string, imports []string) bool {
+// proven against imports that do not exist in the tree yet. The package whose row is being applied is the
+// caller's to name in its failure; this reader only answers yes or no.
+func rejectsImport(allowed []string, imports []string) bool {
 	for _, imp := range imports {
 		if !contains(allowed, imp) {
 			return true

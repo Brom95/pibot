@@ -51,6 +51,10 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/manager":  core,
 		"internal/contract": core,
 		"internal/config":   core,
+		// The planning reader of 7.1: a leaf that reads a project's OpenSpec files. It belongs with the core
+		// because the figures it answers belong to no side - the centre reads it through a port, the interface
+		// side renders what the centre answers, and the reader's own status line is drawn from both.
+		"internal/openspec": core,
 		// The centre: orchestration. It may use the core; it may not reach into an implementation.
 		// The concrete agent side: translates pi into the generalized agent language.
 		"internal/agent/pi": agentSide,

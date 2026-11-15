@@ -1,0 +1,316 @@
+// Package openspec reads a project's planning state off its own files: which changes are open, how far the
+// checklist of each one has come, what its record says about the goal and about the rows that wait on something
+// else, and which row is next. It makes no call to the OpenSpec CLI and it knows nothing about the layers that
+// read it, so the figures a reader sees and the figures an agent's tool answers come from one reading of the
+// same two files.
+package openspec
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Goal is the state of a change's goal as its record holds it: active means the work is being carried on,
+// blocked means it cannot be carried on from this side, paused means someone with a hand on it chose to stop
+// it. An empty State is not a fourth state: it means the change keeps no record of a goal.
+type Goal struct {
+	State  string
+	Reason string
+	Holder string
+}
+
+// Block is a row declared blocked: why it waits, and whose hands the thing it waits on is in.
+type Block struct {
+	Reason string
+	Whose  string
+}
+
+// Row is one line of a checklist, with its number, its title (the number included, as the file writes it), and
+// the Verify line that says what closes it. A Verify line that wraps over lines in the file arrives as one
+// sentence: a criterion handed over in pieces cannot be measured.
+type Row struct {
+	ID     string
+	Title  string
+	Verify string
+	Done   bool
+}
+
+// Change is one open change: its counts and their share, the state of its goal, the rows that wait, the rows of
+// its checklist in the order the file holds them, and - when its record could not be read - what went wrong in
+// the words of the reader that failed.
+type Change struct {
+	Name        string
+	Total       int
+	Closed      int
+	Open        int
+	Share       int
+	Goal        Goal
+	RecordError string
+	Rows        []Row
+
+	blocked map[string]Block
+}
+
+// NextOpenRow is the first row of the checklist still open, in the order the file writes its rows. It is the
+// row a session would be handed next, and it is the row the reader's status line names when it says where the
+// work stands.
+func (c Change) NextOpenRow() (Row, bool) {
+	for _, r := range c.Rows {
+		if !r.Done {
+			return r, true
+		}
+	}
+	return Row{}, false
+}
+
+// BlockedRows are the rows the record says wait on something, keyed by row number. A record that could not be
+// read has no blocked rows, and the change's RecordError says why none is known.
+func (c Change) BlockedRows() map[string]Block {
+	out := make(map[string]Block, len(c.blocked))
+	for id, b := range c.blocked {
+		out[id] = b
+	}
+	return out
+}
+
+// Actionable is whether this change holds a row that can be worked now: open rows exist, and not every one of
+// them is declared waiting. It is the state the pushing at the settle boundary ends on, and the state a reader
+// reads as "nothing can move from this side".
+func (c Change) Actionable() bool {
+	for _, r := range c.Rows {
+		if r.Done {
+			continue
+		}
+		if _, waiting := c.blocked[r.ID]; !waiting {
+			return true
+		}
+	}
+	return false
+}
+
+// Project is a project directory as read for planning state: the changes that are open in it, in the order
+// their directories sort. A directory with no OpenSpec root answers with no changes rather than with an error:
+// a chat whose project holds no planning state still has to be drawn.
+type Project struct {
+	Root    string
+	Changes []Change
+}
+
+// archiveDir is the directory the CLI moves finished changes into. Its contents are history, not open work: an
+// archived change with a row left unticked is not a change the reader is being told still waits on.
+const archiveDir = "archive"
+
+var (
+	rowLine   = regexp.MustCompile(`^(\s*)- \[([ xX~\-])\]\s*(.*)$`)
+	rowID     = regexp.MustCompile(`^(\d+(?:\.\d+)?)[.)\s]`)
+	verifyTag = regexp.MustCompile(`(?i)^verify:\s*`)
+	// The evidence a closer writes under a closed row begins with the word it is measured in, and it is not part
+	// of what the row demands.
+	evidenceTag = regexp.MustCompile(`(?i)\bmeasured\s+\d{4}-`)
+	// A box holding only x or X, with any spacing, is done; every other marker - including ~ - reads as open,
+	// which is how the CLI itself reads it (measured against openspec show, 2026-11-15).
+	doneMarkers = map[string]bool{"x": true, "X": true}
+)
+
+// ReadProject reads the planning state of the project rooted at dir. It reads only files: no CLI call, no agent
+// question, no guess about a number the checklist does not hold.
+func ReadProject(dir string) (Project, error) {
+	root := filepath.Clean(dir)
+	project := Project{Root: root}
+	changesDir := filepath.Join(root, "openspec", "changes")
+	entries, err := os.ReadDir(changesDir)
+	if err != nil {
+		// No planning directory at all is an answer: this project holds no open change.
+		if os.IsNotExist(err) {
+			return project, nil
+		}
+		return project, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || name == archiveDir || strings.HasPrefix(name, ".") {
+			continue
+		}
+		names = append(names, name)
+	}
+	for _, name := range names {
+		changeDir := filepath.Join(changesDir, name)
+		tasks, err := os.ReadFile(filepath.Join(changeDir, "tasks.md"))
+		if err != nil {
+			// A directory holding a proposal and no checklist is a change that has not been broken into work
+			// yet: it carries no rows, so it is not open work the reader is asked to follow.
+			continue
+		}
+		change := Change{Name: name, Rows: parseTasks(string(tasks))}
+		for _, r := range change.Rows {
+			change.Total++
+			if r.Done {
+				change.Closed++
+			} else {
+				change.Open++
+			}
+		}
+		if change.Total > 0 {
+			change.Share = int(float64(change.Closed) / float64(change.Total) * 100)
+		}
+		change.blocked = map[string]Block{}
+		record, err := os.ReadFile(filepath.Join(changeDir, "work.json"))
+		switch {
+		case os.IsNotExist(err):
+			// No record beside the checklist is a state of the work, not an error: the checklist answers alone.
+		case err != nil:
+			change.RecordError = err.Error()
+		default:
+			if perr := parseRecord(record, &change); perr != nil {
+				change.RecordError = perr.Error()
+			}
+		}
+		project.Changes = append(project.Changes, change)
+	}
+	return project, nil
+}
+
+// parseTasks reads a checklist into rows, in the order the file writes them, and it reads a row the way this
+// repository writes one: the row line begins the row, the indented lines that follow continue it, and the
+// criterion arrives in either of the two shapes the repository and the tools use - "Verify:" at the end of the
+// row's own text with the sentence wrapping over the lines below it, or a "- Verify:" note line under the row.
+// The evidence a closer writes under a closed row ("Measured ...") is not part of the criterion, and a row with
+// no criterion is answered with none rather than with the row's own prose read back as one.
+func parseTasks(text string) []Row {
+	lines := strings.Split(text, "\n")
+	var rows []Row
+	for i := 0; i < len(lines); i++ {
+		m := rowLine.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		parts := []string{strings.TrimSpace(m[3])}
+		j := i + 1
+		for ; j < len(lines); j++ {
+			next := lines[j]
+			if rowLine.MatchString(next) {
+				break
+			}
+			if strings.TrimSpace(next) == "" {
+				// A blank line belongs to the row only while the next non-blank line is still indented under it.
+				k := j + 1
+				for k < len(lines) && strings.TrimSpace(lines[k]) == "" {
+					k++
+				}
+				if k >= len(lines) || (strings.TrimSpace(lines[k]) != "" && !strings.HasPrefix(lines[k], " ") && !strings.HasPrefix(lines[k], "\t")) {
+					break
+				}
+				j = k - 1
+				continue
+			}
+			if !strings.HasPrefix(next, " ") && !strings.HasPrefix(next, "\t") {
+				break
+			}
+			parts = append(parts, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(next), "-")))
+		}
+		rows = append(rows, splitRow(m[2], parts))
+	}
+	return rows
+}
+
+// splitRow puts the folded text of a row into its number, its title, its criterion and its evidence. The
+// criterion begins at the first "Verify:" anywhere in the row's text - the row line itself, or a note line
+// under it - and ends where a "Measured" line begins, which is the closer's evidence rather than the row's
+// demand. Text before the criterion is the title, its number included, because that is how the file writes it.
+func splitRow(marker string, parts []string) Row {
+	full := parts
+	joined := ""
+	for _, p := range full {
+		joined = joinFold(joined, p)
+	}
+	id := joined
+	if hit := rowID.FindStringSubmatch(joined); hit != nil {
+		id = hit[1]
+	}
+	row := Row{ID: id, Title: joined, Done: doneMarkers[marker]}
+	lower := strings.ToLower(joined)
+	at := strings.Index(lower, "verify:")
+	if at < 0 {
+		// No criterion in the row's own text: a note line written as its own part may still carry one.
+		for _, p := range full[1:] {
+			if verifyTag.MatchString(p) {
+				at = strings.Index(lower, strings.ToLower(p))
+				break
+			}
+		}
+	}
+	if at < 0 {
+		return row
+	}
+	criterion := strings.TrimSpace(joined[at:])
+	criterion = strings.TrimSpace(verifyTag.ReplaceAllString(criterion, ""))
+	title := strings.TrimSpace(joined[:at])
+	// The closer writes its evidence as a separate line, and the row's prose can run into it when the criterion
+	// wrapped: cut the criterion where an evidence sentence begins, and keep the title as the file wrote it.
+	if cut := evidenceTag.FindStringIndex(criterion); cut != nil {
+		criterion = strings.TrimSpace(criterion[:cut[0]])
+	}
+	row.Title = title
+	row.Verify = criterion
+	return row
+}
+
+// joinFold closes a line fold: the checklist wraps a long criterion over lines for a human reader, and the
+// measurement it asks for is one sentence.
+func joinFold(head, tail string) string {
+	switch {
+	case head == "":
+		return tail
+	case tail == "":
+		return head
+	default:
+		return head + " " + tail
+	}
+}
+
+// recordShape is the file the extension writes beside the checklist: the goal, and per row the files it touches,
+// the notes about it, and any block with its reason and whose hands it is in. Only the shape this reader needs
+// is decoded; the rest is left where it is.
+type recordShape struct {
+	Goal *struct {
+		State  string `json:"state"`
+		Reason string `json:"reason"`
+		Holder string `json:"holder"`
+	} `json:"goal"`
+	Tasks map[string]struct {
+		Block *struct {
+			Reason string `json:"reason"`
+			Whose  string `json:"whose"`
+		} `json:"block"`
+	} `json:"tasks"`
+}
+
+func parseRecord(body []byte, change *Change) error {
+	var shape recordShape
+	if err := json.Unmarshal(body, &shape); err != nil {
+		return err
+	}
+	if shape.Goal != nil {
+		change.Goal = Goal{State: strings.TrimSpace(shape.Goal.State), Reason: strings.TrimSpace(shape.Goal.Reason), Holder: strings.TrimSpace(shape.Goal.Holder)}
+	}
+	for id, entry := range shape.Tasks {
+		if entry.Block == nil {
+			continue
+		}
+		change.blocked[strings.TrimSpace(id)] = Block{Reason: strings.TrimSpace(entry.Block.Reason), Whose: strings.TrimSpace(entry.Block.Whose)}
+	}
+	return nil
+}
+
+// Share is the share of a change's rows that are closed, as the reader's status line says it.
+func (c Change) ShareText() string {
+	if c.Total == 0 {
+		return "no rows"
+	}
+	return strconv.Itoa(c.Closed) + "/" + strconv.Itoa(c.Total) + " (" + strconv.Itoa(c.Share) + "%)"
+}
