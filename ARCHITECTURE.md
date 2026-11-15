@@ -140,5 +140,7 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   requires a new row with a reason.
 - The durable run record has one home now: `internal/manager/runledger_store.go` holds the document shape,
   the temporary-file-plus-rename writer and its file mode, and answers the durability seam the resume
-  director asks for. What the bridge keeps is this deployment's choice of where the file sits and the
-  conversion of a Telegram chat number into a `contract.ConversationID`.
+  director asks for. The composition root raises the store and hands it to the side that reads it (the
+  first piece of row 5.2's run-ownership slice), with its path spelling held by a guard test in
+  `internal/app`; what the interface side keeps is the conversion of a Telegram chat number into a
+  `contract.ConversationID`, and nothing else.

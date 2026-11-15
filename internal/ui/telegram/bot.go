@@ -608,7 +608,7 @@ var ErrNoSettingsFile = errors.New("this configuration was not loaded from a fil
 // New builds the bridge out of what the wiring raised: the settings in this side's own shape, the
 // transport its words travel on, the orchestration whose doors it stores, and the store that writes
 // back the one setting it learns from the traffic.
-func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore) (*Bot, error) {
+func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore) (*Bot, error) {
 	// Row 16.10 of layered-module-architecture: the transport and the orchestration arrive built. The
 	// bridge used to raise both - `telegram.New` and `manager.NewManager` stood in these three lines -
 	// and the composition root raises them now, because a bridge that constructs its own transport and
@@ -619,8 +619,15 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if pm == nil {
 		return nil, fmt.Errorf("no orchestration was handed to the bridge")
 	}
+	// The run record arrives built for the same reason the transport and the orchestration do: the
+	// document says which runs are open, and a layer that reads it must not be the layer that decides
+	// it exists. The wording stays the bridge's own, so an operator reading the failure still learns
+	// what is missing in the words this layer speaks.
+	if runs == nil {
+		return nil, fmt.Errorf("no run record was handed to the bridge")
+	}
 	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}}
-	b.runs = newRunLedger(b.runLedgerFile())
+	b.runs = runs
 	b.runs.Load()
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
@@ -1228,11 +1235,11 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 	}
 }
 
-// Run wires the bot from config and runs it: it builds the transport and the
-// manager, connects the manager output bus to the run stream, and serves the
-// Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore) (*Bot, error) {
-	b, err := New(cfg, tg, pm, store)
+// Run wires the bot from what the root hands it and runs it: the transport, the orchestration and
+// the run record all arrive built (row 16.10 raised the first two in the root, row 5.2's run slice
+// the third), and Run serves the Telegram update loop until ctx is cancelled.
+func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore) (*Bot, error) {
+	b, err := New(cfg, tg, pm, store, runs)
 	if err != nil {
 		return nil, err
 	}

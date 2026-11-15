@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -131,6 +132,16 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 // settings file on this side of the boundary, so the refusal the settings package makes for a
 // configuration that was never loaded from a file is restated as the interface side's own sentence and
 // the bridge logs the words it logged before.
+// runRecordFileFor names the document the run record lives in. The path is not a new decision: it is
+// the one the interface side built its store from until this root took the building over, the state
+// directory of the configured state file plus the file named pibot-runs.json. The guard test in this
+// package (run_record_path_test.go) refuses if the two spellings ever part, because a moved run
+// document is a lost daemon: the resume rules of rows 11.x read the runs that were open when the
+// process stopped, and they can only read them where the previous process wrote them.
+func runRecordFileFor(cfg *config.Config) string {
+	return filepath.Join(filepath.Dir(cfg.StateFile), "pibot-runs.json")
+}
+
 func settingsForConfig(cfg *config.Config) (*bridge.Settings, bridge.SettingsStore) {
 	return &bridge.Settings{
 		StateFile:             cfg.StateFile,
@@ -179,7 +190,14 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	settings, store := settingsForConfig(cfg)
-	bridge, err := bridge.Run(ctx, settings, tg, centre, store)
+	// The run record is raised by this root and handed to the side that reads it, rather than being
+	// raised there (row 5.2 of layered-module-architecture, the run-ownership slice, first piece).
+	// Measured before the move, so the piece is not mistaken for a fix of a divergence: exactly one
+	// store instance ran, built by the interface side, and the centre's resume director was handed that
+	// same ledger by reference - so nothing here changes what is written, or by whom. What changes is
+	// who decides that the document exists at all.
+	runs := manager.NewRunLedgerStore(runRecordFileFor(cfg))
+	bridge, err := bridge.Run(ctx, settings, tg, centre, store, runs)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err
