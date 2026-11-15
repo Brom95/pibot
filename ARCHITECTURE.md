@@ -111,7 +111,9 @@ still for, for four minutes, on the way to a restart its own run had asked for.
 
 ## What is still transitional, stated as debt
 
-- **The bridge is no longer a package.** Row 16.14 of `layered-module-architecture` (Decision 18) moved it
+- **The bridge is no longer a package.** Row 16.14 of `layered-module-architecture` (Decision 18; the change
+  is archived as `2026-11-15-layered-module-architecture`, and its spec delta is the live
+  `openspec/specs/layer-boundaries/spec.md`) moved it
   under the concrete interface side, so the screens, the update loop and the delivery cadence are one
   package: `internal/ui/telegram`, 11 227 production lines in 34 files and 23 329 lines of tests of its own
   in 125 files, 173 methods on `*Bot`. What it still holds — the drafts, the batches, the buffer windows, the
@@ -128,13 +130,26 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   declared in an adapter; `internal/agent/pi` is named by exactly one production package, `internal/app`, the
   composition root, which is what the rule allows a root to do and what its arrow row declares with the task
   that put it there.
-- `internal/manager` holds the centre's side of the seam — `Centre` answers ten of `ui.Host`'s 13 asks
+- `internal/manager` holds the centre's side of the seam, and it answers all thirteen of `ui.Host`'s asks
   once it is handed the doors (`NewCentreFor` raises it over the orchestration the daemon is already
-  running: `Menu` projects the package's own command answer, `StartRun` and `EndRun` write and close the
-  one run record, `Sessions` answers the catalogue as state, `Submit` sends what a reader said through
+  running: `Menu` projects the agent's own command answer through `Doors.Commands`, `StartRun` and `EndRun`
+  write and close the one run record, `Sessions` answers the catalogue as state, `Submit` sends what a
+  reader said through
   the orchestration's own prompt path, and that last one refuses a prompt carrying media because the core
-  has no ask that resolves a media handle into what the agent side is asked with). Two asks refuse by
-  name: `Screens` and `Pressed`.
+  has no ask that resolves a media handle into what the agent side is asked with). The last two asks came
+  in the shape the boundary allows rather than the shape the seam first asked with. `Screens` answers
+  `ui.View` values - an identity, whether this conversation can be shown that view, and a barrier code
+  naming the state that closes it - because `ui.Screen` carries a title and rows that carry keys, and the
+  spec gives a sentence shown to a reader to the layer that shows it and a key to the layer that mints one;
+  `manager.ScreenIDs` is cross-checked against this module's own drawing entry points in both directions by
+  `internal/ui/telegram/screen_inventory_test.go`, so neither side can drift into naming a screen the other
+  does not have. `Pressed` arrives as `ui.PressedIntent` - the owner of the control and the item inside that
+  owner - because a callback key is minted where the transport's byte rules live; the centre acts for the
+  owners whose meaning it holds (`manager.PressedOwners`: `detail`, `statusline`) and refuses any other
+  owner by name, and a statusline press reads the chat document before it flips anything, so the press
+  states an intent rather than a value some screen had computed for itself. What refuses is a case rather
+  than an ask now: an identity with no chat behind it, a store or a door the centre was not handed, or a
+  prompt carrying media.
 - **The seam is stood in the running daemon, and what that has and has not spent is counted here.** The
   composition root raises the centre's side of the seam over the orchestration it has already raised
   (`manager.NewCentreFor`, internal/app/app.go:204) and hands it to the interface side, which refuses to
@@ -144,13 +159,16 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   are answered but not yet asked: the interface side still reaches them through the orchestration's ports,
   at 272 sites across 68 names, and a bridge assembled by hand (a test's) has no centre and travels those
   same ports - two doors onto one store, never two answers. The remaining debt is that consumption, not the
-  answers, and row 5.2 is what spends it. The refusals are written against the tree as it stands (commit
+  answers: row 5.2 closed with every ask answered, and the asks the bridge still asks through the
+  orchestration's ports are the debt that is left. The refusals are written against the tree as it stands
+  (commit
   54fa373, then the doors commit), and they name their own blockers: the run's store is built by the root and
   reached by the interface side at 136 production sites, while the centre's own machinery operates on the
   same ledger handed to it by reference (measured: one store instance, one document, no second copy to
   diverge); the per-record session drop left the seam on the reader's decision of 2026-11-15 because no
-  screen offers it; the meaning of a pressed key is composed where the keys are minted; and the offer a
-  reader is shown is composed in the interface side's menu and session files. `ui.Presenter` stays unwired by
+  screen offers it; a callback key stays where the transport mints it, which is why a press travels as an
+  intent and not as a key; and the offer a reader is shown is composed in the interface side's menu and
+  session files. `ui.Presenter` stays unwired by
   the root for the same reason until that composition has one home.
 - Identity conversions between a transport identity and a shared one are legal only where the table
   declares them (`contract.ConversationID` ↔ `int64`, the `ui` boundary records). A new conversion
