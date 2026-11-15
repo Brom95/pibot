@@ -131,7 +131,8 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   seven by name — and no production path constructs it. The daemon the reader talks to therefore answers none of
   those asks; the interface side still asks the centre through its ports rather than through `ui.Host`. A package that is correct and unused is
   still debt, and row 5.2 is what spends it: the seven refusals are now written against the tree as it stands (commit 54fa373), and they name their own
-  blockers - the run has two holders (the interface side's delivery ledger at 136 production sites, the centre's record at 2), the per-record session drop
+  blockers - the run's store is built by the interface side and reached there at 136 production sites, while the centre's own machinery operates on the
+  same ledger handed to it by reference (measured: one store instance, one document, no second copy to diverge), the per-record session drop
   left the seam on the reader's decision of 2026-11-15 because no screen offers it, the meaning of a pressed key is composed where the keys are minted, and the offer a reader is shown is composed in
   the interface side's menu and session files. `ui.Presenter` stays unwired by the root for the same reason until that composition has one home.
 - Identity conversions between a transport identity and a shared one are legal only where the table
