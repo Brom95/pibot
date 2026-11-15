@@ -18,6 +18,7 @@ import (
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
+	"github.com/brom/pibot/internal/ui"
 )
 
 type Bot struct {
@@ -144,6 +145,13 @@ type Bot struct {
 	// disk rather than from memory that no longer exists. The bridge holds a pointer to it
 	// and no rule of its own about it; the record's rules and its writer are the centre's.
 	runs *manager.RunLedgerStore
+	// host is the centre's side of the seam (ui.Host), handed by the composition root over the very
+	// orchestration this bridge already asks through: the one value that answers what a bridge may ask
+	// about a conversation. The daemon is always handed one, and the asks the centre already answers are
+	// asked through it. A bridge assembled by hand - a test's bridge, which builds its own fields - is
+	// not, and those asks then travel the orchestration's ports instead, which reach the same store the
+	// centre answers from. Two doors, one answer behind them, and no second copy of the answer.
+	host ui.Host
 	// delivery holds the identities this bridge recorded for the messages it
 	// delivered, and only this package can read them (row 14.8).
 	delivery deliveryHandles
@@ -608,7 +616,7 @@ var ErrNoSettingsFile = errors.New("this configuration was not loaded from a fil
 // New builds the bridge out of what the wiring raised: the settings in this side's own shape, the
 // transport its words travel on, the orchestration whose doors it stores, and the store that writes
 // back the one setting it learns from the traffic.
-func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore) (*Bot, error) {
+func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host ui.Host) (*Bot, error) {
 	// Row 16.10 of layered-module-architecture: the transport and the orchestration arrive built. The
 	// bridge used to raise both - `telegram.New` and `manager.NewManager` stood in these three lines -
 	// and the composition root raises them now, because a bridge that constructs its own transport and
@@ -626,8 +634,16 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if runs == nil {
 		return nil, fmt.Errorf("no run record was handed to the bridge")
 	}
+	// The seam's side of the centre is handed for the same reason the transport, the orchestration and
+	// the run record are: a bridge that reaches past the seam decides for itself what it may ask, which
+	// is the shape this change exists to end. A bridge assembled by hand in a test sets the field
+	// directly and never passes through here.
+	if host == nil {
+		return nil, fmt.Errorf("no centre was handed to the bridge")
+	}
 	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = runs
+	b.host = host
 	b.runs.Load()
 	ctx := context.Background()
 	// A failed deleteWebhook (e.g. a transient Telegram API error) must not take
@@ -1238,8 +1254,8 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 // Run wires the bot from what the root hands it and runs it: the transport, the orchestration and
 // the run record all arrive built (row 16.10 raised the first two in the root, row 5.2's run slice
 // the third), and Run serves the Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore) (*Bot, error) {
-	b, err := New(cfg, tg, pm, store, runs)
+func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore, runs *manager.RunLedgerStore, host ui.Host) (*Bot, error) {
+	b, err := New(cfg, tg, pm, store, runs, host)
 	if err != nil {
 		return nil, err
 	}
@@ -2556,8 +2572,46 @@ func (b *Bot) handleDetailCallback(ctx context.Context, cb *telegram.TelegramCal
 	if !ok {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, "Invalid option.", "", nil)
 	}
-	b.verbosity.SetDetailLevel(chatID, stream, level)
+	if b.host != nil {
+		if err := b.host.SetDetail(ctx, chatRef(chatID), stream, string(level)); err != nil {
+			return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedSetDetailLevel, err.Error()), "", nil)
+		}
+	} else {
+		b.verbosity.SetDetailLevel(chatID, stream, level)
+	}
 	return b.SendDetailLevelMenu(ctx, chatID, stream, cb)
+}
+
+// detailLevels asks what this conversation can be made to show, stream by stream. The daemon's bridge is
+// handed the centre by the composition root, and this is one of the asks the centre answers today - from
+// the verbosity store it owns, in the centre's own stream and level names. The answer is turned back into
+// the shape this layer renders with, because the wording of the menu stays here.
+//
+// A bridge assembled by hand - a test's bridge, which sets its fields directly - holds no centre, and its
+// ask then travels the orchestration's settings port. Both doors reach one store, which is why this is a
+// convenience for tests rather than a second answer: no value is decided twice.
+func (b *Bot) detailLevels(ctx context.Context, chatID int64) (manager.DetailLevels, error) {
+	if b.host == nil {
+		return b.verbosity.DetailLevels(chatID), nil
+	}
+	rows, err := b.host.Details(ctx, chatRef(chatID))
+	if err != nil {
+		return manager.DetailLevels{}, err
+	}
+	levels := *manager.DefaultDetailLevels()
+	for _, row := range rows {
+		parsed, ok := manager.DetailLevelFromString(row.Active)
+		if !ok {
+			return manager.DetailLevels{}, fmt.Errorf("the centre answered stream %q with a level it does not name: %q", row.Stream, row.Active)
+		}
+		switch row.Stream {
+		case manager.StreamThinking:
+			levels.Thinking = parsed
+		case manager.StreamToolAction:
+			levels.ToolAction = parsed
+		}
+	}
+	return levels, nil
 }
 
 // SendStatuslineMenu shows the statusline submenu with element submenus. The press that led here, when there
@@ -2685,7 +2739,10 @@ func (b *Bot) handleStatuslineVisibility(ctx context.Context, cb *telegram.Teleg
 // SendDetailMenu shows the chat's detail menu: the two stream levels, the statusline, the delivery
 // cadence, and the way back.
 func (b *Bot) SendDetailMenu(ctx context.Context, chatID int64, cb *telegram.TelegramCallbackQuery) error {
-	levels := b.verbosity.DetailLevels(chatID)
+	levels, err := b.detailLevels(ctx, chatID)
+	if err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedReadDetailLevels, err.Error()), "", nil)
+	}
 	enabled := b.statusline.StatusLineEnabled(chatID)
 	cadence := b.cadenceCode(chatID)
 	// The words a reader of this menu reads are the interface's, so they are asked for by code and not
@@ -2773,7 +2830,10 @@ func (b *Bot) handleCadenceSet(ctx context.Context, cb *telegram.TelegramCallbac
 // SendDetailLevelMenu shows the level submenu for a single stream, offering
 // off/summary/full with the current level marked.
 func (b *Bot) SendDetailLevelMenu(ctx context.Context, chatID int64, stream string, cb *telegram.TelegramCallbackQuery) error {
-	levels := b.verbosity.DetailLevels(chatID)
+	levels, err := b.detailLevels(ctx, chatID)
+	if err != nil {
+		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedReadDetailLevels, err.Error()), "", nil)
+	}
 	current := levels.ToolAction
 	if stream == detailStreamThinking {
 		current = levels.Thinking

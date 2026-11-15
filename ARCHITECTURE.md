@@ -133,15 +133,24 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   one run record, `Sessions` answers the catalogue as state, `Submit` sends what a reader said through
   the orchestration's own prompt path, and that last one refuses a prompt carrying media because the core
   has no ask that resolves a media handle into what the agent side is asked with). Two asks refuse by
-  name: `Screens` and `Pressed`. No production
-  path constructs it, so the daemon the reader talks to still answers none of
-  those asks; the interface side still asks the centre through its ports rather than through `ui.Host`. A package that is correct and unused is
-  still debt, and row 5.2 is what spends it: the remaining refusals are now written against the tree as it stands (commit 54fa373, and the doors
-  commit after it), and they name their own
-  blockers - the run's store is built by the interface side and reached there at 136 production sites, while the centre's own machinery operates on the
-  same ledger handed to it by reference (measured: one store instance, one document, no second copy to diverge), the per-record session drop
-  left the seam on the reader's decision of 2026-11-15 because no screen offers it, the meaning of a pressed key is composed where the keys are minted, and the offer a reader is shown is composed in
-  the interface side's menu and session files. `ui.Presenter` stays unwired by the root for the same reason until that composition has one home.
+  name: `Screens` and `Pressed`.
+- **The seam is stood in the running daemon, and what that has and has not spent is counted here.** The
+  composition root raises the centre's side of the seam over the orchestration it has already raised
+  (`manager.NewCentreFor`, internal/app/app.go:204) and hands it to the interface side, which refuses to
+  start without one ("no centre was handed to the bridge"). Counted in the running bridge: two of the
+  thirteen asks are asked through the seam (`Details`, `SetDetail` — two sites in internal/ui/telegram/bot.go),
+  and the detail screens the reader opens are drawn from the centre's answer. The other eight answered asks
+  are answered but not yet asked: the interface side still reaches them through the orchestration's ports,
+  at 272 sites across 70 names, and a bridge assembled by hand (a test's) has no centre and travels those
+  same ports - two doors onto one store, never two answers. The remaining debt is that consumption, not the
+  answers, and row 5.2 is what spends it. The refusals are written against the tree as it stands (commit
+  54fa373, then the doors commit), and they name their own blockers: the run's store is built by the root and
+  reached by the interface side at 136 production sites, while the centre's own machinery operates on the
+  same ledger handed to it by reference (measured: one store instance, one document, no second copy to
+  diverge); the per-record session drop left the seam on the reader's decision of 2026-11-15 because no
+  screen offers it; the meaning of a pressed key is composed where the keys are minted; and the offer a
+  reader is shown is composed in the interface side's menu and session files. `ui.Presenter` stays unwired by
+  the root for the same reason until that composition has one home.
 - Identity conversions between a transport identity and a shared one are legal only where the table
   declares them (`contract.ConversationID` ↔ `int64`, the `ui` boundary records). A new conversion
   requires a new row with a reason.

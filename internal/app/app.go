@@ -197,7 +197,12 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	// same ledger by reference - so nothing here changes what is written, or by whom. What changes is
 	// who decides that the document exists at all.
 	runs := manager.NewRunLedgerStore(runRecordFileFor(cfg))
-	bridge, err := bridge.Run(ctx, settings, tg, centre, store, runs)
+	// The seam's side of the centre is raised over the orchestration that is already running, and handed
+	// to the interface side (row 7.1 raised the transport and the orchestration here; this is the rest of
+	// what that raise was for). A daemon whose bridge was never handed a centre would refuse to start, so
+	// the asks the centre answers are asked through the seam rather than around it.
+	host := manager.NewCentreFor(centre, runs)
+	bridge, err := bridge.Run(ctx, settings, tg, centre, store, runs, host)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

@@ -28,6 +28,12 @@ const (
 	// daemon was never wired with. The phrase is here; the reason it introduces is the bridge's, because
 	// only the bridge knows which capability it was left without.
 	FailedSessionCapabilityAbsent Code = "failed-because-the-session-capability-is-absent"
+	// FailedReadDetailLevels and FailedSetDetailLevel are the two refusals of the seam's detail asks: the
+	// bridge asks the centre what a conversation can be made to show, and the centre says it cannot - or
+	// answers with something this layer cannot read as a level. The phrase is the interface's, the reason
+	// is the centre's, and a menu of defaults a reader cannot change is worse than being told so.
+	FailedReadDetailLevels Code = "failed-to-read-what-this-chat-can-show"
+	FailedSetDetailLevel   Code = "failed-to-change-what-this-chat-shows"
 )
 
 var refusalSentences = map[Code]string{
@@ -48,6 +54,8 @@ var refusalSentences = map[Code]string{
 	FailedCreateDirectory:         "Failed to create directory: ",
 	FailedAttachToProject:         "Failed to attach to project: ",
 	FailedSessionCapabilityAbsent: "Sessions are not available here: ",
+	FailedReadDetailLevels:        "Could not read what this chat shows: ",
+	FailedSetDetailLevel:          "Could not change what this chat shows: ",
 }
 
 func init() {
