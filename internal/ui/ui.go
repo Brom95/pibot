@@ -20,6 +20,7 @@ package ui
 
 import (
 	"context"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -183,17 +184,36 @@ type RunView struct {
 	Truncated bool
 }
 
-// SessionRow is one session in the reader's session list: the row's label, the session handle
-// the interface may act on, and what the row says about the session without naming a file.
+// SessionRow is one session in the list a conversation is shown, stated as state rather than as the
+// line a reader reads: the identity the record carries, whether this is the session the conversation is
+// on now, and what the agent side says about the session in its own bytes.
 //
-// It stands for today's sessionListKeyboard entry rendering over pi.SessionEntry, where a
-// session's label is the agent's own name when the agent was given one and the first message
-// otherwise.
+// The row used to carry a Label and a Summary, and it no longer does: the spec of this change gives a
+// sentence shown to a user to the layer that shows it, and a button line - a clock glyph, the agent's
+// name or the first message, the truncation, the order the two halves read - is a sentence. So the
+// centre answers what a session is, and the interface layer words it. That is also the reason the
+// agent's own title is carried unchanged: a name exactly as an agent program spells it is the agent
+// adapter's answer, and no layer between them may improve its spelling.
 type SessionRow struct {
-	Label   string
-	Ref     string
-	Active  bool
-	Summary string
+	// Ref is the identity the store gave the record. The interface acts on it; no reader sees it.
+	Ref string
+
+	// Active reports that this is the session the conversation is answering in now.
+	Active bool
+
+	// Name is the agent's own title for the session, empty when it has none. An empty Name means
+	// the agent was never given one, not that its name was cleared - the agent records that difference.
+	Name string
+
+	// FirstPrompt is the first thing a user said in that session, as the record holds it.
+	FirstPrompt string
+
+	// LastActiveAt is when the record last moved, as the record reports it.
+	LastActiveAt time.Time
+
+	// Turns and Waiting are the agent's own counts, carried for an interface that shows them.
+	Turns   int
+	Waiting int
 }
 
 // ModelRow is one model a reader could be told to run, in the agent's own identifiers.
@@ -238,7 +258,8 @@ type Host interface {
 	// limit already applied by whoever composes the answer.
 	Menu(ctx context.Context, c contract.ConversationID) (Menu, error)
 
-	// Sessions answers the rows of this conversation's session list.
+	// Sessions answers the sessions this conversation can be moved onto, as records rather than as
+	// lines: identity, which one it is on now, and what the agent side says about each.
 	Sessions(ctx context.Context, c contract.ConversationID) ([]SessionRow, error)
 
 	// Details answers what this conversation can be made to show, stream by stream.

@@ -136,13 +136,48 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 	return nil, c.refuse("Screens", "the set of views a conversation may navigate is composed where the screens are drawn, and this centre holds no part of that composition", "5.2 moves that composition ask by ask, with the screens still drawn on the interface side")
 }
 
-// Sessions refuses, and its reason is not the one it used to carry: reading the catalogue is the
-// centre's own ask since 3.4 moved it onto agent.SessionCatalog, so the seam package no longer holds
-// this question at all. What still lives on the interface side is the composition of the row a reader is
-// shown - which record, what its button says, which session the conversation is on - and answering
-// here while that side composes the same rows would be two places spelling one screen.
+// Sessions answers the sessions this conversation can be moved onto. The catalogue is already this
+// centre's own ask (agent.SessionCatalog, row 3.4) and the project a conversation works in is what the
+// bindings hold, so the answer comes out of state this package keeps: a record's identity, which session
+// the conversation is on, and what the agent side says about each record, in the agent's own bytes.
+//
+// Two things are deliberately absent. The line a reader reads - wording, the clock glyph, the truncation,
+// the order the halves of a title read - is produced by the interface layer, which is what the
+// layer-boundaries spec says about a sentence shown to a user (see ui.SessionRow for the shape that
+// change made). And the order a listing is shown in is presentation, not fact, so the rows come back in
+// the catalogue's own order and the interface orders them.
 func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]ui.SessionRow, error) {
-	return nil, c.refuse("Sessions", "the catalogue reads are already this centre's ask (agent.SessionCatalog, 3.4), but the rows a reader is shown are still composed on the interface side", "5.2 moves the composition of a session row here, so one place spells the screen")
+	if c.doors.Catalog == nil {
+		return nil, c.refuse("Sessions", "this centre was handed no door onto the session catalogue - it holds no catalogue of its own", "the one that raises this centre hands Doors.Catalog (see NewCentreFor), which is the orchestration's own ask to the agent side")
+	}
+	if c.bindings == nil {
+		return nil, c.refuse("Sessions", "this centre holds no conversation bindings, so it cannot say which project's sessions this conversation is shown", "5.1 moved the conversation document here; a centre raised without it cannot answer this ask")
+	}
+	chatID, ok := conv.Int64()
+	if !ok {
+		return nil, c.refuse("Sessions", "the conversation identity handed to this centre does not carry a chat the bindings are keyed by", "whoever produced this conversation handed over an identity this centre cannot read")
+	}
+	st := c.bindings.Get(chatID)
+	if st == nil || st.Dir == "" {
+		return nil, c.refuse("Sessions", "this conversation is not bound to a project directory, so there is no listing to answer for it", "a conversation the reader never pointed at a project has no sessions to list; answering with an empty list would reach the reader as 'this project has none'")
+	}
+	metas, err := c.doors.Catalog.Sessions(ctx, st.Dir)
+	if err != nil {
+		return nil, fmt.Errorf("the centre could not ask the agent side for the sessions of %s: %w", st.Dir, err)
+	}
+	rows := make([]ui.SessionRow, 0, len(metas))
+	for _, m := range metas {
+		rows = append(rows, ui.SessionRow{
+			Ref:          string(m.Ref),
+			Active:       m.Current,
+			Name:         m.Name,
+			FirstPrompt:  m.FirstPrompt,
+			LastActiveAt: m.LastActiveAt,
+			Turns:        m.Turns,
+			Waiting:      m.Waiting,
+		})
+	}
+	return rows, nil
 }
 
 // The ask to drop one named session record is gone from the seam (internal/ui/ui.go), and with it

@@ -26,6 +26,12 @@ type Doors struct {
 	// piece of row 5.2's run-ownership slice) and hands it here, so the run a reader's message opens
 	// and the run the centre's resume rules read are one record, not two that happen to agree.
 	Runs *RunLedgerStore
+
+	// Catalog is the door onto the sessions the agent side holds: a listing for a directory, one record
+	// by reference, and the sweep of settled records. The orchestration implements agent.SessionCatalog
+	// (session_catalog.go:18 says so at compile time) and asks the agent adapter through it, so the
+	// centre's session answers read the same catalogue the interface side reads today.
+	Catalog agent.SessionCatalog
 }
 
 // commandAnswer is the door's shape. Manager satisfies it, which is what keeps the answer single-source:
@@ -51,6 +57,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m}
 	return c
 }
