@@ -1239,9 +1239,28 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, prompt agent.Promp
 }
 
 func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []ImageContent, attachments []string) error {
+	return m.sendPromptPath(ctx, chatID, dir, m.readerPrompt(text, images, attachments, false))
+}
+
+// sendPromptPath is one prompt's road through this centre, whichever side of the conversation it came
+// from: the reader's own words, the ask for an answer the run did not write, the notice about a cut turn.
+// The prompt arrives with its purpose, and nothing here reads or writes a sentence: what a prompt is
+// parked with, what joins a run in flight, and what is sent are all one shape, so a notice that waits in
+// the queue keeps the reason it was sent for instead of a wording chosen at the moment it was written
+// down. (Row 16.5: the sentence the agent hears is composed by the side that speaks the agent's language,
+// at the moment the prompt leaves.)
+func (m *Manager) sendPromptPath(ctx context.Context, chatID int64, dir string, p agent.Prompt) error {
 	s, err := m.GetSession(ctx, chatID, dir)
 	if err != nil {
 		return err
+	}
+	// The bound and the correlation id are the centre's, not the sender's: a prompt that stated neither
+	// still waits as long as this centre waits, and still travels with the id of the update that produced it.
+	if p.Patience == 0 {
+		p.Patience = time.Duration(m.agentWaitBound())
+	}
+	if p.Trace == "" {
+		p.Trace = contract.TraceIDFrom(ctx)
 	}
 	// Row 12.13: a message the reader sent is a new run, and a held ending does not get to hold the
 	// reader message behind it. The held run closes with the fallback its ask failed to replace, and the
@@ -1259,7 +1278,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		// sentence behind itself. The park below stays what it always was: the fallback for a text the agent
 		// did not take into the run, and for a command, which pi does not allow under steering at all
 		// (docs/rpc-commands.md:48, and steerableText keeps that rule in the centre).
-		if s.steerReaderMessageLocked(ctx, chatID, text, attachments, images) {
+		if s.steerPromptLocked(ctx, chatID, p) {
 			return nil
 		}
 		// The reader spoke, and it is his speaking - not the door his text took - that restarts the chain of
@@ -1268,9 +1287,9 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		// correlation id it was parked with so the eventual handoff stays
 		// traceable to the Telegram update that produced it.
 		s.readerSpokeLocked()
-		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
+		s.queue.Park(p)
 		s.promptArrival = ArrivalWaiting
-		Trace(ctx, chatID, "park", text)
+		Trace(ctx, chatID, "park", p.Text)
 		return nil
 	}
 	s.Status = "running"
@@ -1286,12 +1305,21 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// and a message the agent has to read as a command cannot carry it - that notice stays owed. Whether
 	// this agent could carry it is the concrete side's answer (live.go frame), and it comes back on the
 	// send rather than being decided here by rewriting the text.
-	carryNotice := m.takeRestartNotice(chatID)
+	// Row 12.7: the notice of a run a restart cut rides in front of the reader's next words. It is taken
+	// for a reader prompt only: a prompt that IS a notice does not carry another notice, and the owed one
+	// stays owed until a reader's words take it.
+	carryNotice := ""
+	if p.Purpose == agent.PurposeReader {
+		carryNotice = m.takeRestartNotice(chatID)
+	}
+	if carryNotice != "" {
+		p.CarryCutRunNotice = true
+	}
 	send := m.sendPrompt
 	if m.sendPromptFn != nil {
 		send = m.sendPromptFn
 	}
-	resp, err := send(ctx, s, m.readerPrompt(text, images, attachments, carryNotice != ""))
+	resp, err := send(ctx, s, p)
 	if carryNotice != "" {
 		if resp != nil && resp.Carried {
 			log.Printf("pibot: restart notice carried to chat=%d: %s", chatID, carryNotice)
@@ -1314,7 +1342,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// error. A queued message is drained in order after the next run completes
 	// (see finish), so a transient failure recovers on the next turn.
 	if err != nil || resp == nil || !resp.Success {
-		s.queue.Park(agent.Prompt{Text: text, Trace: contract.TraceIDFrom(ctx)})
+		s.queue.Park(p)
 		s.promptArrival = ArrivalWaiting
 		s.Status = "idle"
 		return nil
@@ -1332,7 +1360,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 		if s.Status == "running" {
 			s.Status = "idle"
 			log.Printf("pibot: chat %d: the agent handled %q itself (disposition=handled), so no run opened and the running mark the bridge raised comes down",
-				chatID, firstLineOf(text, 80))
+				chatID, firstLineOf(p.Text, 80))
 			// The chat is free again, so its queue gets the next prompt - the same handoff the end of a run does.
 			s.drainQueueLocked()
 		}
@@ -2549,7 +2577,9 @@ func (s *Session) drainQueueLocked() {
 	}
 	go func() {
 		deliverCtx := contract.WithTraceID(s.ctx, next.Trace)
-		_ = s.Manager.SendPrompt(deliverCtx, chatIDNumber(s.ConvID), s.Dir, next.Text, nil, nil)
+		// The prompt travels whole: what it was parked for is part of it, so a notice drained after a run
+		// is still the notice it was, and not a sentence that has forgotten why it was written.
+		_ = s.Manager.sendPromptPath(deliverCtx, chatIDNumber(s.ConvID), s.Dir, next)
 		Trace(deliverCtx, chatIDNumber(s.ConvID), "handoff", next.Text)
 	}()
 }

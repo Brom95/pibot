@@ -102,7 +102,7 @@ func (m *Manager) steerOverAgent(ctx context.Context, s *Session, prompt agent.P
 	return answerOf(res), err
 }
 
-// steerReaderMessageLocked hands the reader's text to the run this chat already has going, and answers
+// steerPromptLocked hands a prompt to the run this chat already has going, and answers
 // whether the agent took it. The session lock is held for the whole call, as it is for every send.
 //
 // Three answers send the text to the park instead, and all three are facts about the agent's reply rather
@@ -115,25 +115,27 @@ func (m *Manager) steerOverAgent(ctx context.Context, s *Session, prompt agent.P
 // The text that joins is composed the same way a prompt is - the centre states the reader's words, his
 // attachments and the purpose, and the side that speaks pi's protocol composes the frame - so the agent
 // reads the same reader's words whichever way they arrived.
-func (s *Session) steerReaderMessageLocked(ctx context.Context, chatID int64, text string,
-	attachments []string, images []ImageContent) bool {
-	if !steerableText(text) {
+func (s *Session) steerPromptLocked(ctx context.Context, chatID int64, p agent.Prompt) bool {
+	if !steerableText(p.Text) {
 		return false
 	}
-	prompt := agent.Prompt{
-		Text:     text,
-		Images:   promptImages(images),
-		Files:    attachments,
-		Purpose:  agent.PurposeJoinsRun,
-		Patience: time.Duration(s.Manager.steerWaitBound()),
+	// The door is the centre's, the purpose is the sender's: the reader's words joining a run are the same
+	// words he wrote, and a notice that could join keeps what it is a notice about.
+	prompt := p
+	if prompt.Purpose == agent.PurposeReader {
+		prompt.Purpose = agent.PurposeJoinsRun
 	}
+	if prompt.Trace == "" {
+		prompt.Trace = contract.TraceIDFrom(ctx)
+	}
+	prompt.Patience = time.Duration(s.Manager.steerWaitBound())
 	resp, err := s.Manager.sendSteer(ctx, s, prompt)
 	if err == nil && resp != nil && resp.Success && resp.SteerQueued() {
 		// The reader spoke: his text joins the run in flight, and the chain of closing asks restarts
 		// here exactly as it does when his text starts one (openspec/changes/the-call-as-text-ending-is-named-and-asked, D2).
 		s.readerSpokeLocked()
 		s.promptArrival = ArrivalJoined
-		Trace(ctx, chatID, "steer", firstLineOf(text, 80))
+		Trace(ctx, chatID, "steer", firstLineOf(p.Text, 80))
 		log.Printf("pibot: chat %d: the reader's text joined the run in flight (disposition=queued)", chatID)
 		return true
 	}
