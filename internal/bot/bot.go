@@ -580,12 +580,16 @@ func (b *Bot) newDraftID() string {
 // one says so instead of probing a value for the methods it hoped it had.
 func (b *Bot) agentWired() bool { return b.prompts != nil }
 
-func New(cfg *config.Config, records agent.SessionRecords) (*Bot, error) {
+func New(cfg *config.Config, records agent.SessionRecords, live agent.LiveAgentPorts) (*Bot, error) {
 	if cfg.TelegramBotToken == "" {
 		return nil, fmt.Errorf("telegram bot token is not configured")
 	}
 	tg := telegram.New(cfg.TelegramBotToken)
 	pm := pi.NewManager(cfg.PiCLIPath, cfg.PiArgs, cfg.WorkingDir, cfg.MaxSessions)
+	// Row 16.5 of layered-module-architecture: the side that raises live agents is built by the root and
+	// handed down, so the centre stops naming it. It arrives as a bundle of ports, exactly as the reading
+	// of the agent's records does one line below.
+	pm.SetLiveAgent(live)
 	pm.SetStateFile(cfg.StateFile)
 	// Row 14.5 of layered-module-architecture: the reading of the agent's own records is handed
 	// to the centre by the wiring, not derived by the centre and not built by this bridge.
@@ -1189,8 +1193,8 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 // Run wires the bot from config and runs it: it builds the transport and the
 // manager, connects the manager output bus to the run stream, and serves the
 // Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *config.Config, records agent.SessionRecords) (*Bot, error) {
-	b, err := New(cfg, records)
+func Run(ctx context.Context, cfg *config.Config, records agent.SessionRecords, live agent.LiveAgentPorts) (*Bot, error) {
+	b, err := New(cfg, records, live)
 	if err != nil {
 		return nil, err
 	}

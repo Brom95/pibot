@@ -16,8 +16,6 @@ import (
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
-
-	agentpi "github.com/brom/pibot/internal/agent/pi"
 )
 
 // The idle window is the centre's rule, not this package's: DefaultIdleTimeout
@@ -225,10 +223,11 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 	if maxSessions <= 0 {
 		maxSessions = 8
 	}
-	// One value raises and answers the live agents of this process; the centre keeps only the ports it
-	// answers, and the wiring that hands this value elsewhere is row 16.10.
-	live := agentpi.NewLauncher(cliPath, args)
-	return &Manager{
+	// The live agents of this process are raised by the wiring, not here: what reaches a centre is the
+	// bundle of ports SetLiveAgent hands. Until that bundle arrives, the ports answer the one fact that
+	// is true of such a centre - no live agent stands behind this conversation - and they answer it in the
+	// name the centre already acts on, instead of leaving the caller to crash on a nil.
+	m := &Manager{
 		sessions:       map[contract.ConversationID]*Session{},
 		detached:       map[contract.ConversationID]*Session{},
 		maxSessions:    maxSessions,
@@ -242,17 +241,12 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 		restartNotices: map[contract.ConversationID]string{},
 		runRefs:        manager.NewRunRefs(),
 		projects:       manager.NewProjectRegistry(),
-		harness:        live,
-		runner:         live,
-		agentSession:   live,
-		figures:        live,
-		commander:      live,
-		parked:         live,
-		answering:      live,
 		agentBus:       manager.NewHub[AgentEvent](),
 		outputBus:      manager.NewHub[contract.Event](),
 		agentCommands:  map[agentCommandsKey][]AgentCommand{},
 	}
+	m.SetLiveAgent(centreHoldsNoAgent{})
+	return m
 }
 
 // defaultAgentWait is the backstop behind a wait for work the agent is still doing. Measured
@@ -1367,6 +1361,23 @@ func (m *Manager) sendPromptPath(ctx context.Context, chatID int64, dir string, 
 		return nil
 	}
 	return nil
+}
+
+// SetLiveAgent takes the bundle of capabilities the wiring built for the live agents of this process,
+// and stands behind it with the seven ports this centre answers. The centre never names the side that
+// implements them: the value arrives as agent.LiveAgentPorts, which is what row 16.5's gate is about and
+// what row 16.10 hands by construction rather than by a call.
+func (m *Manager) SetLiveAgent(live agent.LiveAgentPorts) {
+	if live == nil {
+		return
+	}
+	m.harness = live
+	m.runner = live
+	m.agentSession = live
+	m.figures = live
+	m.commander = live
+	m.parked = live
+	m.answering = live
 }
 
 // LastDir returns the project directory currently bound to a chat from the

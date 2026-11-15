@@ -110,7 +110,11 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	// Row 14.5 of layered-module-architecture: the root is the place that names the concrete
 	// agent side and hands its reading of the agent session records to the bridge, which hands it
 	// to the centre. The centre no longer derives where an agent keeps its records.
-	bridge, err := bot.Run(ctx, cfg, agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)})
+	// Two values the bridge used to build for itself: the reading of the agent's own records, and the
+	// side that raises and answers its live agents. Both are handed down as ports (rows 16.5, 16.10).
+	bridge, err := bot.Run(ctx, cfg,
+		agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)},
+		agentpi.NewLauncher(cfg.PiCLIPath, cfg.PiArgs))
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

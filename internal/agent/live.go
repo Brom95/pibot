@@ -33,6 +33,21 @@ import (
 // conversation, and which process serves it — a pipe to a child, a socket, a remote session — is this
 // side's business and nobody else's. The centre's own registry of live sessions stays the one answer
 // to "is this conversation live"; this side never asks that question back.
+// LiveAgentPorts is the whole set of capabilities the live agent of one conversation answers, as a
+// single value the wiring can hand over: raising it, running its turns, its own sessions, the figures of
+// its context, its commands, its open questions and the model answering them. A centre holds the ports it
+// answers and never the concrete side that implements them, so it is this bundle - and not an adapter -
+// that travels from the composition root to the centre (rows 16.5, 16.10, 16.11).
+type LiveAgentPorts interface {
+	HarnessLauncher
+	RunDriver
+	LiveSession
+	LiveFigures
+	CommandSource
+	ParkedQuestions
+	AnsweringModel
+}
+
 type HarnessLauncher interface {
 	// Raise brings up the live agent for this conversation in dir and starts reporting what that agent
 	// says about its work to the door the centre stands behind. It returns only once the agent can be
