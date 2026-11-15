@@ -66,6 +66,9 @@ export type Deps = {
 	selfRestartWindowMs: number;
 	/** Where the shell pointer writes its one line per event: a block, and a pass after the block. */
 	log: (line: string) => void;
+	/** The session this process belongs to, as pi names it. The work record names it as the holder of a change,
+	 * so another chat can be told who took the change. Empty when the harness has no session to name. */
+	sessionId: () => string;
 };
 
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -152,6 +155,7 @@ export function defaultDeps(): Deps {
 		},
 		callTimeoutMs: envInt("PIBOT_OPENSPEC_TIMEOUT_MS", DEFAULT_CALL_TIMEOUT_MS),
 		maxAnswerChars: envInt("PIBOT_OPENSPEC_MAX_ANSWER", DEFAULT_MAX_ANSWER_CHARS),
+		sessionId: () => process.env.PI_SESSION_ID || "",
 		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
 		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
 		// working in one directory share one window, and the refusal says so.
@@ -313,8 +317,11 @@ function queryParameters() {
 				// The write verbs sit in the action table for the tools that ask for a named word first; this
 				// enum offers only what a read may ask (core.WRITE_ACTIONS names them).
 				enum: Object.keys(core.ACTIONS).filter(core.isReadOnlyAction),
-				description:
-					"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (one call, five parts: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation, and the counts), validate, show, spec, list, context, instructions, schemas, doctor. A write verb (new, archive, init) is refused here and belongs to openspec_change / openspec_project.",
+				// A change's own work - what is next, what is attached to it, what blocks it - is not this
+				// door's question. It belongs to openspec_work, asked with { action: "next", change: "<change>" };
+				// the two doors answer different questions and each names the other's call.
+					description:
+						"What to ask: changes (every active change with its open/closed counts), rows (one change's open rows with their Verify lines), status, linked (one call, five parts: identity, artifact states, open rows with their Verify lines, the delta's capabilities, validation, and the counts), validate, show, spec, list, context, instructions, schemas, doctor. A write verb (new, archive, init) is refused here and belongs to openspec_change / openspec_project. Which row of a change is next to work, and what is attached to it, is not answered here: that is openspec_work, asked with { action: \"next\", change: \"<change>\" }.",
 			},
 			args: {
 				type: "object",
@@ -391,7 +398,54 @@ async function upstreamFacts(deps: Deps) {
 	return { tag: got.tag, date: got.date, at: stamp, fresh: false };
 }
 
-export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState()) {
+/**
+ * What one session is working on, held outside any tool call so that the work door and the pushing at the
+ * work read one answer.
+ *
+ * `heldChange` is the change this session last asked about or wrote to. The settle-boundary continuation
+ * (change-work-continuity) reads the same value, so the door that hands the next task and the loop that
+ * hands it again cannot disagree about which change a run is working in.
+ */
+export type WorkState = { heldChange: string };
+
+export function makeWorkState(): WorkState {
+	return { heldChange: "" };
+}
+
+// Where a change's work record lives: beside its checklist, in the change's own directory (design D2).
+function recordPath(deps: Deps, root: string, change: string): string {
+	return join(changesDir(deps, root), change, core.WORK_FILE);
+}
+
+// The record, or "" when the change has none. An absent record is a state of the work, not an error: the
+// checklist answers alone, and the answer says so.
+function readRecord(deps: Deps, file: string): string {
+	try {
+		return deps.readFile(file);
+	} catch {
+		return "";
+	}
+}
+
+// Every open change's goal state, read from whichever records exist. One project carries one active goal, and
+// the question "which change is this project's work on" is answered from these, never from a guess.
+function goalStates(deps: Deps, root: string) {
+	return activeChanges(deps, root).map((name) => {
+		const w = core.parseWork(readRecord(deps, recordPath(deps, root, name)));
+		return { change: name, state: w.goal ? w.goal.state : "", holder: w.goal ? w.goal.holder : "" };
+	});
+}
+
+export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), work: WorkState = makeWorkState()) {
+	// The lines about the record itself that every answer reading it says in the same words: whether it is
+	// there, what it complains about, which of its entries name no row of the checklist.
+	const recordLines = (record: { present: boolean; problems: string[] }, stale: string[]) => {
+		const out: string[] = [];
+		if (!record.present) out.push("record: no " + core.WORK_FILE + " for this change, so the checklist answers alone (attaching context to a row is openspec_work action=note)");
+		for (const p of record.problems) out.push("  the record complains: " + p);
+		if (stale.length) out.push("  entries that name no row of the checklist: " + stale.join(", ") + " - reported, and left where they are");
+		return out;
+	};
 	// One question, answered exactly as a single call would answer it: the same argv, the same refusals,
 	// the same clip. The batch branch and the single branch share this function, so a question asked inside
 	// a list cannot come back shaped differently from the same question asked alone (design D1).
@@ -468,7 +522,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				const narrowRan = await deps.runCli(narrow.argv, deps.callTimeoutMs, signal, root);
 				if (countRun) countRun(1);
 				const narrowAns = core.interpretRun(narrowRan);
-				const facts = narrowAns.ok ? core.specTitles(narrowAns.stdout) : { ok: false, error: narrowAns.message };
+				const facts = narrowAns.ok ? core.specTitles(narrowAns.stdout) : { ok: false as const, count: 0, titles: [] as string[], error: narrowAns.message };
 				if (facts.ok) said = "requirement " + String(args.requirement) + " is above the count: " + asked + " holds " + facts.count + " requirements, so the numbers that read one run 1 to " + facts.count + ". The CLI's own words were: " + picked.error;
 				else said += ", and the question that would have counted them answered: " + facts.error;
 			}
@@ -497,7 +551,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 					const narrowRan = await deps.runCli(narrow.argv, deps.callTimeoutMs, signal, root);
 					if (countRun) countRun(1);
 					const narrowAns = core.interpretRun(narrowRan);
-					const facts = narrowAns.ok ? core.specTitles(narrowAns.stdout) : { ok: false, error: narrowAns.message };
+					const facts = narrowAns.ok ? core.specTitles(narrowAns.stdout) : { ok: false as const, count: 0, titles: [] as string[], error: narrowAns.message };
 					if (facts.ok) {
 						const askLine = "args: { item: " + JSON.stringify(asked) + ", requirement: <n> }";
 						const listed = core.titleListAnswer(asked, facts, whole.length, deps.maxAnswerChars, askLine, specFileHint(root, asked));
@@ -1006,7 +1060,240 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 
 	const restartOwnHost = selfRestartTool(deps, host);
 
-	return [openspecQuery, openspecRowClose, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost];
+	// The work door: one change's work in one call. It takes its counts and its rows from the same pure
+	// functions the wiring of the goal loop calls, so the task it hands a run and the task the loop would
+	// hand it again are the same row, and the progress it quotes is the progress the footer quotes.
+	const openspecWork = {
+		name: "openspec_work",
+		label: "OpenSpec work state",
+		description:
+			"Where one change's work stands, in one call: which row to work now (its number, its title, its Verify line whole, the files and notes attached to it) and how far the checklist has come (closed, open, total, and their share, counted from the file); everything the work record holds (the goal state with its reason and the session holding the change, each row's attached context, the rows blocked and whose hands they are in); whether the change can be carried to its close at all (the preflight: artifacts, strict validation, rows with no Verify line, rows waiting on a still-open row of the same change); and how to move that record (note, block, unblock, goal). In the shell this is a hand read of openspec/changes/<change>/tasks.md and of the proposal, plus a grep for the next unchecked box: the reading this replaces. The record is one file beside the checklist, openspec/changes/<change>/" + core.WORK_FILE + ", and a write here never touches the checklist: the row, its Verify line, its tick and its Measured evidence stay in tasks.md, and a row closes only through openspec_row_close. Which rows of a change are open in total, what each change of a project is about, what the CLI's status, instructions and doctor say, and whether the change validates strictly belong to openspec_query, not here: ask openspec_query { action: \"validate\", args: { item: \"<change>\" } } for the validation, and openspec_query { action: \"rows\", args: { change: \"<change>\" } } for the whole list. Archiving a finished change is not this door's either - it is openspec_change, on the reader's named word.",
+		promptSnippet: "One change's work: the next task with its attached context, its preflight, its blockers and its goal state.",
+		promptGuidelines: [
+			"Take the next task from openspec_work action=next rather than by reading tasks.md: the answer carries the row, its Verify line whole, its attached files and notes, and the counts.",
+			"When you learn something about a row that the next session would otherwise rediscover - which files it touches, a trap in it - record it with openspec_work action=note; say why a row is blocked with openspec_work action=block instead of leaving it open silently.",
+			"openspec_work action=ready is the question to ask before starting work on a change: it names the rows nobody can close, the rows with nothing attached, and the rows that wait on a still-open row of the same change.",
+			"Work you cannot carry on is ended with openspec_work action=goal: state blocked with the reason, or paused. That is what stops the machine pushing at the work, and it is what the reader's /status quotes.",
+			"openspec_work never edits tasks.md and never archives: a row closes with openspec_row_close and its measured evidence, and archiving is openspec_change on the reader's named word.",
+		],
+		parameters: {
+			type: "object",
+			properties: {
+				action: {
+					type: "string",
+					enum: ["next", "state", "ready", "note", "block", "unblock", "goal"],
+					description:
+						"What to ask or write about one change's work: next (the row to work now, whole, with what is attached to it), state (the work record as it stands), ready (the preflight: can this change be carried to its close), note (attach files and notes to a row), block (declare a row blocked, with its reason and whose hands it is in), unblock (lift that block and offer the row again), goal (set the change's goal state: active, blocked or paused). The project's own OpenSpec questions - every change's counts, one change's whole open row list, status, instructions, doctor, and above all strict validation - are openspec_query's questions, asked there with { action: \"validate\", args: { item: \"<change>\" } }; a write to the change itself (new, archive) belongs to openspec_change.",
+				},
+				change: { type: "string", description: "Which change the question is about. Leave it out when this session already took one, or when the project holds exactly one open change: two open changes with no goal recorded are answered by naming both, not by a guess." },
+				project: { type: "string", description: "Which OpenSpec project: leave it out for the working directory's own; it names a project, never a file inside one." },
+				row: { type: "string", description: "For note, block and unblock: the row the writing belongs to - its number (2.1), its title, or a distinctive part of a title. A row the checklist does not hold is refused with the numbers it does hold." },
+				files: { type: "array", items: { type: "string" }, description: "For note: the paths this row touches, as paths - the files a session would otherwise go and find again. Stored against the row's number in the record, never in the checklist." },
+				notes: { type: "array", items: { type: "string" }, description: "For note: what the row needs that its Verify line does not say - a trap in it, an invariant to hold, the seam to use - one short sentence each. These travel with the row to whoever works it next." },
+				reason: { type: "string", description: "For block and for goal: why. A blocked row's reason and a blocked or paused goal's reason are what /status quotes and what the next session reads first; a state set without one is refused." },
+				whose: { type: "string", description: "For block: whose hands the row is in - the reader, another change, another row. It is what makes a block an end rather than a pause." },
+				state: { type: "string", enum: ["active", "blocked", "paused"], description: "For goal: the state to set. active means the work is being carried on, and one project holds one active goal; blocked means it cannot be carried on from this side and names a reason; paused means someone with a hand on it chose to stop it." },
+			},
+			required: ["action"],
+		},
+		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
+			const action = String(params.action || "");
+			const where = locateRoot(deps, params.project as string | undefined);
+			if (where.reason !== "") return textResult("openspec_work: " + where.reason, { refused: true, ran: false });
+			const root = where.root;
+			const open = activeChanges(deps, root);
+			const goals = goalStates(deps, root);
+			const asked = String(params.change || "").trim();
+			let change = asked;
+			let source = asked !== "" ? "named in the call" : "";
+			if (change === "") {
+				const picked = core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goals });
+				if (picked.change === "") {
+					return textResult(
+						"openspec_work: " + picked.source + ". Name the change the question is about: { action: " + JSON.stringify(action) + ", change: \"<change>\" }. " + (picked.open.length ? "Open here: " + picked.open.join(", ") + "." : "Nothing is open in " + root + "."),
+						{ refused: true, changes: picked.open, ran: false },
+					);
+				}
+				change = picked.change;
+				source = picked.source;
+			}
+			const changeDir = join(changesDir(deps, root), change);
+			if (!deps.existsDir(changeDir)) {
+				return textResult("openspec_work: no change " + JSON.stringify(change) + " is open in " + root + "; open here: " + (open.join(", ") || "(none)") + ". Nothing was written.", { refused: true, changes: open, ran: false });
+			}
+			// The session has taken this change: from here the goal loop, the footer and the next answer all
+			// speak of the same one.
+			work.heldChange = change;
+			const tasksFile = tasksPath(deps, root, change);
+			let tasksText = "";
+			let tasksPresent = true;
+			try {
+				tasksText = deps.readFile(tasksFile);
+			} catch {
+				tasksPresent = false;
+			}
+			const file = recordPath(deps, root, change);
+			const recordText = readRecord(deps, file);
+			const rows = core.parseTasks(tasksText);
+
+			if (action === "next") {
+				const n = core.nextTask(tasksText, recordText);
+				const goal = n.record.goal;
+				const lines: string[] = [
+					"next task in " + change + " - " + (n.share.text === "" ? "no checklist at " + relative(root, tasksFile) : n.share.text + " closed") + ", " + n.counts.open + " open of " + n.counts.total + " (the change is " + source + ")",
+					"goal: " + (goal && goal.state ? goal.state + (goal.reason ? " - " + goal.reason : "") + (goal.holder ? " (held by session " + goal.holder + ")" : "") : "none recorded for this change"),
+				];
+				if (n.row) {
+					lines.push("row " + n.row.id + ": " + n.row.title);
+					lines.push(n.row.verify ? "  Verify: " + n.row.verify : "  this row carries no Verify line, so no measurement closes it: ask openspec_work { action: \"ready\", change: " + JSON.stringify(change) + " }");
+					const c = n.context;
+					if (c && (c.files.length || c.notes.length)) {
+						if (c.files.length) lines.push("  files this row touches: " + c.files.join(", "));
+						for (const note of c.notes) lines.push("  note: " + note);
+					} else lines.push("  no attached context for this row: the first thing it asks is which files it touches (openspec_work action=note, or a note under the row in tasks.md, which this door also reads)");
+					if (n.follow.length) lines.push("  what follows it, by number: " + n.follow.join(", "));
+					lines.push("  close it with openspec_row_close { change: " + JSON.stringify(change) + ", row: " + JSON.stringify(n.row.id) + ", evidence: \"<what you measured>\" }");
+				} else if (n.noneActionable) {
+				lines.push("no row of the change is actionable: every open row is declared blocked. The reader's /status carries the change with the reason; ending the work is openspec_work action=goal.");
+				} else {
+					lines.push("every row of this change is closed - " + n.counts.done + " of " + n.counts.total + ". Archiving it is the reader's named word: openspec_change { action: \"archive\", change: " + JSON.stringify(change) + ", confirm: " + JSON.stringify(change) + " }.");
+				}
+				if (n.blocked.length) {
+					lines.push("blocked rows passed over: " + n.blocked.length);
+					for (const b of n.blocked) lines.push("  " + b.id + ": " + (b.reason || "no reason recorded") + " - in the hands of " + (b.whose || "not recorded") + " (lift it with openspec_work { action: \"unblock\", change: " + JSON.stringify(change) + ", row: " + JSON.stringify(b.id) + " })");
+				}
+				lines.push(...recordLines(n.record, n.stale));
+				return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: root, change: change, row: n.row ? n.row.id : "", open: n.counts.open, done: n.counts.done, total: n.counts.total, percent: n.share.percent, blocked: n.blocked.length, goal: goal ? goal.state : "", cliRuns: 0 });
+			}
+
+			if (action === "state") {
+				const w = core.parseWork(recordText);
+				const counts = core.countRows(tasksText);
+				const share = core.shareOf(counts);
+				const known: Record<string, boolean> = {};
+				for (const r of rows) known[r.id] = true;
+				const recordTasks = w.tasks as Record<string, { files: string[]; notes: string[]; block?: { reason: string; whose: string } }>;
+				const entries = Object.keys(recordTasks);
+				const lines: string[] = ["the work record of " + change + " (the change is " + source + ")", "counts: " + (share.text === "" ? "no checklist at " + relative(root, tasksFile) : share.text + " closed, " + counts.open + " open of " + counts.total)];
+				lines.push("goal: " + (w.goal && w.goal.state ? w.goal.state + (w.goal.reason ? " - " + w.goal.reason : "") + ", set " + (w.goal.at || "when it was not recorded") + (w.goal.holder ? ", held by session " + w.goal.holder : "") : "none recorded"));
+				lines.push("rows with an entry in the record: " + (entries.length ? entries.join(", ") : "none"));
+				for (const id of entries) {
+					const e = recordTasks[id];
+					const bits: string[] = [];
+					if (e.files.length) bits.push(e.files.length + " file" + (e.files.length === 1 ? "" : "s") + ": " + e.files.join(", "));
+					if (e.notes.length) bits.push(e.notes.length + " note" + (e.notes.length === 1 ? "" : "s") + ": " + e.notes.join(" | "));
+					if (e.block) bits.push("blocked - " + (e.block.reason || "no reason recorded") + " (in the hands of " + (e.block.whose || "not recorded") + ")");
+					lines.push("  " + id + (known[id] ? "" : " (this entry names no row of the checklist, so it is stale)") + ": " + (bits.join("; ") || "an empty entry"));
+				}
+				lines.push(...recordLines(w, core.staleWorkEntries(w, rows)));
+				return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: root, change: change, goal: w.goal ? w.goal.state : "", entries: entries.length, stale: core.staleWorkEntries(w, rows).length, open: counts.open, done: counts.done, total: counts.total, cliRuns: 0 });
+			}
+
+			if (action === "ready") {
+				const p = core.preflightRows(tasksText, recordText);
+				const artifacts = ["proposal.md", "tasks.md", "design.md"].map((n) => n + ": " + (readOrEmpty(deps, join(changeDir, n)) !== "" ? "present" : "absent"));
+				const specsDir = join(changeDir, "specs");
+				const caps = deps.existsDir(specsDir) ? deps.listDir(specsDir).filter((n) => deps.existsDir(join(specsDir, n))).length : -1;
+				artifacts.push("specs/: " + (caps < 0 ? "absent" : caps + (caps === 1 ? " capability" : " capabilities")));
+				const vBuilt = core.buildArgv("validate", { item: change });
+				let validation = "not asked: " + (vBuilt.error || "");
+				let totals: { items: number; passed: number; failed: number } | null = null;
+				if (!vBuilt.error) {
+					const ans = core.interpretRun(await deps.runCli(vBuilt.argv, deps.callTimeoutMs, signal, root));
+					if (ans.ok) {
+						let j: any = null;
+						try {
+							j = JSON.parse(ans.stdout);
+						} catch {
+							j = null;
+						}
+						totals = j && j.summary && j.summary.totals ? j.summary.totals : null;
+						if (!totals) validation = "the CLI answered without a summary";
+						else if (totals.failed) {
+							// The CLI's own words, not a paraphrase: the issue lines are what says which part of the
+							// change has to be fixed before a row of it can be carried to a close.
+							const issues: string[] = [];
+							for (const it of (j.items || [])) {
+								if (it.valid) continue;
+								for (const iss of it.issues || []) {
+									if (issues.length >= 3) break;
+									issues.push((iss.level ? iss.level + ": " : "") + (iss.message || "") + (iss.path ? " (" + iss.path + ")" : ""));
+								}
+							}
+							validation = "the CLI refuses it: " + totals.failed + " of " + totals.items + " item(s) failed" + (issues.length ? " - " + issues.join("; ") : "");
+						} else validation = "valid: " + totals.passed + " of " + totals.items + " item(s), the CLI's strict check";
+					} else validation = "the CLI refuses it: " + ans.message;
+				}
+				const lines: string[] = ["the preflight for " + change + " - can this change be carried to its close?", "artifacts (" + relative(root, changeDir) + "): " + artifacts.join(", ")];
+				lines.push("validation (openspec " + (vBuilt.argv ? vBuilt.argv.join(" ") : "not asked") + "): " + validation);
+				if (!tasksPresent) {
+					lines.push("no tasks.md at " + relative(root, tasksFile) + ": the change has no checklist to carry to a close, so there are no rows to name and no numbers to quote");
+					return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: root, change: change, ready: false, noVerify: 0, noContext: 0, waiting: 0, validation: validation, cliRuns: 1 });
+				}
+				if (p.noVerify.length) {
+					lines.push("open rows carrying no Verify line: " + p.noVerify.length + " - a row without a criterion cannot be closed by anybody:");
+					for (const r of p.noVerify) lines.push("  " + r.id + ": " + r.title);
+				} else lines.push("open rows carrying no Verify line: none");
+				if (p.noContext.length) {
+					lines.push("open rows with no attached context: " + p.noContext.length + " - whoever works one starts by finding its files again:");
+					for (const r of p.noContext.slice(0, 20)) lines.push("  " + r.id + ": " + r.title);
+					if (p.noContext.length > 20) lines.push("  (" + (p.noContext.length - 20) + " more: openspec_query { action: \"rows\", args: { change: " + JSON.stringify(change) + " } })");
+				} else lines.push("open rows with no attached context: none");
+				if (p.waiting.length) {
+					lines.push("open rows that wait on another open row of this change: " + p.waiting.length + " - a checklist should not carry a dependency of that shape, and it blocks the row asked for next:");
+					for (const w of p.waiting) lines.push("  " + w.id + " waits on " + w.waitsOn + ", which is still open: put the rows in order, or open a change for what waits");
+				} else lines.push("open rows that wait on another open row of this change: none - the checklist does not hold that shape");
+				const goal = core.parseWork(recordText).goal;
+				if (goal && (goal.state === "blocked" || goal.state === "paused")) lines.push("goal: " + goal.state + " - " + (goal.reason || "no reason recorded") + ", so this change's work is not being carried on from here");
+				const ready = !p.noVerify.length && !p.waiting.length && !totals?.failed;
+				const nextRow = ready && p.open ? core.nextTask(tasksText, recordText).row : null;
+				lines.push("answer: " + (ready ? "ready - " + (nextRow ? "work row " + nextRow.id + " first" : "nothing is open") : "not ready: the parts named above are what has to be fixed before the first row of work"));
+				lines.push(...recordLines(core.parseWork(recordText), p.stale));
+				return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: root, change: change, ready: ready, noVerify: p.noVerify.length, noContext: p.noContext.length, waiting: p.waiting.length, validation: validation, cliRuns: 1 });
+			}
+
+			if (["note", "block", "unblock", "goal"].indexOf(action) === -1) {
+				return textResult(
+					"openspec_work: action is next, state, ready, note, block, unblock or goal - not " + JSON.stringify(action) + ". The project's own questions (every change's counts, the whole row list, status, instructions, doctor, validation) are openspec_query's, and a change's archive is openspec_change's on the reader's named word.",
+					{ refused: true, ran: false },
+				);
+			}
+			if (action === "goal" && String(params.state || "") === "active") {
+				const others = goals.filter((g) => g.state === "active" && g.change !== change);
+				if (others.length) {
+					return textResult(
+						"openspec_work: " + change + " cannot take an active goal: " + others.map((o) => o.change + (o.holder ? " (held by session " + o.holder + ")" : "")).join(" and ") + " already " + (others.length === 1 ? "holds" : "hold") + " this project's active goal. One project carries one active goal, or the machine pushing at the work cannot say which change it is pushing on. Put that one to rest first: openspec_work { action: \"goal\", change: " + JSON.stringify(others[0].change) + ", state: \"paused\", reason: \"<why>\" }. Nothing was written.",
+						{ refused: true, activeGoal: others[0].change, active: goals.filter((g) => g.state === "active").map((g) => g.change), ran: false },
+					);
+				}
+				if (deps.sessionId() === "") {
+					return textResult("openspec_work: an active goal names the session that took the change, and this process was given no session to name, so no holder could be recorded. Set the goal to paused with a reason instead, or ask the harness for the session. Nothing was written.", { refused: true, ran: false });
+				}
+			}
+			const written = core.renderWork(
+				recordText,
+				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: deps.sessionId(), at: new Date().toISOString().slice(0, 10) },
+				rows,
+			);
+			if (written.error) return textResult("openspec_work: " + written.error + " Nothing was written.", { refused: true, ran: false });
+			deps.writeFile(file, written.text);
+			const after = core.parseWork(written.text || "");
+			const share = core.shareOf(core.countRows(tasksText));
+			const lines = ["the record for " + change + " was written at " + relative(root, file) + " (" + (share.text === "" ? "no checklist read" : share.text + " closed") + ")"];
+			if (after.goal) lines.push("goal: " + after.goal.state + (after.goal.reason ? " - " + after.goal.reason : "") + ", set " + after.goal.at + (after.goal.holder ? ", held by session " + after.goal.holder : ""));
+			if (action !== "goal") {
+				const found = core.findRow(rows, String(params.row || ""));
+				const id = found.row ? found.row.id : String(params.row || "");
+				const e = (after.tasks as Record<string, { files: string[]; notes: string[]; block?: { reason: string; whose: string } }>)[id];
+				const bits = e ? [e.files.length ? e.files.length + " file(s) attached: " + e.files.join(", ") : "", e.notes.length ? e.notes.length + " note(s): " + e.notes.join(" | ") : "", e.block ? "blocked - " + e.block.reason + " (in the hands of " + e.block.whose + ")" : "", action === "unblock" ? "the block is lifted: the row is offered again, and work may be taken up again where it stopped" : ""].filter(Boolean).join("; ") : "no entry left for it";
+				lines.push("row " + id + ": " + bits);
+			}
+			lines.push("the checklist was not touched: a row closes with openspec_row_close and its measured evidence");
+			return textResult(clip(lines.join("\n"), deps.maxAnswerChars), { root: root, change: change, record: file, goal: after.goal ? after.goal.state : "", cliRuns: 0 });
+		},
+	};
+
+	return [openspecQuery, openspecRowClose, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost];
 }
 
 /**
