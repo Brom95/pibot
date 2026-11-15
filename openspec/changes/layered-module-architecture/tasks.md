@@ -1497,6 +1497,24 @@ and `TestPackageDependencyArrows` at the repository root.
     being measured where it is written (`internal/agent/pi/reboot_notice_test.go`).
     `manager.go:1326` and `:2307` are comments naming the adapter as the source of a measurement; they are
     re-pointed to the file that carries the rule, not deleted.
+  - **The residue, counted on 2026-11-15 after the first two slices: 7 naming lines.** The two comments are
+    re-pointed; the CLI-resolution journal line moved into `NewLauncher`, the side that resolves the
+    executable (measured: `go test ./internal/pi ./internal/agent/pi -count=1` both ok after the move). What
+    is left is one construction and five sentences.
+    The construction (`agentpi.NewLauncher`) is row 16.10 taken early: the composition root builds the
+    launcher and the centre is handed port values, which is also what removes the need for `Start` and
+    `NewSilentClient` from the alias file.
+    The five sentences need one piece of plumbing decided first, and it is a design question rather than a
+    mechanical one: today every notice and every closing ask travels through `Manager.SendPrompt`, which
+    parks a text behind a run in flight. If the centre stops composing the sentence, the parked thing must
+    be the *purpose and the reason*, not a string - otherwise a notice loses its wording in the queue. So
+    the queue and the steer path carry an `agent.Prompt`, and the adapter words it when the prompt leaves.
+    The ask seam has the same shape: `Session.askCloser func(ctx, message string) error` hands the seam a
+    sentence today, while production already sends `PurposeAskToEnding` with the `Ending`. Measured cascade
+    for taking the seam as an `agent.Ending` instead: four test files assert the ask sentence by equality
+    or by its words - `closing_ask_open_question_test.go:63,78`, `closing_ask_test.go:127-130` (the Master's
+    wording), `upstream_word_after_streamed_answer_test.go:45` - and that wording is already measured where
+    it is written, in `internal/agent/pi`. Four sites, one signature.
     The alias file itself: `Client`, `RpcResponse`, `ImageContent`, `ToolAction`, `AwaitingBound`, `Start`,
     `NewSilentClient`, the three error values, `Minutes`, `Milliseconds`. `AwaitingBound` and the two bound
     helpers become the centre's own (a patience is a duration, and the port asks for one); `ImageContent` and

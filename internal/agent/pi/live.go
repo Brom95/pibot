@@ -58,6 +58,11 @@ type Launcher struct {
 // NewLauncher starts a launcher that has raised nothing. cliPath and args are what the wiring knows
 // about this machine's pi, and nothing else in this package looks at them.
 func NewLauncher(cliPath string, args []string) *Launcher {
+
+	// One line, at the moment this side is assembled, naming which executable the runs of this
+	// process belong to: the configured value is a command name the environment resolves, and the
+	// resolution is the only way to tell two installs of the same machine apart afterwards.
+	LogResolvedCLI(cliPath)
 	return &Launcher{cliPath: cliPath, args: args, live: map[contract.ConversationID]*live{}}
 }
 

@@ -225,10 +225,6 @@ func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Man
 	if maxSessions <= 0 {
 		maxSessions = 8
 	}
-	// One line, at the moment the agent side is assembled, naming which executable the runs of this
-	// process belong to: the configured value is a command name the environment resolves, and the
-	// resolution is the only way to tell two installs of the same machine apart afterwards.
-	agentpi.LogResolvedCLI(cliPath)
 	// One value raises and answers the live agents of this process; the centre keeps only the ports it
 	// answers, and the wiring that hands this value elsewhere is row 16.10.
 	live := agentpi.NewLauncher(cliPath, args)
@@ -1327,7 +1323,7 @@ func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text
 	// the reader installed, or a prompt an extension consumed — no run opened, so no terminal event is coming to
 	// clear the mark this function raised a few lines above. Left standing, that mark is a chat that answers
 	// nobody: every later message parks behind a run that never existed, and /status keeps saying "running" while
-	// pi has been idle. agentpi.Handled and docs/rpc.md:67 carry the rule and the measurement.
+	// pi has been idle. the Handled answer in internal/agent/pi/live.go and docs/rpc.md:67 carry the rule and the measurement.
 	//
 	// The mark this bridge raised is the only one it takes back. If the status moved on while the send was in
 	// flight — a question waiting on the reader, an ending held for its closing ask — that state is not this
@@ -2308,7 +2304,7 @@ func (s *Session) holdForClosingAsk(ending *agent.Ending) bool {
 //
 // The closing ask travels as a prompt, not as a follow_up: docs/rpc-commands.md delivers a follow_up
 // only after the agent finishes, and this ask is sent to a session whose turn just finished. See
-// agentpi.ClosingAskCommand for the measured lateness this replaces.
+// the ClosingAskCommand of the agent adapter for the measured lateness this replaces.
 func (m *Manager) askCloserCall(ctx context.Context, conv contract.ConversationID, ask func(context.Context, string) error, askText string, live bool, ending *agent.Ending) error {
 	if ask != nil {
 		return ask(ctx, askText)
