@@ -39,7 +39,6 @@ func TestARenderingDecisionReadsNoAgentProtocolShape(t *testing.T) {
 		"github.com/brom/pibot/internal/bot",
 		"github.com/brom/pibot/internal/manager",
 		"github.com/brom/pibot/internal/telegram",
-		"github.com/brom/pibot/internal/format",
 	}
 
 	entries, err := os.ReadDir(".")

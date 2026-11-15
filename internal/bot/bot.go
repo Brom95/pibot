@@ -18,7 +18,6 @@ import (
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/pi"
 	"github.com/brom/pibot/internal/telegram"
@@ -2933,7 +2932,7 @@ func sessionLabel(e agent.SessionMeta) string {
 	if e.Name != "" {
 		title = e.Name
 	}
-	if title := format.TruncateContent(title, 44, "…"); title != "" {
+	if title := manager.TruncateContent(title, 44, "…"); title != "" {
 		label += " — " + title
 	}
 	if e.Current {

@@ -15,7 +15,6 @@ import (
 
 	"github.com/brom/pibot/internal/agent"
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/format"
 	"github.com/brom/pibot/internal/manager"
 
 	agentpi "github.com/brom/pibot/internal/agent/pi"
@@ -1424,9 +1423,9 @@ func (m *Manager) SessionName(chatID int64) string {
 	// already preferred the name. The two readers now follow the same rule. Red measured first: the test held
 	// "restart screen work" against the value this returned, which was "restart the screen work".
 	if record.Name != "" {
-		return format.TruncateContent(record.Name, 40, "…")
+		return manager.TruncateContent(record.Name, 40, "…")
 	}
-	return format.TruncateContent(record.FirstPrompt, 40, "…")
+	return manager.TruncateContent(record.FirstPrompt, 40, "…")
 }
 
 // SetRegistered binds a project directory to a chat, persisting it as part of
@@ -2795,7 +2794,7 @@ func truncateThinking(thinking string) string {
 	if idx := strings.Index(thinking, "\n"); idx >= 0 {
 		return strings.TrimSpace(thinking[:idx])
 	}
-	return format.TruncateTotal(thinking, 400, "...")
+	return manager.TruncateTotal(thinking, 400, "...")
 }
 
 // NoteCutRun records that a daemon restart cut this conversation's run, so the agent of that session is

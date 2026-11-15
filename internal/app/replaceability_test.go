@@ -50,7 +50,6 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 		"internal/ui":       core,
 		"internal/manager":  core,
 		"internal/contract": core,
-		"internal/format":   core,
 		"internal/config":   core,
 		// The centre: orchestration. It may use the core; it may not reach into an implementation.
 		"internal/pi": centre,

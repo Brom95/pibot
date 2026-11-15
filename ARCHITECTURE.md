@@ -22,12 +22,11 @@ constructor-by-constructor picture of who builds what, are in
 | `internal/agent/pi` | the agent adapter: the client for the agent runtime. | agent, contract |
 | `internal/ui` | the interface abstraction: what an interface must be able to show and accept. | contract |
 | `internal/ui/telegram` | the interface adapter: Telegram's wire shape and the update loop. | ui, contract |
-| `internal/manager` | the centre: drain, resume, run records and their store, delivery windows, drafts, bindings, dialogs, output hub, and the `Centre` facade that answers `ui.Host` — 4 713 lines, and the facade is built only by tests today. | agent, contract, ui |
+| `internal/manager` | the centre: drain, resume, run records and their store, delivery windows, drafts, bindings, dialogs, output hub, the two shortening contracts (`TruncateContent`, `TruncateTotal`), and the `Centre` facade that answers `ui.Host` — 4 818 production lines, and the facade is built only by tests today. | agent, contract, ui |
 | `internal/app` | the composition root: configuration, restartability and the door it justifies, the drain window, signals, the order of startup, and the one concrete value it hands down — the agent's own record store. 313 lines. | its declared row (everything, but audited: it is one of the two packages the adapter rule allows to name an adapter) |
 | (root of the module) | the launcher: configuration plus one call into the root. | app, config |
-| `internal/bot` | the bridge, **transitional**: 6 125 lines, 326 methods on `*Bot`, `bot.go` alone 4 962. Still builds the centre (`pi.NewManager`, `bot.go:610`) and the transport client (`telegram.New`, `:609`), still composes every screen and keyboard, still holds the state files and the draft/buffer formatting. | its declared row |
-| `internal/pi` | the orchestration that runs today, **transitional**: 4 394 lines, the live session pools, the prompt path, the closing ask, the warm, steer, emergency stop, trace, and the reader doors. 125 methods on `*Manager`, 85 of them exported. Dissolved by 9.3. | its declared row |
-| `internal/format` | two truncation contracts (`TruncateContent`, `TruncateTotal`), 51 lines, reached from three production files. 9.1 dissolved everything else that lived here. | — |
+| `internal/bot` | the bridge, **transitional**: 6 390 production lines, 326 methods on `*Bot`, `bot.go` alone 4 962. Still builds the centre (`pi.NewManager`, `bot.go:610`) and the transport client (`telegram.New`, `:609`), still composes every screen and keyboard, still holds the state files and the draft/buffer formatting. | its declared row |
+| `internal/pi` | the orchestration that runs today, **transitional**: 4 725 production lines, the live session pools, the prompt path, the closing ask, the warm, steer, emergency stop, trace, and the reader doors. 125 methods on `*Manager`, 85 of them exported. Dissolved by 9.3. | its declared row |
 | `internal/telegram` | the Bot API protocol client, protocol-only by rule. | — |
 | `internal/config` | configuration loading. | — |
 

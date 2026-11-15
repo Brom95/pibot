@@ -48,15 +48,15 @@ var transitionalArrows = map[string]transitionalRow{
 	// TestOnlyTheCompositionRootNamesAConcreteAdapter. 5.x moves it to internal/manager and its row
 	// shrinks to contract, agent and ui.
 	"internal/bot": {
-		imports: []string{"internal/agent", "internal/config", "internal/contract", "internal/format", "internal/manager", "internal/pi", "internal/telegram", "internal/ui/telegram"},
+		imports: []string{"internal/agent", "internal/config", "internal/contract", "internal/manager", "internal/pi", "internal/telegram", "internal/ui/telegram"},
 		because: "the bridge is still the transitional centre: it holds the Telegram transport, the harness seam, the draft/buffer formatting and the state file, all of which group 5 hands to the centre and group 6 to the transport. It points at the centre for the run-ledger facts and the resume rules: 5.1 moved the records and the ladder, while the document that holds them and the atomic write are still written here, so this edge exists until the ledger storage moves too. And since 6.2 it points at the abstraction: the resume orchestration lives in the centre, which drives the adapter's capability through agent.Resumer, and the bridge discovers that capability instead of declaring a seam of its own (pi.Resumer and pi.RestartNotice were deleted in the same step). The edge is the one the final row already allows; 9.1 deletes this package and the edge with it",
 	},
 	// The transitional harness seam. It names the concrete agent adapter because it *is* today's
 	// wiring point for it, which is the one exception 8.3 needs and which is therefore declared,
 	// bounded and re-checked below. 9.3 deletes this package.
 	"internal/pi": {
-		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract", "internal/format", "internal/manager"},
-		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then. It also asks the centre for the idle  It now also asks the shared formatting leaf for the one truncation utility: 9.1 removed the seam's own truncate40 and its own truncateRunes, which were two spellings of the same shortening with two different budgets.window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too",
+		imports: []string{"internal/agent", "internal/agent/pi", "internal/contract", "internal/manager"},
+		because: "the harness seam is the package that talks to the concrete agent client today; it is dissolved by 9.3, and the composition root takes the wiring then. It also asks the centre for the idle window it applies: 5.1 moved the rule, and the loop that runs the timer is still here, so the seam points at the centre until the loop moves too. Since row 16.12 it asks the centre for the one shortening contract as well: the formatting leaf that used to hold it is deleted, and a second copy in the seam is what 9.1 exists to refuse",
 	},
 	"internal/config": {
 		imports: nil,
@@ -65,10 +65,6 @@ var transitionalArrows = map[string]transitionalRow{
 	"internal/telegram": {
 		imports: nil,
 		because: "the transport client is a leaf: it speaks Telegram's HTTP shapes and nothing else",
-	},
-	"internal/format": {
-		imports: nil,
-		because: "the inherited formatting helpers are transitional and dissolved by 9.3",
 	},
 	// The launcher. Since 7.2 it is configuration plus one call into the composition root, and it names
 	// no adapter, no bridge, no centre and no transport: a launcher that decided these things would be a

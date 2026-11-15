@@ -1,12 +1,20 @@
-// Package format holds the rendering utilities more than one layer needs. Shortening a string is
-// the oldest of them, and it arrived here as three local spellings in two packages rather than as
-// one thing, so this file names the two contracts those spellings actually implemented instead of
-// averaging them into a third.
-package format
+package manager
 
 import (
 	"strings"
 )
+
+// The two shortening contracts this centre answers, moved here from the transitional formatting
+// leaf this project has now deleted (row 16.12 of layered-module-architecture). They arrive here rather than
+// into the interface side because each budget is a decision about what a reader is shown, and the
+// centre is the package that owns such decisions; the interface side reaches them over the edge to
+// the centre it already has, and no third copy appears.
+//
+// Row 9.1 dissolved the four local spellings these replaced - two of them under the same name with
+// two different budgets - and refused to average them into a third contract. The distinction between
+// the two below is the reason both remain: one shortens content and lets the mark that says "there
+// was more" sit outside the budget, the other keeps the whole result inside a budget somebody else
+// decided.
 
 // TruncateContent keeps at most max runes of the string itself and then adds the sign, so the
 // result may be one sign longer than max. Trailing spaces and tabs are dropped before the sign:
@@ -24,7 +32,7 @@ func TruncateContent(s string, max int, sign string) string {
 	if len(r) <= max {
 		return s
 	}
-	return strings.TrimRight(string(r[:max]), " 	") + sign
+	return strings.TrimRight(string(r[:max]), " \t") + sign
 }
 
 // TruncateTotal keeps the whole result - content and sign together - within max runes, reserving

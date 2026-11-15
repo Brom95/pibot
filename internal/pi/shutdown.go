@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/brom/pibot/internal/contract"
-	"github.com/brom/pibot/internal/format"
+	"github.com/brom/pibot/internal/manager"
 )
 
 // nameQueuedPrompts writes out what each queue still holds before a shutdown tears the sessions down.
@@ -52,5 +52,5 @@ func firstLineOf(text string, max int) string {
 	if cut := strings.IndexAny(text, "\r\n"); cut >= 0 {
 		text = text[:cut]
 	}
-	return format.TruncateContent(text, max, "…")
+	return manager.TruncateContent(text, max, "…")
 }
