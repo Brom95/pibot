@@ -102,16 +102,20 @@ func (c *Centre) SetDetail(ctx context.Context, conv contract.ConversationID, st
 }
 
 // Menu refuses: the command answer this ask needs - what the agent said it can do for the project
-// this conversation works in - is held by internal/pi today, while the offer itself is composed by
-// the Telegram interface layer (internal/ui/telegram/menu.go, moved there by 4.3).
+// this conversation works in - arrives through the centre's own command port (CommandWarmer, and
+// agent.CommandSpec since row 16.8), and the centre holds no composition of it: the offer a reader
+// is shown, in the order it is shown with the bounds the transport imposes, is composed on the
+// interface side (internal/ui/telegram/menu.go, moved there by 4.3).
 func (c *Centre) Menu(ctx context.Context, conv contract.ConversationID) (ui.Menu, error) {
 	return ui.Menu{}, c.refuse("Menu", "the command answer for this conversation's project is still composed on the interface side", "5.2 moves that composition behind this centre's ask")
 }
 
 // Screens refuses: nothing in this centre decides which views a conversation can be shown, so
-// answering with a list would be the bridge's screen logic wearing a new name.
+// answering with a list would be the interface side's screen logic wearing a new name. The centre is
+// not ignorant of screens - it knows what a drain and a restart can show - but the set a reader may
+// navigate is composed where the screens are drawn.
 func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]ui.Screen, error) {
-	return nil, c.refuse("Screens", "no component in this centre decides which views a conversation can show", "5.1 moves the screen decisions here once the bridge is not the only thing composing them")
+	return nil, c.refuse("Screens", "the set of views a conversation may navigate is composed where the screens are drawn, and this centre holds no part of that composition", "5.2 moves that composition ask by ask, with the screens still drawn on the interface side")
 }
 
 // Sessions refuses, and its reason is not the one it used to carry: reading the catalogue is the
@@ -124,28 +128,38 @@ func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]
 	return nil, c.refuse("Sessions", "the catalogue reads are already this centre's ask (agent.SessionCatalog, 3.4), but the rows a reader is shown are still composed on the interface side", "5.2 moves the composition of a session row here, so one place spells the screen")
 }
 
+// ForgetSession refuses on a gap in the core rather than in this centre. The catalogue port this
+// centre asks the agent side through (agent.SessionCatalog, row 3.4) answers a listing, a lookup by
+// reference and a sweep of settled records through ClearSettled, and nothing in it drops one named
+// record. A centre that answered this ask today would be deleting behind an agent's back with no ask
+// that lets it.
 func (c *Centre) ForgetSession(ctx context.Context, conv contract.ConversationID, ref string) error {
-	return c.refuse("ForgetSession", "the session this ask would drop is not owned by this centre", "9.3 moves the session catalogue into the centre")
+	return c.refuse("ForgetSession", "the core has no ask for dropping one named record: agent.SessionCatalog answers a listing, a lookup and ClearSettled, and sweeping settled sessions is not the tap a reader made", "5.2 opens that ask in the core, then answers here")
 }
 
-// Submit, StartRun and EndRun refuse: the prompt path and the run bookkeeping they drive are still
-// the bridge's, which is precisely what 5.4 moves.
+// Submit, StartRun and EndRun refuse, and not for the reason this change first wrote. The run
+// bookkeeping is the centre's - row 5.4 brought the record and its store here, and row 16.13 carried
+// over the machinery that writes it - and what a reader said reaches the agent through a prompt path
+// the centre declares a port for. What has not happened is the half that matters for these three asks:
+// the run a reader's message opens is opened by the interface side in the delivery ledger it holds,
+// and the same run is recorded in this centre's ledger. Two owners of one fact is the shape Decision 16
+// refuses, so the asks wait for the run to have one holder rather than for a fourth place to say it.
 func (c *Centre) Submit(ctx context.Context, conv contract.ConversationID, text string, media []contract.MediaRef) error {
-	return c.refuse("Submit", "the path that hands what a reader said to the agent is still the bridge's", "5.4 moves the run bookkeeping into the centre, and 9.3 dissolves the bridge's agent wiring")
+	return c.refuse("Submit", "what a reader said reaches the agent through a prompt path the interface side drives, and this centre records the run that path opens instead of driving it", "5.2 gives the run one holder, then answers here")
 }
 
 func (c *Centre) StartRun(ctx context.Context, conv contract.ConversationID) error {
-	return c.refuse("StartRun", "this centre does not open a run of its own yet", "5.4 moves the run bookkeeping into the centre")
+	return c.refuse("StartRun", "the run a reader's message opens is opened in the delivery ledger the interface side holds, and this centre records that run rather than opening it", "5.2 gives the run one holder, then answers here")
 }
 
 func (c *Centre) EndRun(ctx context.Context, conv contract.ConversationID, run contract.RunRef) error {
-	return c.refuse("EndRun", "the run this ask would stop is not held by this centre", "5.4 moves the run bookkeeping into the centre")
+	return c.refuse("EndRun", "the delivery half of the run belongs to the ledger the interface side holds, and ending it here would end one holder's copy of a run two places hold", "5.2 gives the run one holder, then answers here")
 }
 
 // Pressed refuses: the dialog ledger is in the centre, but the table saying what a pressed key
 // means is still the bridge's, and answering this ask means owning that table.
 func (c *Centre) Pressed(ctx context.Context, conv contract.ConversationID, key ui.CallbackKey) error {
-	return c.refuse("Pressed", "the mapping from a pressed key to what it means is still the bridge's", "5.1 moves the routing of a pressed key into the centre")
+	return c.refuse("Pressed", "the table saying what a pressed key means is composed where the keys are minted, and the transport's own key rules belong to that side", "5.2 moves the meaning of a key here, with the key staying where the transport owns it")
 }
 
 // StatusSettings answers, part by part, what a conversation's status line is made of and how each
