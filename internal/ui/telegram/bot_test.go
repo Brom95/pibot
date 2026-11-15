@@ -2971,10 +2971,6 @@ func (f *stubAgent) SetStatusLineEnabled(chatID int64, enabled bool) error {
 	return nil
 }
 
-func (f *stubAgent) SetStatusLineOption(chatID int64, option string, enabled bool) error {
-	return nil
-}
-
 func (f *stubAgent) SetStatusLinePosition(chatID int64, element string, position string) error {
 	return nil
 }
@@ -2988,10 +2984,6 @@ func (f *stubAgent) StatusLineEnabled(chatID int64) bool {
 		return false
 	}
 	return f.statusLine.enabled
-}
-
-func (f *stubAgent) StatusLineOption(chatID int64, option string) bool {
-	return f.statusLine != nil
 }
 
 func (f *stubAgent) StatusLinePosition(chatID int64, element string) string {

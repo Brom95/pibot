@@ -112,8 +112,8 @@ func writeStateDocument(t *testing.T) string {
 	}{
 		{"state", true}, {"project", true}, {"context", false}, {"tokens", true}, {"session", false},
 	} {
-		if err := m.SetStatusLineOption(123456789, opt.name, opt.on); err != nil {
-			t.Fatalf("SetStatusLineOption(%s): %v", opt.name, err)
+		if err := m.SetStatusLineVisibility(123456789, opt.name, opt.on); err != nil {
+			t.Fatalf("SetStatusLineVisibility(%s): %v", opt.name, err)
 		}
 	}
 	if err := m.SetStatusLineEnabled(123456789, true); err != nil {
@@ -269,10 +269,10 @@ func TestStateDocumentReaderTakesWhatTheWriterWrote(t *testing.T) {
 	if !m2.StatusLineEnabled(123456789) {
 		t.Errorf("statusLineEnabled read back as off")
 	}
-	if m2.StatusLineOption(123456789, "context") {
+	if m2.StatusLineVisibility(123456789, "context") {
 		t.Errorf("statusLineShowContext read back as on")
 	}
-	if !m2.StatusLineOption(123456789, "tokens") {
+	if !m2.StatusLineVisibility(123456789, "tokens") {
 		t.Errorf("statusLineShowTokens read back as off")
 	}
 	if got := m2.StatusLinePosition(123456789, "state"); got != "header" {

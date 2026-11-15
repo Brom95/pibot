@@ -20,8 +20,6 @@ type StatuslineSettings interface {
 	// the state without a way to write it, which is how a switch that named a state ended up unable to change
 	// one (change every-menu-redrawn-in-its-message, row 1.4).
 	SetStatusLineEnabled(chatID int64, enabled bool) error
-	StatusLineOption(chatID int64, option string) bool
-	SetStatusLineOption(chatID int64, option string, enabled bool) error
 	StatusLineVisibility(chatID int64, element string) bool
 	SetStatusLineVisibility(chatID int64, element string, visible bool) error
 	StatusLinePosition(chatID int64, element string) string

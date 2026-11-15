@@ -106,8 +106,8 @@ func TestTheDocumentTheCentreWritesIsTheDocumentTheHarnessRestores(t *testing.T)
 	if err := m.SetRegistered(123456789, "/srv/kept"); err != nil {
 		t.Fatalf("SetRegistered: %v", err)
 	}
-	if err := m.SetStatusLineOption(123456789, "tokens", false); err != nil {
-		t.Fatalf("SetStatusLineOption: %v", err)
+	if err := m.SetStatusLineVisibility(123456789, "tokens", false); err != nil {
+		t.Fatalf("SetStatusLineVisibility: %v", err)
 	}
 	if err := m.SetStatusLinePosition(123456789, "state", "header"); err != nil {
 		t.Fatalf("SetStatusLinePosition: %v", err)
@@ -122,10 +122,10 @@ func TestTheDocumentTheCentreWritesIsTheDocumentTheHarnessRestores(t *testing.T)
 	if got := back.LastDir(123456789); got != "/srv/kept" {
 		t.Fatalf("dir restored as %q", got)
 	}
-	if back.StatusLineOption(123456789, "tokens") {
+	if back.StatusLineVisibility(123456789, "tokens") {
 		t.Fatal("a hidden element came back visible")
 	}
-	if !back.StatusLineOption(123456789, "project") {
+	if !back.StatusLineVisibility(123456789, "project") {
 		t.Fatal("an element nobody hid came back hidden")
 	}
 	if got := back.StatusLinePosition(123456789, "state"); got != "header" {

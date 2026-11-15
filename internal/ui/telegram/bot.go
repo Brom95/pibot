@@ -2691,8 +2691,8 @@ func (b *Bot) statuslineMenuRows(enabled bool) []Row {
 // handleStatuslineOption toggles a statusline detail option for the chat.
 func (b *Bot) handleStatuslineOption(ctx context.Context, cb *telegram.TelegramCallbackQuery, option string) error {
 	chatID := cb.Message.Chat.ID
-	current := b.statusline.StatusLineOption(chatID, option)
-	if err := b.statusline.SetStatusLineOption(chatID, option, !current); err != nil {
+	current := b.statusline.StatusLineVisibility(chatID, option)
+	if err := b.statusline.SetStatusLineVisibility(chatID, option, !current); err != nil {
 		return b.tg.EditMessageTextWithMarkup(ctx, cb.Message.Chat.ID, cb.Message.ID, Failure(FailedStatuslineOption, err.Error()), "", nil)
 	}
 	return b.SendStatuslineMenu(ctx, chatID, cb)
@@ -3434,7 +3434,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 		part := ""
 		switch element {
 		case "state":
-			if b.statusline.StatusLineOption(chatID, "state") {
+			if b.statusline.StatusLineVisibility(chatID, "state") {
 				// The icon alone. The reader asked for the word to go on 2026-11-10 («убери ... из статуса
 				// словесный статус. Иконки и времени вполне достаточно»): this line sits under every
 				// message of a run, so a state it spells out is a state read twice. The /status answer
@@ -3442,12 +3442,12 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 				part = StatusEmoji(state)
 			}
 		case "project":
-			if b.statusline.StatusLineOption(chatID, "project") && name != "" {
+			if b.statusline.StatusLineVisibility(chatID, "project") && name != "" {
 				part = name
 			}
 		case "context":
 			ctxTokens, ctxWindow, ctxPercent := b.usage.SessionContextUsage(chatID)
-			if b.statusline.StatusLineOption(chatID, "context") && ctxWindow > 0 {
+			if b.statusline.StatusLineVisibility(chatID, "context") && ctxWindow > 0 {
 				if ctxPercent > 0 {
 					part = fmt.Sprintf("%.0f%% ctx", ctxPercent)
 				} else if ctxTokens > 0 {
@@ -3456,7 +3456,7 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 			}
 		case "tokens":
 			inTok, outTok, total := b.usage.SessionTokenStats(chatID)
-			if b.statusline.StatusLineOption(chatID, "tokens") && total > 0 {
+			if b.statusline.StatusLineVisibility(chatID, "tokens") && total > 0 {
 				if inTok > 0 && outTok > 0 {
 					part = strconv.Itoa(inTok) + ":" + strconv.Itoa(outTok) + "tok"
 				} else {

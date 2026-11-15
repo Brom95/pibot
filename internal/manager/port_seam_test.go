@@ -147,19 +147,40 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// only the door they are asked through moved, from the engine's door file to the home of the values.
 	movedHome := map[string]string{
 		"DetailLevels": "manager", "SetDetailLevel": "manager",
-		"StatusLineEnabled": "manager", "SetStatusLineEnabled": "manager", "StatusLineOption": "manager",
-		"SetStatusLineOption": "manager", "StatusLineVisibility": "manager", "SetStatusLineVisibility": "manager",
+		"StatusLineEnabled": "manager", "SetStatusLineEnabled": "manager",
+		"StatusLineVisibility": "manager", "SetStatusLineVisibility": "manager",
 		"StatusLinePosition": "manager", "SetStatusLinePosition": "manager",
 		"CadenceMode": "manager", "SetCadenceMode": "manager",
+	}
+	// retiredSeamMembers names members the old seam carried that this change took out of use rather than
+	// moved. StatusLineOption and SetStatusLineOption were the bridge's second spelling of the element
+	// switch: after the consolidation each was a two-line delegation to the other name, and the row that
+	// spends this change's seam debt (5.2) removed the second spelling, because a port member is a member
+	// some call site asks and two names for one ask is how two spellings can later disagree about what
+	// "context" means. They are counted here, not dropped, so the arithmetic below still holds the old
+	// seam's forty members to account.
+	retiredSeamMembers := map[string]string{
+		"StatusLineOption":    "row 5.2 of layered-module-architecture: the bridge's second spelling of the element switch, gone rather than kept as a delegation",
+		"SetStatusLineOption": "row 5.2 of layered-module-architecture: the setter of that second spelling, gone for the same reason",
+	}
+	// The home of the values is read once, before both checks that need it: a member that moved there has
+	// to be declared by it, and a member this change retired has to be gone from it.
+	homeFile, err := os.ReadFile("settings_ports.go")
+	if err != nil {
+		t.Errorf("the settings ports row 16.6 moved have no home to read: %v", err)
+	}
+	for member, why := range retiredSeamMembers {
+		if _, declared := owner[member]; declared {
+			t.Errorf("%s is counted as retired (%s) but is still declared on a port of this package", member, why)
+		}
+		if err == nil && strings.Contains(string(homeFile), member+"(") {
+			t.Errorf("%s is counted as retired but the package that owns its values still declares it", member)
+		}
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {
 			t.Errorf("%s is counted as added (%s) but is declared on no port", member, why)
 		}
-	}
-	homeFile, err := os.ReadFile("settings_ports.go")
-	if err != nil {
-		t.Errorf("the settings ports row 16.6 moved have no home to read: %v", err)
 	}
 	for member := range movedHome {
 		if _, declared := owner[member]; declared {
@@ -172,8 +193,8 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 	// Three of the members that moved home are members this change added to the ports, not members the old
 	// seam had, so they belong to the added side of the arithmetic and not to the 40.
 	movedHomeAdded := 3 // CadenceMode, SetCadenceMode, SetStatusLineEnabled
-	if total+len(moved)+len(leftForTransport)+len(movedHome) != 40+len(addedCount)+movedHomeAdded {
-		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module and %d moved to the home of their values, the seam they replaced declared 40 with %d members added here and %d more added and then moved to their values' home", total, len(moved), len(leftForTransport), len(movedHome), len(addedCount), movedHomeAdded)
+	if total+len(moved)+len(leftForTransport)+len(movedHome)+len(retiredSeamMembers) != 40+len(addedCount)+movedHomeAdded {
+		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module, %d moved to the home of their values and %d retired by this change; the seam they replaced declared 40 with %d members added here and %d more added and then moved to their values' home", total, len(moved), len(leftForTransport), len(movedHome), len(retiredSeamMembers), len(addedCount), movedHomeAdded)
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {
 		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")

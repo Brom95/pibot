@@ -5,16 +5,18 @@ import (
 	"testing"
 )
 
-// TestTheTwoStatusLineNamesAreOnePathAndAnUnknownNameIsRefused is the seam-level cover
-// for the consolidation: the bridge reads a status line through StatusLineOption and
-// writes it through SetStatusLineOption in some places, and through StatusLineVisibility
-// and SetStatusLineVisibility in others. Those names used to be separate copies of the
-// same element switch, so they could disagree about what "context" means, and one setter
-// accepted a name that held nothing.
+// TestTheStatusLineNameIsOnePathAndAnUnknownNameIsRefused is the seam-level cover for the one spelling of
+// the element switch. It used to be named for two: the bridge read a status line through
+// StatusLineOption and wrote it through SetStatusLineOption in some places, and through
+// StatusLineVisibility and SetStatusLineVisibility in others. Those names had been separate copies of the
+// same switch, so they could disagree about what "context" means, and one setter accepted a name that
+// held nothing; the consolidation made them one path, and the debt slice of row 5.2 (2026-11-15) removed
+// the bridge's second spelling, which by then was a two-line delegation to the first. One name for one
+// ask is what this test now holds, and the assertions are the ones the two-name version made.
 //
 // The defaults a reader gets before choosing anything are asserted here too, because they
 // are the centre's now and a chat with no record is the common case, not an edge case.
-func TestTheTwoStatusLineNamesAreOnePathAndAnUnknownNameIsRefused(t *testing.T) {
+func TestTheStatusLineNameIsOnePathAndAnUnknownNameIsRefused(t *testing.T) {
 	m := NewManager("/bin/false", nil, "/tmp", 2)
 	m.SetStateFile(filepath.Join(t.TempDir(), "pibot-state.json"))
 	const chat int64 = 4242
@@ -29,13 +31,13 @@ func TestTheTwoStatusLineNamesAreOnePathAndAnUnknownNameIsRefused(t *testing.T) 
 		t.Fatalf("a chat that never moved an element put it at %q; want footer", got)
 	}
 
-	if err := m.SetStatusLineOption(chat, "context", false); err != nil {
+	if err := m.SetStatusLineVisibility(chat, "context", false); err != nil {
 		t.Fatalf("hiding the context element failed: %v", err)
 	}
 	if m.StatusLineVisibility(chat, "context") {
 		t.Fatal("the element hidden under one name is still visible under the other")
 	}
-	if m.StatusLineOption(chat, "context") {
+	if m.StatusLineVisibility(chat, "context") {
 		t.Fatal("the two names disagree about the same element")
 	}
 	// How a chat that never configured anything must look is known in advance: one setting
@@ -65,7 +67,7 @@ func TestTheTwoStatusLineNamesAreOnePathAndAnUnknownNameIsRefused(t *testing.T) 
 	if err := m.SetStatusLineVisibility(chat, "model", true); err == nil {
 		t.Fatal("an element the daemon does not have was accepted in silence")
 	}
-	if err := m.SetStatusLineOption(chat, "model", true); err == nil {
+	if err := m.SetStatusLineVisibility(chat, "model", true); err == nil {
 		t.Fatal("the other name accepted an element the daemon does not have in silence")
 	}
 	if err := m.SetStatusLinePosition(chat, "state", "middle"); err == nil {

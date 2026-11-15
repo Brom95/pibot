@@ -1510,19 +1510,6 @@ func (m *Manager) SetCadenceMode(chatID int64, mode string) error {
 	return nil
 }
 
-// StatusLineOption is the bridge's other name for the same visibility the settings menu
-// reads, and SetStatusLineOption is its setter. They used to be a second copy of the same
-// element switch and the same default, with a setter that accepted a name holding nothing
-// without saying so. Both names stay because both are called; the code is one path, and an
-// unknown name now reaches the caller as the error it always was.
-func (m *Manager) StatusLineOption(chatID int64, option string) bool {
-	return m.StatusLineVisibility(chatID, option)
-}
-
-func (m *Manager) SetStatusLineOption(chatID int64, option string, enabled bool) error {
-	return m.SetStatusLineVisibility(chatID, option, enabled)
-}
-
 // SessionTokenStats answers how much this conversation's agent says it has spent. What the
 // agent reported is read by the agent adapter as an agent.TokenStats value; this is the
 // binding that hands the totals to the bridge in the shape it is served today.
