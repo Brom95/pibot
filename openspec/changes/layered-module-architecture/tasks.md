@@ -1473,6 +1473,36 @@ named in 14.5's note still run.
 assertions with their counted skips deleted. Verify: `go build ./... && go vet ./... && go test ./... &&  
 gofmt -l .` green with the old test names still found, plus `TestOnlyTheCompositionRootNamesAConcreteAdapter`
 and `TestPackageDependencyArrows` at the repository root.
+  - **How this row is taken, measured 2026-11-15 by the run that closed 16.2-16.4, so the next run does not
+    re-derive it.** Production `internal/pi` names the adapter on 12 lines outside the alias file. Each one has
+    a home already, and none of them is a new idea:
+    `emergency_stop.go:145` `errors.Is(err, agentpi.ErrCutUnacknowledged)` and `manager.go:1220`
+    `errors.Is(err, agentpi.ErrProcessGone / ErrStopped / ErrAwaitingCeiling)` - the causes the centre acts on
+    come back as the port's own answers: `RunResult.Refusal` (`RefusalHarnessGone`, `RefusalHarnessStopped`,
+    `RefusalGaveUpWaiting`) for a send, `CutVerdict` for a cut. The sentinel errors stay in the adapter, where
+    the waits are measured.
+    `manager.go:231` `agentpi.LogResolvedCLI` and `:234` `agentpi.NewLauncher` - the launcher is built by the
+    wiring, not by the centre: the centre is given the seven port values. That is row 16.10's construction
+    taken early, and `main.go` (the composition root) is the place allowed to name the adapter.
+    `manager.go:2806` `agentpi.RebootNotice`, `:2891` `agentpi.RestartNotice`, `:2855`
+    `agentpi.ClosingAskAfterRestart`, `:2280` `agentpi.ClosingAskWithToolName` (the ask text handed to the test
+    seam), `selfwake.go:257` and `:290` `agentpi.SelfWakeNoticeWithAsk` - these are sentences spoken *to the
+    agent*, and the row's own comment at `manager.go:2862` already says that wording belongs to the adapter
+    module. The port already carries four of the five purposes: `PurposeTellReboot` words the reboot sentence
+    from `Prompt.Reason` (`live.go frame`), `PurposeTellCutRun` words the cut-run notice from the same field,
+    `PurposeAskToEnding` words the closing ask from `Prompt.Ending` (so a record's `TurnEnding` becomes an
+    `agent.Ending` - `Reached` and `StoppedOn` - not a sentence), and one purpose is missing: the self-restart
+    wake-up needs `PurposeSelfWake`, declared in the core and worded by the adapter, where the sentence already
+    lives. The wake-up tests then assert the purpose and the reason the centre handed, and the sentence keeps
+    being measured where it is written (`internal/agent/pi/reboot_notice_test.go`).
+    `manager.go:1326` and `:2307` are comments naming the adapter as the source of a measurement; they are
+    re-pointed to the file that carries the rule, not deleted.
+    The alias file itself: `Client`, `RpcResponse`, `ImageContent`, `ToolAction`, `AwaitingBound`, `Start`,
+    `NewSilentClient`, the three error values, `Minutes`, `Milliseconds`. `AwaitingBound` and the two bound
+    helpers become the centre's own (a patience is a duration, and the port asks for one); `ImageContent` and
+    `ToolAction` are already the core's (`agent.Image`, `contract.Block`); `Client`, `RpcResponse`,
+    `NewSilentClient` and `Start` are used only by this package's tests, which now have the port fake in
+    `agent_ports_fixture_test.go` and stop needing a silent process at all.
 - [ ] **16.6 belongs to 14.3: the settings move.** The detail level, the verbosity, the statusline cadence and what
 the statusline prints are asked of the core and answered by the adapter. Verify: the settings tests named in 14.3's
 note still run, and the bridge asks the core, not the adapter.
