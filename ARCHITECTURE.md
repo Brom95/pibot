@@ -123,7 +123,8 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   machinery into the centre and row 16.5 deleted the last alias to the concrete agent side; rows 14.3 and 14.5
   closed on the measurement, not on the intention. What stands now, measured at `go list`: the centre imports
   `internal/agent`, `internal/contract` and `internal/ui` and names no implementation; the interface side asks
-  the centre at 272 sites across 70 distinct names and the abstraction at 199 across 19, and no name it asks is
+  the centre at 272 sites across 68 distinct names (70 until the debt slice of row 5.2 retired the bridge's second spelling of the statusline
+  element switch, `StatusLineOption` and `SetStatusLineOption`, each already a two-line delegation to the other name) and the abstraction at 199 across 19, and no name it asks is
   declared in an adapter; `internal/agent/pi` is named by exactly one production package, `internal/app`, the
   composition root, which is what the rule allows a root to do and what its arrow row declares with the task
   that put it there.
@@ -141,7 +142,7 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   thirteen asks are asked through the seam (`Details`, `SetDetail` — two sites in internal/ui/telegram/bot.go),
   and the detail screens the reader opens are drawn from the centre's answer. The other eight answered asks
   are answered but not yet asked: the interface side still reaches them through the orchestration's ports,
-  at 272 sites across 70 names, and a bridge assembled by hand (a test's) has no centre and travels those
+  at 272 sites across 68 names, and a bridge assembled by hand (a test's) has no centre and travels those
   same ports - two doors onto one store, never two answers. The remaining debt is that consumption, not the
   answers, and row 5.2 is what spends it. The refusals are written against the tree as it stands (commit
   54fa373, then the doors commit), and they name their own blockers: the run's store is built by the root and
