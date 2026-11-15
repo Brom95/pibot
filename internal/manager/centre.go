@@ -122,24 +122,15 @@ func (c *Centre) Screens(ctx context.Context, conv contract.ConversationID) ([]u
 // centre's own ask since 3.4 moved it onto agent.SessionCatalog, so the seam package no longer holds
 // this question at all. What still lives on the interface side is the composition of the row a reader is
 // shown - which record, what its button says, which session the conversation is on - and answering
-// here while that side composes the same rows would be two places spelling one screen. The drop
-// half (ForgetSession below) genuinely still travels through the agent seam.
+// here while that side composes the same rows would be two places spelling one screen.
 func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]ui.SessionRow, error) {
 	return nil, c.refuse("Sessions", "the catalogue reads are already this centre's ask (agent.SessionCatalog, 3.4), but the rows a reader is shown are still composed on the interface side", "5.2 moves the composition of a session row here, so one place spells the screen")
 }
 
-// ForgetSession refuses, and the measurement says why the refusal is not a missing move. What the
-// reader's delete screen offers today is answered and answered by this centre: the sweep of a project's
-// finished records goes through the centre's own port (manager.SessionCatalogReader.DeleteCompletedSessions,
-// ports.go:100), which the interface side asks rather than working a listing out for itself. What the
-// seam's ask names is narrower - one named record, dropped - and the product has no such control
-// anywhere: no screen mints the key, no wording waits to be shown. So this ask cannot be answered by
-// moving something; it can only be answered by adding a capability the reader does not have today, or
-// by taking the ask out of the seam. That is a decision about what the product does, not about where a
-// line of code sits, and it is the reader's.
-func (c *Centre) ForgetSession(ctx context.Context, conv contract.ConversationID, ref string) error {
-	return c.refuse("ForgetSession", "the sweep this product offers is already answered here (DeleteCompletedSessions), and no screen anywhere offers the drop of one named record this ask names", "5.2 either opens the per-record drop as a feature and answers it here, or retires the ask from the seam - which one is the reader's call")
-}
+// The ask to drop one named session record is gone from the seam (internal/ui/ui.go), and with it
+// this centre's refusal of it: measured, the product has no control that would press it, and the
+// removal a reader can ask for today - a project's finished sessions - is answered here already
+// through the centre's own port (manager.SessionCatalogReader.DeleteCompletedSessions).
 
 // Submit, StartRun and EndRun refuse, and not for the reason this change first wrote. The run
 // bookkeeping is the centre's - row 5.4 brought the record and its store here, and row 16.13 carried

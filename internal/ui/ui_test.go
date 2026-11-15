@@ -225,7 +225,11 @@ func TestHostAndPresenterAreNotYetImplementedByAnythingInThisTree(t *testing.T) 
 	// so a centre answering a Row would be inventing a key no tap could ever bring back.
 	hostMethods := methodNames(t, "Host")
 	presenterMethods := methodNames(t, "Presenter")
-	wantHost := []string{"Screens", "Menu", "Sessions", "Details", "SetDetail", "StatusSettings", "SetStatusEnabled", "SetStatusElementVisibility", "SetStatusElementPosition", "Submit", "EndRun", "StartRun", "ForgetSession", "Pressed"}
+	// ForgetSession is gone from this list on the reader's decision, 2026-11-15: measured across the
+	// product no screen mints a per-record session drop, and the removal a reader can ask for (a
+	// project's finished sessions) is already answered by the centre through its own port. A list that
+	// names an ask nothing can press is a promise the interface cannot keep.
+	wantHost := []string{"Screens", "Menu", "Sessions", "Details", "SetDetail", "StatusSettings", "SetStatusEnabled", "SetStatusElementVisibility", "SetStatusElementPosition", "Submit", "EndRun", "StartRun", "Pressed"}
 	wantPresenter := []string{"ShowRun", "ShowDraft", "EndDraft", "ShowMessage", "ReplaceMessage", "ShowScreen", "ShowIntent", "ShowRefusal"}
 	if got := strings.Join(hostMethods, " "); got != strings.Join(wantHost, " ") {
 		t.Errorf("Host methods = %s, want %s", got, strings.Join(wantHost, " "))

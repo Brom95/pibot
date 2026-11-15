@@ -276,12 +276,17 @@ type Host interface {
 	// StartRun asks the centre to begin a new conversation turn of its own kind — today's /new.
 	StartRun(ctx context.Context, c contract.ConversationID) error
 
-	// ForgetSession asks the centre to drop one session it owns for this conversation.
-	ForgetSession(ctx context.Context, c contract.ConversationID, ref string) error
-
 	// Pressed hands back a key a reader pressed, and asks the centre to act on what it means.
 	Pressed(ctx context.Context, c contract.ConversationID, key CallbackKey) error
 }
+
+// Host no longer carries an ask to drop one session by reference. It used to, and the ask was
+// removed on the reader's decision rather than by a refactor: measured across the product, no
+// screen mints such a control, no wording waits to show it, and the one removal a reader can ask
+// for - a project's finished sessions - is already answered by the centre through its own port
+// (manager.SessionCatalogReader.DeleteCompletedSessions). An ask with no control behind it is not a
+// seam: it is a promise the interface cannot keep and the centre has nothing to answer, so the
+// question went away instead of standing refused.
 
 // Presenter is what the centre may deliver to an interface. It is the only direction in which
 // presentation moves: the centre decides what a run produced and which of it a reader is shown,

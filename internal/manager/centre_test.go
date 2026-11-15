@@ -105,7 +105,7 @@ func TestTheCentreSetsALevelAndRefusesAnUnknownOneByNameRatherThanDefaultingIt(t
 
 func TestAnAskWhoseCapabilityTheCentreDoesNotHoldIsRefusedWithThatCapabilityAndTheTask(t *testing.T) {
 	centre := NewCentre(NewBindings(), mustDetailStore(t), &recordingReporter{})
-	asks := []string{"Menu", "Screens", "Sessions", "ForgetSession", "Submit", "StartRun", "EndRun", "Pressed"}
+	asks := []string{"Menu", "Screens", "Sessions", "Submit", "StartRun", "EndRun", "Pressed"}
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
@@ -113,14 +113,13 @@ func TestAnAskWhoseCapabilityTheCentreDoesNotHoldIsRefusedWithThatCapabilityAndT
 	_, screensErr := centre.Screens(context.Background(), contract.ConversationIDFromInt64(42))
 	_, sessionsErr := centre.Sessions(context.Background(), contract.ConversationIDFromInt64(42))
 	answers := map[string]error{
-		"Menu":          errOf(centre.Menu(context.Background(), contract.ConversationIDFromInt64(42))),
-		"Screens":       screensErr,
-		"Sessions":      sessionsErr,
-		"ForgetSession": centre.ForgetSession(context.Background(), contract.ConversationIDFromInt64(42), "session-handle"),
-		"Submit":        centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what a reader said", nil),
-		"StartRun":      centre.StartRun(context.Background(), contract.ConversationIDFromInt64(42)),
-		"EndRun":        centre.EndRun(context.Background(), contract.ConversationIDFromInt64(42), contract.RunRef("run-1")),
-		"Pressed":       centre.Pressed(context.Background(), contract.ConversationIDFromInt64(42), ui.CallbackKey("dlg:1:1")),
+		"Menu":     errOf(centre.Menu(context.Background(), contract.ConversationIDFromInt64(42))),
+		"Screens":  screensErr,
+		"Sessions": sessionsErr,
+		"Submit":   centre.Submit(context.Background(), contract.ConversationIDFromInt64(42), "what a reader said", nil),
+		"StartRun": centre.StartRun(context.Background(), contract.ConversationIDFromInt64(42)),
+		"EndRun":   centre.EndRun(context.Background(), contract.ConversationIDFromInt64(42), contract.RunRef("run-1")),
+		"Pressed":  centre.Pressed(context.Background(), contract.ConversationIDFromInt64(42), ui.CallbackKey("dlg:1:1")),
 	}
 	for _, ask := range asks {
 		err := answers[ask]
