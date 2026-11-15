@@ -981,7 +981,7 @@ func TestTheCentreRaisesOneLiveAgentPerConversationAndKeepsNoSessionBehindAFaile
 func TestASwitchOntoAWedgedAgentIsRevivedOnceAndAskedAgain(t *testing.T) {
 	m := NewManager("", nil, "", 2)
 	a := newFakeAgent(m, convOf(4242))
-	a.setErr = errRPCTimeout
+	a.setErr = agent.ErrReadUnanswered
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	m.sessions[convOf(4242)] = &Session{ConvID: convOf(4242), Dir: "/tmp", Status: "idle", Manager: m, ctx: ctx, live: true}

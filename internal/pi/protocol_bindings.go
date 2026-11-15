@@ -15,23 +15,24 @@ import (
 // through the other.
 type (
 	Client        = agentpi.Client
-	RpcResponse   = agentpi.RpcResponse
 	ImageContent  = agentpi.ImageContent
 	ToolAction    = agentpi.ToolAction
 	AwaitingBound = agentpi.AwaitingBound
 )
 
 var (
-	Start           = agentpi.Start
-	newSilentClient = agentpi.NewSilentClient
-	errStopped      = agentpi.ErrStopped
-	errRPCTimeout   = agentpi.ErrRPCTimeout
-	errProcessGone  = agentpi.ErrProcessGone
 	// The two spellings of a bound a sender states. A production call site writes minutes; a
 	// test writes milliseconds and finishes in milliseconds.
 	Minutes      = agentpi.Minutes
 	Milliseconds = agentpi.Milliseconds
 )
+
+// Deleted with this edit, because nothing in the tree called them any more: RpcResponse (no caller),
+// Start and NewSilentClient (the tests that raised a silent process in the old shape are gone, and the
+// ports fake in agent_ports_fixture_test.go stands in their place), errProcessGone (the centre reads
+// RunResult.Refusal and CutVerdict.Refusal now), and errRPCTimeout, whose fact is the core's
+// agent.ErrReadUnanswered - the adapter's own sentinel wraps that name, so the wrap stays where the read
+// is measured and the centre stops borrowing the spelling.
 
 // The detail policy is the centre's now (task 5.1): the levels a chat shows, the
 // names of the two intermediate streams, and the store that keeps them across a
@@ -55,9 +56,10 @@ const (
 )
 
 var (
-	DetailLevelFromString = manager.DetailLevelFromString
-	DefaultDetailLevels   = manager.DefaultDetailLevels
-	LoadDetailStore       = manager.LoadDetailStore
+	// DetailLevelFromString is bound to no caller in this package and was deleted rather than kept as a
+	// second spelling: the setting is read where it is parsed, in internal/manager.
+	DefaultDetailLevels = manager.DefaultDetailLevels
+	LoadDetailStore     = manager.LoadDetailStore
 )
 
 // The stream block tags this package used to carry alongside the detail levels

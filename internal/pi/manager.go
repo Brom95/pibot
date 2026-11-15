@@ -885,13 +885,14 @@ func (m *Manager) Detach(ctx context.Context, chatID int64) error {
 // detached idle session within the idle window, or creating a new one.
 // SwitchSession switches the chat's live pi session to the given session file
 // and refreshes the overlay session reference so it is counted active.
-// withFreshClient runs an rpc call against the chat's live session client and,
-// when the call times out (a wedged pi instance), replaces the client with a
-// fresh pi instance started for the session dir and retries once.
+// withFreshClient asks the live agent of this chat for something it reads, and when that read gives up
+// at its own short bound - the harness is there and answered nothing - it asks for a fresh one behind the
+// same door and tries the read once more. The fact that licenses the retry is the core's own name for an
+// unanswered read; which sentinel the concrete side wraps inside it stays that side's affair.
 func (m *Manager) withFreshClient(ctx context.Context, chatID int64, ask func() error) error {
 	conv := contract.ConversationIDFromInt64(chatID)
 	err := ask()
-	if err == nil || !errors.Is(err, errRPCTimeout) {
+	if err == nil || !errors.Is(err, agent.ErrReadUnanswered) {
 		return err
 	}
 	// The measurement that licenses a replacement is this centre's, and the replacement itself is the
@@ -2072,8 +2073,9 @@ func (s *Session) compacting() bool {
 	return s.compactingLocked()
 }
 
-// compactingLocked is the same answer for a caller already holding s.mu, which is the state sendPrompt
-// runs in — it reads s.Client the same way. Asking the locked question from a locked caller would be a
+// compactingLocked is the same answer for a caller already holding s.mu, which is the state the prompt
+// send runs in: the compaction mark is the centre's own fact, read under that same lock. Asking the locked
+// question from a locked caller would be a
 // deadlock, and it is one this daemon would not have survived: the send worker parks behind a mutex its
 // own stack already holds.
 func (s *Session) compactingLocked() bool {
