@@ -43,8 +43,10 @@ command, no Makefile target, nothing a reviewer has to remember. A third guard l
 `internal/app/replaceability_test.go` / `TestTheCoreSpeaksOnlyGeneralizedEntities`, and it asks a different
 question: not "is this import allowed" but "does the core speak only generalized entities" — it groups every
 non-test package under `internal/` into the core, the centre, the two concrete sides and the wiring, and refuses
-the core naming a concrete side and one concrete side reaching the other past the core. Its one recorded debt is
-`internal/pi` importing `internal/agent/pi`, carried by row 14.5 of `layered-module-architecture`.
+the core naming a concrete side and one concrete side reaching the other past the core. The debt it used to
+record - the centre importing the concrete agent side - is gone: row 14.5 closed on `go list`, which names the
+composition root as the only production package that reaches an agent adapter, and the guard's ledger of signed
+edges now holds no rows.
 
 1. **Dependency arrows.** Each package has a row naming exactly the project packages it may import. The
    rule and the tables are one object: a row may name a package the rule forbids only beside a non-empty
@@ -58,9 +60,11 @@ the core naming a concrete side and one concrete side reaching the other past th
 2. **Only the root names a concrete adapter.** `internal/agent/pi` and `internal/ui/telegram` are the
    adapters. `internal/app` and the launcher are the roots, each audited rather than assumed — a package
    added to that map without owning what the root owns is the second root the rule exists to prevent.
-   Two exemptions are declared with their ending task: `internal/pi` wires the agent client today (9.3
-   dissolves it) and `internal/bot` composes the interface adapter directly (4.3 moved the wire shape
-   into the adapter and 5.x moves what is left).
+   The exemptions this rule used to carry are gone with the edges they excused: the seam package stopped
+   naming the agent client (16.5) and was carried into the centre (16.13), and the bridge moved inside the
+   interface side (16.14), so the package that shows the keyboards is the package that composes them and
+   names itself. The guard refuses an exemption whose edge is no longer in the tree, which is why the table
+   is empty rather than tidied.
 
 One more assertion to read honestly while 5.2 is worked: `internal/manager/centre.go` carries
 `var _ ui.Host = (*Centre)(nil)` and `var _ agent.Reporter = (*Centre)(nil)` in the production file, so the seam
@@ -125,7 +129,7 @@ still for, for four minutes, on the way to a restart its own run had asked for.
   that put it there.
 - `internal/manager` holds the centre's side of the seam — `Centre` answers six of `ui.Host`'s 14 asks and refuses
   eight by name — and no production path constructs it. The daemon the reader talks to therefore answers none of
-  those asks; the bridge still goes through `internal/pi`'s thin wrappers. A package that is correct and unused is
+  those asks; the interface side still asks the centre through its ports rather than through `ui.Host`. A package that is correct and unused is
   still debt, and 7.1 is what spends it.
 - Identity conversions between a transport identity and a shared one are legal only where the table
   declares them (`contract.ConversationID` ↔ `int64`, the `ui` boundary records). A new conversion
