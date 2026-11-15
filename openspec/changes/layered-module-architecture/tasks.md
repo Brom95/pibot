@@ -1411,6 +1411,36 @@ launcher, while the adapter's own readiness probe stays where it lives. Verify: 
 ./internal/agent/pi ./internal/app -count=1` with `TestOneChatsAgentWorkIsNotReadAsAnotherChatsRun`,
 `TestAChatWithNoRunGoingStillStartsItsRun` and `TestStartClientRetriesAfterHungInstance` still named, and the
 second assertion of `TestTheCentreRaisesNoHarnessOfItsOwn` turned from a counted skip into an assertion.
+  - **How this row is actually taken, measured 2026-11-15, so the next run does not re-derive it.** The step is
+    one commit, not three: `internal/agent/pi/live.go` owns the process per conversation, so the moment the
+    centre asks the launcher for anything, two packages would own one live harness - the shape Decision 16
+    refuses. The raise path, the readiness probe, the event subscription and every ask of a live agent move
+    together, and `Session.Client` disappears with them.
+  - **The core half is already built and now proven by a compile (commit `299602f`):** `Launcher` asserts it
+    answers `agent.HarnessLauncher`, `agent.RunDriver`, `agent.LiveSession`, `agent.LiveFigures`,
+    `agent.CommandSource`, `agent.ParkedQuestions` and `agent.AnsweringModel`. No new port is needed. The name
+    mapping, site by site over production `internal/pi`: `Stop` ×4 → `Release`; `SendAwaiting` ×2 plus the
+    closing ask at `manager.go:2365` → `PromptRun` with `PurposeReader` / `PurposeJoinsRun` /
+    `PurposeAskToEnding`; `AgentCommandSpecs` ×2 → `Commands`; `SessionInfo` → `CurrentSession`; `Compact` →
+    `Compact`; `OutstandingDialogs` → `ParkedQuestions`; `Cut` → `CutTurn`; `SessionStats` → `Stats`;
+    `ModelState` → `AnsweringModel`; `GetState` (the probe inside `startClientFresh`) → the probe inside
+    `Raise`; `SetOnExit` → `NoticeExited` arriving through the `RunNotices` door; `SetDialogHost` → the second
+    argument of `Raise`; `Subscribe` plus this package's `RunReader` → the adapter's `attach`. That is the raise
+    path plus 16 ask sites in 4 files.
+  - **What the test half costs, counted rather than estimated.** 20 sites in 14 files build a raise through
+    `startClientFreshFn` returning `newSilentClient()`; those become a fake of `agent.HarnessLauncher`
+    (Decision 19's second consequence: the centre's tests mock the ports, not the adapter). 9 files reach
+    `.Client` directly (24 sites). 6-odd files assert what a send looked like through the `sendPromptFn` /
+    `sendSteerFn` seams - a `map[string]any` frame in, a `*RpcResponse` back - and those assertions re-point to
+    `agent.Prompt.Purpose` in and `agent.RunResult`/`Disposition` back, keeping the property each test names
+    (a steer the kernel queued parks, an ask that brought nothing closes with the outcome line, a handled
+    command opens no run). Roughly 250 production lines and 400-700 test lines: a dedicated run, not a side step
+    inside another row.
+  - **The protocol that keeps the tree runnable while this is taken.** The step is taken on a branch. A window
+    that starts it either finishes - gates green, `Session.Client` gone, the guard's second assertion asserting,
+    rows ticked - and merges, or it leaves the work-in-progress commit on the branch and the trunk at the last
+    green commit. A half-moved `Session.Client` never sits on the trunk, because a tree between steps is the
+    tree the daemon runs.
 - [ ] **16.3 belongs to 14.5: the prompt path, the steer path and the ask that closes a run go through the
 driver.** The frame is built once, in the adapter, and `agent.Prompt.Purpose` says what the answer is for.
 Verify: `rg 's\.client\.(Prompt|PromptText|SendAwaiting|SendUserSteer|BuildPromptContent)' internal/pi/*.go`
