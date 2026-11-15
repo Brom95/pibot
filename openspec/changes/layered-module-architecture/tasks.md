@@ -1447,7 +1447,8 @@ asks on its own, either the ask moves behind an interface or the bridge's own do
 answers, and the choice is written into 14.1's note. Verify: `TestPackageDependencyArrows`,
 `TestTransitionalEdgesAreStillTheOnesSignedFor` and `TestOnlyTheCompositionRootNamesAConcreteAdapter` at the
 repository root.
-- [ ] **16.12 belongs to 9.3: `internal/format` dies.** Its two truncation functions move to the side that reads
+- [x] **16.12 belongs to 9.3: `internal/format` dies.** Its two truncation functions move to the side that reads
+  - Measured 2026-11-15: Measured 2026-11-14 on commit a0a4faa. `grep -rn "internal/format" --include='*.go' . | wc -l` answers 0 (the package, its three import lines, the guard row for it, its entry in TestTheCoreSpeaksOnlyGeneralizedEntities and its banned-import entry in TestNoAgentProtocolVocabularyInRendering are all gone). The truncation tests run where the functions now live, under their original names: `go test ./internal/manager -run Truncate -v -count=1` → `--- PASS: TestTruncateContentKeepsRunesAndAddsItsSignOutsideTheBudget`, `--- PASS: TestTruncateTotalReservesRoomForItsSignInsideTheBudget`, `ok internal/manager`. Gates: `go build ./...`, `go vet ./...` and `gofmt -l .` clean; `go test ./... -count=1` reports 12 packages `ok` (13 before the deletion - one package fewer, not one test fewer), 1 206 `--- PASS` lines, 0 FAIL, 3 SKIP. Both contracts moved to `internal/manager/truncate.go`, the only side of the boundary that owns a budget decision, so no second copy re-appeared; `internal/bot` and `internal/pi` reach them over the centre edge each already had signed.
 them. Verify: `rg "internal/format" --glob '*.go' .` answers empty and the truncation tests still run where they
 now live.
 - [ ] **16.13 belongs to 9.3: the centre's run machinery joins the centre.** `internal/pi` moves into
@@ -1469,3 +1470,64 @@ one notice. The Master decides which way it is merged, and a MODIFIED is copied 
 one requirement about that notice.
 - [ ] **16.18 the archive.** Verify: `openspec/specs/layer-boundaries/spec.md` exists and
 `openspec/specs/telegram-bridge/spec.md` carries the five modified requirements.
+
+### The open rows re-measured against the tree of 2026-11-15
+
+Written by the run that landed row 16.12, so that whoever takes 16.2 next walks from numbers taken in that run
+and not from the 2026-11-11 numbers the row headers recite. No row's ask changed; only the tree they describe
+moved. Every number below was counted in that run on commit `a0a4faa`.
+
+**The tree.** `go build ./...`, `go vet ./...` and `gofmt -l .` clean. `go test ./... -count=1`: **12 packages
+`ok`, 1 206 `--- PASS` lines, 0 FAIL, 3 SKIP**. One package fewer than the 13 the 2026-11-11 note in row 10.1
+quotes, because 16.12 deleted the formatting leaf; the pass count did not move (1 206 on 2026-11-14 and 1 206
+after the deletion), so row 10.1's clause about the pass count not falling below the 1 116 of row 1.1 already
+holds on today's tree - what it still waits for is the *final* tree, which is 16.15's gate. The three skips are
+the two remaining assertions of `TestTheCentreRaisesNoHarnessOfItsOwn` and one unrelated skip.
+Production lines, per package: `internal/pi` 4 725, `internal/bot` 6 390, `internal/manager` 4 818,
+`internal/ui/telegram` 4 797, `internal/agent/pi` 4 406, `internal/agent` 1 110, `internal/app` 313.
+What 9.3 deletes now measures 4 725 + 6 390 production lines (the third package is gone).
+
+**Row 14.5 / 16.2-16.5.** `agentpi.` appears on 32 lines of production `internal/pi`: 12 in
+`protocol_bindings.go` (all of them alias bindings), 14 in `manager.go`, 3 in `steer.go`, 2 in `selfwake.go`,
+1 in `emergency_stop.go`. Three of those lines are comments, so the debt is 29 naming lines, 17 of them reads
+and calls outside the alias file. The 2026-11-11 inventory ("46 uses in 4 files") is out of date in both
+directions: the number fell, and `selfwake.go` joined the list from `the-agent-restarts-its-own-host`. The
+concrete client is reached at 37 non-comment `.Client` sites in production and 24 in tests across 9 test files;
+14 test files build a silent client (`newSilentClient`) and 7 override `startClientFreshFn`.
+
+**Why 16.2, 16.3 and 16.4 cannot be taken as three separate green steps.** `internal/agent/pi/live.go` is one
+owner per conversation: `Raise` holds the process, and the 15 asks it answers
+(`Raise`, `Release`, `Revive`, `PromptRun`, `CutTurn`, `Abort`, `Compact`, `ParkedQuestions`, `Commands`,
+`RefreshCommands`, `CurrentSession`, `SetSession`, `NameSession`, `Stats`, `AnsweringModel`) address it by
+conversation. As long as `Session.Client` exists, the centre is the owner; the moment the centre asks the
+launcher for anything, two packages would own one process - the shape Decision 16 refuses. So the raise path,
+the readiness probe, the event subscription, and all 15 asks move in one step, and `Session.Client` disappears
+with them. What that step costs, measured above: 37 production sites re-pointed, and the 24 test sites that
+reach the client directly re-pointed to a fake of `agent.HarnessLauncher` / `agent.RunDriver` /
+`agent.LiveSession` (Decision 19's second consequence). The core side is already there:
+`agent.HarnessLauncher`, `agent.RunNotices`, `agent.LiveSession`, `agent.LiveFigures`, `agent.ParkedQuestions`,
+`agent.CommandSource` and `agent.RunDriver` are declared, and `Launcher` answers them; no new port is needed
+for 16.2-16.4, only the re-pointing and the test seams.
+
+**Row 14.3 / 16.6-16.9.** The bridge reaches `internal/pi` for 19 distinct names at 26 sites (the 2026-11-11
+note says 29 sites in 3 files; the count fell, and the files are still three). By name: `AgentCommand` 5,
+`ImageContent` 3, `DialogDoor` 2, and one site each for `VerbositySettings`, `UsageReader`, `Trace`,
+`StreamCadenceSettings`, `StatuslineSettings`, `SessionNamer`, `SessionCatalogReader`, `RestartNoticeCarrier`,
+`PromptRunner`, `PersistedChat`, `NewManager`, `DefaultCutWait`, `CommandWarmer`, `ChatSessionBinder`,
+`ArrivalNone`, `ArrivalJoined`.
+
+**Two blockers for the archive, found by asking the validator rather than by reading the notes.**
+`openspec validate layered-module-architecture` reports the change valid with one INFO that is not cosmetic:
+*"Archive would refuse this delta: telegram-bridge MODIFIED failed for header '### Requirement: Restart the
+daemon service on command' - not found"*. `the-agent-restarts-its-own-host` (archived 2026-11-14) removed that
+requirement and re-issued it as `No run reaches the service restart`, so this change's MODIFIED points at a
+header the live spec no longer has; its rules now live in the successor, in bridge words. That is one decision
+for the Master, and it belongs beside 16.17's.
+16.17's collision now has a third party: the same archived change added `agent-host-restart` with
+`A self-restarted host wakes its own conversation with a prompt`, while `openspec/specs/telegram-bridge/spec.md`
+carries `A session woken after a restart tells its agent` (measured at line 1634) and this change's delta ADs
+`A session woken after a restart is told its run was ended`. Three sentences, one notice.
+Also checked for the other six MODIFIED headers: each is present in the live spec, and each delta copy keeps
+every scenario the live text carries - reading the two texts side by side found the layer words changed and the
+scenario sets intact, so only the seventh header needs a decision.
+
