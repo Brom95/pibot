@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
@@ -25,7 +24,7 @@ import (
 func endingKindBridge() (*Bot, *fakeTransport) {
 	ft := &fakeTransport{}
 	b := &Bot{
-		cfg:          &config.Config{WorkingDir: "/home/user/project"},
+		cfg:          &Settings{WorkingDir: "/home/user/project"},
 		tg:           ft,
 		drafts:       map[int64]*tui.Draft{},
 		bufferStates: map[int64]*tui.BufferWindow{},

@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -28,7 +27,7 @@ func newDrainBot(t *testing.T, ft *fakeTransport) (*Bot, *countingTransport) {
 	ct := &countingTransport{Transport: ft}
 	agentStub := &stubAgent{}
 	b := &Bot{
-		cfg: &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
+		cfg: &Settings{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:  ct,
 
 		drafts:         map[int64]*tui.Draft{},

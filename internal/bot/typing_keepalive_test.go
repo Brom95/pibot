@@ -11,7 +11,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"testing"
 	"time"
@@ -25,7 +24,7 @@ func TestTypingIsRenewedWhileTheDraftLivesAndStopsWithIt(t *testing.T) {
 	ft := &fakeTransport{}
 	ds := &tui.Draft{DraftID: "1"}
 	b := &Bot{
-		cfg:         &config.Config{},
+		cfg:         &Settings{},
 		tg:          ft,
 		drafts:      map[int64]*tui.Draft{100: ds},
 		typingRenew: time.Hour, // a whole hour: what this test measures is the decision, not a wait.
@@ -74,7 +73,7 @@ func TestTypingIsRenewedWhileTheDraftLivesAndStopsWithIt(t *testing.T) {
 func TestTypingCoversEveryChatWithALiveRun(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{
-		cfg:         &config.Config{},
+		cfg:         &Settings{},
 		tg:          ft,
 		drafts:      map[int64]*tui.Draft{200: {DraftID: "1"}, 201: {DraftID: "2"}},
 		typingRenew: time.Hour,

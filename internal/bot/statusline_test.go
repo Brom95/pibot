@@ -11,7 +11,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"reflect"
@@ -83,7 +82,7 @@ func newStatusLineBot(t *testing.T, state string, positions map[string]string) (
 	h := newStatusLineHarness(state, positions)
 	h.lastDir = "/tmp/alpha"
 	agentStub := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub)
 	return b, ft, h
 }
@@ -308,7 +307,7 @@ func TestStatusLineRefreshIsIdempotentOnContent(t *testing.T) {
 func TestStatusLineOffKeepsContentWhole(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub2 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub2)
 	ctx := context.Background()
 
@@ -349,7 +348,7 @@ func TestDraftNotResentForIdenticalContent(t *testing.T) {
 			b, ft, _ = newStatusLineBot(t, "running", map[string]string{"state": "header", "project": "header"})
 		} else {
 			ft = &fakeTransport{}
-			b = &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+			b = &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 			wireAllPorts(b, &stubAgent{})
 		}
 		ctx := context.Background()

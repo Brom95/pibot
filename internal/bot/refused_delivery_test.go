@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -50,7 +49,7 @@ func newRefusalBot(t *testing.T, chatID int64) (*Bot, *fakeTransport, context.Co
 	ft := &fakeTransport{}
 	h := &stubAgent{cutOutcome: contract.RunStopAcknowledged}
 	b := &Bot{
-		cfg:          &config.Config{WorkingDir: "/tmp"},
+		cfg:          &Settings{WorkingDir: "/tmp"},
 		tg:           ft,
 		drafts:       map[int64]*tui.Draft{},
 		batches:      map[int64]*tui.BatchRun{},

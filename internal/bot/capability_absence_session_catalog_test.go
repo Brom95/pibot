@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	"strings"
 	"testing"
@@ -27,7 +26,7 @@ func cataloglessBridge(t *testing.T, dir string) (*Bot, *stubAgent, *fakeTranspo
 		},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: dir}, tg: ft}
 	agentStubAbsent := h
 	wireAllPorts(b, agentStubAbsent)
 	// The capability this test removes: the core session port is simply not wired.

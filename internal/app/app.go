@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -124,6 +125,42 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 	return telegram.New(cfg.TelegramBotToken), centre, nil
 }
 
+// settingsForConfig restates what this process loaded in the shape the interface side reads, and pairs
+// it with the store that writes back the one setting the interface side learns while it runs: the id of
+// the user allowed to speak to it. Decision 18 of layered-module-architecture (row 16.14) keeps the
+// settings file on this side of the boundary, so the refusal the settings package makes for a
+// configuration that was never loaded from a file is restated as the interface side's own sentence and
+// the bridge logs the words it logged before.
+func settingsForConfig(cfg *config.Config) (*bot.Settings, bot.SettingsStore) {
+	return &bot.Settings{
+		StateFile:             cfg.StateFile,
+		WorkingDir:            cfg.WorkingDir,
+		TelegramProjectRoot:   cfg.TelegramProjectRoot,
+		TelegramAllowedUserID: cfg.TelegramAllowedUserID,
+		MaxSessions:           cfg.MaxSessions,
+		LogFile:               cfg.LogFile,
+		TempDir:               cfg.TempDir,
+	}, settingsStore{cfg: cfg}
+}
+
+// settingsStore is the root's answer to the store the interface side is handed: it writes where the
+// settings came from, which is the one place allowed to answer that question.
+type settingsStore struct{ cfg *config.Config }
+
+// KeepAllowedUser states the id and writes the settings back where they came from. The settings
+// package's own refusal is turned into the interface side's ErrNoSettingsFile, so what the bridge logs
+// and what it lets stand are the same as they were while it held the settings itself.
+func (s settingsStore) KeepAllowedUser(userID int64) error {
+	s.cfg.TelegramAllowedUserID = userID
+	if err := config.Save(s.cfg); err != nil {
+		if errors.Is(err, config.ErrNoConfigFile) {
+			return bot.ErrNoSettingsFile
+		}
+		return err
+	}
+	return nil
+}
+
 // Run is the one call the launcher makes: configuration in, the daemon's whole life inside, its end
 // reason out.
 func Run(ctx context.Context, cfg *config.Config) error {
@@ -141,7 +178,8 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err
 	}
-	bridge, err := bot.Run(ctx, cfg, tg, centre)
+	settings, store := settingsForConfig(cfg)
+	bridge, err := bot.Run(ctx, settings, tg, centre, store)
 	if err != nil {
 		log.Printf("pibot: the daemon could not start: %v", err)
 		return err

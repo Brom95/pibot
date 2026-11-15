@@ -12,7 +12,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -166,7 +165,7 @@ func TestSectionAnchorIsMarkedParagraph(t *testing.T) {
 // Red today: the anchor is delivered as a heading block.
 func TestDraftStreamContainsNoHeadingBlock(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 55)
@@ -251,7 +250,7 @@ func TestStreamBlockForTagKeepsHeadingKind(t *testing.T) {
 // and after the anchor change.
 func TestFinalAnswerKeepsMarkdownHeadingSizes(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 60)
@@ -284,7 +283,7 @@ func TestFinalAnswerKeepsMarkdownHeadingSizes(t *testing.T) {
 // delivered, so the delivered text reads "💬 💬 …".
 func TestProseParagraphIsMarkedExactlyOnce(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 61)
@@ -321,7 +320,7 @@ func TestProseParagraphIsMarkedExactlyOnce(t *testing.T) {
 // is delivered twice.
 func TestBufferDoesNotReSendBoldProseParagraph(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 62)
@@ -355,7 +354,7 @@ func TestBufferDoesNotReSendBoldProseParagraph(t *testing.T) {
 // renderer produce the identical report summary from one vocabulary entry.
 func TestReportSummaryIsIdenticalInBothPaths(t *testing.T) {
 	ft := &fakeTransport{}
-	_ = &Bot{cfg: &config.Config{}, tg: ft}
+	_ = &Bot{cfg: &Settings{}, tg: ft}
 
 	batch, ok := tui.RenderBatchBlock(&contract.Block{Kind: contract.BlockReport, Text: "run report"}, richTextLimit)
 	if !ok {
@@ -396,7 +395,7 @@ func TestReportSummaryIsIdenticalInBothPaths(t *testing.T) {
 // never marked at all.
 func TestSplitRichTextKeepsMarkerOnFirstChunk(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	long := strings.Repeat("word ", 1200) // ~6000 bytes, over one rich-text block
@@ -457,7 +456,7 @@ func TestRichTextLimitDerivedFromProseMarker(t *testing.T) {
 // the draft already delivered.
 func TestBufferCarriesInterimKindsAndNoProse(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
 	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
 	// window to be flushed.

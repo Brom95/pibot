@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	telegram "github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -217,7 +216,7 @@ func TestAScreenHopRewritesTheMessageItWasPressedOn(t *testing.T) {
 			{Ref: agent.SessionRef(dirs[0] + "/20261114-120000-abcdef1234567890.jsonl"), Current: true},
 		}}
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dirs[0], TelegramProjectRoot: root}, tg: ft}
+		b := &Bot{cfg: &Settings{WorkingDir: dirs[0], TelegramProjectRoot: root}, tg: ft}
 		wireAllPorts(b, h)
 		ctx := context.Background()
 
@@ -379,7 +378,7 @@ func TestAPressThatAnswersWithAWordKeepsThatWord(t *testing.T) {
 		dir := t.TempDir()
 		h := &stubAgent{dirs: []string{dir}, lastDir: dir}
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+		b := &Bot{cfg: &Settings{WorkingDir: dir}, tg: ft}
 		wireAllPorts(b, h)
 		ctx := context.Background()
 
@@ -425,7 +424,7 @@ func TestAPressThatAnswersWithAWordKeepsThatWord(t *testing.T) {
 		dir := t.TempDir()
 		h := &stubAgent{dirs: []string{dir}, lastDir: dir}
 		ft := &fakeTransport{}
-		b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+		b := &Bot{cfg: &Settings{WorkingDir: dir}, tg: ft}
 		wireAllPorts(b, h)
 		ctx := context.Background()
 

@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +29,7 @@ func TestSessionsAreListedMostRecentFirstAndTheLiveOneMarked(t *testing.T) {
 	}
 	ft := &fakeTransport{}
 	agentStubOrder := h
-	b := &Bot{cfg: &config.Config{WorkingDir: dir}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: dir}, tg: ft}
 	wireAllPorts(b, agentStubOrder)
 
 	if err := b.SendSessionList(context.Background(), 42, dir, 1, nil); err != nil {

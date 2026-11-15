@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -238,7 +237,7 @@ func privateCallback(id string, data string, messageID int64) *telegram.Telegram
 func pressQueueBot(t *testing.T, tg *pressQueueTransport, h *blockingHarness) *Bot {
 	t.Helper()
 	b := &Bot{
-		cfg:            &config.Config{WorkingDir: t.TempDir(), StateFile: t.TempDir() + "/pibot-state.json", TelegramAllowedUserID: 0},
+		cfg:            &Settings{WorkingDir: t.TempDir(), StateFile: t.TempDir() + "/pibot-state.json", TelegramAllowedUserID: 0},
 		tg:             tg,
 		drafts:         map[int64]*tui.Draft{},
 		batches:        map[int64]*tui.BatchRun{},

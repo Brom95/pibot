@@ -19,7 +19,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -32,7 +31,7 @@ import (
 func emergencyBridge(t *testing.T, h *stubAgent) (*Bot, *fakeTransport) {
 	t.Helper()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp/some-project"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp/some-project"}, tg: ft}
 	wireAllPorts(b, h)
 	return b, ft
 }
@@ -97,7 +96,7 @@ func editedUpdate(text string) *telegram.TelegramUpdate {
 // as the tap on the button — and the controls nobody is waiting on must keep the slower side, where a
 // press cannot delay an answer.
 func TestAnEmergencyControlIsNeverHandedTheSideThatWaitsForARun(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}}
 
 	must := map[string]*telegram.TelegramUpdate{
 		"a typed /stop":            messageUpdate("/stop"),
@@ -274,7 +273,7 @@ func TestAStopNoticeCountsTheQuestionsTheStopClosed(t *testing.T) {
 // reader is looking at when the run is not answering, because that is the only moment he looks for them.
 // They sit side by side in one row: two doors, one row, and the screen's own row ceiling is what holds it.
 func TestTheStartScreenCarriesBothEmergencyControls(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp/some-project"}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp/some-project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok {

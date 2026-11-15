@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"strings"
 	"testing"
 )
@@ -40,7 +39,7 @@ func TestTheSessionsScreenStaysSendableWhenTheAgentReportsDozensOfCommands(t *te
 		agentCommands: cmds,
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 
 	if err := b.SendSessionList(context.Background(), 42, "/home/user/go/project-x", 1, nil); err != nil {

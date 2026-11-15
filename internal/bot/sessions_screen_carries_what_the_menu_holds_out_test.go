@@ -16,7 +16,6 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	"os"
 	"path/filepath"
@@ -104,7 +103,7 @@ func TestTheSessionsScreenCarriesNoAgentCommandAndTheMenuCarriesAllSeventeen(t *
 		sessions:      []agent.SessionMeta{{Ref: agent.SessionRef(rootAbs + "/20261106-114402-abcdef1234567890.jsonl"), Current: true}},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: rootAbs}, tg: ft}
 	wireAllPorts(b, h)
 
 	// The Telegram list: everything the agent reported, less a name this bridge owns.
@@ -173,7 +172,7 @@ func TestAPressOnAKeyboardDrawnBeforeTheCommandControlsWereTakenStillReachesTheA
 		sessions:      []agent.SessionMeta{{Ref: agent.SessionRef(rootAbs + "/20261106-114402-abcdef1234567890.jsonl"), Current: true}},
 	}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: rootAbs}, tg: ft}
 	wireAllPorts(b, h)
 
 	// The screen first: it must render no control, which is what row 4.1 says.

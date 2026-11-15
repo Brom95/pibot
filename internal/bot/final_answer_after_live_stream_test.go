@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"strings"
 	"testing"
 )
@@ -110,7 +109,7 @@ func unusedMessageTextOf(rm map[string]any) string {
 
 func TestARunWhoseAnswerStreamedTwiceStillEndsWithItsOwnAnswerMessage(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	streamARunWithWorkingBlocksAndOneAnswerOpenedTwice(b, context.Background())
 
 	finalIdx := -1
@@ -141,7 +140,7 @@ func TestARunWhoseAnswerStreamedTwiceStillEndsWithItsOwnAnswerMessage(t *testing
 
 func TestWorkingBlocksAreStillDeliveredWhenTheAnswerStopsBeingMixedWithThem(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	streamARunWithWorkingBlocksAndOneAnswerOpenedTwice(b, context.Background())
 	const wantThinking = "сравниваю opencode, qwen-code, dsh и pi"
 	const wantTool = "bash: ls openspec/changes"
@@ -163,7 +162,7 @@ func TestWorkingBlocksAreStillDeliveredWhenTheAnswerStopsBeingMixedWithThem(t *t
 
 func TestASecondAnswerThatIsReallyDifferentStillClosesTheEarlierOneAsInterim(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 	b.StreamStartHandler(ctx, 100)
 	b.StreamUpdateHandler(ctx, 100, streamBlockForTag("paragraph", "первая половина ответа"))

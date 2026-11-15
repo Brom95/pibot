@@ -3,7 +3,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"github.com/brom/pibot/internal/config"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"log"
 	"os"
@@ -27,7 +26,7 @@ import (
 // run.
 func TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 131)
@@ -86,7 +85,7 @@ func TestLiveRunDraftIsReplayedForAReaderWhoRejoinsTheRun(t *testing.T) {
 // being live.
 func TestDraftReplayLeavesADraftOfAChatWithNoOpenRunAndGivesItItsEndingOnce(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	b.runs = newRunLedger(filepath.Join(t.TempDir(), "runs.json"))
 	b.runs.Load()
 	ctx := context.Background()

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
@@ -60,7 +59,7 @@ func TestSplitCallbackData(t *testing.T) {
 }
 
 func TestStartScreenKeyboardLaunchButtons(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok || len(rows) != 6 {
@@ -125,7 +124,7 @@ func (f *failingSendTransport) SendMessage(ctx context.Context, chatID int64, te
 
 func TestHandleUpdateSwallowsHandlerError(t *testing.T) {
 	ft := &failingSendTransport{fakeTransport: &fakeTransport{}, sendErr: errors.New("telegram send failed")}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 2,
@@ -146,7 +145,7 @@ func TestHandleUpdateSwallowsHandlerError(t *testing.T) {
 // bot loop can log it (see TestHandleUpdateReturnsErrorOnSendFailure).
 func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 2,
@@ -177,7 +176,7 @@ func TestHandleUpdateStartSendsRichMenuWithKeyboard(t *testing.T) {
 
 func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 1,
@@ -206,7 +205,7 @@ func TestHandleUpdateStartSendsHelpReply(t *testing.T) {
 // the configured TelegramAllowedUserID gets no response to any message.
 func TestHandleUpdateIgnoresUnauthorizedUsers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft}
 	update := telegram.TelegramUpdate{
 		UpdateID: 1,
 		Message: &telegram.TelegramMessage{
@@ -230,7 +229,7 @@ func TestHandleUpdateIgnoresUnauthorizedUsers(t *testing.T) {
 func TestHandleCallbackQueryIgnoresUnauthorizedUsers(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub6 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp", TelegramAllowedUserID: 111}, tg: ft}
 	wireAllPorts(b, agentStub6)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -255,7 +254,7 @@ func TestHandleCallbackQueryNewCreatesSession(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub7 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub7)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -280,7 +279,7 @@ func TestHandleCallbackQueryNewCreatesSession(t *testing.T) {
 func TestHandleCallbackQueryProjectsOpensBrowser(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub8 := &stubAgent{dirs: []string{"/tmp/alpha"}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub8)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -317,7 +316,7 @@ func TestSendProjectListIncludesAddButton(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{dirs: []string{"/tmp/alpha", "/tmp/beta"}}
 	agentStub9 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub9)
 	if err := b.SendProjectList(context.Background(), 42, root, 0, nil); err != nil {
 		t.Fatalf("SendProjectList: %v", err)
@@ -370,7 +369,7 @@ func TestSendSessionListCallbackDataFits64Bytes(t *testing.T) {
 	}
 	ft := &fakeTransport{}
 	agentStub10 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub10)
 	if err := b.SendSessionList(context.Background(), 42, longDir, 1, nil); err != nil {
 		t.Fatalf("SendSessionList: %v", err)
@@ -397,7 +396,7 @@ func TestSessionListKeyboardHasStartButton(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{dirs: []string{"/tmp/alpha"}}
 	agentStub11 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub11)
 	keyboard := b.keyboard(b.sessionListRows("/tmp/alpha", []agent.SessionMeta{}, 1))
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
@@ -430,7 +429,7 @@ func TestHandleCallbackQuerySessionResolvesKey(t *testing.T) {
 	}
 	ft := &fakeTransport{}
 	agentStub12 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub12)
 	// The key a press carries is the bridge's own to hand out: it is the mapping that built the
 	// menu, so the test asks the bridge for it rather than the stand-in agent.
@@ -463,7 +462,7 @@ func TestHandleCallbackQueryUnknownSessionKey(t *testing.T) {
 	h := &stubAgent{}
 	ft := &fakeTransport{}
 	agentStub13 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub13)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -497,7 +496,7 @@ func TestStartSessionSendsLastTwoQAEntries(t *testing.T) {
 	}
 	ft := &fakeTransport{}
 	agentStub14 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub14)
 	key := b.sessionKeys().KeyFor(longDir+"/sess.jsonl", longDir)
 	cb := &telegram.TelegramCallbackQuery{
@@ -530,7 +529,7 @@ func TestHandleCallbackQueryNewFolderCreatesProject(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub15 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub15)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -554,7 +553,7 @@ func TestHandleCallbackQueryLastStartsSession(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{lastDir: "/tmp/last"}
 	agentStub16 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp/default"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp/default"}, tg: ft}
 	wireAllPorts(b, agentStub16)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -578,7 +577,7 @@ func TestHandleCallbackQueryDetailSetsLevel(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub17 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub17)
 
 	cb := &telegram.TelegramCallbackQuery{
@@ -607,7 +606,7 @@ func TestHandleCallbackQueryDetailStreamsAreIndependent(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub18 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub18)
 
 	for _, tc := range []struct {
@@ -648,7 +647,7 @@ func TestHandleCallbackQueryDetailInvalidOptionEditsMessage(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub19 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub19)
 
 	cb := &telegram.TelegramCallbackQuery{
@@ -682,7 +681,7 @@ func TestDetailMenuBackReturnsToMainMenu(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub20 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub20)
 	ctx := context.Background()
 
@@ -719,7 +718,7 @@ func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub21 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub21)
 	ctx := context.Background()
 
@@ -749,7 +748,7 @@ func TestDetailMenuBackToStartMenuEditsRichStartMenu(t *testing.T) {
 
 func TestHandleUpdateReturnsErrorOnSendFailure(t *testing.T) {
 	ft := &failingSendTransport{fakeTransport: &fakeTransport{}, sendErr: errors.New("telegram send failed")}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 
 	update := telegram.TelegramUpdate{
 		UpdateID: 2,
@@ -769,7 +768,7 @@ func TestDetailMenuBackToStartMenuEditsTelegramSafeText(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub23 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub23)
 	ctx := context.Background()
 
@@ -818,7 +817,7 @@ func TestHandleCallbackQueryStopAbortsAgent(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub24 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub24)
 
 	cb := &telegram.TelegramCallbackQuery{
@@ -846,7 +845,7 @@ func TestBotConsumesOutputBus(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub25 := h
-	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*tui.Draft{}}
+	b := &Bot{cfg: &Settings{}, tg: ft, drafts: map[int64]*tui.Draft{}}
 	wireAllPorts(b, agentStub25)
 	b.streamCh = make(chan contract.Event, 8)
 	ctx := context.Background()
@@ -893,7 +892,7 @@ func TestBotConsumesOutputBus(t *testing.T) {
 func TestHandleStreamEventRunErrorSendsPlainText(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub26 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	wireAllPorts(b, agentStub26)
 	b.handleStreamEvent(context.Background(), contract.Event{Kind: contract.RunError, Conversation: contract.ConversationIDFromInt64(42), Text: "boom"})
 	if len(ft.sentTexts) != 1 || ft.sentTexts[0] == "" {
@@ -913,7 +912,7 @@ func TestStatusLine(t *testing.T) {
 func TestApplyMenuCommandsPicksSetBySessionState(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub27 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub27)
 	h := &stubAgent{}
 	wireAllPorts(b, h)
@@ -971,7 +970,7 @@ func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub28 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub28)
 
 	update := telegram.TelegramUpdate{
@@ -992,7 +991,7 @@ func TestHandleUpdateFirstMessageRegistersCommands(t *testing.T) {
 func TestStopRunRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub29 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub29)
 	if err := b.stopRun(context.Background(), 42); err != nil {
 		t.Fatalf("stopRun: %v", err)
@@ -1005,7 +1004,7 @@ func TestStopRunRefreshesCommandSet(t *testing.T) {
 func TestDetachRefreshesCommandSet(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub30 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub30)
 	if err := b.Detach(context.Background(), 42); err != nil {
 		t.Fatalf("Detach: %v", err)
@@ -1024,7 +1023,7 @@ func TestApplyMenuCommandsMergesAgentCommands(t *testing.T) {
 			SourcePath: "/tmp/some-project/.pi/skills/code-review/SK.md"},
 	}}
 	agentStub31 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub31)
 	// The agent commands are surfaced while a session is bound.
 	h.lastDir = "/tmp/some-project"
@@ -1056,7 +1055,7 @@ func TestApplyMenuCommandsOmitsAgentCommandsOutsideSession(t *testing.T) {
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	agentStub32 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub32)
 
 	// No bound session -> home set -> no agent commands in the menu.
@@ -1093,7 +1092,7 @@ func TestApplyMenuCommandsRefreshesAgentCommandsOnSessionEntry(t *testing.T) {
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
 	agentStub33 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub33)
 
 	// No bound session -> home set -> no agent command refresh is needed.
@@ -1158,7 +1157,7 @@ func TestTheSessionsScreenCarriesNoCommandControlForAProjectThatReportsCommands(
 		{Name: "deploy", Description: "Deploy the service", Kind: "extension",
 			SourcePath: "/tmp/some-project/pi-extensions/deploy/extensions/deploy.ts"},
 	}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub34)
 	keyboard := b.keyboard(b.sessionListRows("/tmp/alpha", []agent.SessionMeta{}, 1))
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
@@ -1179,7 +1178,7 @@ func TestHandleCallbackQueryAgentCommandRoutesToAgent(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub35 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub35)
 	cb := &telegram.TelegramCallbackQuery{
 		ID:   "1",
@@ -1204,7 +1203,7 @@ func TestHandleCallbackQueryAgentCommandRoutesToAgent(t *testing.T) {
 }
 
 func TestStartScreenKeyboardHasSettingsButton(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: &fakeTransport{}}
 	keyboard := b.StartScreenKeyboard(42)
 	rows, ok := keyboard["inline_keyboard"].([][]map[string]any)
 	if !ok || len(rows) != 6 {
@@ -1757,7 +1756,7 @@ func (f *fakeTransport) AnswerCallbackQuery(ctx context.Context, callbackID stri
 
 func TestStreamHandlers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -1821,7 +1820,7 @@ func assertFinalNotifies(t *testing.T, f *fakeTransport, i int) {
 
 func TestStreamHandlersFinalized(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -1847,7 +1846,7 @@ func TestStreamHandlersFinalized(t *testing.T) {
 
 func TestStreamFinaliseWithoutBlocksSendsNothing(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -1868,7 +1867,7 @@ func TestStreamFinaliseWithoutBlocksSendsNothing(t *testing.T) {
 
 func TestStreamFinaliseLiveAnswerSeparates(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -1899,7 +1898,7 @@ func TestStreamFinaliseLiveAnswerSeparates(t *testing.T) {
 
 func TestStreamFinaliseLiveAnswerNotDoubleFormatted(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -1941,7 +1940,7 @@ func TestStreamFinaliseLiveAnswerNotDoubleFormatted(t *testing.T) {
 
 func TestStreamFinaliseLiveAnswerInlineCodeCarriesCleanText(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -1963,7 +1962,7 @@ func TestStreamFinaliseLiveAnswerInlineCodeCarriesCleanText(t *testing.T) {
 
 func TestStreamFinaliseLiveAnswerBoldCarriesCleanText(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2000,7 +1999,7 @@ func TestStreamFinaliseLiveAnswerBoldCarriesCleanText(t *testing.T) {
 
 func TestStreamFinaliseLiveAnswerTableRendersNativeBlock(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2037,7 +2036,7 @@ func TestStreamFinaliseLiveAnswerTableRendersNativeBlock(t *testing.T) {
 
 func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
 	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
 	// window to be flushed.
@@ -2089,7 +2088,7 @@ func TestStreamFinaliseThinkingCarriesResolvedRichText(t *testing.T) {
 
 func TestStreamUpdateDeliversInterimThinkingImmediately(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2124,7 +2123,7 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 	m.SetDetailStore(ds)
 	ft := &fakeTransport{}
 	agentStub37 := m
-	b := &Bot{cfg: &config.Config{}, tg: ft, drafts: map[int64]*tui.Draft{}}
+	b := &Bot{cfg: &Settings{}, tg: ft, drafts: map[int64]*tui.Draft{}}
 	wireAllPorts(b, agentStub37)
 	// The bridge needs its records to report what a run did, and the settle point a run end is
 	// reaches through them.
@@ -2168,7 +2167,7 @@ func TestRunEndDeliversFinalAnswerToTelegramEndToEnd(t *testing.T) {
 
 func TestStreamUpdateDeliversInterimToolImmediately(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2196,7 +2195,7 @@ func TestStreamUpdateDeliversInterimToolImmediately(t *testing.T) {
 
 func TestRichBlockStructure(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
 	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
 	// window to be flushed.
@@ -2379,7 +2378,7 @@ func TestStreamBlockForTagHeading(t *testing.T) {
 
 func TestStreamFinaliseUsesRichAnswer(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2416,7 +2415,7 @@ func TestStreamFinaliseUsesRichAnswer(t *testing.T) {
 // raw markdown fence markers into the delivered text.
 func TestStreamFinaliseAnswerCodeFenceUsesPreformatted(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2453,7 +2452,7 @@ func TestStreamFinaliseAnswerCodeFenceUsesPreformatted(t *testing.T) {
 
 func TestStreamFinaliseAnswerListUsesListBlock(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2492,7 +2491,7 @@ func TestStreamFinaliseAnswerListUsesListBlock(t *testing.T) {
 
 func TestStreamFinaliseAnswerBoldLabelLinesAreNotLists(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2515,7 +2514,7 @@ func TestStreamFinaliseAnswerBoldLabelLinesAreNotLists(t *testing.T) {
 
 func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2539,7 +2538,7 @@ func TestStreamFinaliseAnswerPlainProseUnescapesTelegramMarkers(t *testing.T) {
 
 func TestStreamFinaliseAnswerRichTextAndCodeFence(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2568,7 +2567,7 @@ func TestStreamFinaliseAnswerRichTextAndCodeFence(t *testing.T) {
 
 func TestStreamFinaliseAnswerParagraphsSeparated(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2593,7 +2592,7 @@ func TestStreamFinaliseAnswerParagraphsSeparated(t *testing.T) {
 
 func TestStreamFinaliseAnswerLongProseSplitsIntoParagraphs(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	long := strings.Repeat("abcdefghij", 500)
@@ -2709,7 +2708,7 @@ func TestToolStreamBlockUsesRichText(t *testing.T) {
 
 func TestStreamFinaliseSendsFinalMessage(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -2736,7 +2735,7 @@ func TestStreamFinaliseSendsFinalMessage(t *testing.T) {
 
 func TestStreamUpdateDeliversInterimBlocksImmediately(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
 	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
 	// window to be flushed.
@@ -3016,12 +3015,7 @@ func (f *stubAgent) StatusLineVisibility(chatID int64, element string) bool {
 func TestBotPollOffsetPersistsAcrossRestart(t *testing.T) {
 	dir := t.TempDir()
 	stateFile := filepath.Join(dir, "test-pibot-state.json")
-	cfg := &config.Config{
-		TelegramBotToken: "test-token",
-		StateFile:        stateFile,
-		WorkingDir:       "/tmp",
-		PiCLIPath:        "/dev/null",
-	}
+	cfg := &Settings{StateFile: stateFile, WorkingDir: "/tmp"}
 
 	// First bot: simulate processing an update by saving an offset.
 	b1 := &Bot{cfg: cfg, tg: &fakeTransport{}}
@@ -3046,7 +3040,7 @@ func TestBotPollOffsetPersistsAcrossRestart(t *testing.T) {
 
 func TestBufferMessageEmissionAfterTimeout(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -3093,7 +3087,7 @@ func TestBufferMessageEmissionAfterTimeout(t *testing.T) {
 
 func TestMidRunAnswerStreaming(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -3140,7 +3134,7 @@ func TestMidRunAnswerStreaming(t *testing.T) {
 
 func TestMultipleMidRunAnswers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -3175,7 +3169,7 @@ func TestMultipleMidRunAnswers(t *testing.T) {
 
 func TestNavCallbackAnswers(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/home/user/project"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/home/user/project"}, tg: ft}
 	ctx := context.Background()
 	cb := &telegram.TelegramCallbackQuery{
 		ID:      "cb1",
@@ -3192,7 +3186,7 @@ func TestNavCallbackAnswers(t *testing.T) {
 
 func TestProseMidRunMessageNotDuplicated(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	// Start the stream.
@@ -3251,7 +3245,7 @@ func TestTheSessionsScreenCarriesNoAgentCommandControl(t *testing.T) {
 		{Name: "compact", Description: "Compact the session history", Kind: "core"},
 		{Name: "model", Description: "Show or switch the model", Kind: "core"},
 	}}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub43)
 	kb := b.keyboard(b.sessionListRows("/home/user/go/project-x", []agent.SessionMeta{
 		{Ref: agent.SessionRef("/home/user/go/project-x/20261024-120000-abcdef1234567890.jsonl"), Current: true},
@@ -3296,7 +3290,7 @@ func TestTheSessionsScreenCarriesNoAgentCommandControl(t *testing.T) {
 // commands measured 2 rows of command buttons and left 4 sessions on the page.
 func TestTheSessionsScreenPaginatesAtWhatItsOwnControlsLeaveRoomFor(t *testing.T) {
 	agentStub44 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{}, tg: &fakeTransport{}}
 	wireAllPorts(b, agentStub44)
 
 	countPrefix := func(rows [][]tui.Button, prefix string) int {
@@ -3362,7 +3356,7 @@ func TestStoppedGenerationIgnoresUnmatchedRequest(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub45 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub45)
 	ctx := context.Background()
 
@@ -3391,7 +3385,7 @@ func TestStoppedGenerationPreservesSeenContent(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub46 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub46)
 	ctx := context.Background()
 
@@ -3429,7 +3423,7 @@ func TestStoppedGenerationResolvesChatFromDraftID(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub47 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub47)
 	ctx := context.Background()
 
@@ -3459,7 +3453,7 @@ func TestStoppedGenerationUpdateStopsRun(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub48 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub48)
 	ctx := context.Background()
 
@@ -3492,7 +3486,7 @@ func TestStoppedRunNotifiesOnce(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{}
 	agentStub49 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub49)
 	ctx := context.Background()
 
@@ -3532,7 +3526,7 @@ func TestStoppedRunNotifiesOnce(t *testing.T) {
 
 func TestStreamStartHandlerNoTypingForNonPrivateChat(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 0)
@@ -3545,7 +3539,7 @@ func TestStreamStartHandlerNoTypingForNonPrivateChat(t *testing.T) {
 
 func TestStreamStartHandlerSetsTypingStatus(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)

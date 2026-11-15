@@ -3,7 +3,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"log"
@@ -39,7 +38,7 @@ func TestTheBridgedoesNotDeliverTheAgentsOwnStatusLineAsAReportMessage(t *testin
 
 	ft := &fakeTransport{}
 	agentStub := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub)
 	b.renderAgentReport(context.Background(), 42, agentStatusBlock())
 
@@ -62,7 +61,7 @@ func TestAReportBlockWhoseConceptThisInterfaceDeclinesIsNotRenderedOutOfItsRawTe
 
 	ft := &fakeTransport{}
 	agentStub2 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub2)
 	if stream, ok := tui.RenderBatchBlock(agentStatusBlock(), richTextLimit); ok {
 		t.Fatalf("the batch path rendered a declined report concept as %v", stream)
@@ -88,7 +87,7 @@ func TestAnAgentStatusReportIsStillKnownToTheBridgeEvenThoughNothingIsDelivered(
 	ft := &fakeTransport{}
 	block := agentStatusBlock()
 	agentStub3 := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub3)
 
 	b.handleStreamEvent(context.Background(), contract.Event{

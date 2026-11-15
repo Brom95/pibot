@@ -8,7 +8,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"strings"
@@ -21,7 +20,7 @@ func TestATelegramUpdateIsOneJournalRecord(t *testing.T) {
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(out) })
 
-	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{}, tg: &fakeTransport{}}
 	b.handleUpdate(context.Background(), &telegram.TelegramUpdate{
 		UpdateID: 531,
 		Message: &telegram.TelegramMessage{

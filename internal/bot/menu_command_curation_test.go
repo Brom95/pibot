@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"os"
@@ -90,7 +89,7 @@ func TestTheTelegramCommandMenuOffersEveryCommandTheAgentReports(t *testing.T) {
 		})
 	}
 	h := &stubAgent{dirs: []string{rootAbs}, lastDir: rootAbs, agentCommands: cmds}
-	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: rootAbs}, tg: &fakeTransport{}}
 	wireAllPorts(b, h)
 
 	// The journal belongs to this reading: the offer no longer curates by who ships a command, and what it does
@@ -190,7 +189,7 @@ func TestTheOfferAfterThisProjectShipsNoExtension(t *testing.T) {
 		})
 	}
 	h := &stubAgent{dirs: []string{rootAbs}, lastDir: rootAbs, agentCommands: cmds}
-	b := &Bot{cfg: &config.Config{WorkingDir: rootAbs}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: rootAbs}, tg: &fakeTransport{}}
 	wireAllPorts(b, h)
 
 	base := append([]telegram.Command{}, homeCommands...)
@@ -233,7 +232,7 @@ func TestAWarmedAnswerWithNoProjectRootOffersOnlyBridgeNamesAndSaysWhy(t *testin
 
 	ft := &fakeTransport{}
 	h := &stubAgent{lastDir: "", agentCommands: agentCommandsForFallbackTest(3)}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {

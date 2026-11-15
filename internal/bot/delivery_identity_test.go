@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"strconv"
@@ -21,7 +20,7 @@ import (
 func TestADeliveryIdentityIsNotTheTransportOwnNumber(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{
-		cfg:  &config.Config{WorkingDir: t.TempDir()},
+		cfg:  &Settings{WorkingDir: t.TempDir()},
 		tg:   ft,
 		runs: manager.NewRunLedgerStore(t.TempDir() + "/delivery-identity-ledger.json"),
 	}
@@ -45,7 +44,7 @@ func TestADeliveryIdentityIsNotTheTransportOwnNumber(t *testing.T) {
 func TestTheBridgeAloneReadsWhatItsDeliveryIdentityStandsFor(t *testing.T) {
 	ft := &fakeTransport{}
 	b := &Bot{
-		cfg:  &config.Config{WorkingDir: t.TempDir()},
+		cfg:  &Settings{WorkingDir: t.TempDir()},
 		tg:   ft,
 		runs: manager.NewRunLedgerStore(t.TempDir() + "/delivery-identity-ledger.json"),
 	}

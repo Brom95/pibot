@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	"log"
 	"os"
@@ -29,7 +28,7 @@ func menuBot(t *testing.T, ft *fakeTransport, commands ...agent.CommandSpec) *Bo
 	h := &stubAgent{agentCommands: commands}
 	// Agent commands are only merged while a session is bound.
 	h.lastDir = "/tmp/some-project"
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 	return b
 }
@@ -266,7 +265,7 @@ func TestMenuReRegistersWhenAgentCommandsBecomeKnown(t *testing.T) {
 	h := &stubAgent{}
 	h.lastDir = "/tmp/some-project" // the session was bound before the restart
 	agentStub := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub)
 
 	if err := b.applyMenuCommands(context.Background(), 42); err != nil {
@@ -473,7 +472,7 @@ func TestRunStartReRegistersMenuWithAgentCommands(t *testing.T) {
 	ft := &fakeTransport{}
 	h := &stubAgent{lastDir: "/tmp/some-project"} // a session is bound: agent commands merge in
 	agentStub2 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub2)
 	ctx := context.Background()
 

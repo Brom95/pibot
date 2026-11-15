@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"errors"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
@@ -66,7 +65,7 @@ func (c *conflictTransport) polledOffsets() []int64 {
 func newPollBot(t *testing.T, tg telegram.Transport) *Bot {
 	t.Helper()
 	b := &Bot{
-		cfg:            &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
+		cfg:            &Settings{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:             tg,
 		drafts:         map[int64]*tui.Draft{},
 		batches:        map[int64]*tui.BatchRun{},

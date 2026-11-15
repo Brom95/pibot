@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
@@ -169,7 +168,7 @@ func TestRunEndedByTheDrainNamesTheRestartInItsOutcomeLine(t *testing.T) {
 	ft := &fakeTransport{}
 	agentStub := &stubAgent{}
 	b := &Bot{
-		cfg: &config.Config{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
+		cfg: &Settings{WorkingDir: "/tmp", StateFile: t.TempDir() + "/pibot-state.json"},
 		tg:  ft,
 
 		drafts:         map[int64]*tui.Draft{},

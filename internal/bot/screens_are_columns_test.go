@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"path/filepath"
@@ -37,7 +36,7 @@ func TestEveryScreenOfTheBridgeIsAColumn(t *testing.T) {
 
 	h := &stubAgent{dirs: dirs, lastDir: project, sessions: sessions}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: project, TelegramProjectRoot: root}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: project, TelegramProjectRoot: root}, tg: ft}
 	wireAllPorts(b, h)
 	ctx := context.Background()
 
@@ -188,7 +187,7 @@ func lastRichMarkup(channel []richCapture) map[string]any {
 // refused keyboard is a screen the reader never gets. The report's own words are quoted by the assertion, which
 // is what the row's Verify line asks for.
 func TestTheKeyboardFunnelReportsARowThatCarriesMoreThanOneControl(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: &fakeTransport{}}
 	rows := []tui.Row{
 		tui.Row{tui.Button{Text: "one", CallbackData: "nav:action:one", StylePrimary: false}},
 		tui.Row{

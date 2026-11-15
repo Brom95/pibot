@@ -15,7 +15,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -81,7 +80,7 @@ func newDecoratedRefusalBot(t *testing.T, chatID int64, windows bool) (*Bot, *fa
 	// the header divider and the footer, and this fixture is meant to be that shape.
 	h.sessionName = "the session the reader named"
 	b := &Bot{
-		cfg:          &config.Config{WorkingDir: "/tmp"},
+		cfg:          &Settings{WorkingDir: "/tmp"},
 		tg:           ft,
 		drafts:       map[int64]*tui.Draft{},
 		batches:      map[int64]*tui.BatchRun{},

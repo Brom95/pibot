@@ -9,7 +9,6 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"os"
@@ -26,7 +25,7 @@ func newRecordBot(t *testing.T) (*Bot, *stubAgent) {
 	h := &stubAgent{}
 	agentStub := h
 	b := &Bot{
-		cfg: &config.Config{WorkingDir: "/tmp", StateFile: filepath.Join(dir, "pibot-state.json")},
+		cfg: &Settings{WorkingDir: "/tmp", StateFile: filepath.Join(dir, "pibot-state.json")},
 		tg:  &fakeTransport{},
 
 		drafts:         map[int64]*tui.Draft{},

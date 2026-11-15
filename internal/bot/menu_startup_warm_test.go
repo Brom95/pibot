@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	"log"
 	"os"
@@ -49,7 +48,7 @@ func TestAChatTheCentreRemembersGetsItsMenuRebuiltAtStartupFromTheWarmedAnswer(t
 		{ConvID: convOf(43), Dir: "/tmp/other-project", Session: ""},
 	}, nil)
 	agentStub := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub)
 
 	b.warmMenusAtStartup(context.Background())
@@ -90,7 +89,7 @@ func TestAStartupWarmThatFailedLeavesTheReaderTheInterfacesOwnMenu(t *testing.T)
 		{ConvID: convOf(42), Dir: "/tmp/remembered-project", Session: "/tmp/remembered-project/session.jsonl"},
 	}, errors.New("the agent refused"))
 	agentStub2 := h
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, agentStub2)
 
 	b.warmMenusAtStartup(context.Background())

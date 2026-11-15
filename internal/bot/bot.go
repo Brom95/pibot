@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
@@ -43,7 +42,8 @@ type Bot struct {
 	// green, because a test always asks its next step after the previous one has been tidied away.
 	flowMu   sync.Mutex
 	chatFlow map[int64]*sync.Mutex
-	cfg      *config.Config
+	cfg      *Settings
+	store    SettingsStore
 	tg       telegram.Transport
 	// The agent side is held as the capabilities this bridge actually asks through (internal/pi/ports.go),
 	// not as one seam with every member the centre happens to have: row 3.5 removed the Harness
@@ -578,7 +578,38 @@ func (b *Bot) newDraftID() string {
 // one says so instead of probing a value for the methods it hoped it had.
 func (b *Bot) agentWired() bool { return b.prompts != nil }
 
-func New(cfg *config.Config, tg telegram.Transport, pm *manager.Manager) (*Bot, error) {
+// Settings are the settings this side reads, stated in this side's own words. Decision 18 of
+// layered-module-architecture (row 16.14) puts the settings file behind the wiring: the package that
+// reads a settings file is not reachable from here, so what this side needs arrives as this shape, and
+// the one setting it learns while it runs goes back through SettingsStore. The names are the
+// configuration's own, so the wiring's restatement is a copy and not an interpretation.
+type Settings struct {
+	StateFile             string
+	WorkingDir            string
+	TelegramProjectRoot   string
+	TelegramAllowedUserID int64
+	MaxSessions           int
+	LogFile               string
+	TempDir               string
+}
+
+// SettingsStore hands back the one setting this side learns from the traffic: the id of the user
+// allowed to speak to it. The store writes the settings where they came from, and answers with
+// ErrNoSettingsFile when they came from no file at all - a refusal this side logs rather than treats
+// as a failure, exactly as it did while it held the settings file itself.
+type SettingsStore interface {
+	KeepAllowedUser(userID int64) error
+}
+
+// ErrNoSettingsFile says the settings this side was handed came from no file, so asking for them to be
+// written cannot succeed. The wiring speaks it when the package that owns the file refuses for that
+// reason; the sentence is the one the operator read before the settings file moved out of this side.
+var ErrNoSettingsFile = errors.New("this configuration was not loaded from a file, so it has no file to save to and nothing was written")
+
+// New builds the bridge out of what the wiring raised: the settings in this side's own shape, the
+// transport its words travel on, the orchestration whose doors it stores, and the store that writes
+// back the one setting it learns from the traffic.
+func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore) (*Bot, error) {
 	// Row 16.10 of layered-module-architecture: the transport and the orchestration arrive built. The
 	// bridge used to raise both - `telegram.New` and `manager.NewManager` stood in these three lines -
 	// and the composition root raises them now, because a bridge that constructs its own transport and
@@ -589,7 +620,7 @@ func New(cfg *config.Config, tg telegram.Transport, pm *manager.Manager) (*Bot, 
 	if pm == nil {
 		return nil, fmt.Errorf("no orchestration was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*tui.Draft{}, batches: map[int64]*tui.BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*tui.BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = newRunLedger(b.runLedgerFile())
 	b.runs.Load()
 	ctx := context.Background()
@@ -1188,8 +1219,8 @@ func updateRecord(u *telegram.TelegramUpdate) string {
 // Run wires the bot from config and runs it: it builds the transport and the
 // manager, connects the manager output bus to the run stream, and serves the
 // Telegram update loop until ctx is cancelled.
-func Run(ctx context.Context, cfg *config.Config, tg telegram.Transport, pm *manager.Manager) (*Bot, error) {
-	b, err := New(cfg, tg, pm)
+func Run(ctx context.Context, cfg *Settings, tg telegram.Transport, pm *manager.Manager, store SettingsStore) (*Bot, error) {
+	b, err := New(cfg, tg, pm, store)
 	if err != nil {
 		return nil, err
 	}
@@ -3118,8 +3149,15 @@ func (b *Bot) registerAllowedUserFrom(userID int64) error {
 		return nil
 	}
 	b.cfg.TelegramAllowedUserID = userID
-	if err := config.Save(b.cfg); err != nil {
-		if errors.Is(err, config.ErrNoConfigFile) {
+	// Row 16.14 of layered-module-architecture: the settings file belongs to the wiring. The bridge
+	// states the id it learned and asks for the write; a settings set that came from no file is logged
+	// and the update still stands, which is what the same refusal meant before.
+	if b.store == nil {
+		log.Printf("pibot: allowed user %d remembered for this process only: %v", userID, ErrNoSettingsFile)
+		return nil
+	}
+	if err := b.store.KeepAllowedUser(userID); err != nil {
+		if errors.Is(err, ErrNoSettingsFile) {
 			log.Printf("pibot: allowed user %d remembered for this process only: %v", userID, err)
 			return nil
 		}

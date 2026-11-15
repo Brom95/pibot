@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"log"
 	"strings"
@@ -28,7 +27,7 @@ const harnessCallText = `<tool_call>
 // a prose paragraph, and never as the run's closing words.
 func TestTextShapedToolCallReachesTheReaderAsAToolAction(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 121)
@@ -64,7 +63,7 @@ func TestTextShapedToolCallReachesTheReaderAsAToolAction(t *testing.T) {
 // run, which is how a working block got read as the run's ending.
 func TestInterimWorkingMessageCarriesNoRunStateFooter(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
 	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
 	// window to be flushed.
@@ -126,7 +125,7 @@ const heldAnswerPlusHarnessCall = `Половина ответа, которую
 // message was the one place where it still reached him.
 func TestFinalAnswerCarryingToolCallMarkupIsDeliveredWithoutIt(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 131)
@@ -155,7 +154,7 @@ func TestFinalAnswerCarryingToolCallMarkupIsDeliveredWithoutIt(t *testing.T) {
 // by the same function as the final one, so the same rule strips it.
 func TestHeldAnswerReleasedToTheReaderCarriesNoToolCallMarkup(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 132)
@@ -188,7 +187,7 @@ func TestFinaliseNamesInTheJournalWhatItStrippedOutOfAnAnswer(t *testing.T) {
 	defer log.SetOutput(old)
 
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 133)
@@ -204,7 +203,7 @@ func TestFinaliseNamesInTheJournalWhatItStrippedOutOfAnAnswer(t *testing.T) {
 // it is the run's one notifying message.
 func TestAnswerThatCarriedACallTellsTheReaderItWasNotExecuted(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 134)

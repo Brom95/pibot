@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
@@ -40,7 +39,7 @@ func newStoppedCadenceBot(t *testing.T) (*Bot, *fakeTransport, *stubAgent, conte
 	ft := &fakeTransport{}
 	h := &stubAgent{cutOutcome: contract.RunStopAcknowledged}
 	b := &Bot{
-		cfg:          &config.Config{WorkingDir: "/tmp"},
+		cfg:          &Settings{WorkingDir: "/tmp"},
 		tg:           ft,
 		drafts:       map[int64]*tui.Draft{},
 		batches:      map[int64]*tui.BatchRun{},

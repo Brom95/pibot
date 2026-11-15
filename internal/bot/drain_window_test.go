@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	"testing"
 	"time"
@@ -14,7 +13,7 @@ import (
 // The window the owner gave is the window the drain spends - not the bridge's own preference, and not a
 // number repeated in two layers.
 func TestTheDrainSpendsTheWindowItsOwnerGaveIt(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: t.TempDir()}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: t.TempDir()}, tg: &fakeTransport{}}
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 
 	b.SetDrainWindow(manager.DrainWindow{Total: 41 * time.Second, Grace: 7 * time.Second})
@@ -28,7 +27,7 @@ func TestTheDrainSpendsTheWindowItsOwnerGaveIt(t *testing.T) {
 // An owner that asked for nothing gets the centre's own default rather than the bridge's, and the
 // numbers are positive: a drain with no window is a drain that never ends.
 func TestADrainNobodyGaveAWindowStillHasOne(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: t.TempDir()}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: t.TempDir()}, tg: &fakeTransport{}}
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 
 	window := b.drainState().Window()
@@ -43,7 +42,7 @@ func TestADrainNobodyGaveAWindowStillHasOne(t *testing.T) {
 // A window offered after a drain exists does not replace that drain. Numbers are not the only thing a
 // drain carries: what it was asked to protect is booked on it.
 func TestAWindowOfferedToADrainThatExistsIsNotObeyed(t *testing.T) {
-	b := &Bot{cfg: &config.Config{WorkingDir: t.TempDir()}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{WorkingDir: t.TempDir()}, tg: &fakeTransport{}}
 	b.runs = newRunLedger(t.TempDir() + "/pibot-runs.json")
 
 	b.SetDrainWindow(manager.DrainWindow{Total: 41 * time.Second, Grace: 7 * time.Second})

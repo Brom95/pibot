@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
@@ -92,7 +91,7 @@ func newReconcileBot(t *testing.T, harness allPorts) (*Bot, string) {
 func newBotWithState(stateFile string, harness allPorts) *Bot {
 	agentStub := harness
 	b := &Bot{
-		cfg: &config.Config{WorkingDir: filepath.Dir(stateFile), StateFile: stateFile},
+		cfg: &Settings{WorkingDir: filepath.Dir(stateFile), StateFile: stateFile},
 		tg:  &fakeTransport{},
 
 		drafts:         map[int64]*tui.Draft{},

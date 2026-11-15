@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
 	"testing"
@@ -25,7 +24,7 @@ import (
 // history the reader can scroll back through.
 func TestWorkingTextDumpArrivesWhileTheDraftStreamIsLiveAndStaysCollapsed(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	// The cadence this test pins is the 30-second window, so the test names it: a chat that chose
 	// nothing gets each block as a message of its own, and in that cadence nothing accumulates in a
 	// window to be flushed.
@@ -99,7 +98,7 @@ func TestWorkingTextDumpArrivesWhileTheDraftStreamIsLiveAndStaysCollapsed(t *tes
 // the morning in a different shape.
 func TestRunThatCarriedNoAnswerDoesNotCloseWithWorkingBlocks(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 111)

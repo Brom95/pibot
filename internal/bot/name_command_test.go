@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/telegram"
 	"strings"
 	"testing"
@@ -20,7 +19,7 @@ import (
 func TestTheNameCommandNamesTheSessionThisChatWorksIn(t *testing.T) {
 	h := &stubAgent{lastDir: "/home/user/go/project-x"}
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 
 	send := func(id int64, text string) {

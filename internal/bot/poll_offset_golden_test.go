@@ -12,7 +12,6 @@ package bot
 // PIBOT_GOLDEN_UPDATE=1 prints what today's code writes.
 
 import (
-	"github.com/brom/pibot/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +24,7 @@ const goldenPollDocument = `{"Offset":1234567890123456789}`
 func pollOffsetFixture(t *testing.T) (*Bot, string) {
 	t.Helper()
 	dir := t.TempDir()
-	b := &Bot{cfg: &config.Config{StateFile: filepath.Join(dir, "pibot-state.json")}}
+	b := &Bot{cfg: &Settings{StateFile: filepath.Join(dir, "pibot-state.json")}}
 	return b, filepath.Join(dir, "pibot-poll.json")
 }
 

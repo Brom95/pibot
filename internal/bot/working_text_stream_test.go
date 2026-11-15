@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	tui "github.com/brom/pibot/internal/ui/telegram"
 	"strings"
@@ -63,7 +62,7 @@ func textOfRichBlock(blk map[string]any) string {
 // is (the thinking heading), never as a plain paragraph of an answer.
 func TestWorkingTextReachesTheChatAsBlocksOfItsOwn(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -127,7 +126,7 @@ func TestWorkingTextReachesTheChatAsBlocksOfItsOwn(t *testing.T) {
 // reads them without expanding each one.
 func TestWorkingTextBlocksAreOpenInTheRunStream(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)

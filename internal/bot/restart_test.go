@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
@@ -127,7 +126,7 @@ func TestTheRestartCommandIsRegisteredInTheMenu(t *testing.T) {
 	for _, tc := range cases {
 		ft := &fakeTransport{}
 		agentStub := tc.harness
-		b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+		b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 		wireAllPorts(b, agentStub)
 		if err := b.applyMenuCommands(context.Background(), 42); err != nil {
 			t.Fatalf("%s: applyMenuCommands: %v", tc.name, err)
@@ -455,10 +454,12 @@ func restartUnitsFor(t *testing.T, dir string) string {
 	return ""
 }
 
-// The exact shape of both poisonings of the Master's daemon configuration: a bridge built over a
-// hand-made Config with no allowed user handles one private text update, and the path it takes
-// (registerAllowedUserFrom → config.Save) ends in a write. The runtime file the deployment reads
-// must be left exactly as it was.
+// The exact shape of both poisonings of the Master's daemon configuration: a bridge built over hand-made
+// settings with no allowed user handles one private text update, and the path it takes
+// (registerAllowedUserFrom → the store the wiring would hand) is where a write could begin. The runtime
+// file the deployment reads must be left exactly as it was. This bridge was built with no store at all,
+// which is the same refusal the settings package gave for settings never loaded from a file: the id is
+// remembered for this process, nothing is written, and the update still stands.
 func TestAChatUpdateCannotRewriteTheRuntimeConfiguration(t *testing.T) {
 	dir := t.TempDir()
 	runtimeFile := filepath.Join(dir, "pibot.json")

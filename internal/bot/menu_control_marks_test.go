@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	telegram "github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -71,7 +70,7 @@ func (h *settingsHarness) SetStatusLineVisibility(chatID int64, element string, 
 // newSettingsBot wires a bridge with the movable settings harness and a transport the test reads.
 func newSettingsBot(h *settingsHarness) (*Bot, *fakeTransport, context.Context) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 	return b, ft, context.Background()
 }

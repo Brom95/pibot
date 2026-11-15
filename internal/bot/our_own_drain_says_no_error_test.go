@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
@@ -23,7 +22,7 @@ import (
 
 func TestARunOurOwnDrainEndedSendsNoErrorLineToTheChat(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	wireAllPorts(b, &stubAgent{})
 	b.markDrainCut(42)
 
@@ -43,7 +42,7 @@ func TestARunOurOwnDrainEndedSendsNoErrorLineToTheChat(t *testing.T) {
 // at 16:08:36, 16:30:46 and 16:34:09.
 func TestAnAbortThisBridgeDidNotCauseKeepsItsErrorLine(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	wireAllPorts(b, &stubAgent{})
 
 	b.handleStreamEvent(context.Background(), contract.Event{

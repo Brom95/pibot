@@ -15,7 +15,6 @@ import (
 	"bytes"
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
 	"github.com/brom/pibot/internal/telegram"
 	tui "github.com/brom/pibot/internal/ui/telegram"
@@ -124,7 +123,7 @@ func boundaryIsJustOutside(b *Bot, chatID int64) {
 func newCadenceBot(t *testing.T) (*Bot, *fakeTransport, context.Context) {
 	t.Helper()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	return b, ft, context.Background()
 }
 
@@ -533,7 +532,7 @@ func newMenuCadenceBot(t *testing.T, mode manager.Cadence) (*Bot, *fakeTransport
 	t.Helper()
 	ft := &fakeTransport{}
 	h := &stubAgent{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, h)
 	door := &mutableCadence{mode: mode}
 	b.cadence = door
@@ -813,7 +812,7 @@ func (d *heldQuestionDoor) OpenAnswerableQuestions(chatID int64) []manager.OpenD
 func newTypingBot(t *testing.T) (*Bot, *fakeTransport, *heldQuestionDoor, context.Context) {
 	t.Helper()
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft, typingRenew: 10 * time.Millisecond}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft, typingRenew: 10 * time.Millisecond}
 	door := &heldQuestionDoor{}
 	b.dialogs = door
 	ctx := context.Background()

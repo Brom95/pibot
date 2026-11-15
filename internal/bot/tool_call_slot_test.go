@@ -11,7 +11,6 @@ package bot
 
 import (
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"strings"
 	"testing"
@@ -62,7 +61,7 @@ func summaryOfBlock(blk map[string]any) string {
 // a call is in his message while the call is still going, naming what is being run.
 func TestOpenCallReachesTheDraftBeforeItCloses(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -84,7 +83,7 @@ func TestOpenCallReachesTheDraftBeforeItCloses(t *testing.T) {
 // not arrive beside the line the reader already has, it arrives there.
 func TestFinishedCallTakesTheOpenLinePlace(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -111,7 +110,7 @@ func TestFinishedCallTakesTheOpenLinePlace(t *testing.T) {
 // twice shows two calls, and the report of one does not answer the other.
 func TestTwoCallsOfOneToolKeepTwoBlocks(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{}, tg: ft}
+	b := &Bot{cfg: &Settings{}, tg: ft}
 	ctx := context.Background()
 
 	b.StreamStartHandler(ctx, 100)
@@ -150,7 +149,7 @@ func TestTwoCallsOfOneToolKeepTwoBlocks(t *testing.T) {
 // when it flushes rather than as they arrive: a batch that kept both arrivals of one call would send
 // the reader the same call twice.
 func TestBatchKeepsOneEntryPerCall(t *testing.T) {
-	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{}, tg: &fakeTransport{}}
 
 	b.addBatchBlock(42, openToolCall("call_one", "bash", "bash\ncommand = ls"))
 	b.addBatchBlock(42, openToolCall("call_two", "bash", "bash\ncommand = pwd"))
@@ -172,7 +171,7 @@ func TestBatchKeepsOneEntryPerCall(t *testing.T) {
 // the run, and it is shown - rather than being matched to whichever call happens to speak the same
 // tool's name.
 func TestCallTheBridgeNeverSawOpensABlockOfItsOwn(t *testing.T) {
-	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{}, tg: &fakeTransport{}}
 
 	b.addBatchBlock(42, openToolCall("call_seen", "bash", "bash\ncommand = ls"))
 	b.addBatchBlock(42, closedToolCall("call_unseen", "bash", "bash\ncommand = uptime", "load average: 0.42"))

@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"github.com/brom/pibot/internal/agent"
-	"github.com/brom/pibot/internal/config"
 	"testing"
 )
 
@@ -39,7 +38,7 @@ func (s *portProjectStub) MergedProjects(ctx context.Context) ([]agent.ProjectMe
 // not a boundary; the bridge has to read through it for the boundary to exist.
 func TestBridgeProjectReadsGoThroughTheDeclaredProjectPort(t *testing.T) {
 	b := &Bot{
-		cfg:      &config.Config{},
+		cfg:      &Settings{},
 		tg:       &fakeTransport{},
 		projects: &portProjectStub{dirs: []string{"/tmp/port-only"}, merged: []string{"/tmp/merged-port"}},
 	}
@@ -56,7 +55,7 @@ func TestBridgeProjectReadsGoThroughTheDeclaredProjectPort(t *testing.T) {
 // the bridge is answerable for: a chat wired without the capability is told nothing and
 // the journal says why, rather than the daemon dying on a nil port while a reader waits.
 func TestProjectReadsWithoutTheProjectPortRefuseInsteadOfPanicking(t *testing.T) {
-	b := &Bot{cfg: &config.Config{}, tg: &fakeTransport{}}
+	b := &Bot{cfg: &Settings{}, tg: &fakeTransport{}}
 	if got := b.projectDirs(context.Background()); len(got) != 0 {
 		t.Fatalf("projectDirs without the port = %v, want nothing offered", got)
 	}

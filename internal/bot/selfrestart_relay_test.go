@@ -12,7 +12,6 @@ package bot
 import (
 	"bytes"
 	"context"
-	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/contract"
 	"log"
 	"os"
@@ -27,7 +26,7 @@ func selfRestartReportBlock(kind contract.ReportKind, elapsed time.Duration) *co
 
 func TestTheChatIsToldItsHostEndedByItsOwnAskAndThatTheAgentWasWokenByIt(t *testing.T) {
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, &stubAgent{})
 	ctx := context.Background()
 
@@ -60,7 +59,7 @@ func TestTheAgentsOwnStatusLineIsStillNotTheLineAboutTheReadersOwnRestart(t *tes
 	defer log.SetOutput(os.Stderr)
 
 	ft := &fakeTransport{}
-	b := &Bot{cfg: &config.Config{WorkingDir: "/tmp"}, tg: ft}
+	b := &Bot{cfg: &Settings{WorkingDir: "/tmp"}, tg: ft}
 	wireAllPorts(b, &stubAgent{})
 
 	b.renderAgentReport(context.Background(), 42, selfRestartReportBlock(contract.ReportSelfRestartWakeUp, time.Minute))
