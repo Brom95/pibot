@@ -84,12 +84,12 @@ type Bot struct {
 	// 3.4 asks a project read to travel: the bridge asks the declared capability, not the
 	// ten-method reader it happens to hold.
 	projects   agent.ProjectSource
-	verbosity  pi.VerbositySettings
-	statusline pi.StatuslineSettings
+	verbosity  manager.VerbositySettings
+	statusline manager.StatuslineSettings
 	// cadence is how this chat wants its run delivered: every block as a message of its own, or the
 	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
 	// so the reader's tap takes effect with the next block and never queues behind the run's end.
-	cadence  pi.StreamCadenceSettings
+	cadence  manager.StreamCadenceSettings
 	usage    pi.UsageReader
 	commands pi.CommandWarmer
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):

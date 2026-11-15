@@ -111,35 +111,6 @@ type RestartNoticeCarrier interface {
 	NoteCutRun(chatID int64, reason string)
 }
 
-// VerbositySettings is what the bridge asks for how much of each run stream this conversation shows.
-type VerbositySettings interface {
-	DetailLevels(chatID int64) manager.DetailLevels
-	SetDetailLevel(chatID int64, stream string, level manager.DetailLevel)
-}
-
-// StatuslineSettings is what the bridge asks for the values behind a conversation's status line - whether it shows, which parts of it show, and where each part sits. The words a reader taps with belong to the interface layer; these are the settings behind them.
-type StatuslineSettings interface {
-	StatusLineEnabled(chatID int64) bool
-	// SetStatusLineEnabled stores the state the statusline switch of the settings menu shows. The port read
-	// the state without a way to write it, which is how a switch that named a state ended up unable to change
-	// one (change every-menu-redrawn-in-its-message, row 1.4).
-	SetStatusLineEnabled(chatID int64, enabled bool) error
-	StatusLineOption(chatID int64, option string) bool
-	SetStatusLineOption(chatID int64, option string, enabled bool) error
-	StatusLineVisibility(chatID int64, element string) bool
-	SetStatusLineVisibility(chatID int64, element string, visible bool) error
-	StatusLinePosition(chatID int64, element string) string
-	SetStatusLinePosition(chatID int64, element string, position string) error
-}
-
-// StreamCadenceSettings is what the bridge asks for the way one chat wants its run delivered: every
-// finalised block as a message of its own, or the blocks gathered into 30-second windows. The words a
-// reader taps with belong to the interface layer; these are the values behind them.
-type StreamCadenceSettings interface {
-	CadenceMode(chatID int64) manager.Cadence
-	SetCadenceMode(chatID int64, mode string) error
-}
-
 // UsageReader is what the bridge asks for the size of what a session has already spent and how close that leaves the model's window.
 type UsageReader interface {
 	SessionTokenStats(chatID int64) (input int, output int, total int)
@@ -157,14 +128,15 @@ type CommandWarmer interface {
 // The compile-time half: a Manager that stops answering one of the ports the bridge asks
 // through stops compiling, rather than losing a capability in front of a reader.
 var (
-	_ PromptRunner         = (*Manager)(nil)
-	_ DialogDoor           = (*Manager)(nil)
-	_ ChatSessionBinder    = (*Manager)(nil)
-	_ SessionCatalogReader = (*Manager)(nil)
-	_ SessionNamer         = (*Manager)(nil)
-	_ agent.ProjectSource  = (*Manager)(nil)
-	_ VerbositySettings    = (*Manager)(nil)
-	_ StatuslineSettings   = (*Manager)(nil)
-	_ UsageReader          = (*Manager)(nil)
-	_ CommandWarmer        = (*Manager)(nil)
+	_ manager.VerbositySettings     = (*Manager)(nil)
+	_ manager.StatuslineSettings    = (*Manager)(nil)
+	_ manager.StreamCadenceSettings = (*Manager)(nil)
+	_ PromptRunner                  = (*Manager)(nil)
+	_ DialogDoor                    = (*Manager)(nil)
+	_ ChatSessionBinder             = (*Manager)(nil)
+	_ SessionCatalogReader          = (*Manager)(nil)
+	_ SessionNamer                  = (*Manager)(nil)
+	_ agent.ProjectSource           = (*Manager)(nil)
+	_ UsageReader                   = (*Manager)(nil)
+	_ CommandWarmer                 = (*Manager)(nil)
 )

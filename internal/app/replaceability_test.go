@@ -65,7 +65,7 @@ func TestTheCoreSpeaksOnlyGeneralizedEntities(t *testing.T) {
 	debt := map[string]string{
 		// Row 14.3 of layered-module-architecture: the bridge reaches the concrete agent side directly today, on
 		// twelve engine symbols (pi.AgentCommand, pi.SessionEntry, pi.ImageContent, pi.DetailLevel, pi.DetailSummary,
-		// pi.DetailFull, pi.VerbositySettings, pi.UsageReader, pi.Trace, pi.StatuslineSettings, pi.SessionNamer,
+		// pi.DetailFull, manager.VerbositySettings, pi.UsageReader, pi.Trace, manager.StatuslineSettings, pi.SessionNamer,
 		// pi.SessionCatalogReader). The capability each one stands for has to exist in the core - a generalized agent
 		// the bridge can ask - before the import can go, and that is the row 14.3 work, not a rename.
 		// "internal/pi|internal/agent/pi" left this table with row 16.5 of layered-module-architecture on

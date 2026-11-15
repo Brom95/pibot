@@ -19,9 +19,9 @@ type stubPorts struct {
 	sessions   pi.ChatSessionBinder
 	catalog    pi.SessionCatalogReader
 	projects   agent.ProjectSource
-	verbosity  pi.VerbositySettings
-	statusline pi.StatuslineSettings
-	cadence    pi.StreamCadenceSettings
+	verbosity  manager.VerbositySettings
+	statusline manager.StatuslineSettings
+	cadence    manager.StreamCadenceSettings
 	usage      pi.UsageReader
 	commands   pi.CommandWarmer
 }
@@ -57,8 +57,8 @@ type allPorts interface {
 	// same centre value with different names: one is the centre's own reader port, the other is the core's.
 	agent.SessionCatalog
 	pi.SessionNamer
-	pi.VerbositySettings
-	pi.StatuslineSettings
+	manager.VerbositySettings
+	manager.StatuslineSettings
 	pi.UsageReader
 	pi.CommandWarmer
 	pi.RestartNoticeCarrier

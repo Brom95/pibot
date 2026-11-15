@@ -134,23 +134,46 @@ func TestThePortsCoverTheSeamTheyReplaced(t *testing.T) {
 		// delivered - each block as a message, or 30-second windows - and the choice is the centre's to keep,
 		// because it is the state a chat survives with. The door reads it for the delivery path and writes it
 		// for the reader's tap; neither half existed in the old seam, which knew one delivery and no choice.
-		"CadenceMode":    "send-each-block-as-its-own-message row 4.1: how this chat wants its run delivered",
-		"SetCadenceMode": "send-each-block-as-its-own-message row 4.2: the reader's tap on that choice, named rather than toggled",
 		// every-menu-redrawn-in-its-message row 1.4: the statusline switch of the settings menu wears the state
 		// it changes, so a bridge call site now asks the setter that writes it. This member is not new to the
 		// centre - it entered the old seam on 2026-10-31 beside the state it writes - but the capability ports
 		// left it out when they replaced that seam, and this guard's arithmetic did not see the drop: a member
 		// that left the ports and a member that joined them cancel out in the total. It is counted here because
 		// the rule the guard exists for is the one it now meets: a port member is a member some call site asks.
-		"SetStatusLineEnabled": "every-menu-redrawn-in-its-message row 1.4: the switch that shows a state has to change it; the seam carried this setter and the ports had dropped it",
+	}
+	// movedHome names the members whose port declaration left this package for the package that owns the
+	// values they carry - the detail level, the cadence, the status line's parts (row 16.6 of
+	// layered-module-architecture). They are still one declaration each, and the bridge still asks them;
+	// only the door they are asked through moved, from the engine's door file to the home of the values.
+	movedHome := map[string]string{
+		"DetailLevels": "manager", "SetDetailLevel": "manager",
+		"StatusLineEnabled": "manager", "SetStatusLineEnabled": "manager", "StatusLineOption": "manager",
+		"SetStatusLineOption": "manager", "StatusLineVisibility": "manager", "SetStatusLineVisibility": "manager",
+		"StatusLinePosition": "manager", "SetStatusLinePosition": "manager",
+		"CadenceMode": "manager", "SetCadenceMode": "manager",
 	}
 	for member, why := range addedCount {
 		if _, declared := owner[member]; !declared {
 			t.Errorf("%s is counted as added (%s) but is declared on no port", member, why)
 		}
 	}
-	if total+len(moved)+len(leftForTransport) != 40+len(addedCount) {
-		t.Errorf("the ports declare %d members, %d moved to abstraction ports and %d left for the Telegram interface module, the seam they replaced declared 40", total, len(moved), len(leftForTransport))
+	homeFile, err := os.ReadFile("../manager/settings_ports.go")
+	if err != nil {
+		t.Errorf("the settings ports row 16.6 moved have no home to read: %v", err)
+	}
+	for member := range movedHome {
+		if _, declared := owner[member]; declared {
+			t.Errorf("%s is still declared on a port of this package after row 16.6 moved it to the home of its values", member)
+		}
+		if err == nil && !strings.Contains(string(homeFile), member+"(") {
+			t.Errorf("%s was said to move to the package that owns its values, but that package does not declare it", member)
+		}
+	}
+	// Three of the members that moved home are members this change added to the ports, not members the old
+	// seam had, so they belong to the added side of the arithmetic and not to the 40.
+	movedHomeAdded := 3 // CadenceMode, SetCadenceMode, SetStatusLineEnabled
+	if total+len(moved)+len(leftForTransport)+len(movedHome) != 40+len(addedCount)+movedHomeAdded {
+		t.Errorf("the ports declare %d members, %d moved to abstraction ports, %d left for the Telegram interface module and %d moved to the home of their values, the seam they replaced declared 40 with %d members added here and %d more added and then moved to their values' home", total, len(moved), len(leftForTransport), len(movedHome), len(addedCount), movedHomeAdded)
 	}
 	if _, err := os.Stat("harness_seam_test.go"); err == nil {
 		t.Errorf("harness_seam_test.go still exists: the seam interface it measured is gone, and the guard moved to this file")
