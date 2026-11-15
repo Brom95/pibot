@@ -128,13 +128,17 @@ func (c *Centre) Sessions(ctx context.Context, conv contract.ConversationID) ([]
 	return nil, c.refuse("Sessions", "the catalogue reads are already this centre's ask (agent.SessionCatalog, 3.4), but the rows a reader is shown are still composed on the interface side", "5.2 moves the composition of a session row here, so one place spells the screen")
 }
 
-// ForgetSession refuses on a gap in the core rather than in this centre. The catalogue port this
-// centre asks the agent side through (agent.SessionCatalog, row 3.4) answers a listing, a lookup by
-// reference and a sweep of settled records through ClearSettled, and nothing in it drops one named
-// record. A centre that answered this ask today would be deleting behind an agent's back with no ask
-// that lets it.
+// ForgetSession refuses, and the measurement says why the refusal is not a missing move. What the
+// reader's delete screen offers today is answered and answered by this centre: the sweep of a project's
+// finished records goes through the centre's own port (manager.SessionCatalogReader.DeleteCompletedSessions,
+// ports.go:100), which the interface side asks rather than working a listing out for itself. What the
+// seam's ask names is narrower - one named record, dropped - and the product has no such control
+// anywhere: no screen mints the key, no wording waits to be shown. So this ask cannot be answered by
+// moving something; it can only be answered by adding a capability the reader does not have today, or
+// by taking the ask out of the seam. That is a decision about what the product does, not about where a
+// line of code sits, and it is the reader's.
 func (c *Centre) ForgetSession(ctx context.Context, conv contract.ConversationID, ref string) error {
-	return c.refuse("ForgetSession", "the core has no ask for dropping one named record: agent.SessionCatalog answers a listing, a lookup and ClearSettled, and sweeping settled sessions is not the tap a reader made", "5.2 opens that ask in the core, then answers here")
+	return c.refuse("ForgetSession", "the sweep this product offers is already answered here (DeleteCompletedSessions), and no screen anywhere offers the drop of one named record this ask names", "5.2 either opens the per-record drop as a feature and answers it here, or retires the ask from the seam - which one is the reader's call")
 }
 
 // Submit, StartRun and EndRun refuse, and not for the reason this change first wrote. The run
