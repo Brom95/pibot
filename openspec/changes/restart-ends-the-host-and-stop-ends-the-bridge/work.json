@@ -1,7 +1,7 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "The reader's self-restart of 2026-11-16 hung 6m51s and he reported it. The journal reading re-scoped this change: the woken process (pid 1512402) died in the second it began with status=\"running\" draft=\"3\" and an empty run_end, its run record stayed open in the ledger, and that record - not any control the reader has - is what blocked his message at 16:30:59 and his /reboot at 16:31:16 until systemd killed the process at 16:35:57. Row 1.1 closed with the measured sequence in design.md; 8 rows open, each carrying its files and traps.",
+    "state": "blocked",
+    "reason": "Nine of thirteen rows are closed and the live process carries the emergency rule and the owed-wake-up line (artifact written 2026-11-16T16:35:30.107Z, process started 16:37:44.810Z, the marker counted 2 occurrence(s) in those bytes). Four rows remain and none can be carried from this side: 5.1 needs the reader's accepted self-restart of this session's host, which only he can arm; 4.1 needs a fresh diagnosis of the 18:58:24 shape (five sessions still counted as waiting after the drain closed its own window over them, one already phase=quitting) that this session's context can no longer hold with care; 4.2 states the process's own leaving bound and lands with 4.1; 6.3 needs the not-rebuilt reason carried into the conversation, which is interface wording rather than a door log. This session's working context is spent, and careless work on a stop path is what produced the 6m51s the change exists to fix.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
@@ -111,7 +111,9 @@
         "giveUpOn is drain.go:559, called from Finish at drain.go:534; the give-up line is where the bound of the leaving gets printed.",
         "Read this first: the wait is not in the child processes. The pi client bounds each host child at cmd.WaitDelay=2s with os.Process.Kill behind it (internal/agent/pi/client.go:300-302), yet the bridge still stood 23 s after its own window closed and was SIGKILLed.",
         "The measured shape at 18:58:24: \"drain: shutdown: 5 session(s) still running as the window closes (chats: 1629043212, 123456789, 1163275523, 890459244, 1234567890)\" then \"forcing 5 stream(s) closed so no reader waits behind them\"; one of those chats was already \"retired: state=waiting, ending=waiting_for_quiet, phase=quitting\" at 18:58:00. Start from what chatsWaiting()/the drain loop counts as waiting when a session is already quitting, and from what removes it.",
-        "The row names a test, not a live act: the process must end the run and exit on its own inside the window, with the reason in the journal and no SIGKILL line to chase it."
+        "The row names a test, not a live act: the process must end the run and exit on its own inside the window, with the reason in the journal and no SIGKILL line to chase it.",
+        "New live evidence against the 18:58 shape: a drain with ONE run in flight finished in 10 s and needed no kill (19:23:35 Stopping, 19:23:45 \"drain: finished, the answer being written was delivered\", 19:23:46 Started), and the emergency path of section 6 needs no drain at all (19:37:44 press, Stopping 19:37:44, Started 19:37:45 - one second). So 4.1 is about the multi-session case only: reproduce the state where chatsWaiting() still counts sessions the drain has already forced streams closed over.",
+        "Do not start by touching drain.go. Start by making the failing state expressible in one test: five sessions, one already phase=quitting, the window closed, forcing streams reported, and the centre loop still waiting. Until that test is red, any change to the bound numbers is a guess."
       ]
     },
     "6.3": {
@@ -123,7 +125,9 @@
       "notes": [
         "Done by commit fc9974d: TestAnEmergencyRebootOverAnUnrebuildableDeploymentStillStartsTheUnit is --- PASS - over a door whose directory cannot hold a checkout the emergency still starts one transient pibot-reboot-* unit with the restart-only argv, and the journal carries \"the binary was NOT rebuilt\"; the same test states that the ordinary /restart over that door is still refused.",
         "What is missing for this row to close is the chat half of the Verify line: the door answers nil, so the interface still says only that the restart was issued. The not-rebuilt reason has to reach the conversation - it lives in the telegram wording (see internal/ui/telegram/wording_centre_scan_test.go and Failure(RestartFailed, )), not in the door log.",
-        "The seam that makes this testable without touching the live unit is app.transientUnitStarter (restart.go): replace it, read the unit name and argv, restore it. Never call the real starter in a test: it would restart the running bridge."
+        "The seam that makes this testable without touching the live unit is app.transientUnitStarter (restart.go): replace it, read the unit name and argv, restore it. Never call the real starter in a test: it would restart the running bridge.",
+        "The journal half is done and green (commit 5b99c60 area): the door logs \"the binary was NOT rebuilt\" with the reason, and TestAnEmergencyRebootOverAnUnrebuildableDeploymentStillStartsTheUnit reads it. What the row still wants is the same fact in the conversation.",
+        "The shape to use: restartDoor.RequestRestartNow already knows the problem string; hand it back to the caller as a value the bridge can report (not as an error - the restart was issued), and word it in internal/ui/telegram next to the other restart lines. Keep the restart-path guard green: the centre may name what the installer recorded, never compose the mechanism (TestNoRunIsOfferedTheRestartPath named my first attempt at row 3.2 exactly this way)."
       ]
     }
   }
