@@ -64,7 +64,10 @@
       ],
       "notes": [
         "/reboot is fetched and logged at 16:31:16 and then leaves no line at all: find the branch that swallowed it before writing the test, or the test will pin the wrong door.",
-        "openspec/specs/run-interruption/spec.md already requires 'An emergency ask with nothing held still cuts in one pass' (line 214+), so this row is a failing test on an existing requirement, not a new one."
+        "openspec/specs/run-interruption/spec.md already requires 'An emergency ask with nothing held still cuts in one pass' (line 214+), so this row is a failing test on an existing requirement, not a new one.",
+        "handleRebootCommand (internal/ui/telegram/restart.go) logs and answers in every branch, so the 16:31:16 silence is not a missing sentence: the update never reached the command switch in HandleUpdate (bot.go:3660).",
+        "The reading to measure, not to assume: one worker takes the fetched updates in order, and the 16:30:59 prompt to a session whose process was gone can stand inside an RPC that this project has measured as a pi rpc timeout of about two minutes (manager.go's comment on 2026-11-14 19:29:54 and 19:31:55). A worker held there leaves every later update of that chat, the emergency ask included, unprocessed and unlogged.",
+        "Row 2.1 removes the state that made that send possible, so the first act of this row is to re-run the sequence and see whether the ask now acts; the second is to pin the invariant that an emergency ask is never gated behind an ordinary send's wait."
       ]
     },
     "5.1": {
