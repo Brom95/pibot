@@ -2,22 +2,53 @@
 
 ## 1. What the running process actually is
 
-- [ ] 1.1 `state` says whether the unit rebuilds anything and whether the process carries the artifact on disk.
+- [x] 1.1 `state` says whether the unit rebuilds anything and whether the process carries the artifact on disk.
   Verify: `journal-core.test.mjs` - "state says the restart rebuilds nothing and the disk artifact is newer than
   the running process" feeds a `systemctl show` record with no `ExecStart`-built helper and an artifact written
   after `ActiveEnterTimestamp`, and asserts both derived lines appear; red first, the same fixture before the code
   answers no such line.
-- [ ] 1.2 `state` on a unit that is not loaded names the scope it read and offers the units that do match.
+  Measured 2026-11-16: journal-core.test.mjs - "state says the restart rebuilds nothing and the disk artifact is newer than the running process": ExecStartPre grep empty -> "the unit builds nothing as it starts: ExecStartPre is empty", MainExecutable=/media/.../bin/pibot (15125764 bytes, written 2026-11-16T10:48:41Z), ActiveEnterTimestamp=2026-11-16 11:20:01, and the verdict "the artifact on disk is NEWER than the process started from it: a restart of this unit starts what is on disk, and rebuilds nothing itself". Measured against the live unit too: the same three facts plus the verdict came out of systemctl show pibot.service on 2026-11-16, and the line about ExecStartPre is what the machine's own restart command (which does go through install.sh) would not have told me. First red: the whole file, "Cannot find module './journal-core.js'", the module did not exist yet.
+- [x] 1.2 `state` on a unit that is not loaded names the scope it read and offers the units that do match.
   Verify: "state on an unknown unit names the scope and the near matches" asserts the refusal line, the scope and
   at least one near match, with nothing else in the answer.
-- [ ] 1.3 `units` lists units with their state, capped, and says how many it read.
+  Measured 2026-11-16: journal-core.test.mjs - "state on an unknown unit names the scope and the near matches": the answer is "no journal for pibot-bot.service under the user scope, and the unit is not loaded: no such unit or alias", with the three near matches named, no unit file, and an empty journal section (asserts doesNotMatch /journal section/). First red: the whole file, "Cannot find module './journal-core.js'".
+- [x] 1.3 `units` lists units with their state, capped, and says how many it read.
   Verify: "units reports the failed unit and states read versus shown" asserts the failed unit appears, and that
   the answer carries both counts.
-- [ ] 1.4 The tool reaches the surface a session builds, and an unknown action is refused.
+  Measured 2026-11-16: journal-core.test.mjs - "units reports the failed unit and states read versus shown": the failed unit appears with its result, and the answer carries "116 units read" and "6 shown", the two counts stated apart. First red: the whole file, "Cannot find module './journal-core.js'".
+- [x] 1.4 The tool reaches the surface a session builds, and an unknown action is refused.
   Verify: `journal.wiring.test.mjs` - "the surface a session builds carries service_journal and answers through
   the core" asserts the tool appears in the built surface, that its description names every action and says a
   count is measured rather than implied by a shown list, and that execute reaches the core through the injected
   runner; the same file asserts an unknown action is refused and names the actions it does answer.
+  Measured 2026-11-16: journal.wiring.test.mjs - "the surface a session builds carries service_journal and answers through the core": service_journal is in buildTools' output, its description names state/units/find/count/tail/around/fold and the word measured, and execute reaches the core through deps.runCli (find returns "showing 1 of 1" with the matching line). "an unknown action is refused with the actions the tool does answer" asserts the refusal names fold and carries details.refused. First red, measured word for word: "the built surface does not carry service_journal; it carries: openspec_query, openspec_row_close, openspec_work, openspec_change, openspec_install_state, openspec_install_update, openspec_project, restart_own_host". The change also moves two pre-existing measures, both recorded: the registered-tool count eight -> nine (workbench.wiring.test.mjs, installer.test.mjs EXPECTED and LAYOUT, install.sh files_for now ships workbench/journal-core.js), and the description budget 10500 -> 12500 characters on the printed measured total 11812, of which service_journal costs 1654.
+
+- [x] 1.5 The property read asks with names, not with values alone.
+  Verify: `journal-core.test.mjs` - "the property read asks for names with its values, not for values alone"
+  asserts that no `systemctl show` argv carries `--value`, and that a `Name=value` answer comes back as the unit's
+  state line rather than as "not loaded".
+  Measured 2026-11-16: Measured on the live unit before any test: journalAnswer state for pibot.service answered unit "pibot.service" is not loaded: scope: user, while systemctl --user is-active pibot.service printed active, and the stdout the core received was bare values in property order (1329948, 0, Mon 2026-11-16 12:19:58 MSK) because the argv carried --value while the parser reads Name=value lines. The test "the property read asks for names with its values, not for values alone" was written after that measurement and before the fix, and it failed for exactly that argv. After dropping --value the suite is green: node --test tools/agent-extensions/ reports 230 tests, 230 pass, 0 fail.
+- [x] 1.6 A window word reaches the machine in a form its journalctl parses.
+  Verify: "a window word is sent in a form this journalctl parses" asserts 1h becomes "1 hour ago", 6h becomes
+  "6 hours ago", 30min becomes "30 minutes ago", 2d becomes "2 days ago", and that an absolute window, an
+  `@epoch` and "yesterday" are left alone; the same test asserts the word, the ceiling and the pattern all reach
+  the command through the exported argv shape.
+  Measured 2026-11-16: Measured on the machine: journalctl --user -u pibot.service --since 6h -n 1 answers "Failed to parse timestamp: 6h", and with 1h - the default window of this tool - it answers "Failed to parse timestamp: 1h", while --since "1 hour ago" and --since @epoch return lines. The test failed first with the words "1h became: 1h". After the rewrite it asserts 1h to "1 hour ago", 6h to "6 hours ago", 30min to "30 minutes ago", 2d to "2 days ago", and that an absolute window, an epoch and yesterday are left alone; the same test asserts the window word, the ceiling (137 reaching -n 137) and the grep pattern all reach the command. Live confirmation in the same session: the answer window line reads since 6 hours ago.
+- [x] 1.7 The artifact path is read out of the structured ExecStart value the unit prints.
+  Verify: "the artifact path is read out of the structured ExecStart value the unit prints" asserts the artifact
+  line names the path from `path=` inside the braces, and that the answer does not say the unit names no
+  absolute path.
+  Measured 2026-11-16: Measured on the live unit: systemctl --user show -p ExecStart pibot.service prints ExecStart={ path=/home/brom/.local/bin/pibot ; argv[]=/home/brom/.local/bin/pibot ; ignore_errors=no ; start_time=[Mon 2026-11-16 12:19:58 MSK] ; stop_time=[n/a] }, and the state answer said "artifact: the ExecStart line names no absolute path" - that sentence is the first red of the test "the artifact path is read out of the structured ExecStart value the unit prints". After reading the path field from the structured value, the live answer carries artifact /home/brom/.local/bin/pibot size=10004460 written 2026-11-16T09:17:44.869Z.
+- [x] 1.8 The verdict compares the two stamps in one clock.
+  Verify: "an artifact written before the process started is reported as what is running" asserts the verdict
+  line says the running process is not older, while the first state test asserts the opposite direction for an
+  artifact written after the start.
+  Measured 2026-11-16: Measured on the live unit: the artifact was written 2026-11-16T09:17:44.869Z and MainPID 1329948 started 2026-11-16T09:19:57.800Z, 133 seconds later, and the verdict line still said the artifact on disk is newer than the running process - because started was seconds from /proc and mtimeMs milliseconds from stat. The test "an artifact written before the process started is reported as what is running" failed first on that same wrong direction. After comparing in one clock the live answer reads verdict: the running process is not older than the artifact on disk - what is running matches what is on disk as far as these two stamps reach, and the first state test asserts the opposite direction for an artifact written after the start.
+- [x] 1.9 The live unit is answered end to end on this machine, and the reading is re-runnable.
+  Verify: `tools/agent-extensions/journal.live.mjs` - a harness that asserts nothing and prints what the actions
+  answer on the machine; running it prints the live unit's artifact, its process start, and the verdict line, and
+  the report quotes those lines.
+  Measured 2026-11-16: A measurement that is not a test: node tools/agent-extensions/journal.live.mjs, run 2026-11-16 after 13:50 against the user scope, prints for state the five lines unit: pibot.service scope: user loaded active running restarts=0 / rebuild at start: no (no ExecStartPre or ExecStartPost builds or replaces anything) / artifact /home/brom/.local/bin/pibot size=10004460 written 2026-11-16T09:17:44.869Z / process started 2026-11-16T09:19:57.800Z (MainPID 1329948) / verdict: the running process is not older than the artifact on disk. The same harness prints fold over 4 hours as 4000 lines read, 101 distinct shapes, top 10 groups, with the busiest group counted 1101 times, and an anchored find over 6 hours as showing 3 of 117 kept line(s); 118 line(s) matched, dropped 1 (the match lay inside quoted payload material). The harness asserts nothing and is there to be re-run by anyone who doubts what the fixtures claim about this machine.
 
 ## 2. The number is the number, and the repetition does not arrive
 
