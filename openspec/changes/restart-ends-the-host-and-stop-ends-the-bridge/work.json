@@ -43,7 +43,10 @@
       ],
       "notes": [
         "The line owed while a debt stands must name the wait's age and, in the journal, the unit and the control in words - the reader's complaint was that he had no name for the thing to stop.",
-        "The unit name belongs to the deployment (install.sh writes PIBOT_RESTART_PROJECT_DIR beside it), so read it from the environment rather than hardcoding pibot.service."
+        "The unit name belongs to the deployment (install.sh writes PIBOT_RESTART_PROJECT_DIR beside it), so read it from the environment rather than hardcoding pibot.service.",
+        "What row 3.1 already put in place: the age of the ask now travels in two journal lines (\"...is owed again: the run it opened reached the conversation with nothing, the ask of %s is %s old\" and \"...is given up on: %d wake-up(s) of the ask of %s...\"), both in internal/manager/selfwake.go.",
+        "What is still missing for this row: one line into the conversation naming the owed wake-up with its age (a report kind the interface can word, next to ReportSelfRestartHostEnded), and the journal naming the unit and the control the reader can pull - the bridge does not know its unit name today, so install.sh has to write it (the unit already carries PIBOT_RESTART_PROJECT_DIR, same place).",
+        "Do not re-derive the bound: maxSelfWakeClaims=2 in selfwake.go is what row 3.1 added, and the give-up line is its own signal. The row is about visibility, not another timer."
       ]
     },
     "3.1": {
