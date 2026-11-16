@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "reason": "Seven of eight rows are closed. The last one asks the fixed tool through the live surface, and this session's pi process started before the fix was installed: the installed copy carries it (runProgram 5 lines, marker 21 lines in ~/.pi/agent/extensions/workbench/index.ts), so what is left is the reader's word to reload this session's host.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
