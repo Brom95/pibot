@@ -25,8 +25,8 @@ function opts(args) {
 	}
 	o.unit = args && args.unit ? String(args.unit) : "";
 	o.pattern = args && args.pattern ? String(args.pattern) : "";
-	o.since = args && args.since !== undefined ? String(args.since) : DEFAULTS.since;
-	o.until = args && args.until !== undefined ? String(args.until) : "";
+	o.since = windowWord(args && args.since !== undefined ? String(args.since) : DEFAULTS.since);
+	o.until = windowWord(args && args.until !== undefined ? String(args.until) : "");
 	o.fixedString = !!(args && args.fixedString);
 	o.anchor = !!(args && args.anchor);
 	o.exclude = args && args.exclude ? String(args.exclude) : "";
@@ -34,6 +34,21 @@ function opts(args) {
 }
 
 const scopeFlag = (o) => (o.scope === "system" ? [] : ["--user"]);
+
+// Measured on this machine 2026-11-16: journalctl answers `--since 1h` with "Failed to parse timestamp: 1h", and
+// a refused read kills the whole answer. The short relative words an agent reaches for first are rewritten into
+// the form this journalctl parses, and everything else - an absolute date, an @epoch, "yesterday" - is passed
+// through untouched, because a window the tool invented is worse than a window it refused.
+const UNIT_WORDS = { s: "second", sec: "second", secs: "second", m: "minute", min: "minute", mins: "minute", h: "hour", hr: "hour", hrs: "hour", d: "day", day: "day", days: "day", w: "week", week: "week", weeks: "week" };
+function windowWord(raw) {
+	const s = String(raw || "").trim();
+	const m = /^(\d+)\s*(s|sec|secs|second|m|min|mins|minute|h|hr|hrs|hour|d|w|week)s?$/i.exec(s);
+	if (!m) return s;
+	const n = Number(m[1]);
+	const unit = UNIT_WORDS[m[2].toLowerCase()];
+	if (!unit) return s;
+	return n + " " + unit + (n === 1 ? "" : "s") + " ago";
+}
 
 /** The journalctl command one reading would run. Exported so a test can read the shape without a journal. */
 export function buildJournalArgv(o, withGrep) {
@@ -212,7 +227,13 @@ async function actionUnits(o, deps) {
 }
 
 function firstPathFromExec(v) {
-	for (const tok of String(v).split(/\s+/)) {
+	const s = String(v);
+	// Measured against the live unit 2026-11-16: systemctl prints ExecStart structured, as
+	// "{ path=/abs/bin ; argv[]=/abs/bin --flag ; ignore_errors=no ; start_time=[...] ; stop_time=[n/a] }", and a
+	// token scan of that finds no bare absolute path. The path= field is the artifact; argv[] is what is passed.
+	const structured = /(?:^|[;{,]\s*)path=(\/[^;\s}]*)/.exec(s);
+	if (structured) return structured[1];
+	for (const tok of s.split(/\s+/)) {
 		const t = tok.replace(/^[-@+!|:]+/, "");
 		if (t.startsWith("/")) return t;
 	}
@@ -220,7 +241,9 @@ function firstPathFromExec(v) {
 }
 
 async function actionState(o, deps) {
-	const argv = ["systemctl", ...scopeFlag(o), "show", o.unit, "-p", "Id,LoadState,ActiveState,SubState,MainPID,NRestarts,ActiveEnterTimestamp,ExecMainStartTimestamp,ExecStart,ExecStartPre,ExecStartPost,FragmentPath", "--value"];
+	// No --value here, measured 2026-11-16 against the live unit: with --value systemctl prints bare values in
+	// property order, and the parser below reads the Name=value form, so every loaded unit came back "not loaded".
+	const argv = ["systemctl", ...scopeFlag(o), "show", o.unit, "-p", "Id,LoadState,ActiveState,SubState,MainPID,NRestarts,ActiveEnterTimestamp,ExecMainStartTimestamp,ExecStart,ExecStartPre,ExecStartPost,FragmentPath"];
 	const ran = await deps.runCli(argv, 30000, undefined, undefined);
 	const f = {};
 	for (const line of String(ran.stdout).split("\n")) {
@@ -250,7 +273,10 @@ async function actionState(o, deps) {
 	if (started === null) out.push("process start: unknown (MainPID " + (f.MainPID || "0") + " unreadable)");
 	else out.push(`process started ${new Date(started * 1000).toISOString()} (MainPID ${f.MainPID})`);
 	if (mtimeMs !== null && started !== null) {
-		out.push(mtimeMs > started + 1
+		// started is seconds from /proc, mtimeMs is milliseconds from stat: comparing them raw made every unit
+		// look like it was running an old artifact (measured live 2026-11-16, where the verdict line came out
+		// "newer" for a process that had started two minutes after the artifact was written).
+		out.push(mtimeMs > started * 1000 + 1000
 			? "verdict: the artifact on disk is newer than the running process - what is on disk is NOT what is running; the unit must be restarted (and rebuilt) before the change is live"
 			: "verdict: the running process is not older than the artifact on disk - what is running matches what is on disk as far as these two stamps reach");
 	}

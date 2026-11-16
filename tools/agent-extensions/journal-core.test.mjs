@@ -7,7 +7,7 @@
 
 import test from "node:test";
 import assert from "node:assert";
-import { journalAnswer } from "./journal-core.js";
+import { journalAnswer, buildJournalArgv } from "./journal-core.js";
 
 function runner(handlers) {
 	const calls = [];
@@ -45,13 +45,27 @@ test("state says the restart rebuilds nothing and the disk artifact is newer tha
 	const r = runner([{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() }]);
 	const answer = await journalAnswer("state", { unit: "pibot.service" }, {
 		runCli: r.runCli,
-		stat: async () => ({ mtimeMs: Date.parse("2023-11-14T22:46:20Z"), size: 10004460 }),
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T12:00:00Z"), size: 10004460 }),
 		readFile: async (p) => procFix(1700000000, 100)[p],
 	});
 	assert(answer.includes("rebuild at start: no"), answer);
 	assert(answer.includes("/home/brom/.local/bin/pibot"), answer);
 	assert(answer.includes("the artifact on disk is newer than the running process"), answer);
-	assert(answer.includes("2023-11-14T22:46:20"), answer);
+	assert(answer.includes("written 2026-11-16T12:00:00"), answer);
+});
+
+// Measured live 2026-11-16 and wrong in the first version of this code: the artifact stamp is milliseconds and
+// the process stamp is seconds, so the comparison said "newer than the running process" for every unit that has
+// ever started. The verdict line is the one a deploy is judged by, so the direction is asserted both ways.
+test("an artifact written before the process started is reported as what is running", async () => {
+	const r = runner([{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() }]);
+	const answer = await journalAnswer("state", { unit: "pibot.service" }, {
+		runCli: r.runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T09:17:44Z"), size: 10004460 }),
+		readFile: async (p) => procFix(1794821000, 0)[p],
+	});
+	assert(!answer.includes("the artifact on disk is newer than the running process"), answer);
+	assert(answer.includes("the running process is not older than the artifact on disk"), answer);
 });
 
 test("state on an unknown unit names the scope and the near matches", async () => {
@@ -152,4 +166,60 @@ test("no journal on the machine answers a refusal and no sections", async () => 
 		runCli: async () => { const e = new Error("spawn journalctl ENOENT"); e.code = "ENOENT"; throw e; },
 	});
 	assert(missing.includes("no journal"), missing);
+});
+
+// Two things only the machine itself told us, measured 2026-11-16 at 13:48 while answering row 1.6 against the
+// live unit: the property read came back as bare values because the command asked for --value while the parser
+// reads Name=value lines, so the live active unit was answered as "not loaded"; and this journalctl refuses
+// --since 1h with "Failed to parse timestamp: 1h", which is what the tool's own default window says.
+
+test("the property read asks for names with its values, not for values alone", async () => {
+	// A Name=value fixture is what the real systemctl prints when the read does not ask for --value; the parser
+	// in the core reads the names, so an argv carrying --value makes every live unit look "not loaded".
+	const withNames = runner([{ match: (a) => a[0] === "systemctl" && a.includes("show"), stdout: () => "Id=pibot.service\nLoadState=loaded\nActiveState=active\nSubState=running\nMainPID=4242\nNRestarts=2\nExecStart={ path=/usr/local/bin/pibot ; argv[]=/usr/local/bin/pibot }\nExecStartPre=\nExecStartPost=\n" }]);
+	const answer = await journalAnswer("state", { unit: "pibot.service" }, { runCli: withNames.runCli, stat: async () => ({ mtimeMs: 1e12, size: 10 }), procStatus: async () => null });
+	const shown = withNames.calls.find((a) => a[0] === "systemctl" && a.includes("show"));
+	assert(shown, "no systemctl show read was issued: " + JSON.stringify(withNames.calls.map((c) => c.argv)));
+	assert(!shown.includes("--value"), "the property read asks for --value while the parser reads Name=value lines: " + JSON.stringify(shown));
+	assert(answer.includes("pibot.service scope: user loaded active running"), answer);
+	assert(!answer.includes("is not loaded"), answer);
+});
+
+// The third thing only the live unit told us (2026-11-16): systemctl prints ExecStart as a structured value,
+// "{ path=/abs/argv ; argv[]=/abs/argv ; ignore_errors=no ; start_time=[...] ; stop_time=[n/a] }", and a token
+// scan of that string finds no bare absolute path - the answer said the unit "names no absolute path" while the
+// unit runs /home/brom/.local/bin/pibot.
+test("the artifact path is read out of the structured ExecStart value the unit prints", async () => {
+	const structured = runner([{ match: (a) => a[0] === "systemctl" && a.includes("show"), stdout: () => "Id=pibot.service\nLoadState=loaded\nActiveState=active\nSubState=running\nMainPID=4242\nNRestarts=0\nExecStart={ path=/media/brom/storage/Projects/personal/pibot/bin/pibot ; argv[]=/media/brom/storage/Projects/personal/pibot/bin/pibot --foreground ; ignore_errors=no ; start_time=[Mon 2026-11-16 12:19:58 MSK] ; stop_time=[n/a] }\nExecStartPre=\nExecStartPost=\n" }]);
+	const answer = await journalAnswer("state", { unit: "pibot.service" }, { runCli: structured.runCli, stat: async (p) => (p === "/media/brom/storage/Projects/personal/pibot/bin/pibot" ? { mtimeMs: 1e12, size: 15125764 } : null), procStatus: async () => null });
+	assert(answer.includes("artifact /media/brom/storage/Projects/personal/pibot/bin/pibot size=15125764"), answer);
+	assert(!answer.includes("names no absolute path"), answer);
+});
+
+test("a window word is sent in a form this journalctl parses", async () => {
+	// The seam is the command the tool would actually run: this machine's journalctl answers `--since 1h` with
+	// "Failed to parse timestamp: 1h", and a refused read is a refused answer.
+	const asked = async (since) => {
+		const r = runner([{ match: (a) => a[0] === "journalctl", stdout: () => "" }]);
+		await journalAnswer("tail", { unit: "x.service", since }, { runCli: r.runCli });
+		const argv = r.calls.find((a) => a[0] === "journalctl");
+		const i = argv.indexOf("--since");
+		return i < 0 ? "" : argv[i + 1];
+	};
+	assert((await asked("1h")) === "1 hour ago", "1h became: " + (await asked("1h")));
+	assert((await asked("6h")) === "6 hours ago", "6h became: " + (await asked("6h")));
+	assert((await asked("30min")) === "30 minutes ago", "30min became: " + (await asked("30min")));
+	assert((await asked("2d")) === "2 days ago", "2d became: " + (await asked("2d")));
+	const abs = await asked("2026-11-16 12:00:00");
+	assert(abs === "2026-11-16 12:00:00", "an absolute window was rewritten: " + abs);
+	const epoch = await asked("@1700000000");
+	assert(epoch === "@1700000000", "an epoch window was rewritten: " + epoch);
+	const word = await asked("yesterday");
+	assert(word === "yesterday", "a word this journalctl already parses was rewritten: " + word);
+	// The same reading at the exported shape seam: the normalized word and the ceiling the answer counts against
+	// both have to reach the command, or the count the answer gives is not the count of anything.
+	const argv = buildJournalArgv({ scope: "user", unit: "x.service", since: "1 hour ago", until: "", ceiling: 137, cap: 40, maxChars: 240, pattern: "sig", fixedString: false, anchor: false, exclude: "" }, true);
+	assert(argv[argv.indexOf("--since") + 1] === "1 hour ago", "the window word does not reach the command: " + argv.join(" "));
+	assert(argv[argv.indexOf("-n") + 1] === "137", "the ceiling does not reach the command: " + argv.join(" "));
+	assert(argv[argv.indexOf("--grep") + 1] === "sig", "the pattern does not reach the command: " + argv.join(" "));
 });
