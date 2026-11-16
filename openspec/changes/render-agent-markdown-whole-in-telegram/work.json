@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The journal work is archived; the reader asked for this change to be finished, so row 4.3 is being carried now.",
+    "reason": "The reader asked for this change to be finished. The block forms are delivered; rows 7.1 and 7.2 (Telegram's own budgets, and splitting a rich message that will not fit) are the work left, and both carry their notes.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
@@ -45,6 +45,32 @@
         "A code span must join inlineKinds as the kind that wins first and whose inner text is never scanned for markup - EmphasisSpans already refuses spans overlapping codeRe, which is the same shield the stripping path used; do not re-implement it.",
         "The transport's run shapes are in the cached docs: RichTextCode.text, RichTextUrl {text, url}, RichTextMarked.text, RichTextMathematicalExpression has only {expression} and no text field at all - a mistake there is a 400 from the transport, not a wrong glyph.",
         "The wiring trap repeats from row 4.1: the prose call sites feed ProseRichText text already escaped by ToTelegram; switching them to InlineRich means dropping ToTelegram from those sites, and the HTML rung of the redraw ladder must keep working on the same run dictionaries."
+      ]
+    },
+    "7.1": {
+      "files": [
+        "internal/telegram/limits.go",
+        "internal/telegram/limits_test.go",
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/render_markdown.go",
+        "openspec/changes/render-agent-markdown-whole-in-telegram/design.md"
+      ],
+      "notes": [
+        "The budgets live in internal/telegram/limits.go (MessageTextMaxLen = 4096) and the guard is TestTelegramImposedBudgetsAreDeclaredHere at internal/telegram/limits_test.go:13; the rich renderer's own limit is bot.go:4670, richTextLimit = telegram.MessageTextMaxLen - len(ProseMarker).",
+        "Read the numbers from the Telegram pages before writing the assertion: reference/ is gitignored (.gitignore line 1), so its saved pages are local; design.md's quotes are the tracked record.",
+        "Measured 2026-11-16 while rows 5.1-5.4 were written: the block loop enforces no cap on list nesting (ListRun.Depth) and no cap on the paragraphs a quotation mints (flushQuote in render_markdown.go) - grep finds no depth or paragraph-count check."
+      ]
+    },
+    "7.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/render_markdown.go",
+        "internal/ui/telegram/statusline_parts.go"
+      ],
+      "notes": [
+        "No block-level split exists: a rich message is sent whole by sendRichOnce, and only plain text passes through Chunk(tgText, telegram.MessageTextMaxLen) at bot.go:1944, 5160 and 5177.",
+        "A split must carry the statusline decoration on the first send only, and must not strand a footer: StripStatusLine / StripStatusLineWhen remove EVERY footer block wherever it sits, which is what keeps a draft that appends past its footer from growing one footer per update.",
+        "Since row 5.2 an answer can carry a divider of its own, so a split must never cut between the statusline paragraph and the divider under it: StripStatusLineWhen reads that pair by position (see TestABoundaryIsRecognisedByPositionNotByBeingTheOnlyDivider)."
       ]
     }
   }

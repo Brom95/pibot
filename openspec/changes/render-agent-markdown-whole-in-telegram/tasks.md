@@ -159,10 +159,11 @@ Payloads are asserted as the dictionaries the interface mints (`RichBlocksFromMa
 
 ## 8. The text this render was written against
 
-- [ ] 8.1 Which version of the transport's own text was this written against? The rich-block and rich-run part of
+- [x] 8.1 Which version of the transport's own text was this written against? The rich-block and rich-run part of
   the Bot API page, fetched on 2026-11-16, is kept under `reference/telegram/` with the version and the date named
   in it. Verify: the fetched file exists and its first lines name Bot API 10.4 and the fetch date, and the design
   quotes it for every construct minted in groups 4 and 5.
+  Measured 2026-11-16: design.md gained the section "The wording the block forms come from" (commit 6512555): one paragraph per delivered block form, each naming its page and the date it was read - blockquote: `blocks` is "Content of the block" and the optional `credit` is never sent; table: `cells` is "Cells of the table" and `is_bordered`, `is_striped`, `is_compact`, `caption` are left to Telegram; mathematical_expression: "A block with a mathematical expression in LaTeX format, corresponding to the custom HTML tag <tg-math-block>". The section names what Telegram draws itself: the quotation frame, a list's numbering, marker glyph and checkbox state, the formula rendering, a table's borders, striping and caption, and the collapsed footnote of reference_link / citation_link. Measured on 2026-11-16: three pages fetched, two of them answered "Page not found" without the `.md` suffix and were read with it; the field tables are kept in the local reference/ directory, which .gitignore line 1 keeps untracked, so the quotes above are the tracked record.
 
 ## Workflow follow-up
 
