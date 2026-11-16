@@ -104,21 +104,25 @@ Payloads are asserted as the dictionaries the interface mints (`RichBlocksFromMa
 
 ## 5. Blocks the transport can draw
 
-- [ ] 5.1 Where does a quoted passage go? Lines opened with `>` become a quotation block carrying its paragraphs,
+- [x] 5.1 Where does a quoted passage go? Lines opened with `>` become a quotation block carrying its paragraphs,
   with no `>` left in the text, and a quoted line inside an item stays inside that item. Verify:
   `TestAQuotedLineBecomesAQuotationBlock` asserts one block of the quotation type with both lines, no `>` in the
   delivered text, and a second test for a quote of two paragraphs held in one block.
-- [ ] 5.2 What does `---` cost today? A rule on a line of its own becomes a divider block, and a rule drawn
+  Measured 2026-11-16: TestAQuotedLineBecomesAQuotationBlock (internal/ui/telegram/markdown_blocks_test.go) ran red first with "the quotation does not carry both lines" and "the quoted line did not stay inside the item"; green now. Two `>` lines mint one blockquote block of two paragraphs, a `>`-only line separates them without minting an empty paragraph, and RichTextPlain carries no `>` character. A quoted line under an open list stays inside that item, marker gone.
+- [x] 5.2 What does `---` cost today? A rule on a line of its own becomes a divider block, and a rule drawn
   directly under a paragraph line makes that line a section heading of markdown's level. Verify:
   `TestARuleDividesOrUnderlines` asserts a divider between two paragraphs, and `TestARuleUnderASentenceIsAHeading`
   asserts the heading of level 2 for `---` and level 1 for `===`, with no divider and no dashes delivered.
-- [ ] 5.3 Does a table keep the alignment the author marked? The separator row's colons set the alignment of every
+  Measured 2026-11-16: TestARuleDividesOrUnderlines ran red first with "a rule on a line of its own minted no divider"; green now: `a` / blank / `---` / blank / `b` mints three blocks - paragraph, divider, paragraph - with the rule's characters not delivered; `Sentence` under `---` is a heading of size 2 and no divider; under `===` a heading of size 1 and no divider. The consequence for the statusline boundary is measured too: TestABoundaryIsRecognisedByPositionNotByBeingTheOnlyDivider (red first at "undefined: StripStatusLineWhen") shows an answer with no header laid keeps its own rule whole, and the old guard TestContentBlocksNeverContainDivider is replaced by TestTheBoundaryStaysReadableWhenTheAnswerCarriesItsOwnRule, which allows the rule and asserts the boundary is read by position. go test ./internal/... exits 0 over 10 packages; commit 9062cb7.
+- [x] 5.3 Does a table keep the alignment the author marked? The separator row's colons set the alignment of every
   cell in that column, and the separator row still does not become a row. Verify:
   `TestATableKeepsTheMarkedAlignment` asserts left, centre and right on the cells under `|:--|:-:|--:|` with the
   header cells still headers.
-- [ ] 5.4 Where does a formula go at block level? `$$...$$` on a line of its own and a fence tagged `math` become a
+  Measured 2026-11-16: TestATableKeepsTheMarkedAlignment ran red first with the cells carrying no align at all ("row 0 cell 0 carries align <nil>, wanted left"); green now. The separator row `|:---|:---:|---:|` puts `left`, `center`, `right` on every cell of both rows, `is_header` stays true on the first row, and a column whose separator carries no colon gets no `align` key at all rather than a guessed one (TableAlignments returns the empty string, and the renderer omits the key).
+- [x] 5.4 Where does a formula go at block level? `$$...$$` on a line of its own and a fence tagged `math` become a
   formula block carrying the expression. Verify: `TestADisplayFormulaBecomesAFormulaBlock` asserts both forms mint
   the formula block and that no block carries the language `math`.
+  Measured 2026-11-16: TestADisplayFormulaBecomesAFormulaBlock ran red first with "$$...$$ on a line of its own minted no formula block"; green now. A `$$E=mc^2$$` line mints a `mathematical_expression` block with expression `E=mc^2`, a fence tagged ``` ```math ``` mints the same block with the fenced body, and no block in that answer carries a `language` field - the test asserts it across every block of the answer.
 
 ## 6. The language of a call's code
 

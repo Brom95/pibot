@@ -153,3 +153,32 @@ detected - a limitation named here, and a separate change if the reader sees it 
 - Whether the reader's client highlights `javascript` or wants `js`: Decision 5 normalises both spellings
   to the canonical one, so the answer changes nothing in the specs or the tasks; if a client turns out to
   know only the short form, that is one entry in the alias table.
+
+## The wording the block forms come from
+
+Recorded on 2026-11-16 for row 8.1, one paragraph per block form this change delivers, each with the page it came
+from and the date it was read. The field tables are saved whole in
+`reference/telegram/rich_block_fields_blockquote_table_math.md`.
+
+A quotation is a block made of blocks, and the frame around it is Telegram's drawing rather than the bridge's.
+`InputRichBlockBlockQuotation` says its `blocks` field is "Content of the block" and offers a separate optional
+`credit` field, which the bridge never sends: an agent's `>` line carries no attribution, so nothing is invented for
+it. (https://core.telegram.org/bots/api/types/inputrichblockblockquotation.md, read 2026-11-16.)
+
+A table is its cells, and the shape of the table is Telegram's drawing too. `InputRichBlockTable` carries `cells`
+("Cells of the table") and four optional fields the bridge leaves alone: `is_bordered`, `is_striped`, `is_compact`
+and `caption`. What the bridge sends per cell is its text, whether it is a header, and - when the separator row
+asked for it - an alignment (Decision 5.3). (https://core.telegram.org/bots/api/types/inputrichblocktable.md, read
+2026-11-16.)
+
+A formula is LaTeX, and the client sets it. `InputRichBlockMathematicalExpression` is described as "A block with a
+mathematical expression in LaTeX format, corresponding to the custom HTML tag `<tg-math-block>`", and its only
+content field is `expression`: the bridge's part ends at carrying the agent's LaTeX through untouched, which is why
+Decision 5.4 hands over the text rather than rendering it. (https://core.telegram.org/bots/api/types/inputrichblockmathematicalexpression.md,
+read 2026-11-16.)
+
+The forms Telegram draws for itself, and which the bridge therefore does not imitate, are: the quotation frame; a
+list's numbering, its marker glyph and its checkbox state (rows 1.5 to 1.9, quoted in this file above); the
+rendering of a formula; a table's borders, striping and caption; and the collapsed form of a footnote, which is what
+the `reference_link` and `citation_link` elements are (rows 4.6 and 4.7). The bridge sends values, kinds and order,
+and never draws a frame or a marker that Telegram would draw on its own.
