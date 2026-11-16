@@ -94,11 +94,8 @@ line naming it. A record of a process that is gone SHALL NOT stand as what a cha
 ### Requirement: The emergency reboot answers in every circumstance a drain is standing in
 
 The system SHALL treat the reader's emergency reboot as a request no drain state may refuse and no run's ending
-may wait for. Where a drain is underway it is superseded by that request; where a rebuild cannot happen the
-service is still restarted on the artifact that is installed; and the record of a run in flight is closed as a
-state, not as a wait. The control SHALL ask for the service's own restart in a form that spends none of a drain's
-grace, none of its cut bound and none of its window, and the reader SHALL be told which of those the control
-skipped and what it cost the run that was standing.
+may wait for: it asks for the service's own restart in a form that spends none of a drain's grace, cut bound or
+window, and the reader SHALL be told what the control skipped and what it cost the run that was standing.
 
 #### Scenario: A drain already underway does not refuse the emergency control
 
