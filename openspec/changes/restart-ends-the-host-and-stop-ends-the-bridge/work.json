@@ -1,0 +1,9 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader's own restart hung for seven minutes on 2026-11-16 and he reported it. The change is opened with its artifacts strict-valid, and its six rows are carried now: the wake-up is spent by the process that receives it, an owed wake-up says what it waits for and what control the reader can reach, and a stop that gave up on a run leaves the process inside its own bound instead of living to TimeoutStopSec=180 and a SIGKILL.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {}
+}
