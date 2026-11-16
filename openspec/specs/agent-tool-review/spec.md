@@ -53,7 +53,10 @@ description owes, and the source of any standard in it that this project did not
 
 Every claim a review rests on a measurement SHALL be recorded with its evidence in a dated research note kept with
 the change that made the claim, naming what the next review is to re-measure rather than re-argue, and the review
-SHALL state plainly which of its findings were measured and which were read off the shape of the code.
+SHALL state plainly which of its findings were measured and which were read off the shape of the code. When the
+claim is about what a session spent, the note SHALL name the transcript it was read from and the window it was read
+with, and the machine SHALL carry the instrument that reads a session transcript and counts the doors the agent
+called and the shell readings they were to replace as two numbers, per window and for the whole session.
 
 #### Scenario: A finding is written down
 
@@ -70,3 +73,10 @@ SHALL state plainly which of its findings were measured and which were read off 
 
 - **WHEN** a later review begins work on the same surface
 - **THEN** it reads the newest dated note that touches tools, and disagrees with a number by re-measuring it
+
+#### Scenario: A cost claim is read again from a later session
+
+- **WHEN** a later review wants to know whether the doors it added took the shell readings down
+- **THEN** it runs the instrument over the newest transcript, and the answer prints the door calls and the shell
+  readings of planning files as two numbers for the window asked and for the session, beside the counts the earlier
+  note recorded

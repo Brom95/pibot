@@ -63,27 +63,6 @@ answered holds the pushing back until the answer arrives.
 - **WHEN** the reader answers and the run comes to its boundary with rows still open
 - **THEN** the next task is offered as it would have been
 
-### Requirement: A fresh context window starts from the state of the work
-
-The system SHALL give the first run of a session in a project holding an open change a briefing it did not ask
-for: which change the work stands on, how many rows are closed, open and total with their share, the goal state
-and the row that is next.
-
-#### Scenario: A new session in a project with work open
-
-- **WHEN** a session begins its first run in a project whose change holds open rows
-- **THEN** that run carries the briefing, and the session asks no question to learn what it says
-
-#### Scenario: A project with no open change briefs nothing
-
-- **WHEN** a session begins in a project with no open change
-- **THEN** no briefing is added to its first run
-
-#### Scenario: The briefing is one run per session
-
-- **WHEN** a second and later runs of the same session come to their boundaries
-- **THEN** no further briefing of that kind is added, and the pushing still answers to the state as it is then
-
 ### Requirement: The figures of the work are read where they live
 
 The system SHALL answer the counts of a change's rows from the change's own checklist at the moment the question
@@ -99,3 +78,43 @@ numbers from the same file.
 
 - **WHEN** the reader's status line shows a share and an agent's next-task answer quotes a share for the same change at the same moment
 - **THEN** both carry the same closed and total numbers
+
+### Requirement: A first run hears the state of the work, open or quiet
+
+The system SHALL give the first run of a session in a project holding an open change a briefing it did not ask for:
+the change the work stands on, its closed, open and total row counts with their share, the goal state and the row
+that is next. In a project whose OpenSpec root holds no open work, that briefing SHALL name the quiet state instead
+of adding nothing. A project with no OpenSpec root gets no briefing, and a session is briefed once.
+
+#### Scenario: A new session in a project with work open
+
+- **WHEN** a session begins its first run in a project whose change holds open rows
+- **THEN** that run carries the briefing, and the session asks no question to learn what it says
+
+#### Scenario: A project whose changes are all archived hears the quiet state
+
+- **WHEN** a session begins its first run in a project whose OpenSpec root holds no active change and whose archive
+  holds at least one change
+- **THEN** that run carries a briefing that says no change is open, names the most recent archived change with its
+  closed, open and total counts, and names the doors that answer the questions about specs, changes and rows
+
+#### Scenario: An active change with every row closed still briefs
+
+- **WHEN** a session begins its first run in a project whose only active change holds no open rows
+- **THEN** that run carries a briefing that says so, with the counts that say it, and no row is invented as next
+
+#### Scenario: The quiet briefing is small and names where to ask
+
+- **WHEN** the quiet briefing is read
+- **THEN** it stays inside the bound the open briefing keeps, and it names the doors by the calls the session would
+  make at them
+
+#### Scenario: A project with no planning at all briefs nothing
+
+- **WHEN** a session begins its first run in a directory with no OpenSpec root
+- **THEN** no briefing of either kind is added to its first run
+
+#### Scenario: The briefing is one run per session
+
+- **WHEN** a second and later runs of the same session come to their boundaries
+- **THEN** no further briefing of that kind is added, and the pushing still answers to the state as it is then
