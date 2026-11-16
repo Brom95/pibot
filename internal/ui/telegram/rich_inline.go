@@ -45,11 +45,25 @@ type inlineKind struct {
 	verbatim  bool
 }
 
+// The double-character marker of row 4.3. Strikethrough is written twice here even though the package's own
+// strikeRe reads Telegram's single-tilde form: markdown writes `~~x~~`, and matching it with the single-tilde
+// rule would mint a strikethrough whose content begins with a tilde (measured on the first run of this row's
+// test: `~~struck~~` came back as a run of "~struck"). Spoiler needs no new pattern - the package's spoilerRe is
+// already the double-pipe form. The content class excludes the marker character, which is what keeps "~~~~" and
+// "a ||| b" from minting an empty run out of punctuation the agent did not ask for.
+var (
+	doubleStrikeRe = regexp.MustCompile("~~([^~]+)~~")
+	markedRe       = regexp.MustCompile("==([^=]+)==")
+)
+
 // inlineKinds are the inline constructs read today. The order is not the order they are found in but the
 // order they win by at the same start: a longer marker at the same column is the one the agent wrote.
 var inlineKinds = []inlineKind{
 	{marker: "`", runType: "code", find: func(s string) []int { return unescapedMatch(s, codeRe) }, verbatim: true},
 	{marker: "**", runType: "bold", find: func(s string) []int { return unescapedMatch(s, boldRe) }},
+	{marker: "~~", runType: "strikethrough", find: func(s string) []int { return unescapedMatch(s, doubleStrikeRe) }},
+	{marker: "||", runType: "spoiler", find: func(s string) []int { return unescapedMatch(s, spoilerRe) }},
+	{marker: "==", runType: "marked", find: func(s string) []int { return unescapedMatch(s, markedRe) }},
 	{marker: "__", runType: "underline", find: func(s string) []int { return firstSpan(EmphasisSpans(s, "__")) }},
 	{marker: "*", runType: "bold", find: func(s string) []int { return unescapedMatch(s, boldSingleRe) }},
 	{marker: "_", runType: "italic", find: func(s string) []int { return firstSpan(EmphasisSpans(s, "_")) }},
