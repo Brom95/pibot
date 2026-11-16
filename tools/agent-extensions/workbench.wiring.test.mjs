@@ -118,14 +118,14 @@ function tool(f, name) {
 	return found;
 }
 
-test("the extension registers exactly the eight tools the project keeps", () => {
+test("the extension registers exactly the nine tools the project keeps", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t.name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
 	});
-	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host"].sort());
+	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"].sort());
 });
 
 test("and it subscribes to the two events its guards need", () => {
@@ -1348,7 +1348,14 @@ test("the cost of the longer descriptions is printed, not assumed (4.4)", () => 
 	// 1,521 characters, and what it buys is measured in the session this change was proposed from - 6 shell runs
 	// of tasks.md reads and greps for the same next-task question, in a 130-call window. The headroom over the
 	// measured total is the same shape as the last raise: 6%.
-	assert.ok(total <= 10500, "the eight descriptions together stay inside the budget this repository raises by measurement (10500 characters): " + total + " measured, of which restart_own_host costs 1489 and openspec_work 1521");
+	// The budget moved 10,500 -> 12,500 on 2026-11-16, on the number the line above prints: service_journal adds
+	// 1,654 characters and the eight it already had grew to 10,158 between them. What it buys is measured in the
+	// session the change was proposed from: 23 hand-built `journalctl` shell calls answering the same four
+	// questions about one run, one `grep -c` that answered 1 for an event that had never happened because the
+	// phrase sat in a quoted payload, and one 4 KB log line entering the context twice - and a restart armed on
+	// the belief that a unit with no ExecStartPre rebuilds the binary it starts, which cost the reader 31 minutes
+	// of an empty screen. Headroom over the measured total, again 6%.
+	assert.ok(total <= 12500, "the nine descriptions together stay inside the budget this repository raises by measurement (12500 characters): " + total + " measured, of which service_journal costs 1654 and openspec_query 2502");
 	rmSync(f.dir, { recursive: true, force: true });
 });
 

@@ -73,6 +73,7 @@ files_for() {
     workbench|workbench.ts|openspec|openspec.ts)
       printf "workbench.ts=workbench/index.ts\n"
       printf "openspec-core.js=workbench/openspec-core.js\n"
+      printf "journal-core.js=workbench/journal-core.js\n"
       ;;
     user-ask|user_ask|user-ask.ts)
       printf "user-ask.ts=user-ask/index.ts\n"

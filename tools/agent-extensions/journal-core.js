@@ -1,0 +1,289 @@
+// journal-core.js - one reading of a systemd unit's journal and of the artifact its process runs.
+//
+// The shape here is the one this machine's own debugging showed the cost of not having (2026-11-16, 23 hand-built
+// journalctl calls, one false positive from a phrase the agent had written into a log payload, and one restart
+// armed on the belief that the unit rebuilds the binary it starts). Two rules run through every action:
+//
+//   1. A number is measured over what was read, and a truncated list never stands in for that number. When the
+//      read stopped at a ceiling, the answer says "at least" in words that cannot be misread as exact.
+//   2. Nothing arrives unbounded: the per-line bound, the line cap and the answer's own cap are all stated.
+//
+// Nothing in this file names any application. The unit is a name, the pattern is the caller's, and a message is a
+// string.
+
+export const JOURNAL_ACTIONS = ["state", "units", "find", "count", "tail", "around", "fold"];
+
+const DEFAULTS = { scope: "user", cap: 40, maxChars: 240, ceiling: 4000, since: "1h", around: 3, groups: 10, anchorWithin: 120, answerChars: 4000 };
+const HARD = { cap: 200, maxChars: 2000, ceiling: 20000, around: 20, groups: 40, answerChars: 12000 };
+
+function opts(args) {
+	const o = {};
+	for (const k of Object.keys(DEFAULTS)) {
+		const raw = args && args[k] !== undefined && args[k] !== null ? args[k] : DEFAULTS[k];
+		const value = typeof raw === "number" ? raw : DEFAULTS[k];
+		o[k] = k === "scope" ? (raw === "system" ? "system" : "user") : Math.min(Math.max(value, 1), HARD[k] !== undefined ? HARD[k] : value);
+	}
+	o.unit = args && args.unit ? String(args.unit) : "";
+	o.pattern = args && args.pattern ? String(args.pattern) : "";
+	o.since = args && args.since !== undefined ? String(args.since) : DEFAULTS.since;
+	o.until = args && args.until !== undefined ? String(args.until) : "";
+	o.fixedString = !!(args && args.fixedString);
+	o.anchor = !!(args && args.anchor);
+	o.exclude = args && args.exclude ? String(args.exclude) : "";
+	return o;
+}
+
+const scopeFlag = (o) => (o.scope === "system" ? [] : ["--user"]);
+
+/** The journalctl command one reading would run. Exported so a test can read the shape without a journal. */
+export function buildJournalArgv(o, withGrep) {
+	const argv = ["journalctl"];
+	argv.push(...scopeFlag(o));
+	if (o.unit) argv.push("-u", o.unit);
+	argv.push("--no-pager", "-o", "json", "--output-fields", "__REALTIME_TIMESTAMP,MESSAGE,_PID", "-n", String(o.ceiling));
+	if (o.since) argv.push("--since", o.since);
+	if (o.until) argv.push("--until", o.until);
+	if (withGrep && o.pattern && !o.fixedString) argv.push("--grep", o.pattern);
+	return argv;
+}
+
+function parseEntries(stdout) {
+	const out = [];
+	for (const line of String(stdout).split("\n")) {
+		const t = line.trim();
+		if (!t) continue;
+		let rec;
+		try { rec = JSON.parse(t); } catch { continue; }
+		const micros = Number(rec.__REALTIME_TIMESTAMP || 0);
+		out.push({ t: micros / 1e6, msg: String(rec.MESSAGE || ""), pid: String(rec._PID || "") });
+	}
+	return out;
+}
+
+const compile = (source, fixedString) => new RegExp(fixedString ? source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : source);
+
+function cut(text, n) {
+	return text.length <= n ? { text, full: false, len: text.length } : { text: text.slice(0, n) + "…", full: true, len: text.length };
+}
+
+const fmtTime = (t) => `t=${Math.floor(t)}s ${new Date(t * 1000).toISOString().slice(11, 19)}`;
+
+const windowLine = (o, entries) => {
+	if (!entries.length) return `window: since ${o.since || "(journal start)"}${o.until ? " until " + o.until : ""}, nothing read`;
+	return `window: since ${o.since || "(journal start)"}${o.until ? " until " + o.until : ""}, ${entries[0].t ? fmtTime(entries[0].t) : ""} .. ${fmtTime(entries[entries.length - 1].t)} (${entries.length} lines read)`;
+};
+
+function refusal(ran) {
+	const err = String((ran && ran.stderr) || "");
+	if (/ENOENT/i.test(err) || (ran && ran.enoent)) return "no journal: this machine offers no journal reader to run (journalctl is absent): no answer is possible and none is given here.";
+	if (/no journal files/i.test(err)) return "no journal: this machine has no journal the asked scope can read: no answer is possible and none is given here.";
+	if (ran && ran.code !== 0 && !entriesOf(ran).length) return `journalctl refused the reading (exit ${ran.code}): ${err.trim().slice(0, 200) || "no reason given"} - no partial answer is offered for this scope.`;
+	return null;
+}
+
+const entriesOf = (ran) => { try { return parseEntries(ran.stdout); } catch { return []; } };
+
+async function readJournal(o, deps, withGrep) {
+	try {
+		return await deps.runCli(buildJournalArgv(o, withGrep), 30000, undefined, undefined);
+	} catch (e) {
+		return { code: -1, stdout: "", stderr: /ENOENT/.test(String(e && e.code)) || /ENOENT/.test(String(e && e.message)) ? "ENOENT" : String(e && e.message), enoent: /ENOENT/.test(String(e && (e.code || e.message))) };
+	}
+}
+
+function keep(o, entries) {
+	// Two readings: journalctl's own --grep narrowed the window cheaply; this one is the caller's own rules, and
+	// what it drops is reported rather than left invisible. A pattern meant literally is matched here instead.
+	let droppedExclude = 0, droppedAnchor = 0, matched = 0;
+	let re = null;
+	try { re = o.pattern ? compile(o.pattern, o.fixedString) : null; } catch (e) { return { error: `the pattern is not a usable regular expression: ${e.message}` }; }
+	const ex = o.exclude ? new RegExp(o.exclude) : null;
+	const kept = [];
+	for (const e of entries) {
+		if (ex && ex.test(e.msg)) { droppedExclude++; continue; }
+		if (!re) { kept.push(e); continue; }
+		const m = re.exec(e.msg);
+		if (!m) continue;
+		matched++;
+		if (o.anchor && insideQuotedPayload(e.msg, m.index)) { droppedAnchor++; continue; }
+		kept.push(e);
+	}
+	return { kept, matched, droppedExclude, droppedAnchor };
+}
+
+// insideQuotedPayload is the reading that makes the 12:22 false positive impossible. A journal line's own signal
+// sits in its text; the words a program quotes into a log line - an agent's answer, a command's argument, a JSON
+// body - sit inside quoted material, and a search that finds the phrase there has found the payload, not the
+// event. Measured on 2026-11-16: `grep -c 'nothing to keep'` answered 1 for a chat whose only such line was an
+// `emit run_end` carrying an answer that quoted the phrase, and the closing it stood for had never happened.
+function insideQuotedPayload(msg, index) {
+	let inQuote = false, opened = -1;
+	for (let i = 0; i < msg.length; i++) {
+		const c = msg[i];
+		if (c === "\\") { i++; continue; }
+		if (c === '"') {
+			if (!inQuote) { inQuote = true; opened = i; } else { if (index > opened && index < i) return true; inQuote = false; }
+		}
+	}
+	return inQuote && opened >= 0 && index > opened;
+}
+
+const normalize = (msg) => msg.replace(/"[^"]*"/g, '"…"').replace(/0x[0-9a-f]+/gi, "<hex>").replace(/\d+/g, "#");
+
+async function actionFind(o, deps, mode) {
+	const ran = await readJournal(o, deps, true);
+	const ref = refusal(ran);
+	if (ref) return ref;
+	// A fixed-string pattern reaches this reading unfiltered, because journalctl's --grep was not asked for it:
+	// keep() does the matching and says that it did.
+	const entries = parseEntries(ran.stdout);
+	const atCeiling = entries.length >= o.ceiling;
+	const r = keep(o, entries);
+	if (r.error) return r.error;
+	const header = [`${o.unit || "the journal"}: pattern ${JSON.stringify(o.pattern)}${o.fixedString ? " read as a fixed string (matched by this tool, not by journalctl)" : ""}`];
+	header.push(windowLine(o, entries));
+	const counted = `${atCeiling ? "at least " : ""}${r.matched} line(s) matched${atCeiling ? ` (the read stopped at the ceiling of ${o.ceiling} lines; raise ceiling= to read further)` : ""}${r.droppedExclude ? `, ${r.droppedExclude} excluded` : ""}${r.droppedAnchor ? `, dropped ${r.droppedAnchor} (the match lay inside quoted payload material, so it is a payload the line quotes, not the line's own signal)` : ""}`;
+	if (mode === "count") return header.concat(counted).join("\n");
+	const shown = r.kept.slice(-o.cap);
+	const lines = shown.map((e) => `${fmtTime(e.t)} ${cut(e.msg, o.maxChars).text}${cut(e.msg, o.maxChars).full ? ` [line is ${cut(e.msg, o.maxChars).len} characters]` : ""}`);
+	const over = `showing ${shown.length} of ${r.kept.length} kept line(s); ${counted}`;
+	const body = lines.join("\n");
+	if (body.length > o.answerChars) body.slice(0, o.answerChars);
+	return header.concat([over, body.length > o.answerChars ? body.slice(0, o.answerChars) + "\n… the answer itself was cut to " + o.answerChars + " characters, narrow the window or lower cap=" : body]).join("\n");
+}
+
+async function actionAround(o, deps) {
+	const target = await readJournal(o, deps, true);
+	const ref = refusal(target);
+	if (ref) return ref;
+	const hits = parseEntries(target.stdout);
+	if (!hits.length) return `no line matching ${JSON.stringify(o.pattern)} in that window: nothing to read around.`;
+	const centre = hits[hits.length - 1];
+	const span = Math.max(60, o.around * 10);
+	const near = { ...o, since: new Date((centre.t - span) * 1000).toISOString(), until: new Date((centre.t + span) * 1000).toISOString(), ceiling: Math.max(o.ceiling, 200) };
+	const ran = await readJournal(near, deps, false);
+	const ref2 = refusal(ran);
+	if (ref2) return ref2;
+	const entries = parseEntries(ran.stdout);
+	const lines = entries.slice(Math.max(0, entries.length - (o.around * 2 + 1))).map((e) => `${fmtTime(e.t)}${Math.abs(e.t - centre.t) < 1e-6 ? " >>" : "  "} ${cut(e.msg, o.maxChars).text}`);
+	return [`${o.unit}: around the match at ${fmtTime(centre.t)}`, `window: ${near.since} .. ${near.until} (${entries.length} lines read, ${lines.length} shown)`, lines.join("\n")].join("\n");
+}
+
+async function actionFold(o, deps) {
+	const ran = await readJournal(o, deps, false);
+	const ref = refusal(ran);
+	if (ref) return ref;
+	const entries = parseEntries(ran.stdout);
+	const groups = new Map();
+	for (const e of entries) {
+		const key = normalize(e.msg);
+		let g = groups.get(key);
+		if (!g) { g = { key, count: 0, first: e.t, last: e.t, example: e.msg }; groups.set(key, g); }
+		g.count++; g.last = e.t;
+	}
+	const ranked = [...groups.values()].sort((a, b) => b.count - a.count).slice(0, o.groups);
+	const lines = ranked.map((g) => {
+		const c = cut(g.example, o.maxChars);
+		return `count ${g.count} ${fmtTime(g.first)} .. ${fmtTime(g.last)} :: ${c.text}${c.full ? ` [line is ${c.len} characters]` : ""}`;
+	});
+	return [`${o.unit || "the journal"}: ${entries.length} lines read, ${groups.size} distinct shapes, top ${ranked.length} groups`, windowLine(o, entries), "alike means: digits, hex runs and quoted payloads replaced, so repetition that differs only in identifiers folds into one group", lines.join("\n")].join("\n");
+}
+
+async function actionUnits(o, deps) {
+	const argv = ["systemctl", ...scopeFlag(o), "list-units", "--no-legend", "--plain", "--all"];
+	if (o.unit) argv.push("*" + o.unit + "*");
+	let ran;
+	try { ran = await deps.runCli(argv, 30000, undefined, undefined); } catch (e) { return `no journal: this machine offers no systemctl to run (${String(e && e.code || e)}): no unit list is possible and none is given here.`; }
+	const err = String(ran.stderr || "");
+	if (ran.code !== 0 && !String(ran.stdout).trim()) return `systemctl refused the unit list (exit ${ran.code}): ${err.trim().slice(0, 200) || "no reason given"} - scope: ${o.scope}.`;
+	const rows = String(ran.stdout).split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+		const f = l.split(/\s+/);
+		return { unit: f[0] || "", load: f[1] || "", active: f[2] || "", sub: f[3] || "", rest: f.slice(4).join(" ") };
+	});
+	// A unit that is not active is never hidden behind a long list of healthy ones: the interesting rows come
+	// first, and the answer says how many were read and how many are shown.
+	const rank = (r) => (r.active !== "active" || r.load !== "loaded" ? 0 : 1);
+	const wanted = rows
+		.filter((r) => (!o.unit || r.unit.includes(o.unit)) || rank(r) === 0)
+		.sort((a, b) => rank(a) - rank(b));
+	const shown = wanted.slice(0, o.cap);
+	const lines = shown.map((r) => `${r.unit} ${r.load} ${r.active} ${r.sub}${r.rest ? " " + r.rest : ""}`);
+	return [`scope: ${o.scope}: read ${rows.length} unit(s), showing ${shown.length} of ${wanted.length} matching${o.unit ? " " + JSON.stringify(o.unit) : ""} or not active`, lines.join("\n")].join("\n");
+}
+
+function firstPathFromExec(v) {
+	for (const tok of String(v).split(/\s+/)) {
+		const t = tok.replace(/^[-@+!|:]+/, "");
+		if (t.startsWith("/")) return t;
+	}
+	return "";
+}
+
+async function actionState(o, deps) {
+	const argv = ["systemctl", ...scopeFlag(o), "show", o.unit, "-p", "Id,LoadState,ActiveState,SubState,MainPID,NRestarts,ActiveEnterTimestamp,ExecMainStartTimestamp,ExecStart,ExecStartPre,ExecStartPost,FragmentPath", "--value"];
+	const ran = await deps.runCli(argv, 30000, undefined, undefined);
+	const f = {};
+	for (const line of String(ran.stdout).split("\n")) {
+		const i = line.indexOf("=");
+		if (i > 0) f[line.slice(0, i)] = line.slice(i + 1);
+	}
+	if (ran.code !== 0 || !f.LoadState || f.LoadState === "not-found") {
+		// The near matches are asked for loosely: a mistyped unit name shares most of its tokens with the real
+		// one, and a filtered list would filter the near match out exactly when it is needed.
+		const tokens = String(o.unit).split(/[^A-Za-z0-9]+/).filter((t) => t.length >= 4);
+		const near = await actionUnits({ ...o, unit: "", cap: 8 }, deps);
+		const lines = String(near).split("\n").filter((l) => tokens.some((t) => l.toLowerCase().includes(t.toLowerCase())));
+		const shown = lines.length ? lines.join("\n") : near;
+		return [`unit ${JSON.stringify(o.unit)} is not loaded: scope: ${o.scope}. ${String(ran.stderr || "").trim().slice(0, 160)}`, "units that could be meant:", shown].join("\n");
+	}
+	const out = [`unit: ${f.Id || o.unit} scope: ${o.scope} ${f.LoadState} ${f.ActiveState} ${f.SubState} restarts=${f.NRestarts || "0"}`];
+	const pre = [f.ExecStartPre, f.ExecStartPost].filter((x) => x && x.trim());
+	out.push(`rebuild at start: ${pre.length ? "yes - " + pre.join(" / ") : "no (no ExecStartPre or ExecStartPost builds or replaces anything)"}`);
+	const exe = firstPathFromExec(f.ExecStart);
+	let mtimeMs = null;
+	if (exe) {
+		const st = deps.stat ? await deps.stat(exe) : null;
+		if (!st) out.push(`artifact ${exe}: not readable by this user, build time unknown`);
+		else { mtimeMs = st.mtimeMs; out.push(`artifact ${exe} size=${st.size} written ${new Date(mtimeMs).toISOString()}`); }
+	} else out.push("artifact: the ExecStart line names no absolute path");
+	const started = await processStartEpoch(f.MainPID, deps);
+	if (started === null) out.push("process start: unknown (MainPID " + (f.MainPID || "0") + " unreadable)");
+	else out.push(`process started ${new Date(started * 1000).toISOString()} (MainPID ${f.MainPID})`);
+	if (mtimeMs !== null && started !== null) {
+		out.push(mtimeMs > started + 1
+			? "verdict: the artifact on disk is newer than the running process - what is on disk is NOT what is running; the unit must be restarted (and rebuilt) before the change is live"
+			: "verdict: the running process is not older than the artifact on disk - what is running matches what is on disk as far as these two stamps reach");
+	}
+	return out.join("\n");
+}
+
+async function processStartEpoch(pid, deps) {
+	if (!deps.readFile || !pid || pid === "0") return null;
+	let btime = null, ticks = null;
+	try {
+		const stat = await deps.readFile("/proc/stat");
+		const m = /btime\s+(\d+)/.exec(String(stat));
+		btime = m ? Number(m[1]) : null;
+		const p = await deps.readFile("/proc/" + pid + "/stat");
+		const fields = String(p).trim().split(/\s+/);
+		ticks = fields.length >= 22 ? Number(fields[21]) : null;
+	} catch { return null; }
+	if (btime === null || ticks === null || !Number.isFinite(ticks)) return null;
+	return btime + ticks / 100;
+}
+
+/** Answer one question about a unit's journal or its running artifact. deps: {runCli, stat, readFile}. */
+export async function journalAnswer(action, args, deps) {
+	const o = opts(args);
+	if (!JOURNAL_ACTIONS.includes(action)) return `unknown action ${JSON.stringify(action)}; this tool answers ${JOURNAL_ACTIONS.join(", ")}.`;
+	if ((action === "find" || action === "count" || action === "around") && !o.pattern) return `${action} needs a pattern; without one the reading would be an unbounded dump.`;
+	if (action === "tail") { o.pattern = ""; }
+	switch (action) {
+		case "state": return actionState(o, deps);
+		case "units": return actionUnits(o, deps);
+		case "around": return actionAround(o, deps);
+		case "fold": return actionFold(o, deps);
+		case "count": return actionFind(o, deps, "count");
+		default: return actionFind(o, deps, "find");
+	}
+}
