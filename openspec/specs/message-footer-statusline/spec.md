@@ -59,9 +59,11 @@ icons and the time are enough. The text updates on streaming to reflect the curr
 message. Statusline blocks are rendered only when the chat's statusline toggle is enabled and at least
 one element has visibility=on. The session name SHALL be marked with an ellipsis when it had to be
 shortened, so a cut name reads as cut. The text also carries, when the chat's project holds an open
-OpenSpec change and the chat has those elements visible, the change's name and the share of its task
-rows that are closed; a project that holds no open change contributes neither element, and a change with
-no checklist contributes only its name.
+OpenSpec change and the chat has those elements visible, the change's name and the share of its tasks
+that are closed; a project that holds no open change contributes neither element, and a change with
+no checklist contributes only its name. The count is spoken as tasks: the checklist the reader is
+shown counts the entries of `tasks.md`, and the reader said on 2026-11-16 that they are to be called
+tasks.
 
 #### Scenario: Statusline shows running state
 
@@ -101,8 +103,8 @@ no checklist contributes only its name.
 #### Scenario: The change the work stands on and how far its rows have come
 
 - **WHEN** the statusline is rendered for a chat whose project holds one open change whose checklist carries 12
-  closed rows of 40, and the chat has the change and progress elements visible
-- **THEN** the statusline text carries the change's name and a figure for 12 closed rows of 40
+  closed tasks of 40, and the chat has the change and progress elements visible
+- **THEN** the statusline text carries the change's name and a figure for 12 closed tasks of 40
 
 #### Scenario: A project with no open change shows neither
 
@@ -111,11 +113,11 @@ no checklist contributes only its name.
 
 #### Scenario: A closed row moves the figure on the next message
 
-- **WHEN** a row of the change is closed and another block of the same run is delivered
+- **WHEN** a task of the change is closed and another block of the same run is delivered
 - **THEN** the statusline text of that message carries the new closed count
 
 ### Requirement: Statusline toggle in bot detail sub-menu
-The system SHALL expose a statusline toggle in the bot detail sub-menu, positioned next to the thinking and tooling level settings, so a user can turn the status line on or off per chat. The setting is persisted in chat state. Statusline element submenus (with position and visibility toggles) are also exposed, one for each element a status line is made of, including the change the work stands on and the share of its rows closed.
+The system SHALL expose a statusline toggle in the bot detail sub-menu, positioned next to the thinking and tooling level settings, so a user can turn the status line on or off per chat. The setting is persisted in chat state. Statusline element submenus (with position and visibility toggles) are also exposed, one for each element a status line is made of, including the change the work stands on and the share of its tasks closed.
 
 #### Scenario: Statusline toggle visible in detail menu
 - **WHEN** the chat detail menu is shown
