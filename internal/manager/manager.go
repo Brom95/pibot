@@ -1026,6 +1026,7 @@ func (m *Manager) retireExitedSession(s *Session) {
 	s.Status = "idle"
 	s.draftID = ""
 	s.mu.Unlock()
+	log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID)
 	m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
 	m.mu.Lock()
 	if m.sessions[s.ConvID] == s {
