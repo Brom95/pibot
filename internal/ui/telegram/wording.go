@@ -181,24 +181,24 @@ const (
 	StatusLineElementTokens  Code = "status-line-element-tokens"
 	StatusLineElementSession Code = "status-line-element-session"
 	// The two parts a project's planning state adds to a status line: the change its work stands on, and the
-	// share of that change's task rows that are closed. Both are named here because a settings row is wording,
+	// share of that change's tasks that are closed. Both are named here because a settings row is wording,
 	// and both are offered in the settings menu exactly as the five that came before them.
 	StatusLineElementChange   Code = "status-line-element-change"
 	StatusLineElementProgress Code = "status-line-element-progress"
-	// StatusLineRowsProgress is the share of a change's task rows that are closed: the closed count, the
+	// StatusLineTasksProgress is the share of a change's tasks that are closed: the closed count, the
 	// total, and the word that says what the two numbers count. A bare "12/40" in a line that already carries
 	// token counts and a context percentage would read as one more number of an unknown kind.
-	StatusLineRowsProgress Code = "status-line-rows-progress"
-	// The /status answer about a project's work: the change the work stands on, the share of its task rows
+	StatusLineTasksProgress Code = "status-line-tasks-progress"
+	// The /status answer about a project's work: the change the work stands on, the share of its tasks
 	// closed, what its goal says and on whose hands, who holds the change, and the two cases where the answer
 	// says it cannot name one change - several open with nothing naming one, and a planning state that could
 	// not be read. Every one of these is a sentence, so every one is a code.
 	StatusWorkChangeLine      Code = "status-work-change-line"
-	StatusWorkRowsLine        Code = "status-work-rows-line"
+	StatusWorkTasksLine        Code = "status-work-tasks-line"
 	StatusWorkNoChecklistLine Code = "status-work-no-checklist-line"
 	StatusGoalLine            Code = "status-goal-line"
 	StatusGoalHandsLine       Code = "status-goal-hands-line"
-	StatusGoalRowLine         Code = "status-goal-row-line"
+	StatusGoalTaskLine         Code = "status-goal-task-line"
 	StatusHolderOtherLine     Code = "status-holder-other-line"
 	StatusHolderHereLine      Code = "status-holder-here-line"
 	StatusWorkSeveralLine     Code = "status-work-several-line"
@@ -367,13 +367,13 @@ var sentences = map[Code]string{
 	StatusLineElementSession:   "Session ▸",
 	StatusLineElementChange:    "Change ▸",
 	StatusLineElementProgress:  "Progress ▸",
-	StatusLineRowsProgress:     "%d/%d rows",
+	StatusLineTasksProgress:     "%d/%d tasks",
 	StatusWorkChangeLine:       "Work stands on: %s",
-	StatusWorkRowsLine:         "%d of %d rows closed (%d%%)",
-	StatusWorkNoChecklistLine:  "No task rows written yet.",
+	StatusWorkTasksLine:         "%d of %d tasks closed (%d%%)",
+	StatusWorkNoChecklistLine:  "No tasks written yet.",
 	StatusGoalLine:             "Goal: %s",
 	StatusGoalHandsLine:        "It waits in the hands of: %s",
-	StatusGoalRowLine:          "The row it waits on: %s",
+	StatusGoalTaskLine:          "The task it waits on: %s",
 	StatusHolderOtherLine:      "Held by another session: %s, not this chat's",
 	StatusHolderHereLine:       "Held by this chat's session",
 	StatusWorkSeveralLine:      "Several changes are open and nothing names which one: %s",
@@ -947,7 +947,7 @@ type StatusWork struct {
 	// Several and Names: more than one open change and nothing in them naming which one the work stands on.
 	Several bool
 	Names   []string
-	// Change and its counts. HasChecklist false means the change has no task rows yet, and then no share is
+	// Change and its counts. HasChecklist false means the change has no tasks yet, and then no share is
 	// said: a share of nothing is not a fact a reader can act on.
 	Change       string
 	HasChecklist bool
@@ -982,7 +982,7 @@ func StatusWorkAnswer(w StatusWork) string {
 	}
 	lines := []string{fmt.Sprintf(Sentence(StatusWorkChangeLine), w.Change)}
 	if w.HasChecklist {
-		lines = append(lines, fmt.Sprintf(Sentence(StatusWorkRowsLine), w.Closed, w.Total, w.Share))
+		lines = append(lines, fmt.Sprintf(Sentence(StatusWorkTasksLine), w.Closed, w.Total, w.Share))
 	} else {
 		lines = append(lines, Sentence(StatusWorkNoChecklistLine))
 	}
@@ -996,7 +996,7 @@ func StatusWorkAnswer(w StatusWork) string {
 			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalHandsLine), strings.Join(w.GoalHands, ", ")))
 		}
 		if w.BlockedOnRow != "" {
-			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalRowLine), w.BlockedOnRow))
+			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalTaskLine), w.BlockedOnRow))
 		}
 	}
 	if w.Holder != "" {
@@ -1010,11 +1010,11 @@ func StatusWorkAnswer(w StatusWork) string {
 	return strings.Join(lines, "\n")
 }
 
-// StatusLineProgress is the share of an OpenSpec change's task rows that are closed, as the status line shows
+// StatusLineProgress is the share of an OpenSpec change's tasks that are closed, as the status line shows
 // it. Both numbers travel together because a closed count without its total is a progress claim the reader
 // cannot place.
 func StatusLineProgress(closed, total int) string {
-	return fmt.Sprintf(Sentence(StatusLineRowsProgress), closed, total)
+	return fmt.Sprintf(Sentence(StatusLineTasksProgress), closed, total)
 }
 
 // Folder names a directory button: the marker this table carries and the name the centre was given.

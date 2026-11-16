@@ -146,7 +146,7 @@ test("changes: every active change comes back with its open and closed row count
 	const root = scratchProject(["alpha-change", "beta-change"]);
 	const res = await tool(f, "openspec_query").execute("c1", { action: "changes", project: root });
 	const body = text(res);
-	assert.ok(body.indexOf("alpha-change: " + FIXTURE_OPEN + " open of " + (FIXTURE_OPEN + FIXTURE_DONE) + " rows (" + FIXTURE_DONE + " closed)") >= 0, "the counts come from the rows, not the CLI: " + body.split("\n")[1]);
+	assert.ok(body.indexOf("alpha-change: " + FIXTURE_OPEN + " open of " + (FIXTURE_OPEN + FIXTURE_DONE) + " tasks (" + FIXTURE_DONE + " closed)") >= 0, "the counts come from the rows, not the CLI: " + body.split("\n")[1]);
 	assert.ok(body.indexOf("beta-change: " + FIXTURE_OPEN + " open") >= 0, "every change is listed");
 	assert.ok(body.indexOf("open rows across active changes: " + 2 * FIXTURE_OPEN) >= 0, "and the total across changes is counted in the same call");
 	assert.equal(res.details.openRows, 2 * FIXTURE_OPEN, "the total is in the details too");
@@ -168,7 +168,7 @@ test("the active-change answer carries each change's own words about itself (7.2
 	const f = fakeDeps();
 	const res = await tool(f, "openspec_query").execute("c1b", { action: "changes", project: root });
 	const body = text(res);
-	assert.match(body, /alpha-change: \d+ open of \d+ rows/, "the row counts keep their place in the line");
+	assert.match(body, /alpha-change: \d+ open of \d+ tasks/, "the row counts keep their place in the line");
 	assert.ok(body.indexOf("what it is about: The centre lives in one package today; this change moves it into three.") >= 0, "alpha's own note arrives under its counts: " + body);
 	assert.ok(body.indexOf("what it is about: A change made by hand keeps no note, so its proposal is the only place its purpose is written down at all.") >= 0, "gamma, which has no README.md at all, is answered from the opening of its proposal: " + body);
 	assert.match(body, /written down at all\. - words from proposal\.md, the plan as it was written/, "and the answer says in words that those words came from the proposal, not from a note: " + body);
@@ -196,7 +196,7 @@ test("rows: the open rows arrive with their Verify lines", async () => {
 	const f = fakeDeps();
 	const res = await tool(f, "openspec_query").execute("c2", { action: "rows", args: { change: "one-change" }, project: root });
 	const body = text(res);
-	assert.ok(body.indexOf("one-change: " + FIXTURE_OPEN + " open of " + (FIXTURE_OPEN + FIXTURE_DONE) + " rows") >= 0, "the header counts the rows");
+	assert.ok(body.indexOf("one-change: " + FIXTURE_OPEN + " open of " + (FIXTURE_OPEN + FIXTURE_DONE) + " tasks") >= 0, "the header counts the rows");
 	assert.ok(body.indexOf("Store each result") >= 0, "an open row is quoted with its title");
 	assert.ok(body.indexOf("Verify: ") >= 0, "and its Verify line travels with it");
 	assert.equal(res.details.open, FIXTURE_OPEN, "the wrapper and grep agree about this file");
@@ -994,7 +994,7 @@ test("the rows answer carries a wrapped criterion whole (1.3)", async () => {
 	const f = wrapDeps();
 	const res = await tool(f, "openspec_query").execute("v1", { action: "rows", args: { change: "wrap-change" }, project: root });
 	const body = text(res);
-	assert.match(body, /1 open of 2 rows \(1 closed\)/, "the counts stay the counts: " + body.split("\n")[0]);
+	assert.match(body, /1 open of 2 tasks \(1 closed\)/, "the counts stay the counts: " + body.split("\n")[0]);
 	assert.match(body, /zephyr-line\./, "the word that lives only on the wrapped line reaches the agent: " + body.slice(0, 500));
 	rmSync(root, { recursive: true, force: true });
 	rmSync(f.dir, { recursive: true, force: true });
@@ -1193,7 +1193,7 @@ test("live: this repository's active changes answer what each is about in one ca
 		// active change the question has a real answer, and this asserts it: the answer says there is nothing,
 		// counts nothing, invents nothing, and still costs one CLI command for the list.
 		assert.match(body, /\(no active changes\)/, "a checkout with no active change is answered as holding none: " + body.slice(0, 200));
-		assert.doesNotMatch(body, /open of \d+ rows/, "and no row count is invented for a change that is not there: " + body.slice(0, 300));
+		assert.doesNotMatch(body, /open of \d+ tasks/, "and no row count is invented for a change that is not there: " + body.slice(0, 300));
 		assert.equal(res.details.changes, 0, "the details count no change");
 		assert.equal(res.details.openRows, 0, "and no open row");
 		assert.equal(res.details.aboutNote + res.details.aboutProposal + res.details.aboutNone, 0, "no change was read by any of the three doors");
@@ -1244,7 +1244,7 @@ test("a limited rows answer lists the rows it was asked for and keeps the whole 
 	const body = text(res);
 	assert.equal((body.match(/^  \[ \] 1\./gm) || []).length, 5, "five rows are listed, no more: " + (body.match(/^  \[ \] 1\./gm) || []).length);
 	assert.equal((body.match(/Verify: the fixture prints/g) || []).length, 5, "and each listed row carries its Verify line: " + body);
-	assert.match(body, /23 open of 23 rows/, "the counts stay the whole counts, never the number listed: " + body.split("\n")[0]);
+	assert.match(body, /23 open of 23 tasks/, "the counts stay the whole counts, never the number listed: " + body.split("\n")[0]);
 	assert.equal(res.details.open, 23, "the open count in the details is 23: " + JSON.stringify(res.details));
 	assert.equal(res.details.shown, 5, "and the answer says how many it showed: " + JSON.stringify(res.details));
 	assert.match(body, /18 open rows are not listed here/, "the left-out count is named: " + body.split("\n").slice(-3).join(" / "));

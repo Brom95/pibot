@@ -1,5 +1,5 @@
 // /status names the work as well as the run. A chat whose project holds an open change reads back the change's
-// name, how far its task rows have come, and what its goal says - and when the goal is blocked, the reason and
+// name, how far its tasks have come, and what its goal says - and when the goal is blocked, the reason and
 // whose hands the thing it waits on is in, because that is the difference between "the agent is slow" and "the
 // agent is waiting on you". A project with nothing open keeps the answer the reader knows today, line for line.
 //
@@ -58,7 +58,7 @@ func TestTheStatusAnswerForAProjectWithNothingOpenIsTheShapeTheReaderKnows(t *te
 	if !strings.HasPrefix(got, "⏳ running") {
 		t.Errorf("/status no longer begins with the state line the spec names: %q", got)
 	}
-	if strings.Contains(got, "work") || strings.Contains(got, "Goal") || strings.Contains(got, "rows") {
+	if strings.Contains(got, "work") || strings.Contains(got, "Goal") || strings.Contains(got, "tasks") {
 		t.Errorf("a project with no open change was answered a sentence about work: %q", got)
 	}
 	if strings.Contains(got, "\n") {
@@ -66,8 +66,8 @@ func TestTheStatusAnswerForAProjectWithNothingOpenIsTheShapeTheReaderKnows(t *te
 	}
 }
 
-// 12 closed rows of 40: the answer carries the name, the figure with its share, and the goal state.
-func TestTheStatusAnswerNamesTheChangeItsRowsAndItsGoal(t *testing.T) {
+// 12 closed tasks of 40: the answer carries the name, the figure with its share, and the goal state.
+func TestTheStatusAnswerNamesTheChangeItsTasksAndItsGoal(t *testing.T) {
 	work := &stubWork{answer: manager.WorkAnswer{Change: manager.WorkChange{
 		Name: "agent-works-until-the-change-closes", Closed: 12, Total: 40, Open: 28, Share: 30,
 		HasChecklist: true, GoalState: "active", Holder: "01a1bbbb-0000",
@@ -80,14 +80,14 @@ func TestTheStatusAnswerNamesTheChangeItsRowsAndItsGoal(t *testing.T) {
 		t.Errorf("the answer does not name the change the work stands on: %q", got)
 	}
 	if !strings.Contains(got, "12") || !strings.Contains(got, "40") || !strings.Contains(got, "30") {
-		t.Errorf("the answer does not carry 12 rows of 40 and their share 30: %q", got)
+		t.Errorf("the answer does not carry 12 tasks of 40 and their share 30: %q", got)
 	}
 	if !strings.Contains(strings.ToLower(got), "goal") || !strings.Contains(strings.ToLower(got), "active") {
 		t.Errorf("the answer does not say what the goal says: %q", got)
 	}
 	// The figure says what it counts, in a line that already carries counts of other kinds.
-	if !strings.Contains(got, "row") {
-		t.Errorf("the figure in %q does not say it counts rows", got)
+	if !strings.Contains(got, "task") {
+		t.Errorf("the figure in %q does not say it counts tasks", got)
 	}
 }
 
@@ -162,11 +162,11 @@ func TestTheStatusWorkSentencesAreInTheWordingTableAndNotInTheRenderer(t *testin
 	// point of the row is the wording, so the values are what is pinned here.
 	wantCodes := []string{
 		"status-work-change-line",
-		"status-work-rows-line",
+		"status-work-tasks-line",
 		"status-work-no-checklist-line",
 		"status-goal-line",
 		"status-goal-hands-line",
-		"status-goal-row-line",
+		"status-goal-task-line",
 		"status-holder-other-line",
 		"status-holder-here-line",
 		"status-work-several-line",

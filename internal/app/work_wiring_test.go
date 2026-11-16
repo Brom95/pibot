@@ -106,6 +106,25 @@ func TestTheWiredRootAnswersThePlanningStateOfItsOwnRepository(t *testing.T) {
 	if answer.None {
 		t.Fatalf("the root answered that this project holds no open change, and the checkout holds %v", openChanges)
 	}
+	if len(openChanges) > 1 {
+		// More than one open change in one checkout is a normal state of this repository: the reader keeps a
+		// change open while another is worked, and on 2026-11-16 he asked for a third to be opened while the
+		// rendering change was still moving. The root's honest answer then names every change and picks none,
+		// so that is what is asserted here; the single-change path, with its counts measured against the file,
+		// is pinned by the fixture roots this file builds.
+		if !answer.Several {
+			t.Fatalf("the checkout holds %v and the root picked one anyway: %+v", openChanges, answer)
+		}
+		for _, name := range openChanges {
+			if !strings.Contains(strings.Join(answer.Names, ","), name) {
+				t.Errorf("the root's several answer does not list %q: %v", name, answer.Names)
+			}
+		}
+		if answer.Change.Name != "" {
+			t.Errorf("a project holding several open changes was answered one of them as the work it stands on: %q", answer.Change.Name)
+		}
+		return
+	}
 	if answer.Change.Name == "" {
 		t.Fatalf("the root answered work without naming a change: %+v", answer)
 	}

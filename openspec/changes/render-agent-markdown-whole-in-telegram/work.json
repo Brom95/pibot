@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "paused",
-    "reason": "The reader chose, at 1h56m of the session on 2026-11-16, to stop the pipeline here and look at the finished half in live chat first (numbered lists, nested lists, the language of a tool call's code, the bold tool name) before group 4's inline-run resolver is written. The next session resumes at row 4.1; its attached files and notes carry what that row needs.",
+    "reason": "Resumed 2026-11-16 at the reader's word after he looked at the finished half in chat. The work is being carried on now; the state stays paused only because an active goal names the session holding the change and this restarted process is given no session to name (openspec_work refuses active without one).",
     "at": "2026-11-16",
     "holder": ""
   },

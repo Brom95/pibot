@@ -739,7 +739,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			for (const name of list) {
 				const s = rowSummary(deps, tasksPath(deps, root, name));
 				openTotal += s.open;
-				lines.push("  " + name + ": " + (s.present ? s.open + " open of " + s.total + " rows (" + s.done + " closed)" : "no tasks.md yet"));
+				lines.push("  " + name + ": " + (s.present ? s.open + " open of " + s.total + " tasks (" + s.done + " closed)" : "no tasks.md yet"));
 				// What the change is about, in its own files (D7): the note its README.md keeps, else the
 				// opening of its proposal. This is the reading a session paid for in shell on 2026-11-14.
 				const dir = join(changesDir(deps, root), name);
@@ -768,7 +768,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			// A limit cuts the list and never the counts: the answer says 23 open whether it lists 5 or 23, and
 			// what it left out is named with the call that lists the rest (row 6.1 of the change).
 			const cut = core.cutRowList(open, Number(args.limit || 0));
-			const lines: string[] = ["Change " + change + ": " + cut.open + " open of " + s.total + " rows (" + s.done + " closed) - " + file];
+			const lines: string[] = ["Change " + change + ": " + cut.open + " open of " + s.total + " tasks (" + s.done + " closed) - " + file];
 			for (const r of cut.listed) {
 				const label = r.title.indexOf(r.id + " ") === 0 ? r.title : r.id + " " + r.title;
 				lines.push("  [ ] " + label);

@@ -307,10 +307,12 @@ func parseRecord(body []byte, change *Change) error {
 	return nil
 }
 
-// Share is the share of a change's rows that are closed, as the reader's status line says it.
+// ShareText is the share of a change's tasks that are closed, as the reader's status line says it. The
+// spoken word is tasks, because the checklist the reader is shown is tasks.md; a line of that file stays a
+// row in the code, where the line itself is what is meant.
 func (c Change) ShareText() string {
 	if c.Total == 0 {
-		return "no rows"
+		return "no tasks"
 	}
 	return strconv.Itoa(c.Closed) + "/" + strconv.Itoa(c.Total) + " (" + strconv.Itoa(c.Share) + "%)"
 }

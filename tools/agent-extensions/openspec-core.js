@@ -853,7 +853,7 @@ function briefingText(facts) {
 	const next = f.next || {};
 	const lines = [VOICE];
 	lines.push("This session has not been told about the open change in this project, so here it is: " + String(f.change || "") + ".");
-	lines.push("rows: " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open of " + Number(counts.total || 0) + ".");
+	lines.push("tasks: " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open of " + Number(counts.total || 0) + ".");
 	lines.push("goal: " + (goal && goal.state ? goal.state + (flat(goal.reason) !== "" ? " - " + flat(goal.reason) : "") : "none recorded for this change") + ".");
 	lines.push("next row " + String(next.id || "") + ": " + flat(next.title || next.id));
 	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
@@ -873,13 +873,13 @@ function quietBriefingText(facts) {
 	const recent = f.recent || null;
 	if (active) {
 		const c = active.counts || {};
-		lines.push("an active change sits in openspec/changes: " + String(active.change || "") + " - rows: " + num(c.done) + "/" + num(c.total) + " (" + num(c.share) + "%) closed, " + num(c.open) + " open of " + num(c.total) + "; its checklist hands no row.");
+		lines.push("an active change sits in openspec/changes: " + String(active.change || "") + " - tasks: " + num(c.done) + "/" + num(c.total) + " (" + num(c.share) + "%) closed, " + num(c.open) + " open of " + num(c.total) + "; its checklist hands no row.");
 	} else {
 		lines.push("openspec/changes holds no active change at all: the work that was here has been archived.");
 	}
 	if (recent) {
 		const c = recent.counts || {};
-		lines.push("the most recent change the archive holds: " + String(recent.change || "") + " - rows: " + num(c.done) + "/" + num(c.total) + " (" + num(c.share) + "%) closed, " + num(c.open) + " open of " + num(c.total) + ".");
+		lines.push("the most recent change the archive holds: " + String(recent.change || "") + " - tasks: " + num(c.done) + "/" + num(c.total) + " (" + num(c.share) + "%) closed, " + num(c.open) + " open of " + num(c.total) + ".");
 	} else {
 		lines.push("the archive holds no change either: this project keeps no finished work yet.");
 	}
