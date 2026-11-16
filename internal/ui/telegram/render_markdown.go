@@ -1,6 +1,9 @@
 package telegram
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Markdown to rich blocks: rendering an answer, thinking text and interim stream text
 // into Telegram rich blocks, with entity encoding and paragraph splitting.
@@ -20,6 +23,10 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 	if answerText == "" {
 		return nil
 	}
+	// Footnote definitions are read out of the answer before its blocks are cut: the line that defines a note is
+	// not a paragraph of its own, and a marker is a link only when the answer carries the definition it points
+	// at (design decision 8).
+	answerLines, footnotes := splitFootnoteDefinitions(answerText)
 	// proseRich turns one piece of prose - a paragraph, a heading's text, a list item's text - into the rich
 	// text the transport styles. Raw markdown goes in and runs come out, which is the order the constructs
 	// need: the older reading escaped for MarkdownV2 first and then took markers out in passes, so a backtick
@@ -29,7 +36,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		if !resolveProse {
 			return ProseRichText(s)
 		}
-		return InlineRich(s)
+		return InlineRichWith(footnotes, s)
 	}
 	var blocks []map[string]any
 	var prose strings.Builder
@@ -89,7 +96,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 			inFence = false
 		}
 	}
-	for _, line := range strings.Split(answerText, "\n") {
+	for _, line := range answerLines {
 		trimmed := strings.TrimRight(line, " \t")
 		if inFence {
 			if IsFenceEnd(trimmed) {
@@ -164,7 +171,43 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 	flushProse()
 	flushTable()
 	flushList()
+	// A definition becomes the reference its markers point at, delivered once at the end of the answer in the
+	// order the agent wrote the definitions, under the name the marker used. A definition the answer never
+	// references still arrives: the note is the agent's own text, and dropping it because no marker reached it
+	// would be the renderer choosing what the reader may read.
+	for _, id := range footnotes.Order {
+		blocks = append(blocks, RichBlockParagraph(map[string]any{
+			"type": "reference",
+			"text": InlineRich(footnotes.Text[id]),
+			"name": id,
+		}))
+	}
 	return blocks
+}
+
+// footnoteDefinitionRe reads the line markdown writes a footnote definition with: the marker in brackets, a
+// colon, and the note on the same line.
+var footnoteDefinitionRe = regexp.MustCompile(`^\[\^([^\]\s]+)\]:\s*(.*)$`)
+
+// splitFootnoteDefinitions takes those lines out of the answer's lines and returns the definitions with the
+// order they were written in. A definition is read as the one line it is: an answer that hangs a paragraph
+// under a definition line by indenting it would have that paragraph read as prose by the block loop anyway,
+// and a note the agent wrote on one line is what an agent writes in practice (measured in this checkout on
+// 2026-11-16 across the answers this bridge renders).
+func splitFootnoteDefinitions(answerText string) ([]string, *Footnotes) {
+	f := NewFootnotes()
+	kept := []string{}
+	for _, line := range strings.Split(answerText, "\n") {
+		if m := footnoteDefinitionRe.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			if _, seen := f.Text[m[1]]; !seen {
+				f.Order = append(f.Order, m[1])
+			}
+			f.Text[m[1]] = strings.TrimSpace(m[2])
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return kept, f
 }
 
 // richListBlock renders a finished list run as a Telegram rich list block. The run
