@@ -194,11 +194,11 @@ const (
 	// says it cannot name one change - several open with nothing naming one, and a planning state that could
 	// not be read. Every one of these is a sentence, so every one is a code.
 	StatusWorkChangeLine      Code = "status-work-change-line"
-	StatusWorkTasksLine        Code = "status-work-tasks-line"
+	StatusWorkTasksLine       Code = "status-work-tasks-line"
 	StatusWorkNoChecklistLine Code = "status-work-no-checklist-line"
 	StatusGoalLine            Code = "status-goal-line"
 	StatusGoalHandsLine       Code = "status-goal-hands-line"
-	StatusGoalTaskLine         Code = "status-goal-task-line"
+	StatusGoalTaskLine        Code = "status-goal-task-line"
 	StatusHolderOtherLine     Code = "status-holder-other-line"
 	StatusHolderHereLine      Code = "status-holder-here-line"
 	StatusWorkSeveralLine     Code = "status-work-several-line"
@@ -367,13 +367,13 @@ var sentences = map[Code]string{
 	StatusLineElementSession:   "Session ▸",
 	StatusLineElementChange:    "Change ▸",
 	StatusLineElementProgress:  "Progress ▸",
-	StatusLineTasksProgress:     "%d/%d tasks",
+	StatusLineTasksProgress:    "%d/%d tasks",
 	StatusWorkChangeLine:       "Work stands on: %s",
-	StatusWorkTasksLine:         "%d of %d tasks closed (%d%%)",
+	StatusWorkTasksLine:        "%d of %d tasks closed (%d%%)",
 	StatusWorkNoChecklistLine:  "No tasks written yet.",
 	StatusGoalLine:             "Goal: %s",
 	StatusGoalHandsLine:        "It waits in the hands of: %s",
-	StatusGoalTaskLine:          "The task it waits on: %s",
+	StatusGoalTaskLine:         "The task it waits on: %s",
 	StatusHolderOtherLine:      "Held by another session: %s, not this chat's",
 	StatusHolderHereLine:       "Held by this chat's session",
 	StatusWorkSeveralLine:      "Several changes are open and nothing names which one: %s",

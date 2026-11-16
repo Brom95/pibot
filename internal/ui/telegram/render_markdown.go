@@ -20,11 +20,16 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 	if answerText == "" {
 		return nil
 	}
-	resolve := func(s string) string {
-		if resolveProse {
-			return ToTelegram(s)
+	// proseRich turns one piece of prose - a paragraph, a heading's text, a list item's text - into the rich
+	// text the transport styles. Raw markdown goes in and runs come out, which is the order the constructs
+	// need: the older reading escaped for MarkdownV2 first and then took markers out in passes, so a backtick
+	// span lost its monospace on the way and a link its address. A caller that hands this text it has already
+	// spoken (resolveProse false) keeps the stripping path, because no markdown is left in it to read.
+	proseRich := func(s string) any {
+		if !resolveProse {
+			return ProseRichText(s)
 		}
-		return s
+		return InlineRich(s)
 	}
 	var blocks []map[string]any
 	var prose strings.Builder
@@ -34,12 +39,9 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		if paraText == "" {
 			return
 		}
-		if resolveProse {
-			paraText = ToTelegram(paraText)
-		}
 		for _, chunk := range SplitRichText(paraText, paragraphLimit) {
 			if chunk = strings.TrimSpace(chunk); chunk != "" {
-				blocks = append(blocks, RichBlockParagraph(ProseRichText(chunk)))
+				blocks = append(blocks, RichBlockParagraph(proseRich(chunk)))
 			}
 		}
 	}
@@ -51,7 +53,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		if list == nil {
 			return
 		}
-		if b := RichListBlock(list, resolve); b != nil {
+		if b := RichListBlock(list, proseRich); b != nil {
 			blocks = append(blocks, b)
 		}
 		list = nil
@@ -65,7 +67,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		for i, row := range tableRows {
 			cells := make([]any, 0, len(row))
 			for _, c := range row {
-				cell := map[string]any{"text": ProseRichText(c)}
+				cell := map[string]any{"text": proseRich(c)}
 				if i == 0 {
 					cell["is_header"] = true
 				}
@@ -117,7 +119,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		if size := HeadingSize(trimmed); size > 0 {
 			flushProse()
 			flushList()
-			blocks = append(blocks, RichBlockHeading(size, RichText(UnescapeRichText(resolve(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))))
+			blocks = append(blocks, RichBlockHeading(size, proseRich(strings.TrimSpace(strings.TrimLeft(trimmed[size:], " \t")))))
 			continue
 		}
 		if item, ok := ParseListItem(trimmed); ok {
@@ -169,7 +171,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 // already holds the items, their style and their checkbox state: this is the one place
 // that turns them into Telegram block dictionaries, and it stays in the bridge until 4.4
 // moves the rendering itself, because these dictionaries are transport shapes.
-func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
+func RichListBlock(l *ListRun, resolve func(string) any) map[string]any {
 	if l == nil || len(l.Items) == 0 {
 		return nil
 	}
@@ -180,11 +182,11 @@ func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
 		}
 		blocks := make([]map[string]any, 0, 1+len(l.Items[i].Inside))
 		if text := strings.TrimSpace(l.Items[i].Text); text != "" {
-			blocks = append(blocks, RichBlockParagraph(ProseRichText(resolve(text))))
+			blocks = append(blocks, RichBlockParagraph(resolve(text)))
 		}
 		for _, para := range l.Items[i].Inside {
 			if para = strings.TrimSpace(para); para != "" {
-				blocks = append(blocks, RichBlockParagraph(ProseRichText(resolve(para))))
+				blocks = append(blocks, RichBlockParagraph(resolve(para)))
 			}
 		}
 		for _, child := range l.Items[i].Children {

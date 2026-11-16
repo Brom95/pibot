@@ -35,16 +35,20 @@ func InlineRich(s string) any {
 }
 
 // inlineKind is one construct the resolver reads: the marker it is written with, the run the transport styles
-// it as, and where the finder reports the span of one such construct.
+// it as, and where the finder reports the span of one such construct. A verbatim kind carries its content as
+// the agent wrote it: markup characters inside a code span are content, and taking the backslash off them would
+// change the text the reader is meant to copy.
 type inlineKind struct {
-	marker  string
-	runType string
-	find    func(string) []int
+	marker    string
+	runType   string
+	find      func(string) []int
+	verbatim  bool
 }
 
 // inlineKinds are the inline constructs read today. The order is not the order they are found in but the
 // order they win by at the same start: a longer marker at the same column is the one the agent wrote.
 var inlineKinds = []inlineKind{
+	{marker: "`", runType: "code", find: func(s string) []int { return unescapedMatch(s, codeRe) }, verbatim: true},
 	{marker: "**", runType: "bold", find: func(s string) []int { return unescapedMatch(s, boldRe) }},
 	{marker: "__", runType: "underline", find: func(s string) []int { return firstSpan(EmphasisSpans(s, "__")) }},
 	{marker: "*", runType: "bold", find: func(s string) []int { return unescapedMatch(s, boldSingleRe) }},
@@ -129,6 +133,13 @@ func inlineRuns(s string) []any {
 			add(unescapeInline(rest[:span[0]]))
 		}
 		inner := rest[span[0]+len(kind.marker) : span[1]-len(kind.marker)]
+		if kind.verbatim {
+			// A code run carries the span's content exactly as the agent wrote it: the transport reads no
+			// markup inside RichTextCode, so "a*b_c" stays "a*b_c" and no recursion, no unescape.
+			add(map[string]any{"type": kind.runType, "text": inner})
+			rest = rest[span[1]:]
+			continue
+		}
 		add(map[string]any{"type": kind.runType, "text": InlineRich(inner)})
 		rest = rest[span[1]:]
 	}

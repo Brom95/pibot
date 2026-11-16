@@ -1953,10 +1953,15 @@ func TestStreamFinaliseLiveAnswerInlineCodeCarriesCleanText(t *testing.T) {
 	if len(finalBlocks) != 1 || finalBlocks[0]["type"] != "paragraph" {
 		t.Fatalf("final block=%v, want single paragraph", finalBlocks)
 	}
-	got := fmt.Sprint(finalBlocks[0]["text"])
+	// Row 4.2 of render-agent-markdown-whole-in-telegram put each span into a code run, so the words are read
+	// off the runs: the ask of this test is that no marker character survives into what the reader is shown.
+	got := RichTextPlain(finalBlocks[0]["text"])
 	want := "💬 Run go vet ./... before go test ./...."
 	if got != want {
 		t.Fatalf("final answer text=%q, want clean %q (no raw code markers)", got, want)
+	}
+	if strings.Contains(got, "`") {
+		t.Fatalf("a backtick survived into the final answer: %q", got)
 	}
 }
 
@@ -2398,14 +2403,31 @@ func TestStreamFinaliseUsesRichAnswer(t *testing.T) {
 	if !ok || size != 2 {
 		t.Fatalf("answer heading size=%v want 2", answerBlocks[0]["size"])
 	}
-	if got := answerBlocks[0]["text"].(string); got != "Done" {
+	if got := RichTextPlain(answerBlocks[0]["text"]); got != "Done" {
 		t.Fatalf("answer heading text=%q, want %q", got, "Done")
 	}
 	if answerBlocks[1]["type"] != "paragraph" {
 		t.Fatalf("answer block 1 type=%v want paragraph", answerBlocks[1]["type"])
 	}
-	if got := answerBlocks[1]["text"].(string); got != "Use go build ./... now" {
+	if got := RichTextPlain(answerBlocks[1]["text"]); got != "Use go build ./... now" {
 		t.Fatalf("answer paragraph text=%q, want clean rich text %q", got, "Use go build ./... now")
+	}
+	// Row 4.2 of render-agent-markdown-whole-in-telegram: the words stay clean and the span the agent
+	// wrote in backticks arrives as a code run, not as words that lost their monospace.
+	answerRuns, _ := answerBlocks[1]["text"].([]any)
+	if len(answerRuns) == 0 {
+		t.Fatalf("the paragraph text is %T, want runs with a code run inside", answerBlocks[1]["text"])
+	}
+	var code []string
+	for _, run := range answerRuns {
+		if m, _ := run.(map[string]any); m != nil && m["type"] == "code" {
+			if s, _ := m["text"].(string); s != "" {
+				code = append(code, s)
+			}
+		}
+	}
+	if len(code) != 1 || code[0] != "go build ./..." {
+		t.Fatalf("the paragraph carries code runs %v, want [go build ./...]", code)
 	}
 }
 
