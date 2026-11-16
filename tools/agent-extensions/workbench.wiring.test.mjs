@@ -657,6 +657,49 @@ test("a batch that asks every read action the tool has changes no byte of the pr
 // level and `rows` in the list answered the rows alone, and the agent paid two further calls for the question
 // the tool had dropped - the second of them for an argument name that action does not read.
 
+// The argument shape that cost two calls of one session's 200 (the transcript of 2026-11-15, #661): a list of
+// questions was refused because the schema demanded an `action` the caller had already given inside the list.
+test("the read door's schema stops demanding a repeated action (2.1)", () => {
+	const q = tool(fakeDeps(), "openspec_query");
+	const required = q.parameters.required || [];
+	assert.ok(!required.includes("action"), "a list of questions is a whole call, so the schema does not require action on top of it: " + JSON.stringify(required));
+	assert.ok(q.parameters.properties.calls, "and the list is still offered in the argument list: " + Object.keys(q.parameters.properties).join(", "));
+});
+
+test("a call that carries only the list is answered in full, in the order given (2.2)", async () => {
+	const root = scratchProject(["one-change", "second-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b7", {
+		calls: [{ action: "changes" }, { action: "rows", args: { change: "one-change" } }, { action: "context" }],
+		project: root,
+	});
+	const body = text(res);
+	assert.ok(!res.details.refused, "no refusal for want of a question outside the list: " + body.split("\n")[0]);
+	assert.match(body, /1 of 3: changes/, "the first element keeps its heading: " + body.split("\n").slice(0, 2).join(" / "));
+	assert.match(body, /2 of 3: rows/, "the second is answered under its own heading: " + body.split("\n").filter((l) => /^=== /.test(l)).join(" / "));
+	assert.match(body, /3 of 3: context/, "and the third: " + body.split("\n").filter((l) => /^=== /.test(l)).join(" / "));
+});
+
+test("a call that asks nothing at all names the two arguments it could have carried (2.2)", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
+	const res = await tool(f, "openspec_query").execute("b8", { project: root });
+	assert.ok(res.details.refused, "a call that carries neither an action nor a list is refused, not answered empty: " + text(res).split("\n")[0]);
+	const body = text(res);
+	assert.match(body, /action/, "and the refusal names the first argument it could have taken: " + body.split("\n")[0]);
+	assert.match(body, /calls/, "and the second: " + body.split("\n")[0]);
+	assert.equal(res.details.cliRuns, 0, "and nothing ran for it: " + JSON.stringify(res.details.argv || null));
+});
+
+test("the read door's description says a list without its own action is answered (2.3)", () => {
+	const q = tool(fakeDeps(), "openspec_query");
+	assert.match(q.description, /a list of questions[^.]*without[^.]*action[^.]*is answered|without its own action[^.]*answered|the list alone is a complete call/i, "the description carries the shape the caller can reach for: " + q.description.slice(0, 400));
+	const callsText = q.parameters.properties.calls.description;
+	assert.match(callsText, /without its own action|the list alone/, "and the list's own argument text says the same: " + callsText.slice(0, 300));
+	assert.doesNotMatch(callsText, /which the schema requires/, "and no longer claims the schema requires the action it does not: " + callsText.slice(0, 300));
+	console.log("DESCRIPTION LENGTH openspec_query now: " + q.description.length + " characters; calls argument text: " + callsText.length);
+});
+
 test("an action and a list come back as one answered batch", async () => {
 	const root = scratchProject(["one-change", "second-change"]);
 	const f = fakeDeps({ cliAnswer: (argv) => ({ code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }) });
@@ -1486,7 +1529,7 @@ test("each door names the other and spells out the call that asks the question t
 	const qActions = q.parameters.properties.action;
 	const wActions = w.parameters.properties.action;
 	assert.match(qActions.description, /openspec_work/, "the query door's argument list names the work door: " + qActions.description);
-	assert.match(qActions.description, /\"next\"|\"action\": \"next\"|action: .next./, "and spells out the call that asks the next task: " + qActions.description);
+	assert.match(qActions.description, /"next"|"action": "next"|action: .next./, "and spells out the call that asks the next task: " + qActions.description);
 	assert.match(wActions.description, /openspec_query/, "the work door names the query door: " + wActions.description);
 	assert.match(wActions.description, /validate/, "and the call that asks strict validation: " + wActions.description);
 	const shared = qActions.enum.filter((a) => wActions.enum.indexOf(a) >= 0);
@@ -1593,7 +1636,7 @@ function fakePi(f) {
 	const handlers = {};
 	const pi = {
 		handlers: handlers,
-		registerTool: (t) => {},
+		registerTool: () => {},
 		on: (name, fn) => {
 			handlers[name] = fn;
 		},
