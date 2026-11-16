@@ -28,6 +28,7 @@ constructor-by-constructor picture of who builds what, are in
 | `internal/ui/telegram` | the one concrete interface side, since row 16.14 (Decision 18) took the bridge into it: Telegram's wire shape, every screen and keyboard, the update loop and its dispatch, the draft and batch cadence, delivery, the drain's chat half, reconcile, the restart sentences as they reach a reader. 11 227 production lines in 34 files, 23 329 lines of its own tests in 125 files, 173 methods on `*Bot`. | ui, contract, telegram, manager, agent |
 | `internal/telegram` | the Bot API protocol client, protocol-only by rule. | — |
 | `internal/config` | configuration loading. | — |
+| `internal/openspec` | the planning reader agent-works-until-the-change-closes (7.1) added: the open changes of a project directory, each with its row counts and share, the state of its goal and its next open row, read off `openspec/changes/<name>/tasks.md` and the `work.json` the agent's own door writes beside it. It makes no call to the OpenSpec CLI, so the figures a reader reads in the status line and the figures an agent's tool answers are one reading of the same two files rather than two derivations that can drift. A leaf like `internal/config`: `architecture_test.go` declares its row as `imports: nil`, and this table renders that row as no imports. | — |
 
 There is no `internal/transport` package, and task 6.2 closed without creating one: the wire lives where it is
 already physical — `internal/telegram` for the Bot API client and `internal/ui/telegram` for everything a reader
@@ -47,6 +48,13 @@ the core naming a concrete side and one concrete side reaching the other past th
 record - the centre importing the concrete agent side - is gone: row 14.5 closed on `go list`, which names the
 composition root as the only production package that reaches an agent adapter, and the guard's ledger of signed
 edges now holds no rows.
+
+The leaf that reads a project's planning state is carried by the same guard: `internal/openspec` declares no
+imports and reaches nothing, and the one production package allowed to name it is the composition root —
+`internal/app`'s row gained `internal/openspec` at row 8.3 of that change, because the root is where that
+reading is mapped into the centre's own projection and handed across the seam. Neither the centre nor the
+interface side names a planning file: the centre asks a `WorkSource` port, the bridge asks a `ChatWorkReader`
+port, and both answers are read when the question is asked.
 
 1. **Dependency arrows.** Each package has a row naming exactly the project packages it may import. The
    rule and the tables are one object: a row may name a package the rule forbids only beside a non-empty

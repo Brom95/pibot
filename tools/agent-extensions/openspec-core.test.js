@@ -1005,3 +1005,59 @@ test("a blocked row is skipped and named with its reason and its hands (1.3)", (
 	const lifted = core.nextTask(RECORD_TASKS, JSON.stringify({ tasks: { "1.2": { block: null } } }));
 	assert.equal(lifted.row.id, "1.2", "a row whose block is gone is offered again: " + lifted.row.id);
 });
+
+// The shape this repository actually writes a row with: the criterion begins on the row's own line and its
+// sentence wraps onto indented lines below. A reader of the checklist that only recognises a Verify line
+// standing on its own indented line answers "this row carries no Verify line" for every row of a real change -
+// measured on this repository's own tasks.md on 2026-11-16, where all eight open rows came back with no
+// criterion at all, and the door went on to tell the agent that no measurement could close them.
+const WRAPPED_ROW_TASKS = [
+	"## 1. A group",
+	"",
+	"- [ ] 1.1 The row's own words, long enough that the sentence has to wrap. Verify: a test asserts the thing",
+	"  and its sentence continues on this indented line below.",
+	"  Measured 2026-11-10: an example of a closed row's evidence note, which is not a criterion.",
+	"",
+	"- [ ] 1.2 A row whose criterion fits on its own line. Verify: one line, no wrap.",
+	"",
+	"- [ ] 1.3 A row with no criterion at all.",
+	"",
+].join("\n");
+
+test("a criterion that begins on the row's own line and wraps is read whole (2.2)", () => {
+	const rows = core.parseTasks(WRAPPED_ROW_TASKS);
+	assert.equal(rows.length, 3, "three rows are read: " + rows.length);
+	assert.equal(rows[0].id, "1.1");
+	assert.equal(
+		rows[0].verify,
+		"a test asserts the thing and its sentence continues on this indented line below.",
+		"the wrapped criterion arrives as one sentence: " + JSON.stringify(rows[0].verify),
+	);
+	assert.doesNotMatch(rows[0].verify, /Measured 2026-11-10/, "an evidence note under the row is not part of its criterion: " + rows[0].verify);
+	assert.doesNotMatch(rows[0].title, /Verify:/, "the title stops where the criterion begins: " + rows[0].title);
+	assert.match(rows[0].title, /long enough that the sentence has to wrap/, "and keeps the row's own words: " + rows[0].title);
+	assert.equal(rows[1].verify, "one line, no wrap.", "the shape that already worked still works: " + JSON.stringify(rows[1].verify));
+	assert.equal(rows[2].verify, "", "a row with no criterion is answered with none, not with the row's prose: " + JSON.stringify(rows[2].verify));
+});
+
+// The same reading against the file this repository writes for the change it is working: every open row of a
+// real checklist carries a criterion, so a reader that drops them is caught here rather than by an agent told
+// that nothing can be closed.
+test("live: every open row of this repository's own checklist answers its criterion (2.2)", () => {
+	const changesDir = path.join(REPO, "openspec", "changes");
+	const names = fs.readdirSync(changesDir).filter((n) => n !== "archive" && !n.startsWith(".") && fs.statSync(path.join(changesDir, n)).isDirectory());
+	assert.ok(names.length >= 1, "this checkout holds an open change to read: " + names.join(", "));
+	let openRows = 0;
+	for (const name of names) {
+		const tasksPath = path.join(changesDir, name, "tasks.md");
+		if (!fs.existsSync(tasksPath)) continue;
+		const rows = core.parseTasks(fs.readFileSync(tasksPath, "utf8")).filter((r) => !r.done);
+		for (const r of rows) {
+			openRows += 1;
+			assert.ok(r.verify.length > 0, "open row " + r.id + " of " + name + " answers no criterion, and its title is: " + r.title.slice(0, 120));
+			assert.doesNotMatch(r.verify, /^Verify:/i, "the criterion arrives without its own label: " + r.verify.slice(0, 80));
+		}
+	}
+	console.log("OPEN ROWS READ " + openRows + " across " + names.length + " change(s), every one with a criterion");
+	assert.ok(openRows >= 1, "at least one open row was read");
+});

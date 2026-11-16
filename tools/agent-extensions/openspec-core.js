@@ -281,6 +281,15 @@ function parseTasks(text) {
 		};
 		let j = i + 1;
 		let verifyIndent = -1;
+		const inlineVerify = INLINE_VERIFY.exec(row.title);
+		if (inlineVerify) {
+			// The criterion begins on the row's own line: the title stops at the label, and the lines indented
+			// below the row continue the sentence, deeper than the row's own indent, exactly as they do when the
+			// label stands on a note line of its own.
+			row.verify = row.title.slice(inlineVerify.index + inlineVerify[0].length).trim();
+			row.title = row.title.slice(0, inlineVerify.index).trim();
+			verifyIndent = indentOf(lines[i]);
+		}
 		while (j < lines.length) {
 			const next = lines[j];
 			if (ROW.test(next)) break;
@@ -297,7 +306,17 @@ function parseTasks(text) {
 			if (!/^\s/.test(next)) break;
 			row.noteLines.push(next);
 			row.body.push(next);
-			if (VERIFY_LABEL.test(next)) {
+			if (verifyIndent < 0 && !VERIFY_LABEL.test(next) && INLINE_VERIFY.test(next)) {
+				// The row's own sentence runs past the row line, and the label lands part-way down it - the
+				// shape this repository writes when a row title wraps: "... with the context of the rows still
+				// open\n  attached to them. Verify: the criterion,\n  still wrapping". The words before the label
+				// belong to the title, the words after it are the criterion, and lines at the same indent
+				// continue that sentence, because this repository does not indent a wrapped tail deeper.
+				const at = INLINE_VERIFY.exec(next);
+				row.title = (row.title + " " + next.slice(0, at.index)).trim();
+				row.verify = next.slice(at.index + at[0].length).trim();
+				verifyIndent = indentOf(next) - 1;
+			} else if (VERIFY_LABEL.test(next)) {
 				// The old strip pattern ate the spaces after the colon; the shared label pattern stops at the colon,
 				// so the text is trimmed after the strip rather than by the pattern - the criterion must not gain a
 				// leading space on its way to the answer, where it is quoted after a label.
@@ -349,6 +368,13 @@ const NOTE_LABEL = "Measured";
 // the shell for the rest. Measured in the session of 2026-11-13: 6 of 28 wasted calls were a read of a
 // tasks.md that began exactly where such a quote had stopped.
 const VERIFY_LABEL = /^\s*(?:[-*+]\s+)?(?:\*\*)?\s*verify\s*(?:\*\*)?\s*:/i;
+
+// The same label where it sits inside a row's own line, which is the shape this repository writes: "the row's
+// words. Verify: the criterion", the sentence then wrapping onto indented lines below. Measured 2026-11-16 on
+// this repository's own tasks.md: a reader that recognised only the label standing on its own indented line
+// answered "this row carries no Verify line" for all eight open rows of the change being worked, and the door
+// went on to tell the agent that no measurement could close them.
+const INLINE_VERIFY = /\s(?:\*\*)?verify\s*(?:\*\*)?\s*:/i;
 const MEASURED_LABEL = /^\s*(?:[-*+]\s+)?\s*measured\b/i;
 
 function indentOf(line) {
