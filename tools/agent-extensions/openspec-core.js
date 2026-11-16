@@ -456,6 +456,75 @@ function renderClose(text, ref, evidence, opts) {
 	};
 }
 
+// ---------- adding a row to a checklist ----------
+
+// The numbered groups a checklist holds, in the order they appear: `## 2. A row is created with its context`.
+function parseGroups(text) {
+	const groups = [];
+	String(text).split("\n").forEach((line, i) => {
+		const m = /^##\s+(\d+)\.\s*(.*)$/.exec(line);
+		if (m) groups.push({ n: Number(m[1]), name: m[2].trim(), line: i });
+	});
+	return groups;
+}
+
+// Add a row to a checklist, and refuse one that arrives with no context attached. The omission this refuses is the
+// one the reader named on 2026-11-16: a task created without the files it touches and without what the explore step
+// learned, which every later session then pays to rediscover. The refusal quotes the criterion the call offered -
+// the row is not in the file yet, so that line can only come from the call - and names the two arguments that carry
+// context. Like renderClose, this writes nothing itself: the caller persists text, and the same call writes the
+// record entry the returned context describes.
+function renderAddRow(text, spec, _opts) {
+	const rows = parseTasks(text);
+	const title = String((spec && spec.title) || "").trim().replace(/\s+/g, " ");
+	const verify = String((spec && spec.verify) || "").trim().replace(/\s+/g, " ");
+	if (!title) return { error: "a row needs its title: the number comes from the group and the criterion from the Verify line, and this call brings neither to write from" };
+	if (!verify) return { error: "refusing to add \"" + title + "\": a row enters a checklist with the criterion that says when it is closed - its Verify line - and this call brings none" };
+	const files = ((spec && spec.files) || []).map((f) => String(f).trim()).filter(Boolean);
+	const notes = ((spec && spec.notes) || []).map((n) => String(n).trim()).filter(Boolean);
+	if (!files.length && !notes.length) {
+		return {
+			error:
+			"refusing to add \"" + title +
+			"\": a task row is created with the context found while exploring it - carry the files the row touches in `files`, or what the next session needs to know in `notes`, or both." +
+			"\nThe row's criterion, which this call did bring: " + verify,
+			verify: verify,
+			missing: ["files", "notes"],
+		};
+	}
+	const groups = parseGroups(text);
+	if (!groups.length) return { error: "this checklist holds no numbered group (`## N. Name`), so there is no group to add a row to and no number to give it" };
+	const wanted = spec.group == null ? groups[groups.length - 1].n : Number(spec.group);
+	const group = groups.find((g) => g.n === wanted);
+	if (!group) return { error: "group " + wanted + " is not in this checklist; the groups it holds: " + groups.map((g) => g.n + ". " + g.name).join(" | ") };
+	const inGroup = rows.filter((r) => String(r.id).split(".")[0] === String(wanted));
+	const lastTail = inGroup.reduce((best, r) => {
+		const tail = Number(String(r.id).split(".")[1]);
+		return Number.isFinite(tail) && tail > best ? tail : best;
+	}, 0);
+	const id = wanted + "." + (lastTail + 1);
+	// The shape belongs to the file: the row's own indent and the indent its Verify continuation carries are read
+	// from the rows already in this group, and a group with no rows yet borrows them from the file's first row. A
+	// constant indent here is what would put every written row out of place in a repository that wraps differently.
+	const sample = inGroup[inGroup.length - 1] || rows[0] || null;
+	const indent = sample ? sample.indent : "";
+	let verifyIndent = indent + "  ";
+	if (sample) {
+		const deeper = (sample.noteLines || []).map((l) => indentOf(l)).filter((i) => i > indent.length)[0];
+		if (deeper) verifyIndent = " ".repeat(deeper);
+	}
+	const lines = String(text).split("\n");
+	const body = [indent + "- [ ] " + id + " " + title, verifyIndent + "Verify: " + verify];
+	// The new row goes after the last row of its group, so the group keeps its order and the blank line that
+	// separates it from the next heading stays where the parser looks for it.
+	let at = group.line + 1;
+	if (inGroup.length) at = inGroup[inGroup.length - 1].line + inGroup[inGroup.length - 1].body.length + 1;
+	else while (at < lines.length && lines[at].trim() === "") at++;
+	lines.splice(at, 0, ...body);
+	const newText = lines.join("\n");
+	return { text: newText, rowId: id, title: title, verify: verify, context: { files: files, notes: notes }, addedLines: [at, at + body.length - 1], counts: countRows(newText), group: group.name };
+}
+
 // ---------- the wrapper's own version ----------
 
 // Compare a dotted version with an upstream release tag (a leading v is allowed).
@@ -1444,6 +1513,8 @@ function handTickedRows(event, diskText) {
 }
 
 module.exports = {
+	renderAddRow,
+	parseGroups,
 	ACTIONS: ACTIONS,
 	MAX_BATCH_CALLS: MAX_BATCH_CALLS,
 	WRITE_ACTIONS: WRITE_ACTIONS,
