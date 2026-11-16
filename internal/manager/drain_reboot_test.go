@@ -21,9 +21,10 @@ import (
 )
 
 // TestARebootReachesTheAbandonedStateAndTheDoorInOnePass is the row's own claim, measured against a run
-// that will not settle: by the time the request returns, the chat has been told its run is being cut,
-// the agent has been asked to end its turn, the record has been given up on, and the door has been
-// asked — and none of that arrived after a grace phase.
+// that will not settle: by the time the request returns the record has been given up on and the door has
+// been asked — and none of that arrived after a grace phase. Row 6.2 of this change took the polite cut out
+// of this path on the reader's rule of 2026-11-16: the emergency spends no grace, no cut bound and no window,
+// and the agent process behind the run goes with the unit's control group.
 func TestARebootReachesTheAbandonedStateAndTheDoorInOnePass(t *testing.T) {
 	f := newDrainFixture(t, drainWindow)
 	f.openARun(drainTestChat)
@@ -49,13 +50,13 @@ func TestARebootReachesTheAbandonedStateAndTheDoorInOnePass(t *testing.T) {
 	if len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
 		t.Fatalf("the abandoned states = %+v, want this conversation abandoned once", abandoned)
 	}
-	// The cut is asked in a goroutine per conversation, so it lands a moment after the request returns.
-	// The wait is milliseconds for a goroutine to reach a state, never outlast a bound.
-	if !holdsWithin(t, 500*time.Millisecond, func() bool { return f.driver.cutCount() == 1 }) {
-		t.Fatalf("the agent was never asked to end the turn this request exists to end")
+	// What the emergency path does to the agent is nothing at all: the polite order belongs to the drain, and
+	// entering it is exactly the waiting this control exists to refuse.
+	if got := f.driver.cutCount(); got != 0 {
+		t.Fatalf("the emergency path asked %d agent turn(s) to end: a reboot spends no grace and no cut bound", got)
 	}
-	if marked := f.chat.markedChats(); len(marked) != 1 || marked[0] != drainTestChat {
-		t.Fatalf("the interface half was told about %v, want this conversation named before its turn was cut", marked)
+	if marked := f.chat.markedChats(); len(marked) != 0 {
+		t.Fatalf("the interface half was told about %v before a cut this control no longer makes", marked)
 	}
 
 	// And the drain that the restart brings does not sit down again in front of the record this request
@@ -93,9 +94,10 @@ func TestARebootLeavesAnotherChatsAnswerToTheOrdinaryDrain(t *testing.T) {
 	if err := f.drain.Finish(context.Background()); err != nil {
 		t.Fatalf("Finish returned %v, want a drain that ends cleanly", err)
 	}
-	// The other conversation was waited for and then given up on by the drain itself.
-	if got := f.driver.cutCount(); got < 2 {
-		t.Fatalf("the drain asked %d agent turns to end, want this chat's from the reboot and the other chat's from its own grace", got)
+	// The other conversation was waited for and then given up on by the drain itself, and it is the only one
+	// the agent was asked to end: the emergency path for the named chat spends no cut of its own (row 6.2).
+	if got := f.driver.cutCount(); got != 1 {
+		t.Fatalf("the drain asked %d agent turns to end, want the other chat's from its own patience and none from the emergency press", got)
 	}
 	seen := map[contract.ConversationID]int{}
 	for _, a := range f.chat.abandonments() {
@@ -216,10 +218,12 @@ func TestARebootAgainstAChatWithNothingInFlightStillAsksTheDoor(t *testing.T) {
 	}
 }
 
-// TestARebootWhileAShutdownIsUnderwayNamesTheOrderItRefused protects the two refusals the emergency
-// path can answer with, neither of which is a bug: a SIGTERM-driven drain already has the door's
-// attention, and a restart request that fires after that give-up must not become a second one.
-func TestARebootWhileAShutdownIsUnderwayNamesTheOrderItRefused(t *testing.T) {
+// TestARebootSupersedingAShutdownAsksTheDoorOnce holds the two facts that replaced the old refusal. The
+// first is row 6.1: a drain already underway is not a reason the emergency control may answer with a refusal -
+// measured 2026-11-16, that refusal is what the reader met while systemd's kill timer ran. The second is the
+// half that stays true: the ask that supersedes a leaving must not become a second replacement when that
+// leaving reaches its own end.
+func TestARebootSupersedingAShutdownAsksTheDoorOnce(t *testing.T) {
 	f := newDrainFixture(t, drainWindow)
 	f.openARun(drainTestChat)
 	f.drain.Begin()
@@ -228,17 +232,23 @@ func TestARebootWhileAShutdownIsUnderwayNamesTheOrderItRefused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RequestReboot returned %v, want the refusal as a value", err)
 	}
-	if outcome != RestartDuringShutdown {
-		t.Fatalf("outcome = %v, want RestartDuringShutdown", outcome)
+	if outcome != RestartIssued {
+		t.Fatalf("outcome = %v, want RestartIssued: a drain underway is not a reason the emergency control may refuse", outcome)
 	}
-	if got := f.door.calls(); got != 0 {
-		t.Fatalf("the emergency path asked the door %d time(s) while the shutdown path had it", got)
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("the emergency path asked the door %d time(s), want the one ask that supersedes the drain", got)
 	}
 	if got := f.driver.cutCount(); got != 0 {
 		t.Fatalf("the emergency path cut %d turn(s) on top of the shutdown's order", got)
 	}
+	if _, _, held := f.drain.HeldRestart(); held {
+		t.Fatalf("the superseded ask stayed held: its ending would ask a second replacement")
+	}
 	if err := f.drain.Finish(context.Background()); err != nil {
 		t.Fatalf("Finish returned %v", err)
+	}
+	if got := f.door.calls(); got != 1 {
+		t.Fatalf("the door was asked %d time(s) for one emergency press, want one", got)
 	}
 }
 
@@ -268,7 +278,7 @@ func holdsWithin(t *testing.T, ceiling time.Duration, cond func() bool) bool {
 // at a run's ending and that run had none.
 //
 // So the emergency ask that names a conversation whose restart is held behind its own run escalates that
-// request: same cut, same give-up, and the door asked once for the pair.
+// request: the give-up, the door asked once for the pair, and no polite cut spent on the way (row 6.2).
 func TestAnEmergencyAskEscalatesTheHeldRestartOfItsOwnChat(t *testing.T) {
 	f := newDrainFixture(t, drainWindow)
 	f.openARun(drainTestChat)
@@ -297,8 +307,10 @@ func TestAnEmergencyAskEscalatesTheHeldRestartOfItsOwnChat(t *testing.T) {
 	if abandoned := f.chat.abandonments(); len(abandoned) != 1 || abandoned[0].conv != drainTestChat {
 		t.Fatalf("the give-up covered %+v, want the named conversation given up on in the same pass", abandoned)
 	}
-	if !holdsWithin(t, 500*time.Millisecond, func() bool { return f.driver.cutCount() == 1 }) {
-		t.Fatalf("the escalation cut no turn: the run the held request was waiting behind is still standing")
+	// The escalation does not ask the agent politely to end the turn: what ends the held request's wait is the
+	// give-up plus one ask at the door, and the process behind the run leaves with the unit.
+	if got := f.driver.cutCount(); got != 0 {
+		t.Fatalf("the escalation asked %d agent turn(s) to end: the emergency spends no cut bound", got)
 	}
 	if _, _, held := f.drain.HeldRestart(); held {
 		t.Fatalf("a request stayed held after the escalation asked the door: its ending would ask a second replacement")

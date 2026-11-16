@@ -172,3 +172,28 @@ requirement, because the capability already requires it.
 - The `/reboot` at 16:31:16 left no trace. Whether it was dropped as a command on a chat with an open record, or
   dropped in a queue that the dead record was holding, is the same question with a different door - and row 3.1's
   fix removes the state that both readings need.
+
+## Decision 6: the emergency control asks for a restart that cannot build, and no drain state gates it
+
+Measured 2026-11-16, the reader's words are that `/reboot` must restart the service "in any circumstances and
+without any drain at all". The code came close and did not arrive: `Drain.RequestReboot` (drain.go:728) spends no
+grace and no window, yet it returns `RestartDuringShutdown` when `d.draining` is already true, and the only door a
+real deployment has (app/restart.go:90) refuses outright when the recorded directory cannot hold a rebuild. In
+exactly those two circumstances the emergency control does nothing at all, which is the opposite of emergency.
+
+The split this change makes:
+
+1. **`/restart` owns the rebuild; `/reboot` owns the leaving.** The door grows an optional capability
+   `RequestRestartNow(ctx, cause)`, whose script is `systemctl --user restart <unit>` and nothing else - no
+   `go build`, so the service is back on the artifact already installed the moment the transient unit runs. The
+   capability is read in `RequestReboot` with a Go type assertion, so the doubles that only know `RequestRestart`
+   keep working and the real door answers the harder request.
+2. **No drain state is a precondition.** A reboot arriving during a drain supersedes it: the ask names the drain
+   that was standing in the journal, closes this conversation's record as a state write, and asks the door at once.
+3. **A deployment that recorded no rebuild directory still gets its service back.** The restart-only path needs no
+   directory, so `unavailableRestartDoor` answers `RequestRestartNow` with the transient unit rather than a
+   refusal. The refusal stays for `/restart`, whose promise is a rebuilt binary.
+
+The order inside the pass does not change: the centre still closes the run's record before the door is asked,
+because a record left open blocks the next process (decisions 2 and 3). What changes is that nothing in that pass
+can say no, and nothing in it waits.

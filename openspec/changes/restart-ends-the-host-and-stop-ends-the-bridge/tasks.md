@@ -72,3 +72,22 @@
   the same reading carries no SIGKILL line and no `stop-sigterm` timeout for that restart, and the woken run's
   `run_end` carries text rather than an empty ending. The row's note quotes the seconds measured, and the
   conversation's own line about the wake-up is quoted from the chat rather than described.
+
+## 6. The emergency reboot answers in every circumstance a drain is standing in
+
+- [ ] 6.1 A reboot asked while a drain is underway is not refused.
+  Verify: `go test ./internal/manager/ -run 'TestAnEmergencyRebootAskedDuringADrainIsNotRefused'` passes, and it
+  fails first against the code as measured, where `d.draining` returns `RestartDuringShutdown` without asking the
+  door at all; the passing test also reads the journal line naming the drain that was superseded.
+- [ ] 6.2 The reboot asks the door for the restart that cannot build.
+  Verify: the manager test names the capability the door was handed - `RequestRestartNow`, not `RequestRestart` -
+  and `go test ./internal/app/ -run 'TestTheEmergencyRebootRestartScript'` states the script the transient unit is
+  given: it contains `systemctl --user restart` and contains no `go build`.
+- [ ] 6.3 A deployment that recorded no rebuild directory still gets its service back.
+  Verify: an app test over a door whose directory cannot hold a rebuild: the restart-only path is still taken and
+  the line it hands the conversation says the binary was not rebuilt and names the reason. The same test states
+  that `/restart` over that door is still refused.
+- [ ] 6.4 The reader presses the emergency control once, on the live bridge, and the window is read.
+  Verify: `service_journal` over the window of that one press answers three numbers quoted from the reading: the
+  transient restart unit started, the service's stop carried no `stop-sigterm timed out`, and the artifact stamp
+  against the process stamp after the restart.

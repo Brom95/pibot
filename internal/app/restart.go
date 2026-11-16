@@ -45,6 +45,36 @@ func plainRestartScript(dir string) string {
 	return "cd " + strconv.Quote(dir) + " && go build -o " + strconv.Quote(installedBinary) + " . && systemctl --user restart " + serviceUnit
 }
 
+// restartOnlyArgv is what the emergency control runs, and it is the whole difference between the two controls:
+// the init system is asked for the service back, and nothing is built first. The reader said it on 2026-11-16
+// after the restart he asked for stood 6m51s and had to be killed: the emergency must bring the service back in
+// any circumstance, so a slow checkout or a failing build cannot stand in front of it. The rebuild belongs to
+// /restart, whose promise is a rebuilt binary (design decision 6).
+//
+// There is no shell in this path at all: the argv is the command, so nothing in the deployment - not the
+// directory it recorded, not a path with a space in it - can become part of a command line being composed.
+func restartOnlyArgv() []string {
+	return []string{"systemctl", "--user", "restart", serviceUnit}
+}
+
+// rebuildArgv is the argv form of plainRestartScript: the same two commands the standing rule names, with the
+// directory and the installed binary passed as arguments rather than folded into a shell string.
+func rebuildArgv(dir string) []string {
+	return []string{"/usr/bin/env", "bash", "-c",
+		"cd \"$1\" && go build -o \"$2\" . && systemctl --user restart " + serviceUnit,
+		"_", dir, installedBinary}
+}
+
+// transientUnitStarter is the seam every restart path stands on: ask the init system for a transient unit that
+// runs the command outside this process own cgroup, because a restart started from inside the process it wants
+// dead cannot outrank that process. The tests replace it and read what was asked, so no test run can restart a
+// live service.
+var transientUnitStarter = func(ctx context.Context, unit string, argv []string) (string, error) {
+	args := append([]string{"--quiet", "--user", "--unit=" + unit}, argv...)
+	out, err := exec.CommandContext(ctx, "systemd-run", args...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
 // rebuildDirProblem says what makes a directory unusable as a rebuild directory, or nil when a rebuild
 // can actually happen there. The plain rebuild reads the Go module, so a directory without the module
 // record is not a rebuild directory - and starting a unit for one only produces a restart the chat was
@@ -85,6 +115,24 @@ type restartDoor struct {
 	dir string
 }
 
+// RequestRestartNow answers the emergency control: the service is restarted on the artifact that is installed,
+// and the directory a rebuild would need is not a precondition of bringing it back. Where that directory cannot
+// hold a rebuild the fact is said in the journal, because the reader is entitled to know which binary he is
+// getting back; where it can, this path still does not build - the emergency wants the daemon, not a compile.
+func (d restartDoor) RequestRestartNow(ctx context.Context, cause contract.StopCause) error {
+	unit := "pibot-reboot-" + strconv.FormatInt(time.Now().Unix(), 10)
+	out, err := transientUnitStarter(ctx, unit, restartOnlyArgv())
+	if err != nil {
+		return fmt.Errorf("the emergency restart unit could not be started: %w: %s", err, out)
+	}
+	if problem := rebuildDirProblem(d.dir); problem != nil {
+		log.Printf("pibot: emergency restart unit %s started because %s: the binary was NOT rebuilt, and this deployment cannot rebuild it - %v", unit, cause, problem)
+	} else {
+		log.Printf("pibot: emergency restart unit %s started because %s: the service comes back on the artifact already installed, no rebuild in this path", unit, cause)
+	}
+	return nil
+}
+
 var _ agent.RestartDoor = restartDoor{}
 
 func (d restartDoor) RequestRestart(ctx context.Context, cause contract.StopCause) error {
@@ -97,11 +145,9 @@ func (d restartDoor) RequestRestart(ctx context.Context, cause contract.StopCaus
 	}
 
 	unit := "pibot-restart-" + strconv.FormatInt(time.Now().Unix(), 10)
-	script := plainRestartScript(d.dir)
-	out, err := exec.CommandContext(ctx, "systemd-run", "--quiet", "--user", "--unit="+unit,
-		"/usr/bin/env", "bash", "-c", script).CombinedOutput()
+	out, err := transientUnitStarter(ctx, unit, rebuildArgv(d.dir))
 	if err != nil {
-		return fmt.Errorf("the restart unit could not be started: %w: %s", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("the restart unit could not be started: %w: %s", err, out)
 	}
 	log.Printf("pibot: restart unit %s started because %s, the service will come back up on the rebuilt binary", unit, cause)
 	return nil

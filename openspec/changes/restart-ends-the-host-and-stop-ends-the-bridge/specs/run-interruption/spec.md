@@ -90,3 +90,31 @@ line naming it. A record of a process that is gone SHALL NOT stand as what a cha
 - **WHEN** a session's process exits while the session is idle, with a draft mark on it and no run in flight
 - **THEN** the draft mark comes off, the ending is published, the session is let go, and the chat is not sent a
   line about a process that exited unexpectedly
+
+### Requirement: The emergency reboot answers in every circumstance a drain is standing in
+
+The system SHALL treat the reader's emergency reboot as a request no drain state may refuse and no run's ending
+may wait for. Where a drain is underway it is superseded by that request; where a rebuild cannot happen the
+service is still restarted on the artifact that is installed; and the record of a run in flight is closed as a
+state, not as a wait. The control SHALL ask for the service's own restart in a form that spends none of a drain's
+grace, none of its cut bound and none of its window, and the reader SHALL be told which of those the control
+skipped and what it cost the run that was standing.
+
+#### Scenario: A drain already underway does not refuse the emergency control
+
+- **WHEN** a reader asks for the reboot while a drain of that process is in progress
+- **THEN** the drain is superseded by that request, the restart of the service is asked for in the same handling
+  pass, and the journal names the drain that was standing when the ask arrived
+
+#### Scenario: A rebuild that cannot happen does not stop the reboot
+
+- **WHEN** the reboot is asked where the deployment recorded no directory a rebuild can happen in, or that
+  directory cannot hold one
+- **THEN** the service is restarted on the artifact installed, and the conversation is told that the binary was
+  not rebuilt and why
+
+#### Scenario: The reboot spends none of a drain's patience
+
+- **WHEN** the reboot is asked while a run of that conversation is in flight
+- **THEN** no grace phase and no cut bound are spent before the restart is asked for, the record of that run is
+  closed as a state write, and the chat is told what the cut cost it
