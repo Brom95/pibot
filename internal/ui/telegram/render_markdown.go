@@ -66,6 +66,10 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		list = nil
 	}
 	var tableRows [][]string
+	// tableAlign carries what the separator row marked: one entry per column, left, center or right, empty where
+	// the author wrote no colon. The separator row itself never becomes a row, but what it says about its columns
+	// applies to every cell under it, headers included (design decision 5.3).
+	var tableAlign []string
 	flushTable := func() {
 		if len(tableRows) == 0 {
 			return
@@ -73,10 +77,13 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		rows := make([][]any, 0, len(tableRows))
 		for i, row := range tableRows {
 			cells := make([]any, 0, len(row))
-			for _, c := range row {
-				cell := map[string]any{"text": proseRich(c)}
+			for c, cellText := range row {
+				cell := map[string]any{"text": proseRich(cellText)}
 				if i == 0 {
 					cell["is_header"] = true
+				}
+				if c < len(tableAlign) && tableAlign[c] != "" {
+					cell["align"] = tableAlign[c]
 				}
 				cells = append(cells, cell)
 			}
@@ -84,16 +91,62 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		}
 		blocks = append(blocks, RichBlockTable(rows))
 		tableRows = nil
+		tableAlign = nil
+	}
+	// A quotation is collected line by line and minted as one block: markdown reads consecutive `>` lines as one
+	// quotation even when a bare `>` inside it separates two paragraphs. A quoted line under an open list is the
+	// item's own continuation and is read there, not here.
+	var quote []string
+	flushQuote := func() {
+		if quote == nil {
+			return
+		}
+		var paragraphs []string
+		var cur strings.Builder
+		for _, q := range quote {
+			if q == "" {
+				if cur.String() != "" {
+					paragraphs = append(paragraphs, strings.TrimSpace(cur.String()))
+					cur.Reset()
+				}
+				continue
+			}
+			if cur.Len() > 0 {
+				cur.WriteString("\n")
+			}
+			cur.WriteString(q)
+		}
+		if cur.String() != "" {
+			paragraphs = append(paragraphs, strings.TrimSpace(cur.String()))
+		}
+		quote = nil
+		if len(paragraphs) == 0 {
+			return
+		}
+		inner := make([]map[string]any, 0, len(paragraphs))
+		for _, p := range paragraphs {
+			inner = append(inner, RichBlockParagraph(proseRich(p)))
+		}
+		blocks = append(blocks, map[string]any{"type": "blockquote", "blocks": inner})
 	}
 	inFence := false
+	inMath := false
 	lang := ""
 	var code strings.Builder
 	flushCode := func() {
 		if inFence {
 			flushProse()
-			blocks = append(blocks, RichBlockPreformatted(lang, strings.TrimSpace(code.String())))
+			text := strings.TrimSpace(code.String())
+			if inMath {
+				// A fence tagged math is a formula, not code: the block carries the expression and no language,
+				// because the word `math` is the tag the agent wrote, not a language the reader would be told.
+				blocks = append(blocks, map[string]any{"type": "mathematical_expression", "expression": text})
+			} else {
+				blocks = append(blocks, RichBlockPreformatted(lang, text))
+			}
 			code.Reset()
 			inFence = false
+			inMath = false
 		}
 	}
 	for _, line := range answerLines {
@@ -107,20 +160,61 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 			}
 			continue
 		}
+		if quote != nil || (list == nil && strings.HasPrefix(trimmed, ">")) {
+			if strings.HasPrefix(trimmed, ">") {
+				if quote == nil {
+					quote = []string{}
+				}
+				quote = append(quote, quoteBody(trimmed))
+				continue
+			}
+			if trimmed == "" && quote != nil {
+				// A bare `>` between two quoted lines is the quotation's own paragraph break.
+				quote = append(quote, "")
+				continue
+			}
+			flushQuote()
+		}
 		if IsTableRow(trimmed) {
 			flushProse()
 			flushList()
 			cells := TableCells(trimmed)
-			if len(cells) >= 2 && !IsTableSeparatorRow(cells) {
-				tableRows = append(tableRows, cells)
+			if len(cells) >= 2 {
+				if IsTableSeparatorRow(cells) {
+					tableAlign = TableAlignments(cells)
+				} else {
+					tableRows = append(tableRows, cells)
+				}
 			}
 			continue
 		}
 		flushTable()
 		if IsFenceStart(trimmed) {
 			inFence = true
+			inMath = strings.EqualFold(FenceLanguage(trimmed), "math")
 			lang = NormaliseLanguage(FenceLanguage(trimmed))
 			code.Reset()
+			continue
+		}
+		if expr, ok := displayMath(trimmed); ok {
+			flushProse()
+			flushList()
+			blocks = append(blocks, map[string]any{"type": "mathematical_expression", "expression": expr})
+			continue
+		}
+		if level, rule := ruleLine(trimmed); rule {
+			if level > 0 && strings.TrimSpace(prose.String()) != "" {
+				// The rule underlines the paragraph it sits directly under: markdown reads `===` as a heading of
+				// level 1 and `---` as one of level 2, and the dashes never reach the reader.
+				headText := strings.TrimSpace(prose.String())
+				prose.Reset()
+				flushList()
+				blocks = append(blocks, RichBlockHeading(level, proseRich(headText)))
+				continue
+			}
+			flushProse()
+			flushList()
+			blocks = append(blocks, RichBlockDivider())
 			continue
 		}
 		if size := HeadingSize(trimmed); size > 0 {
@@ -152,6 +246,11 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 				continue
 			}
 			if !endsTheRunLine(trimmed) && list.ContinuesItem(LeadingSpaces(line), blankInsideList) {
+				// A quoted line under an item belongs to the item; its `>` is the quotation's marker, not text the
+				// reader was asked to see.
+				if strings.HasPrefix(trimmed, ">") {
+					trimmed = quoteBody(trimmed)
+				}
 				list.ContinueItem(trimmed, blankInsideList)
 				blankInsideList = false
 				continue
@@ -168,6 +267,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		prose.WriteString("\n")
 	}
 	flushCode()
+	flushQuote()
 	flushProse()
 	flushTable()
 	flushList()
@@ -255,13 +355,84 @@ func RichListBlock(l *ListRun, resolve func(string) any) map[string]any {
 }
 
 // endsTheRunLine reports a line that is not a list item and not the item's continuation either: it is a block
-// construct of its own, and the list ends in front of it. A quote and a rule are the two that a lazy
-// continuation would otherwise swallow into the item's text.
+// construct of its own, and the list ends in front of it. A rule is the one a lazy continuation would otherwise
+// swallow into the item's text. A quoted line is not: an answer that quotes inside an item is one item's own text
+// (row 5.1), and the marker is taken off where the continuation is read.
 func endsTheRunLine(trimmed string) bool {
-	if strings.HasPrefix(trimmed, ">") {
-		return true
-	}
 	return horizontalRule(trimmed)
+}
+
+// quoteBody takes the quotation markers off a line: markdown lets an author write `> >` for a quote of a quote,
+// and none of those markers is text the reader was asked to see.
+func quoteBody(trimmed string) string {
+	body := strings.TrimSpace(trimmed)
+	for strings.HasPrefix(body, ">") {
+		body = strings.TrimSpace(body[1:])
+	}
+	return body
+}
+
+// ruleLine reads a line that is only a run of one rule character: `===` underlines as a heading of level 1,
+// `---` as one of level 2, and any other run (`***`, `___`) divides without underlining, because markdown gives
+// those no setext meaning.
+func ruleLine(trimmed string) (int, bool) {
+	s := strings.ReplaceAll(trimmed, " ", "")
+	if len(s) < 3 {
+		return 0, false
+	}
+	switch s[0] {
+	case '=', '-', '*', '_':
+	default:
+		return 0, false
+	}
+	for _, r := range s {
+		if r != rune(s[0]) {
+			return 0, false
+		}
+	}
+	switch s[0] {
+	case '=':
+		return 1, true
+	case '-':
+		return 2, true
+	}
+	return 0, true
+}
+
+// displayMath reads a display formula on a line of its own: `$$` at both ends, with something between them.
+func displayMath(trimmed string) (string, bool) {
+	s := strings.TrimSpace(trimmed)
+	if len(s) < 5 || !strings.HasPrefix(s, "$$") || !strings.HasSuffix(s, "$$") {
+		return "", false
+	}
+	inner := strings.TrimSpace(s[2 : len(s)-2])
+	if inner == "" {
+		return "", false
+	}
+	return inner, true
+}
+
+// TableAlignments reads what the separator row of a table says about its columns: a colon on the left edge only
+// asks for left, on the right edge only for right, on both for center, and no colon asks for nothing - which is
+// reported as no alignment at all, not as a guessed left.
+func TableAlignments(cells []string) []string {
+	out := make([]string, 0, len(cells))
+	for _, c := range cells {
+		s := strings.TrimSpace(c)
+		left := strings.HasPrefix(s, ":")
+		right := strings.HasSuffix(s, ":")
+		switch {
+		case left && right:
+			out = append(out, "center")
+		case left:
+			out = append(out, "left")
+		case right:
+			out = append(out, "right")
+		default:
+			out = append(out, "")
+		}
+	}
+	return out
 }
 
 // isFenceEnd reports whether a line closes a code fence: a bare run of fence

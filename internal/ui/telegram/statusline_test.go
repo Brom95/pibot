@@ -429,10 +429,13 @@ func TestFinalAnswerCarriesStatuslineRegions(t *testing.T) {
 	}
 }
 
-// TestContentBlocksNeverContainDivider: nothing the agent authored can carry the
-// divider block, which is the only block the boundary rule may consume. Guards
-// the statusline-element-placement boundary invariant.
-func TestContentBlocksNeverContainDivider(t *testing.T) {
+// TestTheBoundaryStaysReadableWhenTheAnswerCarriesItsOwnRule: the divider block is the statusline's boundary AND,
+// since row 5.2 of openspec/changes/render-agent-markdown-whole-in-telegram, something an agent may draw. The
+// older guard here said no content block could carry a divider, which was true of the renderer and not of the
+// reader's markdown; the boundary is read by position instead - the leading paragraph the bridge laid and the
+// divider directly under it (StripStatusLineWhen). Guards the statusline-element-placement boundary invariant in
+// its new shape: an answer that carries a rule of its own is not cut, and no stream tag mints a divider.
+func TestTheBoundaryStaysReadableWhenTheAnswerCarriesItsOwnRule(t *testing.T) {
 	for _, md := range []string{
 		"a\n\n---\n\nb",
 		"---",
@@ -442,9 +445,16 @@ func TestContentBlocksNeverContainDivider(t *testing.T) {
 		"- item one\n- item two\n\n---\n\nafter",
 	} {
 		blocks := RichBlocksFromMarkdown(md, true, richTextLimit)
-		if n := countBlocksOfType(blocks, "divider"); n != 0 {
-			t.Fatalf("markdown %q produced %d divider block(s): %v", md, n, blocks)
+		if n := countBlocksOfType(blocks, "divider"); n > 1 {
+			t.Fatalf("markdown %q produced %d divider blocks, wanted at most the one rule the agent drew: %v", md, n, blocks)
 		}
+		// No header was laid for this chat, so nothing may be taken off the front: a rule the agent wrote stays.
+		if bare := StripStatusLineWhen(blocks, false); len(bare) != len(blocks) {
+			t.Fatalf("markdown %q lost %d block(s) to a strip with no header laid: %v", md, len(blocks)-len(bare), bare)
+		}
+	}
+	if n := countBlocksOfType(RichBlocksFromMarkdown("a\n\n---\n\nb", true, richTextLimit), "divider"); n != 1 {
+		t.Errorf("a rule on a line of its own between two paragraphs minted %d dividers, wanted 1", n)
 	}
 
 	for _, tag := range []string{"heading", "paragraph", "thinking", "preformatted", "report"} {

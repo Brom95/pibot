@@ -1,7 +1,7 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "rows 4.3 on wait while service-journal-reader is carried to its close",
+    "state": "active",
+    "reason": "The journal work is archived; the reader asked for this change to be finished, so row 4.3 is being carried now.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },

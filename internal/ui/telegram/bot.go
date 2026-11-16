@@ -4787,8 +4787,10 @@ func (b *Bot) deliverDraftBlocks(ctx context.Context, chatID int64, blocks []map
 // sendRichContent turns the run's content into a rich message and sends it, and when the transport refuses
 // that message the same content is offered a second time with the statusline structure taken off - the header
 // run up to and including its divider, and every footer block. What the bridge laid over the content is what
-// it is willing to give up; the blocks the run produced are never part of what is given up, because a content
-// block never carries a divider or a footer (D2 of a-refused-message-gives-up-its-decoration).
+// it is willing to give up; the blocks the run produced are never part of what is given up, which is why the
+// strip asks whether a header was laid at all: since row 5.2 of render-agent-markdown-whole-in-telegram the run
+// can draw a horizontal rule of its own, and a rule the run wrote is content like any other block (D2 of
+// a-refused-message-gives-up-its-decoration, read again on 2026-11-16).
 //
 // It answers with the payload the transport was shown last, so that a loss speaks of content and not of a
 // decoration the reader has in every other message of the run (D5).
@@ -4812,7 +4814,7 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 	if err == nil {
 		return blocks, nil
 	}
-	bare := StripStatusLine(blocks)
+	bare := StripStatusLineWhen(blocks, len(statusLineFor(ctx, b, chatID).Header) > 0)
 	if takenOff := kindsTakenOff(blocks, bare); len(takenOff) > 0 {
 		log.Printf("bot: rich delivery refused chat %d, offering the same content without its statusline decoration: kinds_offered=%s taken_off=%s error=%v",
 			chatID, strings.Join(blockKinds(blocks), ","), strings.Join(takenOff, ","), err)

@@ -99,18 +99,32 @@ func (p StatusLineParts) Refresh(Blocks []map[string]any) []map[string]any {
 // ends up in the middle of the accumulated list: trimming only the tail would
 // strand it and the message would carry one Footer per block instead of one
 // Footer per message. A list that does not begin with a statusline paragraph
-// followed by its divider has no Header run and its content is returned whole:
-// content Blocks never carry a divider or a Footer block, so a heading, list,
-// table or quote anywhere in the draft is content, never a statusline marker.
+// followed by its divider has no Header run and its content is returned whole.
+//
+// This is the reading for a caller that does not say whether the bridge laid a header: it assumes one was laid.
+// Since row 5.2 of render-agent-markdown-whole-in-telegram, an answer can carry a divider of its own - the rule an
+// agent drew on a line of their own - so a caller that knows better asks with StripStatusLineWhen, and nothing is
+// cut from an answer that has no header to give back.
 func StripStatusLine(Blocks []map[string]any) []map[string]any {
+	return StripStatusLineWhen(Blocks, true)
+}
+
+// StripStatusLineWhen removes the statusline structure when the caller says whether a header run was laid at all.
+// The header run is the leading paragraph and the divider directly under it, and it is the boundary because the
+// bridge wrote it, not because it happens to be the first divider in the list: an answer whose own first blocks
+// are a paragraph and a rule keeps them when no header was laid (measured on 2026-11-16 while row 5.2 was being
+// written, where the old reading took those two blocks off a refused answer that had no statusline at all).
+func StripStatusLineWhen(Blocks []map[string]any, headerLaid bool) []map[string]any {
 	Start := 0
-	for i, blk := range Blocks {
-		if blk["type"] == "divider" {
-			Start = i + 1
-			break
-		}
-		if i > 0 || blk["type"] != "paragraph" {
-			break
+	if headerLaid {
+		for i, blk := range Blocks {
+			if blk["type"] == "divider" {
+				Start = i + 1
+				break
+			}
+			if i > 0 || blk["type"] != "paragraph" {
+				break
+			}
 		}
 	}
 	out := make([]map[string]any, 0, len(Blocks)-Start)
