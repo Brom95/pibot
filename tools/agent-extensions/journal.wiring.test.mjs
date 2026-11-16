@@ -95,3 +95,13 @@ test("the unit readings start systemctl with the scope the call asked for", asyn
 	assert(vectors.length >= 2, "the unit readings started no systemctl: " + JSON.stringify(started));
 	for (const argv of vectors) assert(argv.includes("--user"), "the scope flag did not ride with the reading: " + JSON.stringify(argv));
 });
+
+
+// Row 3.2: the surface carries the marker reading and says what it reads - the file on disk, never the process.
+test("the surface takes a marker for the artifact reading and names what it reads", async () => {
+	const { tool } = build();
+	const params = tool.parameters.properties;
+	assert(params.marker && typeof params.marker === "object", "the surface takes no marker parameter");
+	assert(tool.description.includes("on disk"), "the description does not say the marker reading is of the file on disk");
+	assert(/not the running process|and not the running process|never the running process/.test(tool.description), "the description does not say the reading never inspects the running process");
+});

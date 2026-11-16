@@ -1582,7 +1582,12 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"window read), tail (the window's last lines), around (the lines either side of a match, window named) and " +
 			"fold (repetition collapsed: one group per distinct line shape with its count and first and last time). " +
 			"Every answer names the window it read and the number it measured: a list it showed is never that number, " +
-			"and a read that stopped at a ceiling is reported as \"at least\", never as exact. Lines are cut to a " +
+			"and a read that stopped at a ceiling is reported as \"at least\", never as exact. Every answer also names the " +
+			"program it started - `journalctl` for a journal window, `systemctl` for a unit's stamps - in the form it was " +
+			"started, so a number in the answer can be traced to a command and re-run. Asked with `marker`, the state " +
+			"reading counts how many times that string occurs in the bytes of the artifact ExecStart names, naming its " +
+			"path and its size: the file on disk only and never the running process, and an artifact that cannot be read " +
+			"says so. Lines are cut to a " +
 			"per-line bound with the full length named, so a 4 KB payload line cannot arrive whole. `anchor` drops a " +
 			"match lying inside quoted payload material and reports how many lines it dropped that way - without it a " +
 			"phrase you wrote yourself into a payload counts as an event, which is how a grep on this machine answered " +
@@ -1612,6 +1617,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				maxChars: { type: "number", description: "Per-line bound (default 240, hard bound 2000). A longer line arrives cut, with its full length named." },
 				ceiling: { type: "number", description: "How many lines of the window are read at all (default 4000). Reaching it makes the answer say 'at least'." },
 				around: { type: "number", description: "For `around` only: how many lines to take on each side of the match (default 3, hard bound 20); the lines either side are what turn one match into a sequence the agent can read as a run." },
+				marker: { type: "string", description: "For `state` only: a string to count in the bytes of the artifact ExecStart names. The answer names the artifact path, its size and the count; the reading is of the file on disk and never of the running process, and an artifact that cannot be read says so." },
 			},
 		},
 		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal, _onUpdate?: unknown, _ctx?: any) {
@@ -1620,6 +1626,9 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			// stamps - instead of handing them to the OpenSpec binary's argument line (row 1.3).
 			runCli: (argv: string[], timeoutMs?: number, sig?: AbortSignal, cwd?: string) => deps.runProgram(argv, timeoutMs || 30000, signal || sig, cwd),
 				stat: async (p: string) => { try { const st = statSync(p); return { mtimeMs: st.mtimeMs, size: st.size }; } catch { return null; } },
+				// The marker reading counts bytes of the artifact ExecStart names (row 3.1). A Buffer arrives, not a
+				// string: a text read would lose the bytes a decoder refused and quietly change what was counted.
+				readBytes: async (p: string) => { try { return readFileSync(p); } catch { return null; } },
 				readFile: async (p: string) => readFileSync(p, "utf8"),
 			});
 			const refused = /^unknown action/.test(answer);

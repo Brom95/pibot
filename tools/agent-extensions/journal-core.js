@@ -276,6 +276,26 @@ async function actionState(o, deps) {
 		if (!st) out.push(`artifact ${exe}: not readable by this user, build time unknown`);
 		else { mtimeMs = st.mtimeMs; out.push(`artifact ${exe} size=${st.size} written ${new Date(mtimeMs).toISOString()}`); }
 	} else out.push("artifact: the ExecStart line names no absolute path");
+	// Row 3.1 of the-journal-tool-runs-journalctl-and-systemctl: the bytes of the artifact on disk can be asked
+	// whether they carry a marker. This is the reading that cost a hand-built `strings` call on 2026-11-16, when a
+	// session had to prove that the binary a unit runs already carries a new function name. It reads the file and
+	// never the running process: the process is what the verdict line above speaks of, and its memory is not a
+	// fact the tool can quote back.
+	if (o.marker) {
+		const asked = JSON.stringify(o.marker);
+		if (!exe) out.push("marker " + asked + ": not read - the ExecStart line names no artifact path to read");
+		else if (!deps.readBytes) out.push("marker " + asked + ": not read - this machine gives the tool no way to read the artifact's bytes");
+		else {
+			const bytes = await deps.readBytes(exe);
+			if (!bytes) out.push("marker " + asked + ": not read - the artifact at " + exe + " could not be read");
+			else {
+				// latin1 keeps every byte, so a count of the marker is a count of bytes rather than of the
+				// characters a UTF-8 decode chose to keep.
+				const n = bytes.toString("latin1").split(o.marker).length - 1;
+				out.push("marker " + asked + " in " + exe + ": " + n + " occurrence(s), " + bytes.length + " bytes read" + (n === 0 ? " - the artifact on disk does not carry it" : ""));
+			}
+		}
+	}
 	const started = await processStartEpoch(f.MainPID, deps);
 	if (started === null) out.push("process start: unknown (MainPID " + (f.MainPID || "0") + " unreadable)");
 	else out.push(`process started ${new Date(started * 1000).toISOString()} (MainPID ${f.MainPID})`);
@@ -311,12 +331,25 @@ export async function journalAnswer(action, args, deps) {
 	if (!JOURNAL_ACTIONS.includes(action)) return `unknown action ${JSON.stringify(action)}; this tool answers ${JOURNAL_ACTIONS.join(", ")}.`;
 	if ((action === "find" || action === "count" || action === "around") && !o.pattern) return `${action} needs a pattern; without one the reading would be an unbounded dump.`;
 	if (action === "tail") { o.pattern = ""; }
-	switch (action) {
-		case "state": return actionState(o, deps);
-		case "units": return actionUnits(o, deps);
-		case "around": return actionAround(o, deps);
-		case "fold": return actionFold(o, deps);
-		case "count": return actionFind(o, deps, "count");
-		default: return actionFind(o, deps, "find");
-	}
+	o.marker = String((args && args.marker) || "");
+	// The vectors are recorded as they run so the answer can name the program it started: a number in this
+	// tool's answer is worth what the program that produced it says, and a reader should be able to re-run it.
+	const ran = [];
+	const tracked = Object.assign({}, deps, { runCli: (argv, t, s, c) => { ran.push(argv); return deps.runCli(argv, t, s, c); } });
+	const answer = await (action === "state" ? actionState(o, tracked)
+		: action === "units" ? actionUnits(o, tracked)
+			: action === "around" ? actionAround(o, tracked)
+				: action === "fold" ? actionFold(o, tracked)
+					: action === "count" ? actionFind(o, tracked, "count")
+						: actionFind(o, tracked, "find"));
+	if (!ran.length) return answer;
+	return answer + "\n" + readThroughLine(ran);
+}
+
+// readThroughLine names the program that was started, in the form it was started, so any count or stamp in the
+// answer above can be traced to a machine command and re-run by whoever doubts it.
+function readThroughLine(vectors) {
+	const head = vectors[0];
+	const more = vectors.length > 1 ? " (+" + (vectors.length - 1) + " more reading" + (vectors.length > 2 ? "s" : "") + " by the same program)" : "";
+	return "read through: " + head.join(" ") + more;
 }

@@ -248,3 +248,44 @@ test("a window where nothing matched answers a measured zero, not a refusal", as
 	assert(/refus|refused/i.test(refused), refused);
 	assert(!refused.includes("0 line(s) matched"), refused);
 });
+
+// Rows 2.1 and 3.1 of openspec/changes/the-journal-tool-runs-journalctl-and-systemctl. The first test asks that a
+// number in the answer can be traced to the machine command that produced it; the second asks the artifact ExecStart
+// names whether its own bytes carry a marker - the reading that cost a hand-built strings call on 2026-11-16.
+
+test("the answer names the program the reading ran, in the form it was run", async () => {
+	const many = Array.from({ length: 3 }, (_, i) => jrun(`bot: draft replayed chat=1 draft_id=${i}`, 100 + i));
+	const r = runner([{ match: (a) => a[0] === "journalctl", stdout: () => many.join("\n") + "\n" }]);
+	const answer = await journalAnswer("count", { unit: "pibot.service", pattern: "draft replayed", since: "1h" }, { runCli: r.runCli });
+	assert(answer.includes("read through: journalctl --user"), answer);
+});
+
+function showFor(path) {
+	return [
+		"Id=pibot.service", "LoadState=loaded", "ActiveState=active", "SubState=running", "MainPID=4321", "NRestarts=0",
+		"ExecStart={ path=" + path + " ; argv[]=" + path + " ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] }",
+	].join("\n") + "\n";
+}
+
+const procFixture = { "/proc/stat": "btime 1700000000\n", "/proc/4321/stat": Array(21).fill("0").join(" ") + " 100" };
+
+test("the marker count is read from the artifact's own bytes", async () => {
+	const bytes = Buffer.from("xx richPayloadParts yy richPayloadParts zz richPayloadParts", "latin1");
+	const depsFor = (marker, readBytes) => ({
+		runCli: runner([{ match: (a) => a[0] === "systemctl", stdout: () => showFor("/fixture/pibot") }]).runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T12:00:00Z"), size: bytes.length }),
+		readFile: async (p) => procFixture[p] || "",
+		readBytes,
+	});
+	const answer = await journalAnswer("state", { unit: "pibot.service", marker: "richPayloadParts" },
+		depsFor("richPayloadParts", async (p) => (p === "/fixture/pibot" ? bytes : null)));
+	assert(answer.includes('marker "richPayloadParts" in /fixture/pibot: 3 occurrence(s)'), answer);
+
+	const absent = await journalAnswer("state", { unit: "pibot.service", marker: "noSuchSymbol" },
+		depsFor("noSuchSymbol", async () => bytes));
+	assert(absent.includes('marker "noSuchSymbol" in /fixture/pibot: 0 occurrence(s)') && absent.includes("does not carry it"), absent);
+
+	const unreadable = await journalAnswer("state", { unit: "pibot.service", marker: "richPayloadParts" },
+		depsFor("richPayloadParts", async () => null));
+	assert(unreadable.includes("not read") && unreadable.includes("/fixture/pibot"), unreadable);
+});
