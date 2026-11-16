@@ -19,14 +19,18 @@ func LeadingSpaces(line string) int {
 
 // ListItem is one parsed markdown list item. Indent is the item's leading spaces and Number is the digits an
 // ordered marker carried - the number the agent wrote, which is where the list starts counting, not the item's
-// place in it.
+// place in it. ContentAt is the column the item's own text begins at, which is how deep a line has to be
+// indented to belong under this item rather than beside it. Marker is the marker as it was written, kept so that
+// an item too deep to nest still reaches the reader with the marker it has.
 type ListItem struct {
-	Ordered bool
-	Number  int
-	Indent  int
-	Text    string
-	Task    bool
-	Checked bool
+	Ordered   bool
+	Number    int
+	Indent    int
+	ContentAt int
+	Marker    string
+	Text      string
+	Task      bool
+	Checked   bool
 }
 
 // taskListRe matches a task-list item: "- [ ] do thing" / "- [x] done".
@@ -42,8 +46,25 @@ func ParseListItem(line string) (ListItem, bool) {
 	if rest == "" {
 		return ListItem{}, false
 	}
-	if m := taskListRe.FindStringSubmatch(rest); m != nil {
-		return ListItem{Ordered: false, Indent: indent, Text: strings.TrimSpace(m[2]), Task: true, Checked: m[1] == "x" || m[1] == "X"}, true
+	if loc := taskListRe.FindStringSubmatchIndex(rest); loc != nil {
+		body := strings.TrimSpace(rest[loc[4]:loc[5]])
+		if body == "" {
+			return ListItem{}, false
+		}
+		// The box belongs to the marker for indentation, not to the item's text: "- [ ] " stands where a
+		// bullet's "- " does, and a child of this item is written at the same depth under it as under a bullet.
+		// Reading the box as text would demand two more spaces of indent from every nested task list than an
+		// answer carries.
+		markerEnd := strings.LastIndex(rest[:loc[4]], "]") + 1
+		return ListItem{
+			Ordered:   false,
+			Indent:    indent,
+			ContentAt: indent + loc[2] - 1,
+			Marker:    rest[:markerEnd],
+			Text:      body,
+			Task:      true,
+			Checked:   rest[loc[2]] == 'x' || rest[loc[2]] == 'X',
+		}, true
 	}
 	marker, ordered, number, ok := ListMarkerLen(rest)
 	if !ok {
@@ -53,7 +74,18 @@ func ParseListItem(line string) (ListItem, bool) {
 	if body == "" {
 		return ListItem{}, false
 	}
-	return ListItem{Ordered: ordered, Number: number, Indent: indent, Text: body, Task: false, Checked: false}, true
+	contentAt := indent + marker
+	for contentAt-indent < len(rest) && (rest[contentAt-indent] == ' ' || rest[contentAt-indent] == '\t') {
+		contentAt++
+	}
+	return ListItem{
+		Ordered:   ordered,
+		Number:    number,
+		Indent:    indent,
+		ContentAt: contentAt,
+		Marker:    strings.TrimRight(rest[:marker], " \t"),
+		Text:      body,
+	}, true
 }
 
 // ListMarkerLen reports how many bytes the list marker at the head of a line takes, whether it is an ordered
@@ -99,6 +131,13 @@ func ListMarkerLen(s string) (markerLen int, ordered bool, number int, ok bool) 
 	return i + 1, true, n, true
 }
 
+// listNestingMax is how deep the bridge nests one list inside another. Telegram allows 16 levels of nested
+// formatting and blocks in one rich message - the transport declares that number - and the bridge stays inside
+// it with room for the blocks a list arrives inside: the collapsible of a thinking or tool block, the quotation
+// an item may carry. An item deeper than this ceiling reaches the reader inside the deepest block allowed, with
+// the marker it was written with in front of its text, so nothing is lost to the ceiling.
+const listNestingMax = 8
+
 // ListEntry is one item of a list run, already separated from the markdown that
 // produced it and waiting for the block that renders it.
 type ListEntry struct {
@@ -110,6 +149,10 @@ type ListEntry struct {
 	// that they have somewhere to live; before they did, the paragraph ended the list and the item after it
 	// began counting again at the number of its own marker.
 	Inside []string
+	// Children are the lists the agent wrote under this item. An item's blocks are an array for exactly this:
+	// a nested list has somewhere to live inside its parent, so the children keep their own bullets, numbers
+	// and checkboxes instead of folding into their parent's sentence as a run of lines.
+	Children []*ListRun
 }
 
 // ListRun is the markdown list currently being read: its style, its base indentation
@@ -124,6 +167,13 @@ type ListRun struct {
 	// an answer that writes "1." on every item is one list counted 1, 2, 3, and a list opened "3." is counted
 	// from 3.
 	Start int
+	// ContentAt is the column the text of this run's items begins at, taken from its first item: a line
+	// indented at least that deep belongs under the item above it, and a shallower line belongs beside it.
+	// Two spaces under a "- " bullet is a child; one space is a sibling the reader did not mean to nest.
+	ContentAt int
+	// Depth is how deep this run sits: 1 for a run at the top level of an answer, one deeper for every run
+	// nested inside an item. It is what keeps the minted payload inside the transport's nesting budget.
+	Depth int
 }
 
 // ValueAt is the number the item at i carries: where the run started, counted one past the item before it.
@@ -138,17 +188,42 @@ func (l *ListRun) Accepts(item ListItem, indent int) bool {
 	return l.Ordered == item.Ordered && indent >= l.BaseIndent
 }
 
-// Add folds one parsed item into the run. An item indented deeper than the base
-// continues the text of the item above it: that is how a wrapped list line keeps one
-// checkbox instead of turning into a second one. Any other item is appended.
+// Add folds one parsed item into the run. An item indented at least to the column its run's text begins at is a
+// child of the item above it, and becomes an item of a list run nested under that item - which is where its own
+// bullets, numbers and checkboxes live. An item at the run's own indent is appended. The old reading folded a
+// deeper item into its parent's sentence, so "- top" with two children under it arrived as one item whose text
+// was three lines, and a nested task item lost its box into its parent's box.
 func (l *ListRun) Add(item ListItem, indent int) {
-	if indent > l.BaseIndent && len(l.Items) > 0 {
+	if len(l.Items) > 0 && indent > l.BaseIndent && indent >= l.ContentAt {
 		last := &l.Items[len(l.Items)-1]
-		last.Text = strings.TrimSpace(last.Text + "\n" + item.Text)
+		if n := len(last.Children); n > 0 {
+			child := last.Children[n-1]
+			if child.Ordered == item.Ordered && child.BaseIndent <= indent {
+				// The same nested list: at its own indent the item is another item of it, and deeper still it
+				// nests again inside that list's last item.
+				child.Add(item, indent)
+				return
+			}
+		}
+		if l.Depth >= listNestingMax {
+			// Past the ceiling the transport allows, the item cannot become a block of its own. It joins its
+			// parent's text with the marker it was written with, set a space and a bit in from the margin so the
+			// prose path reads it as the item's own text and not as the start of a list it cannot draw: the
+			// marker the agent wrote is what the reader sees, only indented.
+			nested := strings.Repeat("\u00a0", 2) + item.Marker + " " + item.Text
+			last.Text = strings.TrimSpace(last.Text + "\n" + nested)
+			return
+		}
+		child := &ListRun{Ordered: item.Ordered, BaseIndent: indent, ContentAt: item.ContentAt, Depth: l.Depth + 1}
+		last.Children = append(last.Children, child)
+		child.Add(item, indent)
 		return
 	}
 	if l.Ordered && len(l.Items) == 0 {
 		l.Start = item.Number
+	}
+	if len(l.Items) == 0 {
+		l.ContentAt = item.ContentAt
 	}
 	l.Items = append(l.Items, ListEntry{Text: item.Text, Task: item.Task, Checked: item.Checked})
 }

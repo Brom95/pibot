@@ -51,17 +51,20 @@ Payloads are asserted as the dictionaries the interface mints (`RichBlocksFromMa
 
 ## 3. A list inside a list
 
-- [ ] 3.1 Where do the children of a bulleted list go? The run becomes a tree and a nested list reaches the parent
+- [x] 3.1 Where do the children of a bulleted list go? The run becomes a tree and a nested list reaches the parent
   item as a nested list block in that item's blocks. Verify: `TestANestedListStaysAListOfItsOwn` asserts a child
   list block holding two items with their own text, and no item whose text is `top\nchild one\nchild two`.
-- [ ] 3.2 Does a nested task item keep its own box? Each item of a nested list carries its own checkbox with its
+  Measured 2026-11-16: Red first: the test refused to build naming `undefined: listNestingMax`; once that ceiling was declared, TestANestedListStaysAListOfItsOwn printed `the children were folded into the parent's paragraph: [paragraph:top child one child two]` and, for the ordered form, `the parent carries 0 nested lists, want one`. Green after: the test asserts a bulleted list of two children arriving as one nested list block inside its parent item, with the texts [child one child two] and the parent keeping its own text; a third level arriving as a list of its own; and TestANestedOrderedNumberingIsItsOwn asserting the top level carries [1 2] while the nested list carries its own [1 2]. Implementation: ListItem.ContentAt (the column the item's text begins at, which is the depth a child must reach), ListEntry.Children, ListRun.Depth, and ListRun.Add nesting a deeper item under the item above it instead of folding it into that item's sentence; RichListBlock mints each child run as a nested list block inside the item. Runner: go test ./internal/ui/telegram/ - ok, whole package ok (2026-11-16).
+- [x] 3.2 Does a nested task item keep its own box? Each item of a nested list carries its own checkbox with its
   own state. Verify: `TestANestedTaskItemCarriesItsOwnCheckbox` asserts two checkboxes with different states at two
   depths, where today the child's box is folded into the parent's text.
-- [ ] 3.3 What does the transport allow nested, and what happens past it? Telegram's own nesting budget arrives as
+  Measured 2026-11-16: Red first: TestANestedTaskItemCarriesItsOwnCheckbox printed `the child made a second top-level item: [list:<nil>]` - under "- [x] parent task" a child written at two spaces was read as a sibling, because the box was counted as the item's text and demanded four spaces of indent. Green after: the test asserts one top-level item whose box stays checked, one nested list inside it, and that item carrying has_checkbox true with is_checked false. Implementation: ListItem.ContentAt for a task item is the column right after the bullet's "- ", because the box belongs to the marker for indentation - "- [ ] " stands where "- " does. Runner: go test ./internal/ui/telegram/ - ok, whole package ok (2026-11-16).
+- [x] 3.3 What does the transport allow nested, and what happens past it? Telegram's own nesting budget arrives as
   a number the presentation is given, and an item too deep to nest is carried inside the deepest block allowed with
   the marker it was written out in front of it. Verify: a test over a list nested six levels deep asserts every
   item's text is present, the deepest items carry their marker text, and no block is minted past the budget it is
   given.
+  Measured 2026-11-16: Red first: TestANestedListDeeperThanTheRendererAllowsLosesNoItem printed `the items past the ceiling carry neither their nesting nor their marker: [map[items:[map[blocks:[map[text:level 1 level 2 level 3 ... level 10 type:paragraph]]]] type:list]]` - ten levels of bullets arrived as one item of ten lines, and the ceiling it checks did not exist yet (the first run refused to build with `undefined: listNestingMax`). Green after: the test walks ten levels deep and asserts every "level N" text is in the payload, that the deepest chain of list blocks is 8 levels - the ceiling the renderer holds - and that the two items past it carry the marker they were written with, indented a non-breaking space pair in from the margin so the prose path cannot read them as the start of a list it cannot draw. The row's Verify line named six levels; the fixture runs ten, which is the depth that crosses the ceiling of 8 the bridge holds inside the transport's 16 (row 7.1 declares that number beside the others). Runner: go test ./internal/ui/telegram/ - ok, whole package ok (2026-11-16).
 
 ## 4. Inline runs in prose
 

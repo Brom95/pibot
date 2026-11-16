@@ -125,7 +125,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 			indent := item.Indent
 			if list == nil || !list.Accepts(item, indent) {
 				flushList()
-				list = &ListRun{Ordered: item.Ordered, BaseIndent: indent}
+				list = &ListRun{Ordered: item.Ordered, BaseIndent: indent, Depth: 1}
 			}
 			list.Add(item, indent)
 			blankInsideList = false
@@ -185,6 +185,11 @@ func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
 		for _, para := range l.Items[i].Inside {
 			if para = strings.TrimSpace(para); para != "" {
 				blocks = append(blocks, RichBlockParagraph(ProseRichText(resolve(para))))
+			}
+		}
+		for _, child := range l.Items[i].Children {
+			if nested := RichListBlock(child, resolve); nested != nil {
+				blocks = append(blocks, nested)
 			}
 		}
 		item := map[string]any{"blocks": blocks}
