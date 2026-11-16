@@ -127,3 +127,18 @@ Four declared extension files: `4 одинаковы, 0 отличаются, 0 
 are "same", "differs", "missing"). Before the installer ran, two of the four answered `differs` - the source had moved and the
 installed copy had not, which is the gap the check exists to show. `AGENTS.md` answers `installed`, not `differs`, so the rule
 the machine reads is the rule this repository carries.
+
+## Which row quotes which number
+
+A row that quotes a measurement points here, so the next reader can run the command again instead of trusting the note.
+
+| Row | The number it quotes | Where in this file |
+| --- | --- | --- |
+| 5.2 | the briefing is 571 characters against a bound of 700 | "What the briefing costs a fresh context window" |
+| 5.1 | the one briefing per session, replacing the reading a session would otherwise do | "The cost before" and the briefing section |
+| 6.1 | 686 characters for the whole active-changes answer, and 153,615 characters for the biggest spec it refuses to dump | "The cost after, in the harness" |
+| 7.4 (the live check) | `changes=1 note=1 proposal=0 none=0 open=8`, one CLI run | the same section |
+| 11.3 | this file's own counts, and the defect it exposed: 8 open rows of 8 answered with no criterion | "What the reading of a real checklist was costing" |
+| 11.4 | the guard rows the note names, and the test counts beside them | "The installer's own numbers" and 11.4's evidence |
+| 11.5 | the counts each suite printed: 195, 11, 6, and 11 packages with 1215 passing tests | "The cost after, in the harness" |
+| 11.6 | the same live line read one change at a time: `changes=1`, three doors summing to 1 | "The cost after, in the harness" |
