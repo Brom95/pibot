@@ -31,7 +31,9 @@
         "A chat's open run record is what orders that chat: a reader message arriving behind a record with no process is never raised into a host - that is the 16:30:59 silence.",
         "The bound the answer must land inside is the quiet window a draft already keeps, not a new timer; say which constant that is in the test.",
         "SendPrompt parks a reader message behind a run that no longer exists - the code says so at manager.go ~985 about the 2026-11-03 case; the 16:30:59 silence is the same collision with a draft still on the session.",
-        "The bound to assert is the draft replay/quiet window already in the bridge (the 30 s replay seen in the 16:36:31 journal line), not a new timer."
+        "The bound to assert is the draft replay/quiet window already in the bridge (the 30 s replay seen in the 16:36:31 journal line), not a new timer.",
+        "Mechanism confirmed by row 2.1: the standing record was opened by bot.go:3873 for the reader's own 16:30:59 message, over a session whose process was gone; 2.1 now lets that session go, so the door left for 2.2 is proving the answer reaches the chat.",
+        "The ledger door the bridge uses is b.runs.OpenRun before the prompt and b.runs.CloseRun on the reported ending or on SendPrompt's error - the manager never touches it, so a test of this row belongs in internal/ui/telegram."
       ]
     },
     "3.2": {

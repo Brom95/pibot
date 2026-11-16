@@ -1014,10 +1014,24 @@ func (m *Manager) retireExitedSession(s *Session) {
 	// never went through agent_end finalisation. Treat the exit as the run's end:
 	// clear the stuck running state and publish the terminal run event so the
 	// ui delivers the final answer and the session returns to idle.
+	//
+	// The dead session then leaves the chat's map, as the other two shapes of exit already send it.
+	// Measured in the live journal on 2026-11-16 at 16:29:31 this branch published its ending
+	// (`emit run_end chat=123456789 draft="3" text=""`) and left the session bound: the reader's own message
+	// at 16:30:59, 1 min 28 s later, was carried to a process that had been gone for 88 s and the run record
+	// the bridge had opened for it was closed by no ending, which is the record the drain counted as
+	// "1 run(s) in flight" at 16:32:36. A session whose process the bridge has just recorded as exited is
+	// not a host the next message can be sent to.
 	s.mu.Lock()
 	s.Status = "idle"
+	s.draftID = ""
 	s.mu.Unlock()
 	m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+	m.mu.Lock()
+	if m.sessions[s.ConvID] == s {
+		m.removeLocked(context.Background(), s)
+	}
+	m.mu.Unlock()
 }
 
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
