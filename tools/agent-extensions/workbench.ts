@@ -493,7 +493,7 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		const root = where.root;
 		if (work.briefedFor === root) return null;
 		const open = activeChanges(deps, root);
-		if (open.length === 0) return null;
+		if (open.length === 0) return quietBriefing(deps, work, root, null);
 		const goals = goalStates(deps, root);
 		const picked = core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goals });
 		const change = picked.change === "" ? open[0] : picked.change;
@@ -506,7 +506,13 @@ export function workBriefing(deps: Deps, work: WorkState) {
 			return null;
 		}
 		const n = core.nextTask(tasksText, readRecord(deps, recordPath(deps, root, change)));
-		if (n.noOpen) return null;
+		if (n.noOpen) {
+			const share = core.shareOf(n.counts);
+			return quietBriefing(deps, work, root, {
+				change: change,
+				counts: { done: n.counts.done, open: n.counts.open, total: n.counts.total, share: share.percent === null ? 0 : share.percent },
+			});
+		}
 		work.briefedFor = root;
 		// A message the reader never sees and never asked for should at least be nameable afterwards: the journal
 		// says what was injected, on whose first run, and how big it was.
@@ -524,6 +530,37 @@ export function workBriefing(deps: Deps, work: WorkState) {
 			display: false,
 			details: { change: change, open: counts.open, done: counts.done, total: counts.total },
 		};
+	};
+}
+
+// The quiet half of the briefing: what a session is told when the project it opened in holds no open row. The
+// archive is read newest-first and stops at the first checklist it can count, because an archived change is named
+// by a date-prefixed directory and reading every archive entry to find the last one is work the answer does not need.
+function quietBriefing(deps: Deps, work: WorkState, root: string, active: { change: string; counts: { done: number; open: number; total: number; share: number } } | null) {
+	if (work.briefedFor === root) return null;
+	const archiveDir = join(changesDir(deps, root), "archive");
+	let names: string[] = [];
+	try {
+		names = deps.listDir(archiveDir).filter((n) => !n.startsWith("."));
+	} catch {
+		names = [];
+	}
+	names.sort();
+	let recent = null;
+	for (let i = names.length - 1; i >= 0; i -= 1) {
+		const text = readOrEmpty(deps, join(archiveDir, names[i], "tasks.md"));
+		if (text === "") continue;
+		const c = core.countRows(text);
+		recent = { change: names[i], counts: { done: c.done, open: c.open, total: c.total, share: core.shareOf(c).percent ?? 0 } };
+		break;
+	}
+	work.briefedFor = root;
+	deps.log("openspec-work-briefing: quiet - the project holds no open row (active: " + (active ? active.change : "none") + ", most recent archive: " + (recent ? recent.change : "none") + "), handed to this session's first run unasked");
+	return {
+		customType: "openspec-work-briefing",
+		content: core.quietBriefingText({ active: active, recent: recent }),
+		display: false,
+		details: { change: active ? active.change : "", quiet: true, archived: recent ? recent.change : "", open: active ? active.counts.open : 0 },
 	};
 }
 

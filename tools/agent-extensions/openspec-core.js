@@ -850,6 +850,32 @@ function briefingText(facts) {
 	return lines.join("\n");
 }
 
+// The first run of a session in a project where the work is over: an archive where the changes went, or a
+// checklist with every row ticked. Silence is what this used to answer, and a session pays for it by reading the
+// planning tree with ls and cat (design D1). The state is short, and it names the doors the questions belong to.
+function quietBriefingText(facts) {
+	const f = facts || {};
+	const num = (v) => String(Number(v) || 0);
+	const lines = [VOICE];
+	lines.push("This session has not been told about the work in this project, so here it is: nothing is open.");
+	const active = f.active || null;
+	const recent = f.recent || null;
+	if (active) {
+		const c = active.counts || {};
+		lines.push("an active change sits in openspec/changes: " + String(active.change || "") + " - rows: " + num(c.done) + "/" + num(c.total) + " (" + num(c.share) + "%) closed, " + num(c.open) + " open of " + num(c.total) + "; its checklist hands no row.");
+	} else {
+		lines.push("openspec/changes holds no active change at all: the work that was here has been archived.");
+	}
+	if (recent) {
+		const c = recent.counts || {};
+		lines.push("the most recent change the archive holds: " + String(recent.change || "") + " - rows: " + num(c.done) + "/" + num(c.total) + " (" + num(c.share) + "%) closed, " + num(c.open) + " open of " + num(c.total) + ".");
+	} else {
+		lines.push("the archive holds no change either: this project keeps no finished work yet.");
+	}
+	lines.push("Do not read openspec/ with ls, cat or grep. Asks openspec_query { action: \"changes\" } for what is open, { action: \"list\", args: { specs: true } } for the specs, and openspec_work { action: \"next\", change: \"<name>\" } once a change is open.");
+	return lines.join("\n");
+}
+
 function chooseChange(facts) {
 	const f = facts || {};
 	const held = String(f.sessionChange || "").trim();
@@ -1414,6 +1440,7 @@ module.exports = {
 	pushHand: pushHand,
 	pushChoose: pushChoose,
 	briefingText: briefingText,
+	quietBriefingText: quietBriefingText,
 	cutHereDocs: cutHereDocs,
 	CREATES_ROOT: ["init"],
 };

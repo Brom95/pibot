@@ -1835,13 +1835,113 @@ test("the first run of a session in a project holding an open change is briefed 
 	// A later run of the same session gets no second briefing.
 	const later = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
 	assert.equal(later, null, "one briefing per session, not one per run: " + JSON.stringify(later));
-	// A project with no open change injects nothing at all.
+	// A project with a planning root and no open change is not a project with nothing to say: row 1.1 replaces
+	// the silence this test used to assert, because the silence is what a session pays for with ls and cat.
 	const empty = mkdtempSync(join(tmpdir(), "brief-empty-"));
 	mkdirSync(join(empty, "openspec", "changes"), { recursive: true });
 	const none = await workBriefing(depsOf(f), work)({ project: empty, firstRunOfSession: true });
-	assert.equal(none, null, "no open change, no briefing: " + JSON.stringify(none));
+	assert.ok(none, "a root with no open change is briefed with that state, not left silent: " + JSON.stringify(none));
+	assert.equal(none.customType, "openspec-work-briefing", "the same kind of message as an open change gets: " + none.customType);
+	assert.match(none.content, /no .*change is open|nothing is open/i, "and it says the work is not there: " + none.content);
 	rmSync(root, { recursive: true, force: true });
 	rmSync(empty, { recursive: true, force: true });
+});
+
+// The state on the other side of an archive. Every change ends by being archived, and the repository it leaves
+// behind holds no open change: that is the state the transcript of 2026-11-15 measured a session paying for with
+// ls and cat over the planning tree. Rows 1.1 and 1.2 write that state as something the first run is told.
+function archivedProject(name, tasks) {
+	const root = mkdtempSync(join(tmpdir(), "work-archived-"));
+	const dir = join(root, "openspec", "changes", "archive", name);
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "tasks.md"), tasks === undefined ? WORK_TASKS_CLOSED : tasks);
+	return root;
+}
+
+const WORK_TASKS_CLOSED = [
+	"# Tasks",
+	"",
+	"## 1. A group",
+	"",
+	"- [x] 1.1 A closed row",
+	"  - Verify: the closed row's own measurement.",
+	"  Measured 2026-11-15: 4 of 4.",
+	"- [x] 1.2 Another closed row",
+	"  - Verify: the count it prints.",
+	"  Measured 2026-11-15: 3 of 3.",
+	"",
+].join("\n");
+
+test("a project whose changes are all archived is briefed with the quiet state (1.1)", async () => {
+	const f = fakeDeps();
+	const root = archivedProject("2026-11-16-eta-change");
+	const work = makeWorkState();
+	const first = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	assert.ok(first, "a session that opens on an archived change is told so, instead of finding out with ls: " + JSON.stringify(first));
+	assert.equal(first.customType, "openspec-work-briefing", "the same kind of message the open state gets: " + first.customType);
+	assert.match(first.content, /no (active |open )?change is open|nothing is open/i, "it says the work is finished here: " + first.content);
+	assert.ok(first.content.indexOf("2026-11-16-eta-change") >= 0, "it names the most recent change the archive holds: " + first.content);
+	assert.match(first.content, /4\/4 \(100%\) closed|2\/2 \(100%\) closed/, "with the counts its checklist holds: " + first.content);
+	console.log("QUIET BRIEFING (archived) " + first.content.length + " characters: " + first.content.replace(/\n/g, " | "));
+	rmSync(root, { recursive: true, force: true });
+});
+
+test("an active change with every row closed is briefed with that state, and no row is invented (1.2)", async () => {
+	const f = fakeDeps();
+	const root = workProject("theta-change", { tasks: WORK_TASKS_CLOSED });
+	const work = makeWorkState();
+	const first = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	assert.ok(first, "a checklist with no open row is a state, not a reason to say nothing: " + JSON.stringify(first));
+	assert.match(first.content, /theta-change/, "it names the change the session opened on: " + first.content);
+	assert.match(first.content, /no open row|every row is closed|0 open of 2/, "it says which of its rows are open: " + first.content);
+	assert.ok(!/next row /.test(first.content), "and it hands no row as next when none is open: " + first.content);
+	console.log("QUIET BRIEFING (all closed) " + first.content.length + " characters: " + first.content.replace(/\n/g, " | "));
+	rmSync(root, { recursive: true, force: true });
+});
+
+// The bound the open briefing keeps is the bound the quiet one keeps too, and the point of naming the doors is
+// that the session stops reading the planning tree with ls and cat (row 1.3).
+test("the quiet briefing stays under the bound and names the doors by their calls (1.3)", async () => {
+	const f = fakeDeps();
+	const archived = archivedProject("2026-11-16-zeta-change");
+	const open = mkdtempSync(join(tmpdir(), "work-quiet-open-"));
+	mkdirSync(join(open, "openspec", "changes", "kappa-change"), { recursive: true });
+	writeFileSync(join(open, "openspec", "changes", "kappa-change", "tasks.md"), WORK_TASKS_CLOSED);
+	const lengths = [];
+	for (const [label, root] of [["archived", archived], ["all rows closed", open]]) {
+		const work = makeWorkState();
+		const brief = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+		assert.ok(brief, label + ": the quiet state is briefed");
+		lengths.push(brief.content.length);
+		assert.ok(brief.content.length < 700, label + ": the quiet briefing is small enough to pay once: " + brief.content.length + " characters");
+		assert.match(brief.content, /openspec_query \{ action: "changes" \}/, label + ": it names the project door by the call the session makes at it: " + brief.content);
+		assert.match(brief.content, /openspec_work \{ action: "next"/, label + ": and the work door by the call that asks a row: " + brief.content);
+		assert.match(brief.content, /Do not read openspec\//, label + ": and says plainly what not to do instead: " + brief.content);
+		console.log("QUIET BRIEFING LENGTH (" + label + "): " + brief.content.length + " characters");
+	}
+	rmSync(archived, { recursive: true, force: true });
+	rmSync(open, { recursive: true, force: true });
+});
+
+// The one-per-session guard is the same guard the open state runs on; the quiet state must not become a message
+// that arrives every run (row 1.4). And a directory with no planning at all gets no briefing of either kind.
+test("one quiet briefing per session, and none where there is no planning (1.4)", async () => {
+	const f = fakeDeps();
+	const root = archivedProject("2026-11-16-iota-change");
+	const work = makeWorkState();
+	const first = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	const second = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	const third = await workBriefing(depsOf(f), work)({ project: root, firstRunOfSession: true });
+	const handed = [first, second, third].filter((b) => b !== null).length;
+	assert.equal(handed, 1, "one quiet briefing per session, whatever the state carries: " + handed);
+	// A directory with no openspec at all: no briefing, and no invented root.
+	const bare = mkdtempSync(join(tmpdir(), "work-no-planning-"));
+	const bareWork = makeWorkState();
+	const none = await workBriefing(depsOf(f), bareWork)({ project: bare, firstRunOfSession: true });
+	assert.equal(none, null, "no OpenSpec root, no briefing of either kind: " + JSON.stringify(none));
+	console.log("QUIET BRIEFINGS per session: " + handed + "; over a directory with no planning: " + (none === null ? 0 : 1));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(bare, { recursive: true, force: true });
 });
 
 // The rule the pushing at the settle boundary leans on, asked before the loop exists: which change a run's
