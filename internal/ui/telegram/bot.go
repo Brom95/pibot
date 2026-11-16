@@ -3697,7 +3697,11 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 		if err != nil {
 			return err
 		}
-		return b.Send(ctx, msg.Chat.ID, StatusLine(st, b.CurrentProject(msg.Chat.ID)))
+		answer := StatusLine(st, b.CurrentProject(msg.Chat.ID))
+		if work := b.statusWorkAnswer(ctx, msg.Chat.ID); work != "" {
+			answer += "\n" + work
+		}
+		return b.Send(ctx, msg.Chat.ID, answer)
 	case "compact":
 		if err := b.prompts.Compact(ctx, msg.Chat.ID, "Compact context"); err != nil {
 			return err
@@ -3746,6 +3750,42 @@ func (b *Bot) HandleUpdate(ctx context.Context, u *telegram.TelegramUpdate) erro
 	default:
 		return b.HandlePrompt(ctx, msg)
 	}
+}
+
+// statusWorkAnswer is the work part of the reader's /status answer: the change the project's work stands on,
+// how far its task rows have come, what its goal says, and who holds it. It answers "" when there is nothing
+// to say - a project with no open change, or a chat whose project is not an OpenSpec project - so the rest of
+// the answer keeps the shape the reader knows. A planning read that failed is said in the reader's own words:
+// a damaged planning directory and a quiet one are different facts.
+func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
+	if b.work == nil {
+		return ""
+	}
+	answer, err := b.work.WorkForChat(chatID)
+	if err != nil {
+		log.Printf("pibot: the planning state of chat %d's project could not be read for /status: %v", chatID, err)
+		return StatusWorkAnswer(StatusWork{Unreadable: err.Error()})
+	}
+	if answer.None {
+		return ""
+	}
+	if answer.Several {
+		return StatusWorkAnswer(StatusWork{Several: true, Names: answer.Names})
+	}
+	return StatusWorkAnswer(StatusWork{
+		Change:        answer.Change.Name,
+		HasChecklist:  answer.Change.HasChecklist,
+		Closed:        answer.Change.Closed,
+		Total:         answer.Change.Total,
+		Share:         answer.Change.Share,
+		GoalState:     answer.Change.GoalState,
+		GoalReason:    answer.Change.GoalReason,
+		GoalHands:     answer.Change.GoalHands,
+		BlockedOnRow:  answer.Change.BlockedOnRow,
+		Holder:        answer.Change.Holder,
+		HeldHere:      answer.HeldHere,
+		HeldElsewhere: answer.HeldElsewhere,
+	})
 }
 
 // HandleInfo answers /info with the working directory and binary version.

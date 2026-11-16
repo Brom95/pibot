@@ -189,6 +189,20 @@ const (
 	// total, and the word that says what the two numbers count. A bare "12/40" in a line that already carries
 	// token counts and a context percentage would read as one more number of an unknown kind.
 	StatusLineRowsProgress Code = "status-line-rows-progress"
+	// The /status answer about a project's work: the change the work stands on, the share of its task rows
+	// closed, what its goal says and on whose hands, who holds the change, and the two cases where the answer
+	// says it cannot name one change - several open with nothing naming one, and a planning state that could
+	// not be read. Every one of these is a sentence, so every one is a code.
+	StatusWorkChangeLine      Code = "status-work-change-line"
+	StatusWorkRowsLine        Code = "status-work-rows-line"
+	StatusWorkNoChecklistLine Code = "status-work-no-checklist-line"
+	StatusGoalLine            Code = "status-goal-line"
+	StatusGoalHandsLine       Code = "status-goal-hands-line"
+	StatusGoalRowLine         Code = "status-goal-row-line"
+	StatusHolderOtherLine     Code = "status-holder-other-line"
+	StatusHolderHereLine      Code = "status-holder-here-line"
+	StatusWorkSeveralLine     Code = "status-work-several-line"
+	StatusWorkUnreadableLine  Code = "status-work-unreadable-line"
 	// StatusLineEnabled and StatusLineVisibility label the two toggles the statusline submenu
 	// offers; ToggleOn and ToggleOff are the words those toggles carry. They are separate from the
 	// detail levels' off word because a setting's state and a level's name are different things that
@@ -354,6 +368,16 @@ var sentences = map[Code]string{
 	StatusLineElementChange:    "Change ▸",
 	StatusLineElementProgress:  "Progress ▸",
 	StatusLineRowsProgress:     "%d/%d rows",
+	StatusWorkChangeLine:       "Work stands on: %s",
+	StatusWorkRowsLine:         "%d of %d rows closed (%d%%)",
+	StatusWorkNoChecklistLine:  "No task rows written yet.",
+	StatusGoalLine:             "Goal: %s",
+	StatusGoalHandsLine:        "It waits in the hands of: %s",
+	StatusGoalRowLine:          "The row it waits on: %s",
+	StatusHolderOtherLine:      "Held by another session: %s, not this chat's",
+	StatusHolderHereLine:       "Held by this chat's session",
+	StatusWorkSeveralLine:      "Several changes are open and nothing names which one: %s",
+	StatusWorkUnreadableLine:   "The project's planning state could not be read: %s",
 	StatusLineEnabled:          "Enabled",
 	StatusLineVisibility:       "Visibility",
 	ToggleOn:                   "on",
@@ -910,6 +934,80 @@ func Labelled(label Code, value string) string {
 // reader the same word the callback carries, and changing that is a wording decision of its own.
 func ElementHeader(element string) string {
 	return element + ":"
+}
+
+// StatusWork is what the /status answer knows about a project's work, in primitives: the bridge maps the
+// centre's answer into it, so the wording table names no port type and no planning file, and the answer can be
+// composed without a caller holding a struct from another package.
+type StatusWork struct {
+	// Unreadable is the planning reader's own words when the read failed. It comes before the other cases: a
+	// project whose planning state could not be read is not a project with nothing open, and the reader is
+	// told which of the two this is.
+	Unreadable string
+	// Several and Names: more than one open change and nothing in them naming which one the work stands on.
+	Several bool
+	Names   []string
+	// Change and its counts. HasChecklist false means the change has no task rows yet, and then no share is
+	// said: a share of nothing is not a fact a reader can act on.
+	Change       string
+	HasChecklist bool
+	Closed       int
+	Total        int
+	Share        int
+	// GoalState is what the change's record says about its goal. GoalReason, GoalHands and BlockedOnRow are
+	// what it gives with a goal that is not moving on its own - and a reader who sees "blocked" with a reason
+	// and hands knows the difference between a slow agent and an agent waiting on them.
+	GoalState    string
+	GoalReason   string
+	GoalHands    []string
+	BlockedOnRow string
+	// Holder and which side of this chat it is on. Another session's counts are that session's progress.
+	Holder        string
+	HeldHere      bool
+	HeldElsewhere bool
+}
+
+// StatusWorkAnswer composes the part of the /status answer that speaks about a project's work. An empty answer
+// means there is nothing to say - the project holds no open change - and the caller leaves the answer it had,
+// so a quiet project reads to its reader exactly as it did before these lines existed.
+func StatusWorkAnswer(w StatusWork) string {
+	if w.Unreadable != "" {
+		return fmt.Sprintf(Sentence(StatusWorkUnreadableLine), w.Unreadable)
+	}
+	if w.Several {
+		return fmt.Sprintf(Sentence(StatusWorkSeveralLine), strings.Join(w.Names, ", "))
+	}
+	if w.Change == "" {
+		return ""
+	}
+	lines := []string{fmt.Sprintf(Sentence(StatusWorkChangeLine), w.Change)}
+	if w.HasChecklist {
+		lines = append(lines, fmt.Sprintf(Sentence(StatusWorkRowsLine), w.Closed, w.Total, w.Share))
+	} else {
+		lines = append(lines, Sentence(StatusWorkNoChecklistLine))
+	}
+	if w.GoalState != "" {
+		state := w.GoalState
+		if w.GoalReason != "" {
+			state += " - " + w.GoalReason
+		}
+		lines = append(lines, fmt.Sprintf(Sentence(StatusGoalLine), state))
+		if len(w.GoalHands) > 0 {
+			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalHandsLine), strings.Join(w.GoalHands, ", ")))
+		}
+		if w.BlockedOnRow != "" {
+			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalRowLine), w.BlockedOnRow))
+		}
+	}
+	if w.Holder != "" {
+		switch {
+		case w.HeldElsewhere:
+			lines = append(lines, fmt.Sprintf(Sentence(StatusHolderOtherLine), w.Holder))
+		case w.HeldHere:
+			lines = append(lines, Sentence(StatusHolderHereLine))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // StatusLineProgress is the share of an OpenSpec change's task rows that are closed, as the status line shows

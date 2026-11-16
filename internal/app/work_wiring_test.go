@@ -70,7 +70,7 @@ func wiredRootManagerTwo(t *testing.T, chatID int64, projectDir, session string,
 // 8.3 over the wired root: the daemon answers the change this repository's own work stands on, with the counts
 // its checklist holds. The counts are counted here by a scan of the file, not by asking the reader back what
 // it read, so the wiring is measured against the file and not against itself.
-func TestTheWiredRootAnswersThisRepositorysOwnPlanningState(t *testing.T) {
+func TestTheWiredRootAnswersThePlanningStateOfItsOwnRepository(t *testing.T) {
 	root := repoRoot(t)
 	changesDir := filepath.Join(root, "openspec", "changes")
 	entries, err := os.ReadDir(changesDir)
