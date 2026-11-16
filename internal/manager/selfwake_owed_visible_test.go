@@ -19,6 +19,7 @@ func TestAWakeOwedToTheConversationNamesItsAgeAndTheDoorTheReaderHas(t *testing.
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("PIBOT_SYSTEMD_UNIT", "pibot.service")
+	t.Setenv("PIBOT_RESTART_CONTROL", "systemctl --user restart pibot.service")
 	dir := "/media/brom/storage/Projects/personal/pibot"
 	asked := time.Now().Add(-90 * time.Second)
 	ask := "читатель выбрал «перезапусти host сейчас»"
@@ -55,5 +56,31 @@ func TestAWakeOwedToTheConversationNamesItsAgeAndTheDoorTheReaderHas(t *testing.
 	}
 	if countLines(logs, "unit pibot.service, the control is systemctl --user restart pibot.service") != 1 {
 		t.Fatalf("the owed wake-up did not name the unit and the control the reader can pull: %q", logs.String())
+	}
+}
+
+// TestADeploymentThatRecordedNoControlStillNamesAUnit keeps the other half honest: a unit written before the
+// installer recorded these two facts still gets a journal line the reader can act on, and the centre never
+// invents the mechanism it is not allowed to know.
+func TestADeploymentThatRecordedNoControlStillNamesAUnit(t *testing.T) {
+	logs := captureLog(t)
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("PIBOT_SYSTEMD_UNIT", "")
+	t.Setenv("PIBOT_RESTART_CONTROL", "")
+	dir := "/media/brom/storage/Projects/personal/pibot"
+	asked := time.Now().Add(-time.Minute)
+	ask := "читатель выбрал «перезапусти host сейчас»"
+
+	m := NewManager("", nil, "", 2)
+	writeSelfRestartMarker(t, dir, asked, 10*time.Minute, ask)
+	m.noteSelfWake(convOf(21), owedSelfWake{Ask: ask, At: asked, Dir: dir})
+	if _, held := m.takeSelfWake(convOf(21)); !held {
+		t.Fatal("the drive did not take the wake-up it was owed")
+	}
+	m.settleSelfWake(convOf(21), false)
+
+	if countLines(logs, "unit pibot.service, the control is the restart of pibot.service through the unit manager") != 1 {
+		t.Fatalf("a deployment with no recorded control named neither a unit nor a control: %q", logs.String())
 	}
 }

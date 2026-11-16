@@ -360,16 +360,25 @@ func (m *Manager) emitSelfWakeOwedReport(conv contract.ConversationID, wake owed
 		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: time.Since(wake.At)}}, "")
 }
 
-// selfWakeUnitNames answers what the reader can pull when he decides the wait has run long enough: the unit this
-// bridge runs under, and the control that restarts it. The installer records the unit in the unit itself, which is
-// the honest source; the default names this deployment, so a unit written before that record still says something
-// a reader can act on rather than nothing.
+// selfWakeUnitNames answers what the reader can pull when he decides the wait has run long enough: the unit
+// this bridge runs under and the control that restarts it. Both are read from what the installer recorded in the
+// unit, never composed here: the guard TestNoRunIsOfferedTheRestartPath (internal/ui/telegram/restart_test.go)
+// exists because the mechanism belongs to the door at the composition root, and it named my first version for
+// spelling the command in the centre. What the centre may do is name the data it was handed, and say plainly when
+// a deployment predates the record.
 func selfWakeUnitNames() (unit, control string) {
-	name := os.Getenv("PIBOT_SYSTEMD_UNIT")
-	if name == "" {
-		name = "pibot.service"
+	unit = os.Getenv("PIBOT_SYSTEMD_UNIT")
+	if unit == "" {
+		// The installer of 2026-11-16 did not record the unit name, so a running unit may not have it. This
+		// default is the data the installer writes today, not a mechanism, and saying a unit the reader can
+		// look up beats saying nothing he can act on.
+		unit = "pibot.service"
 	}
-	return name, "systemctl --user restart " + name
+	control = os.Getenv("PIBOT_RESTART_CONTROL")
+	if control == "" {
+		control = "the restart of " + unit + " through the unit manager, which /reboot asks of the door"
+	}
+	return unit, control
 }
 
 // selfWakePromptFor hands the wake-up to a session that is starting for its own reasons - the reboot path of

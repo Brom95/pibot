@@ -269,6 +269,10 @@ Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"
 # journal names this unit and the control that restarts it, so a reader who decides the wait has run long enough
 # does not have to search the machine for the name of the thing to stop.
 Environment=PIBOT_SYSTEMD_UNIT="${SERVICE_NAME}.service"
+# The same fact in the form the reader can type: the centre is not allowed to know how a restart is performed
+# (the guard named in TestNoRunIsOfferedTheRestartPath keeps that path at the composition root), so the control is
+# recorded here and only repeated there.
+Environment=PIBOT_RESTART_CONTROL="systemctl --user restart ${SERVICE_NAME}.service"
 # The journal keeps the decisions a run made, not the stream inside it: a delta of a message or of a tool argument is
 # not written, and neither is a second record of an event the handler already wrote. Uncomment this line when the thing
 # to reproduce is what the wrapper does with a delta; every agent event is logged again, as it was before that rule.
