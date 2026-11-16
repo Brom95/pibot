@@ -21,10 +21,12 @@ const deps = {
   runCli,
   stat: async (p) => { try { const st = statSync(p); return { mtimeMs: st.mtimeMs, size: st.size }; } catch { return null; } },
   readFile: async (p) => readFileSync(p, "utf8"),
+  readBytes: async (p) => { try { return readFileSync(p); } catch { return null; } },
 };
 
 for (const [label, action, args] of [
   ["what does the unit run, and does the process carry it", "state", { unit, scope: "user" }],
+  ["does the artifact on disk carry this marker in its own bytes", "state", { unit, scope: "user", marker: process.argv[3] || "richPayloadParts" }],
   ["a window where nothing matches", "count", { unit, pattern: "no-shape-of-this-question-at-all", since: "2h" }],
   ["the same reading with the pattern anchored against quoted payload", "find", { unit, pattern: "draft replayed", since: "6h", anchor: true, cap: 3 }],
   ["the repetition of the window, folded", "fold", { unit, since: "4h", cap: 6 }],
