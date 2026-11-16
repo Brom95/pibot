@@ -1,0 +1,87 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/openspec/workstate.go",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "recordShape in workstate.go (about line 276) mirrors the goal entry: the Go side must decode the new fields or the reader's status line loses the goal state altogether.",
+        "renderWork in openspec-core.js (about line 577) is the record's only writer - the setter and the moment belong there, not in a caller that happens to know the session's name."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "Two answers report a goal state: the work door's own state/next text and the reader's status line, which reaches it through chatwork.go. Only one of them is the tool's text; the row asks for both."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "The pushing at a run's boundary already exists (the change-work-continuity requirement names it); the gap is the reader's message path, so look where a reader prompt is composed before it reaches the agent.",
+        "Trap: a message that carries a row must not also be pushed at its own boundary - assert one carry per run, or the session reads the same row twice."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "Build the fixture in the shape the machine measured: the run ends by the death of its process, with the empty run_end the journal printed at 20:39:08 and 20:50:44, and not by a clean settle."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/manager/chatwork.go"
+      ],
+      "notes": [
+        "GoalState, GoalReason and GoalHands already reach the status wording (about line 967): the agent-set and reader-set states must read differently in words the reader can act on.",
+        "The telegram package tests wording by rendering the line and comparing text, which is the shape this row's test follows."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "A row whose block names the reader's hands (the block entry's whose field) is never cleared by his words; the difference to test is the named hands in the answer, not the state value."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The clearing reads the setter from row 1.1's record entry: the agent's own harness session name marks a state as the agent's, and anything else (the reader, another chat) is kept.",
+        "The answer that clears quotes the reason the agent wrote, so the reader sees what was overridden rather than a silent state change."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "The scenario that a run the reader stopped is not begun again is already written in the existing requirement; keep that answer byte-for-byte and assert it, so the new carry cannot widen into a restart."
+      ]
+    }
+  }
+}

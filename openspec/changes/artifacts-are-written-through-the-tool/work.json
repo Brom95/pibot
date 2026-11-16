@@ -1,0 +1,103 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader's request of 2026-11-16 asks for a writing door whose task rows cannot be created without the context found at explore. This change is worked first because its rule shapes how the second change (work-resumes-on-the-readers-word) writes its own rows.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The read door builds a CLI command (buildArgv, fillsRoot); artifacts are files, so the writing actions must not shell out - they write through the same root resolution the read door uses, and a store id stays an argument (args.store), never a flag copied from prose.",
+        "workbench.ts is where a tool is registered and described: the reader's rule allows rewriting an existing tool's description in the same change, and this row needs that, not an appendix."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The spec's REMOVED requirement ('The two doors say which questions belong to which') is replaced by one covering three doors: this row is where the replacement becomes visible in the descriptions an agent reads first.",
+        "Trap: a description that names a door but not the call for the missing question leaves the agent calling a read door with a write - the scenario 'No question lives at two doors' is what fails first."
+      ]
+    },
+    "2.4": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "nextTask (~line 693) reads tasks.md and the record together: if the record entry lands under a number the checklist does not hold, the next answer silently drops the context - assert the number is the checklist's, not the caller's."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The file's own shape is already parsed: parseTasks, findRow, indentOf, verifyTail. The written row reuses those three rather than a constant indent or a counter, and the group's next number comes from the parsed rows of that group.",
+        "The existing rows must stay byte-identical: a re-rendered file reorders notes and evidence, which is how a writer can silently rewrite a whole change's checklist."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "renderWork (~line 577) and parseWork (~line 520) are the only writers and readers of the record; reuse renderWork so stale-entry pruning (staleWorkEntries) still runs instead of a hand-written JSON blob.",
+        "A record write that fails must roll the checklist back to its previous bytes - the design's 'one act' decision is measured by a fixture whose record file is unwritable."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
+      ],
+      "notes": [
+        "renderClose (~line 416) is today's only checklist writer and it never refuses for missing context; the refusal must use the Verify line the CALLER supplied, since the row is not in the file yet.",
+        "The refusal must not half-write: the checklist bytes are asserted unchanged after the call, which is why 2.2's single-act write cannot be bolted on afterwards."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "install.sh"
+      ],
+      "notes": [
+        "AGENTS.md is installed to ~/.pi/agent/AGENTS.md by install.sh; editing the source without re-running the installer makes install.sh --check answer 'differs', which is the verdict the evidence must quote."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-skills/openspec-artifact-writing/SKILL.md",
+        "install.sh"
+      ],
+      "notes": [
+        "Keep the skill's shape rules; only its hand-writing commands go. Skills are installed by install.sh, so the copy under ~/.pi/agent/skills is what --check compares."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Measurement row: openspec_query with kind=proposal and kind=design answers the CLI's own section names; the written files' headings are read back from the files and the evidence quotes both lists side by side."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The capability list is the read door's own answer (action list with the specs filter), not a second walk of the tree; a delta under an unknown capability writes its file today and the archive then syncs nothing."
+      ]
+    }
+  }
+}
