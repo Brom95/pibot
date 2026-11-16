@@ -2,60 +2,62 @@
 
 ## Why
 
-The reader tapped an accepted self-restart ask at 16:29:07 on 2026-11-16 and the chat went silent for seven
-minutes. The journal of `pibot.service` tells the sequence exactly, and every part of it contradicts a requirement
-this project already states:
+The reader tapped an accepted self-restart ask at 16:29:07 on 2026-11-16 and the conversation did not speak again
+until **16:35:58** - 6 min 51 s later, and only because he stopped the unit himself from a console and systemd had
+to kill the process to finish doing it. `design.md` carries the stamps, the derived waits and the journal readings
+they came from; the shape of the failure is this:
 
-- 16:29:07 - the ask was accepted, the marker `74f158241a1ea1ac.json` was written with a 10m window.
-- 16:29:28 - pi's stderr: `self-restart: the run settled with the ask armed: pi is asked to shut down now, and the
-  reader's answer went out before it`.
-- 16:29:31 - the bridge drove the wake-up line into the conversation and wrote `74f158241a1ea1ac.wake.json` with
-  `spentMs=1794835771346`: the obligation was consumed 24 seconds after the ask, while the next process of the
-  conversation had not started and never started on its own.
-- 16:29:31 to 16:32:36 - nothing. The bridge kept polling, delivering drafts and answering updates, so the chat was
-  not down: it was waiting for a wake-up that had already been marked spent.
-- 16:32:36 - the reader stopped the unit himself: `Stopping pibot.service - pi Telegram bot bridge...`. The bridge
-  drained: `drain: waiting up to 2m0s for 1 run(s) in flight`, then `drain: 1 run(s) still unsettled after the
-  grace, asking the agent adapter to end their turns`, then `drain: giving up on chat 123456789 after
-  20.183855308s: the run outlived the delivery its ended turn was promised` and `second signal, exiting without
-  waiting for the drain`.
-- 16:32:56 to 16:35:57 - the process that had just said it was exiting did not exit. `pibot.service: State
-  'stop-sigterm' timed out. Killing.` then `Killing process 1489592 (pibot) with signal SIGKILL.` then `Stopped
-  pibot.service`, and `restartable, rebuild happens in /media/brom/storage/Projects/personal/pibot` at 16:35:58.
-- The conversation resumed only in the fresh process (MainPID 1515056 started 16:35:57, the session's `pi` pid
-  1515082 started 16:35:58) - 6 minutes 50 seconds after the tap, and only because the reader forced a stop whose
-  three-minute `stop-sigterm` phase ended in a SIGKILL.
+- The host ended as asked at 16:29:28, the bridge raised a fresh process 24 s later, drove the wake-up line into the
+  chat, spent the debt - and that woken process died **in the same second it began**, leaving
+  `onProcessExit … status="running" draft="3"` and `run_end … text=""`: an empty ending for a run that never wrote
+  anything.
+- The record of that run stood with no process behind it. The reader's own message at **16:30:59** (he was quoting
+  my wake-up line back: "but it did not start any work") produced no session, no run and no answer; his emergency
+  control `/reboot` at **16:31:16** produced no journal line of any kind** - no cut, no record closed, no replacement
+  asked, no reply.
+- At **16:32:36** he stopped the unit. The drain found "1 run(s) in flight" - the record of a process that had been
+  dead for 176 s - spent its grace and its cut on it, gave up after 20.18 s and printed `second signal, exiting
+  without waiting for the drain`. The process then stood alive for **3 min 01 s** more until
+  `State 'stop-sigterm' timed out. Killing.` and `Killing process 1489592 (pibot) with signal SIGKILL.` at 16:35:57.
+- The bounds that let that happen are read from the live unit: `TimeoutStopSec=180`,
+  `PIBOT_DRAIN_WINDOW_SECONDS=120`, `Restart=on-failure`. Over the same 14 days the unit reached `Stopped` **148**
+  times, and the main binary was killed by the supervisor's timer exactly once - this time.
 
-Two failures are visible to the reader in that sequence. The first: a wake-up that was declared spent in the process
-that armed it, leaving the conversation waiting for a next process that nothing started, with nothing in the chat
-saying what is being waited for or what control the reader may reach for. The second: a stop that announced it was
-exiting and then stood alive for three minutes until systemd killed it, which is what made the restart feel hung and
-made the service unreadable by hand.
+Four requirements this project already ships were not met in that sequence, and one shape is not covered at all: the
+run's record was left unsettled behind an ending, the reader's next message found no host, the emergency ask acted
+in no pass, the init system's timer is what ended the run, and nothing states what happens to a run whose agent
+process dies while it is still running and nobody asked for a cut.
 
 ## What Changes
 
-- The owed wake-up of a self-restart is spent when the next process of that conversation begins its run, not when the
-  settling process notices the armed ask.
-- While a wake-up is owed and has not been reached, the conversation and the journal say what is owed, how long it
-  has waited, and which unit and control the reader can use - a reader who wants to move the service by hand is not
-  left to guess it.
-- A stop that has given up on a run leaves the process inside the bound that control names; standing until
-  `TimeoutStopSec` spends itself and systemd sends SIGKILL is treated as the defect it is, not as the normal end.
-- The drain window, the exit bound the bridge names, and the unit's stop timeout are read and made to agree, in that
-  order from smallest to largest.
+- A run whose agent process exited while it was still running is closed in that same pass, with its own outcome
+  line, so the chat never waits behind the record of a process that is gone - and the reader's next message reaches
+  a fresh host instead of sitting unanswered.
+- The self-restart wake-up debt is spent by a run that reached the conversation with something delivered, not by the
+  drive that picks it up; a woken process that ends empty re-owes it, bounded by the window the accepted ask wrote.
+- While a wake-up is owed, the conversation and the journal say what is owed, how long it has stood, and name the
+  unit and the control the reader can use - so a reader who wants to reach the service by hand is not left to guess
+  its name.
+- The emergency ask that finds such a dead record still ends in one pass with either a cut and a replacement, or a
+  line saying why neither happened.
+- After the drain gives up on a run, the process leaves inside the bound that leaving names, and the give-up line
+  prints the bound it ran inside; that bound is made the smallest of the three (its own bound < the drain window
+  120 s < `TimeoutStopSec` 180 s), and `install.sh` keeps them ordered.
 
 ## Capabilities
 
-- MODIFIED `agent-host-restart`: a self-restarted host wakes its own conversation with a prompt - the obligation is
-  spent at the start of the next process' run, and an owed wake-up that is waiting says so.
-- ADDED `agent-host-restart`: an owed wake-up names what it waits for and what the reader can reach.
-- MODIFIED `run-interruption`: standing still is not how a stop or a reboot spends its time - after the drain gives
-  up, the process must be gone within the bound that control names, with no `stop-sigterm` timeout spent.
+- MODIFIED `agent-host-restart`: *A self-restarted host wakes its own conversation with a prompt* - the debt is spent
+  at a delivered ending, and a woken process that ends empty does not spend it.
+- ADDED `agent-host-restart`: *An owed wake-up says what it waits for and what the reader can reach*.
+- MODIFIED `run-interruption`: *Standing still is not how a stop or a reboot spends its time* - after the give-up the
+  process must be gone before the supervisor's kill timer can fire, and the three bounds are read ordered.
+- ADDED `run-interruption`: *A run whose agent process ended is ended at that exit* - the record of a dead process is
+  not what a chat waits behind, and an emergency control is not blocked by it.
 
 ## Impact
 
-`internal/manager/drain.go` and the shutdown path it feeds, the self-restart marker and wake-up path (the code behind
-the `self-restart: armed` and `self-restart wake-up driven` lines), the agent-adapter shutdown hand-off, and the live
-unit's `TimeoutStopSec` against `PIBOT_DRAIN_WINDOW_SECONDS` (written by `install.sh`). Tests live with each of them;
-the last row of this change is a measured re-run of the same tap through the journal, since every number above came
-from the journal.
+`internal/manager/selfwake.go` (the debt and its `spentMs` record), `internal/manager/drain.go` (the give-up and what
+follows it), the `onProcessExit` handling of a running non-detached session, the second-signal path in
+`internal/app/app.go`, the emergency-ask handling pass in `internal/ui/telegram`, and `install.sh`, which writes two
+of the three bounds. Tests live with each of them. The last row is a measured re-run of the same tap through the
+journal, because every number in this proposal came from the journal and the fix has to be measured the same way.

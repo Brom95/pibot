@@ -6,8 +6,8 @@ The system SHALL, when the host of a conversation ends by its own accepted self-
 conversation in the next process from a wake-up prompt built from the ask that marker carries, and SHALL say in
 that conversation one line naming the wake-up, the age of the window and the ask that caused it. The obligation is
 owed once per accepted ask, and only to the conversation whose host ended that way. The obligation is spent at the
-moment the next process of that conversation begins the run built from it, and not before: a settling process that
-marks it spent while no next process has started has consumed a wake-up the conversation never received.
+ending of a run that reached the conversation with something delivered, and not at the moment the drive picks the
+debt up: a woken process that exits with an empty ending has delivered no wake-up, whatever it began.
 
 #### Scenario: The fresh process continues without waiting for a reader message
 
@@ -21,10 +21,18 @@ marks it spent while no next process has started has consumed a wake-up the conv
 - **WHEN** the session of that conversation starts again later for an ordinary reader message
 - **THEN** no wake-up prompt is sent and no wake-up line is said, the owed fact having been consumed by the first one
 
-#### Scenario: A wake-up is not spent by the process that armed it
+#### Scenario: A woken process that ends with nothing delivered does not spend the debt
 
-- **WHEN** the run that carried the accepted ask settles and no next process of that conversation has started
-- **THEN** the obligation stays owed, and the marker keeps the ask until a fresh process begins a run from it
+- **WHEN** the process started from the wake-up prompt exits while its run is still running, and the ending that
+  reaches the chat for that run carries no text
+- **THEN** the debt is owed again rather than spent, and the marker keeps the ask
+- **AND** the next start of that conversation offers the same wake-up, inside the window the accepted ask wrote
+
+#### Scenario: The retry stays inside the window one accepted ask wrote
+
+- **WHEN** a woken process ends without delivering, twice for one accepted ask
+- **THEN** the ask is not re-offered a third time while the window of that accepted ask still stands, and the
+  conversation is told that this ask's wake-up was given up on
 
 #### Scenario: A bridge restart the reader asked for is not woken by this requirement
 
@@ -36,20 +44,20 @@ marks it spent while no next process has started has consumed a wake-up the conv
 
 ### Requirement: An owed wake-up says what it waits for and what the reader can reach
 
-While a self-restart obligation is owed and no fresh process has begun a run from it, the system SHALL say in that
-conversation and in the journal what is owed, how long the ask has been waiting, and which systemd unit and which
-control the reader can use to move the service by hand. A reader who decides the wait has run long enough SHALL be
-able to learn both from the journal line the ask wrote, without searching the machine for the name of the thing to
-stop.
+While a self-restart obligation is owed and no run of that conversation has been woken from it to a delivered
+ending, the system SHALL say in that conversation and in the journal what is owed and how long it has stood, and
+SHALL name in the journal the unit that runs the bridge and the control the reader can use for it. A reader who
+decides the wait has run long enough SHALL be able to learn both from the journal of the moment, without searching
+the machine for the name of the thing to stop.
 
-#### Scenario: The wait is named, with its age
+#### Scenario: The wait is named with its age and its door
 
-- **WHEN** a self-restart obligation has been owed longer than the moment the settling process that armed it
-- **THEN** the conversation carries one line naming the owed wake-up and the age of the wait, and the journal
-  carries the same fact with the unit name and the control
+- **WHEN** a self-restart obligation has stood owed past the settling of the run that armed it
+- **THEN** the conversation carries one line naming the owed wake-up and the age of the wait
+- **AND** the journal carries the same fact with the unit name and the control named in words
 
-#### Scenario: A reader who stops the service is met by the wake-up, not by silence
+#### Scenario: A reader who moves the service by hand is met by the wake-up, not by silence
 
-- **WHEN** the reader stops or restarts the unit while the obligation is still owed
+- **WHEN** the reader stops or restarts that unit while the obligation is still owed
 - **THEN** the process that starts next begins the owed run from the ask, and the conversation is told that this
-  wake-up came from the ask it was already waiting on
+  wake-up answers the ask it was already waiting on

@@ -5,5 +5,89 @@
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
-  "tasks": {}
+  "tasks": {
+    "2.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "onProcessExit is internal/manager/manager.go:928; the idle branch at ~1003 is the correct handling of 16:29:28 and must stay asserted as it is.",
+        "The unsettled ledger a drain waits behind is Drain.runRecordsStillOpen (internal/manager/drain.go:405), so the test asserts the ledger, not only what the chat saw.",
+        "The measured shape to fail first: status=\"running\" draft=\"3\" at 16:29:31 closed run_end with empty text and left the record, which the drain counted 176s later."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/ui/telegram/bot.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "A chat's open run record is what orders that chat: a reader message arriving behind a record with no process is never raised into a host - that is the 16:30:59 silence.",
+        "The bound the answer must land inside is the quiet window a draft already keeps, not a new timer; say which constant that is in the test."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "The line owed while a debt stands must name the wait's age and, in the journal, the unit and the control in words - the reader's complaint was that he had no name for the thing to stop.",
+        "The unit name belongs to the deployment (install.sh writes PIBOT_RESTART_PROJECT_DIR beside it), so read it from the environment rather than hardcoding pibot.service."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/selfwake.go"
+      ],
+      "notes": [
+        "takeSelfWake (selfwake.go:187) writes .wake.json with spentMs the moment the drive picks the debt up; that is the spend that must move to a delivered ending.",
+        "driveSelfWake (selfwake.go:234) is a goroutine that opens a run; noteSelfRestartExit calls it, and it ran twice (16:29:28 and 16:29:31) - read why before making the debt re-owable.",
+        "The marker lives outside the process on purpose: the process that restarted is the one that must not restart again. The ten-minute window becomes the retry bound once a wake can be re-offered."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/restart.go",
+        "internal/ui/telegram/bot.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "/reboot is fetched and logged at 16:31:16 and then leaves no line at all: find the branch that swallowed it before writing the test, or the test will pin the wrong door.",
+        "openspec/specs/run-interruption/spec.md already requires 'An emergency ask with nothing held still cuts in one pass' (line 214+), so this row is a failing test on an existing requirement, not a new one."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "openspec/changes/restart-ends-the-host-and-stop-ends-the-bridge/design.md"
+      ],
+      "notes": [
+        "Measurement only: one accepted ask, then service_journal readings of the window - the reading must show no 'stop-sigterm' timeout, no SIGKILL, and a non-empty run_end for the woken run.",
+        "A self-restart of this session's host is the reader's word to give, so this row cannot close from the agent's own judgement."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "install.sh",
+        "internal/app/app.go",
+        "~/.config/systemd/user/pibot.service"
+      ],
+      "notes": [
+        "install.sh:137-139 and 263-264 write TimeoutStopSec and PIBOT_DRAIN_WINDOW_SECONDS into the unit; the live unit reads 180 and 120, and no bound of its own exists for the leaving.",
+        "The ordering to assert is: the process's own leaving bound < 120 < 180. Change it through the installer, never by hand on the unit file."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/app/app.go",
+        "internal/manager/drain.go"
+      ],
+      "notes": [
+        "app.go:324-325: the second signal calls cancel() and logs 'exiting without waiting for the drain' - and the process then lived 3m01s more until systemd killed it, so something inside bridge.Run(ctx) ignores the cancel: measure which wait, with the test red first.",
+        "giveUpOn is drain.go:559, called from Finish at drain.go:534; the give-up line is where the bound of the leaving gets printed."
+      ]
+    }
+  }
 }
