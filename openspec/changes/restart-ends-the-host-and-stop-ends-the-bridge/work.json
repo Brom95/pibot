@@ -75,7 +75,10 @@
     },
     "5.1": {
       "files": [
-        "openspec/changes/restart-ends-the-host-and-stop-ends-the-bridge/design.md"
+        "internal/manager/selfwake.go",
+        "internal/manager/manager.go",
+        "internal/ui/telegram/bot.go",
+        "internal/agent/pi/protocol.go"
       ],
       "notes": [
         "Measurement only: one accepted ask, then service_journal readings of the window - the reading must show no 'stop-sigterm' timeout, no SIGKILL, and a non-empty run_end for the woken run.",
@@ -84,7 +87,10 @@
         "The verdict line to read before anything is called live: artifact written 2026-11-16T14:56:06Z against process started 2026-11-16T14:12:03Z says the artifact on disk is newer than what runs, so the unit restart is what carries the fix.",
         "Partly measured already, and the next run should not repeat it: the artifact at ~/.local/bin/pibot was rebuilt to carry row 3.1's rule and the marker check read 1 occurrence of \"is spent: the run it opened reached the conversation with an answer\" (or the \"is owed again\" line) - the number in the note there is the one that was read.",
         "What is left is the live half: the unit must be restarted onto that artifact, then the same accepted self-restart ask re-run once, and the journal read for exactly one line about that ask and no repeat of its ending in the next process.",
-        "A bridge restart kills this chat's own host: that is now visible in the chat as \"the process behind that answer ended before it reached its ending; nothing was lost that had already been sent\", which is row 2.1's line and part of what 5.1 is looking for."
+        "A bridge restart kills this chat's own host: that is now visible in the chat as \"the process behind that answer ended before it reached its ending; nothing was lost that had already been sent\", which is row 2.1's line and part of what 5.1 is looking for.",
+        "Measured 2026-11-16 20:18:47-20:19:11 and the row does NOT pass: the ask was accepted at 20:18:47, the host ended at 20:19:06 (19 s, at the settle boundary, no stop-sigterm and no SIGKILL of the main process), and the wake-up was driven TWICE - 20:19:06 and 20:19:09 - with the second woken run ending \"emit run_end chat=123456789 draft=\"3\" text=\"\"\". The new visibility then worked as written: \"the self-restart wake-up of chat=123456789 is owed again: the run it opened reached the conversation with nothing, the ask of 2026-11-16T20:18:47+03:00 is 22s old; unit pibot.service, the control is systemctl --user restart pibot.service\", then at the second claim \"the self-restart wake-up of chat=123456789 is given up on: 2 wake-up(s) of the ask ... reached the conversation with nothing\".",
+        "What to diagnose first, in order: (a) the double drive - the exit path drove the wake-up at 20:19:06 and again at 20:19:09, and the reader saw two wake notices for one tap; (b) the woken host ending with an empty text: at the same second the bridge logged \"the run journal opens a record for chat 123456789 at its run start: no door wrote one\", which is the unwired run-record door named long ago in Run's own comment (row 12.9 of layered-module-architecture) and is the likely reason the woken run left no ending to settle on.",
+        "Do not close this row from a test: its Verify line is the live reading, and the reading quotes text=\"\" for the woken run. The seconds between the tap and the fresh process (19 s) and the absence of a kill timer ARE measured and can be reused when the delivery half is fixed."
       ]
     },
     "4.2": {
