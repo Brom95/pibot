@@ -1,9 +1,9 @@
 {
   "goal": {
     "state": "paused",
-    "reason": "Resumed 2026-11-16 at the reader's word after he looked at the finished half in chat. The work is being carried on now; the state stays paused only because an active goal names the session holding the change and this restarted process is given no session to name (openspec_work refuses active without one).",
+    "reason": "Row 4.2 closed at commit b033252 and the reader looked at the rendered result in chat; the tooling change the-goal-keeps-up-with-the-work is the work being carried on now, and this project carries one active goal.",
     "at": "2026-11-16",
-    "holder": ""
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
   "tasks": {
     "1.1": {

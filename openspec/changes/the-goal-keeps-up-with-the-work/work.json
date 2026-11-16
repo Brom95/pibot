@@ -1,0 +1,11 @@
+{
+  "goal": null,
+  "tasks": {
+    "2.4": {
+      "files": [],
+      "notes": [
+        "The wiring test was renamed to the name this row's Verify line asks for: 'row close reports the goal it moved (2.4)', and the file re-ran at 97 tests, 97 pass, 0 fail after the rename."
+      ]
+    }
+  }
+}

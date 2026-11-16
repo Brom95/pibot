@@ -2143,7 +2143,7 @@ test("the holder of an active goal is the session the harness names, not the sub
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
-test("a row close moves the goal and names the record line it wrote (2.4)", async () => {
+test("row close reports the goal it moved (2.4)", async () => {
 	const root = scratchProject(["one-change"]);
 	const f = fakeDeps();
 	f.deps.sessionId = () => "";
