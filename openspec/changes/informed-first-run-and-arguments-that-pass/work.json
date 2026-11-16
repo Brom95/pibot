@@ -85,6 +85,26 @@
       "notes": [
         "The record is written by the door's note action, never by hand; the preflight then reads it back and the next-task answer quotes it."
       ]
+    },
+    "6.2": {
+      "files": [
+        "tools/agent-extensions/",
+        "tools/agent-skills/",
+        "tools/measure/",
+        "internal/"
+      ],
+      "notes": [
+        "The four runners are node --test tools/agent-extensions/, node --test tools/agent-skills/, node --test tools/measure/, go test ./... . Quote each count from its own run, and ask the strict validation through row 3.2's door."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-skills/install.sh"
+      ],
+      "notes": [
+        "Both installers take --check. The extension has four declared files; the skills six. Nothing differing and nothing missing is the answer to quote."
+      ]
     }
   }
 }
