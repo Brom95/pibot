@@ -1,6 +1,9 @@
 // The tool has to be on the surface a session actually builds, not only in a module a test imports. The fake
-// runner here stands in for the machine: it answers one journalctl read, and the answer the tool returns is the
-// core's answer, reached through the injected runner.
+// runner here stands in for the machine's own program: it answers one journalctl read, and the answer the tool
+// returns is the core's answer reached through that program. Since row 1.3 of
+// the-journal-tool-runs-journalctl-and-systemctl the journal readings start `journalctl` instead of being handed
+// to the OpenSpec CLI's argument line, so the override is runProgram: overriding runCli here would let a real
+// journalctl run and answer with the machine's journal instead of the fixture's one line.
 
 import test from "node:test";
 import assert from "node:assert";
@@ -8,7 +11,7 @@ import { makeDeps, makeWorkState, makeHostRestartState, buildTools } from "./wor
 
 function build(overrides) {
 	const deps = makeDeps(Object.assign({
-		runCli: async () => ({
+		runProgram: async () => ({
 			code: 0,
 			stdout: JSON.stringify({ __REALTIME_TIMESTAMP: "1700000000000000", MESSAGE: "bot: draft replayed chat=1 quiet=30s", _PID: "1" }) + "\n",
 			stderr: "",
@@ -41,4 +44,54 @@ test("an unknown action is refused with the actions the tool does answer", async
 	assert(text.includes("unknown action"), text);
 	assert(text.includes("fold"), text);
 	assert(res.details && res.details.refused === true, "an unknown action must be marked refused: " + JSON.stringify(res.details));
+});
+
+// Rows 1.1 and 1.2 of openspec/changes/the-journal-tool-runs-journalctl-and-systemctl. The fake runner below
+// records the program the tool asked the machine to start, which is the thing the older fake never looked at -
+// and while it did not look, the wiring sent every journal and unit reading to the OpenSpec binary as an argument
+// line. Measured on this machine 2026-11-16: the tool answered "journalctl refused the reading (exit 1): error:
+// unknown command 'journalctl'" for a window and "unit pibot.service is not loaded ... unknown command 'systemctl'"
+// for a unit, on a machine that has both programs.
+
+function buildWithStarted(overrides) {
+	const started = [];
+	const deps = makeDeps(Object.assign({
+		runProgram: async (argv) => {
+			started.push(argv);
+			if (argv[0] === "systemctl" && argv.indexOf("show") >= 0) {
+				return { code: 0, stderr: "", killed: false, stdout: [
+					"Id=pibot.service", "LoadState=loaded", "ActiveState=active", "SubState=running",
+					"MainPID=1", "NRestarts=0", "ActiveEnterTimestamp=Mon 2026-11-16 15:59:14 MSK",
+					"ExecStart={ path=/home/brom/.local/bin/pibot ; argv[]=/home/brom/.local/bin/pibot ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] }",
+				].join("\n") + "\n" };
+			}
+			if (argv[0] === "systemctl") {
+				return { code: 0, stderr: "", killed: false, stdout: "pibot.service loaded active running pi Telegram bot bridge\n" };
+			}
+			return { code: 0, stderr: "", killed: false, stdout: JSON.stringify({ __REALTIME_TIMESTAMP: "1700000000000000", MESSAGE: "bot: draft replayed chat=1 quiet=30s", _PID: "1" }) + "\n" };
+		},
+		// The runner every OpenSpec tool uses. A journal reading that reaches it is the bug: the program there is
+		// the OpenSpec CLI, which answers "unknown command" for journalctl and systemctl alike.
+		runCli: async (argv) => ({ code: 1, stdout: "", stderr: "error: unknown command '" + argv[0] + "'", killed: false }),
+	}, overrides || {}));
+	const tools = buildTools(deps, makeHostRestartState(), makeWorkState());
+	return { tool: tools.find((t) => t.name === "service_journal"), started };
+}
+
+test("the journal tool starts journalctl, not another program's argument line", async () => {
+	const { tool, started } = buildWithStarted();
+	const res = await tool.execute("p1", { action: "count", unit: "pibot.service", pattern: "draft replayed", since: "1h" }, undefined, undefined, {});
+	const text = res.content.map((c) => c.text).join(" ");
+	assert(started.length >= 1, "no program of the machine was started; the reading went to: " + text.slice(0, 200));
+	assert.equal(started[0][0], "journalctl", "the program started for a journal window is not journalctl: " + JSON.stringify(started[0]));
+	assert(!text.includes("unknown command"), "the answer is another program's words: " + text.slice(0, 200));
+});
+
+test("the unit readings start systemctl with the scope the call asked for", async () => {
+	const { tool, started } = buildWithStarted();
+	await tool.execute("p2", { action: "units", unit: "pibot.service", scope: "user" }, undefined, undefined, {});
+	await tool.execute("p3", { action: "state", unit: "pibot.service", scope: "user" }, undefined, undefined, {});
+	const vectors = started.filter((argv) => argv[0] === "systemctl");
+	assert(vectors.length >= 2, "the unit readings started no systemctl: " + JSON.stringify(started));
+	for (const argv of vectors) assert(argv.includes("--user"), "the scope flag did not ride with the reading: " + JSON.stringify(argv));
 });

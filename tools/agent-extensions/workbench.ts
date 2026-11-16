@@ -35,6 +35,12 @@ export type Deps = {
 	binary: string;
 	/** One CLI call, no shell. Tests fake it; the real one is a child process. */
 	runCli: (argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string) => Promise<RunResult>;
+	/** Start a program of the machine by name: the head of argv is the program and the rest are its arguments.
+	 * The journal readings go through this. A journal window belongs to `journalctl` and a unit's stamps to
+	 * `systemctl`, and handing either to the OpenSpec CLI's argument line is the bug that made every reading on this
+	 * machine answer "unknown command" (row 1.1 of the-journal-tool-runs-journalctl-and-systemctl, measured
+	 * 2026-11-16, while its tests stayed green because the fake runner never looked at the program it was handed). */
+	runProgram: (argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string) => Promise<RunResult>;
 	/** The directory the calling process works in, when it has one. */
 	cwd: () => string;
 	readFile: (p: string) => string;
@@ -98,6 +104,7 @@ export function defaultDeps(): Deps {
 		log: (line: string) => { console.error(line); },
 		binary: process.env.PIBOT_OPENSPEC_BIN || "openspec",
 		runCli: runCli,
+		runProgram: runProgram,
 		cwd: () => process.cwd(),
 		readFile: (p) => readFileSync(p, "utf8"),
 		writeFile: (p, text) => writeFileSync(p, text),
@@ -190,11 +197,22 @@ export function makeDeps(overrides?: Partial<Deps>): Deps {
 }
 
 function runCli(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
+	return runProcess(depsRef().binary, argv, timeoutMs, signal, cwd);
+}
+
+// runProgram starts the program named at the head of the vector, with the rest of the vector as its arguments.
+// This is how a machine command is asked a question: the answer is the program's own, and the tool can name it.
+function runProgram(argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
+	if (!argv.length) return Promise.resolve({ code: null, stdout: "", stderr: "", killed: false, failedToStart: "no program named" });
+	return runProcess(argv[0], argv.slice(1), timeoutMs, signal, cwd);
+}
+
+function runProcess(program: string, argv: string[], timeoutMs: number, signal?: AbortSignal, cwd?: string): Promise<RunResult> {
 	return new Promise((done) => {
 		// cwd is the root the call named. Without it the CLI answers the project this process sits in while
 		// the wrapper's own file reads answer the project the caller named - two roots in one reply (measured
 		// 2026-11-10: a status asked with path=/tmp/brace-live reported the pibot repository as its root).
-		const child = spawn(depsRef().binary, argv, { stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
+		const child = spawn(program, argv, { stdio: ["ignore", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
 		let stdout = "";
 		let stderr = "";
 		let killed = false;
@@ -1598,7 +1616,9 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal, _onUpdate?: unknown, _ctx?: any) {
 			const answer = await journalAnswer(String((params && params.action) || ""), params as Record<string, unknown>, {
-				runCli: (argv: string[], timeoutMs?: number, sig?: AbortSignal, cwd?: string) => deps.runCli(argv, timeoutMs || 30000, signal || sig, cwd),
+				// The journal readings start the programs they name - journalctl for a window, systemctl for a unit's
+			// stamps - instead of handing them to the OpenSpec binary's argument line (row 1.3).
+			runCli: (argv: string[], timeoutMs?: number, sig?: AbortSignal, cwd?: string) => deps.runProgram(argv, timeoutMs || 30000, signal || sig, cwd),
 				stat: async (p: string) => { try { const st = statSync(p); return { mtimeMs: st.mtimeMs, size: st.size }; } catch { return null; } },
 				readFile: async (p: string) => readFileSync(p, "utf8"),
 			});
