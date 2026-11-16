@@ -5,15 +5,15 @@
 The change that ended on 2026-11-16 gave a session a briefing on its first run, and the briefing works only while
 a change is open. The session that wrote this proposal is the proof of what happens when it is not. Its own
 transcript (`2026-11-15T17-08-40-996Z_01a1e02e-b9a3-70b8-9e38-7018825adff7.jsonl`, read by
-`node tools/measure/session-scan.mjs <transcript> 700`) answers **688 calls, 44 wasted**, and the waste sits where
-the machine's own doors are:
+`node tools/measure/session-scan.mjs <transcript> 700`) answers **777 calls in the session, 39 wasted in its last
+700**, and the waste sits where the machine's own doors are:
 
-- the session began by finding out where the planning lives at all: inside its first 20 calls are
-  `ls openspec/`, `cat openspec/specs/message-footer-statusline/spec.md`,
-  `wc -l openspec/specs/*/spec.md && grep -n '^### Requirement' …` and `find tools -type f`. The scanner counts
-  28 of its 688 calls as "openspec read by shell" or "tasks.md read by shell". A first run told that the
-  repository holds no open change, and told which doors answer the questions it then asked `ls` and `cat`, spends
-  those calls at a door instead of at a shell.
+- the session began by finding out where the planning lives at all: inside its first 25 calls sit `ls openspec/`,
+  `cat openspec/specs/message-footer-statusline/spec.md`,
+  `wc -l openspec/specs/*/spec.md && grep -n '^### Requirement' …` and `find tools -type f`. Across the whole
+  transcript the scanner counts 15 shell readings of planning files against 62 calls at the openspec doors. A
+  first run told that the repository holds no open change, and told which doors answer the questions it then asked
+  `ls` and `cat`, spends those calls at a door instead of at a shell.
 - 3 of the 5 wasted calls in its last 200 are refusals by this machine's own tools: `openspec_query` refused
   `strict` on `validate` ("action \"validate\" does not take strict"), refused a batch given as `calls` with no
   repeated `action` ("Validation failed for tool \"openspec_query\": - action: missing"), and the shell wrapper
@@ -26,10 +26,12 @@ archived - which is how every change ends - the repository its session worked in
 next session there starts blind again. This checkout is in that state now.
 
 Last, the machine cannot yet answer the question the previous change raised: whether the planning doors actually
-replaced the shell reads. The note that change left quotes 416 calls with 38 wasted and 29 shell reads of planning
-files in a session of 2026-11-14; the session above made 688 calls with 54 of them through the openspec doors and
-still 28 shell reads of planning files. The scanner counts one side of that pair and not the other, so the payoff
-is argued rather than measured.
+replaced the shell reads. The note that change left quotes a window of 400 calls on a transcript of 2026-11-14 with
+38 wasted and 29 shell readings of planning files; re-run over the whole of that same transcript, the scanner prints
+1146 calls, 55 of them at the openspec doors and 89 shell readings of planning files, and over this session's
+transcript 777 calls, 62 at the doors and 15 shell readings. The scanner counted one side of that pair - the shell
+readings - and not the other, the door calls, so the payoff was argued rather than measured. Both numbers now come
+out of one run.
 
 ## What Changes
 

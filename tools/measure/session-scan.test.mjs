@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, walk } from "./session-scan.mjs";
+import { classify, report, walk } from "./session-scan.mjs";
 
 let counter = 0;
 function user(text) {
@@ -84,4 +84,30 @@ test("the session splits into one window per message the reader sent", () => {
 	assert.equal(out.walked.windows[1].calls.length, 1);
 	assert.equal(out.walked.windows[2].reader, "second");
 	assert.equal(classify(out.walked.windows[1].calls[0], out.results.get(a.id)), null, "a go test run is the shell doing its own job");
+});
+
+// The pair a cost claim needs and this script could not print: how many calls went to the planning doors, and
+// how many readings of the planning files the shell still did - for the window asked and for the whole session.
+// Without both numbers on one line, the claim that a door replaced a shell reading is argued, not measured.
+test("the planning pair is counted: the doors called and the shell readings they replace (4.1)", () => {
+	const q1 = call("openspec_query", { action: "changes" });
+	const shell1 = call("bash", { command: "grep -n 'Verify' openspec/changes/some-change/tasks.md" });
+	const q2 = call("openspec_work", { action: "next", change: "some-change" });
+	const q3 = call("openspec_row_close", { change: "some-change", row: "1.1", evidence: "4 of 4" });
+	const shell2 = call("bash", { command: "ls openspec/specs/telegram-bridge" });
+	const walked = walk([
+		user("first"),
+		q1.line, resultOf(q1.id, "openspec_query", "Active changes in /repo", false),
+		shell1.line, resultOf(shell1.id, "bash", "44:- [ ] 1.1 ...", false),
+		user("second"),
+		q2.line, resultOf(q2.id, "openspec_work", "next task in some-change", false),
+		q3.line, resultOf(q3.id, "openspec_row_close", "Closed row 1.1", false),
+		shell2.line, resultOf(shell2.id, "bash", "spec.md", false),
+	]);
+	const out = report(walked, 2);
+	assert.match(out, /window[^\n]*\b1 door call, 1 shell reading\b/, "the window asked carries both numbers: " + out.split("\n").filter((l) => /window|session \(/.test(l)).join(" / "));
+	assert.match(out, /session \(5 calls\)[^\n]*\b3 door calls, 2 shell readings\b/, "and so does the whole session: " + out.split("\n").filter((l) => /window|session \(/.test(l)).join(" / "));
+	// Every window line carries its own pair, so a session's total never hides where the reading happened.
+	assert.match(out, /doors 1, shell 1 \| first/, "each window line names its own pair: " + out.split("\n").filter((l) => /doors \d+/.test(l)).join(" / "));
+	assert.match(out, /doors 2, shell 1 \| second/, "including the window that opened later: " + out.split("\n").filter((l) => /doors \d+/.test(l)).join(" / "));
 });

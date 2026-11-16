@@ -129,6 +129,41 @@ export function classify(call, result) {
 	return null;
 }
 
+/** The doors this machine offers for its planning questions. */
+export const PLANNING_DOORS = [
+	"openspec_query",
+	"openspec_row_close",
+	"openspec_change",
+	"openspec_work",
+	"openspec_project",
+	"openspec_install_state",
+	"openspec_install_update",
+];
+
+/**
+ * The pair a cost claim needs on one line: how many calls went to a planning door, and how many readings of
+ * the planning files the shell still did. Before this, the script counted only the second half, so the claim
+ * that a door took a shell reading away was argued from two separate runs. Counted for a window and for the
+ * session, the numbers say where the reading still happens.
+ */
+export function planningPair(calls, results) {
+	let doors = 0;
+	let shellReads = 0;
+	for (const call of calls) {
+		if (PLANNING_DOORS.indexOf(call.name) !== -1) {
+			doors += 1;
+			continue;
+		}
+		const reason = classify(call, results.get(call.id));
+		if (reason && SHELL_FOR_A_TOOL.some((rule) => reason.startsWith(rule.name + ":"))) shellReads += 1;
+	}
+	return { doors: doors, shellReads: shellReads };
+}
+
+function plural(count, word) {
+	return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 /** The report: a histogram of the last `depth` calls, the wasted ones, and the windows. */
 export function report(walked, depth) {
 	const flat = walked.windows.reduce((all, window) => all.concat(window.calls), []);
@@ -152,13 +187,20 @@ export function report(walked, depth) {
 	lines.push(`\n=== wasted moves in the window: ${wasted.length} of ${tail.length} ===`);
 	wasted.forEach(([position, name, reason]) => lines.push(`  #${String(position).padEnd(4)} ${name.padEnd(20)} ${reason}`));
 
+	const pairWindow = planningPair(tail, walked.results);
+	const pairSession = planningPair(flat, walked.results);
+	lines.push("\n=== the planning pair: the doors called, and the shell readings of planning files they were to replace ===");
+	lines.push(`  window (the last ${tail.length} calls): ${plural(pairWindow.doors, "door call")}, ${plural(pairWindow.shellReads, "shell reading")} of planning files`);
+	lines.push(`  session (${flat.length} calls): ${plural(pairSession.doors, "door call")}, ${plural(pairSession.shellReads, "shell reading")} of planning files`);
+
 	lines.push("\n=== the last 12 windows, split at every message the reader sent ===");
 	walked.windows.slice(-12).forEach((window) => {
 		const bad = window.calls.filter((call) => classify(call, walked.results.get(call.id))).length;
+		const pair = planningPair(window.calls, walked.results);
 		const tokens = window.tokens;
 		lines.push(
 			`  ${String(window.calls.length).padStart(2)} calls, ${bad} wasted, ` +
-				`in=${tokens[0]} out=${tokens[1]} cacheR=${tokens[2]} | ${window.reader}`
+				`in=${tokens[0]} out=${tokens[1]} cacheR=${tokens[2]} | doors ${pair.doors}, shell ${pair.shellReads} | ${window.reader}`
 		);
 	});
 	return lines.join("\n");

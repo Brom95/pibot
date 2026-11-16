@@ -12,8 +12,8 @@ or archived, so the first calls go to a door and not to a shell.
 **Reason**: Its scenario "A project with no open change briefs nothing" mandates the silence this change measured
 as costly. A session that began in a repository whose changes were all archived spent its opening calls on
 `ls openspec/`, `cat openspec/specs/message-footer-statusline/spec.md` and
-`wc -l openspec/specs/*/spec.md && grep -n '^### Requirement' …`, and the session scan counts 28 shell readings of
-planning files across that transcript's 688 calls. The requirement cannot be modified to say the opposite and keep
+`wc -l openspec/specs/*/spec.md && grep -n '^### Requirement' …`, and across that transcript the scan prints 15
+shell readings of planning files against 62 calls at the openspec doors, out of 777 calls. The requirement cannot be modified to say the opposite and keep
 that scenario heading, because the heading is the identity the CLI checks.
 
 **Migration**: The requirement "A first run hears the state of the work, open or quiet" below replaces it whole. It

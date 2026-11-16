@@ -7,10 +7,10 @@
 The briefing stops at the door today: `workBriefing` returns nothing when the project holds no active change, and
 nothing again when the active change has no open rows (`tools/agent-extensions/workbench.ts`, the two `return null`
 lines). Silence looked cheap because a session with nothing to do has nothing to be told. The transcript of
-2026-11-15 measured the other side of it: inside the first 20 calls of a session that started in such a repository
-sit `ls openspec/`, `cat openspec/specs/message-footer-statusline/spec.md` and
-`wc -l openspec/specs/*/spec.md && grep -n '^### Requirement' …`, and the scan counts 28 shell readings of planning
-files across its 688 calls.
+2026-11-15 measured the other side of it: inside the first 25 calls of a session that started in such a repository
+sit `ls openspec/`, `cat openspec/specs/message-footer-statusline/spec.md`,
+`wc -l openspec/specs/*/spec.md && grep -n '^### Requirement' …`, and the scan prints 15 shell readings of planning
+files against 62 calls at the doors across its 777 calls.
 
 Three shapes were considered. Stay silent: what is measured above. Say one line, "no open change": that tells the
 session the work it expected is not there but leaves it where it was, hunting for the planning tree by hand. Say the
