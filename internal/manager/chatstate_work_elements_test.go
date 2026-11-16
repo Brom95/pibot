@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/brom/pibot/internal/ui"
 )
 
 func TestTheWorkElementsJoinTheCanonicalOrderAtItsEnd(t *testing.T) {
@@ -193,5 +195,91 @@ func TestTheRefusalOfAnUnknownElementNamesEveryElementTheMachineHolds(t *testing
 	}
 	if strings.Contains(text, "porcelain is") {
 		t.Errorf("the refusal absorbed the unknown name instead of refusing it: %s", text)
+	}
+}
+
+// A reader's press on the settings screen reaches the centre as a visibility toggle and a position choice, and
+// the two work elements go through that path like the five that came before them: the centre answers them in
+// its settings list, a press on each changes the setting it names, and the answer after the press is what the
+// next message is drawn from.
+//
+// This test was written after the two names joined the record, so it did not go red first: the red measured
+// before the implementation was the canonical order ("the menu lists 5 elements, want 7") and the document
+// round-trip ("the record refuses to hold a choice about the progress element"). It is kept because the press
+// path is the one a reader actually uses, and a new element that only worked in the record would be a settings
+// row that changes nothing.
+func TestTheCentreAnswersAndChangesBothNewElementsThroughTheReadersPress(t *testing.T) {
+	dir := t.TempDir()
+	centre := NewCentre(NewBindings(), mustDetailStore(t), &recordingReporter{}).WithChatState(NewStateStore(filepath.Join(dir, "state.json")))
+	chat := statuslineConv(31)
+
+	// The centre's own settings answer carries both elements, at the defaults.
+	before, err := centre.StatusSettings(context.Background(), chat)
+	if err != nil {
+		t.Fatalf("StatusSettings: %v", err)
+	}
+	seen := map[string]ui.StatusElementState{}
+	for _, el := range before.Elements {
+		seen[el.Name] = el
+	}
+	for _, name := range []string{"change", "progress"} {
+		el, ok := seen[name]
+		if !ok {
+			t.Fatalf("the centre's settings answer carries no %q element: %+v", name, before.Elements)
+		}
+		if !el.Visible || el.Position != string(PositionFooter) {
+			t.Errorf("%q starts at visible=%v position=%q; every element starts visible in the footer", name, el.Visible, el.Position)
+		}
+	}
+
+	// A press on each element's visibility switch and on its position row.
+	for _, name := range []string{"change", "progress"} {
+		if err := centre.SetStatusElementVisibility(context.Background(), chat, name, false); err != nil {
+			t.Fatalf("SetStatusElementVisibility(%s): %v", name, err)
+		}
+		if err := centre.SetStatusElementPosition(context.Background(), chat, name, "header"); err != nil {
+			t.Fatalf("SetStatusElementPosition(%s): %v", name, err)
+		}
+	}
+	after, err := centre.StatusSettings(context.Background(), chat)
+	if err != nil {
+		t.Fatalf("StatusSettings after the presses: %v", err)
+	}
+	for _, el := range after.Elements {
+		if el.Name != "change" && el.Name != "progress" {
+			continue
+		}
+		if el.Visible {
+			t.Errorf("%q is still answered visible after the reader switched it off", el.Name)
+		}
+		if el.Position != string(PositionHeader) {
+			t.Errorf("%q sits at %q after the reader moved it to the header", el.Name, el.Position)
+		}
+	}
+	// And the choice outlives the process that made it: a fresh Manager raised over the same document reads the
+	// chat back at Init, which is the path a restarted daemon takes, and the centre raised over that Manager
+	// answers the settings the presses wrote.
+	restarted := NewManager("/bin/false", nil, "/tmp", 2)
+	restarted.SetStateFile(filepath.Join(dir, "state.json"))
+	if err := restarted.Init(context.Background()); err != nil {
+		t.Fatalf("the restarted manager could not read its state document: %v", err)
+	}
+	if got := restarted.StatusLineVisibility(31, "change"); got {
+		t.Errorf("the restarted centre answers the change element visible; the reader switched it off and the document wrote it off")
+	}
+	if got := restarted.StatusLinePosition(31, "progress"); got != string(PositionHeader) {
+		t.Errorf("the restarted centre answers the progress element at %q; the reader moved it to the header", got)
+	}
+	back, err := NewCentreFor(restarted, nil).StatusSettings(context.Background(), chat)
+	if err != nil {
+		t.Fatalf("StatusSettings over the written document: %v", err)
+	}
+	for _, el := range back.Elements {
+		if el.Name != "change" && el.Name != "progress" {
+			continue
+		}
+		if el.Visible || el.Position != string(PositionHeader) {
+			t.Errorf("%q came back visible=%v position=%q from the document the presses wrote", el.Name, el.Visible, el.Position)
+		}
 	}
 }

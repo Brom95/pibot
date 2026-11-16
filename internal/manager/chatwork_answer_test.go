@@ -14,6 +14,7 @@ package manager
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -254,6 +255,18 @@ func TestTheWorkFiguresAreReadAgainForEveryAskRatherThanRemembered(t *testing.T)
 	}
 	if second.Change.Closed != 13 {
 		t.Errorf("the second ask answered %d closed rows; a row closed between the asks and the answer stayed at the old figure: %d", second.Change.Closed, first.Change.Closed)
+	}
+	// The first answer's own numbers are nowhere in the second one: a figure kept from an earlier ask is a
+	// figure the reader was told twice, and the only way to know nothing was kept is to look for the old number
+	// in the new answer.
+	figures := fmt.Sprintf("closed=%d total=%d share=%d open=%d", second.Change.Closed, second.Change.Total, second.Change.Share, second.Change.Open)
+	for _, old := range []string{
+		fmt.Sprintf("=%d", first.Change.Closed),
+		fmt.Sprintf("=%d", first.Change.Share),
+	} {
+		if strings.Contains(figures, old) {
+			t.Errorf("the second answer still carries a number from the first one (%q): %s", old, figures)
+		}
 	}
 	if src.calls != 2 {
 		t.Errorf("the centre asked the planning reader %d times over two asks; an answer read from a cache is a figure the reader was told twice", src.calls)
