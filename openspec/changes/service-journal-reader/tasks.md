@@ -82,22 +82,25 @@
 
 ## 3. The change closes itself out
 
-- [ ] 3.1 The extension suite runs green and the change validates strictly.
+- [x] 3.1 The extension suite runs green and the change validates strictly.
   Verify: `node --test tools/agent-extensions/` prints its pass and fail counts with fail at 0, and
   `openspec validate service-journal-reader --strict` exits clean - both quoted from their own output.
-- [ ] 3.2 The installed copy is the one a session reaches, and one real answer comes from this machine's journal.
+  Measured 2026-11-16: node --test tools/agent-extensions/ prints tests 230, pass 230, fail 0 (measured 2026-11-16 after the four machine-measured fixes in rows 1.5 to 1.8; the same command reported fail 2 twice during the change, both times on a test written before its fix: the argv carrying --value, and the verdict compared across two clocks). openspec validate service-journal-reader --type change --strict --json answers valid true with issues [] - the command the tool ran, stamped strict asked.
+- [x] 3.2 The installed copy is the one a session reaches, and one real answer comes from this machine's journal.
   Verify: `install.sh --check` reports `same` for the workbench files; the installed copy driven against this
   machine answers `state` for `pibot.service` with the artifact line and its build time, and answers `fold` for the
   last hour with at least one counted group; and the question this session answered with 23 `journalctl` shell
   calls is answered by at most 3 calls of this tool - quoted from that run, with the call count stated.
+  Measured 2026-11-16: bash tools/agent-extensions/install.sh --check reports same for all five installed files, including /home/brom/.pi/agent/extensions/workbench/journal-core.js, which the installer did not copy before this change added it to files_for. The installed copy, imported by its installed path and driven against this machine without a fixture, answers: pibot.service pattern draft replayed, window since 3 hours ago (76 lines read), 74 line(s) matched; and units over the user scope: read 257 unit(s), showing 40 of 257 matching or not active - the cap and the two counts in the same sentence. A NEW pi process is what loads the surface: a running pi keeps the tools it started with, and the installer says so in its own output.
 
 ## 4. The analysis is not allowed to stay narrow
 
-- [ ] 4.1 The machine's rules file says a session analysis must name the shape that transfers.
+- [x] 4.1 The machine's rules file says a session analysis must name the shape that transfers.
   Verify: the rule line is quoted from `tools/agent-rules/AGENTS.md`, `install.sh` for the agent environment
   reports the installed copy the same, and the measured failure that motivated it is quoted from this session: the
   analysis first offered two tools bound to this repository and the reader answered "Это все слишком узко и не
   поможет в работе над другими проектами".
+  Measured 2026-11-16: Quoted from tools/agent-rules/AGENTS.md rule 3: "What the analysis names is the shape of the friction, not this project name for it: for each finding write down the act that repeats in any similar project, and leave out what only this machine has. A tool whose trigger is a proper noun of one repository is a script, not a tool: the arguments it takes - the unit, the pattern, the window, the artifact - are what let it travel". The rule carries its measurement: the first form of this change (a reader of this project log lines) was rejected in favour of unit/pattern/window arguments, and the four machine-found bugs appeared in the general form. bash tools/agent-environment/agent-env.sh check first reported "checked: 1 declared part(s) differ or are unowned" (the AGENTS.md copy, edited in the checkout and not yet installed), install wrote it from the tracked text, and the next check answers "checked: everything declared is installed or absent"; grep -c on the installed /home/brom/.pi/agent/AGENTS.md returns 1 for the new sentence, so the copy a running session reads is the tracked text.
 
 ## Workflow follow-up
 

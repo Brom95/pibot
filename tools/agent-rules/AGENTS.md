@@ -30,8 +30,16 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 
 3. **At the end of a run, offer the reader a session analysis.** From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
-   - and say for each what it is meant to improve and how that will be checked. A tool this repository adds to a
-   session goes into its workbench extension, where a description of an existing tool may be rewritten too. Such a
+   - and say for each what it is meant to improve and how that will be checked. What the analysis names is the
+   shape of the friction, not this project's name for it: for each finding write down the act that repeats in any
+   similar project, and leave out what only this machine has. A tool whose trigger is a proper noun of one
+   repository is a script, not a tool: the arguments it takes - the unit, the pattern, the window, the artifact -
+   are what let it travel, and an analysis that cannot name such an argument has found a habit to drop rather than
+   a tool to build. Measured 2026-11-16: the analysis of one debugging session first described a reader of this
+   project's own log lines, and only the same reading rewritten with the unit, the pattern and the window as
+   arguments was worth keeping - it answers any unit on any machine, and it found four bugs in that form, not in
+   the first one. A tool this repository adds to a session goes into its workbench extension, where a description
+   of an existing tool may be rewritten too. Such a
    tool, and any review of the tool surface, is worked through the checklist the `review-agent-tools` skill carries;
    the measurement a claim about a tool rests on goes where the next review can re-run it, not into the agent's
    memory of this conversation.
