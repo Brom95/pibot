@@ -4810,6 +4810,41 @@ func (b *Bot) sendRichContent(ctx context.Context, chatID int64, blocks []map[st
 		log.Printf("bot: draft-only block taken out of a delivered message chat %d: dropped=%d rewritten=%d kinds=%s",
 			chatID, dropped, rewritten, strings.Join(blockKinds(blocks), ","))
 	}
+	// The payload is counted before it is offered, against Telegram's own budgets for one rich message, and an
+	// answer bigger than one message goes out as several in the order it was written. The budgets are what force
+	// the split; the bridge never guesses at a refusal (Decision 12 of render-agent-markdown-whole-in-telegram).
+	// The draft path is not split: a draft is one message the reader watches being written, and an answer that
+	// will not fit it is closed and delivered as the split message instead.
+	parts := richPayloadParts(blocks)
+	if len(parts) == 1 {
+		return b.offerRich(ctx, chatID, blocks, notify, mint)
+	}
+	log.Printf("bot: rich payload split to fit Telegram's budgets chat %d: blocks=%d chars=%d parts=%d",
+		chatID, countRichPayloadBlocks(blocks), countRichPayloadChars(blocks), len(parts))
+	var shown []map[string]any
+	for i, part := range parts {
+		if n := countRichPayloadBlocks(part); n > telegram.RichMessageMaxBlocks {
+			// A block with nothing inside it to divide - one enormous list item, one table wider than the budget
+			// in rows - is carried rather than dropped, and the journal says which part the transport may refuse.
+			log.Printf("bot: rich part still over Telegram's block budget chat %d: part=%d of %d blocks=%d",
+				chatID, i+1, len(parts), n)
+		}
+		// The delivery record is minted on the part that opens the answer: that is the message a later redraw of
+		// this delivery reaches for.
+		offered, err := b.offerRich(ctx, chatID, part, notify, mint && i == 0)
+		shown = offered
+		if err != nil {
+			return shown, err
+		}
+	}
+	return shown, nil
+}
+
+// offerRich offers one payload to the transport and, when that payload is refused, offers the same payload a
+// second time with the bridge's own decoration taken off. It answers with the payload the transport was shown
+// last, so that a loss speaks of content and not of a decoration the reader has in every other message of the run
+// (D5 of a-refused-message-gives-up-its-decoration).
+func (b *Bot) offerRich(ctx context.Context, chatID int64, blocks []map[string]any, notify, mint bool) ([]map[string]any, error) {
 	err := b.sendRichOnce(ctx, chatID, blocks, notify, mint)
 	if err == nil {
 		return blocks, nil

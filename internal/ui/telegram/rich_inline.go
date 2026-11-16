@@ -81,7 +81,7 @@ func (f *Footnotes) NumberOf(id string) string {
 // declines it. Each is read before the marker table, because `[a](b)` and `$x$` start with characters no marker
 // in that table uses.
 var (
-	richLinkRe  = regexp.MustCompile(`(!?)\[([^\]]*)\]\(([^)\s]*)\)`)
+	richLinkRe = regexp.MustCompile(`(!?)\[([^\]]*)\]\(([^)\s]*)\)`)
 	footnoteRe = regexp.MustCompile(`\[\^([^\]\s]+)\]`)
 	dollarRe   = regexp.MustCompile(`\$([^$\n]*)\$`)
 	// mathOperatorRe is one half of the reading that tells a formula from money: an operator standing between two
@@ -121,10 +121,10 @@ func unescapedSubmatch(re *regexp.Regexp, s string) []string {
 // the agent wrote it: markup characters inside a code span are content, and taking the backslash off them would
 // change the text the reader is meant to copy.
 type inlineKind struct {
-	marker    string
-	runType   string
-	find      func(string) []int
-	verbatim  bool
+	marker   string
+	runType  string
+	find     func(string) []int
+	verbatim bool
 }
 
 // The double-character marker of row 4.3. Strikethrough is written twice here even though the package's own

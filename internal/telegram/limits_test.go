@@ -39,6 +39,9 @@ func TestTelegramImposedBudgetsAreDeclaredHere(t *testing.T) {
 	if RichMessageNestingMaxLevels != 16 {
 		t.Fatalf("%d is not Telegram's rich message nesting budget", RichMessageNestingMaxLevels)
 	}
+	// The no-copy needles name a number written out again, which is what drifts; a qualified use of the
+	// transport's own constant (`telegram.RichMessageMaxBlocks`) is exactly what the rule asks for, so it is not
+	// a needle here.
 	copies := []struct {
 		label string
 		path  string
@@ -46,8 +49,8 @@ func TestTelegramImposedBudgetsAreDeclaredHere(t *testing.T) {
 	}{
 		{"the formatting helper moved to the interface module (4.4)", "../ui/telegram/markdown_entities.go", []string{"4096"}},
 		{"the presentation", "../ui/telegram/wire.go", []string{"MaxCallbackBytes", "func CheckCallbackKey"}},
-		{"the interface side since 16.14", "../ui/telegram/bot.go", []string{"const maxTelegramMenuCommands", "maxTelegramCommandDescriptionLen = 256", "format.MaxMessageLength", "tui.CheckCallbackKey", "32768", "500", "RichMessageMax"}},
-		{"the block loop since 7.1", "../ui/telegram/render_markdown.go", []string{"32768", "500", "16 levels", "RichMessageMax"}},
+		{"the interface side since 16.14", "../ui/telegram/bot.go", []string{"const maxTelegramMenuCommands", "maxTelegramCommandDescriptionLen = 256", "format.MaxMessageLength", "tui.CheckCallbackKey", "32768", "= 500", "RichMessageMaxBlocks =", "RichMessageMaxChars =", "RichMessageNestingMaxLevels ="}},
+		{"the block loop since 7.1", "../ui/telegram/render_markdown.go", []string{"32768", "= 500", "= 16", "RichMessageMaxBlocks =", "RichMessageMaxChars =", "RichMessageNestingMaxLevels ="}},
 	}
 	for _, read := range copies {
 		data, err := os.ReadFile(read.path)
