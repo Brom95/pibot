@@ -31,6 +31,21 @@
         "EmphasisSpans already applies the CommonMark intraword rule for underscores, which is what protects user_name and _x_ - reuse it, do not rewrite the rule.",
         "render_markdown.go RichListBlock calls ProseRichText(resolve(text)) per item: the same resolver is the one place both prose and list items go through."
       ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/rich_inline.go",
+        "internal/ui/telegram/rich_inline_test.go",
+        "internal/ui/telegram/markdown_entities.go",
+        "internal/ui/telegram/emphasis.go",
+        "internal/ui/telegram/render_prose.go"
+      ],
+      "notes": [
+        "Row 4.1 left the resolver standing beside the old path: InlineRich reads raw markdown into runs (bold from ** and *, italic/underline through EmphasisSpans, a longer marker winning at the same column, a marker glued to a backslash refused by unescapedMatch), and no call site uses it yet.",
+        "A code span must join inlineKinds as the kind that wins first and whose inner text is never scanned for markup - EmphasisSpans already refuses spans overlapping codeRe, which is the same shield the stripping path used; do not re-implement it.",
+        "The transport's run shapes are in the cached docs: RichTextCode.text, RichTextUrl {text, url}, RichTextMarked.text, RichTextMathematicalExpression has only {expression} and no text field at all - a mistake there is a 400 from the transport, not a wrong glyph.",
+        "The wiring trap repeats from row 4.1: the prose call sites feed ProseRichText text already escaped by ToTelegram; switching them to InlineRich means dropping ToTelegram from those sites, and the HTML rung of the redraw ladder must keep working on the same run dictionaries."
+      ]
     }
   }
 }
