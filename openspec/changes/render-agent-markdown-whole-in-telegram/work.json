@@ -1,0 +1,16 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "internal/ui/telegram/list.go",
+        "internal/ui/telegram/render_markdown.go",
+        "internal/ui/telegram/list_numbering_test.go"
+      ],
+      "notes": [
+        "ParseListItem reads only a one-digit marker today, so items from 10 on fall into prose and formatLine eats their number.",
+        "ListRun has no start number yet; the value an item carries comes from its position today."
+      ]
+    }
+  }
+}

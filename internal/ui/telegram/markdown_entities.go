@@ -82,7 +82,7 @@ func StripMarkdown(text string) string {
 		if strings.HasPrefix(t, ">") {
 			t = strings.TrimLeft(t[1:], " \t")
 		}
-		if n := listMarkerLen(t); n > 0 {
+		if n, ordered, _, ok := ListMarkerLen(t); ok && !ordered {
 			t = strings.TrimLeft(t[n:], " \t")
 		}
 		if horizontalRule(t) {
@@ -120,7 +120,12 @@ func formatLine(line string) string {
 		s = strings.TrimLeft(s[1:], " \t")
 		return "> " + formatInline(s)
 	}
-	if n := listMarkerLen(s); n > 0 {
+	// Only a bullet is taken out of a plain line: the transport has a block to draw a bullet's box in and no
+	// block to draw it in plain text, so the bullet goes and the number stays - a numbered item in a plain
+	// message is a numbered item the reader can still count. The marker rule itself lives in list.go, which
+	// is also the rule the list block mints from; the two readings used to differ, and the one here ate what
+	// the one there refused to read as a marker at all ("10. ten" arrived as "ten").
+	if n, ordered, _, ok := ListMarkerLen(s); ok && !ordered {
 		s = strings.TrimLeft(s[n:], " \t")
 	}
 	if horizontalRule(s) {
@@ -139,48 +144,6 @@ func headingLen(s string) int {
 	}
 	if count < len(s) && (s[count] == ' ' || s[count] == '\t') {
 		return count
-	}
-	return 0
-}
-
-func listMarkerLen(s string) int {
-	if len(s) == 0 {
-		return 0
-	}
-	c := s[0]
-	if c == '-' || c == '*' || c == '+' {
-		// A bullet is the bullet and the spaces after it - nothing else. The old reading also swallowed
-		// digits and the space after them, so the line of a bulleted list that opened with a number lost
-		// that number on its way to the reader.
-		j := 1
-		for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
-			j++
-		}
-		if j > 1 {
-			return j
-		}
-		return 0
-	}
-	if c >= '0' && c <= '9' {
-		// A number is a list marker only with a delimiter after it - "1. item", "2) item" - which is what
-		// markdown requires of an ordered list. A number and a space is prose: the line of an answer that
-		// opens with a count, "2 messages of this run were refused by the transport twice", or a year, lost
-		// its opening word to the old reading of this rule (row 2.2 of name-what-a-refused-delivery-lost).
-		j := 0
-		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
-			j++
-		}
-		if j == 0 || j >= len(s) {
-			return 0
-		}
-		if s[j] != '.' && s[j] != ')' {
-			return 0
-		}
-		j++
-		if j == len(s) || s[j] == ' ' || s[j] == '\t' {
-			return j
-		}
-		return 0
 	}
 	return 0
 }

@@ -44,6 +44,9 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		}
 	}
 	var list *ListRun
+	// blankInsideList records that a blank line was seen while a list run was open: the next line decides
+	// whether it is a paragraph inside the item or the prose that ended the list.
+	blankInsideList := false
 	flushList := func() {
 		if list == nil {
 			return
@@ -118,15 +121,35 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 			continue
 		}
 		if item, ok := ParseListItem(trimmed); ok {
+			flushProse()
 			indent := item.Indent
 			if list == nil || !list.Accepts(item, indent) {
 				flushList()
 				list = &ListRun{Ordered: item.Ordered, BaseIndent: indent}
 			}
 			list.Add(item, indent)
+			blankInsideList = false
 			continue
 		}
-		flushList()
+		if list != nil {
+			// A line that is not an item is either the item's own continuation or the end of the list. Markdown
+			// reads a deeper line, and any line at the margin with no blank line above it, as the item running
+			// over; with a blank line between, only a line indented into the item still belongs to it. Reading
+			// every non-item line as the end of the run is what made a list of two arrive as "1." and "1.": the
+			// paragraph under the first item split the list and the second item started counting again.
+			if trimmed == "" {
+				flushProse()
+				blankInsideList = true
+				continue
+			}
+			if !endsTheRunLine(trimmed) && list.ContinuesItem(LeadingSpaces(line), blankInsideList) {
+				list.ContinueItem(trimmed, blankInsideList)
+				blankInsideList = false
+				continue
+			}
+			flushList()
+			blankInsideList = false
+		}
 		if strings.TrimSpace(trimmed) == "" {
 			// A blank line terminates the current markdown paragraph.
 			flushProse()
@@ -152,19 +175,26 @@ func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
 	}
 	items := make([]any, 0, len(l.Items))
 	for i := range l.Items {
-		if strings.TrimSpace(l.Items[i].Text) == "" {
+		if strings.TrimSpace(l.Items[i].Text) == "" && len(l.Items[i].Inside) == 0 {
 			continue
 		}
-		item := map[string]any{
-			"blocks": []map[string]any{RichBlockParagraph(ProseRichText(resolve(l.Items[i].Text)))},
+		blocks := make([]map[string]any, 0, 1+len(l.Items[i].Inside))
+		if text := strings.TrimSpace(l.Items[i].Text); text != "" {
+			blocks = append(blocks, RichBlockParagraph(ProseRichText(resolve(text))))
 		}
+		for _, para := range l.Items[i].Inside {
+			if para = strings.TrimSpace(para); para != "" {
+				blocks = append(blocks, RichBlockParagraph(ProseRichText(resolve(para))))
+			}
+		}
+		item := map[string]any{"blocks": blocks}
 		if l.Items[i].Task {
 			item["has_checkbox"] = true
 			item["is_checked"] = l.Items[i].Checked
 		}
 		if l.Ordered {
 			item["type"] = "1"
-			item["value"] = i + 1
+			item["value"] = l.ValueAt(i)
 		}
 		items = append(items, item)
 	}
@@ -172,6 +202,16 @@ func RichListBlock(l *ListRun, resolve func(string) string) map[string]any {
 		return nil
 	}
 	return RichBlockList(items)
+}
+
+// endsTheRunLine reports a line that is not a list item and not the item's continuation either: it is a block
+// construct of its own, and the list ends in front of it. A quote and a rule are the two that a lazy
+// continuation would otherwise swallow into the item's text.
+func endsTheRunLine(trimmed string) bool {
+	if strings.HasPrefix(trimmed, ">") {
+		return true
+	}
+	return horizontalRule(trimmed)
 }
 
 // isFenceEnd reports whether a line closes a code fence: a bare run of fence
