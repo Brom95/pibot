@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader asked for this change to be finished. The block forms are delivered; rows 7.1 and 7.2 (Telegram's own budgets, and splitting a rich message that will not fit) are the work left, and both carry their notes.",
+    "reason": "The change is carried to its close: 28 of 28 rows closed, openspec validate --strict passes with no issues, go test ./internal/... exits 0 over 10 packages. What is left is the reader's word: archive the change, and restart the bridge so the payload split reaches the live process (the running binary was built at 15:30:41, before commit ba14b31).",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
