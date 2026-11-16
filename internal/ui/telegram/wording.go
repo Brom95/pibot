@@ -122,6 +122,9 @@ const (
 	ReportSelfRestartEnded     Code = "report-self-restart-ended"
 	ReportSelfRestartWakeUp    Code = "report-self-restart-wakeup"
 	ReportSelfRestartWakeUpAgo Code = "report-self-restart-wakeup-ago"
+	// ReportSelfRestartWakeOwed words the opposite fact: a wake-up is owed and no run has brought it. The age of
+	// the ask rides the same interval slot the delivered wake-up uses.
+	ReportSelfRestartWakeOwed Code = "report-self-restart-wake-owed"
 	// The four codes of one stop request, added by emergency-stop-for-runs row 5. A stop is a request the
 	// reader makes and an answer the bridge gets back, and the four answers are different facts: the
 	// agent took the cut, the agent never answered it, there was nothing of ours to cut, the agent said
@@ -446,6 +449,7 @@ var sentences = map[Code]string{
 	ReportSelfRestartEnded:     "🔁 Хост этой сессии завершился по твоей заявке. Следующее сообщение прочитает уже свежий процесс.",
 	ReportSelfRestartWakeUp:    "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeUpAgo: "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
+	ReportSelfRestartWakeOwed:  "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
 	StopRunAcknowledged:        "🛑 Останавливаю. Агент принял остановку.",
 	StopRunUnacknowledged:      "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
 	StopRunNothingInFlight:     "🛑 Останавливать нечего: в этом чате нет моего рана.",
@@ -534,6 +538,8 @@ func ReportLine(info contract.ReportInfo) string {
 		code = ReportAgentNotice
 	case contract.ReportSelfRestartHostEnded:
 		code = ReportSelfRestartEnded
+	case contract.ReportSelfRestartWakeOwed:
+		code = ReportSelfRestartWakeOwed
 	case contract.ReportSelfRestartWakeUp:
 		// The age of the window is what the reader asked to see beside the wake-up, and it is a measured
 		// interval rather than a value the agent handed over - so the interval picks the sentence, the way

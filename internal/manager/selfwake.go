@@ -191,8 +191,9 @@ func (m *Manager) noteSelfWake(conv contract.ConversationID, wake owedSelfWake) 
 	if wake.Dir != "" {
 		prev, hadRecord = readSelfWakeRecord(wake.Dir)
 		if hadRecord && prev.SpentMs == 0 && prev.Attempt >= maxSelfWakeClaims {
-			log.Printf("pibot: the self-restart wake-up of chat=%s is given up on: %d wake-up(s) of the ask of %s reached the conversation with nothing, the marker is %s",
-				conv, prev.Attempt, wake.At.Format(time.RFC3339), selfRestartMarkerFile(wake.Dir))
+			unit, control := selfWakeUnitNames()
+			log.Printf("pibot: the self-restart wake-up of chat=%s is given up on: %d wake-up(s) of the ask of %s reached the conversation with nothing, the marker is %s; unit %s, the control is %s",
+				conv, prev.Attempt, wake.At.Format(time.RFC3339), selfRestartMarkerFile(wake.Dir), unit, control)
 			return
 		}
 	}
@@ -262,8 +263,12 @@ func (m *Manager) settleSelfWake(conv contract.ConversationID, delivered bool) {
 		}
 		return
 	}
-	log.Printf("pibot: self-restart wake-up of chat=%s is owed again: the run it opened reached the conversation with nothing, the ask of %s is %s old",
-		conv, wake.At.Format(time.RFC3339), time.Since(wake.At).Round(time.Second))
+	unit, control := selfWakeUnitNames()
+	log.Printf("pibot: self-restart wake-up of chat=%s is owed again: the run it opened reached the conversation with nothing, the ask of %s is %s old; unit %s, the control is %s",
+		conv, wake.At.Format(time.RFC3339), time.Since(wake.At).Round(time.Second), unit, control)
+	// The wait belongs where the reader looks: the conversation. Row 3.2, measured as 6m51s of standing in
+	// front of a wake-up that had already been spent at the moment it was handed over.
+	m.emitSelfWakeOwedReport(conv, wake)
 	m.noteSelfWake(conv, wake)
 }
 
@@ -345,6 +350,26 @@ func (m *Manager) driveSelfWake(chatID int64) {
 func (m *Manager) emitSelfWakeReport(conv contract.ConversationID, wake owedSelfWake) {
 	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
 		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeUp, Elapsed: time.Since(wake.At)}}, "")
+}
+
+// emitSelfWakeOwedReport says in the conversation that a wake-up is still owed, with the age of the ask beside
+// it. The interface words the interval, exactly as it words the age of a wake-up that arrived: this package spells
+// no sentence.
+func (m *Manager) emitSelfWakeOwedReport(conv contract.ConversationID, wake owedSelfWake) {
+	m.EmitAgentReport(conv, &contract.Block{Kind: contract.BlockReport,
+		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartWakeOwed, Elapsed: time.Since(wake.At)}}, "")
+}
+
+// selfWakeUnitNames answers what the reader can pull when he decides the wait has run long enough: the unit this
+// bridge runs under, and the control that restarts it. The installer records the unit in the unit itself, which is
+// the honest source; the default names this deployment, so a unit written before that record still says something
+// a reader can act on rather than nothing.
+func selfWakeUnitNames() (unit, control string) {
+	name := os.Getenv("PIBOT_SYSTEMD_UNIT")
+	if name == "" {
+		name = "pibot.service"
+	}
+	return name, "systemctl --user restart " + name
 }
 
 // selfWakePromptFor hands the wake-up to a session that is starting for its own reasons - the reboot path of

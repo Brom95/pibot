@@ -113,6 +113,18 @@
         "The measured shape at 18:58:24: \"drain: shutdown: 5 session(s) still running as the window closes (chats: 1629043212, 123456789, 1163275523, 890459244, 1234567890)\" then \"forcing 5 stream(s) closed so no reader waits behind them\"; one of those chats was already \"retired: state=waiting, ending=waiting_for_quiet, phase=quitting\" at 18:58:00. Start from what chatsWaiting()/the drain loop counts as waiting when a session is already quitting, and from what removes it.",
         "The row names a test, not a live act: the process must end the run and exit on its own inside the window, with the reason in the journal and no SIGKILL line to chase it."
       ]
+    },
+    "6.3": {
+      "files": [
+        "internal/app/restart.go",
+        "internal/ui/telegram/restart.go",
+        "internal/ui/telegram/wording_centre_scan_test.go"
+      ],
+      "notes": [
+        "Done by commit fc9974d: TestAnEmergencyRebootOverAnUnrebuildableDeploymentStillStartsTheUnit is --- PASS - over a door whose directory cannot hold a checkout the emergency still starts one transient pibot-reboot-* unit with the restart-only argv, and the journal carries \"the binary was NOT rebuilt\"; the same test states that the ordinary /restart over that door is still refused.",
+        "What is missing for this row to close is the chat half of the Verify line: the door answers nil, so the interface still says only that the restart was issued. The not-rebuilt reason has to reach the conversation - it lives in the telegram wording (see internal/ui/telegram/wording_centre_scan_test.go and Failure(RestartFailed, )), not in the door log.",
+        "The seam that makes this testable without touching the live unit is app.transientUnitStarter (restart.go): replace it, read the unit name and argv, restore it. Never call the real starter in a test: it would restart the running bridge."
+      ]
     }
   }
 }
