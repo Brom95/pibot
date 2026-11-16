@@ -125,6 +125,8 @@ const (
 	// ReportSelfRestartWakeOwed words the opposite fact: a wake-up is owed and no run has brought it. The age of
 	// the ask rides the same interval slot the delivered wake-up uses.
 	ReportSelfRestartWakeOwed Code = "report-self-restart-wake-owed"
+	// RebootBinaryNotRebuilt words what the emergency restart will not do, with the door own reason in the slot.
+	RebootBinaryNotRebuilt Code = "reboot-binary-not-rebuilt"
 	// The four codes of one stop request, added by emergency-stop-for-runs row 5. A stop is a request the
 	// reader makes and an answer the bridge gets back, and the four answers are different facts: the
 	// agent took the cut, the agent never answered it, there was nothing of ours to cut, the agent said
@@ -450,12 +452,14 @@ var sentences = map[Code]string{
 	ReportSelfRestartWakeUp:    "🔁 Я проснулся сам: мост разбудил меня твоей заявкой, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeUpAgo: "🔁 Я проснулся сам — с принятой заявки прошло " + IntervalSlot + ". Мост разбудил меня ею же, и я продолжаю работу, не дожидаясь твоего сообщения.",
 	ReportSelfRestartWakeOwed:  "🔁 Пробуждение по твоей заявке всё ещё не доставлено: с принятой заявки прошло " + IntervalSlot + ". Ни один прогон его не принёс. Имя юнита и контрол, которым можно вернуть сервис, — в журнале.",
-	StopRunAcknowledged:        "🛑 Останавливаю. Агент принял остановку.",
-	StopRunUnacknowledged:      "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
-	StopRunNothingInFlight:     "🛑 Останавливать нечего: в этом чате нет моего рана.",
-	StopRunRefused:             "🛑 Агент отказался останавливаться: " + ReasonSlot,
-	StopRunAnswerKept:          "То, что ты уже видел в черновике, стало сообщением.",
-	StopRunQuestionsReleased:   "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
+	// Failure() puts the door reason behind the sentence with its own colon, so no slot belongs in this line.
+	RebootBinaryNotRebuilt:   "🔁 Бинарник не пересобран",
+	StopRunAcknowledged:      "🛑 Останавливаю. Агент принял остановку.",
+	StopRunUnacknowledged:    "🛑 Агент не подтвердил остановку — ран может всё ещё идти. /stop повторит попытку.",
+	StopRunNothingInFlight:   "🛑 Останавливать нечего: в этом чате нет моего рана.",
+	StopRunRefused:           "🛑 Агент отказался останавливаться: " + ReasonSlot,
+	StopRunAnswerKept:        "То, что ты уже видел в черновике, стало сообщением.",
+	StopRunQuestionsReleased: "Агент ждал от тебя ответа на " + CountSlot + "; теперь он его не ждёт.",
 	// The line of a finished tool call is its icon and the time the agent measured - no word of either,
 	// at the reader's word on 2026-11-10 («убери ... словесный статус. Иконки и времени вполне
 	// достаточно»). Two forms each, because a step the agent gave no timing for must not be shown an icon

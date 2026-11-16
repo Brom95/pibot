@@ -554,6 +554,21 @@ func (d *Drain) Finish(ctx context.Context) error {
 	return nil
 }
 
+// RestartCaveat asks the door what its emergency restart will not do, and hands that answer to the layer that
+// reports the restart to a chat. The centre holds no words of its own and no mechanism here: it only carries what
+// the door says about itself, which is why this is a type assertion on an optional capability rather than a value
+// the centre could invent. A door that says nothing is answered with the empty string, and the chat then hears
+// exactly the sentence it would have heard anyway.
+func (d *Drain) RestartCaveat() string {
+	d.mu.Lock()
+	door := d.door
+	d.mu.Unlock()
+	if caveat, ok := door.(interface{ RestartCaveat() string }); ok {
+		return caveat.RestartCaveat()
+	}
+	return ""
+}
+
 // giveUpOn is the drain's decision, carried in the one place it can be made once. The centre names the
 // conversations and how long it really waited; the words a chat reads are the interface half's to choose.
 func (d *Drain) giveUpOn(ctx context.Context, convs []contract.ConversationID, why string) {

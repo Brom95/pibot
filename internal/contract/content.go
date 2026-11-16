@@ -88,7 +88,7 @@ const (
 	// the ask that armed it is older by the reported interval, and no run of this conversation has been woken
 	// from it to a delivered ending. Row 3.2 of restart-ends-the-host-and-stop-ends-the-bridge: the wait is a
 	// fact the reader is entitled to see, not something he has to notice by the absence of an answer.
-	ReportSelfRestartWakeOwed  ReportKind = "self_restart_wake_owed"
+	ReportSelfRestartWakeOwed ReportKind = "self_restart_wake_owed"
 )
 
 // RunStopOutcome is what a reader's stop request turned out to be. The bridge asks its agent for a

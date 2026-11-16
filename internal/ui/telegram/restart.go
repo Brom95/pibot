@@ -49,6 +49,12 @@ func (b *Bot) handleRebootCommand(ctx context.Context, chatID int64) error {
 	outcome, err := drain.RequestReboot(ctx, contract.ConversationIDFromInt64(chatID), emergencyRebootCause)
 	switch outcome {
 	case manager.RestartIssued:
+		// Row 6.3: the emergency path does not rebuild, so the reader is told which binary he is getting back.
+		// The door answers for itself, the centre only carries the words, and this layer owns the sentence.
+		if caveat := drain.RestartCaveat(); caveat != "" {
+			log.Printf("pibot: reboot issued for chat %d with the door own caveat: %s", chatID, caveat)
+			return b.Send(ctx, chatID, Sentence(RebootIssued)+"\n"+Failure(RebootBinaryNotRebuilt, caveat))
+		}
 		return b.Send(ctx, chatID, Sentence(RebootIssued))
 	case manager.RestartAlreadyPending:
 		log.Printf("pibot: reboot request collapsed, one restart is already underway")

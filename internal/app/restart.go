@@ -133,6 +133,17 @@ func (d restartDoor) RequestRestartNow(ctx context.Context, cause contract.StopC
 	return nil
 }
 
+// RestartCaveat answers, in words a layer that reports a restart can carry, what this restart will not do. Row
+// 6.3 of restart-ends-the-host-and-stop-ends-the-bridge: the emergency path restarts the service on the artifact
+// that is installed, and a reader who asked for his daemon back is entitled to know which binary he is getting.
+// A door that COULD rebuild still does not rebuild on this path, and the reason is said either way.
+func (d restartDoor) RestartCaveat() string {
+	if problem := rebuildDirProblem(d.dir); problem != nil {
+		return fmt.Sprintf("the binary was not rebuilt, and this deployment cannot rebuild it: %v", problem)
+	}
+	return "the binary was not rebuilt: the emergency path brings the service back on the artifact already installed"
+}
+
 var _ agent.RestartDoor = restartDoor{}
 
 func (d restartDoor) RequestRestart(ctx context.Context, cause contract.StopCause) error {
@@ -165,6 +176,24 @@ var _ agent.RestartDoor = unavailableRestartDoor{}
 func (d unavailableRestartDoor) RequestRestart(ctx context.Context, cause contract.StopCause) error {
 	log.Printf("pibot: restart refused, %v", d.reason)
 	return d.reason
+}
+
+// RequestRestartNow is the emergency half, and a deployment that cannot rebuild can still answer it: bringing
+// the service back on the artifact installed needs no rebuild directory. The refusal above belongs to /restart,
+// whose promise is a rebuilt binary; the emergency promise is the daemon (design decision 6, row 6.3).
+func (d unavailableRestartDoor) RequestRestartNow(ctx context.Context, cause contract.StopCause) error {
+	unit := "pibot-reboot-" + strconv.FormatInt(time.Now().Unix(), 10)
+	out, err := transientUnitStarter(ctx, unit, restartOnlyArgv())
+	if err != nil {
+		return fmt.Errorf("the emergency restart unit could not be started: %w: %s", err, out)
+	}
+	log.Printf("pibot: emergency restart unit %s started because %s: the binary was NOT rebuilt, and this deployment cannot rebuild it - %v", unit, cause, d.reason)
+	return nil
+}
+
+// RestartCaveat says the same fact for the conversation as the log line says for the journal.
+func (d unavailableRestartDoor) RestartCaveat() string {
+	return fmt.Sprintf("the binary was not rebuilt: %v", d.reason)
 }
 
 // wireRestartDoor hands the bridge the only door a real deployment has, built from the directory the
