@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader's own restart hung for seven minutes on 2026-11-16 and he reported it. The change is opened with its artifacts strict-valid, and its six rows are carried now: the wake-up is spent by the process that receives it, an owed wake-up says what it waits for and what control the reader can reach, and a stop that gave up on a run leaves the process inside its own bound instead of living to TimeoutStopSec=180 and a SIGKILL.",
+    "reason": "The reader's self-restart of 2026-11-16 hung 6m51s and he reported it. The journal reading re-scoped this change: the woken process (pid 1512402) died in the second it began with status=\"running\" draft=\"3\" and an empty run_end, its run record stayed open in the ledger, and that record - not any control the reader has - is what blocked his message at 16:30:59 and his /reboot at 16:31:16 until systemd killed the process at 16:35:57. Row 1.1 closed with the measured sequence in design.md; 8 rows open, each carrying its files and traps.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
@@ -14,7 +14,10 @@
       "notes": [
         "onProcessExit is internal/manager/manager.go:928; the idle branch at ~1003 is the correct handling of 16:29:28 and must stay asserted as it is.",
         "The unsettled ledger a drain waits behind is Drain.runRecordsStillOpen (internal/manager/drain.go:405), so the test asserts the ledger, not only what the chat saw.",
-        "The measured shape to fail first: status=\"running\" draft=\"3\" at 16:29:31 closed run_end with empty text and left the record, which the drain counted 176s later."
+        "The measured shape to fail first: status=\"running\" draft=\"3\" at 16:29:31 closed run_end with empty text and left the record, which the drain counted 176s later.",
+        "The thing that stood 176 s is an open run record, not a delivery window: the give-up at drain.go:534 reads runRecordsStillOpen (drain.go:405), and unsettledChats only unions that with DeliveryWindows.InProgressChats.",
+        "emit run_end with text=\"\" printed at 16:29:31 and the ledger still counted the run at 16:32:36, so find which notice normally calls RunLedger.CloseRun (runledger.go:222) - OpenRun is called only from resume.go:302, and the live store is built at app.go:260 by manager.NewRunLedgerStore.",
+        "No existing fixture spans both sides: drain_test.go:223 has runs/windows/chat but no Manager, and dead_process_state_test.go builds a Manager with a hand-made Session. This row needs both, so add one small fixture rather than bending either."
       ]
     },
     "2.2": {
@@ -25,7 +28,9 @@
       ],
       "notes": [
         "A chat's open run record is what orders that chat: a reader message arriving behind a record with no process is never raised into a host - that is the 16:30:59 silence.",
-        "The bound the answer must land inside is the quiet window a draft already keeps, not a new timer; say which constant that is in the test."
+        "The bound the answer must land inside is the quiet window a draft already keeps, not a new timer; say which constant that is in the test.",
+        "SendPrompt parks a reader message behind a run that no longer exists - the code says so at manager.go ~985 about the 2026-11-03 case; the 16:30:59 silence is the same collision with a draft still on the session.",
+        "The bound to assert is the draft replay/quiet window already in the bridge (the 30 s replay seen in the 16:36:31 journal line), not a new timer."
       ]
     },
     "3.2": {
