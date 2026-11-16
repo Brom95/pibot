@@ -1,5 +1,10 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "active",
+    "reason": "",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
   "tasks": {
     "2.4": {
       "files": [],

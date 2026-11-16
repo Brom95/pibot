@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "paused",
-    "reason": "Row 4.2 closed at commit b033252 and the reader looked at the rendered result in chat; the tooling change the-goal-keeps-up-with-the-work is the work being carried on now, and this project carries one active goal.",
+    "reason": "rows 4.3 on wait while the tooling change the-goal-keeps-up-with-the-work is carried to its close",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
