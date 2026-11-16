@@ -188,9 +188,18 @@ func (m *Manager) noteSelfWake(conv contract.ConversationID, wake owedSelfWake) 
 	// that a rewrite dropped would let one accepted tap be handed out again without end.
 	var prev selfWakeRecord
 	hadRecord := false
+	// sameAsk is what ties a carried count to the ask it counted. The count belongs to an accepted ask, and the
+	// record beside the marker is the one place the asks of one conversation share a file: a count left by an ask
+	// already given up on must not speak for a fresh one. Measured live on 2026-11-16 at 20:39:08 - the reader
+	// accepted a self-restart at 20:38:43, and in the second that ask was noted the bridge said it had been given
+	// up on after "2 wake-up(s) ... reached the conversation with nothing", quoting two claims of the earlier ask
+	// of 20:18:47 against an ask that had never been offered once. The ask's own moment is the tie: the claims of
+	// one ask carry it, and a new tap writes a new one.
+	sameAsk := false
 	if wake.Dir != "" {
 		prev, hadRecord = readSelfWakeRecord(wake.Dir)
-		if hadRecord && prev.SpentMs == 0 && prev.Attempt >= maxSelfWakeClaims {
+		sameAsk = hadRecord && prev.AtMs == wake.At.UnixMilli()
+		if sameAsk && prev.SpentMs == 0 && prev.Attempt >= maxSelfWakeClaims {
 			unit, control := selfWakeUnitNames()
 			log.Printf("pibot: the self-restart wake-up of chat=%s is given up on: %d wake-up(s) of the ask of %s reached the conversation with nothing, the marker is %s; unit %s, the control is %s",
 				conv, prev.Attempt, wake.At.Format(time.RFC3339), selfRestartMarkerFile(wake.Dir), unit, control)
@@ -199,7 +208,7 @@ func (m *Manager) noteSelfWake(conv contract.ConversationID, wake owedSelfWake) 
 	}
 	m.selfWake[conv] = wake
 	rec := selfWakeRecord{Ask: wake.Ask, AtMs: wake.At.UnixMilli()}
-	if hadRecord {
+	if sameAsk {
 		rec.Attempt = prev.Attempt
 	}
 	if wake.Dir != "" && !writeSelfWakeRecord(wake.Dir, rec) {
