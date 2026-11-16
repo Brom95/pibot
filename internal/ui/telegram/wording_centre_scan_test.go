@@ -65,8 +65,10 @@ func TestEveryDetailWordingCodeCarriesWords(t *testing.T) {
 	}
 	// The state line sits between the menu's own line and its entries because that is the order a
 	// reader reads it in. Composing the block here is what keeps that order a table's decision
-	// instead of something a caller has to remember.
-	if got := StatusLineMenu(true); got != "Status line:\non\nState \u25b8\nProject \u25b8\nContext \u25b8\nTokens \u25b8\nSession \u25b8" {
+	// instead of something a caller has to remember. The two parts a project's work adds (change, progress)
+	// join the entries at the end, which is what agent-works-until-the-change-closes (10.1) pinned the order
+	// to on both sides of the seam: the five rows a reader already learned keep their places.
+	if got := StatusLineMenu(true); got != "Status line:\non\nState \u25b8\nProject \u25b8\nContext \u25b8\nTokens \u25b8\nSession \u25b8\nChange \u25b8\nProgress \u25b8" {
 		t.Fatalf("the statusline menu reads %q, which is not the order a reader reads it in", got)
 	}
 	if got := Toggle(StatusLineEnabled, false); got != "Enabled: off" {

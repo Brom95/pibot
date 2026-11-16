@@ -88,8 +88,12 @@ type Bot struct {
 	// cadence is how this chat wants its run delivered: every block as a message of its own, or the
 	// blocks gathered into 30-second windows. It is read when a block arrives, not when the run starts,
 	// so the reader's tap takes effect with the next block and never queues behind the run's end.
-	cadence  manager.StreamCadenceSettings
-	usage    manager.UsageReader
+	cadence manager.StreamCadenceSettings
+	usage   manager.UsageReader
+	// work is the door onto the change the chat's project stands on and how far its task rows have come. The
+	// two elements that show it are drawn from this ask, made while the message is composed: a figure carried
+	// over from the previous message is a figure the reader was told twice.
+	work     manager.ChatWorkReader
 	commands manager.CommandWarmer
 	// notices is the centre's door for telling an agent that its session was restarted mid-run (row 12.7):
 	// the bridge reports which conversations its own records say were cut, and the centre carries the notice
@@ -641,7 +645,7 @@ func New(cfg *Settings, tg telegram.Transport, pm *manager.Manager, store Settin
 	if host == nil {
 		return nil, fmt.Errorf("no centre was handed to the bridge")
 	}
-	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}}
+	b := &Bot{cfg: cfg, store: store, tg: tg, prompts: pm, sessions: pm, catalog: pm, catalogRead: pm, naming: pm, projects: pm, verbosity: pm, statusline: pm, cadence: pm, usage: pm, work: pm, commands: pm, dialogs: pm, resumer: pm, notices: pm, drafts: map[int64]*Draft{}, batches: map[int64]*BatchRun{}, pendingDirName: map[int64]string{}, bufferStates: map[int64]*BufferWindow{}, stoppedChats: map[int64]bool{}}
 	b.runs = runs
 	b.host = host
 	b.runs.Load()
@@ -2683,6 +2687,8 @@ func (b *Bot) statuslineMenuRows(enabled bool) []Row {
 		Row{Button{Text: Sentence(StatusLineElementContext), CallbackData: StatuslineSubmenuActionCallback("context"), StylePrimary: true}},
 		Row{Button{Text: Sentence(StatusLineElementTokens), CallbackData: StatuslineSubmenuActionCallback("tokens"), StylePrimary: true}},
 		Row{Button{Text: Sentence(StatusLineElementSession), CallbackData: StatuslineSubmenuActionCallback("session"), StylePrimary: true}},
+		Row{Button{Text: Sentence(StatusLineElementChange), CallbackData: StatuslineSubmenuActionCallback("change"), StylePrimary: true}},
+		Row{Button{Text: Sentence(StatusLineElementProgress), CallbackData: StatuslineSubmenuActionCallback("progress"), StylePrimary: true}},
 		Row{Button{Text: Sentence(BackShort), CallbackData: BackCallback(ScreenDetail), StylePrimary: true}},
 	}
 	return rows
@@ -3407,6 +3413,19 @@ func (b *Bot) stopRun(ctx context.Context, chatID int64) error {
 // region that carries them is fixed here: the header is a plain paragraph, never
 // a heading block, because a small statusline line must not outshout the content
 // under it, and the state label carries its state word, not a bare emoji.
+// statusElementNames is the machine's own element order, in the strings this function addresses elements by.
+// It is built from the manager's canonical list rather than spelled out here, because a list kept twice is a
+// list where a new element can be left out of the line while its settings row appears - which is exactly the
+// part the reader would notice first.
+func statusElementNames() []string {
+	held := manager.StatusElements()
+	names := make([]string, 0, len(held))
+	for _, el := range held {
+		names = append(names, string(el))
+	}
+	return names
+}
+
 func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	var parts StatusLineParts
 	if !b.agentWired() || !b.statusline.StatusLineEnabled(chatID) {
@@ -3425,7 +3444,37 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 	headerParts := []string{}
 	footerParts := []string{}
 
-	for _, element := range []string{"state", "project", "context", "tokens", "session"} {
+	// The work state is asked for once per message, and only if this chat shows an element that needs it. It
+	// is never carried over from the previous message: a row closed mid-run moves the figure on the next
+	// block, and a figure the reader was told twice is a figure they stop believing. A project whose planning
+	// state cannot be read costs these two elements and nothing else, and the line says so in the log rather
+	// than drawing a number it did not read.
+	var workRead *manager.WorkChange
+	workAsked := false
+	changeWork := func() *manager.WorkChange {
+		if workAsked {
+			return workRead
+		}
+		workAsked = true
+		if b.work == nil {
+			log.Printf("pibot: chat %d shows a status line part about the project's work and this bridge holds no work door; the two parts stay out of the line", chatID)
+			return nil
+		}
+		answer, err := b.work.WorkForChat(chatID)
+		if err != nil {
+			log.Printf("pibot: the planning state of chat %d's project could not be read, so its status line carries no change part: %v", chatID, err)
+			return nil
+		}
+		if answer.None || answer.Several || answer.Change.Name == "" {
+			// Several open changes with nothing naming one: no change is this chat's work until the record
+			// says which one, and a status line that guessed would be a claim about work that is not happening.
+			return nil
+		}
+		workRead = &answer.Change
+		return workRead
+	}
+
+	for _, element := range statusElementNames() {
 		visible := b.statusline.StatusLineVisibility(chatID, element)
 		if !visible {
 			continue
@@ -3465,6 +3514,16 @@ func statusLineFor(ctx context.Context, b *Bot, chatID int64) StatusLineParts {
 			}
 		case "session":
 			part = b.catalog.SessionName(chatID)
+		case "change":
+			if change := changeWork(); change != nil {
+				part = change.Name
+			}
+		case "progress":
+			// A change with no checklist answers its name and no share: "0/0 rows" is not a figure a reader
+			// can act on, and it is not a share of anything.
+			if change := changeWork(); change != nil && change.HasChecklist && change.Total > 0 {
+				part = StatusLineProgress(change.Closed, change.Total)
+			}
 		}
 		if part == "" {
 			continue

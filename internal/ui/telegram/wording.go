@@ -180,6 +180,15 @@ const (
 	StatusLineElementContext Code = "status-line-element-context"
 	StatusLineElementTokens  Code = "status-line-element-tokens"
 	StatusLineElementSession Code = "status-line-element-session"
+	// The two parts a project's planning state adds to a status line: the change its work stands on, and the
+	// share of that change's task rows that are closed. Both are named here because a settings row is wording,
+	// and both are offered in the settings menu exactly as the five that came before them.
+	StatusLineElementChange   Code = "status-line-element-change"
+	StatusLineElementProgress Code = "status-line-element-progress"
+	// StatusLineRowsProgress is the share of a change's task rows that are closed: the closed count, the
+	// total, and the word that says what the two numbers count. A bare "12/40" in a line that already carries
+	// token counts and a context percentage would read as one more number of an unknown kind.
+	StatusLineRowsProgress Code = "status-line-rows-progress"
 	// StatusLineEnabled and StatusLineVisibility label the two toggles the statusline submenu
 	// offers; ToggleOn and ToggleOff are the words those toggles carry. They are separate from the
 	// detail levels' off word because a setting's state and a level's name are different things that
@@ -342,6 +351,9 @@ var sentences = map[Code]string{
 	StatusLineElementContext:   "Context ▸",
 	StatusLineElementTokens:    "Tokens ▸",
 	StatusLineElementSession:   "Session ▸",
+	StatusLineElementChange:    "Change ▸",
+	StatusLineElementProgress:  "Progress ▸",
+	StatusLineRowsProgress:     "%d/%d rows",
 	StatusLineEnabled:          "Enabled",
 	StatusLineVisibility:       "Visibility",
 	ToggleOn:                   "on",
@@ -863,6 +875,8 @@ func StatusLineMenu(on bool) string {
 		Sentence(StatusLineElementContext),
 		Sentence(StatusLineElementTokens),
 		Sentence(StatusLineElementSession),
+		Sentence(StatusLineElementChange),
+		Sentence(StatusLineElementProgress),
 	}, "\n")
 }
 
@@ -896,6 +910,13 @@ func Labelled(label Code, value string) string {
 // reader the same word the callback carries, and changing that is a wording decision of its own.
 func ElementHeader(element string) string {
 	return element + ":"
+}
+
+// StatusLineProgress is the share of an OpenSpec change's task rows that are closed, as the status line shows
+// it. Both numbers travel together because a closed count without its total is a progress claim the reader
+// cannot place.
+func StatusLineProgress(closed, total int) string {
+	return fmt.Sprintf(Sentence(StatusLineRowsProgress), closed, total)
 }
 
 // Folder names a directory button: the marker this table carries and the name the centre was given.

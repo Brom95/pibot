@@ -43,6 +43,13 @@ type Doors struct {
 	// orchestration sends the reader's words through the same path the interface side uses - not a
 	// second way of starting a run.
 	Prompts PromptRunner
+
+	// Work is the door onto the planning state of a project directory: which changes are open in it, how
+	// far their rows have come, and what their goals say. The orchestration implements WorkSource and the
+	// value behind it is internal/openspec's reading of the checklist and the work record, handed at the
+	// composition root - so the centre's answer about a chat's work and the agent's own door over the same
+	// change read one set of files, not two that happen to agree.
+	Work WorkSource
 }
 
 // commandAnswer is the door's shape. Manager satisfies it, which is what keeps the answer single-source:
@@ -68,6 +75,6 @@ var (
 func NewCentreFor(m *Manager, runs *RunLedgerStore) *Centre {
 	c := NewCentre(&m.bindings, m.detailStore, nil)
 	c.state = m.stateStore
-	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects}
+	c.doors = Doors{Commands: m, Runs: runs, Catalog: m, Prompts: m, Projects: m.projects, Work: m}
 	return c
 }

@@ -72,6 +72,15 @@ func (s *StateStore) Load() (map[int64]*ChatState, error) {
 	if doc.Chats == nil {
 		return nil, nil
 	}
+	// A document written before an element existed holds no field for it. The chat gains that element at its
+	// default here, at the moment it is read, so the next write of the document carries one shape and the
+	// reader sees the same status line on the restart as they saw before it: an absent field is not a choice.
+	for _, chat := range doc.Chats {
+		if chat == nil {
+			continue
+		}
+		chat.SettleElementDefaults()
+	}
 	return doc.Chats, nil
 }
 

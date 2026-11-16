@@ -33,8 +33,16 @@ import (
 // meant the footer — so this is a document that now says what the chat does rather than
 // leaving it implied.
 //
-// The key set is unchanged, and TestStateDocumentKeySetMatchesTheLiveFile keeps it pinned
-// to the key set read out of the running daemon's own file.
+// It was re-pinned on 2026-11-16 by agent-works-until-the-change-closes (10.1, 10.2), which made the change a
+// project's work stands on and the share of its task rows closed two elements of the status line. Four keys
+// joined every chat: how visible each of the two is, and where each sits. Nothing about the five elements that
+// were there moved, and a document written before them is read with those four keys absent - which is not a
+// reader who asked for the new elements to be hidden, so StateStore.Load settles them at the defaults the
+// reader was already seeing and the next persist writes one shape.
+//
+// TestStateDocumentKeySetMatchesTheLiveFile keeps the key set pinned; the four new keys are listed with it
+// below, for the same reason "cadence" is: the daemon that reads the stored document writes the fields back on
+// its next persist, so the file on disk gains them from the running daemon.
 const goldenStateDocument = `{
   "chats": {
     "123456789": {
@@ -51,6 +59,10 @@ const goldenStateDocument = `{
       "statusLinePositionContext": "footer",
       "statusLinePositionTokens": "footer",
       "statusLinePositionSession": "footer",
+      "statusLineShowChange": true,
+      "statusLineShowProgress": true,
+      "statusLinePositionChange": "footer",
+      "statusLinePositionProgress": "footer",
       "cadence": "eachBlock"
     },
     "999999": {
@@ -67,6 +79,10 @@ const goldenStateDocument = `{
       "statusLinePositionContext": "footer",
       "statusLinePositionTokens": "footer",
       "statusLinePositionSession": "footer",
+      "statusLineShowChange": true,
+      "statusLineShowProgress": true,
+      "statusLinePositionChange": "footer",
+      "statusLinePositionProgress": "footer",
       "cadence": "eachBlock"
     }
   }
@@ -90,6 +106,12 @@ var liveStateDocumentKeys = []string{
 	"chats.statusLinePositionState", "chats.statusLinePositionProject", "chats.statusLinePositionContext",
 	"chats.statusLinePositionTokens", "chats.statusLinePositionSession",
 	"chats.cadence",
+	// The two elements a project's work adds joined the key set on 2026-11-16, by
+	// agent-works-until-the-change-closes (10.1, 10.2). Their visibility is held as "did this chat choose"
+	// rather than as a plain flag, so a document that never held them reads as no choice made and not as a
+	// request to hide something; the daemon writes the chosen defaults back on its next persist.
+	"chats.statusLineShowChange", "chats.statusLineShowProgress",
+	"chats.statusLinePositionChange", "chats.statusLinePositionProgress",
 }
 
 // writeStateDocument drives the real writers: the setters persist on their own,

@@ -29,20 +29,28 @@ import "sync"
 type ChatState struct {
 	mu sync.Mutex
 
-	Dir                       string  `json:"dir"`
-	Session                   string  `json:"session"`
-	StatusLineEnabled         bool    `json:"statusLineEnabled"`
-	StatusLineShowState       bool    `json:"statusLineShowState"`
-	StatusLineShowProject     bool    `json:"statusLineShowProject"`
-	StatusLineShowContext     bool    `json:"statusLineShowContext"`
-	StatusLineShowTokens      bool    `json:"statusLineShowTokens"`
-	StatusLineShowSession     bool    `json:"statusLineShowSession"`
-	StatusLinePositionState   string  `json:"statusLinePositionState"`
-	StatusLinePositionProject string  `json:"statusLinePositionProject"`
-	StatusLinePositionContext string  `json:"statusLinePositionContext"`
-	StatusLinePositionTokens  string  `json:"statusLinePositionTokens"`
-	StatusLinePositionSession string  `json:"statusLinePositionSession"`
-	Cadence                   Cadence `json:"cadence"`
+	Dir                       string `json:"dir"`
+	Session                   string `json:"session"`
+	StatusLineEnabled         bool   `json:"statusLineEnabled"`
+	StatusLineShowState       bool   `json:"statusLineShowState"`
+	StatusLineShowProject     bool   `json:"statusLineShowProject"`
+	StatusLineShowContext     bool   `json:"statusLineShowContext"`
+	StatusLineShowTokens      bool   `json:"statusLineShowTokens"`
+	StatusLineShowSession     bool   `json:"statusLineShowSession"`
+	StatusLinePositionState   string `json:"statusLinePositionState"`
+	StatusLinePositionProject string `json:"statusLinePositionProject"`
+	StatusLinePositionContext string `json:"statusLinePositionContext"`
+	StatusLinePositionTokens  string `json:"statusLinePositionTokens"`
+	StatusLinePositionSession string `json:"statusLinePositionSession"`
+	// The two elements a project's work adds. Their visibility is a pointer, not a bool: a chat document
+	// written before these elements existed holds no field for them, and an absent field is not a choice the
+	// reader made to hide something. A nil here means "this chat never chose", and the answer to that is the
+	// default every other element starts at.
+	StatusLineShowChange       *bool   `json:"statusLineShowChange"`
+	StatusLineShowProgress     *bool   `json:"statusLineShowProgress"`
+	StatusLinePositionChange   string  `json:"statusLinePositionChange"`
+	StatusLinePositionProgress string  `json:"statusLinePositionProgress"`
+	Cadence                    Cadence `json:"cadence"`
 }
 
 // Cadence names how the stream of a run reaches a chat: each finalised block as a message of its own,
@@ -93,6 +101,11 @@ const (
 	ElementContext StatusElement = "context"
 	ElementTokens  StatusElement = "tokens"
 	ElementSession StatusElement = "session"
+	// The change an OpenSpec project's work stands on, and the share of that change's task rows closed. They
+	// are two elements rather than one: a reader who wants the figure without the name of a long change is
+	// not made to take both, and a reader who wants the name is not made to read a number beside it.
+	ElementChange   StatusElement = "change"
+	ElementProgress StatusElement = "progress"
 )
 
 // StatusElements is the canonical order of the elements: the order a menu lists them
@@ -100,7 +113,7 @@ const (
 // openings is a menu a reader presses the wrong row of, so the order is part of the
 // rule rather than an accident of how a map happens to iterate.
 func StatusElements() []StatusElement {
-	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession}
+	return []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress}
 }
 
 // ParseStatusElement resolves a name a menu or a command sent. An unknown name is
@@ -108,7 +121,7 @@ func StatusElements() []StatusElement {
 // is a bug worth seeing, not one to absorb.
 func ParseStatusElement(name string) (StatusElement, bool) {
 	switch StatusElement(name) {
-	case ElementState, ElementProject, ElementContext, ElementTokens, ElementSession:
+	case ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress:
 		return StatusElement(name), true
 	default:
 		return "", false
@@ -167,6 +180,34 @@ func NewChatState() *ChatState {
 		c.SetPosition(el, StatusLineDefaultPosition)
 	}
 	return c
+}
+
+// SettleElementDefaults gives an element the chat never chose the default every element starts at, and leaves
+// a choice the chat did make alone. It is called when a document is read: a field an older writer never held
+// is not a reader who asked for the element to be hidden, and the next write of the document carries one shape.
+func (c *ChatState) SettleElementDefaults() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, el := range StatusElements() {
+		switch el {
+		case ElementChange:
+			if c.StatusLineShowChange == nil {
+				yes := StatusLineDefaultVisible
+				c.StatusLineShowChange = &yes
+			}
+			if c.StatusLinePositionChange == "" {
+				c.StatusLinePositionChange = string(StatusLineDefaultPosition)
+			}
+		case ElementProgress:
+			if c.StatusLineShowProgress == nil {
+				yes := StatusLineDefaultVisible
+				c.StatusLineShowProgress = &yes
+			}
+			if c.StatusLinePositionProgress == "" {
+				c.StatusLinePositionProgress = string(StatusLineDefaultPosition)
+			}
+		}
+	}
 }
 
 // IsEnabled reports whether this chat's status line is on.
@@ -250,6 +291,16 @@ func (c *ChatState) Visible(el StatusElement) bool {
 		return c.StatusLineShowTokens
 	case ElementSession:
 		return c.StatusLineShowSession
+	case ElementChange:
+		if c.StatusLineShowChange == nil {
+			return StatusLineDefaultVisible
+		}
+		return *c.StatusLineShowChange
+	case ElementProgress:
+		if c.StatusLineShowProgress == nil {
+			return StatusLineDefaultVisible
+		}
+		return *c.StatusLineShowProgress
 	default:
 		return StatusLineDefaultVisible
 	}
@@ -271,6 +322,10 @@ func (c *ChatState) SetVisible(el StatusElement, visible bool) bool {
 		c.StatusLineShowTokens = visible
 	case ElementSession:
 		c.StatusLineShowSession = visible
+	case ElementChange:
+		c.StatusLineShowChange = &visible
+	case ElementProgress:
+		c.StatusLineShowProgress = &visible
 	default:
 		return false
 	}
@@ -294,6 +349,10 @@ func (c *ChatState) Position(el StatusElement) StatusPosition {
 		stored = c.StatusLinePositionTokens
 	case ElementSession:
 		stored = c.StatusLinePositionSession
+	case ElementChange:
+		stored = c.StatusLinePositionChange
+	case ElementProgress:
+		stored = c.StatusLinePositionProgress
 	default:
 		return StatusLineDefaultPosition
 	}
@@ -321,6 +380,10 @@ func (c *ChatState) SetPosition(el StatusElement, pos StatusPosition) bool {
 		c.StatusLinePositionTokens = value
 	case ElementSession:
 		c.StatusLinePositionSession = value
+	case ElementChange:
+		c.StatusLinePositionChange = value
+	case ElementProgress:
+		c.StatusLinePositionProgress = value
 	default:
 		return false
 	}

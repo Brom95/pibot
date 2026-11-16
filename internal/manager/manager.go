@@ -51,6 +51,10 @@ type Manager struct {
 	cliPath     string
 	args        []string
 	cwd         string
+	// workSource is the reader of a project's planning state - which changes are open, how far their rows
+	// have come, what their goals say. internal/openspec does the reading; the composition root hands it
+	// here, and the centre answers a chat's work state through it (chatwork.go).
+	workSource WorkSource
 	// agentWait is how long a send may wait for work the agent said it is still doing: a prompt
 	// whose response waits for preflight to end, which can itself be an automatic context
 	// compaction, or a manual compaction waiting for its summary. It is a backstop for a model

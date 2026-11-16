@@ -20,6 +20,7 @@ import (
 	agentpi "github.com/brom/pibot/internal/agent/pi"
 	"github.com/brom/pibot/internal/config"
 	"github.com/brom/pibot/internal/manager"
+	"github.com/brom/pibot/internal/openspec"
 	"github.com/brom/pibot/internal/telegram"
 	bridge "github.com/brom/pibot/internal/ui/telegram"
 )
@@ -123,7 +124,67 @@ func raiseInterfaceAndCentre(cfg *config.Config) (telegram.Transport, *manager.M
 	// where an agent keeps its records.
 	centre.SetLiveAgent(agentpi.NewLauncher(cfg.PiCLIPath, cfg.PiArgs))
 	centre.SetSessionRecords(agentpi.SessionStore{Dir: agentpi.DefaultStoreDir(cfg.StateFile)})
+	// The planning reader (agent-works-until-the-change-closes, 8.3): the leaf reads a project's checklist and
+	// the work record its door writes, and this root maps that into the centre's own projection. Without it
+	// the centre refuses to say what a project's work stands on, and a chat's status line simply carries no
+	// change element - a quiet status line is a diagnosable absence, not a guess.
+	centre.SetWorkSource(workReader{})
 	return telegram.New(cfg.TelegramBotToken), centre, nil
+}
+
+// workReader is the composition root's mapping of a project's planning state into the shape the centre and the
+// bridge answer a chat's work from. The reading of the files is internal/openspec's, a leaf that names no
+// layer; the mapping lives here, at the root, so neither the centre nor the interface side ever names a
+// planning file, and the projection stays the centre's own.
+//
+// Two things the leaf answers in pieces are put together here, because that is where both are known: the hands
+// a blocked row names and the row itself become the goal's "whose hands" and "which row", which is what a
+// reader's status line and the /status answer say when work is not moving on its own.
+type workReader struct{}
+
+func (workReader) OpenWork(projectDir string) ([]manager.WorkChange, error) {
+	project, err := openspec.ReadProject(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]manager.WorkChange, 0, len(project.Changes))
+	for _, c := range project.Changes {
+		wc := manager.WorkChange{
+			Name:         c.Name,
+			Closed:       c.Closed,
+			Open:         c.Open,
+			Total:        c.Total,
+			Share:        c.Share,
+			HasChecklist: c.Total > 0,
+			GoalState:    c.Goal.State,
+			GoalReason:   c.Goal.Reason,
+			Holder:       c.Goal.Holder,
+		}
+		blocked := c.BlockedRows()
+		if len(blocked) > 0 {
+			// The rows in the checklist's own order, so the row the work waits on is the first one still open,
+			// and the hands named beside it are in the same order the file writes them.
+			seen := map[string]bool{}
+			for _, r := range c.Rows {
+				block, ok := blocked[r.ID]
+				if !ok {
+					continue
+				}
+				if wc.BlockedOnRow == "" && !r.Done {
+					wc.BlockedOnRow = r.ID
+					if wc.GoalReason == "" {
+						wc.GoalReason = block.Reason
+					}
+				}
+				if block.Whose != "" && !seen[block.Whose] {
+					seen[block.Whose] = true
+					wc.GoalHands = append(wc.GoalHands, block.Whose)
+				}
+			}
+		}
+		out = append(out, wc)
+	}
+	return out, nil
 }
 
 // settingsForConfig restates what this process loaded in the shape the interface side reads, and pairs

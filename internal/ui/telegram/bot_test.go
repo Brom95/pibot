@@ -1317,6 +1317,10 @@ type fakeStatusLine struct {
 	enabled   bool
 	state     string
 	positions map[string]string
+	// hidden is how a test says "this chat turned this element off", which is a thing the reader does one
+	// element at a time in the settings menu. A stand-in that reports every element visible cannot show a
+	// reader's choice, so the two work elements could not be switched separately.
+	hidden map[string]bool
 }
 
 // newStatusLineHarness returns a harness whose statusline is enabled, whose run
@@ -2976,6 +2980,12 @@ func (f *stubAgent) SetStatusLinePosition(chatID int64, element string, position
 }
 
 func (f *stubAgent) SetStatusLineVisibility(chatID int64, element string, visible bool) error {
+	if f.statusLine != nil {
+		if f.statusLine.hidden == nil {
+			f.statusLine.hidden = map[string]bool{}
+		}
+		f.statusLine.hidden[element] = !visible
+	}
 	return nil
 }
 
@@ -2997,7 +3007,10 @@ func (f *stubAgent) StatusLinePosition(chatID int64, element string) string {
 }
 
 func (f *stubAgent) StatusLineVisibility(chatID int64, element string) bool {
-	return f.statusLine != nil
+	if f.statusLine == nil {
+		return false
+	}
+	return !f.statusLine.hidden[element]
 }
 
 func TestBotPollOffsetPersistsAcrossRestart(t *testing.T) {

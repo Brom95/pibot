@@ -17,12 +17,28 @@ func TestAStoredRecordSaysWhatItSaysAndAnUnknownNameKeepsTheDefault(t *testing.T
 	if c.IsEnabled() {
 		t.Fatal("a record that never set the switch reads as on")
 	}
-	for _, el := range StatusElements() {
+	// The five elements this record shape stores as a plain flag: an absent flag is a stored false, and a
+	// stored false reads as hidden - the record says what it says.
+	storedFlags := []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession}
+	for _, el := range storedFlags {
 		if c.Visible(el) {
 			t.Fatalf("element %q reads as visible in a record that does not show it", el)
 		}
 		if got := c.Position(el); got != StatusLineDefaultPosition {
 			t.Fatalf("element %q sits at %q when the record stores no position; want %q", el, got, StatusLineDefaultPosition)
+		}
+	}
+	// The two elements a project's work adds are held as "did this chat choose?" rather than as a flag,
+	// because a chat document written before them existed holds no field for them and an absent field is not
+	// a reader who asked for something to be hidden (statusline-element-placement, "A record written before
+	// the new elements existed keeps its settings"). So here, where no choice was ever made, they read as
+	// their defaults, and a chat that wants them off says so once.
+	for _, el := range []StatusElement{ElementChange, ElementProgress} {
+		if !c.Visible(el) {
+			t.Fatalf("element %q reads as hidden where no choice about it was ever made", el)
+		}
+		if got := c.Position(el); got != StatusLineDefaultPosition {
+			t.Fatalf("element %q sits at %q where no choice about it was ever made; want %q", el, got, StatusLineDefaultPosition)
 		}
 	}
 	for _, el := range StatusElements() {
@@ -80,9 +96,11 @@ func TestANewRecordStartsFromTheDocumentedShape(t *testing.T) {
 
 // TestTheStatusLineMenuOrderIsFixed pins the order a reader sees the elements in, and
 // the names the settings menu sends. A menu whose rows move, or an element renamed on
-// one side only, is a press that changes something else.
+// one side only, is a press that changes something else. The two elements a project's work
+// adds (agent-works-until-the-change-closes, 10.1) join the order at its end, so the five
+// rows a reader already learned keep the places they had.
 func TestTheStatusLineMenuOrderIsFixed(t *testing.T) {
-	want := []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession}
+	want := []StatusElement{ElementState, ElementProject, ElementContext, ElementTokens, ElementSession, ElementChange, ElementProgress}
 	got := StatusElements()
 	if len(got) != len(want) {
 		t.Fatalf("the menu lists %v, want %v", got, want)
@@ -92,7 +110,7 @@ func TestTheStatusLineMenuOrderIsFixed(t *testing.T) {
 			t.Fatalf("the menu lists %v, want %v", got, want)
 		}
 	}
-	if names := []string{string(ElementState), string(ElementProject), string(ElementContext), string(ElementTokens), string(ElementSession)}; strings.Join(names, ",") != "state,project,context,tokens,session" {
+	if names := []string{string(ElementState), string(ElementProject), string(ElementContext), string(ElementTokens), string(ElementSession), string(ElementChange), string(ElementProgress)}; strings.Join(names, ",") != "state,project,context,tokens,session,change,progress" {
 		t.Fatalf("the element names the menu sends are %v", names)
 	}
 	if pos := StatusPositions(); len(pos) != 2 || pos[0] != PositionHeader || pos[1] != PositionFooter {
