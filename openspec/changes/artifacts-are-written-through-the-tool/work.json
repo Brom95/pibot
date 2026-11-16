@@ -52,7 +52,9 @@
       ],
       "notes": [
         "renderWork (~line 577) and parseWork (~line 520) are the only writers and readers of the record; reuse renderWork so stale-entry pruning (staleWorkEntries) still runs instead of a hand-written JSON blob.",
-        "A record write that fails must roll the checklist back to its previous bytes - the design's 'one act' decision is measured by a fixture whose record file is unwritable."
+        "A record write that fails must roll the checklist back to its previous bytes - the design's 'one act' decision is measured by a fixture whose record file is unwritable.",
+        "The writing core exists now as renderAddRow in openspec-core.js (exported, with parseGroups beside it): it refuses a row without files and notes, quotes the criterion in the refusal, and returns `context` for the record entry. Row 2.2's own work is the other half: call renderAddRow and renderWork in one handling, so the record entry lands under the returned rowId, and a record write that fails restores the checklist bytes.",
+        "The tests for this live in tools/agent-extensions/openspec-addrow.test.js, separate from openspec-core.test.js, because the fixture there is a two-group checklist built in code; keep both files when running the door's tests."
       ]
     },
     "2.1": {
