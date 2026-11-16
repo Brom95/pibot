@@ -60,6 +60,35 @@ test("a written row takes the numbering, the checkbox and the Verify indent of i
 	assert.deepEqual(res.counts, { open: 3, done: 0, total: 3 });
 });
 
+// 2.2 and 2.4: one act writes the checklist row and its record entry, and the row just written is the one offered next.
+const EMPTY_WORK = JSON.stringify({ goal: { state: "active", reason: "the door is being built", at: "2026-11-16", holder: "s" }, tasks: {} }, null, 2) + "\n";
+
+test("one call hands the new row and the record entry that carries its context", () => {
+	const spec = { group: 2, title: "A row written as one act.", verify: "the record holds the same files under the same number.", files: ["tools/agent-extensions/openspec-core.js"], notes: ["renderWork is the record's only writer."] };
+	const res = core.composeRowWrites(CHECK, EMPTY_WORK, spec);
+	assert.ok(!res.error, "both halves must be written: " + res.error);
+	assert.ok(res.tasksText.includes("A row written as one act."), "the checklist lost the row");
+	const rec = JSON.parse(res.workText);
+	assert.ok(rec.tasks[res.rowId], "the record has no entry under the number the checklist gained (" + res.rowId + ")");
+	assert.deepEqual(rec.tasks[res.rowId].files, ["tools/agent-extensions/openspec-core.js"]);
+	assert.deepEqual(rec.tasks[res.rowId].notes, ["renderWork is the record's only writer."]);
+	// 2.4: when the written row is the row that comes next, the next-task answer carries it with the
+	// context this call attached. Build a checklist whose other rows are all closed, so the written row is the one next.
+	const closed = core.composeRowWrites(CHECK.replace("- [ ] 1.1", "- [x] 1.1").replace("- [ ] 2.1", "- [x] 2.1"), EMPTY_WORK, spec);
+	assert.ok(!closed.error, "the closed-checklist write must go through: " + closed.error);
+	const next = core.nextTask(closed.tasksText, closed.workText);
+	assert.equal(next.row.id, closed.rowId, "the next task offered is " + next.row.id + ", not the row just written");
+	assert.match(next.row.verify, /the record holds the same files/);
+	assert.ok(JSON.stringify(next).includes("renderWork is the record's only writer."), "the context the write attached did not reach the next-task answer: " + JSON.stringify(next).slice(0, 300));
+});
+
+test("a record that refuses leaves no row in the checklist", () => {
+	const res = core.composeRowWrites(CHECK, "this is not a work record at all", { group: 2, title: "A row that must not appear.", verify: "nothing is written when the record refuses.", notes: ["the record is unreadable"] });
+	assert.ok(res.error, "the pair must be refused together");
+	assert.ok(res.tasksText === undefined, "a refused pair writes no checklist: " + String(res.tasksText).slice(0, 120));
+	assert.match(res.error, /record/, "the answer must say which half refused: " + res.error);
+});
+
 // 2.3 again: a group that is not in the file is named, not invented.
 test("a group the checklist does not hold is refused with the groups it does hold", () => {
 	const res = core.renderAddRow(CHECK, { group: 7, title: "A row asked for a group that is not there.", verify: "the refusal lists the groups.", notes: ["no group of that number exists in this fixture"] });

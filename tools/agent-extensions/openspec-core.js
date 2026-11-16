@@ -525,6 +525,19 @@ function renderAddRow(text, spec, _opts) {
 	return { text: newText, rowId: id, title: title, verify: verify, context: { files: files, notes: notes }, addedLines: [at, at + body.length - 1], counts: countRows(newText), group: group.name };
 }
 
+// One act for both halves of a new row: the checklist gains the row and the record beside it gains the context
+// that row was created with. The record is written by renderWork, the only writer of that file, and the entry lands
+// under the number the checklist actually gave the row rather than a number the caller guessed. A refusal in either
+// half returns an error and no text at all, so the caller either writes both files or writes neither: a checklist row
+// with no record entry is the failure this door exists to make impossible.
+function composeRowWrites(tasksText, workText, spec, _opts) {
+	const added = renderAddRow(tasksText, spec, _opts);
+	if (added.error) return added;
+	const work = renderWork(workText, { kind: "note", row: added.rowId, files: added.context.files, notes: added.context.notes }, parseTasks(added.text));
+	if (work.error) return { error: "the row was refused at the record it belongs to, and no checklist line was written: " + work.error, rowId: added.rowId };
+	return { tasksText: added.text, workText: work.text, rowId: added.rowId, title: added.title, verify: added.verify, context: added.context, counts: added.counts, group: added.group, goal: work.goal };
+}
+
 // ---------- the wrapper's own version ----------
 
 // Compare a dotted version with an upstream release tag (a leading v is allowed).
@@ -1513,6 +1526,7 @@ function handTickedRows(event, diskText) {
 }
 
 module.exports = {
+	composeRowWrites,
 	renderAddRow,
 	parseGroups,
 	ACTIONS: ACTIONS,

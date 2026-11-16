@@ -43,8 +43,9 @@ answer SHALL carry the counts of the checklist after the write and the number of
 
 #### Scenario: The row just written is the row offered next
 
-- **WHEN** the work door is asked for the next task after the write
-- **THEN** it offers the row that was just written, with the context the writing call attached
+- **WHEN** the work door is asked for the next task after the write, and that row is the first open row of the
+  checklist
+- **THEN** it offers that row with the criterion the writing call carried and the files and notes it attached
 
 ### Requirement: A written row joins the shape of its checklist
 
