@@ -43,6 +43,32 @@ const (
 	// descriptions are accepted, and 49 commands carrying this project's real agent
 	// descriptions (5206 characters in all) were not.
 	MenuDescriptionTotalMax = 5000
+
+	// The three budgets Telegram puts on one rich message, taken from the page this checkout keeps at
+	// reference/telegram/core_telegram_org_bots_api_rich_messages.md lines 19 to 21 (read 2026-11-16). Decision
+	// 12 of render-agent-markdown-whole-in-telegram puts them here because the send path counts its own payload
+	// against the first two and splits a message that would not fit instead of offering the transport one it
+	// will refuse; the nesting budget is the depth a nested list is capped at (Decision 4 of the same design).
+	//
+	// Two more budgets sit on that page and are deliberately not declared here: "Up to **50 media attachments**
+	// in total", which the bridge cannot reach because it mints no media block (Decision 6: an image link
+	// renders as text), and "Up to **20 columns** in a table", which has no guard yet because no measurement of
+	// a real answer over twenty columns exists to write one from.
+
+	// RichMessageMaxChars is the longest rich message text Telegram accepts. The page states "Up to 32768 UTF-8
+	// characters in the rich message text, including custom emoji alternative text and formula source", so the
+	// count is of characters the reader is shown, formula source included, not of the markup the bridge sends.
+	RichMessageMaxChars = 32768
+
+	// RichMessageMaxBlocks is how many blocks one rich message may carry. The page states "Up to 500 blocks,
+	// including nested blocks, list items, ordered list items, table rows, quotation blocks, and details
+	// blocks", so a payload counted only at its top level under-reads what Telegram counts.
+	RichMessageMaxBlocks = 500
+
+	// RichMessageNestingMaxLevels is how deep nesting may go in one rich message. The page states "Up to 16
+	// levels of nested formatting and blocks", and a list deeper than that is carried inside the deepest block
+	// Telegram takes with its marker written out in front of its text.
+	RichMessageNestingMaxLevels = 16
 )
 
 // Characters counts a string the way the Bot API counts its lengths: Unicode code
