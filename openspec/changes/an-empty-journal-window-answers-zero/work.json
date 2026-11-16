@@ -1,0 +1,9 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader asked for the bugs to be fixed; the empty-window answer is the one an agent gets most often and it is wrong today.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {}
+}

@@ -223,3 +223,28 @@ test("a window word is sent in a form this journalctl parses", async () => {
 	assert(argv[argv.indexOf("-n") + 1] === "137", "the ceiling does not reach the command: " + argv.join(" "));
 	assert(argv[argv.indexOf("--grep") + 1] === "sig", "the pattern does not reach the command: " + argv.join(" "));
 });
+
+// Measured live on this machine at 14:20 on 2026-11-16, with the installed copy: asked for a pattern that matches
+// nothing since 2 hours ago, journalctl exits 1 with an empty stdout and an empty stderr, and both count and find
+// answered "journalctl refused the reading (exit 1): no reason given - no partial answer is offered for this
+// scope." That is the answer the specification asks for only when the journal cannot be read at all. An empty
+// window is the most ordinary answer there is, and it was indistinguishable from "I could not look".
+test("a window where nothing matched answers a measured zero, not a refusal", async () => {
+	const empty = runner([{ match: (a) => a[0] === "journalctl", code: 1, stdout: () => "", stderr: () => "" }]);
+	for (const action of ["count", "find"]) {
+		const answer = await journalAnswer(action, { unit: "pibot.service", pattern: "nothing-of-this-shape-at-all", since: "2h" }, { runCli: empty.runCli });
+		assert(answer.includes("0 line(s) matched"), action + " did not answer a measured zero: " + answer);
+		assert(answer.includes("window"), action + " did not name the window it read: " + answer);
+		assert(!/refus/i.test(answer), action + " reported the empty window as a refusal: " + answer);
+	}
+	// The genuine refusal keeps its single sentence and its cause.
+	const nojournal = runner([{ match: (a) => a[0] === "journalctl", code: 1, stdout: () => "", stderr: () => "No journal files were found." }]);
+	const refusal = await journalAnswer("count", { unit: "pibot.service", pattern: "anything", since: "1h" }, { runCli: nojournal.runCli });
+	assert(refusal.includes("no journal"), refusal);
+	assert(!refusal.includes("0 line(s) matched"), refusal);
+	// And a read the machine answered with a cause in stderr stays a refusal too.
+	const broken = runner([{ match: (a) => a[0] === "journalctl", code: 1, stdout: () => "", stderr: () => "Failed to parse timestamp: nonsense" }]);
+	const refused = await journalAnswer("count", { unit: "pibot.service", pattern: "anything", since: "nonsense" }, { runCli: broken.runCli });
+	assert(/refus|refused/i.test(refused), refused);
+	assert(!refused.includes("0 line(s) matched"), refused);
+});

@@ -92,7 +92,14 @@ function refusal(ran) {
 	const err = String((ran && ran.stderr) || "");
 	if (/ENOENT/i.test(err) || (ran && ran.enoent)) return "no journal: this machine offers no journal reader to run (journalctl is absent): no answer is possible and none is given here.";
 	if (/no journal files/i.test(err)) return "no journal: this machine has no journal the asked scope can read: no answer is possible and none is given here.";
-	if (ran && ran.code !== 0 && !entriesOf(ran).length) return `journalctl refused the reading (exit ${ran.code}): ${err.trim().slice(0, 200) || "no reason given"} - no partial answer is offered for this scope.`;
+	if (ran && ran.code !== 0 && !entriesOf(ran).length) {
+		// Measured live on this machine 2026-11-16: a `--grep` that matches nothing in the window makes journalctl
+		// exit 1 with an empty stdout and an empty stderr. That is a read which ran and found nothing - the most
+		// ordinary answer there is - and not a machine refusing to be read: a refusal arrives with a cause in
+		// stderr. Confusing the two turned an empty window into "no answer is possible here".
+		if (err.trim() === "" && String((ran && ran.stdout) || "").trim() === "") return null;
+		return `journalctl refused the reading (exit ${ran.code}): ${err.trim().slice(0, 200) || "no reason given"} - no partial answer is offered for this scope.`;
+	}
 	return null;
 }
 
