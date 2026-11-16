@@ -52,7 +52,7 @@ func TestWorkingTextDumpArrivesWhileTheDraftStreamIsLiveAndStaysCollapsed(t *tes
 	}
 	thinking, tools := 0, 0
 	for _, blk := range richBlocks(dump.rm) {
-		sum, _ := blk["summary"].(string)
+		sum := collapsedLineOf(blk)
 		if !strings.Contains(sum, "🧠") && !strings.Contains(sum, "🔧") {
 			continue
 		}
@@ -75,7 +75,7 @@ func TestWorkingTextDumpArrivesWhileTheDraftStreamIsLiveAndStaysCollapsed(t *tes
 	var openThinking bool
 	for _, d := range ft.drafts {
 		for _, blk := range richBlocks(d.rm) {
-			sum, _ := blk["summary"].(string)
+			sum := collapsedLineOf(blk)
 			if strings.Contains(sum, "🧠") {
 				if open, ok := blk["is_open"].(bool); ok && open {
 					openThinking = true
@@ -146,10 +146,8 @@ func dumpText(rm map[string]any) string {
 				out.WriteString(t)
 				out.WriteString(" ")
 			}
-			if s, ok := blk["summary"].(string); ok {
-				out.WriteString(s)
-				out.WriteString(" ")
-			}
+			out.WriteString(collapsedLineOf(blk))
+			out.WriteString(" ")
 			if nested, ok := blk["blocks"].([]map[string]any); ok {
 				walk(nested)
 			}

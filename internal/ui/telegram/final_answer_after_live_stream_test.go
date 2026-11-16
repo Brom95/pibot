@@ -100,7 +100,7 @@ func unusedMessageTextOf(rm map[string]any) string {
 				}
 			}
 		}
-		if s, ok := blk["summary"].(string); ok {
+		if s := collapsedLineOf(blk); s != "" {
 			sb.WriteString("[" + s + "]")
 		}
 	}

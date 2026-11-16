@@ -36,7 +36,7 @@ func TestTextShapedToolCallReachesTheReaderAsAToolAction(t *testing.T) {
 	var sawAction bool
 	for _, d := range ft.drafts {
 		for _, blk := range richBlocks(d.rm) {
-			sum, _ := blk["summary"].(string)
+			sum := collapsedLineOf(blk)
 			if strings.Contains(sum, "tools__read") {
 				sawAction = true
 			}

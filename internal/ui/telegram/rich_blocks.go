@@ -1,5 +1,7 @@
 package telegram
 
+import "strings"
+
 // Rich blocks: the dictionaries the interface assembles and the transport sends.
 // These constructors used to live in the transport package, which forced the presentation to import it
 // for every block it built. They are dictionary builders over Telegram InputRichBlock shapes, so they
@@ -29,6 +31,42 @@ func RichBlockDivider() map[string]any {
 }
 func RichBlockList(items []any) map[string]any {
 	return map[string]any{"type": "list", "items": items}
+}
+
+// RichTextPlain answers what a rich text value says, with no formatting: the words the reader sees. A site that
+// recognizes a block by the text of its summary asks this, because a summary is carried as rich text in the
+// transport's own schema (InputRichBlockDetails.summary is RichText) and this interface now writes the tool's
+// name as a bold run inside it. Plain runs are plain strings here, runs nest, and a block of text is one of its
+// paragraphs: all three are walked, and a value that is not text at all reads as the empty string.
+func RichTextPlain(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return t
+	case []any:
+		var b strings.Builder
+		for _, run := range t {
+			b.WriteString(RichTextPlain(run))
+		}
+		return b.String()
+	case []map[string]any:
+		var b strings.Builder
+		for _, run := range t {
+			b.WriteString(RichTextPlain(run))
+		}
+		return b.String()
+	case map[string]any:
+		if inner, ok := t["text"]; ok {
+			return RichTextPlain(inner)
+		}
+		if inner, ok := t["blocks"]; ok {
+			return RichTextPlain(inner)
+		}
+		return ""
+	default:
+		return ""
+	}
 }
 
 // RichBlockTable builds a native rich table block (InputRichBlockTable): cells

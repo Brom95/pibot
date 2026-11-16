@@ -2276,8 +2276,8 @@ func assertValidRichMessage(t *testing.T, rm map[string]any) {
 				t.Errorf("pre block needs a string text field: %v", blk)
 			}
 		case "details":
-			summary, ok := blk["summary"].(string)
-			if !ok || summary == "" {
+			summary := collapsedLineOf(blk)
+			if summary == "" {
 				t.Errorf("details block needs a non-empty summary string: %v", blk)
 			}
 			nested, ok := blk["blocks"].([]map[string]any)
@@ -2321,7 +2321,7 @@ func TestBlockBuilders(t *testing.T) {
 	if details["type"] != "details" {
 		t.Errorf("preformatted type = %v, want details", details["type"])
 	}
-	if summary, ok := details["summary"].(string); !ok || summary == "" {
+	if summary := collapsedLineOf(details); summary == "" {
 		t.Errorf("details block needs a summary string: %v", details)
 	}
 	nested, ok := details["blocks"].([]map[string]any)
@@ -2336,7 +2336,7 @@ func TestBlockBuilders(t *testing.T) {
 	if bq["type"] != "details" {
 		t.Errorf("thinking type = %v, want details", bq["type"])
 	}
-	if summary, ok := bq["summary"].(string); !ok || summary != ThinkingHeading {
+	if summary := collapsedLineOf(bq); summary != ThinkingHeading {
 		t.Errorf("thinking details summary = %v, want heading %q", bq["summary"], ThinkingHeading)
 	}
 	nested2, ok := bq["blocks"].([]map[string]any)
@@ -2778,7 +2778,7 @@ func TestToolStreamBlockTitleCarriesToolNameOnly(t *testing.T) {
 	if block["type"] != "details" {
 		t.Fatalf("block = %v, want details", block)
 	}
-	summary, ok := block["summary"].(string)
+	summary := collapsedLineOf(block)
 	if !strings.HasPrefix(summary, ToolSummaryPrefix+"read") {
 		t.Fatalf("tool details summary = %v, want it to open with %q", summary, ToolSummaryPrefix+"read")
 	}
@@ -2796,7 +2796,7 @@ func TestToolStreamBlockCarriesNoRawPayload(t *testing.T) {
 	if !ok {
 		t.Fatal("toolStreamBlock returned not ok")
 	}
-	summary, _ := block["summary"].(string)
+	summary := collapsedLineOf(block)
 	if !strings.HasPrefix(summary, ToolSummaryPrefix+"codemode") {
 		t.Fatalf("tool details summary = %v, want it to open with %q", summary, ToolSummaryPrefix+"codemode")
 	}

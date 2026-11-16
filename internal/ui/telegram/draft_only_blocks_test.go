@@ -123,7 +123,7 @@ func TestThinkingContentTravelsAsADetailsBlock(t *testing.T) {
 	}
 	replacement := kept[0]
 	inner := detailBlocks(t, replacement)
-	if summary, _ := replacement["summary"].(string); summary != ThinkingHeading {
+	if summary := collapsedLineOf(replacement); summary != ThinkingHeading {
 		t.Fatalf("the details block is headed %q, want the heading thinking is read under (%q)", summary, ThinkingHeading)
 	}
 	if len(inner) == 0 {

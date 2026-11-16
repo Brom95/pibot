@@ -51,7 +51,7 @@ func draftToolBlocks(t *testing.T, ft *fakeTransport) []string {
 const toolSummaryMark = "🔧 "
 
 func summaryOfBlock(blk map[string]any) string {
-	if s, ok := blk["summary"].(string); ok {
+	if s := collapsedLineOf(blk); s != "" {
 		return s
 	}
 	return ""

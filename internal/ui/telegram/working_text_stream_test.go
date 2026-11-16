@@ -77,7 +77,7 @@ func TestWorkingTextReachesTheChatAsBlocksOfItsOwn(t *testing.T) {
 				continue
 			}
 			kind, _ := blk["type"].(string)
-			sum, _ := blk["summary"].(string)
+			sum := collapsedLineOf(blk)
 			if strings.Contains(textOfRichBlock(blk), planningProse) {
 				// The outermost block that carries it is the carrier: a paragraph nested inside a
 				// collapsible is that block's body, not a message block of its own.
@@ -140,7 +140,7 @@ func TestWorkingTextBlocksAreOpenInTheRunStream(t *testing.T) {
 				continue
 			}
 			kind, _ := blk["type"].(string)
-			sum, _ := blk["summary"].(string)
+			sum := collapsedLineOf(blk)
 			if kind != "details" {
 				continue
 			}

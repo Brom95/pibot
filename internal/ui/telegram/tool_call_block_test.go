@@ -105,7 +105,7 @@ func finishedCallBlock(t *testing.T, tool, callText, liveResult string, isError 
 
 func summaryOf(t *testing.T, blk map[string]any) string {
 	t.Helper()
-	line, _ := blk["summary"].(string)
+	line := collapsedLineOf(blk)
 	if line == "" {
 		t.Fatalf("a tool call was rendered without a collapsed line: %v", blk)
 	}
@@ -226,7 +226,10 @@ func TestToolBlockStatesWhatItLeftOut(t *testing.T) {
 	if !strings.Contains(body, "Показано не всё") {
 		t.Fatalf("a block that showed less than the call carries does not say so:\n%s", body)
 	}
-	for _, want := range []string{"опущено ", "из " + strconv.Itoa(len([]rune(strings.TrimSpace(source)))), "call_long_1", "сессии pi"} {
+	// Row 6.3 of render-agent-markdown-whole-in-telegram: the code of a call starts at its arguments, because
+	// the collapsed line already carries the tool's name. The note counts the text the block is made of, so the
+	// name is not in the figure - and the arithmetic the reader can check still adds up.
+	for _, want := range []string{"опущено ", "из " + strconv.Itoa(len([]rune(strings.TrimPrefix(strings.TrimSpace(source), "bash\n")))), "call_long_1", "сессии pi"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the note of a cut block does not name %q:\n%s", want, body)
 		}
@@ -265,7 +268,8 @@ func TestNoSilentCut(t *testing.T) {
 			// himself instead of trusting that nothing else went missing.
 			whole := 0
 			for _, src := range tc.sources {
-				whole += len([]rune(strings.TrimSpace(src)))
+				src = strings.TrimPrefix(strings.TrimSpace(src), tc.blk.ToolName+"\n")
+				whole += len([]rune(src))
 			}
 			if !strings.Contains(body, "из "+strconv.Itoa(whole)) {
 				t.Errorf("the note does not state how large the whole text is: want «из %d», have\n%s", whole, body)

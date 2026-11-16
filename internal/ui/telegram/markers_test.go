@@ -363,8 +363,8 @@ func TestReportSummaryIsIdenticalInBothPaths(t *testing.T) {
 	if !ok {
 		t.Fatal("streamBlock report returned not ok")
 	}
-	bs, _ := batch["summary"].(string)
-	ss, _ := streamed["summary"].(string)
+	bs := collapsedLineOf(batch)
+	ss := collapsedLineOf(streamed)
 	if bs != "📋 Report" || ss != "📋 Report" {
 		t.Fatalf("report summaries = %q, %q, want both %q", bs, ss, "📋 Report")
 	}
