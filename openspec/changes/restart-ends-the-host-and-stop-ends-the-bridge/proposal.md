@@ -16,7 +16,7 @@ they came from; the shape of the failure is this:
   control `/reboot` at **16:31:16** produced no journal line of any kind** - no cut, no record closed, no replacement
   asked, no reply.
 - At **16:32:36** he stopped the unit. The drain found "1 run(s) in flight" - the record of a process that had been
-  dead for 176 s - spent its grace and its cut on it, gave up after 20.18 s and printed `second signal, exiting
+  dead for 185 s - spent its grace and its cut on it, gave up after 20.18 s and printed `second signal, exiting
   without waiting for the drain`. The process then stood alive for **3 min 01 s** more until
   `State 'stop-sigterm' timed out. Killing.` and `Killing process 1489592 (pibot) with signal SIGKILL.` at 16:35:57.
 - The bounds that let that happen are read from the live unit: `TimeoutStopSec=180`,

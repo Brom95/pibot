@@ -17,7 +17,8 @@
         "The measured shape to fail first: status=\"running\" draft=\"3\" at 16:29:31 closed run_end with empty text and left the record, which the drain counted 176s later.",
         "The thing that stood 176 s is an open run record, not a delivery window: the give-up at drain.go:534 reads runRecordsStillOpen (drain.go:405), and unsettledChats only unions that with DeliveryWindows.InProgressChats.",
         "emit run_end with text=\"\" printed at 16:29:31 and the ledger still counted the run at 16:32:36, so find which notice normally calls RunLedger.CloseRun (runledger.go:222) - OpenRun is called only from resume.go:302, and the live store is built at app.go:260 by manager.NewRunLedgerStore.",
-        "No existing fixture spans both sides: drain_test.go:223 has runs/windows/chat but no Manager, and dead_process_state_test.go builds a Manager with a hand-made Session. This row needs both, so add one small fixture rather than bending either."
+        "No existing fixture spans both sides: drain_test.go:223 has runs/windows/chat but no Manager, and dead_process_state_test.go builds a Manager with a hand-made Session. This row needs both, so add one small fixture rather than bending either.",
+        "Correction to the two notes above that say 176s: the stamps give 185s from the woken process' death (16:29:31) to the drain counting that record (16:32:36). Recompute any wait quoted here from the stamps in design.md, not from this page."
       ]
     },
     "2.2": {

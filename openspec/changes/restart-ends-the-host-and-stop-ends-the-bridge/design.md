@@ -31,7 +31,7 @@ fifty-one seconds. What the journal shows, in its own words:
   follows it either** - no cut, no record closed, no replacement asked, no line to the chat.
 - **16:32:36** the reader stops the unit from a console: `Stopping pibot.service - pi Telegram bot bridge...`, and
   the process reports `drain: waiting up to 2m0s for 1 run(s) in flight` — one run, the one whose process died
-  176 seconds earlier.
+  185 seconds earlier.
 - **16:32:51** `drain: 1 run(s) still unsettled after the grace, asking the agent adapter to end their turns`;
   **16:32:56** `drain: giving up on chat 123456789 after 20.183855308s: the run outlived the delivery its ended turn
   was promised`, then `pibot: second signal, exiting without waiting for the drain`.
@@ -42,8 +42,9 @@ fifty-one seconds. What the journal shows, in its own words:
   MainPID 1515056 and the session's `pi` pid 1515082 start, and only there does the conversation resume.
 
 The waits that follow from those stamps, with nothing added to them: **24 s** from the accepted ask to the wake-up
-being spent; the woken process lived **under a second** and delivered an empty ending; **1 min 52 s** from that
-death to the reader's own message; **1 min 37 s** from his `/reboot` to the moment he stopped the unit by hand;
+being spent; the woken process lived **under a second** and delivered an empty ending; **1 min 28 s** from that
+death to the reader's own message; **1 min 20 s** from his `/reboot` to the moment he stopped the unit by hand;
+**3 min 05 s** of chat held behind a dead record before he reached for a control;
 **3 min 01 s** from the drain's give-up to the SIGKILL; **6 min 51 s** from his tap to the fresh process that read
 the session again.
 
@@ -76,7 +77,7 @@ Three requirements this project already ships were not met, and one gap is not c
 - `agent-host-restart`, "The host that ends itself leaves no draft open behind it", scenario *Nothing unsettled is
   left behind the ending*: "the ledger counts no unsettled record for the run whose host ended … and the fresh host
   answers without the bridge waiting on the record of a process that is gone". The drain counted that record as
-  **1 run in flight** 176 s after its process died, and the drain then spent its give-up on it.
+  **1 run in flight** 185 s after its process died, and the drain then spent its give-up on it.
 - `agent-host-restart`, "A run ends the host that answers it and no other process", scenario *The answer reaches the
   chat before the host ends*: "the session is not left marked running, and the reader's next message reaches a fresh
   host". The reader's message at 16:30:59 reached the bridge and found no host; it was still unanswered when he
@@ -115,7 +116,8 @@ When a non-detached session's process exits while its run is still running, the 
 handling pass, with the outcome line that says the process ended, and the chat is left free to raise a fresh host
 for the reader's next message. Chosen over closing the record in the drain: the drain only runs when a stop is
 already asked, so a dead record would keep the chat blocked for as long as the reader takes to notice, which is the
-measured 1 min 52 s of his silence plus the 3 min 20 s his own stop then cost.
+measured 3 min 05 s of a chat held behind a dead record before he stopped the unit, plus the 3 min 21 s that stop
+then cost.
 
 ### 2. The self-wake debt is spent by an ending that reached the chat, not by a process that began
 
