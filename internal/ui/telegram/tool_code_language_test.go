@@ -57,7 +57,7 @@ func TestAFenceTagIsReadAsALanguage(t *testing.T) {
 		{"mermaid", "mermaid"},
 		{"go", "go"},
 	} {
-		blocks := RichBlocksFromMarkdown("```" + tc.tag + "\nsample\n```", true, 4096)
+		blocks := RichBlocksFromMarkdown("```"+tc.tag+"\nsample\n```", true, 4096)
 		if len(blocks) != 1 {
 			t.Fatalf("the fence arrived as %d blocks: %v", len(blocks), blocks)
 		}

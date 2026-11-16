@@ -1,5 +1,10 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "paused",
+    "reason": "The reader chose, at 1h56m of the session on 2026-11-16, to stop the pipeline here and look at the finished half in live chat first (numbered lists, nested lists, the language of a tool call's code, the bold tool name) before group 4's inline-run resolver is written. The next session resumes at row 4.1; its attached files and notes carry what that row needs.",
+    "at": "2026-11-16",
+    "holder": ""
+  },
   "tasks": {
     "1.1": {
       "files": [
@@ -10,6 +15,21 @@
       "notes": [
         "ParseListItem reads only a one-digit marker today, so items from 10 on fall into prose and formatLine eats their number.",
         "ListRun has no start number yet; the value an item carries comes from its position today."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/render_prose.go",
+        "internal/ui/telegram/markdown_entities.go",
+        "internal/ui/telegram/emphasis.go",
+        "internal/ui/telegram/render_markdown.go",
+        "internal/ui/telegram/code_language.go"
+      ],
+      "notes": [
+        "ProseRichText today receives text that already went through ToTelegram (MarkdownV2-escaped) and then strips markers - the row asks for the opposite order: resolve raw markdown into runs once, so call sites must stop passing ToTelegram output into it.",
+        "The run shapes already minted by ProseRichText are {\"type\":\"bold\",\"text\":...} plus plain strings; the new resolver must keep that shape or the payload validator in bot_test.go (assertValidRichMessage) and the HTML renderer both need changing.",
+        "EmphasisSpans already applies the CommonMark intraword rule for underscores, which is what protects user_name and _x_ - reuse it, do not rewrite the rule.",
+        "render_markdown.go RichListBlock calls ProseRichText(resolve(text)) per item: the same resolver is the one place both prose and list items go through."
       ]
     }
   }
