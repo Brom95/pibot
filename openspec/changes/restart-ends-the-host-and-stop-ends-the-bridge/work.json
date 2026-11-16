@@ -81,28 +81,37 @@
         "Measurement only: one accepted ask, then service_journal readings of the window - the reading must show no 'stop-sigterm' timeout, no SIGKILL, and a non-empty run_end for the woken run.",
         "A self-restart of this session's host is the reader's word to give, so this row cannot close from the agent's own judgement.",
         "A marker counted in the running artifact has to be a string the program ships: comments do not reach the binary. Measured 2026-11-16 17:55: service_journal state asked for marker \"the dead session then leaves the chat\" answered 0 occurrence(s) over 10064183 bytes, because that phrase is a code comment. The log line this fix added, \"exited its process while running with draft\", answers 1 occurrence(s) in the same kind of reading.",
-        "The verdict line to read before anything is called live: artifact written 2026-11-16T14:56:06Z against process started 2026-11-16T14:12:03Z says the artifact on disk is newer than what runs, so the unit restart is what carries the fix."
+        "The verdict line to read before anything is called live: artifact written 2026-11-16T14:56:06Z against process started 2026-11-16T14:12:03Z says the artifact on disk is newer than what runs, so the unit restart is what carries the fix.",
+        "Partly measured already, and the next run should not repeat it: the artifact at ~/.local/bin/pibot was rebuilt to carry row 3.1's rule and the marker check read 1 occurrence of \"is spent: the run it opened reached the conversation with an answer\" (or the \"is owed again\" line) - the number in the note there is the one that was read.",
+        "What is left is the live half: the unit must be restarted onto that artifact, then the same accepted self-restart ask re-run once, and the journal read for exactly one line about that ask and no repeat of its ending in the next process.",
+        "A bridge restart kills this chat's own host: that is now visible in the chat as \"the process behind that answer ended before it reached its ending; nothing was lost that had already been sent\", which is row 2.1's line and part of what 5.1 is looking for."
       ]
     },
     "4.2": {
       "files": [
         "install.sh",
-        "internal/app/app.go",
-        "~/.config/systemd/user/pibot.service"
+        "internal/app/app.go"
       ],
       "notes": [
         "install.sh:137-139 and 263-264 write TimeoutStopSec and PIBOT_DRAIN_WINDOW_SECONDS into the unit; the live unit reads 180 and 120, and no bound of its own exists for the leaving.",
-        "The ordering to assert is: the process's own leaving bound < 120 < 180. Change it through the installer, never by hand on the unit file."
+        "The ordering to assert is: the process's own leaving bound < 120 < 180. Change it through the installer, never by hand on the unit file.",
+        "install.sh:160 is the only place the three bounds are related today: DRAIN_WINDOW_SECONDS=120, DRAIN_STOP_MARGIN_SECONDS=60, TimeoutStopSec=window+margin=180, and Environment=PIBOT_DRAIN_WINDOW_SECONDS carries the window to the process (install.sh:263-264). internal/app/app.go:85-108 reads that window; a guard there already refuses an exported window that cannot hold the give-up point plus a delivery.",
+        "What the row still asks is the third bound stated out loud: the process must decide by itself that it is leaving - inside TimeoutStopSec, before systemd's KillMode=control-group wipes the whole group. Any change to one number that breaks the order (process bound < unit stop window) must be refused or said at install time."
       ]
     },
     "4.1": {
       "files": [
+        "internal/manager/drain.go",
+        "internal/manager/manager.go",
         "internal/app/app.go",
-        "internal/manager/drain.go"
+        "internal/agent/pi/client.go"
       ],
       "notes": [
         "app.go:324-325: the second signal calls cancel() and logs 'exiting without waiting for the drain' - and the process then lived 3m01s more until systemd killed it, so something inside bridge.Run(ctx) ignores the cancel: measure which wait, with the test red first.",
-        "giveUpOn is drain.go:559, called from Finish at drain.go:534; the give-up line is where the bound of the leaving gets printed."
+        "giveUpOn is drain.go:559, called from Finish at drain.go:534; the give-up line is where the bound of the leaving gets printed.",
+        "Read this first: the wait is not in the child processes. The pi client bounds each host child at cmd.WaitDelay=2s with os.Process.Kill behind it (internal/agent/pi/client.go:300-302), yet the bridge still stood 23 s after its own window closed and was SIGKILLed.",
+        "The measured shape at 18:58:24: \"drain: shutdown: 5 session(s) still running as the window closes (chats: 1629043212, 123456789, 1163275523, 890459244, 1234567890)\" then \"forcing 5 stream(s) closed so no reader waits behind them\"; one of those chats was already \"retired: state=waiting, ending=waiting_for_quiet, phase=quitting\" at 18:58:00. Start from what chatsWaiting()/the drain loop counts as waiting when a session is already quitting, and from what removes it.",
+        "The row names a test, not a live act: the process must end the run and exit on its own inside the window, with the reason in the journal and no SIGKILL line to chase it."
       ]
     }
   }
