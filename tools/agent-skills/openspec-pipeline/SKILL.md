@@ -29,9 +29,12 @@ the boundaries between the steps, the quality bar for an artifact, and what belo
    written so that it can fail, what a MODIFIED requirement repeats - is the skill
    `openspec-artifact-writing`'s; read it, and do not re-derive the shape from the last change you happened
    to see.
-2. **apply** - work the rows of one change in order, writing the code the rows ask for. A row closes with
-   `openspec_row_close` and its measured evidence; the count of open rows is the change's completion
-   criterion, so take it from `openspec_query` action=rows and quote it, never from memory.
+2. **apply** - work the rows of one change in order, writing the code the rows ask for. The step opens at the
+   work door, not at the checklist: `openspec_work` action=next asks which row is next with its Verify line, its
+   files and the notes attached to it, and action=ready asks the preflight before the first edit; neither reads
+   `tasks.md` through the shell. A row closes with `openspec_row_close` and its measured evidence; the count of
+   open rows is the change's completion criterion, so take it from `openspec_work` action=next or from
+   `openspec_query` action=rows and quote it, never from memory.
 3. **archive** - `openspec_change` action=archive with confirm equal to the change name. It moves the
    directory and syncs the specs, so it goes only on the reader's named word; a refusal that lists open
    rows is the criterion speaking, not an obstacle to pass.
