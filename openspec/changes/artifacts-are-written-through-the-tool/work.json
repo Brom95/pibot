@@ -1,7 +1,7 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "The reader ordered the OpenSpec upgrade and its move into the work list ahead of this change on 2026-11-16, and this door feeds itself the CLI's artifact guidance, which 2.0.0 changes for wrapped task rows.",
+    "state": "active",
+    "reason": "The reader's word of 2026-11-16: implement the changes. The CLI upgrade in front of this one is closed, so the door is built against 2.0.0, whose hashed template directory the wrapper still resolves wrongly - recorded on row 2.2 of the upgrade change.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },

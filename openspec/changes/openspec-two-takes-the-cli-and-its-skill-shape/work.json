@@ -1,7 +1,7 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "The reader named the upgrade and the move on 2026-11-16: include the update and the move to the new version in the work list, then implement. It is worked first because the artifact door depends on the new CLI's answers.",
+    "state": "paused",
+    "reason": "Every row of this change is closed and measured; only archiving is left, and that is the reader's word to give.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
@@ -34,7 +34,10 @@
         "tools/agent-extensions/openspec-core.js"
       ],
       "notes": [
-        "Templates resolved today to ~/.local/share/openspec/binary-schemas/e8128936d26c5787/spec-driven/templates/ - the hashed directory is a property of the build, so re-read it and stat each of the four files."
+        "Templates resolved today to ~/.local/share/openspec/binary-schemas/e8128936d26c5787/spec-driven/templates/ - the hashed directory is a property of the build, so re-read it and stat each of the four files.",
+        "Finding, measured after the row was closed: openspec_project action=templates still answers under /home/brom/.local/share/openspec/binary-schemas/e8128936d26c5787 - the 1.16.1 build's directory - although the install added 270dd24f7dd0cf71 and the 2.0.0 templates there are design.md 417, proposal.md 1468, spec.md 374, tasks.md 218 bytes. Two readings agree on the disk fact and disagree on which directory the wrapper names, so the row's own claim that the path was re-read from the new install is only half met: the disk was read, the door still quotes the old one.",
+        "Which of the two it is has to be decided before the artifact-writing door builds on this answer: either the project pins its schema to a build (then the old directory is the right answer and 2.0.0's new one is cache noise to clean), or the answer is stale and the door must resolve the newest schema directory. The first question to ask is where the pin lives - openspec/schemas, the change metadata .openspec.yaml with schema spec-driven, or the CLI's own registration.",
+        "Do not fix it by patching the hash into a constant: the requirement this row wrote says a remembered hashed path is not trusted, and a constant is a remembered path with a longer life."
       ]
     },
     "2.1": {
