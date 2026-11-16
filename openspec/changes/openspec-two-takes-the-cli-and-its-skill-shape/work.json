@@ -1,0 +1,81 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The reader named the upgrade and the move on 2026-11-16: include the update and the move to the new version in the work list, then implement. It is worked first because the artifact door depends on the new CLI's answers.",
+    "at": "2026-11-16",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
+  "tasks": {
+    "1.1": {
+      "files": [],
+      "notes": [
+        "The before reading is already held: installed 1.16.1, binary dated 2026-11-07, upstream v2.0.0 published 2026-11-11, behind yes, upstream facts 0 s old and called fresh.",
+        "The install runs only through openspec_install_update with confirm set to the exact version; the reader named the update on 2026-11-16 without naming the version, so the version this row runs is the one quoted to him (2.0.0)."
+      ]
+    },
+    "1.2": {
+      "files": [],
+      "notes": [
+        "Measured on 2026-11-16 before the install: 0 files under commands/opsx*, .claude/, .amazonq/, .cursor/, .agents/skills/ in this repository; the project's own skills are 4 SKILL.md files under tools/agent-skills.",
+        "The CLI's 2.0 migration (openspec update) is what would write .agents/skills here; this project declines it, so that command is not run in this repository."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Tests that quote the CLI's own words are the ones that break on a new release; run them and name the quoted phrase that no longer matches."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Templates resolved today to ~/.local/share/openspec/binary-schemas/e8128936d26c5787/spec-driven/templates/ - the hashed directory is a property of the build, so re-read it and stat each of the four files."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Nine read actions must be re-asked: status, doctor, list, changes, validate, instructions, templates, schemas, stores. 2.0's own release note says command files are gone and delivery is retired, so the answers most at risk are instructions and templates."
+      ]
+    },
+    "4.2": {
+      "files": [
+        "install.sh",
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "The installer's claim is the pibot marker line at the head of the rules file; --check answers same/differs/unowned. The upgrade must not move the file - it is not OpenSpec's file."
+      ]
+    },
+    "4.1": {
+      "files": [],
+      "notes": [
+        "Config to quote as it stands: ~/.config/openspec/config.json carries delivery 'both' and a workflows list; 2.0 still accepts delivery and gives it no effect."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "openspec/changes/artifacts-are-written-through-the-tool/specs/openspec-workflow-access/spec.md",
+        "openspec/changes/work-resumes-on-the-readers-word/specs/change-work-continuity/spec.md"
+      ],
+      "notes": [
+        "The delta of the artifact change holds both ADDED and REMOVED sections; 1.16.1 already refuses an unrecognised '## ... Requirements' section, so a repeated ADDED header is the shape to watch under the new CLI."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "The 2.0.0 patch reads a tasks.md row that wraps as one task; instructions apply used to cut it at the first line break. Measure the same wrapped Verify line from this repository's own checklist before and after, and quote both character counts."
+      ]
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "The reader's request of 2026-11-16 asks for a writing door whose task rows cannot be created without the context found at explore. This change is worked first because its rule shapes how the second change (work-resumes-on-the-readers-word) writes its own rows.",
+    "state": "paused",
+    "reason": "The reader ordered the OpenSpec upgrade and its move into the work list ahead of this change on 2026-11-16, and this door feeds itself the CLI's artifact guidance, which 2.0.0 changes for wrapped task rows.",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
