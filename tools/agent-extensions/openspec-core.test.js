@@ -1045,19 +1045,33 @@ test("a criterion that begins on the row's own line and wraps is read whole (2.2
 // that nothing can be closed.
 test("live: every open row of this repository's own checklist answers its criterion (2.2)", () => {
 	const changesDir = path.join(REPO, "openspec", "changes");
-	const names = fs.readdirSync(changesDir).filter((n) => n !== "archive" && !n.startsWith(".") && fs.statSync(path.join(changesDir, n)).isDirectory());
-	assert.ok(names.length >= 1, "this checkout holds an open change to read: " + names.join(", "));
-	let openRows = 0;
+	let names = fs.readdirSync(changesDir).filter((n) => n !== "archive" && !n.startsWith(".") && fs.statSync(path.join(changesDir, n)).isDirectory());
+	// Archiving is how a change ends, not an accident, and a live check may not die with the change that wrote
+	// it. With no open change this check reads the newest archived checklists of this same repository - the same
+	// rows, the same criteria wrapped where a human eye wrapped them - and asks the same question of them.
+	let base = changesDir;
+	let where = "open";
+	if (names.length === 0) {
+		base = path.join(changesDir, "archive");
+		where = "archived";
+		// The newest one, not every one of them: the older archives were written before this repository made a
+		// Verify line part of every row, and this check is about the file the reading was asked for, not about
+		// the history of how rows were written here.
+		names = fs.readdirSync(base).filter((n) => !n.startsWith(".") && fs.statSync(path.join(base, n)).isDirectory()).sort().slice(-1);
+	}
+	assert.ok(names.length >= 1, "this checkout holds a checklist of its own to read, open or archived");
+	let rowsRead = 0;
 	for (const name of names) {
-		const tasksPath = path.join(changesDir, name, "tasks.md");
+		const tasksPath = path.join(base, name, "tasks.md");
 		if (!fs.existsSync(tasksPath)) continue;
-		const rows = core.parseTasks(fs.readFileSync(tasksPath, "utf8")).filter((r) => !r.done);
+		const all = core.parseTasks(fs.readFileSync(tasksPath, "utf8"));
+		const rows = where === "open" ? all.filter((r) => !r.done) : all;
 		for (const r of rows) {
-			openRows += 1;
-			assert.ok(r.verify.length > 0, "open row " + r.id + " of " + name + " answers no criterion, and its title is: " + r.title.slice(0, 120));
+			rowsRead += 1;
+			assert.ok(r.verify.length > 0, where + " row " + r.id + " of " + name + " answers no criterion, and its title is: " + r.title.slice(0, 120));
 			assert.doesNotMatch(r.verify, /^Verify:/i, "the criterion arrives without its own label: " + r.verify.slice(0, 80));
 		}
 	}
-	console.log("OPEN ROWS READ " + openRows + " across " + names.length + " change(s), every one with a criterion");
-	assert.ok(openRows >= 1, "at least one open row was read");
+	console.log("OPEN ROWS READ " + rowsRead + " across " + names.length + " " + where + " change(s), every one with a criterion");
+	assert.ok(rowsRead >= 1, "at least one row was read out of a real checklist of this repository");
 });

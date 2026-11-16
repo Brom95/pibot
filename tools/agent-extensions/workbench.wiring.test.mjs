@@ -1142,10 +1142,22 @@ test("live: the biggest spec of this repository answers with its requirements, n
 test("live: this repository's active changes answer what each is about in one call (7.4)", async () => {
 	const changesDir = join(REPO, "openspec", "changes");
 	const names = readdirSync(changesDir).filter((n) => n !== "archive" && !n.startsWith(".") && statSync(join(changesDir, n)).isDirectory());
-	assert.ok(names.length >= 1, "this repository holds an active change to ask about: " + names.join(", "));
 	const q = buildTools(makeDeps()).find((x) => x.name === "openspec_query");
 	const res = await q.execute("live-5", { action: "changes", project: REPO });
 	const body = text(res);
+	if (names.length === 0) {
+		// A change is archived when it ends, and a live check may not assume the checkout is mid-work. With no
+		// active change the question has a real answer, and this asserts it: the answer says there is nothing,
+		// counts nothing, invents nothing, and still costs one CLI command for the list.
+		assert.match(body, /\(no active changes\)/, "a checkout with no active change is answered as holding none: " + body.slice(0, 200));
+		assert.doesNotMatch(body, /open of \d+ rows/, "and no row count is invented for a change that is not there: " + body.slice(0, 300));
+		assert.equal(res.details.changes, 0, "the details count no change");
+		assert.equal(res.details.openRows, 0, "and no open row");
+		assert.equal(res.details.aboutNote + res.details.aboutProposal + res.details.aboutNone, 0, "no change was read by any of the three doors");
+		assert.equal(res.details.cliRuns, 1, "the empty answer still costs the one CLI command that lists changes: " + JSON.stringify(res.details.argv));
+		console.log("CHANGES LIVE chars=" + body.length + " changes=0 (this checkout holds no active change: the archive answers instead)");
+		return;
+	}
 	for (const n of names) assert.ok(body.indexOf(n + ":") >= 0, "every active change is named: " + n);
 	const aboutLines = body.split("\n").filter((l) => /^\s+what it is about: /.test(l));
 	assert.equal(aboutLines.length, names.length, "and each of them carries a line of words about itself, in " + names.length + " changes: " + aboutLines.length);
@@ -1155,6 +1167,7 @@ test("live: this repository's active changes answer what each is about in one ca
 	assert.ok(body.length < 24000, "and the whole answer fits the bound this tool keeps: " + body.length + " characters for " + names.length + " changes");
 	console.log("CHANGES LIVE chars=" + body.length + " changes=" + res.details.changes + " note=" + res.details.aboutNote + " proposal=" + res.details.aboutProposal + " none=" + res.details.aboutNone + " open=" + res.details.openRows);
 	assert.ok(res.details.changes >= 1, "the answer counted the changes it listed");
+	assert.ok(names.length >= 1, "reached only when the checkout holds at least one active change: " + names.join(", "));
 });
 
 // The description check this change took from two outside guides: a definition says what the tool answers, the

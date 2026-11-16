@@ -87,7 +87,12 @@ func TestTheWiredRootAnswersThePlanningStateOfItsOwnRepository(t *testing.T) {
 		}
 	}
 	if len(openChanges) == 0 {
-		t.Fatalf("this checkout holds no open change with a checklist; the test needs one to be meaningful")
+		// Nothing to answer, and the answer is not an error: every change of this checkout has been archived,
+		// which is how a change ends. A live check that fatals on a normal repository state cries wolf, so it
+		// says what it skipped and why, and stays honest about the reading it did not get to do. The wiring
+		// over a planning state is still covered by the fixture roots this file builds; this row of the check is
+		// about the real repository, and the real repository has to hold a change for that to mean anything.
+		t.Skip("this checkout holds no open change with a checklist, so the wired root has no real planning state to answer; the check runs again when the next change is open")
 	}
 
 	const chatID int64 = 90001

@@ -25,10 +25,32 @@ func repositoryRoot(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("resolve the module root: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "openspec", "changes", thisChange, "tasks.md")); err != nil {
-		t.Fatalf("this repository's own checklist for %s is what the test is about: %v", thisChange, err)
+	if _, err := os.Stat(filepath.Join(root, "openspec", "changes", thisChange, "tasks.md")); err == nil {
+		return root
 	}
-	return root
+	// The change has been archived since these lines were written, and archiving is the normal end of a change,
+	// not an accident: the live check may not die with it. The checklist is still this repository's own file -
+	// the same rows, the same criteria wrapped where a human eye wrapped them - so the archived copy is staged
+	// under its own name in a root the public reading accepts, and the reading runs over the real text. This is
+	// not a fixture of my own choosing: the bytes are the ones the change left behind.
+	archived, err := filepath.Glob(filepath.Join(root, "openspec", "changes", "archive", "*"+thisChange))
+	if err != nil || len(archived) == 0 {
+		t.Fatalf("this repository holds neither an open checklist for %s nor an archived copy of it: %v", thisChange, err)
+	}
+	body, err := os.ReadFile(filepath.Join(archived[len(archived)-1], "tasks.md"))
+	if err != nil {
+		t.Fatalf("read the archived checklist of %s: %v", thisChange, err)
+	}
+	staged := t.TempDir()
+	dir := filepath.Join(staged, "openspec", "changes", thisChange)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("stage the archived checklist: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tasks.md"), body, 0o644); err != nil {
+		t.Fatalf("stage the archived checklist: %v", err)
+	}
+	t.Logf("%s is archived at %s: its own checklist is read there, staged under its own name where the public reading reaches it", thisChange, filepath.Base(archived[len(archived)-1]))
+	return staged
 }
 
 func TestThisChangesOwnChecklistAnswersEveryRowWithItsOwnVerifyLine(t *testing.T) {
