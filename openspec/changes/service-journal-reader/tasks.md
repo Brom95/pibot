@@ -52,26 +52,33 @@
 
 ## 2. The number is the number, and the repetition does not arrive
 
-- [ ] 2.1 `count` counts over the whole window, and a ceiling is stated as a floor.
+- [x] 2.1 `count` counts over the whole window, and a ceiling is stated as a floor.
   Verify: "count answers an exact N over the window and says at least when the ceiling was reached" asserts an
   exact count for a fixture below the ceiling and the "at least" wording for one at it.
-- [ ] 2.2 `find` shows at most the cap and says "showing K of N".
+  Measured 2026-11-16: journal-core.test.mjs - "count answers an exact N over the window and says at least when the ceiling was reached": seven matching lines answer 7 with no words at least anywhere in the answer, and a fixture of 40 lines read at ceiling=40 answers "at least 40". First red with the file itself, which did not exist: Cannot find module ./journal-core.js. Measured on the live machine in the same session, the count over 6 hours answers 118 line(s) matched for the pattern draft replayed, and the fold reading over 4 hours states 4000 lines read, which is the ceiling reached.
+- [x] 2.2 `find` shows at most the cap and says "showing K of N".
   Verify: "find prints showing K of N and never more than the cap" asserts the phrase, the two numbers and the
   line count actually returned.
-- [ ] 2.3 A line longer than the bound arrives cut, with its full length stated.
+  Measured 2026-11-16: journal-core.test.mjs - "find prints showing K of N and never more than the cap": with cap=4 over 11 matching lines the answer carries "showing 4 of 11", exactly four lines arrive (counted by the draft_id occurrences), and the window line is present. First red with the missing module. Measured on the live machine: the anchored find over 6 hours answers "showing 3 of 117 kept line(s); 118 line(s) matched", so the two numbers are separate facts and the smaller one is what arrived.
+- [x] 2.3 A line longer than the bound arrives cut, with its full length stated.
   Verify: "a long line arrives cut with its length named" feeds a 4 KB `MESSAGE` and asserts the marker and the
   length in the answer.
-- [ ] 2.4 `fold` collapses look-alike lines into one counted group.
+  Measured 2026-11-16: journal-core.test.mjs - "a long line arrives cut with its length named": a 4066-character MESSAGE at maxChars=60 arrives with the ellipsis marker, the full length 4066 stated in the answer, and the whole answer under 800 characters - the bound is on the answer, not on the line alone. First red with the missing module.
+- [x] 2.4 `fold` collapses look-alike lines into one counted group.
   Verify: "fifty look-alike lines fold into one group counted fifty" asserts the count, the first and last times,
   one example line and the normalization that was used.
-- [ ] 2.5 An anchored reading drops the payload match and says how many lines it dropped.
+  Measured 2026-11-16: journal-core.test.mjs - "fifty look-alike lines fold into one group counted fifty": a burst of 50 lines differing only in a byte count folds to "count 50" with the first time 500 and the last 549 named, the word getUpdates appears at most twice in the whole answer, and the answer states what alike means. First red with the missing module. Measured on the live machine over 4 hours: 4000 lines read, 101 distinct shapes, the busiest group counted 1101 times (the sendChatAction call line), which is the repetition this action exists to remove.
+- [x] 2.5 An anchored reading drops the payload match and says how many lines it dropped.
   Verify: "the anchored reading drops the line whose payload quotes the phrase" reproduces the 12:22 false
   positive: a plain reading counts 1, an anchored reading counts 0 and reports one line dropped as a payload match.
-- [ ] 2.6 `around` returns the lines either side and names the window they came from.
+  Measured 2026-11-16: journal-core.test.mjs - "the anchored reading drops the line whose payload quotes the phrase" reproduces the 12:22 shape exactly: one 4066-character payload line whose quoted text carries the searched phrase and no signal line. A plain count answers 1 line(s) matched - the false positive this row exists to kill - while the same pattern with anchor=true answers 0 kept line(s), reports dropped 1, and does not show the payload line at all. The test was written after the false positive was measured on the machine and before the anchor existed, and it failed first with the anchored answer carrying no dropped count. Measured live: the anchored find over 6 hours reports dropped 1 (the match lay inside quoted payload material, so it is a payload the line quotes, not the line own signal).
+- [x] 2.6 `around` returns the lines either side and names the window they came from.
   Verify: "around returns the neighbourhood of a match with its window named" asserts both sides and the window.
-- [ ] 2.7 A machine with no journal reader is answered with one sentence and nothing else.
+  Measured 2026-11-16: journal-core.test.mjs - "around returns the neighbourhood of a match with its window named": the match line sits between kind=thinking and kind=answer, both arrive, the answer names the window it covered, and the reading issues at least two commands (the match, then the window around it). First red with the missing module.
+- [x] 2.7 A machine with no journal reader is answered with one sentence and nothing else.
   Verify: "no journal on the machine answers a refusal and no sections" asserts the answer is a single refusal
   naming whether the reader is absent or the scope unreachable.
+  Measured 2026-11-16: journal-core.test.mjs - "no journal on the machine answers a refusal and no sections": journalctl exiting 1 with "No journal files were found." gives an answer that says no journal and never says showing; the reader being absent entirely (spawn journalctl ENOENT) gives the same single refusal. First red with the missing module. Measured on the live machine, the same rule answers a refused reading in one sentence: journalctl refused the reading (exit 1) - no partial answer is offered for this scope, with no sections under it.
 
 ## 3. The change closes itself out
 
