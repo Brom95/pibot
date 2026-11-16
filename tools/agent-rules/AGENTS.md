@@ -62,4 +62,9 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    given to `codemode` is source, not a string: a template literal ends at the first backtick, and a here-document
    ends at the first line that matches its name. Text meant for another program - a commit message, a quoted
    sentence, a file's contents - is a separate value, never text folded into one. Measured 2026-11-14: a batch of
-   six edits died on one backtick in a commit message, and had to be written again.
+   six edits died on one backtick in a commit message, and had to be written again. Measured again 2026-11-16: three
+   calls were refused the same way, two on a string carrying quoted evidence and one on two edits aimed at the same
+   span. The same rule holds a measurement that changes code: the text it means to replace is read from the file it
+   is about to change, and when that text is not there the measurement refuses and says what it looked for. Measured
+   that day: six runs of a mutation check whose anchor had been written down from memory, run against a file that had
+   been rewritten in the meantime - each run printed a conclusion, and none of them measured anything.
