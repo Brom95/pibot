@@ -47,23 +47,28 @@ fit SHALL be refused whole, naming its length, and nothing runs for it.
 
 ### Requirement: The strict check is askable of the read door
 
-The door that answers this project's OpenSpec questions SHALL accept the validation question with the strict check
-asked for, SHALL pass the CLI's own flag for it and no other, and SHALL name in its answer the command the CLI
-actually ran. Asked without that argument, the same action SHALL run the CLI's default check, and neither shape
-SHALL write anything to the project.
+The door that answers this project's OpenSpec questions SHALL take the strict check as an argument of its
+validation question, SHALL pass the CLI's own flag for it and no other flag, and SHALL name in its answer the
+command the CLI actually ran. No shape of this argument writes anything to the project.
 
 #### Scenario: Strict asked
 
-- **WHEN** the validation question is asked with the strict argument set
+- **WHEN** the validation question is asked with the strict argument set, for one item or for the whole tree
 - **THEN** the command named in the answer carries the CLI's `--strict`, and the answer is the CLI's own verdict
   and counts
 
-#### Scenario: Strict not asked
+#### Scenario: Strict asked as false
 
-- **WHEN** the validation question is asked without the strict argument
+- **WHEN** the validation question is asked with the strict argument set to false
 - **THEN** the command named in the answer carries no `--strict`, and the CLI's default verdict is what comes back
 
-#### Scenario: Strict asked of an action that does not check anything
+#### Scenario: Strict not asked at all
+
+- **WHEN** the validation question is asked with no strict argument
+- **THEN** one named item is still validated strictly, as it has been since 2026-11-09, and a whole-tree validation
+  keeps the CLI's default
+
+#### Scenario: Strict asked of an action that runs no check
 
 - **WHEN** the strict argument arrives with an action that runs no CLI check
 - **THEN** the answer names the arguments that action does read, and 0 commands ran

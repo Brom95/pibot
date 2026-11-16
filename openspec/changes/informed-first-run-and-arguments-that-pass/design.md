@@ -45,14 +45,24 @@ removing `action` from the schema entirely - that breaks the combined shape the 
 
 The CLI's strict check is `openspec validate <change> --type change --strict --json`. The work door's preflight
 already runs it, and the read door was the place the transcript went looking for it and was refused (`#657`:
-"action \"validate\" does not take strict"). Chosen: `validate` reads a `strict` argument, passes `--strict` and
-nothing else, and the answer names the command it ran, so the caller can tell which check answered.
+"action \"validate\" does not take strict"). One thing measured before writing this decision: the read door has run
+that check strictly for a named item since 2026-11-09 (`openspec-core.js`, the `validate` row - "One item validates
+alone and strictly", because `--all` walks every change and spec in the tree), and the strict mode is what caught
+this repository's own dropped-scenario errors. The refusal was never about strict being wrong; it was about the
+caller having no word for it.
+
+Chosen: `validate` reads a `strict` argument. Set, it renders `--strict` for a named item and for a whole-tree
+validation alike; set to false, it renders neither and the CLI's default verdict comes back; left out, the check
+this action has always run stands. Either way the answer names the command it ran, so the caller can tell which
+check answered. The flag was confirmed against the CLI's own command table (`strings` over the installed binary:
+`program2.command("validate [item-name]")` carries `--strict  Enable strict validation mode` beside `--all`), so the
+same word means the same thing in both shapes.
 
 Rejected: a separate `validate-strict` action - the two-door requirement states that no question appears in both
-doors' argument lists, and a second validation action is the same question twice. Rejected: always running strict -
-the default verdict is the one other rows and the CLI's own summaries quote, and a check the caller did not ask for
-silently changes what "valid" means. The work door's preflight keeps its own strict run: preflight is one question
-about a whole change, and its caller should not have to know the flag.
+doors' argument lists, and a second validation action is the same question twice. Rejected: making non-strict the
+default - strict for one named item is a decision measured on 2026-11-09, and silently widening what "valid" means
+would move the ground under every closed row that quotes it. The work door's preflight keeps its own strict run:
+preflight is one question about a whole change, and its caller should not have to know the flag.
 
 ### D4. The scanner counts the pair; it does not become a second instrument
 

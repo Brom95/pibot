@@ -2102,3 +2102,23 @@ test("ready names a row that waits on a still-open row of its own change, and st
 	const second = text(await tool(f, "openspec_work").execute("p5", { action: "ready", change: "delta-change", project: secondRoot }));
 	assert.ok(!/waits on 1\.1/.test(second), "with 1.1 closed, no row waits on anything: " + second.split("\n").join(" / "));
 });
+
+// The strict check asked by word through the door, and the answer that says which command answered. Measured
+// 2026-11-15 at call #657 of one session: the caller was told "action \"validate\" does not take strict", and the
+// answer that did arrive carried the CLI's JSON with no word about the check behind it.
+test("the validation answer says which command it ran, strict asked or not (3.2)", async () => {
+	const root = scratchProject(["one-change"]);
+	const ran = [];
+	const f = fakeDeps({ cliAnswer: (argv) => { ran.push(argv.slice()); return { code: 0, stdout: cliStdoutFor(argv), stderr: "", killed: false, failedToStart: null }; } });
+	const asked = await tool(f, "openspec_query").execute("v1", { action: "validate", args: { item: "one-change", strict: true }, project: root });
+	assert.match(JSON.stringify(asked.details.argv), /--strict/, "the command carried the CLI's flag: " + JSON.stringify(asked.details.argv));
+	assert.match(text(asked), /--strict/, "and the answer names the check that answered: " + text(asked).slice(0, 240));
+	const plain = await tool(f, "openspec_query").execute("v2", { action: "validate", args: { item: "one-change", strict: false }, project: root });
+	assert.ok(!JSON.stringify(plain.details.argv).includes("--strict"), "asked as false, no flag ran: " + JSON.stringify(plain.details.argv));
+	assert.match(text(plain), /openspec validate one-change/, "and the answer still says which command ran: " + text(plain).slice(0, 240));
+	assert.deepEqual(ran[0], ["validate", "one-change", "--type", "change", "--strict", "--json"], "the CLI saw the first command word for word: " + JSON.stringify(ran[0]));
+	assert.deepEqual(ran[1], ["validate", "one-change", "--type", "change", "--json"], "and the second: " + JSON.stringify(ran[1]));
+	const argsText = tool(f, "openspec_query").parameters.properties.args.description;
+	assert.match(argsText, /strict/, "and the argument text names the word the caller can now use: " + argsText.slice(0, 200));
+	rmSync(root, { recursive: true, force: true });
+});

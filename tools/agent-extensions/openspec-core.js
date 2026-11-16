@@ -39,8 +39,19 @@ const ACTIONS = {
 	// One item validates alone and strictly (measured 2026-11-09: "--all" walks every change and spec in
 	// the tree, which is not what a caller asking about one change wants).
 	validate: {
-		argv: (p) => (p.item ? ["validate", p.item, "--type", "change", "--strict", "--json"] : ["validate", "--all", "--json"]),
-		args: { item: "value", store: "value" },
+		// One item validates alone and strictly (measured 2026-11-09: "--all" walks every change and spec in
+		// the tree, and a whole-tree verdict answers a question nobody asked). The strict check is now askable by
+		// word: set `strict` and the CLI's own flag rides the command, set it false and the CLI's default verdict
+		// comes back, leave it out and the shape above stands. Measured 2026-11-15 at call #657 of one session: the
+		// caller hunting for the strict verdict was answered "action \"validate\" does not take strict".
+		// The flag belongs to the CLI's validate command in both shapes - its own command table declares
+		// `--strict  Enable strict validation mode` beside `--all` (read off the installed binary).
+		argv: (p) =>
+			["validate"]
+				.concat(p.item ? [p.item, "--type", "change"] : ["--all"])
+				.concat(p.strict === undefined ? (p.item ? ["--strict"] : []) : p.strict ? ["--strict"] : [])
+				.concat(["--json"]),
+		args: { item: "value", store: "value", strict: "flag" },
 		want: [],
 	},
 	// The two doors to one CLI question, and the CLI's own narrowing options sit on both: `--requirements`

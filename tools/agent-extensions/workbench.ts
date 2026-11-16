@@ -338,7 +338,7 @@ function queryParameters() {
 				// 2026-11-14: 2 of 14 openspec_query calls in one session were refused for giving validate the name
 				// every other action of this tool uses.
 				description:
-					"The action's own arguments, and what each one changes in the answer. change and item name the same thing - a change for rows/status/linked/instructions/validate, a change or a spec for show/spec - and either word is accepted where the action reads the other, as long as the two do not disagree. requirements (a flag, on show or spec) asks the CLI for the spec with its scenarios left out, which is what a big spec's list is built from. requirement (a whole number above 0, on show or spec) reads one requirement by the number the list printed, scenarios and all; a number above the count is answered with the count. kind names which instructions to return (proposal, specs, design, tasks, apply) for action instructions. specs, changes and sort are the list action's own filters. store is a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it.",
+					"The action's own arguments, and what each one changes in the answer. change and item name the same thing - a change for rows/status/linked/instructions/validate, a change or a spec for show/spec - and either word is accepted where the action reads the other, as long as the two do not disagree. requirements (a flag, on show or spec) asks the CLI for the spec with its scenarios left out, which is what a big spec's list is built from. requirement (a whole number above 0, on show or spec) reads one requirement by the number the list printed, scenarios and all; a number above the count is answered with the count. kind names which instructions to return (proposal, specs, design, tasks, apply) for action instructions. strict (on validate) is the CLI's own strict check: set it and `--strict` rides the command, set it false and the CLI's default verdict comes back, leave it out and a named item is still validated strictly as it has been since 2026-11-09 - the answer stamps the command that ran under its JSON. specs, changes and sort are the list action's own filters. store is a registered store id - the actions whose CLI takes --store accept it here, and the rest refuse it.",
 			},
 			project: { type: "string", description: "Which OpenSpec project this question is about: leave it out for the working directory's own, name another repository when the question is about it - it names a project, never a file inside one. The CLI is run in that project, not in this process's own directory." },
 			calls: { type: "array", description: "Several questions in one call: a list of { action, args } objects, answered in the order they are given, each under its own heading, against the one root this call resolves. A call that carries this list and no action of its own is a complete call, answered from the list alone. When the call names an action as well, that question answers first, and a question the list already carries is answered once. Up to " + core.MAX_BATCH_CALLS + " at a time counting any question the call adds - a longer list is refused whole with the count it reached. A batch never writes." },
@@ -868,6 +868,16 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				details: { root: root, change: change, open: s.open, done: s.done, total: s.total, capabilities: caps.length, cliRuns: cliRuns, argv: built.argv },
 				refused: false,
 			};
+		}
+		// The validation answer carries the command it ran, because the strict check is now a word the caller
+		// chooses and an answer that does not say which check answered leaves the caller guessing. The CLI's own
+		// JSON is kept whole; the stamp goes under it, in the voice the linked answer stamps its parts with.
+		if (action === "validate") {
+			const command = "openspec " + built.argv.join(" ");
+			const which = args.strict === undefined
+				? (args.item ? "strict by default for one named item, as this action has run it since 2026-11-09; pass strict: false for the CLI's own default check" : "the CLI's default check for a whole-tree validation; pass strict to ask it strictly")
+				: args.strict ? "strict asked" : "strict asked as false: the CLI's default check";
+			return { text: clip(String(answer.stdout).trimEnd() + "\n(the command that ran: " + command + " - " + which + ")", deps.maxAnswerChars), details: { root: root, argv: built.argv, cliRuns: 1, command: command }, refused: false };
 		}
 		return { text: clip(answer.stdout, deps.maxAnswerChars), details: { root: root, argv: built.argv, cliRuns: 1 }, refused: false };
 	}

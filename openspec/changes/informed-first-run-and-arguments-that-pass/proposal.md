@@ -61,8 +61,9 @@ is argued rather than measured.
 
 ### Added
 
-- `openspec-workflow-access` / *The strict check is askable of the read door*: `validate` accepts `strict`, passes
-  `--strict`, and the answer names the command.
+- `openspec-workflow-access` / *The strict check is askable of the read door*: `validate` reads a `strict`
+  argument - set it and the CLI's `--strict` is passed, set it false and the CLI's default check runs, leave it out
+  and the check this action has run since 2026-11-09 stands. The answer names the command either way.
 - `change-work-continuity` / *A first run hears the state of the work, open or quiet*: the briefing covers a
   repository with no open work instead of adding nothing to its first run.
 

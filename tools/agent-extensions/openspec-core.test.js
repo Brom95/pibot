@@ -543,9 +543,11 @@ test("a per-change action asked without its change names that action's arguments
 });
 
 test("an argument the action does not read is answered without reprinting the tool (4.2)", () => {
-	const got = core.buildArgv("validate", { type: "strict", strict: true });
-	assert.match(got.error, /does not take type, strict/);
-	assert.match(got.error, /this action reads: item, store/, "the refusal lists what the action reads: " + got.error);
+	// `strict` used to be one of the words refused here; it is an argument the action reads since the change
+	// informed-first-run-and-arguments-that-pass (row 3.1). The point of this row is the word that is still not read.
+	const got = core.buildArgv("validate", { type: "strict", level: "high" });
+	assert.match(got.error, /does not take type, level/);
+	assert.match(got.error, /this action reads: item, store, strict/, "the refusal lists what the action reads: " + got.error);
 });
 
 // --- a Verify that wraps is one criterion, not its first clause (change
@@ -1074,4 +1076,28 @@ test("live: every open row of this repository's own checklist answers its criter
 	}
 	console.log("OPEN ROWS READ " + rowsRead + " across " + names.length + " " + where + " change(s), every one with a criterion");
 	assert.ok(rowsRead >= 1, "at least one row was read out of a real checklist of this repository");
+});
+
+// The strict check asked by word, not by a default the caller cannot see. Measured 2026-11-15 at call #657 of one
+// session: the read door answered "action \"validate\" does not take strict" to a caller hunting for the CLI's
+// strict verdict, and the caller had to reach for another tool to get the one flag.
+test("the validation action reads the strict argument and renders the CLI's own flag (3.1, 3.2)", () => {
+	const named = core.buildArgv("validate", { item: "some-change" });
+	assert.ok(!named.error, "a named item is validated with no argument at all: " + (named.error || ""));
+	assert.deepEqual(named.argv, ["validate", "some-change", "--type", "change", "--strict", "--json"], "and the check it has run since 2026-11-09 stands: " + JSON.stringify(named.argv));
+	const asked = core.buildArgv("validate", { item: "some-change", strict: true });
+	assert.ok(!asked.error, "strict asked: " + (asked.error || ""));
+	assert.deepEqual(asked.argv, ["validate", "some-change", "--type", "change", "--strict", "--json"], "the CLI's own flag, and no other: " + JSON.stringify(asked.argv));
+	const off = core.buildArgv("validate", { item: "some-change", strict: false });
+	assert.ok(!off.error, "strict asked as false: " + (off.error || ""));
+	assert.deepEqual(off.argv, ["validate", "some-change", "--type", "change", "--json"], "no --strict, and the CLI's default verdict comes back: " + JSON.stringify(off.argv));
+	const tree = core.buildArgv("validate", {});
+	assert.deepEqual(tree.argv, ["validate", "--all", "--json"], "a whole-tree validation asked with nothing keeps the CLI's default: " + JSON.stringify(tree.argv));
+	const treeStrict = core.buildArgv("validate", { strict: true });
+	assert.ok(!treeStrict.error, "strict asked of the whole tree: " + (treeStrict.error || ""));
+	assert.deepEqual(treeStrict.argv, ["validate", "--all", "--strict", "--json"], "the same flag beside --all, which the CLI's validate command declares for it: " + JSON.stringify(treeStrict.argv));
+	const notACheck = core.buildArgv("doctor", { strict: true });
+	assert.ok(notACheck.error && notACheck.argv === undefined, "an action that runs no check refuses the argument: " + (notACheck.error || "no error"));
+	assert.match(notACheck.error, /doctor" does not take strict/, "and says plainly which action refused it: " + (notACheck.error || ""));
+	assert.match(notACheck.error, /the arguments this action reads: store/, "and names the arguments that action does read: " + (notACheck.error || ""));
 });
