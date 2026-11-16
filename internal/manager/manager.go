@@ -1069,7 +1069,16 @@ func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Sess
 
 func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	log.Printf("pibot: startLocked chat=%d dir=%q", chatID, dir)
-	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle", Manager: m, ctx: ctx}
+	// The agent the raise starts is bound to the context it is handed - the adapter puts it into
+	// exec.CommandContext (internal/agent/pi/client.go:281) - so the context handed here is the life of that
+	// process. It cannot be the opener's: measured live on 2026-11-16 at 20:19:09, a self-restart wake-up
+	// opened its session on a helper context the drive cancelled as soon as the session was open, and the
+	// process raised through it died three seconds later with nothing delivered
+	// ("emit run_end chat=123456789 draft=3 text=""), the same shape the journal had carried at 16:29:31 and
+	// 16:58:36. The session therefore lives on its own context, detached from that cancellation and carrying
+	// what the opener carried; ending it is endSessionLocked's act, and no other.
+	life, endLife := context.WithCancel(detachContext(ctx))
+	s := &Session{ConvID: contract.ConversationIDFromInt64(chatID), Dir: dir, Status: "idle", Manager: m, ctx: life, ctxCancel: endLife}
 	// The session's own subscription is opened before the agent is raised: a live agent starts
 	// reporting from the moment it is raised, and a notice that arrives before anyone is listening is
 	// a notice nobody can recover. The address filter in drainAgentBus stays until this step's door
@@ -1084,7 +1093,9 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 	// reporting of its death are all the concrete agent side's now: this centre hands it the door the
 	// notices come back through and the host its questions are answered by. Row 16.2 of
 	// layered-module-architecture, under Decision 16.
-	if err := m.harness.Raise(ctx, s.ConvID, dir, noticeDoor{m: m, s: s}, chatDialogHost{m: m, convID: s.ConvID}); err != nil {
+	if err := m.harness.Raise(life, s.ConvID, dir, noticeDoor{m: m, s: s}, chatDialogHost{m: m, convID: s.ConvID}); err != nil {
+		// Nothing was raised, so nothing is left to keep this context alive for.
+		endLife()
 		s.unsub()
 		s.unsub = nil
 		return nil, err
@@ -1112,6 +1123,12 @@ func (m *Manager) endSessionLocked(ctx context.Context, s *Session) {
 	// started is the adapter's to close (internal/agent/pi/client.go:101-110), and a process left
 	// running here is a process systemd will find in the unit's control group.
 	_ = m.harness.Release(ctx, s.ConvID)
+	// The process is the adapter's to close and it was closed above; ending the session's own context here
+	// is the backstop for anything this centre still holds on it, and it is where a session's life ends.
+	if s.ctxCancel != nil {
+		s.ctxCancel()
+		s.ctxCancel = nil
+	}
 	s.live = false
 }
 
@@ -1721,11 +1738,14 @@ type Session struct {
 	Manager *Manager
 	// live says this conversation has a live agent standing behind it, which the centre now
 	// learns from its own raise rather than from a harness value it holds.
-	live    bool
-	ctx     context.Context
-	Status  string
-	mu      sync.Mutex
-	textBuf strings.Builder
+	live bool
+	ctx  context.Context
+	// ctxCancel ends the context above. The context a session lives on is its own, detached from the
+	// cancellation of whoever opened it, and this is the centre's way to end it when the session itself ends.
+	ctxCancel context.CancelFunc
+	Status    string
+	mu        sync.Mutex
+	textBuf   strings.Builder
 	// queue is the centre's record of prompts waiting for their turn. The session
 	// still decides when a prompt is parked; the order it comes back in is the
 	// centre's, and it is not a detail of how this slice happens to be appended.

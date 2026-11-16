@@ -98,6 +98,9 @@ type fakeAgent struct {
 	// raiseHook, when a test sets it, is called with every directory the centre asked an agent to be
 	// raised in. A test that waits for an agent to appear does it here rather than by faking a process.
 	raiseHook func(conv contract.ConversationID, dir string)
+	// raiseCtx is the context the centre handed the raise. The child process of a real agent is bound to
+	// exactly this context, so a test that asks whether a session outlives the call that opened it reads it here.
+	raiseCtx context.Context
 	// dialogHost is the host the centre handed the same raise, for a test that asks the reader a
 	// question the way the agent would.
 	dialogHost agent.DialogHost
@@ -125,8 +128,9 @@ func newFakeAgent(m *Manager, conv contract.ConversationID) *fakeAgent {
 	return a
 }
 
-func (a *fakeAgent) Raise(_ context.Context, conv contract.ConversationID, dir string, reports agent.RunNotices, asks agent.DialogHost) error {
+func (a *fakeAgent) Raise(ctx context.Context, conv contract.ConversationID, dir string, reports agent.RunNotices, asks agent.DialogHost) error {
 	a.raises++
+	a.raiseCtx = ctx
 	if a.raiseHook != nil {
 		a.raiseHook(conv, dir)
 	}
