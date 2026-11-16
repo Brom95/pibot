@@ -38,6 +38,44 @@ func codeBlocksOf(t *testing.T, blk map[string]any) []map[string]any {
 
 // collapsedLineOf, the question this package's tests ask a details block, lives in rich_summary_test.go.
 
+func TestAFenceTagIsReadAsALanguage(t *testing.T) {
+	for _, tc := range []struct {
+		tag  string
+		want string
+	}{
+		{"sh", "bash"},
+		{"shell", "bash"},
+		{"js", "javascript"},
+		{"py", "python"},
+		{"golang", "go"},
+		{"text", ""},
+		{"plaintext", ""},
+		{"a title, not a language", ""},
+		// A word the renderer does not recognise as a language still passes through as the agent wrote it: the
+		// renderer knows no list of every language that exists ("mermaid", "hcl"), and inventing one would drop
+		// a real language the agent named. What carries no language is a tag that cannot name one.
+		{"mermaid", "mermaid"},
+		{"go", "go"},
+	} {
+		blocks := RichBlocksFromMarkdown("```" + tc.tag + "\nsample\n```", true, 4096)
+		if len(blocks) != 1 {
+			t.Fatalf("the fence arrived as %d blocks: %v", len(blocks), blocks)
+		}
+		got, has := blocks[0]["language"]
+		if tc.want == "" {
+			if has {
+				if s, _ := got.(string); s != "" {
+					t.Fatalf("a fence tagged %q carries language %q, want none", tc.tag, s)
+				}
+			}
+			continue
+		}
+		if s, _ := got.(string); s != tc.want {
+			t.Fatalf("a fence tagged %q carries language %q, want %q", tc.tag, s, tc.want)
+		}
+	}
+}
+
 func TestACallCarriesTheLanguageOfItsCode(t *testing.T) {
 	for _, tc := range []struct {
 		tool string

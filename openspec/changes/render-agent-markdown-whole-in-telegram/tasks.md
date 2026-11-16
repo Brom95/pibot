@@ -115,10 +115,11 @@ Payloads are asserted as the dictionaries the interface mints (`RichBlocksFromMa
 
 ## 6. The language of a call's code
 
-- [ ] 6.1 What does a shell command look like to the reader's client today? The code a tool-call block carries
+- [x] 6.1 What does a shell command look like to the reader's client today? The code a tool-call block carries
   names its language from the tool the call was made through, with aliases normalised, and a language that is not
   known leaves the field out. Verify: `TestACallCarriesTheLanguageOfItsCode` asserts `bash` for the shell tools,
   `javascript` for the program tool, and no language for a call the table does not name.
+  Measured 2026-11-16: Red first: TestACallCarriesTheLanguageOfItsCode printed `a "bash" call carries language "", want "bash"` - the block was minted with RichBlockPreformatted("", kept) and the language slot was never filled. Green after: the test asserts a bash call (and a "shell" call, which is the same tool under another name) carries language "bash", a codemode call carries "javascript", and a call the renderer cannot place (navigate, menu) carries no code block and no language. Implementation: internal/ui/telegram/code_language.go - toolCodeLanguage maps the tool the call ran through to the language of its text, languageAliases is the one spelling of each language ("sh"/"shell"/"console" to bash, "js"/"node" to javascript, "py"/"python3" to python, "yml" to yaml, "text"/"plaintext" to none), NormaliseLanguage answers the same question for the tag of a fence in an answer, and looksLikeLanguageTag refuses a fence tag that names a title rather than a language. The same normalisation is applied where RichBlocksFromMarkdown reads a fence tag. Runner: go test ./internal/ui/telegram/ - ok, and go test ./... - ok, whole suite (2026-11-16).
 - [ ] 6.2 What language is a program the agent wrote into a file? A call carrying a file name takes the language of
   that name, and the text a `read` returned carries it too. Verify: `TestTheLanguageComesFromTheFileName` asserts
   the language for a `.go`, `.ts`, `.sh` and `.md` path, and no language for an unknown extension.

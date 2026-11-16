@@ -110,7 +110,7 @@ func RichBlocksFromMarkdown(text string, resolveProse bool, paragraphLimit int) 
 		flushTable()
 		if IsFenceStart(trimmed) {
 			inFence = true
-			lang = FenceLanguage(trimmed)
+			lang = NormaliseLanguage(FenceLanguage(trimmed))
 			code.Reset()
 			continue
 		}
