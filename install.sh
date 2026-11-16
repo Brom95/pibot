@@ -159,6 +159,18 @@ DRAIN_WINDOW_SECONDS=120
 DRAIN_STOP_MARGIN_SECONDS=60
 DRAIN_STOP_TIMEOUT_SEC=$((DRAIN_WINDOW_SECONDS + DRAIN_STOP_MARGIN_SECONDS))
 
+# The bounds of a leaving, stated where they are set (row 4.2 of restart-ends-the-host-and-stop-ends-the-bridge).
+# Measured 2026-11-16 at 18:58:24: the drain had already reported forcing five streams closed, and the process
+# stood on until the unit timer expired and killed the whole control group. The order that makes a leaving real:
+#   process own leaving bound  <  TimeoutStopSec  <  the kill that follows it
+# The first is the number the bridge names for itself (the drain window plus the slack below); the second is the
+# deadline in this unit. A bound the unit beats to is not a bound, so the installer says so and stops.
+DRAIN_LEAVING_MARGIN_SECONDS=30
+LEAVING_BOUND_SECONDS=$((DRAIN_WINDOW_SECONDS + DRAIN_LEAVING_MARGIN_SECONDS))
+if [ "$LEAVING_BOUND_SECONDS" -ge "$DRAIN_STOP_TIMEOUT_SEC" ]; then
+  fail "leaving bound $LEAVING_BOUND_SECONDS s is not below TimeoutStopSec $DRAIN_STOP_TIMEOUT_SEC s: the unit would beat the process to the leaving, which is the shape of the 18:58:24 hang"
+fi
+
 command -v go >/dev/null 2>&1 || fail "Go toolchain not found in PATH"
 command -v jq >/dev/null 2>&1 || fail "jq not found in PATH"
 command -v curl >/dev/null 2>&1 || fail "curl not found in PATH"
@@ -262,6 +274,9 @@ KillSignal=SIGTERM
 # plus the margin the bridge needs to close the sessions it owns and deliver the give-up line.
 TimeoutStopSec=${DRAIN_STOP_TIMEOUT_SEC}
 Environment=PIBOT_DRAIN_WINDOW_SECONDS="${DRAIN_WINDOW_SECONDS}"
+# The slack between the drain window and the bound the process names for its own leaving, carried to the process
+# so the number in its journal line and the number in this unit are the same number.
+Environment=PIBOT_LEAVING_MARGIN_SECONDS="${DRAIN_LEAVING_MARGIN_SECONDS}"
 # The rebuild target, recorded by the installer rather than guessed by the bridge: /restart runs
 # install.sh in this directory. The bridge never falls back to its own working directory.
 Environment=PIBOT_RESTART_PROJECT_DIR="${SCRIPT_DIR}"

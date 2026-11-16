@@ -34,6 +34,10 @@ import (
 // make for itself; 5.x and 9.3 are what hand it the construction as well.
 type Daemon struct {
 	bridge *bridge.Bot
+	// runner is the same bridge seen as what the root actually waits on. The seam exists because row 4.1's
+	// leaving bound is a promise the root makes about its own process, and a promise nobody can test is a
+	// promise the reader discovers with a kill timer.
+	runner bridgeRunner
 	window manager.DrainWindow
 	fact   RestartFact
 }
@@ -84,7 +88,30 @@ func restartDoorFor(fact RestartFact) agentRestartDoor {
 const (
 	drainWindowEnvVar = "PIBOT_DRAIN_WINDOW_SECONDS"
 	drainGraceEnvVar  = "PIBOT_DRAIN_GRACE_SECONDS"
+	// leavingMarginEnvVar is the slack this process keeps between the end of its drain window and the
+	// bound it names for its own leaving. The installer exports both numbers and says so when the order parts
+	// (row 4.2 of restart-ends-the-host-and-stop-ends-the-bridge): the point of naming a bound is that the
+	// process walking out is this one and not the one the unit manager kills.
+	leavingMarginEnvVar = "PIBOT_LEAVING_MARGIN_SECONDS"
 )
+
+// defaultLeavingMargin is the slack kept when the deployment asks for none.
+const defaultLeavingMargin = 15 * time.Second
+
+// ErrLeavingBoundSpent says the root stopped waiting for the bridge because the leaving bound this process
+// names ran out. It is a reason rather than a failure of the drain: the drain had already said what it gave up
+// on, and what the bound ends is the waiting behind a worker that is not coming back. Measured 2026-11-16:
+// a drain reported forcing five streams closed at 18:58:24 and the process stood until the unit killed it, and
+// the log line "exiting without waiting for the drain" was followed by 3m01s of a process that would not exit.
+var ErrLeavingBoundSpent = errors.New("the leaving bound this process named is spent")
+
+// bridgeRunner is what the root asks of the bridge: run until the process is leaving, and begin the drain when
+// the ask arrives. Naming it is what let the waiting be tested at all: without the seam, the only way to see
+// the defect was to stand in front of a live bridge and wait for a kill timer.
+type bridgeRunner interface {
+	Run(ctx context.Context) error
+	BeginDrain()
+}
 
 // drainWindowFromEnvironment reads the window this process is configured to spend on a drain. An unset
 // name means "the root asked for nothing", which the centre reads as its own default - the root does
@@ -107,6 +134,26 @@ func drainWindowFromEnvironment(lookup func(string) string) manager.DrainWindow 
 	window.Total = read(drainWindowEnvVar)
 	window.Grace = read(drainGraceEnvVar)
 	return window
+}
+
+// leavingBoundFromEnvironment is the bound this process names for its own leaving: the drain window the centre
+// was given, plus the slack this deployment keeps between that window and the unit stop window. The centre owns
+// the window default, so an unset window here reads the centre default rather than inventing a second number.
+func (d *Daemon) leavingBoundFromEnvironment(lookup func(string) string) time.Duration {
+	total := d.window.Total
+	if total <= 0 {
+		total = manager.DefaultDrainTotal
+	}
+	margin := defaultLeavingMargin
+	if raw := lookup(leavingMarginEnvVar); raw != "" {
+		seconds, err := strconv.Atoi(raw)
+		if err != nil || seconds < 0 {
+			log.Printf("pibot: %s=%q is not a number of seconds, the root default margin of %v stands", leavingMarginEnvVar, raw, defaultLeavingMargin)
+		} else {
+			margin = time.Duration(seconds) * time.Second
+		}
+	}
+	return total + margin
 }
 
 // raiseInterfaceAndCentre builds the two things the daemon runs on: the transport that carries this
@@ -282,7 +329,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	bridge.SetRestartDoor(restartDoorFor(fact))
 	bridge.SetDrainWindow(window)
 
-	d := &Daemon{bridge: bridge, window: window, fact: fact}
+	d := &Daemon{bridge: bridge, runner: bridge, window: window, fact: fact}
 	if err := d.Start(ctx); err != nil {
 		// A goroutine dump in the journal reads like a defect even when the cause is outside this
 		// process. The daemon says why it ended, and systemd still sees a failing status.
@@ -304,9 +351,23 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// writing its answer, and updates that were never acknowledged stay in Telegram's queue for the
 	// process that starts next.
 	var shutdownOnce sync.Once
+	// The bound is armed when a leaving is asked for, not at boot: a bound counted from a start nobody asked
+	// for would end a healthy process. The once keeps a second signal from re-arming a bound already running.
+	// Nothing disarms it when the drain ends cleanly, and that is deliberate: this call returning IS the process
+	// leaving, so a timer that outlives it closes a channel nobody waits on any more.
+	leaving := make(chan struct{})
+	var armOnce sync.Once
+	armLeaving := func() {
+		armOnce.Do(func() {
+			time.AfterFunc(d.leavingBoundFromEnvironment(os.Getenv), func() { close(leaving) })
+		})
+	}
 	shutdown := func() {
 		log.Printf("pibot: shutdown signal received, draining the run in progress")
-		d.bridge.BeginDrain()
+		// The drain is asked through the same seam the root waits on: one thing gets the ask, and the thing
+		// that gets it is the thing the bound is counted against.
+		d.runner.BeginDrain()
+		armLeaving()
 	}
 
 	sig := make(chan os.Signal, 1)
@@ -327,5 +388,16 @@ func (d *Daemon) Start(ctx context.Context) error {
 		}
 	}()
 
-	return d.bridge.Run(ctx)
+	// The leaving bound belongs to the root, not to the bridge: the bridge is the thing that can be holding a
+	// worker inside a run, and a bound it sets for itself is a bound the thing it waits on gets to keep.
+	bound := d.leavingBoundFromEnvironment(os.Getenv)
+	runErr := make(chan error, 1)
+	go func() { runErr <- d.runner.Run(ctx) }()
+	select {
+	case err := <-runErr:
+		return err
+	case <-leaving:
+		log.Printf("pibot: the bound this process named for its own leaving is spent after %v: leaving by it, before the unit manager has to kill what is still inside a run", bound)
+		return ErrLeavingBoundSpent
+	}
 }
