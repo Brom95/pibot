@@ -76,7 +76,9 @@
       ],
       "notes": [
         "Measurement only: one accepted ask, then service_journal readings of the window - the reading must show no 'stop-sigterm' timeout, no SIGKILL, and a non-empty run_end for the woken run.",
-        "A self-restart of this session's host is the reader's word to give, so this row cannot close from the agent's own judgement."
+        "A self-restart of this session's host is the reader's word to give, so this row cannot close from the agent's own judgement.",
+        "A marker counted in the running artifact has to be a string the program ships: comments do not reach the binary. Measured 2026-11-16 17:55: service_journal state asked for marker \"the dead session then leaves the chat\" answered 0 occurrence(s) over 10064183 bytes, because that phrase is a code comment. The log line this fix added, \"exited its process while running with draft\", answers 1 occurrence(s) in the same kind of reading.",
+        "The verdict line to read before anything is called live: artifact written 2026-11-16T14:56:06Z against process started 2026-11-16T14:12:03Z says the artifact on disk is newer than what runs, so the unit restart is what carries the fix."
       ]
     },
     "4.2": {
