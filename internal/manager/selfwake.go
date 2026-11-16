@@ -114,6 +114,13 @@ type selfWakeRecord struct {
 	Ask     string `json:"ask"`
 	AtMs    int64  `json:"atMs"`
 	SpentMs int64  `json:"spentMs,omitempty"`
+	// ClaimedMs and Attempt are what a claim leaves on disk instead of a spent stamp. A wake-up handed to an
+	// agent is not yet a wake-up the conversation was given: the process the 2026-11-16 16:29:31 drive raised
+	// died in the second it began with an empty ending, and the record beside its marker already said spent -
+	// which is how the machine came to owe nothing to the next process of that conversation. Attempt is what
+	// bounds the re-offering, so a wake-up that keeps reaching nothing cannot loop inside the ask's window.
+	ClaimedMs int64 `json:"claimedMs,omitempty"`
+	Attempt   int   `json:"attempt,omitempty"`
 }
 
 func readSelfWakeRecord(dir string) (selfWakeRecord, bool) {
@@ -174,27 +181,90 @@ func (m *Manager) noteSelfWake(conv contract.ConversationID, wake owedSelfWake) 
 		m.stateMu.Unlock()
 		return
 	}
-	m.selfWake[conv] = wake
 	m.stateMu.Unlock()
-	if wake.Dir != "" && !writeSelfWakeRecord(wake.Dir, selfWakeRecord{Ask: wake.Ask, AtMs: wake.At.UnixMilli()}) {
+	// The bound and the count are read from the record rather than from memory, because the claims of one
+	// accepted ask may be made by more than one bridge process, and the marker directory is the one thing they
+	// share. Re-owing an ask rewrites its record, and that rewrite carries the attempts already made: a count
+	// that a rewrite dropped would let one accepted tap be handed out again without end.
+	var prev selfWakeRecord
+	hadRecord := false
+	if wake.Dir != "" {
+		prev, hadRecord = readSelfWakeRecord(wake.Dir)
+		if hadRecord && prev.SpentMs == 0 && prev.Attempt >= maxSelfWakeClaims {
+			log.Printf("pibot: the self-restart wake-up of chat=%s is given up on: %d wake-up(s) of the ask of %s reached the conversation with nothing, the marker is %s",
+				conv, prev.Attempt, wake.At.Format(time.RFC3339), selfRestartMarkerFile(wake.Dir))
+			return
+		}
+	}
+	m.selfWake[conv] = wake
+	rec := selfWakeRecord{Ask: wake.Ask, AtMs: wake.At.UnixMilli()}
+	if hadRecord {
+		rec.Attempt = prev.Attempt
+	}
+	if wake.Dir != "" && !writeSelfWakeRecord(wake.Dir, rec) {
 		log.Printf("pibot: the self-restart wake-up of chat=%s could not be written to %s: a restart of this bridge before the wake-up would lose it", conv, selfRestartWakeFile(wake.Dir))
 	}
 }
 
-// takeSelfWake spends the debt, and answers whether there was one: the exit drives the wake-up, the wake-up of
+// maxSelfWakeClaims is how often one accepted ask may hand its wake-up to an agent before the bridge gives up
+// on it and says so. The row's own bound: two wake-ups that reached nothing are the end of this ask, because an
+// ask that re-offers itself in a loop is a new defect wearing the reader's old one.
+const maxSelfWakeClaims = 2
+
+// takeSelfWake claims the debt, and answers whether there was one: the exit drives the wake-up, the wake-up of
 // a session that starts by itself finds it owed, and only one of those paths may hand the agent a prompt. The
-// record beside the marker is marked spent in the same act, so the answer is the same for the next process.
+// record beside the marker says claimed, not spent: what spends it is the ending of a run that reached the
+// conversation with something delivered (settleSelfWake), and the measured act of 2026-11-16 spent it in the
+// second the woken process died with nothing to show for it.
 func (m *Manager) takeSelfWake(conv contract.ConversationID) (owedSelfWake, bool) {
 	m.stateMu.Lock()
 	wake, held := m.selfWake[conv]
 	if held {
 		delete(m.selfWake, conv)
+		if m.selfWakeClaimed == nil {
+			m.selfWakeClaimed = map[contract.ConversationID]owedSelfWake{}
+		}
+		m.selfWakeClaimed[conv] = wake
 	}
 	m.stateMu.Unlock()
 	if held && wake.Dir != "" {
-		writeSelfWakeRecord(wake.Dir, selfWakeRecord{Ask: wake.Ask, AtMs: wake.At.UnixMilli(), SpentMs: time.Now().UnixMilli()})
+		attempt := 1
+		if prev, ok := readSelfWakeRecord(wake.Dir); ok && prev.Attempt > 0 {
+			attempt = prev.Attempt + 1
+		}
+		writeSelfWakeRecord(wake.Dir, selfWakeRecord{Ask: wake.Ask, AtMs: wake.At.UnixMilli(), ClaimedMs: time.Now().UnixMilli(), Attempt: attempt})
 	}
 	return wake, held
+}
+
+// settleSelfWake answers what became of a wake-up that was claimed: an ending that carried something to the
+// conversation spends it, and an ending that carried nothing - including the death of the process that was
+// raised to carry it - puts it back owed, under the bound of maxSelfWakeClaims. A conversation with no claim
+// standing is answered with nothing at all: ordinary runs end all the time, and none of them owns a wake-up.
+func (m *Manager) settleSelfWake(conv contract.ConversationID, delivered bool) {
+	m.stateMu.Lock()
+	wake, held := m.selfWakeClaimed[conv]
+	if held {
+		delete(m.selfWakeClaimed, conv)
+	}
+	m.stateMu.Unlock()
+	if !held {
+		return
+	}
+	if delivered {
+		if wake.Dir == "" {
+			return
+		}
+		prev, _ := readSelfWakeRecord(wake.Dir)
+		if writeSelfWakeRecord(wake.Dir, selfWakeRecord{Ask: wake.Ask, AtMs: wake.At.UnixMilli(), ClaimedMs: prev.ClaimedMs, Attempt: prev.Attempt, SpentMs: time.Now().UnixMilli()}) {
+			log.Printf("pibot: self-restart wake-up of chat=%s is spent: the run it opened reached the conversation with an answer, %s after the ask of %s",
+				conv, time.Since(wake.At).Round(time.Second), wake.At.Format(time.RFC3339))
+		}
+		return
+	}
+	log.Printf("pibot: self-restart wake-up of chat=%s is owed again: the run it opened reached the conversation with nothing, the ask of %s is %s old",
+		conv, wake.At.Format(time.RFC3339), time.Since(wake.At).Round(time.Second))
+	m.noteSelfWake(conv, wake)
 }
 
 // selfWakeOwedFor answers whether a conversation owes a wake-up, without spending it - the reading a test and a

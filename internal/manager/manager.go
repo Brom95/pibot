@@ -200,6 +200,11 @@ type Manager struct {
 	// conversation, because the act ends one conversation's host and leaves the bridge and every other chat
 	// standing. Guarded by stateMu.
 	selfWake map[contract.ConversationID]owedSelfWake
+	// selfWakeClaimed holds the wake-ups this process has handed to an agent and not yet seen reach the
+	// conversation. It is what makes settleSelfWake answer the right run: a claimed wake-up is spent by an ending
+	// that carried something to the conversation and put back owed by one that carried nothing, and only the claim
+	// says which conversation owns that answer.
+	selfWakeClaimed map[contract.ConversationID]owedSelfWake
 }
 
 func NewManager(cliPath string, args []string, cwd string, maxSessions int) *Manager {
@@ -1028,6 +1033,9 @@ func (m *Manager) retireExitedSession(s *Session) {
 	s.mu.Unlock()
 	log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID)
 	m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+	// The ending this branch publishes carries no words, so any wake-up this conversation had claimed is put
+	// back owed rather than spent on it (row 3.1 of restart-ends-the-host-and-stop-ends-the-bridge).
+	m.settleSelfWake(s.ConvID, false)
 	m.mu.Lock()
 	if m.sessions[s.ConvID] == s {
 		m.removeLocked(context.Background(), s)
@@ -2529,6 +2537,7 @@ func (s *Session) finalizeRun(ending *agent.Ending) {
 			// the run's streamed output: the error text travels on the error event
 			// so the ui can answer the user with a plain message.
 			s.Manager.EmitRunError(s.ConvID, draftID, errMsg, traceID)
+			s.Manager.settleSelfWake(s.ConvID, false)
 		} else {
 			// Row 8.1: the ending the adapter measured travels on the cause the event carries, so the bridge's
 			// door writes the reader's line from that name instead of measuring the ending again from the text it
@@ -2541,6 +2550,10 @@ func (s *Session) finalizeRun(ending *agent.Ending) {
 				kind = ending.Reached
 			}
 			s.Manager.EmitRunEnd(s.ConvID, draftID, finaliseText, stopReason, kind, traceID)
+			// The wake-up of an accepted self-restart ask is spent here or not at all: what spends it is this
+			// ending carrying something to the conversation, and the measured act of 2026-11-16 spent the debt on
+			// an ending that carried nothing (`emit run_end chat=123456789 draft="3" text=""`).
+			s.Manager.settleSelfWake(s.ConvID, finaliseText != "" || (streamAnswerLive && liveAnswer != ""))
 		}
 	}
 

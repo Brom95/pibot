@@ -327,8 +327,15 @@ func TestASpentWakeUpIsNotOwedAgainToAFreshProcessInTheSameWindow(t *testing.T) 
 	if !ok {
 		t.Fatalf("the debt record of that conversation is gone: %q", logs.String())
 	}
-	if rec.SpentMs == 0 {
-		t.Fatalf("the wake-up was handed to an agent and the record beside the marker still says it is owed: %q", logs.String())
+	// The hand-over claims the wake-up; it does not spend it. What spends it is the ending of the run it opened
+	// reaching the conversation with something delivered (row 3.1 of restart-ends-the-host-and-stop-ends-the-bridge,
+	// whose measured act spent the debt in the second the woken process died with nothing to show for it).
+	if rec.SpentMs != 0 || rec.ClaimedMs == 0 {
+		t.Fatalf("the hand-over of a wake-up did not leave a claim without a spent stamp: %+v (ok=%v) %q", rec, ok, logs.String())
+	}
+	first.settleSelfWake(convOf(27), true)
+	if rec, ok = readSelfWakeRecord(dir); !ok || rec.SpentMs == 0 {
+		t.Fatalf("the delivered ending of the woken run did not spend the wake-up: %+v (ok=%v) %q", rec, ok, logs.String())
 	}
 
 	second := aCentreOverTheSameRecords(t, 27, record)
