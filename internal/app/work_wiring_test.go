@@ -7,6 +7,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -109,9 +110,41 @@ func TestTheWiredRootAnswersThePlanningStateOfItsOwnRepository(t *testing.T) {
 	if len(openChanges) > 1 {
 		// More than one open change in one checkout is a normal state of this repository: the reader keeps a
 		// change open while another is worked, and on 2026-11-16 he asked for a third to be opened while the
-		// rendering change was still moving. The root's honest answer then names every change and picks none,
-		// so that is what is asserted here; the single-change path, with its counts measured against the file,
-		// is pinned by the fixture roots this file builds.
+		// rendering change was still moving. What the root answers then depends on one fact of the work record,
+		// and the assertion reads that fact instead of pinning the checkout's contents: a change whose record
+		// says the goal is active is the change being carried on, and the root names it; with no active goal
+		// recorded anywhere, the honest answer names every change and picks none. The single-change path, with
+		// its counts measured against the file, is pinned by the fixture roots this file builds.
+		activeGoal := ""
+		for _, name := range openChanges {
+			body, err := os.ReadFile(filepath.Join(changesDir, name, "work.json"))
+			if err != nil {
+				continue // no record written for that change yet: it holds no goal
+			}
+			var rec struct {
+				Goal struct {
+					State string `json:"state"`
+				} `json:"goal"`
+			}
+			if err := json.Unmarshal(body, &rec); err != nil {
+				t.Fatalf("the work record of %s cannot be read by the root's own shape: %v", name, err)
+			}
+			if rec.Goal.State == "active" {
+				if activeGoal != "" {
+					t.Fatalf("this checkout records an active goal for both %q and %q: one project carries one active goal", activeGoal, name)
+				}
+				activeGoal = name
+			}
+		}
+		if activeGoal != "" {
+			if answer.Several || answer.Change.Name != activeGoal {
+				t.Fatalf("the record says %q is the change being carried on and the root answered %q (several=%v)", activeGoal, answer.Change.Name, answer.Several)
+			}
+			if answer.Change.GoalState != "active" {
+				t.Fatalf("the root picked %q but did not carry its goal state: %+v", activeGoal, answer.Change)
+			}
+			return
+		}
 		if !answer.Several {
 			t.Fatalf("the checkout holds %v and the root picked one anyway: %+v", openChanges, answer)
 		}

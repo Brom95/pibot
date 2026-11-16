@@ -713,6 +713,14 @@ func (b *Bot) handleStreamEvent(ctx context.Context, ev contract.Event) {
 	}
 	switch ev.Kind {
 	case contract.RunStart:
+		// The record of a run is opened by the fact that a run began, not by the door it arrived through. Two
+		// doors used to write it - an incoming message (bot.go, the prompt path) and the resume director
+		// (manager/resume.go:302) - and every reader of that record then called a woken run a settled one:
+		// measured 2026-11-16, `emit run_start chat=123456789 draft="1"` at 11:46:39 after a service restart,
+		// and at 11:47:09 `draft closed instead of replayed ... no run of this chat is open`, while that run
+		// worked on until 11:52:47. A record a door already wrote is left alone, with its start and the session
+		// reference that door named.
+		b.openRunRecordForStream(chatID)
 		b.StreamStartHandler(ctx, chatID)
 		// A question the previous process left unanswered is asked again here, once, before this run is
 		// allowed to leave it behind again (row 4.4 of stale-question-controls-and-late-callback-answers).
@@ -4006,6 +4014,42 @@ func (b *Bot) StreamStartHandler(ctx context.Context, chatID int64) {
 // notifications disabled, so the user sees each thought and each tool as it happens
 // without a notification. The final answer is delivered separately by
 // StreamFinaliseHandler as the notifying final message.
+// openRunRecordForStream writes the run journal's open-run record for a chat whose run the output bus just
+// announced, when no door has written one. The session reference is filled in from the catalog when it is known
+// and left empty otherwise; SetSession names it later, which is what that method exists for.
+func (b *Bot) openRunRecordForStream(chatID int64) {
+	if b.runs == nil || b.runs.Path() == "" {
+		return
+	}
+	if b.runs.HasOpenRun(chatRef(chatID)) {
+		return
+	}
+	sessionRef := ""
+	if b.catalog != nil {
+		sessionRef = b.catalog.LastSession(chatID)
+	}
+	b.runs.OpenRun(chatRef(chatID), sessionRef)
+	log.Printf("bot: the run journal opens a record for chat %d at its run start: no door wrote one (session=%q)", chatID, sessionRef)
+}
+
+// reopenLiveView opens a draft again for a chat whose run the journal still counts as open, so that a block or an
+// ending of a run that is working is never dropped on the assumption that its draft was closed by a finalise. A
+// chat with no open record keeps the reading the old comment stated: its run finalised, and this event is late.
+func (b *Bot) reopenLiveView(ctx context.Context, chatID int64, what string) bool {
+	// The journal is asked directly and not through chatHoldsAnOpenRun: that helper answers "open" when this
+	// bridge was handed no journal at all, which is a fair answer for the replay pass and a wrong one here -
+	// with no record to read, a late event stays the late event it always was.
+	if b.runs == nil || b.runs.Path() == "" || !b.runs.HasOpenRun(chatRef(chatID)) {
+		return false
+	}
+	log.Printf("bot: %s arrives for chat %d with no open draft while the journal counts its run open: the live view is opened again", what, chatID)
+	b.StreamStartHandler(ctx, chatID)
+	b.draftMu.Lock()
+	open := b.drafts[chatID] != nil
+	b.draftMu.Unlock()
+	return open
+}
+
 func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *contract.Block) {
 	if block == nil {
 		return
@@ -4018,8 +4062,21 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	}
 	b.draftMu.Unlock()
 	if ds == nil {
-		// Ignore updates after the run already finalised (draft gone).
-		return
+		// The comment that stood here read "Ignore updates after the run already finalised (draft gone)". That
+		// is the case only when no run of this chat is open: measured 2026-11-16, blocks went on arriving for a
+		// live run from 11:47:38 to 11:52:47 with its draft closed, and no send of any kind followed them.
+		if !b.reopenLiveView(ctx, chatID, "a block of the run") {
+			return
+		}
+		b.draftMu.Lock()
+		ds = b.drafts[chatID]
+		if ds != nil {
+			held = ds.HeldAnswer
+		}
+		b.draftMu.Unlock()
+		if ds == nil {
+			return
+		}
 	}
 	// How this chat wants its run delivered is read once, at the door the block arrives at. A tap on the
 	// setting therefore takes effect with the next block, and a run in flight is never renegotiated in
@@ -4209,9 +4266,21 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 	b.draftMu.Lock()
 	ds := b.drafts[chatID]
 	if ds == nil {
-		// Draft gone: the run already finalised; ignore late events.
+		// The comment that stood here read "Draft gone: the run already finalised; ignore late events", and it
+		// hid an answer from the reader: measured 2026-11-16 at 11:52:47, `emit run_end chat=123456789 draft="1"
+		// stop="stop"` carried the run's whole answer and no send followed it anywhere in the journal, because
+		// the draft that would have delivered it had been closed at 11:47:09 by the pass that keeps a run
+		// visible. A run the journal counts as open still has its answer owed, so the live view is opened again
+		// and this ending pays it through the door every finalise uses.
 		b.draftMu.Unlock()
-		return
+		if !b.reopenLiveView(ctx, chatID, "the ending of a run") {
+			return
+		}
+		b.draftMu.Lock()
+		if ds = b.drafts[chatID]; ds == nil {
+			b.draftMu.Unlock()
+			return
+		}
 	}
 	answerText := ""
 	answerText = text
