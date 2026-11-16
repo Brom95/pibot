@@ -1,7 +1,7 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "",
+    "state": "paused",
+    "reason": "all 8 rows are closed at 8b81ec8; the change waits for the reader's named word to be archived",
     "at": "2026-11-16",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
