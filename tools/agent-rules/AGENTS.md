@@ -28,7 +28,10 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    speaker of the reader's language would stack. A sentence that could only have been written by reading it first
    in English is written again - in the words the reader's language would have chosen to begin with.
 
-3. **At the end of a run, offer the reader a session analysis.** From its result, offer him the tool or the skill
+3. **After a change is archived, offer the reader a session analysis.** An open change is unfinished business: the
+   reader's word on 2026-11-16 is that analyses are made after the archive, when the whole change can be seen end
+   to end. While a change is open, a run that stops owes him the work record and an honest report of what waits on
+   whose hand - not an analysis. From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
    - and say for each what it is meant to improve and how that will be checked. What the analysis names is the
    shape of the friction, not this project's name for it: for each finding write down the act that repeats in any
