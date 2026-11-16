@@ -813,7 +813,7 @@ test("a write to a row the checklist does not hold is refused with the rows it d
 	const badBlock = core.renderWork("", { kind: "block", row: "1.2", reason: "only a reason" }, rows);
 	assert.ok(badBlock.error && /hands it is in/.test(badBlock.error), "a block without the hands is refused with the shape of a good one: " + JSON.stringify(badBlock));
 	const badKind = core.renderWork("", { kind: "tick", row: "1.2" }, rows);
-	assert.ok(badKind.error && /note, block, unblock and goal/.test(badKind.error), JSON.stringify(badKind));
+	assert.ok(badKind.error && /note, block, unblock, goal and close/.test(badKind.error), JSON.stringify(badKind));
 });
 
 test("the goal write answers a state it holds, owes a reason, and names its holder (1.2)", () => {
@@ -822,7 +822,9 @@ test("the goal write answers a state it holds, owes a reason, and names its hold
 	assert.ok(!good.error, good.error);
 	assert.deepEqual(good.goal, { state: "active", reason: "", at: "2026-11-16", holder: "session-7" }, good.text);
 	const noHolder = core.renderWork("", { kind: "goal", state: "active", at: "2026-11-16" }, rows);
-	assert.ok(noHolder.error && /names the session/.test(noHolder.error), "an active goal with no holder is refused: " + JSON.stringify(noHolder));
+	assert.ok(!noHolder.error, "an active goal is written even when this process cannot name its session: " + JSON.stringify(noHolder));
+	assert.equal(core.parseWork(noHolder.text).goal.state, "active", "the goal is active, not refused: " + noHolder.text);
+	assert.equal(core.parseWork(noHolder.text).goal.holder, "", "and the holder is simply empty until a call names one: " + noHolder.text);
 	const noReason = core.renderWork("", { kind: "goal", state: "blocked" }, rows);
 	assert.ok(noReason.error && /owes the reason/.test(noReason.error), "a blocked goal without a reason is refused: " + JSON.stringify(noReason));
 	const wrong = core.renderWork("", { kind: "goal", state: "working", reason: "x" }, rows);
@@ -1100,4 +1102,81 @@ test("the validation action reads the strict argument and renders the CLI's own 
 	assert.ok(notACheck.error && notACheck.argv === undefined, "an action that runs no check refuses the argument: " + (notACheck.error || "no error"));
 	assert.match(notACheck.error, /doctor" does not take strict/, "and says plainly which action refused it: " + (notACheck.error || ""));
 	assert.match(notACheck.error, /the arguments this action reads: store/, "and names the arguments that action does read: " + (notACheck.error || ""));
+});
+
+// the-goal-keeps-up-with-the-work, rows 1.1 and 2.1-2.3: an active goal is reachable from any process that
+// works the change, and the calls that advance the work carry the goal back to active.
+test("a goal write that names a session replaces the holder of a live active goal (1.1)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const unnamed = core.renderWork("", { kind: "goal", state: "active", at: "2026-11-16" }, rows);
+	assert.ok(!unnamed.error, unnamed.error);
+	assert.equal(core.parseWork(unnamed.text).goal.holder, "", "the first write names nobody: " + unnamed.text);
+	const named = core.renderWork(unnamed.text, { kind: "goal", state: "active", holder: "sess-1", at: "2026-11-16" }, rows);
+	assert.ok(!named.error, named.error);
+	assert.equal(core.parseWork(named.text).goal.holder, "sess-1", "the call that can name the session fills the holder in: " + named.text);
+});
+
+test("a closed row returns a paused goal to active (2.1)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const paused = core.renderWork("", { kind: "goal", state: "paused", reason: "someone chose to stop", holder: "sess-1", at: "2026-11-14" }, rows);
+	assert.ok(!paused.error, paused.error);
+	const closed = core.renderWork(paused.text, { kind: "close", row: "1.2", holder: "sess-2", at: "2026-11-16" }, rows);
+	assert.ok(!closed.error, closed.error);
+	assert.equal(closed.goal.state, "active", "the row closing carried the goal back: " + closed.text);
+	assert.match(closed.goal.reason, /1\.2/, "and the reason names the row that closed: " + closed.text);
+	assert.equal(closed.goalMoved, true, "the answer is told the goal moved: " + JSON.stringify(closed.goalMoved));
+	assert.equal(closed.goal.holder, "sess-2", "the session that closed the row holds the change now: " + closed.text);
+});
+
+test("a change still holding a blocked row keeps its goal (2.1)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const paused = core.renderWork("", { kind: "goal", state: "paused", reason: "the transport is not merged", holder: "sess-1", at: "2026-11-14" }, rows);
+	const blocked = core.renderWork(paused.text, { kind: "block", row: "1.3", reason: "waiting on another change", whose: "another change" }, rows);
+	assert.ok(!blocked.error, blocked.error);
+	const closed = core.renderWork(blocked.text, { kind: "close", row: "1.2", holder: "sess-2", at: "2026-11-16" }, rows);
+	assert.ok(!closed.error, closed.error);
+	assert.equal(closed.goal.state, "paused", "a row nobody here can close still holds the goal down: " + closed.text);
+	assert.equal(closed.goalMoved, false, "and the answer says nothing moved: " + JSON.stringify(closed.goalMoved));
+	assert.deepEqual((closed.goalHeld || []).map((h) => h.id), ["1.3"], "naming the row that holds it: " + JSON.stringify(closed.goalHeld));
+	assert.match((closed.goalHeld || [])[0].whose, /another change/, "with the hands it is in: " + JSON.stringify(closed.goalHeld));
+});
+
+test("a lifted block returns the goal when it was the last one (2.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const blockedGoal = core.renderWork("", { kind: "goal", state: "blocked", reason: "row 1.3 waits on another change", holder: "sess-1", at: "2026-11-14" }, rows);
+	const blocked = core.renderWork(blockedGoal.text, { kind: "block", row: "1.3", reason: "waiting on another change", whose: "another change" }, rows);
+	assert.ok(!blocked.error, blocked.error);
+	const lifted = core.renderWork(blocked.text, { kind: "unblock", row: "1.3", holder: "sess-1", at: "2026-11-16" }, rows);
+	assert.ok(!lifted.error, lifted.error);
+	assert.equal(lifted.goal.state, "active", "the last block lifted, the work is carried on again: " + lifted.text);
+	assert.equal(lifted.goalMoved, true, lifted.text);
+});
+
+test("a second blocked row leaves the goal where it was (2.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const blockedGoal = core.renderWork("", { kind: "goal", state: "blocked", reason: "two rows wait", holder: "sess-1", at: "2026-11-14" }, rows);
+	let record = blockedGoal.text;
+	for (const id of ["1.2", "1.3"]) {
+		const b = core.renderWork(record, { kind: "block", row: id, reason: "waiting", whose: "the reader" }, rows);
+		assert.ok(!b.error, b.error);
+		record = b.text;
+	}
+	const lifted = core.renderWork(record, { kind: "unblock", row: "1.2", holder: "sess-1", at: "2026-11-16" }, rows);
+	assert.ok(!lifted.error, lifted.error);
+	assert.equal(lifted.goal.state, "blocked", "one row still blocked, the goal stays blocked: " + lifted.text);
+	assert.deepEqual((lifted.goalHeld || []).map((h) => h.id), ["1.3"], "and the answer names the row left: " + JSON.stringify(lifted.goalHeld));
+});
+
+test("the first closed row records a goal for a change that had none (2.3)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const closed = core.renderWork("", { kind: "close", row: "1.2", holder: "sess-9", at: "2026-11-16" }, rows);
+	assert.ok(!closed.error, closed.error);
+	assert.ok(closed.goal, "a change whose rows are being closed holds a goal: " + closed.text);
+	assert.equal(closed.goal.state, "active", closed.text);
+	assert.equal(closed.goal.holder, "sess-9", closed.text);
+	assert.equal(closed.goalMoved, true, closed.text);
+	const again = core.renderWork(closed.text, { kind: "note", row: "1.3", notes: ["a trap"] }, rows);
+	assert.ok(!again.error, again.error);
+	assert.equal(again.goal.state, "active", "attaching context does not move a goal that is already active: " + again.text);
+	assert.equal(again.goalMoved, undefined, "and a call that moves nothing says nothing about the goal: " + JSON.stringify(again.goalMoved));
 });

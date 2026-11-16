@@ -568,6 +568,21 @@ function quietBriefing(deps: Deps, work: WorkState, root: string, active: { chan
 }
 
 // Where a change's work record lives: beside its checklist, in the change's own directory (design D2).
+/**
+ * The session this process runs in, as the harness names it (the-goal-keeps-up-with-the-work, row 1.2).
+ *
+ * The name used to be read from process.env.PI_SESSION_ID, which pi sets for the subprocess of a tool and not
+ * for the process the extension itself runs in - so a session resumed after a bridge restart had nothing to
+ * name, and the work record refused to say its change was being worked. Measured 2026-11-16: the goal of
+ * render-agent-markdown-whole-in-telegram stayed paused across two restarts for that reason alone, while the
+ * rows were being closed in between. The session manager the harness hands every tool call is the first name;
+ * the environment is the second, for a harness that names no session at all.
+ */
+function sessionName(deps: Deps, ctx?: any): string {
+	const named = ctx && ctx.sessionManager && typeof ctx.sessionManager.getSessionId === "function" ? String(ctx.sessionManager.getSessionId() || "") : "";
+	return named || deps.sessionId();
+}
+
 function recordPath(deps: Deps, root: string, change: string): string {
 	return join(changesDir(deps, root), change, core.WORK_FILE);
 }
@@ -1004,16 +1019,16 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		name: "openspec_row_close",
 		label: "OpenSpec row close",
 		description:
-			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. No other OpenSpec file is ever written. In the shell this is an editor over one line of a tasks.md, a note written by hand in the shape of the notes around it, and a grep to count what the tick changed. It answers one row per call, and its own arguments are those four: the change, the row by number or by a part of its title, the evidence that satisfies that row's Verify line, and the project when the work is not in the working directory. What it does not answer is the state of a change - that is openspec_query, whose `rows` and `linked` answers count the rows and quote the Verify lines - and it never writes any OpenSpec file but the one tasks.md.",
+			"Tick one task row in a change's tasks.md and write the evidence under it, in the shape this repository already uses. Evidence is required: a tick without measured evidence is refused, and the refusal quotes the row's Verify line. It writes two files and says so: the checklist, and one line of the change's work record - the goal, which the closing of a row carries back to active unless open rows of that change are still declared blocked. In the shell this is an editor over one line of a tasks.md, a note written by hand in the shape of the notes around it, and a grep to count what the tick changed. It answers one row per call, and its own arguments are those four: the change, the row by number or by a part of its title, the evidence that satisfies that row's Verify line, and the project when the work is not in the working directory. What it does not answer is the state of a change - that is openspec_query, whose `rows` and `linked` answers count the rows and quote the Verify lines - and no other OpenSpec file is written.",
 		promptSnippet: "Close one OpenSpec task row: tick it, write the measured evidence as its note, return the diff and the new counts.",
 		promptGuidelines: [
 			"Close a row with openspec_row_close, never by editing tasks.md: the call refuses an empty evidence and repeats a closed row.",
 			"Put in the evidence what the Verify line asked for - the test named and its result, the commit, the number measured - in the words you would quote in the report.",
-			"The answer carries the before line, the after line, the diff and the new counts; quote those counts from the answer.",
+			"The answer carries the before line, the after line, the diff, the new counts and the goal line it moved; quote those counts from the answer.",
 			"If the refusal names a Verify line you have not satisfied, the row stays open: say so in the report instead of ticking it.",
 		],
-		parameters: closeParameters(),
-		async execute(_id: string, params: Record<string, unknown>) {
+			parameters: closeParameters(),
+		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
 			const where = locateRoot(deps, params.project as string | undefined);
 			if (where.reason !== "") return textResult("openspec_row_close: " + where.reason, { refused: true, created: false });
 			const change = String(params.change || "");
@@ -1033,12 +1048,45 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			// pure module keeps that either/or (openspec-core.js renderClose), which is what TypeScript cannot see.
 			const closed = res as unknown as { rowId: string; before: string; after: string; note: string; diff: string; text: string; counts: { open: number; done: number; total: number } };
 			deps.writeFile(file, closed.text);
+			// The goal of the change moves with the row that closed (the-goal-keeps-up-with-the-work, row 2.4).
+			// One line of the work record is written here and nowhere else in this call; the checklist above is
+			// already on disk, and the refusal of a row without evidence returned a line ago.
+			const recordFile = recordPath(deps, where.root, change);
+			// SAFETY: the pure module answers with a refusal shape or with this whole shape, never a mix; the cast
+			// states which of the two the lines below read. TypeScript cannot see the either/or it keeps.
+			const moved = core.renderWork(readRecord(deps, recordFile), {
+				kind: "close",
+				change: change,
+				row: closed.rowId,
+				holder: sessionName(deps, ctx),
+				at: new Date(deps.now()).toISOString().slice(0, 10),
+			}, core.parseTasks(closed.text)) as unknown as {
+				error?: string;
+				text?: string;
+				goal?: { state: string; reason: string; at: string; holder: string } | null;
+				goalMoved?: boolean;
+				goalHeld?: { id: string; reason: string; whose: string }[];
+			};
+			let goalLine = "";
+			if (moved.error) {
+				goalLine = "the work record was not moved: " + moved.error;
+			} else if (moved.text) {
+				deps.writeFile(recordFile, moved.text);
+				if (moved.goalMoved) {
+					goalLine = "goal: active - the closing of row " + closed.rowId + " carried the record back to active" + (moved.goal && moved.goal.holder ? " (held by session " + moved.goal.holder + ")" : ", held by an unnamed session until a call names one");
+				} else if (moved.goalHeld && moved.goalHeld.length) {
+					goalLine = "goal left where it was: " + moved.goalHeld.map((h) => "row " + h.id + " is blocked, in the hands of " + (h.whose || "someone")).join("; ");
+				} else {
+					goalLine = "goal: " + (moved.goal ? moved.goal.state : "none recorded") + ", unchanged by this row";
+				}
+			}
 			const lines = [
 				"Closed row " + closed.rowId + " of change " + change + " (" + file + ")",
 				"  before: " + closed.before.trim(),
 				"  after:  " + closed.after.trim(),
 				"  note:   " + closed.note.trim(),
 				"counts now: " + closed.counts.open + " open, " + closed.counts.done + " closed, " + closed.counts.total + " total",
+				...(goalLine ? [goalLine] : []),
 				"diff:",
 				closed.diff,
 			];
@@ -1049,6 +1097,9 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				done: closed.counts.done,
 				total: closed.counts.total,
 				file: file,
+				record: recordFile,
+				goal: moved.goal ? moved.goal.state : "",
+				goalMoved: !!moved.goalMoved,
 			});
 		},
 	};
@@ -1279,7 +1330,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			},
 			required: ["action"],
 		},
-		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
+		async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal, _onUpdate?: unknown, ctx?: any) {
 			const action = String(params.action || "");
 			const where = locateRoot(deps, params.project as string | undefined);
 			if (where.reason !== "") return textResult("openspec_work: " + where.reason, { refused: true, ran: false });
@@ -1449,21 +1500,38 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 						{ refused: true, activeGoal: others[0].change, active: goals.filter((g) => g.state === "active").map((g) => g.change), ran: false },
 					);
 				}
-				if (deps.sessionId() === "") {
-					return textResult("openspec_work: an active goal names the session that took the change, and this process was given no session to name, so no holder could be recorded. Set the goal to paused with a reason instead, or ask the harness for the session. Nothing was written.", { refused: true, ran: false });
-				}
+				// The holder used to be a precondition of this branch, and the name it wanted came from a variable
+				// the harness does not hand this process - so a session resumed after a restart was told its own
+				// work was not active (the-goal-keeps-up-with-the-work, row 1.1). The state of the work is the
+				// fact the record owes; the missing name is a detail the answer says out loud instead of a refusal.
 			}
+			// SAFETY: the pure module answers with a refusal shape or with this whole shape, never a mix; the cast
+			// states which of the two the lines below read, and TypeScript cannot see the either/or it keeps.
 			const written = core.renderWork(
 				recordText,
-				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: deps.sessionId(), at: new Date().toISOString().slice(0, 10) },
+				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: sessionName(deps, ctx), at: new Date().toISOString().slice(0, 10) },
 				rows,
-			);
+			) as unknown as {
+				error?: string;
+				text?: string;
+				goal?: { state: string; reason: string; at: string; holder: string } | null;
+				goalMoved?: boolean;
+				goalHeld?: { id: string; reason: string; whose: string }[];
+			};
 			if (written.error) return textResult("openspec_work: " + written.error + " Nothing was written.", { refused: true, ran: false });
 			deps.writeFile(file, written.text || "");
 			const after = core.parseWork(written.text || "");
 			const share = core.shareOf(core.countRows(tasksText));
 			const lines = ["the record for " + change + " was written at " + relative(root, file) + " (" + (share.text === "" ? "no checklist read" : share.text + " closed") + ")"];
-			if (after.goal) lines.push("goal: " + after.goal.state + (after.goal.reason ? " - " + after.goal.reason : "") + ", set " + after.goal.at + (after.goal.holder ? ", held by session " + after.goal.holder : ""));
+			if (after.goal) lines.push("goal: " + after.goal.state + (after.goal.reason ? " - " + after.goal.reason : "") + ", set " + after.goal.at + (after.goal.holder ? ", held by session " + after.goal.holder : ""));;
+			if (after.goal && after.goal.state === "active" && !after.goal.holder) {
+				lines.push("the holder is unnamed: this process was given no session to name, and the next call that knows one writes it into the record");
+			}
+			if (written.goalMoved) {
+				lines.push("the goal moved with this call: the work on this change is carried on again");
+			} else if (written.goalHeld && written.goalHeld.length) {
+				lines.push("the goal was left where it was: " + written.goalHeld.map((h) => "row " + h.id + " is blocked, in the hands of " + (h.whose || "someone")).join("; "));
+			}
 			if (action !== "goal") {
 				const found = core.findRow(rows, String(params.row || ""));
 				const id = found.row ? found.row.id : String(params.row || "");

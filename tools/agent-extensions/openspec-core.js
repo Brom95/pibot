@@ -581,6 +581,7 @@ function renderWork(current, op, rows) {
 	if (work.problems.length && kind !== "goal") return { error: "refusing to rewrite a work record this reader cannot make sense of: " + work.problems.join("; ") + ". Fix the file by hand or say so in the report; nothing was written." };
 	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, holder: work.goal.holder } : null, tasks: {} };
 	for (const id of Object.keys(work.tasks)) doc.tasks[id] = Object.assign({}, work.tasks[id], { files: work.tasks[id].files.slice(), notes: work.tasks[id].notes.slice() }, work.tasks[id].block ? { block: Object.assign({}, work.tasks[id].block) } : {});
+	let touched = "";
 	if (kind === "goal") {
 		const state = String(o.state || "");
 		if (GOAL_STATES.indexOf(state) === -1) {
@@ -589,7 +590,10 @@ function renderWork(current, op, rows) {
 		const reason = String(o.reason || "").replace(/\s+/g, " ").trim();
 		if (state !== "active" && reason === "") return { error: 'a goal set to "' + state + '" owes the reason it was set, because that reason is what the reader and the next session read. Pass reason: "...".' };
 		doc.goal = { state: state, reason: reason, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || work.goal && work.goal.holder || "") };
-		if (state === "active" && doc.goal.holder === "") return { error: 'a goal set to "active" names the session that took the change, or the next session cannot tell who holds it. The holder is this session\'s own id.' };
+		// An active goal with no holder is written, not refused (the-goal-keeps-up-with-the-work, row 1.1). The
+		// holder used to be a precondition, and the name it wanted came from a variable pi hands a tool's
+		// subprocess - so every process that resumed a session after a restart was told its own work was not
+		// active. The state is a fact about the work; the name is a detail the answer says is missing.
 	} else {
 		const rowId = String(o.row || "").trim();
 		if (!rowId) return { error: 'a "' + kind + '" write names the row it belongs to: its number (2.1), its title, or a part of a title.' };
@@ -603,6 +607,7 @@ function renderWork(current, op, rows) {
 			return { error: found.error + (nearIds ? "; the row numbers this change holds: " + nearIds : "; this change holds no rows at all") };
 		}
 		const row = found.row;
+		touched = row.id;
 		const entry = doc.tasks[row.id] || { files: [], notes: [], block: null };
 		if (kind === "note") {
 			const files = Array.isArray(o.files) ? o.files.map((f) => String(f).trim()).filter(String) : [];
@@ -621,21 +626,58 @@ function renderWork(current, op, rows) {
 			if (!entry.block) return { error: 'row "' + row.id + '" is not blocked, so there is nothing to lift.' };
 			entry.block = null;
 			doc.tasks[row.id] = entry;
+		} else if (kind === "close") {
+			// The checklist already carries the tick and its evidence; this call only says which row closed, so the
+			// goal rule below can answer whether the work is being carried on. A closed row is not an open row held
+			// down by a block, so whatever block sat beside it goes with it.
+			entry.block = null;
+			if (entry.files.length || entry.notes.length) doc.tasks[row.id] = entry;
 		} else {
-			const near = nearest(kind, ["note", "block", "unblock", "goal"]);
-			return { error: 'unknown write "' + kind + '"; the record is written by note, block, unblock and goal' + (near.length ? " (nearest: " + near.join(", ") + ")" : "") + "." };
+			const near = nearest(kind, ["note", "block", "unblock", "goal", "close"]);
+			return { error: 'unknown write "' + kind + '"; the record is written by note, block, unblock, goal and close' + (near.length ? " (nearest: " + near.join(", ") + ")" : "") + "." };
 		}
 	}
 	for (const id of Object.keys(doc.tasks)) {
 		const e = doc.tasks[id];
 		if (!e.files.length && !e.notes.length && !e.block) delete doc.tasks[id];
 	}
+	// Row 2.1-2.3: the calls that advance the work own the goal's return to active. A row closed or a block
+	// lifted says the work is being carried on, so a goal that was paused or blocked comes back by itself;
+	// open rows still declared blocked are the exception, because a row nobody can work from this side is a
+	// real end, and the answer names those rows rather than letting the caller guess why nothing moved.
+	let goalMoved = null, goalHeld = null;
+	if (kind === "close" || kind === "unblock") {
+		const held = [];
+		for (const r of rows || []) {
+			if (r.done) continue;
+			const e = doc.tasks[r.id];
+			if (e && e.block) held.push({ id: r.id, reason: e.block.reason || "", whose: e.block.whose || "" });
+		}
+		if (held.length) {
+			goalMoved = false;
+			goalHeld = held;
+		} else {
+			const by = kind === "close" ? "the closing of row " + touched : "the lifting of the block on row " + touched;
+			if (!doc.goal) {
+				doc.goal = { state: "active", reason: "the work is carried on: " + by, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || "") };
+				goalMoved = true;
+			} else if (doc.goal.state !== "active") {
+				doc.goal = { state: "active", reason: "returned to active by " + by, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || doc.goal.holder || "") };
+				goalMoved = true;
+			} else {
+				goalMoved = false;
+			}
+		}
+	}
 	const out = { goal: null, tasks: doc.tasks };
 	if (doc.goal) out.goal = doc.goal;
 	for (const id of Object.keys(out.tasks)) {
 		if (!out.tasks[id].block) delete out.tasks[id].block;
 	}
-	return { text: JSON.stringify(out, null, 2) + "\n", goal: out.goal, tasks: out.tasks };
+	const answer = { text: JSON.stringify(out, null, 2) + "\n", goal: out.goal, tasks: out.tasks };
+	if (goalMoved !== null) answer.goalMoved = goalMoved;
+	if (goalHeld) answer.goalHeld = goalHeld;
+	return answer;
 }
 
 // The share the checklist's own numbers answer with. No total, no share: a change with no checklist is not

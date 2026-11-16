@@ -1587,7 +1587,7 @@ test("note, block and goal write the record, and the door answers what it wrote 
 	const rec = readWork(root, "gamma-change");
 	assert.deepEqual(rec.tasks["1.2"].files, ["internal/manager/chatstate.go", "internal/ui/telegram/bot.go"], "the record holds the files against the row's number: " + JSON.stringify(rec));
 	const before = shaOf(join(root, "openspec", "changes", "gamma-change", "tasks.md"));
-	await w.execute("t6", { action: "block", change: "gamma-change", row: "1.2", reason: "the transport is not merged", whose: "another change", project: root });
+	await w.execute("t6", { action: "block", change: "gamma-change", row: "7.2", reason: "the transport is not merged", whose: "another change", project: root });
 	const next = text(await w.execute("t7", { action: "next", change: "gamma-change", project: root }));
 	assert.match(next, /1\.3/, "and the block is read back by the next answer: " + next.split("\n").slice(0, 6).join(" / "));
 	await w.execute("t8", { action: "goal", change: "gamma-change", state: "active", project: root });
@@ -2121,4 +2121,55 @@ test("the validation answer says which command it ran, strict asked or not (3.2)
 	const argsText = tool(f, "openspec_query").parameters.properties.args.description;
 	assert.match(argsText, /strict/, "and the argument text names the word the caller can now use: " + argsText.slice(0, 200));
 	rmSync(root, { recursive: true, force: true });
+});
+
+// the-goal-keeps-up-with-the-work, rows 1.2 and 2.4: the holder comes from the session the harness names, and
+// the row close carries the change's goal and says so in its answer.
+test("the holder of an active goal is the session the harness names, not the subprocess environment (1.2)", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps();
+	f.deps.sessionId = () => "";
+	const record = join(root, "openspec", "changes", "one-change", core.WORK_FILE);
+	// A process with no name at all: the goal is written, and the answer says the holder is unnamed.
+	const unnamed = await tool(f, "openspec_work").execute("g1", { action: "goal", change: "one-change", state: "active", project: root });
+	assert.match(text(unnamed), /the holder is unnamed/, "a process with no name to give is told the gap, not refused: " + text(unnamed));
+	assert.equal(JSON.parse(readFileSync(record, "utf8")).goal.state, "active", "and the goal is active all the same: " + readFileSync(record, "utf8"));
+	assert.equal(JSON.parse(readFileSync(record, "utf8")).goal.holder, "", "with nobody named yet");
+	// The next call, which can ask the harness, writes the name into the live goal.
+	const named = await tool(f, "openspec_work").execute("g2", { action: "goal", change: "one-change", state: "active", project: root }, undefined, undefined, { sessionManager: { getSessionId: () => "harness-sess-42" } });
+	assert.match(text(named), /goal: active/, text(named));
+	assert.equal(JSON.parse(readFileSync(record, "utf8")).goal.holder, "harness-sess-42", "the harness named the session, so the record says so");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a row close moves the goal and names the record line it wrote (2.4)", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps();
+	f.deps.sessionId = () => "";
+	const closed = await tool(f, "openspec_row_close").execute("g3", { change: "one-change", row: "7.1", evidence: "node --test tools/agent-extensions/: 4 tests green", project: root }, undefined, undefined, { sessionManager: { getSessionId: () => "harness-sess-7" } });
+	const body = text(closed);
+	assert.match(body, /goal: active - the closing of row 7\.1/, "the answer says the goal came back to active: " + body);
+	const recordFile = join(root, "openspec", "changes", "one-change", core.WORK_FILE);
+	assert.ok(existsSync(recordFile), "the record exists beside the checklist");
+	const doc = JSON.parse(readFileSync(recordFile, "utf8"));
+	assert.equal(doc.goal.state, "active", "a change whose row was closed holds an active goal: " + readFileSync(recordFile, "utf8"));
+	assert.equal(doc.goal.holder, "harness-sess-7", "held by the session the harness named");
+	assert.equal(closed.details.goalMoved, true, "and the details carry it, for a caller that reads fields");
+	assert.match(tool(f, "openspec_row_close").description, /work record/, "the tool's own description names the record among the files it writes");
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("a row close on a change with a blocked row leaves the goal where it was (2.4)", async () => {
+	const root = scratchProject(["one-change"]);
+	const f = fakeDeps();
+	const blocked = await tool(f, "openspec_work").execute("g4", { action: "block", change: "one-change", row: "7.2", reason: "the transport is not merged", whose: "another change", project: root });
+	assert.match(text(blocked), /blocked/, text(blocked));
+	const closed = await tool(f, "openspec_row_close").execute("g5", { change: "one-change", row: "7.1", evidence: "node --test: green", project: root });
+	const body = text(closed);
+	assert.match(body, /goal left where it was: row 7.2 is blocked, in the hands of another change/, "the answer names the row that holds the goal down: " + body);
+	assert.equal(closed.details.goalMoved, false, "and nothing moved: " + JSON.stringify(closed.details));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(f.dir, { recursive: true, force: true });
 });
