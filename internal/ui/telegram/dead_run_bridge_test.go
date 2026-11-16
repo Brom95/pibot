@@ -22,7 +22,7 @@ import (
 // refusingPromptProbe is an adapter that answers a prompt the way a dead conversation answers one: with a
 // refusal naming the reason, never with a run.
 type refusingPromptProbe struct {
-	stubAgent
+	*stubAgent
 	reason string
 	seen   bool
 }
@@ -38,7 +38,7 @@ func (p *refusingPromptProbe) SendPrompt(ctx context.Context, chatID int64, dir 
 // unit's stop.
 func TestAChatWhosePromptReachesNoHostIsAnsweredWithItsRecordClosed(t *testing.T) {
 	b, h := newRecordBot(t)
-	probe := &refusingPromptProbe{stubAgent: *h, reason: "the conversation's process is gone"}
+	probe := &refusingPromptProbe{stubAgent: h, reason: "the conversation's process is gone"}
 	wireAllPorts(b, probe)
 	tr, ok := b.tg.(*fakeTransport)
 	if !ok {
