@@ -102,10 +102,15 @@
     },
     "3.2": {
       "files": [
-        "tools/agent-extensions/openspec-core.js"
+        "openspec/changes/artifacts-are-written-through-the-tool/proposal.md",
+        "openspec/changes/artifacts-are-written-through-the-tool/design.md",
+        "tools/agent-extensions/workbench.ts"
       ],
       "notes": [
-        "Measurement row: openspec_query with kind=proposal and kind=design answers the CLI's own section names; the written files' headings are read back from the files and the evidence quotes both lists side by side."
+        "Measurement row: openspec_query with kind=proposal and kind=design answers the CLI's own section names; the written files' headings are read back from the files and the evidence quotes both lists side by side.",
+        "What the measurement found, and what had to be fixed: design.md held six numbered decision headings (## 1. The obligation lives where the row is created ... ## 6. The skill teaches, the door obliges) and not one of the six section names the CLI's guidance gives for the kind; proposal.md held the four top-level names but not the New Capabilities / Modified Capabilities subsections the guidance calls critical. Both files were rewritten through the writing door, decisions kept as ### Decision 1..6 under ## Decisions.",
+        "The door was reached from the installed extension in a scratch process (node loading ~/.pi/agent/extensions/workbench/index.ts and calling the registered tool's execute), because a host registers its tool surface when it starts: this session's host began before openspec_write existed, so the door is absent from its own list. Worth remembering when a new door has to be used by the very change that adds it.",
+        "Trap in the answer's wording, fixed in commit b5b6e60: the door reported '(N bytes)' while counting characters of the text carried - 7,061 against a file wc counts at 7,067, because this project's prose holds em-dashes. It now says characters."
       ]
     },
     "3.1": {

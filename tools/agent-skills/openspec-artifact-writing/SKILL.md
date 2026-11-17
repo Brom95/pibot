@@ -32,13 +32,33 @@ grep -nE "^#{2,3} " openspec/specs/<capability>/spec.md | head -20   # what the 
 `Capabilities` names only directories that exist under `openspec/specs/`. A capability invented
 here is a spec file that will never be written.
 
+## The door writes the artifact, and the row with it
+
+The artifacts of a change go to disk through `openspec_write`, not through the file tools of the session that
+thought of them:
+
+- `openspec_write { action: "artifact", change: "<change>", kind: "proposal", content: ... }` - and the same for
+  `kind: "design"`, `kind: "tasks"`, and `kind: "specs"` with `capability: "<a capability the project already has>"`.
+  The content is the whole file, sections included; the door writes the address the layout names and nothing
+  else.
+- `openspec_write { action: "row", change: "<change>", title: ..., verify: ..., files: [...], notes: [...] }` -
+  the checklist row and the context it was created with arrive as one act, under the number the checklist gave
+  the row. A call carrying neither `files` nor `notes` is refused, and the refusal quotes the row's own Verify
+  line.
+
+Ask the shape first: `openspec_query { action: "instructions", args: { kind: "proposal | specs | design | tasks | apply" }, change: ... }`
+answers what the CLI's own guidance requires of that kind, and the written file is expected to keep those
+sections. A row closes with `openspec_row_close { change, row, evidence }`, never by writing the tick.
+
 A checklist row and a record entry answer different questions, and putting one in the other's place is
 what makes both unreadable. The row carries the work, its number, its criterion, and the evidence under a
 closed row. The record carries what the work is waiting on - a row that cannot go on until something else
 moves, the files it touches, the sentences that tell whoever picks it next where it got to, and the state
 of the goal. `openspec_work` (actions `note`, `block`, `unblock`, `goal`) is the only thing that writes the
-record, because the same file is read by the hand that offers the next task, by the reader's status line and
-by the next session: prose in the row's own text is read by none of them.
+record once the row exists, and the row itself enters the checklist through `openspec_write` with its first
+context attached - that is what keeps a row from arriving with nothing on it. The record is read by the hand that
+offers the next task, by the reader's status line and by the next session, and prose in the row's own text is read
+by none of them.
 
 ## Name what changes, not the mechanism
 
@@ -84,8 +104,10 @@ count it printed.
 
 ## MODIFIED means copied
 
-Write the **whole** requirement - heading, body and every `#### Scenario:` - in the file's own
-style, with the new sentence inside. A MODIFIED requirement that drops a heading or a scenario fails
+Write the **whole** requirement - heading, body and every `#### Scenario:` - in the file's own style, with the new
+sentence inside, and carry it into the change through the writing door
+(`openspec_write { action: "artifact", kind: "specs", change: ..., capability: ..., content: ... }`): a delta aimed
+at a capability the project has no directory for is refused there, naming the capabilities it does hold. A MODIFIED requirement that drops a heading or a scenario fails
 validation, and the dropped scenario is a requirement that quietly disappears at archive time:
 
 ```markdown

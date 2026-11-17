@@ -9,7 +9,11 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 
 1. **Work that changes what the application does goes through the OpenSpec workflow.** Behaviour the reader can
    feel is written down there before it is built: the proposal, the spec delta, the work, the archive. A comment,
-   a typo, a note is not that.
+   a typo, a note is not that. A task row is created **with the context found while exploring it**: the writing
+   door `openspec_write { action: "row" }` carries the files the row touches and the notes about it, and refuses a
+   row that carries neither, because context written later is a sentence written from memory. The change's
+   artifacts - proposal, spec delta, design, checklist - go through that same door, with the sections the project
+   door's `instructions` answer names for the kind, and not through the session's file tools.
 
 2. **Documentation and code are written in English; answers to the reader are in the reader's language.** An
    answer is composed in the head, not on disk. Write a first version, rewrite it as the reader reads it, then
