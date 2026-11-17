@@ -1,0 +1,20 @@
+## 1. The counters name what their classes count
+
+- [ ] 1.1 The shell-reading class names the planning files it means
+  Verify: node --test over the instrument's own test answers `fail 0` after a red run naming the class that counted a research note as a planning-file read; the printed line for that class names the files it matches, and a second printed line counts reads of other documents under the planning directory
+
+- [ ] 1.2 A check that proves an absence is not a wasted move
+  Verify: node --test over the instrument's own test answers `fail 0` after a red run in which a count check returning zero was filed as a wasted move; re-read over this session's transcript, the last-80 window prints 2 wasted moves and names the expected absences separately, against the 9 it prints today
+
+## 2. The doors place a row and refuse a line honestly
+
+- [ ] 2.1 A written row lands under the group heading its call named
+  Verify: node --test over the row door's own test answers `fail 0` after a red run that writes one row into the second group and one into the third group of a two-group fixture and reads the file order back; and the strict check of this change prints no line saying a row's leading number points to a different group - the warning text it printed on 2026-11-18 was: Task "2.2" is under group 3, but its leading number points to group 2
+
+- [ ] 2.2 The refusal says the whole line was refused
+  Verify: the extension test that pins the guard's answer today fails first for the missing sentence and then answers `fail 0`; the refusal names the tool to call instead and says that commands chained after the guarded verb did not run; measured against this session: the refusal at call #3167 silently lost a chained `git add -A && git commit`, which the next command's log showed missing
+
+## 3. The reading re-taken beside the old one
+
+- [ ] 3.1 The re-taken reading goes into the note beside the old one
+  Verify: a measurement rather than a test: reading the same transcript again prints the classes with their names, and the note quotes the old number and the new one side by side together with the command that re-takes it

@@ -1,0 +1,62 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "The class to change is the pattern at line 41 of session-scan.mjs: it matches a reading verb plus any path under openspec/(changes|specs). Planning names to require instead: tasks.md, proposal.md, design.md, spec.md under a capability directory, work.json.",
+        "Line 49 of the same file already names tasks.md in a class of its own, so naming files in the pattern is this file's established practice, not a new idea; the file's header comment at line 15 says its test pins the classifiers that were sighted failing.",
+        "Measured over this session's transcript for the before/after comparison: 36 commands touch an OpenSpec path and name no planning file, 123 name a planning file - and that 123 over-counts because a name appears in commit messages and git log patterns too. Quote both as bounded, never as totals.",
+        "The requirement being held to is 'A claim about a tool carries where its number can be re-run' in the agent-tool-review spec: it promises two numbers, doors called and the shell readings they were to replace."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "classify(call, result) at line 261 decides the wasted classes from the tool result; the shape to recognise is a count question (grep -c, test, a negated grep) whose stdout says zero - the answer is the number, not an error.",
+        "In the last-80 window only two of the nine are real mistakes: an edit whose anchor text was not in the file (#3104) and a guarded openspec validate run in the shell (#3167). Four are the path-classifier false positives (#3137, #3142, #3143, #3155), one is a grep -c expecting zero (#3164).",
+        "Two entries in that window are calls with no result recorded because the run was still in flight (#3113, #3183); keep them out of the wasted count too, and say so in the test name.",
+        "Do not solve this by telling the writer to append '|| true': that hides real failures, which is why the reading comes from the result rather than from the author's intent."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-addrow.test.js"
+      ],
+      "notes": [
+        "The insert point is computed inside renderAddRow in openspec-core.js; the existing tests pin the row's number, its indent and the refusal of an unknown group, and pin nothing about where in the file the row goes - that is why the defect survived.",
+        "The insert point wanted: the end of the named group's block - the heading, its row lines and their deeper-indented continuation lines, up to the next heading or the next row.",
+        "Put a hand-written comment line inside a group in the fixture: it proves the write touches only the block it was asked to extend and leaves the reader's own lines where they are.",
+        "Sighting count for the report: three times in a month; in the change before this one the checklist had to be rewritten whole through the door to fix it by hand."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The refusal sentence lives in workbench.ts - grep for 'is a question the openspec tools answer' to find it, and grep the same phrase across tools/agent-extensions/*.test.* to find the test that pins it today.",
+        "Widen that existing test rather than adding a new one, and put the sentence in the refusal answer rather than in a tool description: the surface budget is 30 593 characters over 7 doors against a bound of 34 000, and a refusal costs only the run that already made the mistake.",
+        "The requirement being widened is 'A shell run of a covered question meets the tool pointer first' in openspec-workflow-access."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "openspec/changes/counters-name-what-they-count/research-session-analysis-2026-11-18.md",
+        "tools/measure/session-scan.mjs"
+      ],
+      "notes": [
+        "The numbers to keep visible for comparison: 3183 calls with 1602 bash, 233 door calls against 88 printed shell readings, 9 wasted in the last 80, 7 nested runs, and the surface figure 30 593 characters over 7 doors (about 7648 tokens) against the 34 000 bound.",
+        "Do not delete the old numbers: the note is the comparison a later review reads, and a corrected number with nothing beside it teaches nothing.",
+        "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note."
+      ]
+    }
+  }
+}
