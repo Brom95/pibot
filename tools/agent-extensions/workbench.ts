@@ -2062,7 +2062,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		pi.on("tool_call", async (event: any) => {
 			// Row 6.1 keeps one memory of its own: whether the run that just finished asked the OpenSpec doors
 			// anything. A run that did already holds the state of the work, so the next one is not handed it again.
-			if (event && typeof event.toolName === "string" && event.toolName.indexOf("openspec_") === 0) work.sawDoorCall = true;
+			if (event && typeof event.toolName === "string" && event.toolName.startsWith("openspec_")) work.sawDoorCall = true;
 			const fromPointer = await pointer(event);
 			if (fromPointer !== undefined) return fromPointer;
 			return ticks(event);
