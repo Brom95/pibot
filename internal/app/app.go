@@ -213,6 +213,9 @@ func (workReader) OpenWork(projectDir string) ([]manager.WorkChange, error) {
 		if stamp, err := time.Parse(time.RFC3339, c.Goal.SetAt); err == nil {
 			wc.GoalSetAt = stamp
 		}
+		// The row an interruption left open, when the record names one. A pause and a block name none, and the
+		// reader's answer says no row for them (row 7.4 of work-resumes-on-the-readers-word).
+		wc.GoalLeftRow = c.Goal.LeftRow
 		// The row the work stands on: the first row of the checklist still open, in the file's own order. The reader's
 		// status answer names it (row 6.4 of work-resumes-on-the-readers-word), and the dormant carry in this project
 		// reads its Verify line from here rather than from the checklist again.

@@ -50,6 +50,9 @@ type WorkChange struct {
 	// stamp at all - a record written before the field existed, or no goal. The age a reader is told is measured from
 	// this moment, which is the only age the record can answer for.
 	GoalSetAt time.Time
+	// GoalLeftRow is the row an interruption names as the one it left open, read out of the record. Every other state
+	// leaves it empty, and the reader's answer names no row for a pause or a block that the record did not name.
+	GoalLeftRow string
 	// Next is the first row of the checklist still open, with the Verify line the row carries and the files and
 	// notes the work record attaches to it. A nil Next is the seam saying there is nothing to carry, which is a
 	// different fact from a seam that was never asked - and the difference is what the caller writes down.

@@ -214,13 +214,17 @@ const (
 	StatusGoalReaderBlockLine  Code = "status-goal-reader-block-line"
 	// How long the goal state has been standing, and which row of the checklist the work stands on (row 6.4 of
 	// work-resumes-on-the-readers-word). A goal that has stood a week must not read like one set a minute ago.
-	StatusGoalAgeLine        Code = "status-goal-age-line"
-	StatusGoalRestAgeLine    Code = "status-goal-rest-age-line"
-	StatusGoalStandingLine   Code = "status-goal-standing-line"
-	StatusHolderOtherLine    Code = "status-holder-other-line"
-	StatusHolderHereLine     Code = "status-holder-here-line"
-	StatusWorkSeveralLine    Code = "status-work-several-line"
-	StatusWorkUnreadableLine Code = "status-work-unreadable-line"
+	StatusGoalAgeLine      Code = "status-goal-age-line"
+	StatusGoalRestAgeLine  Code = "status-goal-rest-age-line"
+	StatusGoalStandingLine Code = "status-goal-standing-line"
+	// The interruption, read apart from a pause and from a block (row 7.4 of work-resumes-on-the-readers-word): the
+	// agent stopped working in order to answer, and the row he stopped on is where the work resumes.
+	StatusGoalInterruptionLine Code = "status-goal-interruption-line"
+	StatusGoalLeftRowLine      Code = "status-goal-left-row-line"
+	StatusHolderOtherLine      Code = "status-holder-other-line"
+	StatusHolderHereLine       Code = "status-holder-here-line"
+	StatusWorkSeveralLine      Code = "status-work-several-line"
+	StatusWorkUnreadableLine   Code = "status-work-unreadable-line"
 	// StatusLineEnabled and StatusLineVisibility label the two toggles the statusline submenu
 	// offers; ToggleOn and ToggleOff are the words those toggles carry. They are separate from the
 	// detail levels' off word because a setting's state and a level's name are different things that
@@ -400,6 +404,8 @@ var sentences = map[Code]string{
 	StatusGoalAgeLine:          "It has stood there for %s.",
 	StatusGoalRestAgeLine:      "It has rested there for %s.",
 	StatusGoalStandingLine:     "The work stands on row %s.",
+	StatusGoalInterruptionLine: "The agent stopped the work in order to answer you.",
+	StatusGoalLeftRowLine:      "It left row %s open, and that is where the work resumes.",
 	StatusHolderOtherLine:      "Held by another session: %s, not this chat's",
 	StatusHolderHereLine:       "Held by this chat's session",
 	StatusWorkSeveralLine:      "Several changes are open and nothing names which one: %s",
@@ -1002,6 +1008,10 @@ type StatusWork struct {
 	// NextRow is the number of the first row of the checklist still open - where the work stands - empty when the
 	// change holds no checklist or no open row.
 	NextRow string
+	// GoalLeftRow is the row an interruption names as the one it left open, read out of the record. It is empty for
+	// every other state, and a record that names no row gets no row line: the row is not invented out of the
+	// checklist just because a state calls for one.
+	GoalLeftRow string
 	// Holder and which side of this chat it is on. Another session's counts are that session's progress.
 	Holder        string
 	HeldHere      bool
@@ -1017,11 +1027,17 @@ func goalHandsSentence(state, setBy string) string {
 	}
 	switch hand {
 	case "reader":
+		if state == "interrupted" {
+			return Sentence(StatusGoalInterruptionLine)
+		}
 		if state == "blocked" {
 			return Sentence(StatusGoalReaderBlockLine)
 		}
 		return Sentence(StatusGoalReaderStopLine)
 	case "agent":
+		if state == "interrupted" {
+			return Sentence(StatusGoalInterruptionLine)
+		}
 		switch state {
 		case "active":
 			return Sentence(StatusGoalAgentCarriesLine)
@@ -1087,8 +1103,11 @@ func StatusWorkAnswer(w StatusWork) string {
 				lines = append(lines, fmt.Sprintf(Sentence(StatusGoalRestAgeLine), span))
 			}
 		}
-		if w.NextRow != "" {
+		if w.NextRow != "" && w.GoalState == "active" {
 			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalStandingLine), w.NextRow))
+		}
+		if w.GoalState == "interrupted" && w.GoalLeftRow != "" {
+			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalLeftRowLine), w.GoalLeftRow))
 		}
 		if len(w.GoalHands) > 0 {
 			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalHandsLine), strings.Join(w.GoalHands, ", ")))
