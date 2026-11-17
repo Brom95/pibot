@@ -2,6 +2,11 @@
 // A hand tool: read one pi session JSONL and print what the tools actually got.
 //
 //   node tools/measure/session-scan.mjs "$PI_SESSION_FILE" 100
+//   node tools/measure/session-scan.mjs --reach <session.jsonl|dir>... [--registry <path>]
+//
+// The first form answers what one session did. The second answers the reach question across sessions: which
+// doors this repository registers, which the harness declared to the model, which the agent called. Both read
+// only.
 //
 // Reads only. Writes nothing, so `git status --porcelain` is byte-identical after a run.
 //
@@ -11,7 +16,8 @@
 // elsewhere - prose quoting a command counted as a shell run, and another tool's error text counted as a
 // refusal of ours.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 // The tools of this machine that answer with a refusal by contract, each scoped to the tool whose name its
 // refusal begins with. Matching the word "refused" in any tool's output was one of the two sighted failures:
@@ -161,6 +167,88 @@ export function classify(call, result) {
 	return null;
 }
 
+/** The doors this repository registers, read from the extension source that registers them.
+ *
+ * The loader hands `pi.registerTool` objects built in this file, and each object carries its `name` at two
+ * tabs of indentation; a namespace object carries its name at one and is not a door. A door also carries
+ * `exposure: "deferred"` when the model is not shown it, so the same read says what is hidden as well as what
+ * exists. The source is named in the answer because it is one of three sources the reach view prints.
+ */
+export function registeredFromSource(path, text) {
+	const lines = text.split("\n");
+	const names = [];
+	const deferred = [];
+	lines.forEach((line, index) => {
+		const found = /^\t\tname: "([a-z_]+)",\s*$/.exec(line);
+		if (!found) return;
+		names.push(found[1]);
+		const block = lines.slice(index + 1, index + 9).join("\n");
+		if (/^\t\texposure: "deferred",\s*$/m.test(block)) deferred.push(found[1]);
+	});
+	return { names: names, deferred: deferred, source: `${path} registerTool names` };
+}
+
+/**
+ * Three counts per tool, from three places, for the sessions of a window: registered (this repository's own
+ * source), declared (a loadout entry in the transcript, when the harness wrote one), called (the toolCall
+ * blocks). A loadout entry names the whole set the model was shown, so a tool it leaves out was not shown in
+ * that session; a session whose transcript holds no entry answers nothing either way, and `reachText` says how
+ * many sessions are like that instead of averaging them away.
+ */
+export function reachView(sessions, registered) {
+	const rows = new Map();
+	const row = (name) => {
+		if (!rows.has(name)) rows.set(name, { name: name, registered: false, deferred: false, yes: new Set(), no: new Set(), called: 0 });
+		return rows.get(name);
+	};
+	(registered.names || []).forEach((name) => {
+		const one = row(name);
+		one.registered = true;
+		one.deferred = (registered.deferred || []).indexOf(name) !== -1;
+	});
+	let noEntry = 0;
+	sessions.forEach((session) => {
+		const load = loadoutOf(session.lines);
+		if (load) {
+			const named = new Set(load.names);
+			const judged = new Set([...rows.keys(), ...named]);
+			judged.forEach((name) => (named.has(name) ? row(name).yes.add(session.id) : row(name).no.add(session.id)));
+		} else {
+			noEntry += 1;
+		}
+		walk(session.lines).windows.forEach((window) => window.calls.forEach((call) => (row(call.name).called += 1)));
+	});
+	return {
+		rows: [...rows.values()].sort((a, b) => a.name.localeCompare(b.name)),
+		sessions: sessions.length,
+		noEntry: noEntry,
+		source: registered.source,
+	};
+}
+
+/** The reach view as text, every number naming the place it was read from. */
+export function reachText(view) {
+	const known = view.sessions - view.noEntry;
+	const lines = [];
+	lines.push(`=== the reach view: ${view.sessions} session(s); three numbers, each with its own source ===`);
+	lines.push(
+		`  registered: read from ${view.source} - ${view.rows.filter((one) => one.registered).length} of ${view.rows.length} tools named there, ` +
+			`${view.rows.filter((one) => one.deferred).length} of them marked deferred`
+	);
+	lines.push(
+		`  declared:   read from a loadout entry in ${known} of ${view.sessions} session(s)` +
+		(view.noEntry ? `; ${view.noEntry} of ${view.sessions} sessions carry no loadout entry, so declared is not recorded for them` : "")
+	);
+	lines.push("  called:     counted from toolCall blocks in the transcripts");
+	view.rows.forEach((one) => {
+		lines.push(
+			`  ${one.name.padEnd(26)} registered=${one.registered ? (one.deferred ? "yes, deferred" : "yes") : "no"}  ` +
+				`declared=${known ? `${one.yes.size}/${known}` : "not recorded"}  called=${one.called}`
+		);
+	});
+	return lines.join("\n");
+}
+
 /** The doors this machine offers for its planning questions. */
 export const PLANNING_DOORS = [
 	"openspec_query",
@@ -240,8 +328,54 @@ export function report(walked, depth) {
 
 // Run only when invoked as a program, so the test file can import the parts above.
 if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
-	const path = process.argv[2];
-	const depth = Number(process.argv[3] || 100);
+	const args = process.argv.slice(2);
+	if (args[0] === "--reach") {
+		const rest = args.slice(1);
+		const targets = [];
+		let registryPath = "tools/agent-extensions/workbench.ts";
+		for (let i = 0; i < rest.length; i += 1) {
+			if (rest[i] === "--registry") {
+				registryPath = rest[i + 1];
+				i += 1;
+			} else {
+				targets.push(rest[i]);
+			}
+		}
+		if (!targets.length) {
+			console.error("usage: node tools/measure/session-scan.mjs --reach <session.jsonl|dir>... [--registry <path>]");
+			process.exit(2);
+		}
+		let registry;
+		try {
+			registry = registeredFromSource(registryPath, readFileSync(registryPath, "utf8"));
+		} catch (failure) {
+			console.error(`session-scan: the registry could not be read from ${registryPath}: ${failure.message}`);
+			process.exit(1);
+		}
+		const files = [];
+		targets.forEach((target) => {
+			let shape;
+			try {
+				shape = statSync(target);
+			} catch (failure) {
+				console.error(`session-scan: ${target} could not be read: ${failure.message}`);
+				return;
+			}
+			if (shape.isDirectory()) {
+				readdirSync(target)
+					.filter((name) => name.endsWith(".jsonl"))
+					.sort()
+					.forEach((name) => files.push(join(target, name)));
+			} else {
+				files.push(target);
+			}
+		});
+		const sessions = files.map((file) => ({ id: file, lines: readFileSync(file, "utf8").split("\n") }));
+		console.log(reachText(reachView(sessions, registry)));
+		process.exit(0);
+	}
+	const path = args[0];
+	const depth = Number(args[1] || 100);
 	if (!path) {
 		console.error("usage: node tools/measure/session-scan.mjs <session.jsonl> [depth=100]");
 		process.exit(2);

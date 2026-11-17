@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, loadoutOf, report, walk } from "./session-scan.mjs";
+import { classify, loadoutOf, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
 
 let counter = 0;
 function user(text) {
@@ -117,6 +117,49 @@ test("a transcript that records a loadout names the doors shown; one that does n
 		JSON.stringify({ type: "custom_message", customType: "openspec-work-briefing", content: "briefing", id: "c" }),
 	];
 	assert.equal(loadoutOf(realShape), null, "no entry, no claim: the reach answer prints declared: not recorded");
+});
+
+// The reach view: over the sessions of a window, which doors the repository registers, which the harness
+// declared to the model, and which the agent actually called. This is the question the deferral of three doors
+// was decided on, and no part of it was answerable from the repository: the figures came from a script in /tmp.
+// Each of the three numbers names its own source, because they come from three different places.
+test("the reach view prints three numbers per tool and names where each came from (1.2)", () => {
+	const source = [
+		'pi.registerTool is fed objects built elsewhere; a door reads:',
+		'\t\tname: "openspec_query",',
+		'\t\texposure: "deferred",',
+		'\t\tname: "agent_surface",',
+		'\t\tlabel: "s",',
+		'\tname: "openspec_setup",',
+	].join("\n");
+	const registered = registeredFromSource("tools/agent-extensions/workbench.ts", source);
+	assert.deepEqual(registered.names, ["openspec_query", "agent_surface"], "the doors are the object literals registered, not every name: in the file");
+	assert.deepEqual(registered.deferred, ["openspec_query"], "a door's own exposure line says whether the model is shown it");
+	assert.equal(registered.source, "tools/agent-extensions/workbench.ts registerTool names");
+
+	const c1 = call("openspec_query", { action: "changes" });
+	const c2 = call("bash", { command: "ls" });
+	const sessions = [
+		{
+			id: "A",
+			lines: [
+				JSON.stringify({ type: "session", toolNames: ["openspec_query", "read"] }),
+				user("a"),
+				c1.line,
+				resultOf(c1.id, "openspec_query", "Active changes", false),
+			],
+		},
+		{
+			id: "B",
+			lines: [JSON.stringify({ type: "session", cwd: "/x" }), user("b"), c2.line, resultOf(c2.id, "bash", "file", false)],
+		},
+	];
+	const text = reachText(reachView(sessions, registered));
+	assert.match(text, /openspec_query[^\n]*registered=yes[^\n]*declared=1\/1[^\n]*called=1/, "a shown and called door: " + text);
+	assert.match(text, /agent_surface[^\n]*registered=yes[^\n]*declared=0\/1[^\n]*called=0/, "registered but never shown or called: " + text);
+	assert.match(text, /bash[^\n]*declared=0\/1/, "an entry names the whole set shown, so a tool outside it was not shown: " + text);
+	assert.match(text, /1 of 2 sessions carry no loadout entry/, "the window totals say how many sessions cannot answer declared: " + text);
+	assert.match(text, /registered: read from tools\/agent-extensions\/workbench\.ts registerTool names/, "the registered number names its file: " + text);
 });
 
 test("the planning pair is counted: the doors called and the shell readings they replace (4.1)", () => {
