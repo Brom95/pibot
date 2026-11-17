@@ -1806,6 +1806,10 @@ type Session struct {
 	// compactionRound is the identity of the currently armed look; see compactionRound.
 	compactionRound  *compactionRound
 	compactionRounds int
+	// selfRestartActedAt is the moment of the accepted self-restart ask this session has already answered by
+	// ending the process it owns (endHostForSelfRestartAsk). One ask ends one host: pi's own signal handlers say
+	// a repeated signal forces the exit, so a later ending carrying the same ask must do nothing. Guarded by mu.
+	selfRestartActedAt time.Time
 }
 
 // drainAgentBus reads the notices one live agent produced until the harness stops handing them out, and writes
@@ -2579,6 +2583,13 @@ func (s *Session) finalizeRun(ending *agent.Ending) {
 			s.Manager.settleSelfWake(s.ConvID, finaliseText != "" || (streamAnswerLive && liveAnswer != ""))
 		}
 	}
+
+	// Row 5.5 of work-resumes-on-the-readers-word: an accepted self-restart ask whose host outlived the run it
+	// was armed in. pi waits for a moment a chat that keeps being used never offers, and the exit that would
+	// have answered the ask is exactly the thing that does not come - so the ending of the run is where the
+	// bridge ends the process it owns. It happens here, before any queued text is handed over, so the fresh
+	// process is the one that meets the next prompt of this conversation.
+	s.endHostForSelfRestartAsk(time.Now())
 
 	// Drain queued prompts in order, each as its own run.
 	s.mu.Lock()

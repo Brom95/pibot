@@ -290,6 +290,64 @@ func (m *Manager) selfWakeOwedFor(conv contract.ConversationID) bool {
 	return held
 }
 
+// endHostForSelfRestartAsk is the bridge's own end of an act the reader confirmed with a tap, for the case pi's
+// RPC mode never reaches on its own.
+//
+// The ask is made by the extension of the running host, and pi keeps its side of it waiting: "Shut down if an
+// extension requested it and nothing still needs the process: input is attached, no command (including a prompt
+// that has not settled) is being handled, and the session is idle" (dist/modes/rpc/rpc-mode.js:610-620). Measured
+// live 2026-11-17: the ask of 11:11:06 armed the marker and pi was asked to shut down at 11:11:35, and the host
+// started at 10:03:52 was still answering the same chat at 11:26 (/proc/2125572, etimes 4502 s); the ask of
+// 11:48:24 in a host started at 11:35:26 did the same again. A chat that keeps being used never offers that quiet
+// moment, while the same shape did end a host at 10:03:53 when the conversation happened to fall silent. So the
+// act belongs to whoever owns the process, and that is this bridge.
+//
+// What is read is the marker, and only by the name the asking process derived for this conversation's directory
+// (selfRestartAsk). What is done is the harness port's Revive: the conversation's client is detached - Client.Stop,
+// whose first signal is one SIGTERM to the child's process group, with the grace pi uses to close what it spawned
+// - and a fresh process is raised in the same directory, so the code the machine has installed is the code the next
+// message meets. One act per accepted ask, because pi's own handlers say a repeated signal is the forced exit: the
+// ask's moment is remembered on the session, and an ending that carries the same ask does nothing. A Revive that
+// fails leaves nothing ended, so the remembered moment is given back and a later ending answers the ask again.
+//
+// Two states keep their process, and both are readings the centre already holds elsewhere: a session inside its
+// compaction clock, which holds minutes of local work nothing can resume (cutValveOpen's rule), and a detached
+// session, whose process the reader is holding rather than the centre.
+func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
+	s.mu.Lock()
+	dir, live, detached := s.Dir, s.live, s.detached
+	resting := !s.compactionStarted.IsZero()
+	s.mu.Unlock()
+	if dir == "" || !live || detached || resting || s.Manager == nil {
+		return false
+	}
+	ask, at, owed := selfRestartAsk(dir, now)
+	if !owed {
+		return false
+	}
+	s.mu.Lock()
+	if !s.selfRestartActedAt.IsZero() && !s.selfRestartActedAt.Before(at) {
+		s.mu.Unlock()
+		return false
+	}
+	s.selfRestartActedAt = at
+	s.mu.Unlock()
+	named := ""
+	if ask != "" {
+		named = ", the ask named: " + ask
+	}
+	log.Printf("pibot: self-restart act chat=%s: the accepted ask of %s still stands when its run ended and this conversation's host is still answering, so the process this bridge owns is ended with one signal and a fresh one raised in %s%s",
+		s.ConvID, at.Format(time.RFC3339), dir, named)
+	if err := s.Manager.harness.Revive(s.ctx, s.ConvID); err != nil {
+		log.Printf("pibot: self-restart act chat=%s: the fresh process refused to start: %v - nothing was ended and the ask stays standing", s.ConvID, err)
+		s.mu.Lock()
+		s.selfRestartActedAt = time.Time{}
+		s.mu.Unlock()
+		return false
+	}
+	return true
+}
+
 // noteSelfRestartExit is what the death of a host that ended by its own accepted ask leaves behind. It says the
 // ending in the conversation - a run that settled and a host that died are two facts, and the chat has been
 // left holding only the first of them - and marks the wake-up owed to the next process of that conversation.
