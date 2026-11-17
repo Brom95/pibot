@@ -81,7 +81,9 @@
     },
     "3.1": {
       "files": [
-        "tools/agent-skills/review-agent-tools/SKILL.md"
+        "tools/agent-skills/review-agent-tools/SKILL.md",
+        "tools/agent-skills/install.sh",
+        "/home/brom/.pi/agent/skills/review-agent-tools/SKILL.md"
       ],
       "notes": [
         "The probe to quote was run in another project (the CrossPost checkout, and a /tmp/cpb copy of a real repo) with read, edit and bash denied, so the only way out was the door itself.",
@@ -89,7 +91,10 @@
         "Keep it a paragraph, not a new tool: the skill already forbids standing routing or measuring apparatus.",
         "Measured by the widened instrument: this session started 4 nested harness sessions - three of them timeout 420 pi -p --exclude-tools read,edit,write,bash,ls,grep,find in the CrossPost checkout, one timeout 600 pi -p in /tmp/pibot-surface-probe.",
         "The paragraph should say the probe is wrapped in timeout on this machine, and that a probe started from inside a codemode script leaves no toolCall of its own in the transcript - a review that counts nested runs from bash calls alone reads a floor.",
-        "Quote the withheld tools exactly as they were withheld: --exclude-tools, not --tools, which is the flag name that worked on pi 1.5.2."
+        "Quote the withheld tools exactly as they were withheld: --exclude-tools, not --tools, which is the flag name that worked on pi 1.5.2.",
+        "The skills installer has no --check verb (measured: ERROR on --check); its check is the guard itself plus a byte comparison against the source. Do not go looking for a flag.",
+        "The record line for review-agent-tools lagged: it held 30f5452f... while the installed copy was e44616f4..., which is byte-identical to git show HEAD of the source. So the guard fired on a file that was in fact ours. After --force the record reads cd752ab2..., matching the copy.",
+        "Before any --force on a skill or extension: prove the copy equals the committed source (git show HEAD:<path> | diff - <copy>), otherwise the guard is protecting somebody else's edit."
       ]
     },
     "3.2": {

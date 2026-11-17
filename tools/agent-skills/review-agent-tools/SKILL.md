@@ -141,6 +141,18 @@ every message the reader sent, prints the four numbers per window and a histogra
 the wasted ones spelled out - is the whole instrument. Keep it a hand tool: no package declaration, no install
 step, no hook, no rules line, and it writes nothing, so `git status --porcelain` is byte-identical after a run.
 
+**Settle a reachability claim with a probe, and quote what it cost.** A claim that a door the model is not shown
+is still reachable is settled by starting one session of the harness with the tools that read the filesystem
+withheld, asking that door by its exact call, and quoting three things: the project the probe ran in, the tools it
+was denied, and the number of calls it took. Measured 2026-11-17 in another project's checkout, run with
+`--exclude-tools read,edit,write,bash,ls,grep,find`: the hidden door was reached in **one call**, and asked twice
+of its own surface counts the probe printed **7 of 11 doors declared before any search and 11 after one
+`tool_search`** - that is the price of a search as a number rather than a feeling. Two traps in the shape of the
+probe itself: on this machine the run is wrapped in `timeout <n>`, so a counter anchored on a bare harness name
+misses it; and a probe started from inside a script leaves no tool call of its own in the parent transcript, so a
+nested-run count taken from shell calls alone is a floor and must be reported as one. A reachability claim with no
+probe behind it is a reading of the harness's documentation, and is labelled as that.
+
 **A quick statistical look is enough, and the recommendation comes from reading, not from a verdict.** Read the
 wasted lines. Each one says which sentence of which description failed, and that is the finding. A script may
 decide whether a task's outcome holds; it does not decide what to improve.

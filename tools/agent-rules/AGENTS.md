@@ -77,7 +77,13 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    what it would have caught, and the row it closes is left unguarded. A measurement that is not a test - a
    count, a log line read from what the machine already printed, a document - says so in its Verify line, and
    its evidence quotes the number. The evidence under a closed row names the failure the test printed first,
-   in the words it printed it. Measured 2026-11-15: the first three rows of
+   in the words it printed it. When the code the test targets is **already in the working tree**, that failure is not
+   quoted from memory: the run is taken again against the commit the change starts from - a worktree of it is
+   enough - and the evidence names that commit, the file run, and what the reproduction printed. Measured 2026-11-17:
+   a row was about to close on a red remembered from an earlier run, and the reproduction printed something else -
+   `1 failed | 17 passed (18)` against the crash `deps.surfaceRecords is not a function` the remembered words
+   described - so the row closed on the printed words and not on the remembered ones. Measured 2026-11-15: the first
+   three rows of
    `agent-works-until-the-change-closes` were written code-then-test, and their notes name no failing run; the
    reader's word is that this is the order to write down.
 
