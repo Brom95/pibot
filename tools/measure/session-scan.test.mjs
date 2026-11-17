@@ -4,7 +4,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, loadoutOf, nestedRuns, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
+import { classify, loadoutOf, nestedRuns, reachProjects, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
+
+const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
 
 let counter = 0;
 function user(text) {
@@ -201,6 +203,36 @@ test("a harness session started inside another is a nested run, not a shell read
 	const wrapped = call("bash", { command: "cd /x && timeout 420 pi -p --exclude-tools 'read,edit,write,bash' --tools '' --output-format json 'three readings' 2>&1 | tail -3" });
 	const e = run([user("probe wrapped"), wrapped.line, resultOf(wrapped.id, "bash", "the door answered", false)]);
 	assert.equal(nestedRuns([e.first]).length, 1, "a timeout-wrapped harness run is still a harness run: " + e.first.arguments.command);
+});
+
+test("the reach view answers the three counts per project and names where each came from (1.1)", () => {
+	// Two projects, each with its own session files. One pi recorded the tool set on its assistant entries, one
+	// did not: the answer must say which project it read the declared count from and which it did not.
+	const withSet = JSON.stringify({
+		type: "message",
+		turnNo: 1,
+		tools: ["read", "bash", "openspec_query", "agent_surface"],
+		message: { role: "assistant", content: [{ type: "toolCall", id: "x1", name: "openspec_query", arguments: { action: "changes" } }] },
+	});
+	const withResult = JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "x1", toolName: "openspec_query", isError: false, content: [{ type: "text", text: "ok" }] } });
+	const noSet = JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "x2", name: "agent_surface", arguments: { action: "counts" } }] } });
+	const noResultSet = JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "x2", toolName: "agent_surface", isError: false, content: [{ type: "text", text: "ok" }] } });
+	const projects = reachProjects([
+		{ path: "/sessions/--repo-a--/one.jsonl", lines: [sessionHead, withSet, withResult] },
+		{ path: "/sessions/--repo-b--/two.jsonl", lines: [sessionHead, noSet, noResultSet] },
+	], ["read", "bash", "openspec_query", "agent_surface", "service_journal"]);
+
+	assert.equal(projects.length, 2, "one line per project directory: " + JSON.stringify(projects.map((p) => p.project)));
+	const a = projects[0];
+	assert.equal(a.project, "repo-a", "the project is named from its session directory: " + a.project);
+	assert.equal(a.registered, 5, "registered is counted from the list the repository declares: " + JSON.stringify(a));
+	assert.equal(a.declared, 4, "declared is counted from the tool set the harness recorded: " + JSON.stringify(a));
+	assert.deepEqual(a.declaredSource, { kind: "recorded", files: 1 }, "and the answer says so: " + JSON.stringify(a.declaredSource));
+	assert.equal(a.called["openspec_query"], 1, "called is counted from the toolCall blocks");
+	const b = projects[1];
+	assert.equal(b.declared, null, "a harness that recorded nothing is answered as not recorded, not as zero: " + JSON.stringify(b));
+	assert.equal(b.declaredSource.kind, "not recorded", "and the reason is named: " + JSON.stringify(b.declaredSource));
+	assert.equal(b.called["agent_surface"], 1, "the called count still stands on its own: " + JSON.stringify(b.called));
 });
 
 test("the planning pair is counted: the doors called and the shell readings they replace (4.1)", () => {

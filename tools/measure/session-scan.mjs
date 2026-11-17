@@ -187,7 +187,10 @@ export function loadoutOf(lines) {
 		} catch {
 			continue;
 		}
-		if (!entry || typeof entry !== "object" || entry.type === "message") continue;
+		if (!entry || typeof entry !== "object") continue;
+		// A message entry is skipped unless it carries a tool set of its own: pi 1.5.2 writes none, and the shape
+		// the test pins is the one a harness would write, so a `tools` array beside the message is read.
+		if (entry.type === "message" && !Array.isArray(entry.tools) && !Array.isArray(entry.toolNames)) continue;
 		const names = Array.isArray(entry.toolNames)
 			? entry.toolNames.filter((one) => typeof one === "string")
 			: Array.isArray(entry.tools)
@@ -352,6 +355,42 @@ export function reachText(view) {
 	return lines.join("\n");
 }
 
+/** The same three counts, grouped by the project a session file belongs to.
+ *
+ * A claim that a door is never called is a claim about many projects, and a number that averages them hides
+ * the one project where the door was asked for. Each group names its session count and says where its declared
+ * number came from: a project whose transcripts recorded no tool set answers `not recorded`, not zero.
+ */
+export function reachProjects(files, registeredNames) {
+	const order = [];
+	const byProject = new Map();
+	files.forEach((file) => {
+		const slug = /--([^/]+)--/.exec(file.path);
+		const project = slug ? slug[1] : file.path.replace(/\/[^/]*$/, "");
+		let one = byProject.get(project);
+		if (!one) {
+			one = { project: project, sessions: 0, declared: new Set(), declaredFiles: 0, called: {} };
+			byProject.set(project, one);
+			order.push(one);
+		}
+		one.sessions += 1;
+		const load = loadoutOf(file.lines);
+		if (load) {
+			one.declaredFiles += 1;
+			load.names.forEach((name) => one.declared.add(name));
+		}
+		walk(file.lines).windows.forEach((window) => window.calls.forEach((call) => (one.called[call.name] = (one.called[call.name] || 0) + 1)));
+	});
+	return order.map((one) => ({
+		project: one.project,
+		sessions: one.sessions,
+		registered: registeredNames.length,
+		declared: one.declaredFiles ? one.declared.size : null,
+		declaredSource: one.declaredFiles ? { kind: "recorded", files: one.declaredFiles } : { kind: "not recorded" },
+		called: one.called,
+	}));
+}
+
 /** The doors this machine offers for its planning questions. */
 export const PLANNING_DOORS = [
 	"openspec_query",
@@ -484,6 +523,15 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 		});
 		const sessions = files.map((file) => ({ id: file, lines: readFileSync(file, "utf8").split("\n") }));
 		console.log(reachText(reachView(sessions, registry)));
+		const perProject = reachProjects(sessions.map((one) => ({ path: one.id, lines: one.lines })), registry.names);
+		console.log("\n=== the same three counts per project, with the sessions behind each ===");
+		perProject.forEach((one) => {
+			const calls = Object.values(one.called).reduce((sum, n) => sum + n, 0);
+			console.log(
+				`  ${one.project.padEnd(52)} sessions=${String(one.sessions).padStart(3)}  registered=${one.registered}  ` +
+					`declared=${one.declared === null ? "not recorded" : one.declared}  calls=${calls}`
+			);
+		});
 		process.exit(0);
 	}
 	const path = args[0];
