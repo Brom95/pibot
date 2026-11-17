@@ -2575,3 +2575,35 @@ test("the boundary line says which rule named the change it hands a row for (5.2
 	rmSync(oneRoot, { recursive: true, force: true });
 	rmSync(twoRoot, { recursive: true, force: true });
 });
+
+// Row 3.1 of work-resumes-on-the-readers-word: a rest the agent declared on his own judgement is the one the
+// reader's word lifts, and the place his word arrives is the start of a run. The extension is the only writer of
+// the work record, so the clearing lives there; the hand that set the state is the whole criterion, and the reason
+// that hand wrote travels - the reader is shown what was overridden rather than a silent change of state.
+test("the readers word clears a goal state the agent set (3.1)", async () => {
+	const f = fakeDeps();
+	const root = workProject("delta-change", {
+		work: {
+			goal: { state: "paused", reason: "the agent chose to rest while the fixtures settled", at: "2026-11-17", set_by: "agent", set_at: "2026-11-17T09:00:00Z", left_row: "1.2" },
+			tasks: { "1.2": { files: ["tools/x.ts"], notes: ["the trap sits in the fixture"] } },
+		},
+	});
+	const handlers = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+	const handed = await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: "continue the work" }, { cwd: root });
+
+	const rec = readWork(root, "delta-change");
+	assert.equal(rec.goal.state, "active", "the reader's word returns a state the agent set to active: " + JSON.stringify(rec.goal));
+	const trail = Array.isArray(rec.goal.history) ? rec.goal.history : [];
+	const resting = trail.filter((h) => h.state === "paused")[0] || {};
+	assert.equal(resting.reason, "the agent chose to rest while the fixtures settled", "the reason that hand wrote is kept in the trail: " + JSON.stringify(trail));
+	assert.equal(resting.set_by, "agent", "and so is the hand that set it: " + JSON.stringify(trail));
+
+	const text = String((handed && handed.message && handed.message.content) || "");
+	assert.match(text, /paused/, "the run is met with what was overridden: " + text.slice(0, 500));
+	assert.match(text, /the agent chose to rest while the fixtures settled/, "named in the words that hand wrote: " + text.slice(0, 500));
+	assert.match(text, /row 1\.2/, "and the row the goal was left on is offered again: " + text.slice(0, 500));
+	assert.match(text, /the trap sits in the fixture/, "with the context attached to that row: " + text.slice(0, 500));
+	assert.match(f.calls.log.join("\n"), /openspec-work-cleared: delta-change/, "and the journal says which run lifted it: " + f.calls.log.join("\n"));
+	rmSync(root, { recursive: true, force: true });
+});

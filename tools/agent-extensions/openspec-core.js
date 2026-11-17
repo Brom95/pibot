@@ -919,6 +919,22 @@ function goalReturned(prev, o, reason, holderFallback) {
 	};
 }
 
+// Row 3.1 of work-resumes-on-the-readers-word: the rest an agent declared on his own judgement is the one the
+// reader's word lifts, and the hand the record names is the whole criterion. A state the record says the reader
+// himself set, or one it cannot name a hand for, is kept: lifting it would speak over him. Answers with the state
+// that was cleared and the goal to write, or with the sentence that says why nothing moved.
+function readersWordClears(goal, o) {
+	if (!goal) return { cleared: null, kept: "the record holds no goal state", goal: goal };
+	if (String(goal.state || "") === "active") return { cleared: null, kept: "the goal is already active", goal: goal };
+	const hand = String(goal.set_by || "");
+	const hands = ["agent"].concat((Array.isArray(o.agentHands) ? o.agentHands : []).map(function (x) { return String(x); }));
+	if (hand === "") return { cleared: null, kept: "the record names no hand for that " + goal.state + ", so his word does not speak over it", goal: goal };
+	if (hands.indexOf(hand) === -1) return { cleared: null, kept: "that state was set by " + hand + ", which is not an agent's hand", goal: goal };
+	const cleared = { state: goal.state, reason: String(goal.reason || ""), set_by: hand, at: String(goal.at || ""), set_at: String(goal.set_at || ""), left_row: String(goal.left_row || "") };
+	return { cleared: cleared, kept: "", goal: goalReturned(goal, o, "returned to active by the reader's word: the record held " + goal.state
+		+ (cleared.reason ? " (" + cleared.reason + ")" : "") + " set by " + hand, goal.holder || "") };
+}
+
 function renderWork(current, op, rows) {
 	const o = op || {};
 	const kind = String(o.kind || "");
@@ -927,6 +943,9 @@ function renderWork(current, op, rows) {
 	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, set_at: work.goal.set_at, set_by: work.goal.set_by, holder: work.goal.holder, history: work.goal.history.map(function (h) { return goalEntryOf(h); }) } : null, tasks: {} };
 	for (const id of Object.keys(work.tasks)) doc.tasks[id] = Object.assign({}, work.tasks[id], { files: work.tasks[id].files.slice(), notes: work.tasks[id].notes.slice() }, work.tasks[id].block ? { block: Object.assign({}, work.tasks[id].block) } : {});
 	let touched = "";
+	// Row 3.1 of work-resumes-on-the-readers-word: the rest an agent declared on his own judgement is the one the
+	// reader's word lifts, and the hand is the whole criterion for the difference.
+	let goalCleared = null, goalKept = "";
 	if (kind === "goal") {
 		const state = String(o.state || "");
 		if (GOAL_STATES.indexOf(state) === -1) {
@@ -945,6 +964,9 @@ function renderWork(current, op, rows) {
 		// holder used to be a precondition, and the name it wanted came from a variable pi hands a tool's
 		// subprocess - so every process that resumed a session after a restart was told its own work was not
 		// active. The state is a fact about the work; the name is a detail the answer says is missing.
+	} else if (kind === "readers_word") {
+		const moved = readersWordClears(doc.goal, o);
+		goalCleared = moved.cleared; goalKept = moved.kept; doc.goal = moved.goal;
 	} else {
 		const rowId = String(o.row || "").trim();
 		if (!rowId) return { error: 'a "' + kind + '" write names the row it belongs to: its number (2.1), its title, or a part of a title.' };
@@ -1028,6 +1050,7 @@ function renderWork(current, op, rows) {
 	const answer = { text: JSON.stringify(out, null, 2) + "\n", goal: out.goal, tasks: out.tasks };
 	if (goalMoved !== null) answer.goalMoved = goalMoved;
 	if (goalHeld) answer.goalHeld = goalHeld;
+	if (kind === "readers_word") { answer.cleared = goalCleared; answer.kept = goalKept; }
 	return answer;
 }
 
@@ -1239,6 +1262,17 @@ function pushChoose(facts) {
 
 // The briefing a session's first run is handed, so a fresh context window starts from the state of the work
 // instead of rediscovering it. One line each: the change, the counts with their share, the goal, the row next.
+// The sentence a run is met with when the reader's word lifted a rest the agent had declared (row 3.1 of
+// work-resumes-on-the-readers-word): the state, the reason that hand wrote, and the hand itself. A silent return
+// to active would leave him unable to see that his message moved the work. Answers "" when nothing was lifted.
+function clearedGoalLine(lifted) {
+	if (!lifted || String(lifted.state || "") === "") return "";
+	const whose = String(lifted.set_by || "") !== "" ? String(lifted.set_by) : "a hand this record does not name";
+	const reason = String(lifted.reason || "") !== "" ? ": " + flat(lifted.reason) : "";
+	const back = String(lifted.left_row || "") !== "" ? ", and the row it was left on comes back below" : "";
+	return "the goal was resting (" + String(lifted.state) + reason + ") set by " + whose + "; his word returned it to active" + back + ".";
+}
+
 function briefingText(facts) {
 	const f = facts || {};
 	const counts = f.counts || {};
@@ -1250,7 +1284,11 @@ function briefingText(facts) {
 		: "This session has not been told about the open change in this project, so here it is: " + String(f.change || "") + ".");
 	lines.push("tasks: " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open of " + Number(counts.total || 0) + ".");
 	lines.push(goalLine(goal, f.now) + ".");
-	lines.push("next row " + String(next.id || "") + ": " + flat(next.title || next.id));
+	// Row 3.1 of work-resumes-on-the-readers-word: when the reader's word lifted a rest the agent had declared, the
+	// run is met with what was overridden.
+	const liftedLine = clearedGoalLine(f.cleared);
+	if (liftedLine !== "") lines.push(liftedLine);
+	lines.push((f.leftOnRow ? "the row the goal was left on, " : "next row ") + String(next.id || "") + ": " + flat(next.title || next.id));
 	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
 	if (Array.isArray(next.files) && next.files.length) lines.push("files: " + next.files.map((x) => String(x)).join(", "));
 	if (Array.isArray(next.notes) && next.notes.length) lines.push("notes: " + next.notes.map((x) => flat(x)).join(" | "));

@@ -533,10 +533,59 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 	};
 }
 
+// Row 3.1 of work-resumes-on-the-readers-word: a rest the agent declared on his own judgement is the one the
+// reader's word lifts. The clearing lives in the extension because the extension is the only writer of the work
+// record, and it runs where his word arrives - the start of a run. The hand the record names is what decides:
+// readersWordClears in the pure module keeps a state the reader set himself, and one the record cannot name a hand
+// for, and says why in the line this writes into the journal.
+function clearAgentRest(deps: Deps, work: WorkState, facts: { project: string; session: string }): { change: string; state: string; reason: string; set_by: string; left_row: string } | null {
+	const where = locateRoot(deps, facts.project);
+	if (where.reason !== "") return null;
+	const root = where.root;
+	const open = activeChanges(deps, root);
+	if (open.length === 0) return null;
+	const change = core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goalStates(deps, root) }).change || open[0];
+	let tasksText = "";
+	try {
+		tasksText = deps.readFile(tasksPath(deps, root, change));
+	}
+	catch {
+		return null;
+	}
+	const file = recordPath(deps, root, change);
+	const recordText = readRecord(deps, file);
+	if (recordText === "") return null;
+	// A goal that is active or absent is not a rest, so the run is not met with a sentence about nothing moving.
+	const held = core.parseWork(recordText);
+	if (!held.goal || String(held.goal.state || "") === "active") return null;
+	// SAFETY: the pure module answers with a refusal shape or with this whole shape, never a mix; the cast states
+	// which of the two the lines below read.
+	const written = core.renderWork(recordText, {
+		kind: "readers_word", change: change, agentHands: ["agent", facts.session], holder: facts.session, setBy: "agent",
+		at: new Date().toISOString().slice(0, 10), setAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+	}, core.parseTasks(tasksText)) as unknown as {
+		error?: string; text?: string; kept?: string;
+		cleared?: { state: string; reason: string; set_by: string; left_row: string } | null;
+	};
+	if (written.error) {
+		deps.log("openspec-work-cleared: " + change + " - the record refused the write: " + written.error);
+		return null;
+	}
+	const lifted = written.cleared || null;
+	if (!lifted) {
+		deps.log("openspec-work-cleared: " + change + " - nothing lifted: " + (written.kept || "the record holds no goal state"));
+		return null;
+	}
+	deps.writeFile(file, written.text || "");
+	deps.log("openspec-work-cleared: " + change + " - the goal was " + lifted.state + (lifted.reason ? " (" + lifted.reason + ")" : "")
+		+ " set by " + (lifted.set_by || "a hand this record does not name") + "; the reader's word returned it to active");
+	return { change: change, state: lifted.state, reason: lifted.reason, set_by: lifted.set_by, left_row: lifted.left_row };
+}
+
 // The briefing a session's first run is handed, so a fresh context window starts from the state of the work
 // instead of spending its first turns rediscovering it (row 5.1). One briefing per session, in one project.
 export function workBriefing(deps: Deps, work: WorkState) {
-	return (facts: { project?: string }): Record<string, unknown> | null => {
+	return (facts: { project?: string; cleared?: { change: string; state: string; reason: string; set_by: string; left_row: string } | null }): Record<string, unknown> | null => {
 		const where = locateRoot(deps, facts.project);
 		if (where.reason !== "") return null;
 		const root = where.root;
@@ -578,14 +627,32 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		// SAFETY: the pure module's row entries are keyed by row number, and TypeScript cannot see that key type
 		// through the JavaScript it is written in. The cast states the shape the module always writes.
 		const taskEntries = n.record.tasks as unknown as Record<string, { files?: unknown; notes?: unknown } | undefined>;
-		const rowEntry = n.row ? taskEntries[n.row.id] : undefined;
+		// The row the goal was left on comes back before the checklist's own next row, when that row is still open
+		// and nobody has it blocked: his word lifted the rest, and the work resumes where it stood (row 3.1).
+		let rowForHand: any = n.row;
+		let labelLeftRow = false;
+		const lifted = facts.cleared || null;
+		const leftOnRow = !!(lifted && String(lifted.left_row || "") !== "");
+		if (lifted && leftOnRow) {
+			const wanted = String(lifted.left_row);
+			// SAFETY: the pure module's findRow answers with { row } when the number or title matches and with
+			// { error, nearest } when it does not; the cast states which of the two the lines below read, and
+			// TypeScript cannot see the either/or the module keeps.
+			const back = core.findRow(core.parseTasks(tasksText), wanted) as unknown as { error?: string; row?: { id: string; title: string; verify: string; done: boolean } };
+			const backRow = back.row;
+			const blockedIds = n.blocked || [];
+			if (!back.error && backRow && !backRow.done && !blockedIds.some((b: any) => b.id === backRow.id)) { rowForHand = backRow; labelLeftRow = true; }
+		}
+		const rowEntry = rowForHand ? taskEntries[rowForHand.id] : undefined;
 		const hand = {
 			change: change,
 			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
 			goal: n.record.goal,
-			next: n.row
+			cleared: lifted,
+			leftOnRow: labelLeftRow,
+			next: rowForHand
 				? {
-					id: n.row.id, title: n.row.title, verify: n.row.verify,
+					id: rowForHand.id, title: rowForHand.title, verify: rowForHand.verify,
 					files: rowEntry && Array.isArray(rowEntry.files) ? rowEntry.files : [],
 					notes: rowEntry && Array.isArray(rowEntry.notes) ? rowEntry.notes : [],
 				}
@@ -2077,8 +2144,15 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// A session's first run in a project holding an open change is handed the state of that work, unasked, so
 		// a fresh context window does not spend its first turns rediscovering what the checklist already says.
 		const brief = workBriefing(deps, work);
-		pi.on("before_agent_start", async (_event: any, ctx: any) => {
-			const handed = brief({ project: (ctx && ctx.cwd) || "" });
+		pi.on("before_agent_start", async (event: any, ctx: any) => {
+			// Row 3.1 of work-resumes-on-the-readers-word: a run begun by the human side of this conversation lifts a
+			// rest the agent declared on his own judgement. pi runs this hook only from _prepareRun, the one place a
+			// prompt begins a run (dist/core/agent-session.js:1552), and a continuation the loop asked for does not go
+			// through it - measured 2026-11-17 at 10:06:50, where the pushed turn wrote no briefing and no reminder -
+			// so a turn the loop asked for cannot be mistaken for his word.
+			const words = event && event.messageType === "user" && typeof event.prompt === "string" ? String(event.prompt).trim() : "";
+			const cleared = words === "" ? null : clearAgentRest(deps, work, { project: (ctx && ctx.cwd) || "", session: sessionName(deps, ctx) });
+			const handed = brief({ project: (ctx && ctx.cwd) || "", cleared: cleared });
 			return handed ? { message: handed } : undefined;
 		});
 		// The loop that keeps a run at its change: pi's final actionable boundary, where a handler may append
