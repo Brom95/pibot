@@ -2,10 +2,11 @@
 
 ## 1. The record says who set the goal state
 
-- [ ] 1.1 The goal entry carries the hand that set it and the moment it was set.
+- [x] 1.1 The goal entry carries the hand that set it and the moment it was set.
   Verify: `go test ./internal/openspec/ -run TestAGoalStateCarriesTheHandThatSetIt` is red first with a compile
   failure against the record shape as it stands, which holds the state, its reason and its holder but no setter;
   green once a state set by `openspec_work` carries both, and a cleared state leaves its trail in the record.
+  Measured 2026-11-17: Measured 2026-11-17. Red first exactly as the criterion names it: go test ./internal/openspec/ -run TestAGoalStateCarriesTheHandThatSetIt failed to build at workstate_test.go:293 with "alpha.Goal.SetBy undefined (type openspec.Goal has no field or method SetBy)", plus SetAt undefined and "alpha.GoalTrail undefined (type openspec.Change has no field or method GoalTrail)" - the record held state, reason and holder and no setter. Green once the record decoded them: "--- PASS: TestAGoalStateCarriesTheHandThatSetIt", "ok github.com/brom/pibot/internal/openspec 0.003s", and a record written before the hand existed reads back with SetBy/SetAt empty and no trail rather than an invented hand. The state openspec_work sets carries both: the wiring test was red with the hand empty - {"state":"blocked","reason":"the transport is not merged","at":"2026-11-17","set_at":"2026-11-17T04:33:46Z","set_by":"","holder":"test-session","history":[]} - and now names set_by "agent" and a moment to the second (^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$), with the replaced state left in the record as a trail entry carrying its state, reason, hand and moment. The writer in the core was red first too, at "the hand that set the state is written": actual undefined, expected "agent". 256 of 256 extension tests pass, go test ./internal/... ok, commit b71d5bd.
 - [ ] 1.2 The work door's answer quotes the setter and the moment for a blocked or paused goal.
   Verify: `node --test tools/agent-extensions/openspec-core.test.js` red first, because today's answer names the
   reason and nothing else; the test asserts one answer for an agent-set block and one for a reader-set pause, and
