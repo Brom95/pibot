@@ -15,10 +15,11 @@
 
 ## 2. A reader's message carries the row that is next
 
-- [ ] 2.1 A message in a conversation with an active goal and open rows carries that row and its context.
+- [x] 2.1 A message in a conversation with an active goal and open rows carries that row and its context.
   Verify: `go test ./internal/manager/ -run TestAReadersMessageCarriesTheRowThatIsNext` red first with an empty
   carry against the code as measured, where only the boundary between runs carries a row; the test reads the number,
   the Verify line whole and the attached files and notes out of the prompt the run receives.
+  Measured 2026-11-17: Red first twice, both in the words the criterion asks for. Build red against the seam as measured: go test ./internal/manager/ -run TestAReadersMessageCarriesTheRowThatIsNext failed to compile with "reader_carry_test.go:25:4: unknown field Next in struct literal of type struct{Name string; Closed int; ...}" and "undefined: WorkRow" - the seam carried the counts, the goal and the holder, and no row at all. Then the empty-carry red, measured by taking the carry back out of the sender's door with the anchor read from manager.go itself: "--- FAIL: TestAReadersMessageCarriesTheRowThatIsNext ... the prompt the run received does not carry \"row 1.2\"; the run received: fix the port binding", and the same sentence for the title, the Verify line, the file and the note. Green with the seam carrying the row (WorkRow: number, title, Verify line, files, notes) and CarryText speaking it in front of the reader's sentence: the run receives "change: alpha-change - 1/4 (25%) closed, 3 open.", "the task to work now is row 1.2: 1.2 Bind the port the reader chose", the Verify line as one sentence, "files: internal/manager/manager.go, internal/manager/chatwork.go", "notes: one carry per run, or the session reads the same row twice", and the reader's own words last, once: strings.Count(got,"row 1.2") == 1, so the carry is not doubled with the boundary push. A tapped command keeps its leading slash and is met with no carry at all. go test ./internal/manager/ -run TestAReadersMessageCarriesTheRowThatIsNext ok, go build ./... clean, go test ./internal/... with no failures, gofmt clean, commit d84227c.
 - [ ] 2.2 The carry survives a run whose process died.
   Verify: the same command, a second test, red first: the fixture ends the previous run by the death of its process
   (the shape measured at 20:39:08 and 20:50:44 in the live journal) rather than by its boundary, and the message's
