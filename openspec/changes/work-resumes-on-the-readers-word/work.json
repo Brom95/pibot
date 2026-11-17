@@ -90,8 +90,7 @@
     },
     "5.1": {
       "files": [
-        "tools/agent-extensions/workbench.ts",
-        "/home/brom/.pi/agent/extensions/workbench/index.ts"
+        "openspec/changes/work-resumes-on-the-readers-word/tasks.md"
       ],
       "notes": [
         "Measured 2026-11-17 05:55 in this session: the handler exists at workbench.ts:1889 (pi.on agent_before_settle), pi's own docs name that event, and the installed copy at ~/.pi/agent/extensions/workbench/index.ts is byte-identical (md5 70957ca090042ada...). Still: no openspec-work-loop line in three hours of a session whose change holds open rows and an active goal.",
@@ -105,7 +104,9 @@
         "Measured 2026-11-17 06:50, a 90-minute window read whole (2,722 lines, under the ceiling): 4 lines carry the string openspec-work-loop, and all four are this session's own thinking quoted inside run_block lines. Not one line of the shape the new code emits - 'openspec-work-loop: none - ...', 'continue - ... one further turn asked for', 'the pushing ends - ...' - appears. So this row's own criterion is NOT met, and the row stays open.",
         "What that narrows: the host answering this session (started 06:00) loaded the copy that logs every decision - md5 fe54dede6f649c10d0e7e930d5562b26, committed as b3b8703 before that host began - and the neighbouring agent_settled handler of the same activate() does reach the journal as 'pibot: pi stderr pid=...: self-restart: ...' lines. The boundary handler is registered in the same function; if it ran, a line would follow. Zero lines means the handler is never called.",
         "Two candidate causes for the next session, in the order worth testing: (a) pi 1.5.2 does not deliver agent_before_settle to this extension although its docs name the event (docs/extensions.md, 10 mentions, and the lifecycle diagram routes MoreRuns-no to BeforeSettle); (b) the run of a bridge-driven turn ends as aborted, and pi's docs say an aborted run goes agent_end to agent_settled, skipping the actionable boundary - which would put the fault on the Go side (internal/manager, how a turn's run is ended), not on pi.",
-        "A cheap probe for (a) versus (b): log at registration and in agent_end as well, then read the journal for one run. If agent_end arrives and agent_before_settle does not for the same pid and the same run, pi is not delivering the boundary; if neither arrives, the run is not ending the way this file assumes."
+        "A cheap probe for (a) versus (b): log at registration and in agent_end as well, then read the journal for one run. If agent_end arrives and agent_before_settle does not for the same pid and the same run, pi is not delivering the boundary; if neither arrives, the run is not ending the way this file assumes.",
+        "The checklist of this change was itself mangled by an agent edit (2026-11-17): row 4.2 sat under the group-5 heading stripped of its Verify continuation, and its Verify text ended up orphaned at the end of the file. It was rewritten whole through the writing door (openspec_write action artifact kind tasks), which answers 'the checklist of work-resumes-on-the-readers-word after this write: 0/13 closed, 13 open of 13', and strict validation then answers valid: true with 0 issues (it had reported 'Task 4.2 is under group 5, but its leading number points to group 4' before).",
+        "Own mistake, written down rather than buried: the same sequence contained a stray door call whose content was the literal PLACEHOLDER - it overwrote tasks.md, and the following call restored the real text from /tmp/tasks-B.md. The final file holds 13 rows and no placeholder, and work.json is untouched by artifact writes; the lesson the writing door exists to enforce is that an artifact goes to disk whole in one act, and a placeholder is exactly the half-written artifact."
       ]
     },
     "5.3": {
