@@ -348,6 +348,39 @@ func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
 	return true
 }
 
+// selfRestartAskAtExit answers the question an exit poses, which is not "is this ask recent?" but "is the process
+// that just ended the one that held this conversation's accepted ask?" Where the centre stamped the moment it
+// raised the process (Session.hostStartedAt), an ask armed on or after that moment belongs to this host whenever
+// it ends - seventeen minutes late included, because pi's own words (dist/modes/rpc/rpc-mode.js:610-620) say its
+// end waits for a moment a busy chat may not offer for longer than any window this machine names. Where the stamp
+// is absent, the marker's own window stays the whole of the bound, exactly as it was: the identity reading adds an
+// answer where the fact is held and removes no bound where it is not. A marker older than this host is an act of
+// an earlier process, and a wake-up spoken for it would be a run the reader never asked for.
+func selfRestartAskAtExit(dir string, hostStartedAt, now time.Time) (ask string, at time.Time, owed bool) {
+	if ask, at, owed = selfRestartAsk(dir, now); owed {
+		return ask, at, true
+	}
+	if hostStartedAt.IsZero() {
+		return "", time.Time{}, false
+		}
+	raw, err := os.ReadFile(selfRestartMarkerFile(dir))
+	if err != nil {
+		return "", time.Time{}, false
+	}
+	var marker struct {
+		At   int64  `json:"at"`
+		Note string `json:"note"`
+	}
+	if err := json.Unmarshal(raw, &marker); err != nil || marker.At <= 0 {
+		return "", time.Time{}, false
+	}
+	at = time.UnixMilli(marker.At)
+	if at.Before(hostStartedAt) {
+		return "", time.Time{}, false
+	}
+	return marker.Note, at, true
+}
+
 // noteSelfRestartExit is what the death of a host that ended by its own accepted ask leaves behind. It says the
 // ending in the conversation - a run that settled and a host that died are two facts, and the chat has been
 // left holding only the first of them - and marks the wake-up owed to the next process of that conversation.
@@ -355,7 +388,10 @@ func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
 // It is called from the exit handling of every non-detached session, and the marker is what decides whether
 // anything is said at all: a process that died of any other cause is not a restart the reader asked for.
 func (m *Manager) noteSelfRestartExit(s *Session) {
-	ask, at, owed := selfRestartAsk(s.Dir, time.Now())
+	s.mu.Lock()
+	hostStart := s.hostStartedAt
+	s.mu.Unlock()
+	ask, at, owed := selfRestartAskAtExit(s.Dir, hostStart, time.Now())
 	if !owed {
 		return
 	}

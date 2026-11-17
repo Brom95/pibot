@@ -113,7 +113,11 @@
         "HALF (a) MEASURED LIVE 2026-11-17 11:35. Before his message, the record held: state interrupted, reason the session's own Russian sentence about answering his question, set_by \"agent\", set_at 2026-11-17T08:31:43Z, left_row \"4.2\". After it, the entry his run was met with said, in the extension's own words: \"the goal was resting (interrupted: <the reason, quoted whole>) set by agent; his word returned it to active, and the row it was left on comes back below\", and the same entry carried row 4.2 with its Verify line, its two files and its notes. The record after: state active, set_at 2026-11-17T08:35:29Z, and the history entry keeps the interrupted state with its reason and its setter.",
         "Why the same clearing did NOT run at 11:13, read from the evidence rather than assumed: at 11:13 the run armed at 11:11:06 had asked pi to shut down, so pi's prompt command was still in flight and the bridge delivered his message into the conversation without a before_agent_start of its own - that run received no entry at all, and the extension logged nothing between 11:11:40 and 11:26 (service_journal find, 0 matched with anchor). At 11:35 the message arrived after a settled run, before_agent_start fired, and the clearing ran first time. Row 4.3's new line is what makes a future case of the first kind name itself instead of leaving the record to speak alone.",
         "STILL OPEN for half (b): one pause the reader chose himself, written with the setter named as his hand, and proof that his next message leaves it standing. The door can record that setter since commit f0c576e; the arrangement needs his tap in the ask dialog, which is also the only case his own rule of 2026-11-17 leaves open for an interruption - a question nobody here can answer."
-      ]
+      ],
+      "block": {
+        "reason": "Половина (б) замера — пауза, выбранную его рукой, и то, что его следующее слово её не снимает, — может дать только он: дверь записывает установителя состояния с 3.3 (коммит f0c576e), но выбор не принадлежит этой стороне.",
+        "whose": "the reader"
+      }
     },
     "4.1": {
       "files": [
@@ -352,9 +356,7 @@
     },
     "5.5": {
       "files": [
-        "internal/manager/selfwake.go",
-        "internal/manager/manager.go",
-        "internal/agent/pi/live.go"
+        "internal/manager/selfwake.go"
       ],
       "notes": [
         "Measured live 2026-11-17: the reader tapped \"Перезапусти сейчас\"; the extension armed the marker at 11:11:06 and asked pi to shut down at 11:11:35 (\"self-restart: the run settled with the ask armed: pi is asked to shut down now\", journalctl of pibot.service). The host did not end: /proc/2125572 was alive at 11:26 with etimes 4502s, started 10:03:52, and it is the parent of the bash this session runs tools in - so the same host served the reader's next message and the extension code installed at 10:09:50 was never loaded.",
@@ -362,8 +364,17 @@
         "The same shape did end a host earlier the same day (2112596 armed 10:02:43, exited 10:03:53, \"self-restart exit chat=123456789: the accepted ask ... is owed to the next process\"), so the request itself is not the broken part; what is missing is any bridge-side guarantee that the host ends when the conversation keeps using it.",
         "pi's RPC offers no exit or shutdown command - the accepted command list in rpc-mode.js has prompt, abort, bash, compact, new_session and others, none of them an exit - so the bridge's route is the signal: pi's rpc-mode installs SIGTERM/SIGHUP handlers and comments \"Only a repeated signal forces exit during shutdown\", which makes one SIGTERM the graceful path (session_shutdown handlers and cleanup run).",
         "What the bridge already knows and can reuse: selfwake.go names the marker as $XDG_CACHE_HOME/pibot/self-restart/<first 16 hex of sha256 over the directory pi runs in>.json, and manager.go onProcessExit already reads that marker to decide that a wake-up is owed. The new behaviour belongs at the end of the run, not at process exit, and must send at most one signal per ask - a second signal is what pi calls a forced exit.",
-        "Rows 4.2 and 7.3 are held up by this: their live halves need a host that loaded the extension copy installed at 10:09:50 (md5 8621e059, commits 39b8dce and the 4.3 work). Until a host ends, the unfinished-run mark and the new rest line cannot be read from the journal, and the clearing of an agent-set rest cannot be measured on a live message."
-      ]
+        "Rows 4.2 and 7.3 are held up by this: their live halves need a host that loaded the extension copy installed at 10:09:50 (md5 8621e059, commits 39b8dce and the 4.3 work). Until a host ends, the unfinished-run mark and the new rest line cannot be read from the journal, and the clearing of an agent-set rest cannot be measured on a live message.",
+        "The code half is measured, commit 1a8ce09: finalizeRun calls Session.endHostForSelfRestartAsk before any queued text is handed over; the act is the harness port's Revive (live.go:245 detach -> Client.Stop -> one SIGTERM to the child's process group at client.go:298 with retireChildGrace) and a fresh process raised in the same directory. Red first as a missing method, then 4 of 4 in internal/manager/selfrestart_end_test.go and the package green in 17.5s. Mutation: with the ask read and then ignored, the once-per-ask test fails; the source came back by md5 71c1dd28.",
+        "The guards the tests hold, in words: one act per accepted ask (pi's rpc-mode comments \"Only a repeated signal forces exit during shutdown\"); no act where no marker stands or where the marker's own window has closed; no act for a session inside its compaction clock (the cutValveOpen reading - minutes of local work nothing can resume) or for a detached session, whose process the reader is holding; and the ask is read only from this conversation's directory, by the name the asking process derived.",
+        "What still waits, and whose hand it is in: this is Go code of the bridge, and the running bridge is the binary of 2026-11-16 17:47:39 with its process started 17:54:34 (service_journal state). Nothing the extension or this session can do loads it - the act that would load it is the reader's own restart command, and it takes the bridge and every other chat with it. The live reading owed then: one journal sequence naming \"self-restart act chat=...\" and the fresh host's pid, inside the run that carried the ask.",
+        "What the machine did with the ask of 11:48:24, read after the fact: the host ended at 12:05:16 when the loop stopped pushing and pi reached its quiet moment (\"self-restart: the run settled with the ask armed: pi is asked to shut down now\" at 12:05:15, then \"pi stderr pid=2196729 ended; its error stream tail follows\"). The new host of 12:24:14 (pid 2230727) read the copy installed at 11:47:32, md5 ce09c173 - the pair a restart owes, and the pair this session reports: the file older than the process means the code the reader approved is the code that answers.",
+        "What that seventeen-minute gap cost, and it is row 5.7, not this one: by 12:05:16 the ask was 17 minutes old and the marker's own window is 10 minutes, so selfRestartAsk answered \"nothing is owed\" - no \"self-restart exit chat=\" line, no wake-up, and the chat sat silent until the reader wrote \"Но работа не продолжилась\" at 12:24. The fix in this row makes the exit land inside the window (the bridge ends the host at the end of the run the ask was armed in), which is one reason it is worth its own live reading."
+      ],
+      "block": {
+        "reason": "Код починки в мосте (коммит 1a8ce09, тесты 4 из 4). Живой замер напишет только процесс моста, собравший этот код, а перезапуск службы — команда читателя: она забирает мост и все чаты.",
+        "whose": "the reader"
+      }
     },
     "7.5": {
       "files": [
@@ -383,6 +394,20 @@
         "The reader's words of 2026-11-17: \"Кроме того, ты волен перезапускать себя столько, сколько тебе нужно\" - a standing permission, not one tap per need. The extension's own guard (one accepted ask per project directory per ten minutes, PIBOT_SELF_RESTART_WINDOW_MS) is what limits the rate now; the description must not ask him again for something he has already granted.",
         "What a restart still cannot reload, and the description says: the Go code of the bridge itself - that stays his restart command.",
         "The proof a restart took effect, measured the hard way today: the ask of 11:11:06 armed the marker and asked pi to shut down at 11:11:35, and the host of 10:03:52 was still serving the chat at 11:26 (proc 2125572, etimes 4502). So the reading owed after every restart is the pair md5 of the installed extension copy against the start time of the process now answering, and the session must report that pair rather than assume it. Row 5.5 is the bridge-side fix for the case where pi never reaches its quiet moment."
+      ]
+    },
+    "5.7": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/manager.go",
+        "internal/agent/pi/client.go",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured live 2026-11-17: the ask of 11:48:24 armed the marker with a 10-minute window; pi did not reach its quiet moment until 12:05:15, 17 minutes later, and the host of 10:03:52-style patience is real - the process 2196729 ended at 12:05:16. Because selfRestartAsk asks only is the marker's own `at` still inside the marker's own window?, the answer at the exit was \"nothing is owed\": no exit line in the journal (service_journal find, window 12:04 onward, 6 matched lines and none of them an exit line), no wake-up driven, and the conversation heard nothing for 19 minutes until its reader wrote \"Но работа не продолжилась\".",
+        "The window is a bound on the RATE of asks - one accepted ask per project directory per window - and it is the asking side that writes it. It was never meant to decide whether the process that asked is the one that just died. That question has a direct answer the bridge already holds: it started the child and knows its pid, and the extension that arms the marker can name the process it lives in. The design to state in the design.md decision: the marker carries the identity of the arming host (its pid, and the child's start time the bridge can compare), and the debt follows that identity - the window stops being the test for the exit and stays the test for a second ask.",
+        "Why this is not simply \"widen the window\": PIBOT_SELF_RESTART_WINDOW_MS is a guard against a process restarting itself in a loop, and a longer window makes a stale ask wake a conversation that has moved on. Identity answers the actual question - did the host that asked end? - and a host that ended of any other cause is still not a restart the reader asked for.",
+        "The row is worked in two halves, and the Go half needs the reader's restart command to be seen live, the same as 5.5: the live reading owed is one journal pair naming the exit line and the wake-up drive for a host that ended outside the window."
       ]
     }
   }

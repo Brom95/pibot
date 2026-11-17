@@ -1093,6 +1093,13 @@ func (m *Manager) startLocked(ctx context.Context, chatID int64, dir string) (*S
 	// reporting of its death are all the concrete agent side's now: this centre hands it the door the
 	// notices come back through and the host its questions are answered by. Row 16.2 of
 	// layered-module-architecture, under Decision 16.
+	// The moment of the raising is recorded a hand's breadth before the raising: an ask the agent of this process
+	// arms can only belong to the process that is alive now, and the exit reading needs a moment to compare the
+	// ask against (selfRestartAskAtExit). A stamp a little earlier than the real spawn can only ever accept an ask
+	// armed in the instants before the child began, and no ask is armed into a process that has not been started.
+	s.mu.Lock()
+	s.hostStartedAt = time.Now()
+	s.mu.Unlock()
 	if err := m.harness.Raise(life, s.ConvID, dir, noticeDoor{m: m, s: s}, chatDialogHost{m: m, convID: s.ConvID}); err != nil {
 		// Nothing was raised, so nothing is left to keep this context alive for.
 		endLife()
@@ -1810,6 +1817,11 @@ type Session struct {
 	// ending the process it owns (endHostForSelfRestartAsk). One ask ends one host: pi's own signal handlers say
 	// a repeated signal forces the exit, so a later ending carrying the same ask must do nothing. Guarded by mu.
 	selfRestartActedAt time.Time
+	// hostStartedAt is the moment this centre raised the process that serves this conversation, and it is the
+	// fact that says which host an accepted self-restart ask belongs to (selfRestartAskAtExit). Zero means the
+	// centre never raised it - a session rebuilt around a process this bridge did not start - and there the
+	// marker's own window stays the whole of the bound. Guarded by mu.
+	hostStartedAt time.Time
 }
 
 // drainAgentBus reads the notices one live agent produced until the harness stops handing them out, and writes
