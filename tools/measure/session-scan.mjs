@@ -12,9 +12,9 @@
 //
 // The four numbers a tool review asks for, per window and per tool, with the wasted calls spelled out one
 // by one: the recommendation comes from reading those lines, never from a verdict this script could not
-// have earned. `session-scan.test.mjs` beside it pins the two classifiers that were sighted failing
-// elsewhere - prose quoting a command counted as a shell run, and another tool's error text counted as a
-// refusal of ours.
+// have earned. `session-scan.test.mjs` beside it pins the classifiers that were sighted failing elsewhere -
+// prose quoting a command counted as a shell run, another tool's error text counted as a refusal of ours, and
+// a class named for planning files that matched any path under the planning directory (2026-11-18).
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -35,18 +35,26 @@ export const REFUSALS = [
 // What the shell is doing when it repeats a call a tool of this machine exists to make. The verb is matched
 // where it runs, at the start of a command segment, so a path or a command named inside prose, an argument,
 // or a quoted message is not a shell run - the other sighted failure.
+//
+// The first rule names the files its doors answer, because the rule that came before it named a directory
+// instead. Measured 2026-11-18 over this machine's own session: of the commands that rule counted, 36 touched
+// a path under openspec/changes/ and named no planning file at all - the session's research note, the two report
+// files kept with a change, a spec delta read back after writing it. A number quoted in a report may not be
+// wider than the pattern behind it, so a document no door answers now falls to the last rule, which says so.
+export const PLANNING_FILES = ["tasks.md", "proposal.md", "design.md", "README.md", "work.json", "spec.md", "the specs directory"];
+
 export const SHELL_FOR_A_TOOL = [
 	{
-		name: "openspec read by shell",
-		pattern: /(?:^|[;&|]\s*)(?:grep|cat|head|sed|ls|find|awk|python\d?|node)\b[^|;&]*openspec\/(?:changes|specs)/,
+		name: "openspec planning file read by shell",
+		pattern: /(?:^|[;&|]\s*)(?:grep|cat|head|sed|ls|find|awk|python\d?|node)\b[^|;&]*(?:openspec\/(?:changes|specs)\/[^|;&\s]*(?:tasks\.md|proposal\.md|design\.md|README\.md|work\.json|spec\.md)|openspec\/specs\b)/,
 	},
 	{
 		name: "openspec CLI by shell",
 		pattern: /(?:^|[;&|]\s*)(?:npx\s+--no-install\s+)?openspec\s+(?:list|status|show|validate|instructions|doctor|linked|spec|templates|schemas)\b/,
 	},
 	{
-		name: "tasks.md read by shell",
-		pattern: /(?:^|[;&|]\s*)(?:grep|cat|head|sed)\b[^|;&]*tasks\.md/,
+		name: "openspec change document read by shell, no planning door answers it",
+		pattern: /(?:^|[;&|]\s*)(?:grep|cat|head|sed|ls|find|awk|python\d?|node)\b[^|;&]*openspec\/(?:changes|specs)\//,
 	},
 ];
 
@@ -416,15 +424,29 @@ export const PLANNING_DOORS = [
 export function planningPair(calls, results) {
 	let doors = 0;
 	let shellReads = 0;
+	let planningFiles = 0;
+	let cliVerbs = 0;
+	let otherDocs = 0;
 	for (const call of calls) {
 		if (PLANNING_DOORS.indexOf(call.name) !== -1) {
 			doors += 1;
 			continue;
 		}
 		const reason = classify(call, results.get(call.id));
-		if (reason && SHELL_FOR_A_TOOL.some((rule) => reason.startsWith(rule.name + ":"))) shellReads += 1;
+		if (!reason) continue;
+		const rule = SHELL_FOR_A_TOOL.find((each) => reason.startsWith(each.name + ":"));
+		if (!rule) continue;
+		// A document no door answers is not a reading this machine's doors were meant to take away, so it is
+		// counted in its own line and never added to the pair.
+		if (rule.name === "openspec change document read by shell, no planning door answers it") {
+			otherDocs += 1;
+			continue;
+		}
+		shellReads += 1;
+		if (rule.name === "openspec CLI by shell") cliVerbs += 1;
+		else planningFiles += 1;
 	}
-	return { doors: doors, shellReads: shellReads };
+	return { doors: doors, shellReads: shellReads, planningFiles: planningFiles, cliVerbs: cliVerbs, otherDocs: otherDocs };
 }
 
 function plural(count, word) {
@@ -459,6 +481,11 @@ export function report(walked, depth) {
 	lines.push("\n=== the planning pair: the doors called, and the shell readings of planning files they were to replace ===");
 	lines.push(`  window (the last ${tail.length} calls): ${plural(pairWindow.doors, "door call")}, ${plural(pairWindow.shellReads, "shell reading")} of planning files`);
 	lines.push(`  session (${flat.length} calls): ${plural(pairSession.doors, "door call")}, ${plural(pairSession.shellReads, "shell reading")} of planning files`);
+	// The pair split out, because one number over three classes cannot be quoted honestly: it used to gather
+	// research notes and reports under the same words as a checklist read.
+	lines.push(`  planning files read by shell (${PLANNING_FILES.join(", ")}): ${pairSession.planningFiles} in the session, ${pairWindow.planningFiles} in the window`);
+	lines.push(`  planning CLI verbs run in the shell: ${pairSession.cliVerbs} in the session, ${pairWindow.cliVerbs} in the window`);
+	lines.push(`  documents under the planning tree that no planning door answers: ${pairSession.otherDocs} in the session, ${pairWindow.otherDocs} in the window - a research note, a report kept with a change, a drafted artifact`);
 
 	const nestedWindow = nestedRuns(tail);
 	const nestedSession = nestedRuns(flat);

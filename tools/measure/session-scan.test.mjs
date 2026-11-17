@@ -35,7 +35,46 @@ function run(lines) {
 test("a shell read of a change's tasks.md is named as a call the tool exists to make", () => {
 	const c = call("bash", { command: "cd /repo && grep -n \"2.7\" openspec/changes/some-change/tasks.md" });
 	const out = run([user("count the rows"), c.line, resultOf(c.id, "bash", "44:- [ ] 2.7 ...", false)]);
-	assert.match(classify(out.first, out.results.get(c.id)), /openspec read by shell|tasks\.md read by shell/);
+	assert.match(classify(out.first, out.results.get(c.id)), /openspec planning file read by shell/);
+});
+
+// The class that was printed as "88 shell readings of planning files" matched any path under openspec/changes/,
+// so the session's own research notes, its report files and its spec deltas were counted as planning reads. A
+// class quoted in a report has to name what its pattern matches, and a document no door answers gets its own.
+test("a research note under a change directory is not a planning-file reading (1.1)", () => {
+	const note = call("bash", { command: "grep -n engine openspec/changes/some-change/research-engine-reach-2026-11-17.md" });
+	const out = run([user("what did the sweep print"), note.line, resultOf(note.id, "bash", "202", false)]);
+	const reason = classify(out.first, out.results.get(note.id));
+	assert.match(reason, /no planning door answers it/, "the note belongs to the class that says so: " + reason);
+	assert.ok(!/openspec planning file read by shell/.test(reason), "the planning class must not fire on a research note: " + reason);
+});
+
+test("the planning class names the files a door actually answers (1.1)", () => {
+	const cases = [
+		"grep -n Verify openspec/changes/some-change/tasks.md",
+		"cat openspec/changes/some-change/proposal.md",
+		"sed -n 1,5p openspec/changes/some-change/design.md",
+		"grep -c goal openspec/changes/some-change/work.json",
+		"head -3 openspec/changes/some-change/specs/some-capability/spec.md",
+		"ls openspec/specs/telegram-bridge",
+	];
+	for (const command of cases) {
+		const c = call("bash", { command: command });
+		const out = run([user("read it"), c.line, resultOf(c.id, "bash", "ok", false)]);
+		const reason = classify(out.first, out.results.get(c.id));
+		assert.match(reason, /openspec planning file read by shell/, "wanted the planning class for: " + command + " -> " + reason);
+		assert.ok(!/no planning door answers it/.test(reason), "the other class must not swallow it: " + command + " -> " + reason);
+	}
+});
+
+test("the report names the files its planning class matches, and counts the rest separately (1.1)", () => {
+	const plan = call("bash", { command: "grep -n Verify openspec/changes/some-change/tasks.md" });
+	const note = call("bash", { command: "grep -n sweep openspec/changes/some-change/research-engine-reach-2026-11-17.md" });
+	const walked = walk([user("first"), plan.line, resultOf(plan.id, "bash", "x", false), note.line, resultOf(note.id, "bash", "x", false)]);
+	const out = report(walked, 2);
+	const pair = out.split("\n").filter((line) => /planning|door answers/.test(line)).join("\n");
+	assert.match(out, /planning files read by shell \(tasks\.md, proposal\.md, design\.md, README\.md, work\.json, spec\.md, the specs directory\): 1/, pair);
+	assert.match(out, /documents under the planning tree that no planning door answers: 1/, pair);
 });
 
 test("a command named inside prose is not a shell run of that command", () => {
