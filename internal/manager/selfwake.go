@@ -362,7 +362,7 @@ func selfRestartAskAtExit(dir string, hostStartedAt, now time.Time) (ask string,
 	}
 	if hostStartedAt.IsZero() {
 		return "", time.Time{}, false
-		}
+	}
 	raw, err := os.ReadFile(selfRestartMarkerFile(dir))
 	if err != nil {
 		return "", time.Time{}, false
@@ -390,11 +390,22 @@ func selfRestartAskAtExit(dir string, hostStartedAt, now time.Time) (ask string,
 func (m *Manager) noteSelfRestartExit(s *Session) {
 	s.mu.Lock()
 	hostStart := s.hostStartedAt
+	woken := s.selfRestartWokenAt
 	s.mu.Unlock()
 	ask, at, owed := selfRestartAskAtExit(s.Dir, hostStart, time.Now())
 	if !owed {
 		return
 	}
+	// One tap is answered once. The same death reaches this note more than once - the retirement of the session and
+	// a request released with ErrProcessGone both end in onProcessExit - and answering it twice would speak a second
+	// exit line and drive a second run for a wake-up the reader asked for once. The ask's own stamp is the identity
+	// here: an ask armed afresh later carries a different stamp and is answered on its own terms.
+	if !woken.IsZero() && woken.Equal(at) {
+		return
+	}
+	s.mu.Lock()
+	s.selfRestartWokenAt = at
+	s.mu.Unlock()
 	m.noteSelfWake(s.ConvID, owedSelfWake{Ask: ask, At: at, Dir: s.Dir})
 	s.Manager.EmitAgentReport(s.ConvID, &contract.Block{Kind: contract.BlockReport,
 		Report: contract.ReportInfo{Kind: contract.ReportSelfRestartHostEnded}}, contract.TraceIDFrom(s.ctx))

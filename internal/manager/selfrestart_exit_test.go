@@ -111,3 +111,33 @@ func TestAnUnknownHostStartKeepsTheWindowAsTheBound(t *testing.T) {
 		t.Fatalf("an unstamped host's out-of-window marker spoke %d lines, want none: %q", got, logs.String())
 	}
 }
+
+// The last clause of the row's Verify line: an ask the same window has already woken once still owes nothing. A
+// death is noticed more than once - the retirement path and a request released with ErrProcessGone both end in
+// onProcessExit - and a wake-up driven twice for one tap is a run the reader asked for once.
+func TestAnAskAlreadyAnsweredOnceIsNotAnsweredAgain(t *testing.T) {
+	logs := captureLog(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+
+	m := NewManager("", nil, "", 2)
+	s := &Session{ConvID: convOf(4324), Dir: dir, Status: "idle", Manager: m, ctx: context.Background(), draftID: "1"}
+	s.hostStartedAt = time.Now().Add(-50 * time.Minute)
+	at := time.Now().Add(-20 * time.Minute)
+	writeSelfRestartMarker(t, dir, at, 10*time.Minute, "one tap, answered once")
+
+	m.noteSelfRestartExit(s)
+	if !waitsWithin(t, 2*time.Second, func() bool { return countLines(logs, "self-restart exit chat=4324:") == 1 }) {
+		t.Fatalf("the first notice of the death said nothing: %q", logs.String())
+	}
+
+	// The same death, noticed again: same conversation, same marker, same ask.
+	m.noteSelfRestartExit(s)
+
+	if got := countLines(logs, "self-restart exit chat=4324:"); got != 1 {
+		t.Fatalf("one accepted ask was answered %d times: the second notice spoke again about an ask already woken: %q", got, logs.String())
+	}
+	if got := countLines(logs, "self-restart wake-up for chat=4324"); got > 1 {
+		t.Fatalf("the same wake-up was driven %d times for one tap, want at most one: %q", got, logs.String())
+	}
+}

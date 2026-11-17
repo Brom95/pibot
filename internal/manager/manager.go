@@ -1822,6 +1822,12 @@ type Session struct {
 	// centre never raised it - a session rebuilt around a process this bridge did not start - and there the
 	// marker's own window stays the whole of the bound. Guarded by mu.
 	hostStartedAt time.Time
+	// selfRestartWokenAt is the stamp of the self-restart ask this conversation's exit has already been answered
+	// for (noteSelfRestartExit). One accepted ask ends one host and wakes one run, and a death noticed twice -
+	// through the retirement path and through a request released with ErrProcessGone - must speak and drive once.
+	// The stamp comes from the marker, so a later ask armed afresh carries a different one and is answered on its
+	// own. Guarded by mu.
+	selfRestartWokenAt time.Time
 }
 
 // drainAgentBus reads the notices one live agent produced until the harness stops handing them out, and writes
