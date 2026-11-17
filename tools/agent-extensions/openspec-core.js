@@ -494,9 +494,11 @@ function renderAddRow(text, spec, _opts) {
 	}
 	const groups = parseGroups(text);
 	if (!groups.length) return { error: "this checklist holds no numbered group (`## N. Name`), so there is no group to add a row to and no number to give it" };
-	const wanted = spec.group == null ? groups[groups.length - 1].n : Number(spec.group);
-	const group = groups.find((g) => g.n === wanted);
-	if (!group) return { error: "group " + wanted + " is not in this checklist; the groups it holds: " + groups.map((g) => g.n + ". " + g.name).join(" | ") };
+	const placed = placeRow(groups, spec, title);
+	if (placed.error) return placed;
+	const wanted = placed.wanted;
+	const group = placed.group;
+	const rowTitle = placed.title;
 	const inGroup = rows.filter((r) => String(r.id).split(".")[0] === String(wanted));
 	const lastTail = inGroup.reduce((best, r) => {
 		const tail = Number(String(r.id).split(".")[1]);
@@ -514,15 +516,51 @@ function renderAddRow(text, spec, _opts) {
 		if (deeper) verifyIndent = " ".repeat(deeper);
 	}
 	const lines = String(text).split("\n");
-	const body = [indent + "- [ ] " + id + " " + title, verifyIndent + "Verify: " + verify];
-	// The new row goes after the last row of its group, so the group keeps its order and the blank line that
-	// separates it from the next heading stays where the parser looks for it.
+	const body = [indent + "- [ ] " + id + " " + rowTitle, verifyIndent + "Verify: " + verify];
 	let at = group.line + 1;
 	if (inGroup.length) at = inGroup[inGroup.length - 1].line + inGroup[inGroup.length - 1].body.length + 1;
 	else while (at < lines.length && lines[at].trim() === "") at++;
-	lines.splice(at, 0, ...body);
+	// The new row goes at the end of the block of the group the call named: after its last row and that row's
+	// deeper-indented continuation lines, and before the next heading. Two things the first version got wrong,
+	// both sighted on 2026-11-18: the insert took the blank line away from the heading that follows a middle
+	// group, gluing «## 3.» to a Verify line; and a group named in the middle of the file was written at the end
+	// of it. The blank line the heading had is put back after the written block, and the lines around the insert
+	// stay where the parser looks for them.
+	const headingAt = lines.findIndex((line, i) => i >= at && /^#{1,6}\s/.test(line));
+	const insertAt = headingAt >= 0 ? headingAt : at;
+	const block = headingAt >= 0 ? body.concat("") : body;
+	lines.splice(insertAt, 0, ...block);
 	const newText = lines.join("\n");
-	return { text: newText, rowId: id, title: title, verify: verify, context: { files: files, notes: notes }, addedLines: [at, at + body.length - 1], counts: countRows(newText), group: group.name };
+	return { text: newText, rowId: id, title: rowTitle, verify: verify, context: { files: files, notes: notes }, addedLines: [insertAt, insertAt + block.length - 1], counts: countRows(newText), group: group.name };
+}
+
+/** Which group takes the row, and what is left of the title once a leading row number has been read out of it.
+ *  A title that begins with a row number says which group it belongs to. Measured 2026-11-18 in this
+ *  repository's own checklists, twice: a call that named no group put the row in the last one and glued both
+ *  numbers into one line («3.2 1.2 ...»), and the checklist had to be rewritten whole by hand. The number a row
+ *  is written with comes from the group heading it lands under, never from the title, so a number that names a
+ *  different group than the call does is refused rather than guessed.
+ */
+function placeRow(groups, spec, title) {
+	const numberInTitle = title.match(/^(\d+)\.(\d+)\s+/);
+	const numberGroup = numberInTitle ? Number(numberInTitle[1]) : null;
+	const rest = numberInTitle ? title.slice(numberInTitle[0].length) : title;
+	let wanted = spec && spec.group != null ? Number(spec.group) : null;
+	if (wanted == null) wanted = numberGroup != null && groups.some((g) => g.n === numberGroup) ? numberGroup : groups[groups.length - 1].n;
+	const group = groups.find((g) => g.n === wanted);
+	if (!group) return { error: "group " + wanted + " is not in this checklist; the groups it holds: " + groups.map((g) => g.n + ". " + g.name).join(" | ") };
+	if (numberGroup != null && numberGroup !== wanted) {
+		const belongs = groups.find((g) => g.n === numberGroup);
+		return {
+			error:
+			"refusing to write \"" + title + "\": the call names group " + wanted + " (" + group.name + "),"
+			+ " while the title carries the row number " + numberInTitle[1] + "." + numberInTitle[2] + ","
+			+ " which belongs to group " + numberGroup + (belongs ? " (" + belongs.name + ")" : "") + "."
+			+ "\nThe number a row is written with comes from the group heading it lands under, not from the title:"
+			+ " name the group the title's number names, or drop the number from the title and let the group give it.",
+		};
+	}
+	return { wanted: wanted, group: group, title: rest };
 }
 
 // One act for both halves of a new row: the checklist gains the row and the record beside it gains the context

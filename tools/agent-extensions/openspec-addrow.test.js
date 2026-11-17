@@ -60,6 +60,89 @@ test("a written row takes the numbering, the checkbox and the Verify indent of i
 	assert.deepEqual(res.counts, { open: 3, done: 0, total: 3 });
 });
 
+// 2.1 of counters-name-what-they-count: where the row lands. Two sightings in a month, the last two on
+// 2026-11-18: a row asked for the second group arrived under the third heading, and a row whose title carried
+// its own number arrived in the last group with both numbers glued together («3.2 1.2 ...»). Each time the
+// checklist had to be rewritten whole by hand. The three-group fixture below is what the existing tests never
+// had: a group in the middle of the file, and a line the reader wrote by hand inside it.
+const THREE = [
+	"# Tasks",
+	"",
+	"## 1. The door exists",
+	"",
+	"- [ ] 1.1 The door answers what it writes.",
+	"  Verify: `node --test` is red first.",
+	"",
+	"## 2. A row lands where it is asked",
+	"",
+	"A line the reader wrote by hand under this heading.",
+	"",
+	"- [ ] 2.1 The first row of the second group.",
+	"  Verify: something answers here.",
+	"  Note: a deeper line under that row.",
+	"",
+	"## 3. The reading is re-taken",
+	"",
+	"- [ ] 3.1 A measurement, not a test.",
+	"  Verify: the note quotes the old number and the new one.",
+	"",
+].join("\n");
+
+test("a row asked for the second group lands inside that group, not at the end of the file", () => {
+	const res = core.renderAddRow(THREE, { group: 2, title: "Row asked for group two.", verify: "the file order reads back.", notes: ["the insert point is the end of the named block"] });
+	assert.ok(!res.error, "the write must go through: " + res.error);
+	const lines = res.text.split("\n");
+	const rowAt = lines.findIndex((l) => l.includes("Row asked for group two."));
+	const group2 = lines.findIndex((l) => l === "## 2. A row lands where it is asked");
+	const group3 = lines.findIndex((l) => l === "## 3. The reading is re-taken");
+	assert.ok(rowAt > group2 && rowAt < group3, "the row landed outside group 2 (row " + rowAt + ", headings " + group2 + ", " + group3 + "): " + JSON.stringify(lines.slice(group3 - 3, group3 + 1)));
+	assert.equal(lines[rowAt], "- [ ] 2.2 Row asked for group two.", "the row keeps the group's number: " + lines[rowAt]);
+	// The reader's own line stays where the reader put it, and the heading keeps its blank line above it.
+	const hand = lines.findIndex((l) => l.startsWith("A line the reader"));
+	assert.ok(hand > group2 && hand < rowAt, "the hand-written line moved: " + JSON.stringify(lines.slice(group2, group2 + 5)));
+	assert.equal(lines[group3 - 1], "", "the next heading must keep a blank line above it: " + JSON.stringify(lines.slice(group3 - 3, group3)));
+	// Take the written lines out and the file is the file again, byte for byte.
+	const removed = lines.slice(0, res.addedLines[0]).concat(lines.slice(res.addedLines[1] + 1));
+	assert.deepEqual(removed, THREE.split("\n"), "the lines already in the file must survive untouched");
+});
+
+test("a row asked for the third group reads back after the rows of the second group", () => {
+	const intoTwo = core.renderAddRow(THREE, { group: 2, title: "First, a row into group two.", verify: "the order reads back.", notes: ["one call"] });
+	assert.ok(!intoTwo.error, intoTwo.error);
+	const res = core.renderAddRow(intoTwo.text, { group: 3, title: "Then, a row into group three.", verify: "and the order still reads back.", notes: ["the next call"] });
+	assert.ok(!res.error, res.error);
+	const lines = res.text.split("\n");
+	const atTwo = lines.findIndex((l) => l.includes("First, a row into group two."));
+	const group3 = lines.findIndex((l) => l === "## 3. The reading is re-taken");
+	const atThree = lines.findIndex((l) => l.includes("Then, a row into group three."));
+	assert.ok(atTwo < group3 && atThree > group3, "the order is wrong: group-2 row at " + atTwo + ", heading at " + group3 + ", group-3 row at " + atThree);
+	assert.equal(lines[atThree], "- [ ] 3.2 Then, a row into group three.", lines[atThree]);
+	assert.deepEqual(core.parseTasks(res.text).map((r) => r.id), ["1.1", "2.1", "2.2", "3.1", "3.2"], "the file order, read back by the parser");
+});
+
+test("a title carrying the number of another group is refused, naming both the group and the number", () => {
+	const res = core.renderAddRow(THREE, { group: 2, title: "3.9 A row whose own number says group three.", verify: "the mismatch is refused before anything is written.", notes: ["sighted twice on 2026-11-18"] });
+	assert.ok(res.error, "a mismatch between the named group and the number in the title must be refused, got: " + JSON.stringify(res).slice(0, 200));
+	assert.match(res.error, /group 2/, res.error);
+	assert.ok(res.error.includes("3.9"), "the refusal must quote the number the title carries: " + res.error);
+	assert.match(res.error, /group 3|group three/, "and the group that number belongs to: " + res.error);
+	assert.ok(res.text === undefined, "a refused write leaves the checklist as it was: " + String(res.text).slice(0, 120));
+});
+
+test("a title numbered like a row joins the group its number names, and its number is not glued in twice", () => {
+	// This is how the defect arrived in this repository's own checklist: the call named no group, the title
+	// began with «1.2», and the door put the row in the last group as «3.2 1.2 ...».
+	const res = core.renderAddRow(THREE, { title: "2.2 A row whose number says the second group.", verify: "the row lands under the heading its number names.", notes: ["the number belongs to the group, not to the title"] });
+	assert.ok(!res.error, "the number in the title names the group: " + res.error);
+	const lines = res.text.split("\n");
+	const rowLine = lines.find((l) => l.includes("A row whose number says the second group."));
+	assert.equal(rowLine, "- [ ] 2.2 A row whose number says the second group.", "the leading number must not be repeated inside the title: " + JSON.stringify(rowLine));
+	assert.equal(res.rowId, "2.2", res.rowId);
+	const rowAt = lines.indexOf(rowLine);
+	const group3 = lines.findIndex((l) => l === "## 3. The reading is re-taken");
+	assert.ok(rowAt < group3, "the row joined the last group instead of group 2: " + JSON.stringify(lines.slice(group3 - 2, group3 + 2)));
+});
+
 // 2.2 and 2.4: one act writes the checklist row and its record entry, and the row just written is the one offered next.
 const EMPTY_WORK = JSON.stringify({ goal: { state: "active", reason: "the door is being built", at: "2026-11-16", holder: "s" }, tasks: {} }, null, 2) + "\n";
 
