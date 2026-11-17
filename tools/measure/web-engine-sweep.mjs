@@ -97,7 +97,7 @@ export function sweepTable(rows) {
 	return [
 		header,
 		...rows.map((r) =>
-			[r.engine, String(r.results), String(r.ms), String(r.status), String(r.bytes ?? "-"), String(r.blockLines ?? "-"), signalOf(r), r.error ?? "-"].join("\t"),
+			[r.engine, String(r.results ?? "-"), String(r.ms), String(r.status ?? "-"), String(r.bytes ?? "-"), String(r.blockLines ?? "-"), signalOf(r), r.error ?? "-"].join("\t"),
 		),
 	].join("\n");
 }
@@ -147,7 +147,7 @@ function settingsFiles(cwd) {
 
 /** Where the declared set came from: the file, and the key path the package reads it at. */
 export function declaredSet(cwd, files = settingsFiles(cwd)) {
-	for (const entry of [...files].reverse()) {
+	for (const entry of files.toReversed()) {
 		const engines = declaredEngines(entry.settings);
 		if (!engines.length) continue;
 		const key = Array.isArray(entry.settings?.unslothWebTools?.engines) ? "unslothWebTools.engines" : "webSearch.engines";
@@ -177,6 +177,49 @@ function copyPackageToScratch(packageDir) {
 	return copy;
 }
 
+/** Which set to sweep: the flag, else the machine's declaration, else the package's own default pair. */
+export function resolveSweptSet(flags, enginesFlagValue, declared, packageEngines) {
+	if (flags.has("--engines")) return String(enginesFlagValue).split(",").map((s) => s.trim()).filter(Boolean);
+	if (declared.engines.length) return declared.engines;
+	return packageEngines;
+}
+
+/** The sweep the door really runs, one engine at a time, through the installed package's own code. */
+async function sweepEngines(rows, packageDir, query, timeoutMs) {
+	if (!existsSync(join(packageDir, "engines.ts"))) {
+		console.log("# sweep skipped: no engines.ts under " + packageDir);
+		return;
+	}
+	const version = readJson(join(packageDir, "package.json"))?.version ?? "unknown";
+	const copyDir = copyPackageToScratch(packageDir);
+	console.log("# sweep drives the installed package pi-unsloth-webtools " + version + ", copied to " + copyDir + " (Node will not strip types under node_modules)");
+	try {
+		const pkg = await import("file://" + join(copyDir, "engines.ts"));
+		for (const row of rows) {
+			const started = Date.now();
+			try {
+				const results = await pkg.autoTextSearch(query, 5, timeoutMs, undefined, { engines: [row.engine] });
+				row.results = results.length;
+			} catch (err) {
+				row.error = err && err.constructor ? err.constructor.name : "Error";
+			}
+			row.ms = Date.now() - started;
+		}
+	} finally {
+		rmSync(dirname(copyDir), { recursive: true, force: true });
+	}
+}
+
+/** The endpoint behind each engine, read directly: status, body size, and how loudly the page protests. */
+async function probeEngines(probes, q, timeoutMs) {
+	for (const row of probes) {
+		const spec = PROBES.find((p) => p.engine === row.engine);
+		const started = Date.now();
+		Object.assign(row, await probeEngine(spec.url(q), timeoutMs));
+		row.ms = Date.now() - started;
+	}
+}
+
 export async function main(argv) {
 	const args = argv.slice(2);
 	const flags = new Set(args.filter((a) => a.startsWith("--")));
@@ -192,52 +235,28 @@ export async function main(argv) {
 
 	const declared = declaredSet(cwd);
 	const packageEngines = existsSync(join(packageDir, "engines.ts")) ? defaultsOf(readFileSync(join(packageDir, "engines.ts"), "utf8")) : [];
-	const swept = flags.has("--engines") ? opt("--engines").split(",").map((s) => s.trim()).filter(Boolean) : declared.engines.length ? declared.engines : packageEngines;
+	const swept = resolveSweptSet(flags, opt("--engines", ""), declared, packageEngines);
 	console.log("# web-engine-sweep " + new Date().toISOString().slice(0, 16).replace("T", " "));
 	console.log("# query: " + decodeURIComponent(q) + "; timeout per engine: " + timeoutMs + "ms");
 	if (declared.engines.length) console.log("# engine set declared: " + declared.engines.join(",") + " (from " + declared.file + " key " + declared.key + ")");
 	else console.log("# engine set: none declared in the settings files read; the package would sweep " + (packageEngines.length ? packageEngines.join(",") : "an unknown default") + " (DEFAULT_ENGINE_NAMES read from " + join(packageDir, "engines.ts") + ")");
 
 	const rows = swept.map((engine) => ({ engine, results: 0, ms: 0, error: null }));
-	const probes = PROBES.map((p) => ({ engine: p.engine, results: null, ms: 0, error: null }));
-
-	if (!flags.has("--probe-only")) {
-		if (!existsSync(join(packageDir, "engines.ts"))) {
-			console.log("# sweep skipped: no engines.ts under " + packageDir);
-		} else {
-			const version = readJson(join(packageDir, "package.json"))?.version ?? "unknown";
-			const copyDir = copyPackageToScratch(packageDir);
-			console.log("# sweep drives the installed package pi-unsloth-webtools " + version + ", copied to " + copyDir + " (Node will not strip types under node_modules)");
-			const pkg = await import("file://" + join(copyDir, "engines.ts"));
-			for (const row of rows) {
-				const started = Date.now();
-				try {
-					const results = await pkg.autoTextSearch(decodeURIComponent(q), 5, timeoutMs, undefined, { engines: [row.engine] });
-					row.results = results.length;
-				} catch (err) {
-					row.error = err && err.constructor ? err.constructor.name : "Error";
-				}
-				row.ms = Date.now() - started;
-			}
-			rmSync(dirname(copyDir), { recursive: true, force: true });
-		}
-	}
-
-	for (const row of probes) {
-		const spec = PROBES.find((p) => p.engine === row.engine);
-		const started = Date.now();
-		Object.assign(row, await probeEngine(spec.url(q), timeoutMs));
-		row.ms = Date.now() - started;
-		row.probeOnly = true;
-	}
+	const probes = flags.has("--sweep-only") ? [] : PROBES.map((p) => ({ engine: p.engine, results: null, ms: 0, error: null }));
+	if (!probes.length) console.log("# endpoint probe skipped (--sweep-only): without it the signal column cannot name a network reason, so it reads no-signal");
+	if (flags.has("--probe-only")) console.log("# sweep skipped (--probe-only): the endpoint rows below carry no sweep claim");
+	else await sweepEngines(rows, packageDir, decodeURIComponent(q), timeoutMs);
+	await probeEngines(probes, q, timeoutMs);
 
 	const sweptRows = mergeReadings(rows, probes);
 	console.log("");
 	console.log("# the sweep the door runs, per engine");
 	console.log(sweepTable(sweptRows));
-	console.log("");
-	console.log("# the endpoint behind each engine, probed directly (substitutes included)");
-	console.log(sweepTable(probes));
+	if (probes.length) {
+		console.log("");
+		console.log("# the endpoint behind each engine, probed directly (substitutes included)");
+		console.log(sweepTable(probes));
+	}
 	console.log("");
 	console.log("# read: signal=answered means the sweep returned results; empty-page means HTTP 2xx with nothing the parser could read; challenge/captcha/rate-limited/forbidden/unreachable name why.");
 	console.log("# the sweep of a render-only engine (brave, yahoo) raises EmptySweepError unless a renderer is passed; the endpoint row is what tells those apart.");

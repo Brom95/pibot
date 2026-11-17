@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sweepTable, signalOf, declaredEngines, defaultsOf, mergeReadings, SIGNAL_WORDS } from "./web-engine-sweep.mjs";
+import { sweepTable, signalOf, declaredEngines, defaultsOf, mergeReadings, resolveSweptSet, SIGNAL_WORDS } from "./web-engine-sweep.mjs";
 
 // Startpage: the sweep found nothing, and the endpoint looked healthy at HTTP level.
 const startpage = {
@@ -106,6 +106,16 @@ test("mergeReadings keeps the sweep's numbers and adds the endpoint's, in either
 	assert.equal(blocked.ms, 1486);
 	assert.equal(signalOf(blocked), SIGNAL_WORDS.challenge);
 	assert.ok(sweepTable([blocked]).includes("EmptySweepError"));
+});
+
+// The three runs that measured this change printed two different sets: the 17:39 and 17:42 runs swept the set
+// named by --engines, the 17:44 run swept the set declared in settings.json. So the precedence is observed,
+// not designed, and it is pinned here because a reader re-running the tool must get the same set the door uses.
+test("the set to sweep: the flag wins, then the machine's declaration, then the package's default pair", () => {
+	const declared = { engines: ["yandex"], file: "/home/brom/.pi/agent/settings.json", key: "unslothWebTools.engines" };
+	assert.deepEqual(resolveSweptSet(new Set(["--engines"]), "mojeek,yandex", declared, ["duckduckgo", "startpage"]), ["mojeek", "yandex"]);
+	assert.deepEqual(resolveSweptSet(new Set(), "", declared, ["duckduckgo", "startpage"]), ["yandex"]);
+	assert.deepEqual(resolveSweptSet(new Set(), "", { engines: [], file: null, key: null }, ["duckduckgo", "startpage"]), ["duckduckgo", "startpage"]);
 });
 
 test("a probe row carries no sweep claim at all", () => {
