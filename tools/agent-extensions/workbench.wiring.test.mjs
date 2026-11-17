@@ -2341,3 +2341,28 @@ test("a goal the tool sets names the hand and the moment, and the state it repla
 	assert.equal(second.goal.history[0].set_by, "agent", "and the hand that set it: " + JSON.stringify(second.goal.history));
 	assert.ok(second.goal.history[0].set_at, "and the moment it was set: " + JSON.stringify(second.goal.history));
 });
+
+// Row 1.2 of work-resumes-on-the-readers-word: the door's own answers speak the hand and the moment beside the goal
+// state. A reader who is told a change is blocked and not told whose block it is cannot act on the sentence - his
+// next message lifts a state the agent set and leaves a pause he chose alone, and which of the two it is sits in
+// the record, not in his memory of the session.
+test("the door's answers name the hand and the moment beside a goal that is not moving (1.2)", async () => {
+	const f = fakeDeps();
+	const root = workProject("speak-change");
+	const w = tool(f, "openspec_work");
+	await w.execute("g1", { action: "goal", change: "speak-change", state: "blocked", reason: "the transport is not merged", project: root });
+	const head = (r) => String(r).split("\n").slice(0, 8).join("\n");
+
+	const nxt = text(await w.execute("g2", { action: "next", change: "speak-change", project: root }));
+	assert.match(nxt, /goal: blocked - the transport is not merged/, head(nxt));
+	assert.match(nxt, /set by agent/, "the next answer names the hand that set the state: " + head(nxt));
+	assert.match(nxt, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/, "and the moment it was set, to the second: " + head(nxt));
+
+	const st = text(await w.execute("g3", { action: "state", change: "speak-change", project: root }));
+	assert.match(st, /goal: blocked - the transport is not merged/, head(st));
+	assert.match(st, /set by agent/, "the state answer names the hand too: " + head(st));
+
+	const rd = text(await w.execute("g4", { action: "ready", change: "speak-change", project: root }));
+	assert.match(rd, /goal: blocked/, "the ready answer reports a goal that is not moving: " + head(rd));
+	assert.match(rd, /set by agent|held by a hand|blocked by the agent/, "and says whose state it is: " + head(rd));
+});

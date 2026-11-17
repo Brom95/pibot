@@ -756,6 +756,27 @@ function readGoalTrail(history, problems) {
 	return kept;
 }
 
+// The goal the record keeps, or null when it keeps none. A goal that is not an object, a state the machine
+// does not hold, and a trail that is not a list are each told as a problem: the record is written by a
+// program, and a record this reader cannot make sense of is reported to him rather than answered with
+// something that looks like a state.
+function readGoal(entry, problems) {
+	if (entry === undefined || entry === null) return null;
+	if (typeof entry !== "object" || Array.isArray(entry)) {
+		problems.push("the record's goal is not an object, so the goal state is read as unset");
+		return null;
+	}
+	const state = String(entry.state || "");
+	if (GOAL_STATES.indexOf(state) === -1) problems.push('the record names a goal state "' + state + '" that is not one of ' + GOAL_STATES.join(", ") + ", so the goal is read as unset");
+	return {
+		state: GOAL_STATES.indexOf(state) >= 0 ? state : "",
+		reason: String(entry.reason || ""), at: String(entry.at || ""),
+		set_at: String(entry.set_at || ""), set_by: String(entry.set_by || ""),
+		holder: String(entry.holder || ""),
+		history: readGoalTrail(entry.history, problems),
+	};
+}
+
 function parseWork(text) {
 	if (text === null || text === undefined || String(text).trim() === "") {
 		return { present: false, goal: null, tasks: {}, stale: [], problems: [] };
@@ -770,20 +791,7 @@ function parseWork(text) {
 		return { present: true, goal: null, tasks: {}, stale: [], problems: ["the work record holds no object to read; the checklist answers alone"] };
 	}
 	const problems = [];
-	let goal = null;
-	if (raw.goal !== undefined && raw.goal !== null) {
-		if (typeof raw.goal !== "object" || Array.isArray(raw.goal)) problems.push("the record's goal is not an object, so the goal state is read as unset");
-		else {
-			const state = String(raw.goal.state || "");
-			if (GOAL_STATES.indexOf(state) === -1) problems.push('the record names a goal state "' + state + '" that is not one of ' + GOAL_STATES.join(", ") + ", so the goal is read as unset");
-			goal = {
-		state: GOAL_STATES.indexOf(state) >= 0 ? state : "",
-		reason: String(raw.goal.reason || ""), at: String(raw.goal.at || ""),
-		set_at: String(raw.goal.set_at || ""), set_by: String(raw.goal.set_by || ""),
-		holder: String(raw.goal.holder || ""), history: readGoalTrail(raw.goal.history, problems),
-		};
-		}
-	}
+	const goal = readGoal(raw.goal, problems);
 	const tasks = {};
 	if (raw.tasks !== undefined && raw.tasks !== null) {
 		if (typeof raw.tasks !== "object" || Array.isArray(raw.tasks)) problems.push('the record\'s "tasks" is not an object of row entries, so no row context was read');
@@ -821,6 +829,30 @@ function staleWorkEntries(work, rows) {
 // The moment a goal state was set, to the second. A day alone cannot say how long a goal has stood, and the
 // reminder that a goal has been active for hours reads its age from this stamp. A caller that hands its own
 // stamp keeps it, which is what makes a test and a back-dated record possible.
+// The goal line an answer speaks: the state, the reason the record gives with it, the hand that set the state and
+// the moment it was set, and the session that holds the change. The hand and the moment are quoted whatever the
+// state is, because the question a reader asks of a goal that is not moving is whose state this is and how long
+// ago it began: a block the agent set is one his next message lifts, a pause he chose himself is one his words
+// leave alone. A record written before those fields were kept says the hand and the moment are not named, rather
+// than inventing an agent and an hour.
+function goalLine(goal) {
+	const g = goal || {};
+	const state = String(g.state || "");
+	if (state === "") return "goal: none recorded for this change";
+	const reason = flat(g.reason);
+	const who = String(g.set_by || "");
+	const when = String(g.set_at || "");
+	const day = String(g.at || "");
+	// A record written before the second was kept still knows the day, and the day is quoted rather than passed
+	// over as unknown - but it is quoted as the day it is, so nobody reads an age out of it and calls it exact.
+	const moment = when !== "" ? when : (day !== "" ? day + " (the day the record holds, no second)" : "a moment this record does not name");
+	const holder = String(g.holder || "");
+	return "goal: " + state + (reason !== "" ? " - " + reason : "")
+		+ " (set by " + (who !== "" ? who : "a hand this record does not name")
+		+ " on " + moment + ")"
+		+ (holder !== "" ? ", held by session " + holder : "");
+}
+
 function goalStamp(o) {
 	if (typeof o.setAt === "string" && o.setAt.trim()) return o.setAt.trim();
 	return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -1148,7 +1180,7 @@ function pushHand(facts) {
 		lines.push("rows stepped over as blocked: " + blocked.map((b) => String(b.id) + " " + flat(b.reason) + " (" + flat(b.whose) + ")").join("; "));
 	}
 	const goal = f.goal;
-	if (goal && goal.state) lines.push("goal: " + goal.state + (flat(goal.reason) !== "" ? " - " + flat(goal.reason) : "") + (goal.holder ? " (held by session " + goal.holder + ")" : ""));
+	if (goal && goal.state) lines.push(goalLine(goal));
 	lines.push("To close a row: openspec_row_close { change: " + JSON.stringify(String(f.change || "")) + ", row: " + JSON.stringify(String(next.id || "")) + ", evidence: \"<the measurement this Verify line asks for>\" }.");
 	lines.push("To end this pushing while rows stay open: openspec_work { action: \"goal\", change: " + JSON.stringify(String(f.change || "")) + ", state: \"paused\", reason: \"<why>\" } - the reason is what the reader and the next session read. Every further turn brings the same row back; no count of turns ends it.");
 	return lines.join("\n");
@@ -1176,7 +1208,7 @@ function briefingText(facts) {
 	const lines = [VOICE];
 	lines.push("This session has not been told about the open change in this project, so here it is: " + String(f.change || "") + ".");
 	lines.push("tasks: " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open of " + Number(counts.total || 0) + ".");
-	lines.push("goal: " + (goal && goal.state ? goal.state + (flat(goal.reason) !== "" ? " - " + flat(goal.reason) : "") : "none recorded for this change") + ".");
+	lines.push(goalLine(goal) + ".");
 	lines.push("next row " + String(next.id || "") + ": " + flat(next.title || next.id));
 	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
 	lines.push("Asks openspec_work { action: \"next\", change: " + JSON.stringify(String(f.change || "")) + " } for the row with its context, and { action: \"state\", change: ... } for the record of what is attached to it.");
@@ -1754,6 +1786,7 @@ module.exports = {
 	renderAddRow,
 	parseGroups,
 	ACTIONS: ACTIONS,
+	goalLine,
 	MAX_BATCH_CALLS: MAX_BATCH_CALLS,
 	WRITE_ACTIONS: WRITE_ACTIONS,
 	isReadOnlyAction: isReadOnlyAction,

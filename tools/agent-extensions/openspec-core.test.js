@@ -1348,3 +1348,32 @@ test("the goal entry carries the hand and the moment, and a replaced state leave
 	assert.ok(last.goal.history.length <= 8, "the trail is capped, got " + last.goal.history.length);
 	assert.equal(last.goal.history[last.goal.history.length - 1].state, "paused", "the newest cleared state is the last of the trail");
 });
+
+// Row 1.2 of work-resumes-on-the-readers-word: an answer that reports a goal quotes the hand that set the state and
+// the moment it was set. The reader decides from those two whether the state is his to clear - a block the agent
+// set is one his next message lifts, a pause he chose himself is one his words leave alone - and how long the
+// state has stood changes whether clearing it is worth doing at all.
+test("the goal an answer speaks names the hand that set it and the moment, and says so when the record does not (1.2)", () => {
+	const blocked = core.goalLine({ state: "blocked", reason: "the transport is not merged", holder: "session-7", set_by: "agent", set_at: "2026-11-17T06:12:34Z" });
+	assert.match(blocked, /^goal: blocked - the transport is not merged/, blocked);
+	assert.match(blocked, /set by agent/, "the answer names the hand that set the state: " + blocked);
+	assert.match(blocked, /2026-11-17T06:12:34Z/, "and the moment it was set: " + blocked);
+	assert.match(blocked, /held by session session-7/, "and the session that holds the change stays quoted: " + blocked);
+
+	const bare = core.goalLine({ state: "paused", reason: "the reader asked to stop", holder: "session-9" });
+	assert.match(bare, /^goal: paused - the reader asked to stop/, bare);
+	assert.match(bare, /a hand this record does not name/, "no hand is invented for a record that carries none: " + bare);
+	assert.match(bare, /a moment this record does not name/, "no moment is invented either: " + bare);
+	assert.equal(core.goalLine(null), "goal: none recorded for this change", "a change with no goal record says that, and invents nothing");
+
+	// A goal in the state that needs no reason is still reported with its hand and its moment, because the question
+	// "whose state is this" is asked of an active goal too.
+	const active = core.goalLine({ state: "active", reason: "working the loop", holder: "s-1", set_by: "reader", set_at: "2026-11-17T09:00:00Z" });
+	assert.match(active, /set by reader/, active);
+	assert.match(active, /2026-11-17T09:00:00Z/, active);
+
+	// A record written before the second was kept still knows the day it was set: the answer quotes the day and
+	// says it is only a day, so an age is not read out of a stamp that cannot carry one.
+	const oldRecord = core.goalLine({ state: "paused", reason: "the reader asked to stop", at: "2026-11-15", holder: "s" });
+	assert.match(oldRecord, /on 2026-11-15 \(the day the record holds, no second\)/, "the day is quoted, and marked as a day: " + oldRecord);
+});

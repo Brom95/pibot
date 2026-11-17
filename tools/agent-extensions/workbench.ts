@@ -1478,7 +1478,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				const goal = n.record.goal;
 				const lines: string[] = [
 					"next task in " + change + " - " + (n.share.text === "" ? "no checklist at " + relative(root, tasksFile) : n.share.text + " closed") + ", " + n.counts.open + " open of " + n.counts.total + " (the change is " + source + ")",
-					"goal: " + (goal && goal.state ? goal.state + (goal.reason ? " - " + goal.reason : "") + (goal.holder ? " (held by session " + goal.holder + ")" : "") : "none recorded for this change"),
+					core.goalLine(goal),
 				];
 				if (n.row) {
 					lines.push("row " + n.row.id + ": " + n.row.title);
@@ -1512,7 +1512,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				const recordTasks = w.tasks as Record<string, { files: string[]; notes: string[]; block?: { reason: string; whose: string } }>;
 				const entries = Object.keys(recordTasks);
 				const lines: string[] = ["the work record of " + change + " (the change is " + source + ")", "counts: " + (share.text === "" ? "no checklist at " + relative(root, tasksFile) : share.text + " closed, " + counts.open + " open of " + counts.total)];
-				lines.push("goal: " + (w.goal && w.goal.state ? w.goal.state + (w.goal.reason ? " - " + w.goal.reason : "") + ", set " + (w.goal.at || "when it was not recorded") + (w.goal.holder ? ", held by session " + w.goal.holder : "") : "none recorded"));
+				lines.push(core.goalLine(w.goal));
 				lines.push("rows with an entry in the record: " + (entries.length ? entries.join(", ") : "none"));
 				for (const id of entries) {
 					const e = recordTasks[id];
@@ -1581,7 +1581,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 					for (const w of p.waiting) lines.push("  " + w.id + " waits on " + w.waitsOn + ", which is still open: put the rows in order, or open a change for what waits");
 				} else lines.push("open rows that wait on another open row of this change: none - the checklist does not hold that shape");
 				const goal = core.parseWork(recordText).goal;
-				if (goal && (goal.state === "blocked" || goal.state === "paused")) lines.push("goal: " + goal.state + " - " + (goal.reason || "no reason recorded") + ", so this change's work is not being carried on from here");
+				if (goal && (goal.state === "blocked" || goal.state === "paused")) lines.push(core.goalLine(goal) + ", so this change's work is not being carried on from here");
 				const ready = !p.noVerify.length && !p.waiting.length && !totals?.failed;
 				const nextRow = ready && p.open ? core.nextTask(tasksText, recordText).row : null;
 				lines.push("answer: " + (ready ? "ready - " + (nextRow ? "work row " + nextRow.id + " first" : "nothing is open") : "not ready: the parts named above are what has to be fixed before the first row of work"));
@@ -1626,7 +1626,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			const after = core.parseWork(written.text || "");
 			const share = core.shareOf(core.countRows(tasksText));
 			const lines = ["the record for " + change + " was written at " + relative(root, file) + " (" + (share.text === "" ? "no checklist read" : share.text + " closed") + ")"];
-			if (after.goal) lines.push("goal: " + after.goal.state + (after.goal.reason ? " - " + after.goal.reason : "") + ", set " + after.goal.at + (after.goal.holder ? ", held by session " + after.goal.holder : ""));;
+			if (after.goal) lines.push(core.goalLine(after.goal));
 			if (after.goal && after.goal.state === "active" && !after.goal.holder) {
 				lines.push("the holder is unnamed: this process was given no session to name, and the next call that knows one writes it into the record");
 			}
