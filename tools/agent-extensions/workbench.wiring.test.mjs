@@ -131,7 +131,7 @@ test("the extension registers exactly the ten tools the project keeps", () => {
 	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"].sort());
 });
 
-test("and it subscribes to the two events its guards need", () => {
+test("and it subscribes to the events its guards and its settle probe need", () => {
 	const events = [];
 	activate({ registerTool: () => undefined, on: (name) => events.push(name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
@@ -139,8 +139,8 @@ test("and it subscribes to the two events its guards need", () => {
 	});
 	assert.deepEqual(
 		events.sort(),
-		["agent_before_settle", "agent_settled", "before_agent_start", "tool_call"],
-		"tool_call for the two pointers, before_agent_start for the work briefing, agent_before_settle for the loop that keeps a run at its change, agent_settled for the armed restart"
+		["agent_before_settle", "agent_end", "agent_settled", "before_agent_start", "tool_call"],
+		"tool_call for the two pointers, before_agent_start for the work briefing, agent_end and agent_before_settle and agent_settled for the settle events whose arrival the loop and the probe write down"
 	);
 });
 
@@ -2467,4 +2467,44 @@ test("the change the record holds active survives the death of the host that hel
 	assert.match(remembered.say, /other-change/, "a session that remembers carries the change it remembers: " + remembered.say);
 	assert.match(got.say, /held-change/, "while a session that remembers nothing carries the change the record holds active: " + got.say);
 	rmSync(root, { recursive: true, force: true });
+});
+
+// Row 5.4 of work-resumes-on-the-readers-word: the boundary a run ends on has to be named, not assumed. pi's docs
+// draw two settle events after a run - agent_end, then the actionable agent_before_settle, then agent_settled - and
+// they say an aborted run goes from agent_end straight to agent_settled, skipping the actionable one. Which of
+// those reaches this extension for a run a bridge drove is not a claim to reason out but a line to read, so the
+// extension writes one arrival line per settle event, at the entry of each handler, before its guards: a reading of
+// the journal for one pid then says which arrived, and a missing line means the event never came.
+test("the extension writes an arrival line for each settle event, at the entry and before its guards (5.4)", async () => {
+	const f = fakeDeps();
+	const handlers = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+	assert.ok(handlers.agent_end, "the extension subscribes to agent_end: " + Object.keys(handlers).join(", "));
+	await handlers.agent_end({ type: "agent_end", messages: [] }, { cwd: "/tmp" });
+	let logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-settle: agent_end/, "agent_end writes that it arrived: " + logged);
+
+	// The actionable boundary: the arrival line comes before the guards, so a boundary that reaches the handler and
+	// then asks for nothing still shows that pi handed it over at all. That is the difference a journal cannot draw
+	// today between a boundary never delivered and a boundary that decided to be quiet.
+	const quiet = "/tmp/definitely-not-an-openspec-root-" + process.pid + "-5-4";
+	await handlers.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } }, { cwd: quiet });
+	logged = f.calls.log.join("\n");
+	const lines = f.calls.log.map((c) => String(c));
+	const arrived = lines.findIndex((l) => /openspec-settle: agent_before_settle/.test(l));
+	const decided = lines.findIndex((l) => /openspec-work-loop:/.test(l));
+	assert.ok(arrived !== -1, "the actionable boundary writes that it arrived: " + logged);
+	assert.ok(decided !== -1, "and writes the decision it took: " + logged);
+	assert.ok(arrived < decided, "the arrival comes first, before the guards: " + JSON.stringify(lines.slice(arrived, decided + 1)));
+
+	// A boundary pi closes from the harness side still writes its arrival line, and names whose decision it was.
+	await handlers.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: false } }, { cwd: quiet });
+	logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-settle: agent_before_settle/, "the arrival line stands even when pi says the conversation cannot continue: " + logged);
+
+	// And the final, notification-only boundary writes its own arrival, which is the line that shows a run ended by
+	// the abort path: agent_end reached, agent_before_settle not, agent_settled reached.
+	await handlers.agent_settled({ type: "agent_settled" }, { cwd: quiet });
+	logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-settle: agent_settled/, "the final boundary writes that it arrived: " + logged);
 });

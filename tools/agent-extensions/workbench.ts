@@ -2080,8 +2080,20 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// an endless loop", and they are right - so the decision belongs to the state of the work and its record,
 		// and every hand names the one call that ends the pushing. An aborted run never reaches this boundary:
 		// pi goes from agent_end to agent_settled, skipping it (docs, the lifecycle diagram).
+		// Row 5.4 of work-resumes-on-the-readers-word: the boundary a run ends on is named, not assumed. pi's
+		// lifecycle draws agent_end, then the actionable agent_before_settle, then agent_settled, and its docs say an
+		// aborted run goes from agent_end straight to agent_settled, skipping the middle one. Which of the three
+		// reaches this extension for a run the bridge drove is a line to read rather than a claim to reason out, so
+		// each settle event writes one arrival line at the entry of its handler, before its guards: a reading of one
+		// pid's window then says which arrived, and a missing line means the event never came. Without these lines a
+		// quiet run and an undelivered boundary look identical in the journal, which is how this question stayed open
+		// for three hours of a session holding an active goal.
+		pi.on("agent_end", async () => {
+			deps.log("openspec-settle: agent_end reached");
+		});
 		const push = boundaryContinue(deps, work);
 		pi.on("agent_before_settle", async (event: any, ctx: any) => {
+			deps.log("openspec-settle: agent_before_settle reached");
 			if (event && event.context && event.context.canContinue === false) {
 				// pi itself closed the option to continue. That is a decision the boundary did not get to make,
 				// and it is the one a reader asks about when the work stood still: write it, and say where it came
@@ -2102,6 +2114,12 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
 		// pi's final boundary - after the answer this run wrote has been delivered.
 		const settled = hostSettledGuard(deps, host);
-		pi.on("agent_settled", async (event: any, ctx: any) => settled(event, ctx));
+		pi.on("agent_settled", async (event: any, ctx: any) => {
+			// The arrival line is written here too: agent_end reached, agent_before_settle not reached and
+			// agent_settled reached is the shape of a run pi ended as aborted, and it is only readable if all three
+			// events speak when they come.
+			deps.log("openspec-settle: agent_settled reached");
+			return settled(event, ctx);
+		});
 	}
 }
