@@ -34,7 +34,9 @@
         "The insert point is computed inside renderAddRow in openspec-core.js; the existing tests pin the row's number, its indent and the refusal of an unknown group, and pin nothing about where in the file the row goes - that is why the defect survived.",
         "The insert point wanted: the end of the named group's block - the heading, its row lines and their deeper-indented continuation lines, up to the next heading or the next row.",
         "Put a hand-written comment line inside a group in the fixture: it proves the write touches only the block it was asked to extend and leaves the reader's own lines where they are.",
-        "Sighting count for the report: three times in a month; in the change before this one the checklist had to be rewritten whole through the door to fix it by hand."
+        "Sighting count for the report: three times in a month; in the change before this one the checklist had to be rewritten whole through the door to fix it by hand.",
+        "Fourth and fifth sighting of this defect, both on 2026-11-18: the change before this one needed its checklist rewritten whole because a row asked for the second group landed under the third, and in THIS change the door put row 1.2 under the second group's heading too, so the checklist here was rewritten whole as well.",
+        "A related defect found while writing this row: the work door reads a row-to-row dependency out of the row's own text, so a Verify line that quotes the CLI's mismatch warning - which names a row number inside it - is read as a dependency on that row. The preflight then refused to hand out this row. Keep the warning described rather than quoted in any Verify line, and if a closed row's evidence needs the exact text, keep it in the evidence and expect the preflight to say nothing about a closed row."
       ]
     },
     "2.2": {

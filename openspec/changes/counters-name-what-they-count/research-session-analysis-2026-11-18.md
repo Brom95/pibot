@@ -54,7 +54,9 @@ The same shape appeared twice more in the same session:
 Three instruments in one session, each printing a confident number for a class it did not measure. That is the
 shape that transfers: a counter whose class name promises one thing and whose pattern matches another.
 
-## Two more readings of the same session
+## The same shape, fifth and sixth sighting, in the doors that write and plan
+
+Two more readings of the same session, both about the doors:
 
 **A row landed under the wrong group.** `openspec_write` with `group: "2"` put a row under the third heading; the
 CLI's strict check then warned: `Task "2.2" is under group 3, but its leading number points to group 2`. This is
@@ -62,6 +64,8 @@ the third sighting in a month. The repository already promises the right behavio
 row joins the shape of its checklist", so this is a broken promise, not a missing norm. The tests in
 `openspec-addrow.test.js` pin the row's number, its indent and the refusal of an unknown group - and pin nothing
 about where in the file the row is placed.
+
+**A work door read a dependency out of a quotation.** The preflight refused to hand out a row, saying it waits on another open row. There is no such dependency: the row's own Verify line quoted the CLI's mismatch warning, and that warning names a row number inside it. The extractor matched a number in a quotation. A second row in the same change was placed under the wrong group heading by the same door on the same day, which is the fourth and fifth sighting of the placement defect.
 
 **A refused shell line took a commit with it.** A chained line mixing a guarded `openspec validate` with
 `git add -A && git commit` was refused by the guard, which is right, and the commit silently did not happen. I

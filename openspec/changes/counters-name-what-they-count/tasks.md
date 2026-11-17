@@ -9,10 +9,10 @@
 ## 2. The doors place a row and refuse a line honestly
 
 - [ ] 2.1 A written row lands under the group heading its call named
-  Verify: node --test over the row door's own test answers `fail 0` after a red run that writes one row into the second group and one into the third group of a two-group fixture and reads the file order back; and the strict check of this change prints no line saying a row's leading number points to a different group - the warning text it printed on 2026-11-18 was: Task "2.2" is under group 3, but its leading number points to group 2
+  Verify: node --test over the row door's own test answers `fail 0` after a red run that writes one row into the second group and one into the third group of a two-group fixture and reads the file order back; and the strict check of this change reports no mismatch between a row's leading number and the group heading above it, which is the warning this project's checklist met twice on 2026-11-18
 
 - [ ] 2.2 The refusal says the whole line was refused
-  Verify: the extension test that pins the guard's answer today fails first for the missing sentence and then answers `fail 0`; the refusal names the tool to call instead and says that commands chained after the guarded verb did not run; measured against this session: the refusal at call #3167 silently lost a chained `git add -A && git commit`, which the next command's log showed missing
+  Verify: the extension test that pins the guard's answer today fails first for the missing sentence and then answers `fail 0`; the refusal names the tool to call instead and says that commands chained after the guarded verb did not run; measured against this session: the refusal at call number 3167 silently lost a chained commit, which the next command's log showed missing
 
 ## 3. The reading re-taken beside the old one
 
