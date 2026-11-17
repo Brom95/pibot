@@ -47,12 +47,12 @@ none, in the last group the file holds. When several rows are written into one c
 heading of the group its call named, in the order that file's groups are written in, and the strict check of the
 checklist SHALL find nothing to say about a row number and a group that disagree.
 
-#### Scenario: a file that indents its Verify line keeps that indent
+#### Scenario: A file that indents its Verify line keeps that indent
 
 - **WHEN** a row is written into a checklist whose Verify lines are indented by two spaces
 - **THEN** the new row's Verify line carries the same two spaces, and the file parses as it did before
 
-#### Scenario: the number follows the group
+#### Scenario: The number follows the group
 
 - **WHEN** a row is added to a group that already holds three rows
 - **THEN** the new row carries the group's next number, and no existing row is renumbered
