@@ -2636,3 +2636,29 @@ test("a pause the reader chose survives his next message (3.2)", async () => {
 	assert.match(text, /1\.2 .*awaits his word on which change to archive first \(the reader\)/s, "and names the row nobody can work from this side, with the hands it is in: " + text.slice(0, 600));
 	rmSync(root, { recursive: true, force: true });
 });
+
+// Row 3.3 of work-resumes-on-the-readers-word: the clearing at the start of a run answers to the hand the record
+// names, and the door that writes a goal state had no way to name his. A rest the reader chose was stamped as the
+// agent's own, so his next message would have lifted a state that was never his to lift.
+test("the door records whose hand set the goal (3.3)", async () => {
+	const f = fakeDeps();
+	const root = workProject("delta-change");
+	const w = tool(f, "openspec_work");
+	const wrote = await w.execute("h1", { action: "goal", change: "delta-change", state: "paused", reason: "he asked for a pause to think about the archive", whose: "the reader", project: root });
+	assert.ok(!/refused/.test(JSON.stringify(wrote.details || {})), "the door takes his hand: " + text(wrote));
+	const rec = readWork(root, "delta-change");
+	assert.equal(rec.goal.set_by, "the reader", "and the record says whose rest this is: " + JSON.stringify(rec.goal));
+
+	const handlers = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+	await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: "carry on with what you can" }, { cwd: root });
+	const rec2 = readWork(root, "delta-change");
+	assert.equal(rec2.goal.state, "paused", "his word does not speak over a pause his own hand set: " + JSON.stringify(rec2.goal));
+	assert.equal(rec2.goal.set_by, "the reader", "and the hand is still his: " + JSON.stringify(rec2.goal));
+
+	const refused = await w.execute("h2", { action: "goal", change: "delta-change", state: "blocked", reason: "a hand nobody recognises", whose: "the moon", project: root });
+	assert.match(text(refused), /the reader/, "an unrecognised hand is refused naming the hands the record answers to: " + text(refused));
+	const rec3 = readWork(root, "delta-change");
+	assert.equal(rec3.goal.set_by, "the reader", "and a refused write changes nothing in the record: " + JSON.stringify(rec3.goal));
+	rmSync(root, { recursive: true, force: true });
+});

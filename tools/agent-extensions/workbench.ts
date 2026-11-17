@@ -1530,7 +1530,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				files: { type: "array", items: { type: "string" }, description: "For note: the paths this row touches, as paths - the files a session would otherwise go and find again. Stored against the row's number in the record, never in the checklist." },
 				notes: { type: "array", items: { type: "string" }, description: "For note: what the row needs that its Verify line does not say - a trap in it, an invariant to hold, the seam to use - one short sentence each. These travel with the row to whoever works it next." },
 				reason: { type: "string", description: "For block and for goal: why. A blocked row's reason and a blocked or paused goal's reason are what /status quotes and what the next session reads first; a state set without one is refused." },
-				whose: { type: "string", description: "For block: whose hands the row is in - the reader, another change, another row. It is what makes a block an end rather than a pause." },
+				whose: { type: "string", description: "For block: whose hands the row is in - the reader, another change, another row. It is what makes a block an end rather than a pause. For goal: the hand that set the state - \"the reader\" when his word chose it, a pause he asked for or a rest he agreed to; left out (or \"agent\") when your own judgement did. The clearing at the start of his next run answers to this name, and an unrecognised one is refused rather than guessed." },
 				state: { type: "string", enum: ["active", "blocked", "paused", "interrupted"], description: "For goal: the state to set. active means the work is being carried on, and one project holds one active goal; blocked means it cannot be carried on from this side and names a reason; paused means someone with a hand on it chose to stop it; interrupted is the one you set when you stop working in order to answer the reader in prose - it names the reason and the row it leaves open, and it is what a turn ending with prose is allowed to end on." },
 			},
 			required: ["action"],
@@ -1697,6 +1697,21 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 					{ refused: true, ran: false },
 				);
 			}
+			// Row 3.3 of work-resumes-on-the-readers-word: the hand that set a goal state is the fact the clearing at
+			// the start of a run answers to - his word lifts a rest the agent declared and leaves a rest he chose
+			// standing. Two names are recognised; a third is refused rather than guessed, because guessing one decides
+			// silently whether his next message lifts the rest.
+			let goalHand = "agent";
+			if (action === "goal") {
+				const named = String(params.whose || "").trim();
+				if (named !== "" && named !== "agent" && named !== "the reader") {
+					return textResult(
+						"openspec_work: the hand that set a goal state is either left out - your own judgement, written as \"agent\" - or named \"the reader\" when his word chose it: got " + JSON.stringify(named) + ". Nothing was written.",
+						{ refused: true, ran: false, hands: ["agent", "the reader"] },
+					);
+				}
+				goalHand = named === "" ? "agent" : named;
+			}
 			if (action === "goal" && String(params.state || "") === "active") {
 				const others = goals.filter((g) => g.state === "active" && g.change !== change);
 				if (others.length) {
@@ -1714,7 +1729,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			// states which of the two the lines below read, and TypeScript cannot see the either/or it keeps.
 			const written = core.renderWork(
 				recordText,
-				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: sessionName(deps, ctx), setBy: "agent", at: new Date().toISOString().slice(0, 10) },
+				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: sessionName(deps, ctx), setBy: goalHand, at: new Date().toISOString().slice(0, 10) },
 				rows,
 			) as unknown as {
 				error?: string;
