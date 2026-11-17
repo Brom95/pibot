@@ -1077,7 +1077,13 @@ test("live: every open row of this repository's own checklist answers its criter
 		const tasksPath = path.join(base, name, "tasks.md");
 		if (!fs.existsSync(tasksPath)) continue;
 		const all = core.parseTasks(fs.readFileSync(tasksPath, "utf8"));
-		const rows = where === "open" ? all.filter((r) => !r.done) : all;
+		// A finished change is not a missing checklist. Measured 2026-11-18, the day this repository's own change
+		// reached 6 of 6 rows closed: the live check answered "at least one row was read out of a real checklist",
+		// because it asked only for open rows and the only open change had none. The shape being checked - every row
+		// carries its criterion, unlabelled - belongs to the file, not to the state of the work, so a change with
+		// nothing left to do is read whole.
+		const open = all.filter((r) => !r.done);
+		const rows = where === "open" ? (open.length ? open : all) : all;
 		for (const r of rows) {
 			rowsRead += 1;
 			assert.ok(r.verify.length > 0, where + " row " + r.id + " of " + name + " answers no criterion, and its title is: " + r.title.slice(0, 120));
