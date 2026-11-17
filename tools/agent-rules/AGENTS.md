@@ -37,7 +37,11 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    to end. While a change is open, a run that stops owes him the work record and an honest report of what waits on
    whose hand - not an analysis. From its result, offer him the tool or the skill
    that would improve or speed his work - a wrapper over repeated shell calls, or one call that replaces several
-   - and say for each what it is meant to improve and how that will be checked. What the analysis names is the
+   - and say for each what it is meant to improve and how that will be checked. The analysis also takes stock of
+   what the session already used - the tools, skills and rules it reached for - and says for each whether it is
+   kept, reworked, narrowed, widened or retired, and what would change in it: a list of new things alone is not
+   an analysis. The reader's word of 2026-11-17 is that reworking what already exists is usually the finding
+   worth having, and the cheapest one. What the analysis names is the
    shape of the friction, not this project's name for it: for each finding write down the act that repeats in any
    similar project, and leave out what only this machine has. A tool whose trigger is a proper noun of one
    repository is a script, not a tool: the arguments it takes - the unit, the pattern, the window, the artifact -

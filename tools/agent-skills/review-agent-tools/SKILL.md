@@ -25,6 +25,13 @@ re-argue a number that is still reproducible.
 
 ## The checklist
 
+Before this checklist reaches for anything new, it takes stock of what the session already used: for every tool,
+skill or rule the session actually reached for, say whether it is kept, reworked, narrowed, widened or retired,
+and what would change in it. The cheapest remedy in a session is usually a change to a tool already in it - two
+call shapes that should have been one, a hazard the tool could absorb instead of leaving to a note - and a review
+that lists only new candidates has skipped it. The items below then judge what is proposed, new or existing, on
+the same grounds.
+
 1. **Does the description name the call it replaces?** The single highest-value line a wrapper's description can
    carry: "this answers what `git log --stat` would answer; reaching for the shell here is what this tool is
    for". Name the shell commands in words. A tool whose description never mentions the alternative it is

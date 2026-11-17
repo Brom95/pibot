@@ -1,0 +1,13 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "The change before this one archived at 14:41 as 2026-11-17-work-resumes-on-the-readers-word (30 rows closed, specs updated: 7 added, 1 modified), and the reader's standing instruction of 2026-11-17 is to work the changes until they are all archived. This one holds a proposal only (commit dfb4fd7): the next steps are its spec delta, design and checklist, and the reader chose it himself at the question door at 14:23 when he picked \"Отдельное изменение\" for moving the run-ending policy out of the Go bridge.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T11:40:08Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "history": []
+  },
+  "tasks": {}
+}

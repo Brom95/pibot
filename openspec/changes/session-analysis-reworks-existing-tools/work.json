@@ -1,0 +1,27 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "install.sh"
+      ],
+      "notes": [
+        "The source of truth is tools/agent-rules/AGENTS.md; the copy at ~/.pi/agent/AGENTS.md is the installer's, and its first line is the marker that says so - drop that line and the installer calls the copy unowned and leaves it alone.",
+        "Do not run the full installer for this: it can restart the bridge, which is the reader's deploy decision. Bringing the copy into line by hand and reading the installer's own --check verdict afterwards is the shape this row can be closed on.",
+        "The running host already read the old text, so the widened duty reaches the next process, not this one. Say that in the report rather than implying the current session reads rules it did not load at start.",
+        "Wording to keep: the duty lands inside rule 3, beside the sentence that offers him the tool or the skill, and the words for the stock-taking are kept, reworked, narrowed, widened, retired - the same five the spec delta uses."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-skills/review-agent-tools/SKILL.md"
+      ],
+      "notes": [
+        "Rule 3 points at this skill for any review of the tool surface, so the duty has to sit in the part of the checklist that lists what an analysis must offer, not in a new trailing paragraph nobody reads.",
+        "Tonight supplies the case to test the widened duty against, and it is a case about an existing tool, not a new one: one journal tool was read in six different shapes in one session (state, find, count, fold, around, and twice with the quoted-payload counting trap separating anchor from non-anchor reads). The rework the duty would ask for is named by the arguments it already takes - unit, pattern, window, action - and the check is whether the reading of a repeated question drops from two calls to one.",
+        "The skill is installed by the installer into ~/.pi/agent/skills; the row is only closed when source and installed copy are byte-identical, so md5 of both goes in the evidence."
+      ]
+    }
+  }
+}
