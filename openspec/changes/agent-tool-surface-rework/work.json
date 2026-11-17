@@ -84,15 +84,37 @@
       "files": [
         "tools/agent-extensions/workbench.ts",
         "tools/agent-extensions/tool-surface-budget.test.mjs",
-        "tools/agent-extensions/workbench.wiring.test.mjs",
-        "tools/agent-rules/AGENTS.md"
+        "tools/agent-rules/AGENTS.md",
+        "/home/brom/.pi/agent/extensions/workbench/index.ts",
+        "/home/brom/.pi/agent/AGENTS.md"
       ],
       "notes": [
         "pi release 1.5.2, docs/extensions.md section \"Tool Exposure\" (read 2026-11-17): exposure \"deferred\" keeps a door registered and callable - a codemode script reaches it the moment it is registered - while leaving it undeclared to the model, and the built-in tool_search ranks undeclared doors and declares a match for the next call. namespace { name, aliases, description, instructions }: the description is listed under one heading, the instructions are not sent and are read with describeNamespace(name).",
         "Measured 2026-11-17 over this machine's own session transcripts (48 files, 12 projects, 14732 tool calls, 30 days): openspec_project 0 calls, openspec_install_update 0, openspec_install_state 0. Their cost from the budget test's own measure(): 1983 + 1322 + 1057 = 4362 characters of the 36721 every request pays. Deferring them satisfies the 34000 total bound with no prose cut at all.",
         "Measured in the same window: tool_search 119 calls and the MCP doors it found called over 200 times; codemode 2224 calls; pi_lens_activate_tools (a hand-made activation meta-tool) 0 calls. That is why this row adds no meta-tool and routes discovery through the built-ins.",
         "Trap: pi warns once, not every time, when neither tool_search nor codemode is active and non-direct doors exist - then a deferred door is unreachable to the model. settings.json on this machine carries defaultTools [\"+codemode\", \"+tool_search\"] (read 2026-11-17). The visible doors' text must therefore name the hidden door's exact call, and the rules file already does for stores (openspec_project action=stores) and for init (openspec_project).",
-        "Wiring tests already quote sentences out of these descriptions (7.1, 7.2, 7.3, 13, 4.1, 6.1): when a hidden door's text moves into namespace instructions, the sentence a test quotes must move with it or the test moves, and the refusal that sends a caller to that door must keep naming it."
+        "Wiring tests already quote sentences out of these descriptions (7.1, 7.2, 7.3, 13, 4.1, 6.1): when a hidden door's text moves into namespace instructions, the sentence a test quotes must move with it or the test moves, and the refusal that sends a caller to that door must keep naming it.",
+        "The deferral is installed: tools/agent-environment/agent-env.sh install reported the workbench copies `same` (5 identical, 0 differ, 0 absent) and the rules file installed (source and copy both md5 ffeb890b). Commits 8efdae2 (code) and b8553cd (record).",
+        "A NEW pi process is what loads the new surface; a running pi keeps the tools it started with. The process that wrote this note still sees all ten doors declared, so the live reading could not be done from it - the session was restarted for exactly that.",
+        "The live reading has two candidate paths and both must be tried, in this order: (1) tool_search with a query in the words an agent would type - \"openspec store list\", \"openspec templates\", \"openspec version update\" - which should declare the deferred door for the next call; (2) a codemode script calling tools.openspec_project({ action: \"stores\" }) directly, which works the moment the door is registered. Measured 2026-11-18: tool_search 119 calls and codemode 2224 calls over 30 days, so path 2 is the one the agent already walks.",
+        "What to read back after the restart before claiming anything: service_journal action=state answers the agent-side pair (installed copy md5 and write time against the answering process start). Quote that pair, then say which of the two paths the stores question took and how many calls it cost.",
+        "Guard already green and worth not breaking: the budget test's naming guard refuses a deferred door that no always-read text names; the rules paragraph in tools/agent-rules/AGENTS.md (\"Three OpenSpec doors are registered deferred...\") is what satisfies it. If that paragraph is ever trimmed, the guard goes red on purpose."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/journal.live.mjs",
+        "/home/brom/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/"
+      ],
+      "notes": [
+        "Measured 2026-11-18 14:06 in the process restarted for row 2.2: the installed copy is byte-identical to tools/agent-extensions/workbench.ts (md5 210839e7bb08f05acb8681db3744ec96), carries exposure \"deferred\" three times and the openspec_setup namespace, and the answering process started 14:06:10 after that file was written 14:00:43 - so the registration text is loaded.",
+        "All ten doors were nevertheless still declared to that resumed process: tool_search answered \"No matching tools found.\" to four different queries, including the exact name `openspec_project`. pi's own searchAndLoad (dist/extensions/tool-search/tool.js) filters candidates by isSearchable(exposure) AND !active.includes(name), so an empty candidate list is what an all-active session returns. The resumed session keeps its loadout because pi stores the initial prompt and tool set in the transcript's first system message - docs/extensions.md, \"Dynamic Tool Loading\".",
+        "The path that did work in one call: a codemode script calling tools.openspec_project({ action: \"stores\" }) returned {\"stores\": [], \"status\": []} with no search. A deferred door is callable from a script the moment it is registered, whatever the session's declared set looks like.",
+        "describeNamespace(\"openspec_setup\") answers from a codemode script with the class description and the instructions, which is how a script reaches the long guidance without the description carrying it.",
+        "What is still unmeasured, and this row exists to measure it: in a session that starts fresh after the deferral, how many of the extension's doors pi declares (expected: 7 declared of 10 registered) and what the request actually costs then. Do it in a NEW session (a new chat through the bridge, or a one-shot `pi -p` in this project directory), not in a resumed one.",
+        "Trap for whoever works it: the extension cannot read the declared set from a codemode script (ALL_TOOLS entries carry no exposure field here), so the count has to come from the extension's own session-start view (pi.getActiveTools() and pi.getAllTools()) and reach an answer or a log line, or from the transcript's tool entries."
       ]
     }
   }
