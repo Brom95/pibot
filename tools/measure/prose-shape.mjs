@@ -22,7 +22,12 @@ export const TELL_LIST_DATE = "2026-11-17";
 // Words that end like a Russian verbal noun but are ordinary terms of this trade, not канцелярит: sighted on
 // 2026-11-17 in this machine's own reports, where «предложение» means a sentence and «соединение» is a
 // networking term. The list grows from sightings, which is why the tool prints the date of its reading.
-const VERBAL_NOUN_STOPS = /(наци|ситуаци|акци|станци|инфекци|функци|верси|мелоди|эмоци|традици|пози|специ|территори|ауди|истори|матери|привилеги|предложени|соединени)/i;
+// Stop words: nouns that end like a deverbal nominalisation but name a thing of the trade. The list grows only
+// from a sighting in this machine's own text, with the sighting named: «сообщение» is what the bridge sends,
+// «несовпадение» is the state service_journal reports between an artifact and a process (both sighted in the
+// analysis report of 2026-11-18). «изменение» is deliberately absent: stopping it would hide «внесение
+// изменений», the shape this tell exists to find.
+const VERBAL_NOUN_STOPS = /(наци|ситуаци|акци|станци|инфекци|функци|верси|мелоди|эмоци|традици|пози|специ|территори|ауди|истори|матери|привилеги|предложени|соединени|сообщени|несовпадени)/i;
 
 // No `\b` around Cyrillic: in JavaScript `\w` means [A-Za-z0-9_], so a Cyrillic word has no word boundary at
 // all. Measured in this tool's own first green run: with `\b` in place every Russian pattern matched nothing,
@@ -113,7 +118,17 @@ function verbalNounTell(text) {
 	const runs = [];
 	for (const hit of found) {
 		const run = runs[runs.length - 1];
-		const gapWords = run ? text.slice(run.end, hit.start).trim().split(/\s+/).filter(Boolean).length : 99;
+		const gap = run ? text.slice(run.end, hit.start) : "";
+		const gapWords = run ? gap.trim().split(/\s+/).filter(Boolean).length : 99;
+		// A chain is a shape inside one sentence. Measured 2026-11-18 on this repository's own analysis report:
+		// the run joined «сообщения коммитов» at the end of one sentence with «Открыл изменение» at the start of
+		// the next, because only a word gap was checked. A terminator followed by the start of a new sentence -
+		// a capital, a quote or a dash - breaks the run. A dot inside a number («1.5») or an abbreviation
+		// («т. д.») does not, since the next word is not the start of a sentence.
+		if (run && endsSentence(gap)) {
+			runs.push({ start: hit.start, end: hit.end, hits: 1 });
+			continue;
+		}
 		if (run && gapWords <= 4) {
 			run.end = hit.end;
 			run.hits += 1;
@@ -136,6 +151,11 @@ function verbalNounTell(text) {
 
 function m0text(text, span) {
 	return text.slice(span.start, span.end);
+}
+
+// The end of a sentence: a terminator, then whitespace, then the beginning of the next sentence.
+function endsSentence(gap) {
+	return /[.!?…]+\s+(?:["«»„“”'()—-]*[А-ЯЁA-Z])/.test(gap) || /[.!?…]+\s*$/.test(gap);
 }
 
 export function shapeOf(markdown, lang) {

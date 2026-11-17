@@ -67,6 +67,36 @@ test("sentence shape is measured, and a long sentence is the finding rather than
 	assert.equal(shape.sentences.over25Words, 1, JSON.stringify(shape.sentences));
 });
 
+test("a chain of verbal nouns does not cross a full stop (1.3)", () => {
+	// Sighted three times, last on 2026-11-18 in this repository's own analysis report, where the detector read
+	// «...имя попадает в сообщения коммитов. Открыл изменение counters-name-what-they-count» as one chain:
+	// two nouns that never shared a sentence. The words are taken from that report, not invented.
+	const shape = shapeOf("Эта цифра тоже завышена, потому что имя попадает в сообщения коммитов. Открыл изменение counters-name-what-they-count: пять пунктов.", "ru");
+	assert.equal(shape.tells.verbalNounStack, 0, JSON.stringify(shape.matches));
+});
+
+test("and a chain inside one sentence is still marked (1.3)", () => {
+	const shape = shapeOf("Нужно начать реализацию процесса осуществления плана мероприятий дальше.");
+	assert.equal(shape.tells.verbalNounStack, 1, JSON.stringify(shape.matches));
+});
+
+test("a warning about a mismatch names a thing here, it is not a nominalisation (1.3)", () => {
+	// Taken word for word from the analysis report of 2026-11-18, where the phrase named the strict check's own
+	// warnings about a row's number and its group heading. Both words are terms of this machine's trade, so this
+	// is the kind of sighting the stop list grows from - while «внесение изменений» stays markable.
+	const shape = shapeOf("В заметке стоит мера: предупреждений о несовпадении группы и номера - ноль на изменение.", "ru");
+	assert.equal(shape.tells.verbalNounStack, 0, JSON.stringify(shape.matches));
+});
+
+test("a message is a message in this machine's own trade, not a nominalisation (1.3)", () => {
+	// Sighted 2026-11-18: «сообщение» is the thing the bridge sends, and in one sentence it chained with
+	// «изменение» - both terms of this trade, neither канцелярит. The stop list grows from this sighting;
+	// «изменение» does not join it, because stopping it would also hide «внесение изменений», the shape the
+	// tell exists to find.
+	const shape = shapeOf("Сообщения коммитов и изменения журнала лежат в одном месте.", "ru");
+	assert.equal(shape.tells.verbalNounStack, 0, JSON.stringify(shape.matches));
+});
+
 test("the report names the date of the tell list and puts character count as context, not as a score", () => {
 	const report = shapeReport([shapeOf("Простое предложение здесь.", "ru")]);
 	assert.match(report, new RegExp(TELL_LIST_DATE), report);

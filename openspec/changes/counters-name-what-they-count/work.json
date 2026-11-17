@@ -82,7 +82,11 @@
       "notes": [
         "Sighted three times, the last on 2026-11-18 while measuring this session's own analysis report: the chain matched across a sentence boundary, joining «сообщения коммитов» (end of one sentence) with «Открыл изменение» (start of the next).",
         "Both words are terms of our trade, not канцелярит: «сообщение» is a message, and «изменение» is an OpenSpec change. The previous change's work record carries the same sighting for «изменение» and says why it was not stopped: stopping it would also hide «внесение изменений», which is the shape the tell exists to find.",
-        "Wanted shape: a chain is a chain only inside one sentence, and the stop list grows only from a sighting where the term is unmistakable. The chain is built over match positions today, with nothing about sentence ends in it."
+        "Wanted shape: a chain is a chain only inside one sentence, and the stop list grows only from a sighting where the term is unmistakable. The chain is built over match positions today, with nothing about sentence ends in it.",
+        "The first two fixtures I wrote for this row passed without any change to the instrument: they were invented wording, and the detector never chained those particular words. The row became measurable only when the fixture was copied out of the report that produced the sighting (the phrase 'сообщения коммитов. Открыл изменение' from /tmp/pibot-analysis-report-v1.md). Read the failing text out of the file, do not write it from memory.",
+        "The sentence break lives in endsSentence(gap): terminator, then whitespace, then the start of a sentence (a capital, a quote or a dash), so a dot inside a number or in 'т. д.' does not break a run. verbalNounTell builds runs over match positions; the RU_GENITIVE_STACK half of the same tell is not sentence-bounded - no sighting of a stack crossing a sentence end yet, so it was left alone.",
+        "Risk recorded: 'несовпадени' is an ordinary Russian word, not a proper noun of this tooling. If a later report needs it marked as padding, this stop hides that case. It was added because the sighting in the 2026-11-18 report named the strict check's own warnings about a row number and its group heading.",
+        "VERBAL_NOUN_STOPS now carries a comment naming the sighting behind each recent addition; the list is where the next false positive should be fixed, and 'изменение' stays out of it on purpose so that 'внесение изменений' remains markable."
       ]
     }
   }
