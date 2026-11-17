@@ -2744,3 +2744,40 @@ test("a rest left standing names the check that left it (4.3)", async () => {
 	rmSync(root, { recursive: true, force: true });
 	rmSync(quiet, { recursive: true, force: true });
 });
+
+// Row 7.5 of work-resumes-on-the-readers-word: the reader's words of 2026-11-17 - "Доклад состояния это не причина для
+// прерывания. Прерывание возможно только в следствии неразрешимых вопросов или когда ты плохо отработал на этапе
+// explore и теперь компенсируешь это в ходе работ." The sentence being replaced is the guidance this extension itself
+// injects (workbench.ts:1641), and the misuse it licensed is measured: at 11:31 the session wrote an `interrupted`
+// goal whose reason was a report, and the loop spent four minutes not pushing at three open rows.
+test("the interruption state owes a question or an explore miss (7.5)", () => {
+	const f = fakeDeps();
+	const w = tool(f, "openspec_work");
+	// The rule reaches the agent from three places at once: the description read before the first call, the argument
+	// text read while the call is being composed, and the guideline injected into the system prompt. The union is
+	// what the agent actually reads, so the union is what is asserted here.
+	const d = [w.description, JSON.stringify(w.parameters), (w.promptGuidelines || []).join("\n")].join("\n");
+	assert.match(d, /unresolvable question|question[^.]{0,80}(cannot|nobody)/i, "the description names the first reason the state is honest: " + d.slice(0, 500));
+	assert.match(d, /explore/i, "and the second: a finding the explore stage missed, compensated while working: " + d.slice(0, 500));
+	assert.match(d, /(report|status)[^.]{0,80}(is not|never)/i, "and says that telling him where the work stands is not one of them: " + d.slice(0, 500));
+	assert.doesNotMatch(d, /An answer you write to the reader in prose is an interruption you declare/, "and no longer hands the state to every answer in prose: " + d.slice(0, 500));
+	const stateText = (w.parameters.properties.state || {}).description || "";
+	assert.match(stateText, /report/i, "the state's own argument text says it too: " + stateText.slice(0, 400));
+	const actionText = (w.parameters.properties.action || {}).description || "";
+	assert.match(actionText, /interrupted/, "and the action's own text names the state - before this row it listed only active, blocked and paused: " + actionText.slice(-320));
+	rmSync(f.dir, { recursive: true, force: true });
+});
+
+// Row 5.6 of the same change: "Кроме того, ты волен перезапускать себя столько, сколько тебе нужно" - a standing word,
+// not one tap per need. And today's reading shows why the proof belongs in the description: the ask of 11:11:06 armed
+// the marker, pi was asked to shut down at 11:11:35, and the host started at 10:03:52 was still answering at 11:26
+// (proc 2125572, etimes 4502) - so a session that restarted itself and did not check cannot know whether it did.
+test("the standing word for restarting (5.6)", () => {
+	const f = fakeDeps();
+	const r = tool(f, "restart_own_host");
+	const d = r.description;
+	assert.match(d, /as often as (the work|the session|it|you) needs/i, "the standing permission is carried in the description: " + d.slice(0, 600));
+	assert.match(d, /ten-minute window|window marker/i, "and the guard that still limits the rate: " + d.slice(0, 600));
+	assert.match(d, /md5|which copy|installed copy/i, "and the reading that says whether the new process loaded the installed code: " + d.slice(0, 600));
+	rmSync(f.dir, { recursive: true, force: true });
+});

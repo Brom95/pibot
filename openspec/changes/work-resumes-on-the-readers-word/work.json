@@ -1,11 +1,14 @@
 {
   "goal": {
-    "state": "interrupted",
-    "reason": "Я остановился, чтобы объяснить замер 4.2 простым языком и перезапустить процесс этого сеанса по твоему слову. Открытые строки: 4.2 (нужен твой выбор паузы) и 7.3 (живая половина ждёт нового процесса).",
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).) set by agent",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T08:10:24Z",
+    "set_at": "2026-11-17T08:35:29Z",
     "set_by": "agent",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -14,6 +17,33 @@
         "set_at": "",
         "set_by": "",
         "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "interrupted",
+        "reason": "Я остановился, чтобы объяснить замер 4.2 простым языком и перезапустить процесс этого сеанса по твоему слову. Открытые строки: 4.2 (нужен твой выбор паузы) и 7.3 (живая половина ждёт нового процесса).",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T08:10:24Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the closing of row 4.3",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T08:30:21Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "interrupted",
+        "reason": "Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T08:31:43Z",
+        "set_by": "agent",
+        "left_row": "4.2",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
       }
     ]
@@ -63,8 +93,8 @@
     },
     "4.2": {
       "files": [
-        "tools/agent-extensions/workbench.ts",
-        "openspec/changes/work-resumes-on-the-readers-word/work.json"
+        "openspec/changes/work-resumes-on-the-readers-word/work.json",
+        "tools/agent-extensions/workbench.ts"
       ],
       "notes": [
         "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record.",
@@ -79,7 +109,10 @@
         "The reading to quote then: the record's goal before and after his message with state, reason, set_by and set_at for each; and one row blocked with whose naming his hands, unchanged by his word, with the answer that named those hands.",
         "The first half is already arranged: an agent-set rest is in the record now, and his next message will lift it and write openspec-work-cleared.",
         "Correcting a note that drifted: the claim that an agent-set rest was already in the record was untrue at the time of reading it back - the record's goal carried no setter, no set_at, and its cleared trail was empty (python3 over work.json, 2026-11-17). Half (a) is being arranged now, through the door, with the setter named as the agent.",
-        "The second half needs the reader's own hand and a state he chose: the door now records the setter (commit f0c576e), so a pause he picks in the ask dialog is written with set_by \"the reader\" and must survive his next message - that is the surviving-pause reading, taken at the run after his tap."
+        "The second half needs the reader's own hand and a state he chose: the door now records the setter (commit f0c576e), so a pause he picks in the ask dialog is written with set_by \"the reader\" and must survive his next message - that is the surviving-pause reading, taken at the run after his tap.",
+        "HALF (a) MEASURED LIVE 2026-11-17 11:35. Before his message, the record held: state interrupted, reason the session's own Russian sentence about answering his question, set_by \"agent\", set_at 2026-11-17T08:31:43Z, left_row \"4.2\". After it, the entry his run was met with said, in the extension's own words: \"the goal was resting (interrupted: <the reason, quoted whole>) set by agent; his word returned it to active, and the row it was left on comes back below\", and the same entry carried row 4.2 with its Verify line, its two files and its notes. The record after: state active, set_at 2026-11-17T08:35:29Z, and the history entry keeps the interrupted state with its reason and its setter.",
+        "Why the same clearing did NOT run at 11:13, read from the evidence rather than assumed: at 11:13 the run armed at 11:11:06 had asked pi to shut down, so pi's prompt command was still in flight and the bridge delivered his message into the conversation without a before_agent_start of its own - that run received no entry at all, and the extension logged nothing between 11:11:40 and 11:26 (service_journal find, 0 matched with anchor). At 11:35 the message arrived after a settled run, before_agent_start fired, and the clearing ran first time. Row 4.3's new line is what makes a future case of the first kind name itself instead of leaving the record to speak alone.",
+        "STILL OPEN for half (b): one pause the reader chose himself, written with the setter named as his hand, and proof that his next message leaves it standing. The door can record that setter since commit f0c576e; the arrangement needs his tap in the ask dialog, which is also the only case his own rule of 2026-11-17 leaves open for an interruption - a question nobody here can answer."
       ]
     },
     "4.1": {
@@ -315,6 +348,41 @@
         "The five silent returns in clearAgentRest (workbench.ts, the function at the head of the clearing): locateRoot names no root; activeChanges finds none; the tasks.md read throws; readRecord returns an empty string; and the goal is already active or absent. Every one of them can be the reason a reader's word leaves a rest standing, and none of them leaves a trace.",
         "A sixth possibility is not a return at all: the handler only calls the clearing when it recognised the run as a reader message - `event.messageType === \"user\"` and a non-empty `event.prompt`. pi's own type (dist/core/extensions/types.d.ts:748, BeforeAgentStartUserEvent) says an RPC prompt arrives exactly that way, so the shape is believed; what is not measured is what this bridge actually sent. The new journal line must name messageType and promptChars, so the next live reading settles it rather than this note.",
         "Do not add a second notification path and do not touch the reminder's once-per-run guard from this row: the line belongs to the clearing, which runs before the briefing (row 6.1's guard) and must speak even when the briefing is suppressed - which is exactly the state measured at 11:13 (the previous run read the doors, so sawDoorCall suppressed the entry)."
+      ]
+    },
+    "5.5": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/manager.go",
+        "internal/agent/pi/live.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-17: the reader tapped \"Перезапусти сейчас\"; the extension armed the marker at 11:11:06 and asked pi to shut down at 11:11:35 (\"self-restart: the run settled with the ask armed: pi is asked to shut down now\", journalctl of pibot.service). The host did not end: /proc/2125572 was alive at 11:26 with etimes 4502s, started 10:03:52, and it is the parent of the bash this session runs tools in - so the same host served the reader's next message and the extension code installed at 10:09:50 was never loaded.",
+        "pi's own words on why (dist/modes/rpc/rpc-mode.js:610-620): \"Shut down if an extension requested it and nothing still needs the process: input is attached, no command (including a prompt that has not settled) is being handled, and the session is idle.\" The guard is if (!shutdownRequested || shuttingDown || !inputReady || activeCommands > 0 || !session.isIdle) return, and inputReady is set once at startup (line 679). Which of the three remaining conditions never became true is NOT measured - the extension does not read them.",
+        "The same shape did end a host earlier the same day (2112596 armed 10:02:43, exited 10:03:53, \"self-restart exit chat=123456789: the accepted ask ... is owed to the next process\"), so the request itself is not the broken part; what is missing is any bridge-side guarantee that the host ends when the conversation keeps using it.",
+        "pi's RPC offers no exit or shutdown command - the accepted command list in rpc-mode.js has prompt, abort, bash, compact, new_session and others, none of them an exit - so the bridge's route is the signal: pi's rpc-mode installs SIGTERM/SIGHUP handlers and comments \"Only a repeated signal forces exit during shutdown\", which makes one SIGTERM the graceful path (session_shutdown handlers and cleanup run).",
+        "What the bridge already knows and can reuse: selfwake.go names the marker as $XDG_CACHE_HOME/pibot/self-restart/<first 16 hex of sha256 over the directory pi runs in>.json, and manager.go onProcessExit already reads that marker to decide that a wake-up is owed. The new behaviour belongs at the end of the run, not at process exit, and must send at most one signal per ask - a second signal is what pi calls a forced exit.",
+        "Rows 4.2 and 7.3 are held up by this: their live halves need a host that loaded the extension copy installed at 10:09:50 (md5 8621e059, commits 39b8dce and the 4.3 work). Until a host ends, the unfinished-run mark and the new rest line cannot be read from the journal, and the clearing of an agent-set rest cannot be measured on a live message."
+      ]
+    },
+    "7.5": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's words of 2026-11-17: \"Доклад состояния это не причина для прерывания. Прерывание возможно только в следствии неразрешимых вопросов или когда ты плохо отработал на этапе explore и теперь компенсируешь это в ходе работ.\" The sentence being replaced is the guidance the extension itself injects (workbench.ts:1641, inside the openspec_work description) and the state enum text at workbench.ts:1661 - the agent's rules come from these strings, so fixing the rule means editing the tool, not adding a note.",
+        "Measured misuse the row closes: at 11:31 the session wrote goal interrupted with the reason \"to answer his question and name one terminal command\" - a report, nothing waiting on a hand. The record kept that state until the reader's own message at 11:35 lifted it, so the loop spent 4 minutes not pushing at 3 open rows.",
+        "Keep the mechanical parts untouched: the state still requires a reason and still names the row it leaves open (row 7.1), the clearing still answers to the setter (row 3.1), and a run that ends with prose and declares nothing still leaves the goal active with the open rows read back. What changes is only when declaring is honest."
+      ]
+    },
+    "5.6": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's words of 2026-11-17: \"Кроме того, ты волен перезапускать себя столько, сколько тебе нужно\" - a standing permission, not one tap per need. The extension's own guard (one accepted ask per project directory per ten minutes, PIBOT_SELF_RESTART_WINDOW_MS) is what limits the rate now; the description must not ask him again for something he has already granted.",
+        "What a restart still cannot reload, and the description says: the Go code of the bridge itself - that stays his restart command.",
+        "The proof a restart took effect, measured the hard way today: the ask of 11:11:06 armed the marker and asked pi to shut down at 11:11:35, and the host of 10:03:52 was still serving the chat at 11:26 (proc 2125572, etimes 4502). So the reading owed after every restart is the pair md5 of the installed extension copy against the start time of the process now answering, and the session must report that pair rather than assume it. Row 5.5 is the bridge-side fix for the case where pi never reaches its quiet moment."
       ]
     }
   }
