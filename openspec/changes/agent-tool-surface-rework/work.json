@@ -1,0 +1,69 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "Assembled on the reader's word at 17:34 from this session's review of the tool surface; all four rows are workable now, while the other change's only open row belongs to the reader.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T12:09:32Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "history": []
+  },
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/journal-core.js",
+        "tools/agent-extensions/journal-core.test.mjs",
+        "tools/agent-extensions/journal.wiring.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured 2026-11-17 14:27-14:28: count, then find, then find again, then around, then count with anchor:true for one question about draft-refusal lines; only the fifth answered it - 3 matched, 3 dropped as quoted payload.",
+        "The guard must not hide what it removed: both numbers stay in the answer, beside the window read and the program run.",
+        "Existing tests assert raw counts; each must state which reading it asks for rather than being retuned to the new number.",
+        "The payload trap is why the default flips: a phrase the caller wrote into a logged payload matches, and tonight three of six such matches were the session's own answer text.",
+        "The description of the tool already warns that a shown list is not the count and a ceiling says at least; that invariant survives the merge of around into find."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/journal-core.js",
+        "tools/agent-extensions/journal-core.test.mjs",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "go version -m over the artifact prints vcs.revision and vcs.modified; the modified flag can be honest (an uncommitted documentation tree), and the answer names it as stamped rather than claiming a clean build.",
+        "The agent-side half is already computed in this extension's reboot notice: the loaded copy md5 and the host start stamp. Tonight: 14:25:21 loaded 52b47b7b against a host started 14:21:14, with build stamps read at 14:24:37 and 14:24:38.",
+        "Do not add a tool for this: the state reading already resolves the artifact path from the unit and already reads the artifact bytes for the marker question.",
+        "Keep the trace rule - the answer names the program it ran, so the revision and the md5 are each traceable to a command."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "Measure the whole file, not the tool objects: an extraction that walked per-tool spans undercounted twice tonight, missing descriptions defined in separate parameter-building functions and reporting openspec_work, service_journal and openspec_row_close as zero.",
+        "Tonight per tool, own description only: openspec_query 2502 characters, restart_own_host 1838 for a tool with one action, service_journal 103 with its 14 parameter descriptions as the shape to aim at.",
+        "What must survive a trim is the trap that was measured: openspec_query synonym note (2 of 14 refused calls were the same question asked twice, 127731 and 25508 characters); restart_own_host (one measured no-op where the guard was prose); service_journal (a payload match is not signal).",
+        "A description is what makes a work row say: call this tool with this parameter. A trim that removes an argument meaning trades tokens for later refusals, so the failure message names the largest description and the prose before the traps.",
+        "The extension is installed machine-wide into every project, so the cost is multiplied by every session on the machine, not by this repository."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/installer.test.mjs"
+      ],
+      "notes": [
+        "The installer already holds the map: its check compares installed against source byte for byte and answers differs, same or absent, and names what it installed. Measured 2026-11-17 16:55: 0 differs, 16 up to date, the rules-file line reported installed and the extensions same.",
+        "The surfaces are machine-wide: the extension in the agent extensions directory, the skills in the agent skills directory, the rules file as the agent AGENTS.md. A session in any project reaches the same map.",
+        "Stamp the checkout path at install time and answer absent when it is not present; an invented path sends a session to edit the wrong tree.",
+        "A session working in another project has no door that writes rows into this repository, so this answer is what lets it record the source path in its own row notes instead of losing a defect found in the installed surface.",
+        "The harness-boundary seam is not crossed: the daemon installs nothing; the map comes from the reader running the installer himself."
+      ]
+    }
+  }
+}
