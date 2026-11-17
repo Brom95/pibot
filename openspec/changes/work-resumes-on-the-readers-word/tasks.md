@@ -42,6 +42,23 @@
   Verify: `go test ./internal/ui/telegram/ -run TestAGoalBlockSaysWhoseHandsSetIt` red first, because the status
   wording carries the state and its reason with no setter; the test reads the rendered line for an agent-set block
   and a reader-set pause and asserts the two lines differ in words the reader can act on.
+
+## 5. The boundary that pushes is heard when it decides
+
+- [ ] 5.1 The pushing names its decision at every boundary, including the one that decides nothing.
+  Verify: a measurement, not a test: with one line added at the entry of the `agent_before_settle` handler in
+  `tools/agent-extensions/workbench.ts` (before its guards), the journal carries an `openspec-work-loop:` line naming
+  the decision taken at each boundary of a run whose project holds a change with open rows. Measured today without
+  that line: a three-hour window of exactly such a session answers 2 matches for the string `openspec-work-loop`, both
+  of them that session's own thinking quoted inside `run_block` lines, and no decision line at all.
+- [ ] 5.2 The change a session holds survives the death of the host that held it.
+  Verify: `go test ./internal/openspec/ -run TestTheHeldChangeSurvivesTheDeathOfItsHost` red first against the
+  in-memory value the boundary reads today; and after one accepted self-restart, the boundary answer names the change
+  the record holds active instead of saying no change is held, with the window reading quoted in the note.
+- [ ] 5.3 A run whose change holds open rows and an active goal is followed by one further turn, measured live.
+  Verify: a measurement, not a test: one reading of the journal window after a run ends shows
+  `openspec-work-loop: ...; one further turn asked for` beside the row the pushed turn was handed; the evidence quotes
+  the line, the row number it carried, and the seconds between the boundary and the pushed turn's first line.
 - [ ] 4.2 One live reading of both halves, measured in this project.
   Verify: a measurement, not a test: with a change holding open rows, one agent-set block is cleared by the reader's
   own message and the session record for that run shows the next row carried with its context; the evidence quotes

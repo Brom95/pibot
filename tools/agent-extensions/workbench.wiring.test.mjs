@@ -2180,3 +2180,38 @@ test("a row close on a change with a blocked row leaves the goal where it was (2
 	rmSync(root, { recursive: true, force: true });
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+// Row 5.1 of work-resumes-on-the-readers-word: the boundary is the only place that knows why a run was left
+// alone. Today the paths that decide "ask for nothing" return without a word, so after the fact a quiet hour
+// and a boundary that never fired read the same in the journal - and this session's own diagnosis went wrong
+// on exactly that ambiguity (measured 2026-11-17: three hours of a session holding a change with open rows and
+// an active goal, two matches for the log string in the journal, both of them that session's own thinking).
+test("the boundary writes the decision it took, including the decision that asks for nothing (5.1)", async () => {
+	const nowhere = fakeDeps();
+	const got1 = await boundary(nowhere, makeWorkState(), { project: "/tmp/definitely-not-an-openspec-root-" + process.pid });
+	assert.equal(got1.kind, "none", "a directory with no OpenSpec root asks for nothing: " + JSON.stringify(got1));
+	let logged = nowhere.calls.log.join("\n");
+	assert.match(logged, /openspec-work-loop: none/, "and the asking-for-nothing is still written down: " + logged);
+	assert.match(logged, /no OpenSpec root/, "the line names the reason the reader would ask about: " + logged);
+
+	const askedFor = fakeDeps();
+	const rootQ = workProject("delta-change");
+	const got2 = await boundary(askedFor, makeWorkState(), {
+		project: rootQ, change: "delta-change", messages: askFixture("which change first?", null),
+	});
+	assert.equal(got2.kind, "none", "a standing question to the reader stops the pushing from asking: " + JSON.stringify(got2));
+	logged = askedFor.calls.log.join("\n");
+	assert.match(logged, /openspec-work-loop: none/, "the wait for the reader is a decision, and it is written: " + logged);
+	assert.match(logged, /question/, "naming what it waits on: " + logged);
+	rmSync(rootQ, { recursive: true, force: true });
+
+	const going = fakeDeps();
+	const rootGo = workProject("epsilon-change");
+	const got3 = await boundary(going, makeWorkState(), { project: rootGo, change: "epsilon-change" });
+	assert.equal(got3.kind, "continue", "an open row with an active goal asks for one further turn: " + JSON.stringify(got3));
+	logged = going.calls.log.join("\n");
+	const asks = (logged.match(/one further turn asked for/g) || []).length;
+	assert.equal(asks, 1, "the ask is written once, not once by the decider and again by the handler: " + logged);
+	assert.match(logged, /epsilon-change/, "and that one line names the change it pushed for: " + logged);
+	rmSync(rootGo, { recursive: true, force: true });
+});

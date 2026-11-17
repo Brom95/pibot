@@ -82,6 +82,35 @@
       "notes": [
         "The scenario that a run the reader stopped is not begun again is already written in the existing requirement; keep that answer byte-for-byte and assert it, so the new carry cannot widen into a restart."
       ]
+    },
+    "5.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured 2026-11-17 05:55 in this session: the handler exists at workbench.ts:1889 (pi.on agent_before_settle), pi's own docs name that event, and the installed copy at ~/.pi/agent/extensions/workbench/index.ts is byte-identical (md5 70957ca090042ada...). Still: no openspec-work-loop line in three hours of a session whose change holds open rows and an active goal.",
+        "The silence has two candidate causes and the entry log settles which: (a) the boundary never fires for these runs, or (b) it fires and takes the kind none path, which returns without logging - only kind end and kind continue log today (lines 1899 and 1902).",
+        "Do not read this signal with service_journal anchor:true: the extension's own line arrives quoted inside a pibot line (pi stderr pid=...), and anchor:true drops exactly those. The 3-hour anchor reading answered 1 match, dropped as payload; the fixedString reading without anchor answered 2, both of them this session's thinking quoted in run_block lines."
+      ]
+    },
+    "5.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "This row is the one the reader's question turns on: a goal that is active and open rows that are not closed must produce a further turn, and today nothing in the journal says a further turn was ever asked for.",
+        "The end conditions of the pushing are states, not counts, and this change adds one more: a block the agent set yields to the reader's word (row 3.1), so the pushed turn is expected again after that word."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "internal/openspec/workstate.go"
+      ],
+      "notes": [
+        "work.heldChange is a value held outside any tool call (the comment at workbench.ts:431-435), so a host that dies mid-work loses it: this session restarted its host twice today, and after each restart the boundary has no change name until a door call writes one.",
+        "The record beside the checklist already names the holder of the active goal, and the goal rule in renderWork writes that holder; the boundary should read the state from the record rather than from the process memory."
+      ]
     }
   }
 }

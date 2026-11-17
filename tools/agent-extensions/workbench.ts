@@ -456,7 +456,8 @@ export type BoundaryAnswer = { kind: "continue" | "end" | "none"; entry: Record<
 // "can create an endless loop", and they are right - which is why every hand names the call that ends it, and
 // why a row nobody can close is a row whose record says so before the loop stops.
 export function boundaryContinue(deps: Deps, work: WorkState) {
-	return async (facts: BoundaryFacts): Promise<BoundaryAnswer> => {
+	// The decision itself, unchanged in shape: it answers continue, end, or none and says why in one line.
+	const decide = async (facts: BoundaryFacts): Promise<BoundaryAnswer> => {
 		if (facts.aborted) return { kind: "none", entry: null, say: "the reader stopped this run: the loop asks for nothing over a run he stopped" };
 		const asked = core.questionOutstanding(facts.messages || []);
 		if (asked.open) return { kind: "none", entry: null, say: "a question to the reader is still standing in this conversation, and the pushing waits for his answer" };
@@ -503,6 +504,21 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 			blocked: n.blocked,
 		});
 		return { kind: "continue", entry: { type: "custom_message", customType: "openspec-work-next-task", content: content, display: false }, say: "row " + n.row.id + " of " + change + " is still open" };
+	};
+	// Every decision is written down, the asking-for-nothing included. Measured 2026-11-17: three hours of a
+	// session holding a change with open rows and an active goal carried no `openspec-work-loop` line at all, and
+	// that silence cannot be read afterwards as anything specific - a boundary that never fired and a boundary
+	// that decided to ask for nothing look identical in the journal. One line per decision, in the words the
+	// decision already uses, is what makes the question answerable next time: row 5.1 of
+	// work-resumes-on-the-readers-word.
+	return async (facts: BoundaryFacts): Promise<BoundaryAnswer> => {
+		const a = await decide(facts);
+		let line;
+		if (a.kind === "continue") line = "openspec-work-loop: continue - " + a.say + "; one further turn asked for";
+		else if (a.kind === "end") line = "openspec-work-loop: the pushing ends - " + a.say;
+		else line = "openspec-work-loop: none - " + a.say;
+		deps.log(line);
+			return a;
 	};
 }
 
@@ -1887,19 +1903,21 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// pi goes from agent_end to agent_settled, skipping it (docs, the lifecycle diagram).
 		const push = boundaryContinue(deps, work);
 		pi.on("agent_before_settle", async (event: any, ctx: any) => {
-			if (event && event.context && event.context.canContinue === false) return undefined;
+			if (event && event.context && event.context.canContinue === false) {
+				// pi itself closed the option to continue. That is a decision the boundary did not get to make,
+				// and it is the one a reader asks about when the work stood still: write it, and say where it came
+				// from - the harness, not the state of the work.
+				deps.log("openspec-work-loop: none - pi says this conversation cannot continue (canContinue false), so the boundary is not reached");
+				return undefined;
+			}
 			const got = await push({
 				project: (ctx && ctx.cwd) || "",
 				change: work.heldChange,
 				messages: (event && event.context && event.context.contextMessages) || [],
 			});
-			if (got.kind !== "continue" || !got.entry) {
-				// An end is worth reading afterwards: the journal says which end the pushing took, in the words
-				// the reader's own /status line will carry later (the state of the work, not a count of turns).
-				if (got.kind === "end") deps.log("openspec-work-loop: the pushing ends - " + got.say);
-				return undefined;
-			}
-			deps.log("openspec-work-loop: " + got.say + "; one further turn asked for");
+			if (got.kind !== "continue" || !got.entry) return undefined;
+			// The decider writes the one line this decision deserves; the handler adds nothing, so a quiet run
+			// leaves one line and a pushing run leaves one line naming the row it handed.
 			return { entries: [...((event && event.entries) || []), got.entry], continue: true };
 		});
 		// The other half of restart_own_host (D3): the ask arms in the tool, the request is made here, once, at
