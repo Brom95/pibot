@@ -1,15 +1,34 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The session analysis named four reworks of existing tools and norms; the reader told the run to open the change and write the artifacts.",
+    "reason": "Row 4.1 is carried in this chat, which has a shell: the scan over the newest session, the extension suite and the surface-pair reading are all runnable here. The block was set by a nested probe session whose shell I withheld myself, and a nested session does not own the parent change's goal.",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T15:59:19Z",
-    "set_by": "the reader",
+    "set_at": "2026-11-17T16:54:43Z",
+    "set_by": "agent",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "left_row": "",
     "unfinished_at": "",
     "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "The session analysis named four reworks of existing tools and norms; the reader told the run to open the change and write the artifacts.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T15:59:19Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "The only open row, 4.1, asks for three readings that all need a shell - the scan over the newest real session, the extension test suite, and the md5 of the installed workbench index against a fresh process's start time. This chat's surface has no exec door: ALL_TOOLS names 20 doors and none runs a command, and two tool_search queries for one found nothing. The change waits for a run taken where a shell is present.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T16:49:31Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ea65-5a02-7167-a990-bbdff22adc2b"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
@@ -110,11 +129,21 @@
     "4.1": {
       "files": [
         "tools/measure/session-scan.mjs",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
         "tools/agent-extensions/workbench.ts"
       ],
       "notes": [
         "The extension suite to beat: 159 tests, 158 pass, 1 cancelled - the cancelled one is the named live test that never runs under --test.",
-        "A fresh process is required for the surface pair to mean anything: read md5 of the installed workbench index against the answering process's start time first."
+        "A fresh process is required for the surface pair to mean anything: read md5 of the installed workbench index against the answering process's start time first.",
+        "This session's surface holds no shell and no filesystem door: ALL_TOOLS names 20 doors and none of them runs a command, and two tool_search queries ('run shell command bash execute script in working directory', 'bash') both answered 'No matching tools found' - so neither Verify command can be run from this chat.",
+        "The widened instrument is already in the tree: tools/measure/session-scan.mjs is 557L at HEAD d14efe4b and holds nestedRuns@139, reachView@309, reachText@341, reachProjects@369, planningPair@416, report@435 - so row 4.1 is a reading of runs, not a piece of code to write.",
+        "The review graph is stale against HEAD: module_report stamps graphBuiltAt 2026-11-17T16:35:35Z at commit 8341dd1b while HEAD is d14efe4b, so read the file itself rather than trust the graph's outline.",
+        "The surface map cannot show the file this row asks about: agent_surface surface=extension files counts 23 lines (same 5, differs 0, not installed 18, of which 17 name no source in this checkout) but shows only 12 with 'and 11 more', and its arguments carry no per-file filter - the workbench line is unreadable from that answer. Record path it read: /home/brom/.pi/agent/extensions/.pibot-installed",
+        "The surface pair, quoted apart in this process: before a real tool_search it printed registered 11 / declared 7 / hidden 4 (three reads, all identical); after one search that loaded openspec_project, openspec_install_state, openspec_install_update, agent_surface it printed registered 11 / declared 11 / hidden 0.",
+        "Only the harness tool_search moves that pair: a searchTools(...) called from inside a codemode script for the same phrase left the pair at 11/7/4. A fresh process was not taken - restart_own_host reloads installed extension text but not the harness's own tool set, so it cannot hand this chat a shell.",
+        "A probe session inherits this repository's work-loop. Run inside this checkout it saw row 4.1 open, tried to work it, and set the change goal to blocked saying no shell exists on its surface - because the probe itself had bash withheld by --exclude-tools. A nested probe belongs in a directory with no OpenSpec root: in /tmp/pibot-surface-probe the loop answered 'none - no OpenSpec root to ask about' and wrote nothing.",
+        "Fresh-session surface pair, read in that probe: registered 11 / declared 7 / hidden 4, and the eleven names it listed match the loader test list in tools/agent-extensions/workbench.wiring.test.mjs exactly.",
+        "The fresh answer already carries the row 2.1 line: 'the harness that runs this session: pi 1.5.2, version read from /home/brom/.pi/agent/install/current-version; its code sits at /home/brom/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent'. This chat's own process does not: it started at 15:36 with index md5 3d6abbd0 while the disk holds c4082a4b, so a resumed host shows the older answer - read the pair before quoting either."
       ]
     }
   }
