@@ -1,59 +1,29 @@
-# Proposal
-
 ## Why
 
-Rule 4 of this machine's rules says a research step goes beyond the checkout, and the session of 2026-11-17
-found out the hard way that the search half of that step does not work here. Four queries were asked in a row and
-every one answered `No results found.`:
+Every «web_search» on this machine answers «No results found.» while «web_fetch» works: a research step looks like it searched the internet and found nothing. The cause was read by running the installed extension's own sweep code (the installed «pi-unsloth-webtools» files, copied out of node_modules because Node refuses type-stripping there) with one query per engine, five runs for the mixed case. The two engines the extension sweeps by default both come back empty: «duckduckgo» raised EmptySweepError after 1 486 ms, «startpage» after 918 ms. The engine the extension ships opt-in, «yandex», returned 5 real results in 1 131 ms, and a mixed list «["yandex","duckduckgo","startpage"]» returned 5 results in all 5 runs, 475–1 061 ms each. The defaults are hardcoded at engines.ts:913 as «["duckduckgo","startpage"]».
 
-- "tool description length budget model context MCP tool definitions too many tokens guidance"
-- "Anthropic write effective tool descriptions for agents guidance"
-- "model context protocol tool description best practices concise"
-- "OpenSpec" - a one-word query that cannot honestly return nothing
+Why those two are empty is visible from the same machine in the same minute: DuckDuckGo's HTML endpoint answers HTTP 202 with its anti-bot challenge page (14 252 bytes, 47 lines matching anomaly/challenge), «lite.duckduckgo.com» answers the same 202 challenge, Startpage answers 200 with a page carrying no result markers, mojeek answers 200 with a captcha page, ecosia 403 «not a robot», brave 429, yahoo no connection at all, google CSE without a key 403. Only the DuckDuckGo Instant Answer API answered cleanly (200, 1 252 bytes, RelatedTopics present), and it is not a web index.
 
-The same session fetched two pages successfully in the same minutes:
-`https://www.anthropic.com/engineering/writing-tools-for-agents` (22 405 characters, dated 2025-09-11) and
-`https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use` (15 531 characters). So the
-network and the fetch half are alive, and the search half is dead. A shell read of the environment named no search
-provider variable at all: `env | grep -iE 'search|brave|perplexity|serper|tavily|bing'` returned nothing.
-
-The cost is not an idle tool. "No results found." is the same sentence for two very different facts - the provider
-is not configured on this machine, and the world contains nothing about my question. An agent that cannot tell them
-apart writes down a negative finding it never measured, and the session proceeds on a research step that did not
-happen.
+The sentence «No results found.» is what a dead sweep sounds like, and it is the same sentence a genuinely empty query produces: the answer names no engine and no response code. So a research step on this machine silently becomes a step that searched nothing.
 
 ## What Changes
 
-- The dead search path is diagnosed on this machine: which provider `web_search` reaches, what it was configured
-  with, and why it returns an empty answer list rather than an error. The diagnosis is quoted from the machine (a
-  run of the tool, the provider configuration read, and what the provider itself answers), not inferred.
-- The machine is given a working search path: the provider configured and its key supplied by the reader's hand, or
-  the search step declared absent, with the machine's own guidance saying so where the guidance is read (the rules
-  file and, if the harness allows it, the skill that carries rule 4).
-- A failed search is answered as a failure. Whatever this machine ends up offering, an empty result set and a
-  refused or unconfigured search are distinguishable in the answer an agent reads, with the reason named. A
-  one-word query returning nothing is treated as evidence of a dead path, not as a finding.
+- The machine stops inheriting a pair of defaults that this network bot-walls and declares the set it sweeps: the key «unslothWebTools.engines» in the agent's own «settings.json», set to «["yandex","duckduckgo","startpage"]». Measured: 5 results in 5/5 runs at 475–1 061 ms. The third-party extension's code is not forked — it is configured through the key its own settings code reads.
+- A hand instrument in the repository answers, per engine, what this network says back: result count, time, and the HTTP signal seen. One reading, so the next outage is measured in seconds rather than rediscovered by hand.
+- A dated research note beside this change carries the reach table measured here (status code, body size, marker count per engine) and the two alternatives that were considered and rejected with those numbers: an own extension built on DuckDuckGo (its own endpoints answer this IP with a challenge), and the other public engines (captcha, 403, 429, no connection).
+- The machine's rules gain one sentence in the research-step rule: an empty search answer is not evidence that the internet is empty; the evidence for a search row names the engine swept and the code or error seen.
 
 ## Capabilities
 
 ### New Capabilities
-
-- `machine-research-step`: a session on this machine can ask the internet a question and get an answer it can trust,
-  and when the internet cannot be asked, the answer says so in words that cannot be mistaken for an empty result.
-  The delta file for this capability is written when the diagnosis says which of the two repairs - a configured
-  provider or a declared absence - the machine actually gets.
+- «machine-web-access»: what this machine can search and fetch on the public web, which engines it sweeps, and what its answer must say when an engine returns nothing.
 
 ### Modified Capabilities
-
-None. The search tool itself belongs to the harness, which this repository does not patch; what this change owns is
-the machine's configuration of it and the honesty of what a session reads back.
+None.
 
 ## Impact
 
-- The machine's harness configuration for the search provider, including any key: supplying it is the reader's act,
-  not this repository's, and the change records that boundary rather than crossing it.
-- `tools/agent-rules/AGENTS.md` (and its installed copy): rule 4 promises a research step; if the search path is
-  absent on this machine, the rule must say how to satisfy it (fetch a named source, or state that the search was
-  not available), so a later session does not report an unsearched question as searched.
-- No Go code in the bridge. No claim about the harness's own source: the repository ships no code that runs inside
-  the harness process, and the `harness-boundary` capability guards exactly that seam.
+- The reader's own «~/.pi/agent/settings.json» gains one key. The file is copied aside before the edit, and the path of the backup goes into the change's note.
+- One new hand tool under «tools/measure/», and one test file beside it.
+- No change to the bridge's Go, and no change to the installed third-party extension's code: the fix is configuration plus a reading instrument.
+- Out of scope: replacing «pi-unsloth-webtools» with a project extension; any route to DuckDuckGo results from this network (measured blocked); paid or keyed search APIs (a Brave or SearXNG key is the reader's to obtain, and the note records what they would cost in configuration only).
