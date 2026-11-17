@@ -1110,6 +1110,23 @@ function isWritablePath(relPath) {
 	return parts[parts.length - 1] === "tasks.md";
 }
 
+// The artifact paths the writing door may write: the four artifacts of one change directory, and a delta under that
+// change's own specs/<capability>/spec.md. The project's live specs under openspec/specs/ belong to the CLI's own
+// sync (archive updates them), so a write aimed there is refused: the door never rewrites what the archive owns.
+const WRITE_ARTIFACT_ALLOW = ["proposal.md", "design.md", "tasks.md"];
+
+function isArtifactPath(relPath) {
+	const rel = String(relPath || "").replace(/\\/g, "/").replace(/^\.\//, "");
+	if (rel === "" || rel.charAt(0) === "/" || rel.indexOf("\0") >= 0) return false;
+	const parts = rel.split("/").filter((p) => p !== "" && p !== ".");
+	if (parts.indexOf("..") >= 0) return false;
+	if (parts[0] !== "changes") return false;
+	const name = parts[parts.length - 1];
+	// changes/<change>/specs/<capability>/spec.md: exactly five parts, and the third of them is the word specs.
+	if (name === "spec.md") return parts.length === 5 && parts[2] === "specs" && parts[3] !== "";
+	return parts.length === 3 && WRITE_ARTIFACT_ALLOW.indexOf(name) >= 0;
+}
+
 // Where a question is refused before any CLI runs: no root, and no root is created.
 function rootState(hasOpenspecDir, action) {
 	if (hasOpenspecDir) return { ok: true };
@@ -1592,6 +1609,8 @@ function handTickedRows(event, diskText) {
 
 module.exports = {
 	composeRowWrites,
+	isArtifactPath,
+	WRITE_ARTIFACT_ALLOW,
 	renderArtifactWrite,
 	ARTIFACT_KINDS,
 	ARTIFACT_FILES,

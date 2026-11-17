@@ -305,7 +305,7 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// restart a run is allowed to reach (restart_own_host, change the-agent-restarts-its-own-host). A later run
 		// that measures a habit of the shell may add a tool here or rewrite the description of one the host already
 		// declares. The names below are the contract the loader test holds to.
-		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"],
+		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"],
 		"user-ask": ["ask_user_question"],
 	};
 	for (const name of Object.keys(EXPECTED)) {

@@ -76,6 +76,9 @@ function fakeDeps(opts) {
 				return [];
 			}
 		},
+		// The writing door makes the parent directory of the one file it writes; the fixture does it on the real
+		// disk, as the default dependency does.
+		mkdir: (p) => { mkdirSync(p, { recursive: true }); },
 		installedVersion: () => (o.installed === null ? null : o.installed || "1.15.0"),
 		binaryDate: () => o.binaryDate || "2026-10-26",
 		fetchUpstream: async () => {
@@ -118,14 +121,14 @@ function tool(f, name) {
 	return found;
 }
 
-test("the extension registers exactly the nine tools the project keeps", () => {
+test("the extension registers exactly the ten tools the project keeps", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t.name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
 	});
-	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"].sort());
+	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"].sort());
 });
 
 test("and it subscribes to the two events its guards need", () => {
@@ -1355,7 +1358,15 @@ test("the cost of the longer descriptions is printed, not assumed (4.4)", () => 
 	// phrase sat in a quoted payload, and one 4 KB log line entering the context twice - and a restart armed on
 	// the belief that a unit with no ExecStartPre rebuilds the binary it starts, which cost the reader 31 minutes
 	// of an empty screen. Headroom over the measured total, again 6%.
-	assert.ok(total <= 12500, "the nine descriptions together stay inside the budget this repository raises by measurement (12500 characters): " + total + " measured, of which service_journal costs 1654 and openspec_query 2502");
+	// Headroom over the measured total, again 6%.
+	// The budget moved 12,500 -> 13,900 on 2026-11-17, on the number the line above prints: the writing door
+	// openspec_write adds 849 characters, and the nine it already had grew between them as their descriptions
+	// learned to name the door that holds a question. What the new door buys, measured the same day in the session
+	// that wrote two changes by hand: every artifact of both changes went to disk through hand `write` calls, and
+	// the context those rows needed arrived afterwards - the record beside one of those changes carries eight
+	// notes on a single row, attached after the row had already entered the checklist. The door makes the row and
+	// its context one act, and refuses the row that carries neither.
+	assert.ok(total <= 13900, "the ten descriptions together stay inside the budget this repository raises by measurement (13900 characters): " + total + " measured, of which openspec_write costs 849, service_journal 2119 and openspec_query 2502");
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
@@ -2214,4 +2225,66 @@ test("the boundary writes the decision it took, including the decision that asks
 	assert.equal(asks, 1, "the ask is written once, not once by the decider and again by the handler: " + logged);
 	assert.match(logged, /epsilon-change/, "and that one line names the change it pushed for: " + logged);
 	rmSync(rootGo, { recursive: true, force: true });
+});
+
+// ---- row 1.1 of artifacts-are-written-through-the-tool: the writing door, end to end ----
+
+// The core rules are held in openspec-core.test.js; what is held here is that the registered door reaches the
+// disk: the four artifacts land at the paths the layout names, a refusal leaves no file and no directory, and the
+// answer carries the checklist's counts as they stand after the write.
+test("the writing door writes the four artifacts where the layout names them and answers with the counts after the write (1.1)", async () => {
+	const f = fakeDeps();
+	const root = workProject("write-door-change", {
+		tasks: "# Tasks\n\n## 1. The door exists\n\n- [ ] 1.1 One row is open.\n  Verify: the door writes.\n\n- [ ] 1.2 Another row is open.\n  Verify: the door writes.\n",
+	});
+	mkdirSync(join(root, "openspec", "specs", "alpha-capability"), { recursive: true });
+	const w = tool(f, "openspec_write");
+	const dir = join(root, "openspec", "changes", "write-door-change");
+
+	for (const [kind, rel, body] of [
+		["proposal", "proposal.md", "# Why\n\nThe writing door exists.\n"],
+		["design", "design.md", "# Design\n\n## Decision 1. No shell-out.\n"],
+		["specs", join("specs", "alpha-capability", "spec.md"), "# alpha-capability delta\n\n## ADDED Requirements\n"],
+	]) {
+		const res = await w.execute("w-" + kind, { change: "write-door-change", action: "artifact", kind: kind, capability: "alpha-capability", content: body, project: root });
+		assert.ok(res.details.created, kind + " must be written, got: " + res.content[0].text.slice(0, 240));
+		assert.equal(readFileSync(join(dir, rel), "utf8"), body, kind + ": the bytes on disk are the content the call carried");
+		assert.match(res.content[0].text, /0\/2 closed, 2 open of 2/, kind + ": the answer carries the checklist's counts: " + res.content[0].text);
+	}
+
+	// The fourth artifact: a whole checklist rewritten, and the counts that come back are the new file's.
+	const NEW_TASKS = "# Tasks\n\n## 1. The door exists\n\n- [x] 1.1 One row is closed.\n  Verify: the test named it.\n\n- [ ] 1.2 Another row is open.\n  Verify: the door writes.\n\n- [ ] 1.3 A third row is open.\n  Verify: the door writes.\n";
+	const tasksRes = await w.execute("w-tasks", { change: "write-door-change", action: "artifact", kind: "tasks", content: NEW_TASKS, project: root });
+	assert.ok(tasksRes.details.created, "a checklist is written whole: " + tasksRes.content[0].text.slice(0, 200));
+	assert.equal(readFileSync(join(dir, "tasks.md"), "utf8"), NEW_TASKS, "the checklist on disk is the content the call carried");
+	assert.match(tasksRes.content[0].text, /1\/3 closed, 2 open of 3/, "the counts are the file after the write, not before it: " + tasksRes.content[0].text);
+
+	// A delta for a capability the project does not hold: refused, and no directory appears for it.
+	const bad = await w.execute("w-bad", { change: "write-door-change", action: "artifact", kind: "specs", capability: "beta-capability", content: "# beta-capability delta\n\n## ADDED Requirements\n", project: root });
+	assert.ok(bad.details.refused && !bad.details.created, "a delta for a capability the project has no directory for is refused: " + JSON.stringify(bad.details).slice(0, 200));
+	assert.match(bad.content[0].text, /alpha-capability/, "the refusal names the capability the project does hold: " + bad.content[0].text);
+	assert.ok(!existsSync(join(dir, "specs", "beta-capability")), "a refused delta created no directory and no file");
+
+	// A row through the door: the checklist gains it and the record beside it gains its context, in one act.
+	const row = await w.execute("w-row", { change: "write-door-change", action: "row", title: "A row created through the door.", verify: "the wiring test reads it back.", files: ["tools/agent-extensions/workbench.ts"], notes: ["The door writes both halves or neither."], project: root });
+	assert.ok(row.details.created, "a row with its context is written: " + row.content[0].text.slice(0, 240));
+	const tasksNow = readFileSync(join(dir, "tasks.md"), "utf8");
+	assert.match(tasksNow, /^- \[ \] 1\.4 A row created through the door\.$/m, "the row joined its group with the group's number: " + tasksNow);
+	const rec = readWork(root, "write-door-change");
+	assert.ok(rec && JSON.stringify(rec).includes("1.4"), "the record beside the checklist holds the row's number: " + JSON.stringify(rec).slice(0, 240));
+	assert.match(row.content[0].text, /1\/4 closed, 3 open of 4/, "the counts come after the write: " + row.content[0].text);
+
+	// The same door refuses a row that carries no context, and the checklist keeps its bytes.
+	const before = readFileSync(join(dir, "tasks.md"), "utf8");
+	const bare = await w.execute("w-bare", { change: "write-door-change", action: "row", title: "A row with nothing attached.", verify: "nothing refuses it yet.", project: root });
+	assert.ok(bare.details.refused, "a bare row is refused: " + JSON.stringify(bare.details).slice(0, 200));
+	assert.equal(readFileSync(join(dir, "tasks.md"), "utf8"), before, "the refused row wrote nothing at all");
+
+	// An action the door does not take sends the caller to the doors that hold the question.
+	const none = await w.execute("w-none", { change: "write-door-change", action: "spike", project: root });
+	assert.ok(none.details.refused, "an unknown action is refused: " + JSON.stringify(none.details).slice(0, 200));
+	for (const name of ["openspec_query", "openspec_work", "openspec_row_close", "openspec_change"]) {
+		assert.ok(none.content[0].text.includes(name), "the refusal names the door that holds the question (" + name + "): " + none.content[0].text);
+	}
+	rmSync(root, { recursive: true, force: true });
 });

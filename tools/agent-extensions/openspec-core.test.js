@@ -1246,3 +1246,25 @@ test("a delta with no capability named, and any kind with no content, are refuse
 	assert.ok(wrongKind.error, "a kind the door does not write is refused: " + JSON.stringify(wrongKind).slice(0, 160));
 	for (const k of ["proposal", "design", "tasks", "specs"]) assert.ok(wrongKind.error.includes(k), "the refusal names the kinds the door writes (" + k + "): " + wrongKind.error);
 });
+
+// The writing door guards its paths the way the row closer guards its one file: the door writes the four artifacts
+// of one change and nothing else - never a spec under openspec/specs/, never a file outside a change directory.
+test("the writing door's path guard takes the four artifacts of a change and nothing else", () => {
+	const ok = [
+		"changes/alpha-change/proposal.md",
+		"changes/alpha-change/design.md",
+		"changes/alpha-change/tasks.md",
+		"changes/alpha-change/specs/openspec-workflow-access/spec.md",
+	];
+	for (const p of ok) assert.ok(core.isArtifactPath(p), "the door must write " + p);
+	const not = [
+		"openspec/specs/openspec-workflow-access/spec.md",
+		"changes/alpha-change/../../openspec/specs/x/spec.md",
+		"changes/alpha-change/notes.md",
+		"changes/alpha-change/specs/openspec-workflow-access/other.md",
+		"tasks.md",
+		"/etc/passwd",
+		"",
+	];
+	for (const p of not) assert.ok(!core.isArtifactPath(p), "the door must refuse " + JSON.stringify(p));
+});

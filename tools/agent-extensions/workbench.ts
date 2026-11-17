@@ -47,6 +47,7 @@ export type Deps = {
 	writeFile: (p: string, text: string) => void;
 	existsDir: (p: string) => boolean;
 	listDir: (p: string) => string[];
+	mkdir: (p: string) => void;
 	/** Installed version, or null when there is no binary to ask. */
 	installedVersion: () => string | null;
 	/** When the installed binary was built or copied, as a date. */
@@ -122,6 +123,10 @@ export function defaultDeps(): Deps {
 				return [];
 			}
 		},
+		// A delta lives at changes/<change>/specs/<capability>/spec.md, and that directory is not there until the
+		// write puts it: the door makes the parent and only the parent, because the capability directory under
+		// openspec/specs/ is refused before this line is reached.
+		mkdir: (p) => { mkdirSync(p, { recursive: true }); },
 		installedVersion: () => {
 			const r = spawnSync(which(depsRef().binary) || depsRef().binary, ["--version"], { encoding: "utf8" });
 			if (r.status !== 0) return null;
@@ -1139,6 +1144,61 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 	};
 
+	// The writing door (artifacts-are-written-through-the-tool, row 1.1): the four artifacts of a change and one
+	// row of its checklist, written through the same root resolution the read door uses. It does not shell out:
+	// the CLI's surface already has its own door, and a second copy of it is what this project's spec forbids.
+	// Every refusal returns before a single byte is written.
+	const openspecWrite = {
+		name: "openspec_write",
+		label: "OpenSpec write",
+		description:
+			"Write an OpenSpec change's artifacts through the tool instead of by hand - its proposal.md, design.md and tasks.md, and a delta under specs/<capability>/spec.md - from content the call carries, written whole. The same door adds a task row to that change's checklist together with the context it was created with: the files the row touches go in `files`, what the next session would otherwise rediscover go in `notes`, and a call that carries neither is refused. A refused call writes no byte, and the answer carries the checklist's counts as they stand after the write. Not this door: the project's own questions and the guidance each kind keeps (openspec_query), where the work stands and which row to work now (openspec_work), closing a row with its measured evidence (openspec_row_close), opening or archiving the change itself (openspec_change).",
+		promptSnippet: "Write one OpenSpec artifact whole, or create one task row with the context it was created with; a refusal writes nothing.",
+		promptGuidelines: [
+			"Write artifacts with openspec_write, not by hand: first ask the project door for the shape the kind keeps - openspec_query { action: \"instructions\", args: { kind: \"proposal | specs | design | tasks | apply\" }, change: ... } - then write it whole in one call.",
+			"A task row cannot be created without its context: carry the files it touches in `files` and what the next session would otherwise rediscover in `notes`; the refusal quotes that row's Verify line and names both arguments.",
+			"A delta names one capability the project already has a directory for; this door never creates a capability, and the refusal lists the ones the project holds.",
+			"A row closes with openspec_row_close and its measured evidence - never by writing a tick through this door.",
+		],
+		parameters: {
+			type: "object",
+			properties: {
+				change: { type: "string", description: "The change the artifact or the row belongs to (one kebab-case word)." },
+				action: { type: "string", description: "\"artifact\" writes one artifact whole into the change directory; \"row\" adds one task row to that change's checklist with the context it was created with. This door takes no other action." },
+				kind: { type: "string", description: "For action artifact: proposal | design | tasks | specs (specs is the delta under specs/<capability>/spec.md)." },
+				capability: { type: "string", description: "For a specs delta: the capability it changes - one directory name already held under openspec/specs/." },
+				content: { type: "string", description: "For action artifact: the whole text of the artifact, its sections included." },
+				title: { type: "string", description: "For action row: the row's own line of work in the shape that checklist already uses - a sentence naming what gets done, not a heading over one." },
+				verify: { type: "string", description: "For action row: the criterion that says the row is done - the test named and run, or the command with the number it prints, or the document read. A row enters a checklist carrying one." },
+				group: { type: "string", description: "For action row: which numbered group of the checklist takes the row, given by its number (\"2\"); leave it out and the row joins the last group the file holds." },
+				files: { type: "array", items: { type: "string" }, description: "For action row: the paths this row touches." },
+				notes: { type: "array", items: { type: "string" }, description: "For action row: what the row needs that its Verify line does not say." },
+				project: { type: "string", description: "Which OpenSpec project; leave it out for the working directory's own." },
+			},
+			required: ["change", "action"],
+		},
+		async execute(_id: string, params: Record<string, unknown>, _signal?: AbortSignal, _onUpdate?: unknown, _ctx?: any) {
+			const where = locateRoot(deps, params.project as string | undefined);
+			if (where.reason !== "") return textResult("openspec_write: " + where.reason, { refused: true, created: false });
+			const change = String(params.change || "");
+			const named = core.changeNameProblem(change);
+			if (named) return textResult("openspec_write: " + named, { refused: true, created: false });
+			const changeDir = join(changesDir(deps, where.root), change);
+			if (!deps.existsDir(changeDir)) {
+				return textResult(
+					"openspec_write: the project holds no change named " + JSON.stringify(change) + " at " + changeDir +
+					". An artifact belongs to a change the project already holds: open it first with openspec_change { action: \"new\", change: " + JSON.stringify(change) + " } - it checks the name and refuses one already taken.",
+					{ refused: true, created: false });
+			}
+			const action = String(params.action || "");
+			if (action === "artifact") return writeArtifactAnswer(deps, where.root, change, params);
+			if (action === "row") return writeRowAnswer(deps, where.root, change, params, work);
+			return textResult(
+				"openspec_write: this door writes no action " + JSON.stringify(action) + ". It takes \"artifact\" (kind: " + core.ARTIFACT_KINDS.join(" | ") + ", with `content`, and `capability` for a delta) and \"row\" (`title`, `verify`, and either `files` or `notes`). The rest of the surface: openspec_query asks the project's questions, openspec_work answers where the work stands, openspec_row_close closes a row with its evidence, openspec_change opens or archives a change.",
+				{ refused: true, created: false });
+		},
+	};
+
 	const openspecInstallState = {
 		name: "openspec_install_state",
 		label: "OpenSpec tool state",
@@ -1652,7 +1712,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 	};
 
-	return [openspecQuery, openspecRowClose, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool];
+	return [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool];
 }
 
 /**
@@ -1870,6 +1930,83 @@ export function rowTickGuard(deps: Deps, state?: { refused: Set<string> }) {
 				" The file stays yours to edit: prose, a new row, a retitle all pass untouched. And if you really mean this exact tick by hand, send the same call again - it will run, and the journal records that it did, without evidence.",
 		};
 	};
+}
+
+// The artifact half of the writing door: the four artifacts of one change, each at the path the project's layout
+// names, from content the call carries. It reads what the rules need before asking the pure writer - the
+// capabilities the project holds (the directory names under openspec/specs/) and this change's checklist, whose
+// counts come back with the answer - and it writes only after the guard on the path has passed. A refusal writes
+// no byte: every return before the writeFile line leaves the disk as it was.
+function writeArtifactAnswer(deps: Deps, root: string, change: string, params: Record<string, unknown>) {
+	const caps = deps.listDir(join(root, "openspec", "specs")).filter((n: string) => deps.existsDir(join(root, "openspec", "specs", n)));
+	let tasksText = "";
+	try { tasksText = deps.readFile(tasksPath(deps, root, change)); } catch { tasksText = ""; }
+	// SAFETY: the pure writer answers with a refusal shape or with this whole shape, never a mix; the cast states
+	// which of the two the lines below read. TypeScript cannot see the either/or the module keeps.
+	const res = core.renderArtifactWrite(
+		{ kind: params.kind, capability: params.capability, content: params.content },
+		{ capabilities: caps, tasksText: tasksText },
+	) as unknown as { error?: string; file?: string; text?: string; kind?: string; counts?: { open: number; done: number; total: number } };
+	if (res.error) return textResult("openspec_write: " + res.error, { refused: true, created: false });
+	const rel = join("changes", change, String(res.file)).split("\\").join("/");
+	if (!core.isArtifactPath(rel)) {
+		return textResult("openspec_write: refusing to write " + rel + ": the writing door writes only a change's proposal.md, design.md, tasks.md and specs/<capability>/spec.md - never a path outside one change directory.", { refused: true, created: false });
+	}
+	const file = join(root, "openspec", "changes", change, String(res.file));
+	const bytes = String(res.text);
+	deps.mkdir(dirname(file));
+	deps.writeFile(file, bytes);
+	deps.log("openspec-write: wrote " + rel + " (" + bytes.length + " bytes) of " + change);
+	// For a rewritten checklist the counts the answer carries are the counts of the file the call just wrote -
+	// "after the write" is not "before it" (the row-creation requirement says so in as many words).
+	const counts = (res.kind === "tasks" ? core.countRows(bytes) : res.counts) as { open: number; done: number; total: number };
+	return textResult(
+		"openspec_write: wrote " + rel + " (" + bytes.length + " bytes), kind " + res.kind + ".\n" + countsLine(change, counts) +
+		(tasksText === "" && res.kind !== "tasks"
+			? " - this change holds no tasks.md yet: write it with { action: \"artifact\", kind: \"tasks\", ... }, then its rows with { action: \"row\" }, each carrying its files or its notes."
+			: ""),
+		{ file: file, rel: rel, kind: res.kind, counts: counts, created: true, refused: false });
+}
+
+// The row half of the writing door: one act for both halves, the checklist gaining the row and the record beside it
+// gaining the context that row was created with, under the number the checklist actually gave the row. A refusal in
+// either half wrote nothing at all, which is what this door exists to make impossible.
+function writeRowAnswer(deps: Deps, root: string, change: string, params: Record<string, unknown>, work: WorkState) {
+	const file = tasksPath(deps, root, change);
+	let tasksText = "";
+	try {
+		tasksText = deps.readFile(file);
+	} catch {
+		return textResult(
+			"openspec_write: no tasks.md for " + change + " at " + file + ": a row joins a checklist. Write the checklist first with this door: openspec_write { action: \"artifact\", change: " + JSON.stringify(change) + ", kind: \"tasks\", content: \"# Tasks\\n\\n## 1. ...\\n\" }",
+			{ refused: true, created: false });
+	}
+	const recordFile = recordPath(deps, root, change);
+	// SAFETY: composeRowWrites answers with a refusal shape or with this whole shape, never a mix; the cast states
+	// which of the two the lines below read. TypeScript cannot see the either/or the pure module keeps.
+	const res = core.composeRowWrites(tasksText, readRecord(deps, recordFile), {
+		group: params.group, title: params.title, verify: params.verify, files: params.files, notes: params.notes,
+	}) as unknown as { error?: string; verify?: string; tasksText?: string; workText?: string; rowId?: string; title?: string; counts?: { open: number; done: number; total: number }; context?: { files: string[]; notes: string[] } };
+	if (res.error) return textResult("openspec_write: " + res.error, { refused: true, created: false, verify: res.verify || "" });
+	deps.writeFile(file, String(res.tasksText));
+	deps.mkdir(dirname(recordFile));
+	deps.writeFile(recordFile, String(res.workText));
+	const attached = res.context || { files: [], notes: [] };
+	deps.log("openspec-write: added row " + res.rowId + " of " + change + " with " + attached.files.length + " file(s) and " + attached.notes.length + " note(s)");
+	// The row just written is the row the work door offers next, and the change is now the one this session holds.
+	work.heldChange = change;
+	const counts = res.counts as { open: number; done: number; total: number };
+	return textResult(
+		"openspec_write: wrote row " + res.rowId + " of " + change + " (" + res.title + ") with " + attached.files.length +
+		" file(s) and " + attached.notes.length + " note(s) attached in " + core.WORK_FILE + ".\n" + countsLine(change, counts) +
+		"\nAsk the work door for it: openspec_work { action: \"next\", change: " + JSON.stringify(change) + " }.",
+		{ rowId: res.rowId, counts: counts, files: attached.files, notes: attached.notes, file: file, record: recordFile, created: true, refused: false });
+}
+
+// What the writing door answers about the checklist it just changed: the same counts the project door answers for
+// that change, in the words the work door uses.
+function countsLine(change: string, c: { open: number; done: number; total: number }) {
+	return "the checklist of " + change + " after this write: " + c.done + "/" + c.total + " closed, " + c.open + " open of " + c.total;
 }
 
 export default function activate(pi: PiHost, injected?: Partial<Deps>) {
