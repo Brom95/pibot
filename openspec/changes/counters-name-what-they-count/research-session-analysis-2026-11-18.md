@@ -105,3 +105,48 @@ instead; it says nothing about the rest of the line.
 
 The offers are deliberately not new tools. Each one is a change to an instrument or a door this session already
 used, which is where the review-agent-tools checklist says the cheapest win sits.
+
+## The same reading, re-taken after the rows closed
+
+The old numbers above stay where they were written: a corrected number with nothing beside it teaches nothing.
+Both readings come from this session's own transcript, printed by the same file. The new reading is one run at
+3360 calls; the session was still live, so the same command run twice answered 3342, 3358, 3360 calls.
+
+| What is counted | Before (2026-11-18, 3183 calls) | After the rows (2026-11-18, 3360 calls) |
+| --- | --- | --- |
+| `bash` calls in the session | 1602 - a figure this report could not print, only read off elsewhere | 1677, printed by the report itself (`calls in the session, by tool`) |
+| door calls against shell readings of planning files | 233 / 88, one pattern for both | 240 / 74, plus 16 documents under the planning tree that no planning door answers, in a line of its own |
+| planning CLI verbs run in the shell | not printed | 0 in the session, 0 in the window |
+| wasted moves in the last 80 | 9, six of them counted for the wrong reason | 8, each printed with its class: 5 `edit` calls the harness sent back, 3 planning files read in the shell |
+| a check that asked for zero and got it | counted as wasted | 8 in the session, 0 in this window, in a line of its own |
+| a call with no result yet, transcript still writing | counted as wasted | 1, named and not counted |
+| nested harness runs | 7 | 7 |
+| the surface a session is shown | 30 593 characters over 7 doors, 4 deferred carrying 6839 more | 30 593 characters over the same 7 doors - unchanged |
+
+Two honest limits, said plainly rather than smoothed over:
+
+- **The window is not the same window.** The transcript was live while the reading was taken, so the last-80
+  window of 2026-11-17 and the last-80 window of today cover different calls. Comparing 9 with 8 across them
+  compares two different sets of calls, and this note does not do it.
+- **The before/after for the classes is one snapshot read twice.** The untouched instrument (the file as it
+  stood at `a539469`) and the changed one, over the twelve windows split at every message the reader sent:
+  48 wasted moves before, 40 after. Per window: 168 calls 10 to 9, 257 calls 15 to 13, 66 calls 6 to 2, and the
+  live window 2 to 1; the other seven windows did not move, because their waste was real - errors and refusals.
+
+The surface did not move because the row that widened the guard put its sentence in a refusal, which costs only
+the run that already made the mistake. That was the plan written into the row before the code was touched.
+
+The commands that re-take all of it:
+
+```bash
+f=$(ls -t ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/*.jsonl | head -1)
+node tools/measure/session-scan.mjs "$f" 80          # the reading, classes named
+node tools/measure/tool-surface.mjs                  # 30 593 characters over 7 declared doors
+git show a539469:tools/measure/session-scan.mjs > /tmp/old-session-scan.mjs
+node /tmp/old-session-scan.mjs "$f" 80               # the untouched instrument, for the pair
+node --test tools/measure/                           # 42 tests over the instruments
+```
+
+`tools/measure/tool-surface.mjs` is new with this row: the surface figure used to live only in a budget test's
+assertions, so a note could not re-take it without editing the test. The script counts the same four parts the
+test counts, and prints what a session is charged per request.

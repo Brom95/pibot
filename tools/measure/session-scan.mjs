@@ -516,12 +516,19 @@ export function report(walked, depth) {
 	lines.push(`tool calls: ${flat.length} in the session, the last ${tail.length} looked at here`);
 	lines.push(`usage fields the file carries: ${[...walked.usageKeys].sort().join(", ") || "none"}`);
 
-	const histogram = new Map();
-	tail.forEach((call) => histogram.set(call.name, (histogram.get(call.name) || 0) + 1));
-	lines.push(`\n=== calls in the last ${tail.length}, by tool ===`);
-	[...histogram.entries()]
-		.sort((a, b) => b[1] - a[1])
-		.forEach(([name, count]) => lines.push(`  ${name.padEnd(24)} ${count}`));
+	const histogram = (calls) => {
+		const counts = new Map();
+		calls.forEach((one) => counts.set(one.name, (counts.get(one.name) || 0) + 1));
+		return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+	};
+	const printHistogram = (title, calls) => {
+		lines.push(`\n=== ${title} ===`);
+		histogram(calls).forEach(([name, count]) => lines.push(`  ${name.padEnd(24)} ${count}`));
+	};
+	printHistogram(`calls in the last ${tail.length}, by tool`, tail);
+	// The session-wide figure belongs here too: the reading written on 2026-11-17 quoted «1602 bash calls of
+	// 3183», and a report that prints only the window cannot be compared with that number when it is re-taken.
+	printHistogram("calls in the session, by tool", flat);
 
 	const wasted = [];
 	tail.forEach((call, offset) => {

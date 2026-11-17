@@ -106,6 +106,20 @@ test("a count check at the end of a chained command answers with its zero too (1
 	assert.equal(classify(out.first, out.results.get(c.id)), null, "the last segment asked for a count and printed zero: " + classify(out.first, out.results.get(c.id)));
 });
 
+test("the report counts the whole session by tool, not only the window (3.1)", () => {
+	// The earlier reading quoted a session-wide figure (1602 bash calls of 3183) that this report could not
+	// reproduce: only the window's histogram was printed, so a re-taken reading could not be compared with the
+	// number it was meant to sit beside.
+	const a = call("bash", { command: "ls" });
+	const b = call("bash", { command: "pwd" });
+	const c = call("read", { path: "x" });
+	const walked = walk([user("go"), a.line, resultOf(a.id, "bash", "", false), b.line, resultOf(b.id, "bash", "", false), c.line, resultOf(c.id, "read", "", false)]);
+	const rep = report(walked, 1);
+	assert.match(rep, /=== calls in the session, by tool ===/, rep.split("\n").slice(0, 16).join("\n"));
+	assert.match(rep, /bash\s+2/, rep, rep.split("\n").slice(0, 16).join("\n"));
+	assert.match(rep, /read\s+1/, rep, rep.split("\n").slice(0, 16).join("\n"));
+});
+
 test("a bash failure that is not a zero count is still a wasted move (1.2)", () => {
 	const c = call("bash", { command: "cd /repo && node tools/lint.mjs" });
 	const out = run([user("lint it"), c.line, resultOf(c.id, "bash", "2 problems found", true)]);

@@ -73,12 +73,16 @@
     "3.1": {
       "files": [
         "openspec/changes/counters-name-what-they-count/research-session-analysis-2026-11-18.md",
-        "tools/measure/session-scan.mjs"
+        "tools/measure/session-scan.mjs",
+        "tools/measure/tool-surface.mjs"
       ],
       "notes": [
         "The numbers to keep visible for comparison: 3183 calls with 1602 bash, 233 door calls against 88 printed shell readings, 9 wasted in the last 80, 7 nested runs, and the surface figure 30 593 characters over 7 doors (about 7648 tokens) against the 34 000 bound.",
         "Do not delete the old numbers: the note is the comparison a later review reads, and a corrected number with nothing beside it teaches nothing.",
-        "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note."
+        "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note.",
+        "The session-wide histogram ('calls in the session, by tool') is new with this row. The 2026-11-17 figure '1602 bash of 3183' was not reproducible from the report at all, only read out of the file by other means, so a re-taken reading had nothing to sit beside.",
+        "tools/measure/tool-surface.mjs is the surface figure as a script rather than as a budget test's assertion. It counts the same four parts (description, parameter descriptions, guidelines, snippet) that measure() in tools/agent-extensions/tool-surface-budget.test.mjs counts; keep the two in step when a door's text changes, or a note and the bound disagree.",
+        "A live transcript moves under the reading: three runs of one command over the same file answered 3342, 3358, 3360 calls. Quote a re-taken number with its call count, and never compare a window across two moments - compare one snapshot read by two instruments."
       ]
     },
     "1.3": {
