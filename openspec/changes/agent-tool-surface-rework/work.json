@@ -5,8 +5,10 @@
     "at": "2026-11-17",
     "set_at": "2026-11-17T12:09:32Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
   "tasks": {
@@ -15,6 +17,7 @@
         "tools/agent-extensions/journal-core.js",
         "tools/agent-extensions/journal-core.test.mjs",
         "tools/agent-extensions/journal.wiring.test.mjs",
+        "tools/agent-extensions/journal.live.mjs",
         "tools/agent-extensions/workbench.ts"
       ],
       "notes": [
@@ -22,7 +25,10 @@
         "The guard must not hide what it removed: both numbers stay in the answer, beside the window read and the program run.",
         "Existing tests assert raw counts; each must state which reading it asks for rather than being retuned to the new number.",
         "The payload trap is why the default flips: a phrase the caller wrote into a logged payload matches, and tonight three of six such matches were the session's own answer text.",
-        "The description of the tool already warns that a shown list is not the count and a ceiling says at least; that invariant survives the merge of around into find."
+        "The description of the tool already warns that a shown list is not the count and a ceiling says at least; that invariant survives the merge of around into find.",
+        "Live reading 2026-11-17 17:4x found a real defect the unit tests had never caught: the neighbourhood reading sliced the tail of the window it read (54 lines read, last 7 shown, the match's own line not among them), so the agent read a sequence that never happened around the event. The slice is now taken around the match's entry in actionAround, and the test 'the neighbourhood shown is the lines either side of the match, not the tail of the window read' guards it.",
+        "In journalAnswer the withdrawn `around` action must be checked BEFORE the generic unknown-action line, or the teaching refusal never arrives: the generic branch matched first and the wiring test saw only 'unknown action'.",
+        "The refusal keeps the leading words 'unknown action' so the wiring's existing refusal detector (/^unknown action/) still marks it refused; do not reword that prefix without changing the detector."
       ]
     },
     "1.2": {
@@ -48,7 +54,10 @@
         "Tonight per tool, own description only: openspec_query 2502 characters, restart_own_host 1838 for a tool with one action, service_journal 103 with its 14 parameter descriptions as the shape to aim at.",
         "What must survive a trim is the trap that was measured: openspec_query synonym note (2 of 14 refused calls were the same question asked twice, 127731 and 25508 characters); restart_own_host (one measured no-op where the guard was prose); service_journal (a payload match is not signal).",
         "A description is what makes a work row say: call this tool with this parameter. A trim that removes an argument meaning trades tokens for later refusals, so the failure message names the largest description and the prose before the traps.",
-        "The extension is installed machine-wide into every project, so the cost is multiplied by every session on the machine, not by this repository."
+        "The extension is installed machine-wide into every project, so the cost is multiplied by every session on the machine, not by this repository.",
+        "Use the reproducible method, not tonight's first figure: a balanced scan of every `description:` key in tools/agent-extensions/workbench.ts, counting the characters inside the string literals. It answers 66 keys and 24483 characters at HEAD before row 1.1, and 66 keys and 24854 characters after it. The 65-strings / 21607-characters figure quoted in the row's Verify line came from the span method that missed descriptions built outside the tool objects; correct the baseline in the Verify line rather than chasing the old number.",
+        "Row 1.1 made the surface BIGGER, by 371 characters: the `around` action and the opt-in `anchor` parameter are gone, but the `unanchored` escape and the find-with-around wording cost more than they saved. The budget row therefore has a real increase to pay for, and it comes from a row that removed an action and a parameter.",
+        "Largest five after row 1.1 (characters, line in workbench.ts): 2517 at 1180, 2346 at 1916 (service_journal), 1838 at 2020 (restart_own_host), 1572 at 1643, 1299 at 1477. Smallest: 55, 43, 32 - the parameter descriptions are the shape to aim at."
       ]
     },
     "3.1": {

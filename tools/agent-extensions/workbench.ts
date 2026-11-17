@@ -1919,9 +1919,10 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"ExecStartPost builds anything as the unit starts, when the process entered its active state, and the " +
 			"verdict line saying whether the artifact on disk is newer than the process started from it: the question " +
 			"a deploy must answer before anyone calls a fix live), units (which units match a name or are not active, " +
-			"read and shown counted), find (matching lines in a window), count (how many matched, measured over the " +
-			"window read), tail (the window's last lines), around (the lines either side of a match, window named) and " +
-			"fold (repetition collapsed: one group per distinct line shape with its count and first and last time). " +
+			"read and shown counted), find (matching lines in a window; asked with `around` it answers the lines either " +
+			"side of the match it found, with the window it read named), count (how many matched, measured over the " +
+			"window read), tail (the window's last lines) and fold (repetition collapsed: one group per distinct line " +
+			"shape with its count and first and last time). " +
 			"Every answer names the window it read and the number it measured: a list it showed is never that number, " +
 			"and a read that stopped at a ceiling is reported as \"at least\", never as exact. Every answer also names the " +
 			"program it started - `journalctl` for a journal window, `systemctl` for a unit's stamps - in the form it was " +
@@ -1929,10 +1930,12 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"reading counts how many times that string occurs in the bytes of the artifact ExecStart names, naming its " +
 			"path and its size: the file on disk only and never the running process, and an artifact that cannot be read " +
 			"says so. Lines are cut to a " +
-			"per-line bound with the full length named, so a 4 KB payload line cannot arrive whole. `anchor` drops a " +
-			"match lying inside quoted payload material and reports how many lines it dropped that way - without it a " +
-			"phrase you wrote yourself into a payload counts as an event, which is how a grep on this machine answered " +
-			"1 for a closing that had never happened. `fixedString` reads a pattern literally and matches it in this " +
+			"per-line bound with the full length named, so a 4 KB payload line cannot arrive whole. The reading anchors on " +
+			"the line's own text by default: a match lying inside quoted payload material is dropped and the answer names " +
+			"how many it dropped that way - without that guard a phrase you wrote yourself into a payload counts as an " +
+			"event, which is how a grep on this machine answered 1 for a closing that had never happened. Ask with " +
+			"`unanchored` when the payload itself is the question, and the answer says its number is the unanchored one. " +
+			"`fixedString` reads a pattern literally and matches it in this " +
 			"tool instead of journalctl, and says so. A machine with no journal answers one refusal sentence rather " +
 			"than a partial answer that reads like a complete one. The tool never starts, stops or restarts anything.",
 		promptSnippet: "Read a systemd unit's journal and running artifact: measured counts, bounded lines, folded repetition, and whether the restart would carry what is on disk.",
@@ -1940,24 +1943,24 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"service_journal answers what a unit's journal says and what artifact its process runs; it never starts, stops or restarts anything, and the tool cannot be asked to do that.",
 			"Before reporting that a fix is live, ask state: the answer carries the artifact's build time, the unit's own start stamps, and whether the unit builds anything at start - a supervisor that runs a plain binary will keep running the old one across a restart.",
 			"Ask count before find, and read the answer's numbers rather than a list: a shown list is capped and its length is not the number of matches, and an answer that says \"at least\" means the ceiling was reached.",
-			"When a phrase might be your own words quoted into a log line (an answer text, a tool argument), read it with anchor: true and report the lines it dropped.",
+			"The anchored reading is the default, so read the answer's dropped count before doubting its matched count; ask with `unanchored` only when the payload quoted inside the line is itself the question.",
 		],
 		parameters: {
 			type: "object",
 			properties: {
-				action: { type: "string", enum: [...JOURNAL_ACTIONS], description: "What to ask: state (the unit and its artifact), units (which units match or are not active), find (matching lines), count (how many matched), tail (the window's last lines), around (the lines either side of a match), fold (repetition collapsed into counted groups)." },
+				action: { type: "string", enum: [...JOURNAL_ACTIONS], description: "What to ask: state (the unit and its artifact), units (which units match or are not active), find (matching lines, or the lines either side of a match when asked with around), count (how many matched), tail (the window's last lines), fold (repetition collapsed into counted groups)." },
 				unit: { type: "string", description: "The unit to ask about, for example pibot.service or nginx. For units it is an optional name filter." },
 				scope: { type: "string", enum: ["user", "system"], description: "Which journal to read: the user manager's (`--user`, the default here) or the system one, for a unit that runs under the system manager rather than this user's." },
 				since: { type: "string", description: "Window start, in journalctl's own words: '1h', '30min', '2026-11-16 11:40'. Default 1h; the answer names the window it read." },
 				until: { type: "string", description: "Window end, in the same journalctl words ('now' by leaving it out, or '2026-11-16 12:30'). The answer names the window it actually read." },
-				pattern: { type: "string", description: "What to look for, as a regular expression (journalctl --grep) unless fixedString is set. Required for find, count and around." },
+				pattern: { type: "string", description: "What to look for, as a regular expression (journalctl --grep) unless fixedString is set. Required for find and count." },
 				fixedString: { type: "boolean", description: "Read pattern literally and match it in this tool rather than in journalctl; the answer says that it did." },
-				anchor: { type: "boolean", description: "Drop a match that lies inside quoted payload material and report how many lines were dropped that way: the payload a line quotes is not the event the line reports." },
+				unanchored: { type: "boolean", description: "Ask for the reading that counts a match inside quoted payload material as a match. The anchored reading is the default: it drops those lines and names how many it dropped, because a payload the line quotes is not the event the line reports." },
 				exclude: { type: "string", description: "A regular expression for lines to leave out, reported as excluded rather than silently dropped." },
 				cap: { type: "number", description: "Lines to show (default 40, hard bound 200). The count of matches is stated separately and is not this number." },
 				maxChars: { type: "number", description: "Per-line bound (default 240, hard bound 2000). A longer line arrives cut, with its full length named." },
 				ceiling: { type: "number", description: "How many lines of the window are read at all (default 4000). Reaching it makes the answer say 'at least'." },
-				around: { type: "number", description: "For `around` only: how many lines to take on each side of the match (default 3, hard bound 20); the lines either side are what turn one match into a sequence the agent can read as a run." },
+				around: { type: "number", description: "For find only: how many lines to take on each side of the match it found (default 3, hard bound 20); the lines either side are what turn one match into a sequence the agent can read as a run, and the answer names the window it read them from." },
 				marker: { type: "string", description: "For `state` only: a string to count in the bytes of the artifact ExecStart names. The answer names the artifact path, its size and the count; the reading is of the file on disk and never of the running process, and an artifact that cannot be read says so." },
 			},
 		},

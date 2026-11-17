@@ -11,7 +11,7 @@
 // Nothing in this file names any application. The unit is a name, the pattern is the caller's, and a message is a
 // string.
 
-export const JOURNAL_ACTIONS = ["state", "units", "find", "count", "tail", "around", "fold"];
+export const JOURNAL_ACTIONS = ["state", "units", "find", "count", "tail", "fold"];
 
 const DEFAULTS = { scope: "user", cap: 40, maxChars: 240, ceiling: 4000, since: "1h", around: 3, groups: 10, anchorWithin: 120, answerChars: 4000 };
 const HARD = { cap: 200, maxChars: 2000, ceiling: 20000, around: 20, groups: 40, answerChars: 12000 };
@@ -28,7 +28,13 @@ function opts(args) {
 	o.since = windowWord(args && args.since !== undefined ? String(args.since) : DEFAULTS.since);
 	o.until = windowWord(args && args.until !== undefined ? String(args.until) : "");
 	o.fixedString = !!(args && args.fixedString);
-	o.anchor = !!(args && args.anchor);
+	// Row 1.1 of agent-tool-surface-rework: the anchored reading is the default, because the ordinary call is the
+	// one that misleads. Measured 2026-11-17 14:27-14:28: five calls for one question, and the four that came first
+	// counted the session's own quoted words as signal; only the fifth, the one that asked for the guard by name,
+	// said "3 matched, 3 dropped as quoted payload". The raw reading keeps a name the caller gives it.
+	o.unanchored = !!(args && args.unanchored);
+	o.anchor = !o.unanchored;
+	o.aroundAsked = !!(args && typeof args.around === "number");
 	o.exclude = args && args.exclude ? String(args.exclude) : "";
 	return o;
 }
@@ -164,7 +170,7 @@ async function actionFind(o, deps, mode) {
 	if (r.error) return r.error;
 	const header = [`${o.unit || "the journal"}: pattern ${JSON.stringify(o.pattern)}${o.fixedString ? " read as a fixed string (matched by this tool, not by journalctl)" : ""}`];
 	header.push(windowLine(o, entries));
-	const counted = `${atCeiling ? "at least " : ""}${r.matched} line(s) matched${atCeiling ? ` (the read stopped at the ceiling of ${o.ceiling} lines; raise ceiling= to read further)` : ""}${r.droppedExclude ? `, ${r.droppedExclude} excluded` : ""}${r.droppedAnchor ? `, dropped ${r.droppedAnchor} (the match lay inside quoted payload material, so it is a payload the line quotes, not the line's own signal)` : ""}`;
+	const counted = `${atCeiling ? "at least " : ""}${r.matched} line(s) matched${atCeiling ? ` (the read stopped at the ceiling of ${o.ceiling} lines; raise ceiling= to read further)` : ""}${r.droppedExclude ? `, ${r.droppedExclude} excluded` : ""}${r.droppedAnchor ? `, dropped ${r.droppedAnchor} (the match lay inside quoted payload material, so it is a payload the line quotes, not the line's own signal), so ${r.kept.length} line(s) carry the pattern as their own signal` : ""}${o.anchor ? "" : ", read unanchored because the caller asked for it by name (unanchored=true): a match inside quoted payload counts as a match here, and this number is not the anchored one"}`;
 	if (mode === "count") return header.concat(counted).join("\n");
 	const shown = r.kept.slice(-o.cap);
 	const lines = shown.map((e) => `${fmtTime(e.t)} ${cut(e.msg, o.maxChars).text}${cut(e.msg, o.maxChars).full ? ` [line is ${cut(e.msg, o.maxChars).len} characters]` : ""}`);
@@ -174,21 +180,41 @@ async function actionFind(o, deps, mode) {
 	return header.concat([over, body.length > o.answerChars ? body.slice(0, o.answerChars) + "\n… the answer itself was cut to " + o.answerChars + " characters, narrow the window or lower cap=" : body]).join("\n");
 }
 
-async function actionAround(o, deps) {
+async function actionAround(o, deps, shape) {
 	const target = await readJournal(o, deps, true);
 	const ref = refusal(target);
 	if (ref) return ref;
 	const hits = parseEntries(target.stdout);
-	if (!hits.length) return `no line matching ${JSON.stringify(o.pattern)} in that window: nothing to read around.`;
-	const centre = hits[hits.length - 1];
+	// The centre of a neighbourhood reading must carry the pattern as its own line's signal. Reading around a
+	// quoted payload is the 12:22 false positive wearing a wider window: a sequence that never happened.
+	const r = keep(o, hits);
+	if (r.error) return r.error;
+	if (!r.kept.length) {
+		return `${o.unit || "the journal"}: ${shape}: no line carrying the pattern as its own signal in that window`
+			+ (r.droppedAnchor ? `: ${r.matched} matched inside quoted payload material and were dropped as payload, so there is nothing to read around` : ": nothing matched, so there is nothing to read around")
+			+ (o.anchor ? "" : " (read unanchored as asked)") + ".";
+	}
+	const centre = r.kept[r.kept.length - 1];
 	const span = Math.max(60, o.around * 10);
 	const near = { ...o, since: new Date((centre.t - span) * 1000).toISOString(), until: new Date((centre.t + span) * 1000).toISOString(), ceiling: Math.max(o.ceiling, 200) };
 	const ran = await readJournal(near, deps, false);
 	const ref2 = refusal(ran);
 	if (ref2) return ref2;
 	const entries = parseEntries(ran.stdout);
-	const lines = entries.slice(Math.max(0, entries.length - (o.around * 2 + 1))).map((e) => `${fmtTime(e.t)}${Math.abs(e.t - centre.t) < 1e-6 ? " >>" : "  "} ${cut(e.msg, o.maxChars).text}`);
-	return [`${o.unit}: around the match at ${fmtTime(centre.t)}`, `window: ${near.since} .. ${near.until} (${entries.length} lines read, ${lines.length} shown)`, lines.join("\n")].join("\n");
+	// The lines shown must be the ones either side of the match, not the tail of the window that was read.
+	// Measured on this machine 2026-11-17 by the live reading of the withdrawn action: a neighbourhood of 54 lines
+	// answered with its last 7, and the match's own line was not among them, so the sequence the agent read never
+	// happened around the event it asked about.
+	let at = entries.findIndex((e) => Math.abs(e.t - centre.t) < 1e-6);
+	const outside = at < 0;
+	if (outside) {
+		const after = entries.findIndex((e) => e.t > centre.t);
+		at = after < 0 ? entries.length - 1 : Math.max(0, after - 1);
+	}
+	const from = Math.max(0, at - o.around);
+	const shown = entries.slice(from, Math.min(entries.length, from + o.around * 2 + 1));
+	const lines = shown.map((e) => `${fmtTime(e.t)}${Math.abs(e.t - centre.t) < 1e-6 ? " >>" : "  "} ${cut(e.msg, o.maxChars).text}`);
+	return [`${o.unit || "the journal"}: ${shape}, around the match at ${fmtTime(centre.t)} (${r.matched} matched${r.droppedAnchor ? `, dropped ${r.droppedAnchor} inside quoted payload` : ""})`, `window: ${near.since} .. ${near.until} (${entries.length} lines read, ${lines.length} shown)${outside ? " - the match's own line was not among the lines read in that window, so the nearest lines to it are shown" : ""}`, lines.join("\n")].join("\n");
 }
 
 async function actionFold(o, deps) {
@@ -328,8 +354,14 @@ async function processStartEpoch(pid, deps) {
 /** Answer one question about a unit's journal or its running artifact. deps: {runCli, stat, readFile}. */
 export async function journalAnswer(action, args, deps) {
 	const o = opts(args);
+	// Row 1.1 of agent-tool-surface-rework: the around action was withdrawn, and its refusal teaches the shape that
+	// answers the question - six actions answered three questions, and the lines either side of a match are the
+	// same search with a wider window. It is checked before the unknown-action line, or the teaching never arrives.
+	if (action === "around") {
+		return `unknown action "around": around is not an action of this tool. The lines either side of a match are answered by find with around=N (ask find with the same unit, pattern and window; around defaults to 3, hard bound 20).`;
+	}
 	if (!JOURNAL_ACTIONS.includes(action)) return `unknown action ${JSON.stringify(action)}; this tool answers ${JOURNAL_ACTIONS.join(", ")}.`;
-	if ((action === "find" || action === "count" || action === "around") && !o.pattern) return `${action} needs a pattern; without one the reading would be an unbounded dump.`;
+	if ((action === "find" || action === "count") && !o.pattern) return `${action} needs a pattern; without one the reading would be an unbounded dump.`;
 	if (action === "tail") { o.pattern = ""; }
 	o.marker = String((args && args.marker) || "");
 	// The vectors are recorded as they run so the answer can name the program it started: a number in this
@@ -338,8 +370,8 @@ export async function journalAnswer(action, args, deps) {
 	const tracked = Object.assign({}, deps, { runCli: (argv, t, s, c) => { ran.push(argv); return deps.runCli(argv, t, s, c); } });
 	const answer = await (action === "state" ? actionState(o, tracked)
 		: action === "units" ? actionUnits(o, tracked)
-			: action === "around" ? actionAround(o, tracked)
-				: action === "fold" ? actionFold(o, tracked)
+			: action === "fold" ? actionFold(o, tracked)
+				: action === "find" && o.aroundAsked ? actionAround(o, tracked, `find with around=${o.around}`)
 					: action === "count" ? actionFind(o, tracked, "count")
 						: actionFind(o, tracked, "find"));
 	if (!ran.length) return answer;

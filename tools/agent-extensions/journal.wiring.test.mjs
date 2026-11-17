@@ -25,7 +25,7 @@ function build(overrides) {
 test("the surface a session builds carries service_journal and answers through the core", async () => {
 	const { tools, tool } = build();
 	assert(tool, "the built surface does not carry service_journal; it carries: " + tools.map((t) => t.name).join(", "));
-	for (const action of ["state", "units", "find", "count", "tail", "around", "fold"]) {
+	for (const action of ["state", "units", "find", "count", "tail", "fold"]) {
 		assert(tool.description.includes(action), "the description does not name the action " + action);
 	}
 	assert(tool.description.includes("measured"), "the description does not promise that a count is measured");
@@ -104,4 +104,21 @@ test("the surface takes a marker for the artifact reading and names what it read
 	assert(params.marker && typeof params.marker === "object", "the surface takes no marker parameter");
 	assert(tool.description.includes("on disk"), "the description does not say the marker reading is of the file on disk");
 	assert(/not the running process|and not the running process|never the running process/.test(tool.description), "the description does not say the reading never inspects the running process");
+});
+
+// Row 1.1 of agent-tool-surface-rework: six actions answered three questions, and the guard against counting a
+// quoted payload as signal was opt-in, so the ordinary call was the misleading one. The surface now answers the
+// neighbourhood as an argument of find and states the anchored reading as its default.
+test("the surface offers the anchored reading by default and the neighbourhood as an argument of find", async () => {
+	const { tool } = build();
+	const params = tool.parameters.properties;
+	assert(!tool.description.includes("around ("), "the description still names around as an action");
+	assert(params.around && /find/.test(String(params.around.description)), "the around parameter does not say it belongs to find: " + JSON.stringify(params.around));
+	assert(params.unanchored && /payload/.test(String(params.unanchored.description)), "the surface offers no named escape from the anchored reading");
+	assert(!params.anchor, "the surface still offers the opt-in anchor parameter the default replaced");
+	assert(/by default|the default/.test(tool.description), "the description does not say the anchored reading is the default");
+	const res = await tool.execute("w3", { action: "around", unit: "pibot.service", pattern: "draft replayed", since: "1h" }, undefined, undefined, {});
+	const text = res.content.map((c) => c.text).join(" ");
+	assert(/around is not an action/i.test(text), "the surface answered the withdrawn action without teaching the shape: " + text);
+	assert(res.details && res.details.refused === true, "a withdrawn action must be marked refused: " + JSON.stringify(res.details));
 });

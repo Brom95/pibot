@@ -132,30 +132,87 @@ test("fifty look-alike lines fold into one group counted fifty", async () => {
 	assert(answer.includes("alike means"), answer);
 });
 
-test("the anchored reading drops the line whose payload quotes the phrase", async () => {
-	// The 12:22 shape exactly: no genuine signal line in the window, and one payload line whose quoted answer
-	// happens to carry the phrase. A plain read called that a signal; an anchored read does not.
-	const payload = jrun('bot: emit run_end chat=1 text="the phrase nothing to keep is quoted inside this answer ' + "y".repeat(1200) + '" stop=stop', 601);
-	const r = runner([{ match: (a) => a[0] === "journalctl", stdout: () => payload + "\n" }]);
-	const plain = await journalAnswer("count", { unit: "pibot.service", pattern: "nothing to keep", since: "1h" }, { runCli: r.runCli });
-	assert(plain.includes("1 line(s) matched"), plain);
-	const anchored = await journalAnswer("find", { unit: "pibot.service", pattern: "nothing to keep", since: "1h", anchor: true }, { runCli: r.runCli });
-	assert(anchored.includes("0 kept line(s)"), anchored);
-	assert(anchored.includes("dropped 1"), anchored);
-	assert(!anchored.includes("emit run_end"), anchored);
+// Row 1.1 of agent-tool-surface-rework. Measured 2026-11-17 14:27-14:28: one question about draft-refusal lines
+// cost five calls (count, then find, then find again, then around, then count with anchor:true), and only the fifth
+// answered it: "3 matched, 3 dropped as quoted payload". The default reading was the reason - it counted the
+// session's own quoted words as signal, so the caller had to reach for the guard to learn what the number meant.
+const payloadLine = (t) => jrun('bot: emit run_end chat=1 text="the phrase nothing to keep is quoted inside this answer ' + "y".repeat(1200) + '" stop=stop', t);
+
+test("one count call names the matches and the payload lines it dropped, without a second call", async () => {
+	// Three lines carrying the phrase as their own signal and three carrying it only inside the payload they
+	// quote: the one question that took five calls is answered here once, with both numbers beside the window and
+	// the program that was run.
+	const signal = [1, 2, 3].map((i) => jrun(`bot: draft closed instead of replayed chat=${i} nothing to keep`, 800 + i));
+	const quoted = [1, 2, 3].map((i) => payloadLine(810 + i));
+	const r = runner([{ match: (a) => a[0] === "journalctl", stdout: () => signal.concat(quoted).join("\n") + "\n" }]);
+	const answer = await journalAnswer("count", { unit: "pibot.service", pattern: "nothing to keep", since: "1h" }, { runCli: r.runCli });
+	assert(answer.includes("6 line(s) matched"), answer);
+	assert(answer.includes("dropped 3"), "the default reading did not name what it dropped: " + answer);
+	assert(answer.includes("inside quoted payload"), answer);
+	assert(answer.includes("3 line(s) carry"), "the answer did not state how many carry the pattern as their own signal: " + answer);
+	assert(answer.includes("window"), answer);
+	assert(answer.includes("read through: journalctl"), answer);
 });
 
-test("around returns the neighbourhood of a match with its window named", async () => {
+test("the anchored reading is the default, and the raw reading is reachable under a name the caller gives", async () => {
+	// The 12:22 shape exactly: no genuine signal line in the window, and one payload line whose quoted answer
+	// happens to carry the phrase. A default read that called that a signal is what cost the five calls; the raw
+	// reading is still owed to whoever asks for it, and it must say that it was asked for.
+	const signal = jrun("bot: draft closed instead of replayed chat=1 nothing to keep", 600);
+	const r = runner([{ match: (a) => a[0] === "journalctl", stdout: () => signal + "\n" + payloadLine(601) + "\n" }]);
+	const byDefault = await journalAnswer("find", { unit: "pibot.service", pattern: "nothing to keep", since: "1h" }, { runCli: r.runCli });
+	assert(byDefault.includes("1 kept line(s)"), "the default read did not keep exactly the signal line: " + byDefault);
+	assert(byDefault.includes("dropped 1"), byDefault);
+	assert(!byDefault.includes("emit run_end"), "the default read showed a line whose only match lay in payload: " + byDefault);
+	const raw = await journalAnswer("find", { unit: "pibot.service", pattern: "nothing to keep", since: "1h", unanchored: true }, { runCli: r.runCli });
+	assert(raw.includes("2 kept line(s)"), "the raw reading did not count the payload match as a match: " + raw);
+	assert(raw.includes("emit run_end"), raw);
+	assert(/unanchored/i.test(raw), "the raw reading did not say it was the unanchored one, asked for by name: " + raw);
+});
+
+test("find answers the lines around a match when asked with around, and the old action name is refused with the shape taught", async () => {
 	const r = runner([
 		{ match: (a) => a.includes("--grep"), stdout: () => jrun("bot: draft closed instead of replayed chat=1 nothing to keep", 700) + "\n" },
 		{ match: (a) => a[0] === "journalctl", stdout: () => [jrun("bot: emit run_block chat=1 kind=thinking", 699), jrun("bot: draft closed instead of replayed chat=1 nothing to keep", 700), jrun("bot: emit run_block chat=1 kind=answer", 701)].join("\n") + "\n" },
 	]);
-	const answer = await journalAnswer("around", { unit: "pibot.service", pattern: "nothing to keep", since: "1d", around: 2 }, { runCli: r.runCli });
+	const answer = await journalAnswer("find", { unit: "pibot.service", pattern: "nothing to keep", since: "1d", around: 2 }, { runCli: r.runCli });
 	assert(answer.includes("kind=thinking"), answer);
 	assert(answer.includes("kind=answer"), answer);
 	assert(answer.includes("window"), answer);
+	assert(/find with around/.test(answer), "the answer did not name the shape it answered: " + answer);
 	assert(r.calls.length >= 2, "the neighbourhood reading must read the window around the match");
+	const asked = await journalAnswer("around", { unit: "pibot.service", pattern: "nothing to keep", since: "1d" }, { runCli: r.runCli });
+	assert(/around is not an action/i.test(asked), "the withdrawn action was answered without teaching the new shape: " + asked);
+	assert(/find[^"]*around=/.test(asked), "the refusal did not name the shape to ask instead: " + asked);
 });
+
+test("the neighbourhood shown is the lines either side of the match, not the tail of the window read", async () => {
+	// Measured on this machine 2026-11-17 by the live reading: a window of 54 lines around a match answered with
+	// its last 7 lines, and the match's own line was not among them. The scenario the specification asks for names
+	// the lines either side of the match, so the slice is taken around the match, not around the end of the read.
+	const t0 = 1000, step = 10, at = 10;
+	const near = Array.from({ length: 20 }, (_, i) => jrun(i === at ? "bot: draft closed instead of replayed chat=1 nothing to keep" : `bot: telegram call ok: method=sendChatAction n=${i}`, t0 + step * i));
+	const r = runner([
+		{ match: (a) => a.includes("--grep"), stdout: () => jrun("bot: draft closed instead of replayed chat=1 nothing to keep", t0 + step * at) + "\n" },
+		{ match: (a) => a[0] === "journalctl", stdout: () => near.join("\n") + "\n" },
+	]);
+	const answer = await journalAnswer("find", { unit: "pibot.service", pattern: "nothing to keep", since: "1d", around: 2 }, { runCli: r.runCli });
+	assert(answer.includes(">>"), "the match's own line was not marked in the answer: " + answer);
+	assert(answer.includes("n=8") && answer.includes("n=12"), "the lines either side of the match were not shown: " + answer);
+	assert(!answer.includes("n=19") && !/n=0\b/.test(answer), "the answer showed the ends of the window instead of the neighbourhood: " + answer);
+	assert(answer.includes("5 shown"), "the answer did not name how many lines it showed: " + answer);
+});
+
+test("the lines around a match are not read around a payload match", async () => {
+	// The centre of a neighbourhood reading must be the line's own signal: reading around a quoted payload gives
+	// a sequence that never happened, which is the 12:22 false positive wearing a wider window.
+	const r = runner([{ match: (a) => a[0] === "journalctl", stdout: () => payloadLine(700) + "\n" }]);
+	const answer = await journalAnswer("find", { unit: "pibot.service", pattern: "nothing to keep", since: "1d", around: 2 }, { runCli: r.runCli });
+	assert(/no line carrying the pattern as its own signal/i.test(answer), answer);
+	assert(/1 .*dropped|dropped 1/.test(answer), "the answer did not name the match it dropped as payload: " + answer);
+});
+
+
 
 test("no journal on the machine answers a refusal and no sections", async () => {
 	const r = runner([{ match: (a) => a[0] === "journalctl", code: 1, stdout: () => "", stderr: () => "No journal files were found." }]);
@@ -271,21 +328,21 @@ const procFixture = { "/proc/stat": "btime 1700000000\n", "/proc/4321/stat": Arr
 
 test("the marker count is read from the artifact's own bytes", async () => {
 	const bytes = Buffer.from("xx richPayloadParts yy richPayloadParts zz richPayloadParts", "latin1");
-	const depsFor = (marker, readBytes) => ({
+	const depsFor = (readBytes) => ({
 		runCli: runner([{ match: (a) => a[0] === "systemctl", stdout: () => showFor("/fixture/pibot") }]).runCli,
 		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T12:00:00Z"), size: bytes.length }),
 		readFile: async (p) => procFixture[p] || "",
 		readBytes,
 	});
 	const answer = await journalAnswer("state", { unit: "pibot.service", marker: "richPayloadParts" },
-		depsFor("richPayloadParts", async (p) => (p === "/fixture/pibot" ? bytes : null)));
+		depsFor(async (p) => (p === "/fixture/pibot" ? bytes : null)));
 	assert(answer.includes('marker "richPayloadParts" in /fixture/pibot: 3 occurrence(s)'), answer);
 
 	const absent = await journalAnswer("state", { unit: "pibot.service", marker: "noSuchSymbol" },
-		depsFor("noSuchSymbol", async () => bytes));
+		depsFor(async () => bytes));
 	assert(absent.includes('marker "noSuchSymbol" in /fixture/pibot: 0 occurrence(s)') && absent.includes("does not carry it"), absent);
 
 	const unreadable = await journalAnswer("state", { unit: "pibot.service", marker: "richPayloadParts" },
-		depsFor("richPayloadParts", async () => null));
+		depsFor(async () => null));
 	assert(unreadable.includes("not read") && unreadable.includes("/fixture/pibot"), unreadable);
 });
