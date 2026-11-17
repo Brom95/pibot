@@ -85,12 +85,18 @@
     },
     "5.1": {
       "files": [
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-extensions/workbench.ts",
+        "/home/brom/.pi/agent/extensions/workbench/index.ts"
       ],
       "notes": [
         "Measured 2026-11-17 05:55 in this session: the handler exists at workbench.ts:1889 (pi.on agent_before_settle), pi's own docs name that event, and the installed copy at ~/.pi/agent/extensions/workbench/index.ts is byte-identical (md5 70957ca090042ada...). Still: no openspec-work-loop line in three hours of a session whose change holds open rows and an active goal.",
         "The silence has two candidate causes and the entry log settles which: (a) the boundary never fires for these runs, or (b) it fires and takes the kind none path, which returns without logging - only kind end and kind continue log today (lines 1899 and 1902).",
-        "Do not read this signal with service_journal anchor:true: the extension's own line arrives quoted inside a pibot line (pi stderr pid=...), and anchor:true drops exactly those. The 3-hour anchor reading answered 1 match, dropped as payload; the fixedString reading without anchor answered 2, both of them this session's thinking quoted in run_block lines."
+        "Do not read this signal with service_journal anchor:true: the extension's own line arrives quoted inside a pibot line (pi stderr pid=...), and anchor:true drops exactly those. The 3-hour anchor reading answered 1 match, dropped as payload; the fixedString reading without anchor answered 2, both of them this session's thinking quoted in run_block lines.",
+        "Written and tested in commit b3b8703 (2026-11-17): the decision now logs on every path - continue, end, and the none path that used to return in silence - plus one line for the case where pi itself reports canContinue false before the decider is reached. The handler's own duplicate lines are gone, so one decision leaves exactly one line.",
+        "Red first, in the words it printed: `AssertionError [ERR_ASSERTION]: and the asking-for-nothing is still written down:` with an empty log. Suite green after: 98 tests, 98 pass, 0 fail (node --test workbench.wiring.test.mjs).",
+        "Mutation guard: deleting the one `deps.log(line)` made two tests red - this new one and the older 4.3 test that asserts the end is named where the next reader looks (`the end it took is named where the next reader looks:` with an empty log). Reverted from the copy at /tmp/wb-5.1.bak, md5 d2598d210ca2048f5d658fef961274ed matched, suite green again.",
+        "The row stays OPEN until its own criterion is met: one live reading of the journal showing an openspec-work-loop decision line from a run in this project. The installed copy at ~/.pi/agent/extensions/workbench/index.ts is now byte-identical to the repo (md5 fe54dede6f649c10d0e7e930d5562b26), but the host answering this session started before that copy and still runs the old text: the reading needs a host that loads the new one (restart_own_host on the reader's word, or his own service restart).",
+        "Why the silence matters for 5.2 and 5.3: today the paths that ask for a further turn and the paths that end DO log (lines kept from change-work-continuity), and three hours of a session holding an active goal with open rows carried none of those lines - so the boundary either never fired or took a silent none / canContinue-false path. The new line settles which, and that decides whether 5.3 is a wiring fault or a state fault."
       ]
     },
     "5.3": {

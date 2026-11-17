@@ -538,6 +538,71 @@ function composeRowWrites(tasksText, workText, spec, _opts) {
 	return { tasksText: added.text, workText: work.text, rowId: added.rowId, title: added.title, verify: added.verify, context: added.context, counts: added.counts, group: added.group, goal: work.goal };
 }
 
+// ---------- writing an artifact whole (row 1.1 of artifacts-are-written-through-the-tool) ----------
+
+// The four kinds the writing door writes, and the file each one names inside a change directory. The door itself
+// lives in workbench.ts: this stays a pure function so the rules - the layout's path, the capability that must
+// already exist, the counts that come back with the answer - hold without a disk and without a CLI call. A writing
+// door that shelled out to the CLI would be a second implementation of the CLI's surface, which this project's own
+// spec forbids.
+const ARTIFACT_KINDS = ["proposal", "design", "tasks", "specs"];
+const ARTIFACT_FILES = { proposal: "proposal.md", design: "design.md", tasks: "tasks.md" };
+
+// `facts` is what the door read from disk before asking: the capabilities the project holds (the directory names
+// under openspec/specs/) and the checklist text of this change, whose counts the answer carries. A refused call
+// returns an error and no text, so the door writes nothing.
+// The `specs` branch on its own: a delta names one capability, that capability already has a directory under
+// openspec/specs/, and this call never creates one. Split out because the rule for the capability is a rule of its
+// own, and a caller reading the writer should see the four kinds before the path rules.
+function specsDeltaFile(args, facts) {
+	const cap = String((args && args.capability) || "").trim();
+	if (!cap) {
+		return { error: "a specs delta names the capability it changes: the `capability` argument is missing. It is one"
+			+ " directory name under openspec/specs/, and the delta goes to specs/<capability>/spec.md." };
+	}
+	if (/[/\\]/.test(cap) || cap === "." || cap === "..") {
+		return { error: "the capability " + JSON.stringify(cap) + " is not one directory name: it holds no path separator"
+			+ " and no dot-dot, because it becomes a path under openspec/specs/." };
+	}
+	const caps = (facts && facts.capabilities) || [];
+	if (caps.indexOf(cap) === -1) {
+		return {
+			error: "the project holds no capability named " + JSON.stringify(cap) + ": a delta is written for a capability"
+				+ " that already has a directory under openspec/specs/, and no directory is created by this call. The"
+				+ " capabilities this project holds: " + (caps.length ? caps.join(", ") : "(none - the project has no spec yet)") +
+				+ ". Ask the project door what a capability holds: openspec_query { action: \"spec\", args: { item: \"<capability>\" } }.",
+		};
+	}
+	return { file: "specs/" + cap + "/spec.md" };
+}
+
+function renderArtifactWrite(args, facts) {
+	const kind = String((args && args.kind) || "").trim();
+	if (ARTIFACT_KINDS.indexOf(kind) === -1) {
+		return {
+			error: "the writing door knows no artifact kind " + (kind ? JSON.stringify(kind) : "(none was given)") +
+				". It writes these kinds, each to the file the project's layout names: " + ARTIFACT_KINDS.join(", ") +
+				" (`specs` is the delta under specs/<capability>/spec.md). The sections a kind keeps are answered by"
+				+ " openspec_query { action: \"instructions\", args: { kind: \"proposal | specs | design | tasks | apply\" } }.",
+		};
+	}
+	const content = args && args.content;
+	if (typeof content !== "string" || content.trim() === "") {
+		return {
+			error: "an artifact of kind " + kind + " is written whole from the content the call carries, and the `content`"
+				+ " argument came empty. Ask the project door for the shape first: openspec_query { action: \"instructions\","
+				+ " args: { kind: \"" + (kind === "specs" ? "specs" : kind) + "\" } }, then write the artifact with its sections.",
+		};
+	}
+	let file = ARTIFACT_FILES[kind];
+	if (kind === "specs") {
+		const delta = specsDeltaFile(args, facts);
+		if (delta.error) return delta;
+		file = delta.file;
+	}
+	return { kind: kind, file: file, text: content, counts: countRows(String((facts && facts.tasksText) || "")) };
+}
+
 // ---------- the wrapper's own version ----------
 
 // Compare a dotted version with an upstream release tag (a leading v is allowed).
@@ -1527,6 +1592,9 @@ function handTickedRows(event, diskText) {
 
 module.exports = {
 	composeRowWrites,
+	renderArtifactWrite,
+	ARTIFACT_KINDS,
+	ARTIFACT_FILES,
 	renderAddRow,
 	parseGroups,
 	ACTIONS: ACTIONS,

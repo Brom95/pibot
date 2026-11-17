@@ -1180,3 +1180,69 @@ test("the first closed row records a goal for a change that had none (2.3)", () 
 	assert.equal(again.goal.state, "active", "attaching context does not move a goal that is already active: " + again.text);
 	assert.equal(again.goalMoved, undefined, "and a call that moves nothing says nothing about the goal: " + JSON.stringify(again.goalMoved));
 });
+
+// ---- row 1.1 of artifacts-are-written-through-the-tool: the writing door writes an artifact whole ----
+
+// The requirement: proposal.md, design.md, tasks.md and a specs/<capability>/spec.md delta are written from the
+// content the call carries, a delta aimed at a capability the project does not hold is refused with the names it
+// does hold, and the answer carries the checklist's counts. The core stays a pure function: the door in
+// workbench.ts is what touches the disk, so these tests hold every rule that is not an open() call.
+const ART_TASKS = [
+	"# Tasks",
+	"",
+	"## 1. The writing door exists",
+	"",
+	"- [x] 1.1 The core writes an artifact whole.",
+	"  Verify: the test reads the four paths back.",
+	"",
+	"- [ ] 1.2 The door is registered.",
+	"  Verify: the wiring test calls it.",
+	"",
+].join("\n");
+
+test("the four artifacts each land at the path the project's layout names", () => {
+	const caps = ["openspec-workflow-access", "change-work-continuity"];
+	const cases = [
+		{ kind: "proposal", file: "proposal.md" },
+		{ kind: "design", file: "design.md" },
+		{ kind: "tasks", file: "tasks.md" },
+		{ kind: "specs", capability: "openspec-workflow-access", file: "specs/openspec-workflow-access/spec.md" },
+	];
+	for (const c of cases) {
+		const body = c.kind === "specs" ? "# openspec-workflow-access delta\n\n## ADDED Requirements\n" : "# " + c.kind + "\n\ncontent\n";
+		const res = core.renderArtifactWrite({ kind: c.kind, capability: c.capability, content: body }, { capabilities: caps, tasksText: ART_TASKS });
+		assert.ok(!res.error, c.kind + " must be written, got: " + res.error);
+		assert.equal(res.file, c.file, c.kind + " must land at the layout's path: " + JSON.stringify(res).slice(0, 200));
+		assert.equal(res.text, body, c.kind + ": the content is written whole, not reshaped");
+	}
+});
+
+test("the answer carries the counts of the checklist after the write", () => {
+	const res = core.renderArtifactWrite({ kind: "proposal", content: "# Why\n\nThe door.\n" }, { capabilities: [], tasksText: ART_TASKS });
+	assert.ok(!res.error, "a proposal writes: " + res.error);
+	const want = core.countRows(ART_TASKS);
+	assert.deepEqual(res.counts, want, "the counts must be the ones the project door would answer, got " + JSON.stringify(res.counts) + " want " + JSON.stringify(want));
+});
+
+test("a delta aimed at a capability the project does not hold is refused and names the ones it holds", () => {
+	const caps = ["openspec-workflow-access", "change-work-continuity"];
+	const res = core.renderArtifactWrite({ kind: "specs", capability: "openspec-workflow", content: "## ADDED Requirements\n" }, { capabilities: caps, tasksText: ART_TASKS });
+	assert.ok(res.error, "a capability the project does not hold must be refused: " + JSON.stringify(res).slice(0, 200));
+	assert.match(res.error, /openspec-workflow/, "the refusal names what was asked for: " + res.error);
+	for (const c of caps) assert.ok(res.error.includes(c), "the refusal lists the capability the project holds (" + c + "): " + res.error);
+	assert.ok(res.text === undefined, "a refused write leaves no file: " + String(res.text).slice(0, 120));
+});
+
+test("a delta with no capability named, and any kind with no content, are refused by name", () => {
+	const noCap = core.renderArtifactWrite({ kind: "specs", content: "## ADDED Requirements\n" }, { capabilities: ["alpha"], tasksText: ART_TASKS });
+	assert.ok(noCap.error, "a specs write without a capability is refused: " + JSON.stringify(noCap).slice(0, 160));
+	assert.match(noCap.error, /capability/, "the refusal names the argument that carries it: " + noCap.error);
+
+	const empty = core.renderArtifactWrite({ kind: "proposal", content: "   \n" }, { capabilities: [], tasksText: ART_TASKS });
+	assert.ok(empty.error, "an artifact written with no content is refused: " + JSON.stringify(empty).slice(0, 160));
+	assert.match(empty.error, /content/, "the refusal names the argument that carries it: " + empty.error);
+
+	const wrongKind = core.renderArtifactWrite({ kind: "spec", content: "# x\n" }, { capabilities: ["alpha"], tasksText: ART_TASKS });
+	assert.ok(wrongKind.error, "a kind the door does not write is refused: " + JSON.stringify(wrongKind).slice(0, 160));
+	for (const k of ["proposal", "design", "tasks", "specs"]) assert.ok(wrongKind.error.includes(k), "the refusal names the kinds the door writes (" + k + "): " + wrongKind.error);
+});
