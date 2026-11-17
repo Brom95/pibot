@@ -54,6 +54,8 @@
   own message and the session record for that run shows the next row carried with its context; the evidence quotes
   the message, the goal state before and after with their setters, and the row that came back.
 
+- [ ] 4.3 4.3 A rest the extension declined to lift says which check stopped it, in the journal.
+  Verify: `node --test --test-name-pattern "a rest left standing names the check that left it" tools/agent-extensions/workbench.wiring.test.mjs` red first, because clearAgentRest returns null through five silent paths and logs nothing when it does: the test asserts that a run begun by a reader message over a record whose goal is an agent-set rest writes one journal line naming the state, its setter, and the check that stopped the clearing - and that the line is absent only when the record holds no rest at all.
 ## 5. The boundary that pushes is heard when it decides
 
 - [x] 5.1 The pushing names its decision at every boundary, including the one that decides nothing.

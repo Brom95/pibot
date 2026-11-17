@@ -1,12 +1,22 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "The reader's words of 2026-11-16, 2026-11-17 (twice): work every open change to its archive; add the goal's reminder (group 6); make an answer to him a declared interruption with the open rows handed to the next run (group 7); and - the direction he gave on 2026-11-17 while rows 1.1-2.2 were being worked - move the reasoning about a change's work out of the bridge into the extension gradually, so the bridge carries facts and the extension composes what a run is met with. Group 6 row 6.1 is that home; rows 2.1-2.2 stand on the bridge's prose only until group 6 lands and the Go carry is taken back out.",
+    "state": "interrupted",
+    "reason": "Я остановился, чтобы объяснить замер 4.2 простым языком и перезапустить процесс этого сеанса по твоему слову. Открытые строки: 4.2 (нужен твой выбор паузы) и 7.3 (живая половина ждёт нового процесса).",
     "at": "2026-11-17",
-    "set_at": "",
-    "set_by": "",
+    "set_at": "2026-11-17T08:10:24Z",
+    "set_by": "agent",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "The reader's words of 2026-11-16, 2026-11-17 (twice): work every open change to its archive; add the goal's reminder (group 6); make an answer to him a declared interruption with the open rows handed to the next run (group 7); and - the direction he gave on 2026-11-17 while rows 1.1-2.2 were being worked - move the reasoning about a change's work out of the bridge into the extension gradually, so the bridge carries facts and the extension composes what a run is met with. Group 6 row 6.1 is that home; rows 2.1-2.2 stand on the bridge's prose only until group 6 lands and the Go carry is taken back out.",
+        "at": "2026-11-17",
+        "set_at": "",
+        "set_by": "",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
@@ -54,7 +64,7 @@
     "4.2": {
       "files": [
         "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/openspec-core.js"
+        "openspec/changes/work-resumes-on-the-readers-word/work.json"
       ],
       "notes": [
         "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record.",
@@ -67,7 +77,9 @@
         "Both halves of this measurement are reachable now that rows 3.1 and 3.2 landed: the clearing runs at before_agent_start and the answer names the setter and the hands.",
         "Found while working 3.2 and not fixed there: the work door writes set_by as the literal \"agent\" on every goal write (workbench.ts:1138 and workbench.ts:1649), so a rest the reader chose cannot be recorded as his at all. Row 3.2's live half and this row's second half both need a state whose hand is his.",
         "The reading to quote then: the record's goal before and after his message with state, reason, set_by and set_at for each; and one row blocked with whose naming his hands, unchanged by his word, with the answer that named those hands.",
-        "The first half is already arranged: an agent-set rest is in the record now, and his next message will lift it and write openspec-work-cleared."
+        "The first half is already arranged: an agent-set rest is in the record now, and his next message will lift it and write openspec-work-cleared.",
+        "Correcting a note that drifted: the claim that an agent-set rest was already in the record was untrue at the time of reading it back - the record's goal carried no setter, no set_at, and its cleared trail was empty (python3 over work.json, 2026-11-17). Half (a) is being arranged now, through the door, with the setter named as the agent.",
+        "The second half needs the reader's own hand and a state he chose: the door now records the setter (commit f0c576e), so a pause he picks in the ask dialog is written with set_by \"the reader\" and must survive his next message - that is the surviving-pause reading, taken at the run after his tap."
       ]
     },
     "4.1": {
@@ -262,7 +274,11 @@
         "The seam is agent_settled, which measured to arrive, not agent_before_settle (row 5.4's reading: the boundary arrives too, but the settle event is where a run is known to have ended without asking for a further turn).",
         "Track one in-memory flag per low-level run, reset at agent_start: the door's goal write to state interrupted sets it, and agent_settled reads it. The marker must go into work.json through the pure module, because that file has exactly one writer.",
         "The reminder's door-call guard must yield to the marker: a run that ended silently is met with the open rows even when the run before it read doors - that is this row's gap, and workBriefing is where the guard lives.",
-        "internal/openspec/workstate.go is attached to this row from the Go criterion that was reshaped away; the bridge only reads the record, it does not write this marker. Do not add a second writer."
+        "internal/openspec/workstate.go is attached to this row from the Go criterion that was reshaped away; the bridge only reads the record, it does not write this marker. Do not add a second writer.",
+        "The code half is measured: kind unfinished_run writes the mark at agent_settled (goal stays active, the stamp to the second, the row it left), kind unfinished_read spends it at the start of the next run, and the reminder's door-call guard yields to the mark. Red first: \"the record marks the run that ended without a declared stop, with its stamp: {…state\":\"active\"…}\" - no stamp, no row. Green: 271 of 271 extension tests, commit 39b8dce.",
+        "What owes no mark, and is asserted in the same test: a run the reader stopped (event.aborted on agent_settled), and a run whose session wrote a rest through the door - the extension keeps one in-memory flag per run, set by any goal write that is not active, cleared at before_agent_start.",
+        "The live half still to take, in words ready to quote: a journal line of the shape \"openspec-work-unfinished: <change> - the run settled without naming a stop, at <ISO stamp>, leaving row <id> open; the goal stays active\" from a host running commit 39b8dce. This host (pid 2125572) loaded an earlier copy, so its own settles write nothing.",
+        "Where that state comes by itself, without staging a fake: the loop ends a run when no open row of the change is actionable - every open row sits blocked - while the goal stays active. That settle is an end the session did not name, so the mark is owed there, and it is the reading to quote."
       ]
     },
     "7.4": {
@@ -287,6 +303,18 @@
         "workbench.ts:1138 and workbench.ts:1649 pass setBy: \"agent\" unconditionally - the door has no way to say the state came from the reader's tap or his sentence.",
         "The value the clearing answers to is the record's goal.set_by: readersWordClears keeps anything that is not \"agent\" or the session's own name, so the door's parameter only has to reach that field.",
         "Keep the refusal honest: an unknown hand name is refused rather than guessed, because a wrong hand silently decides whether his next message lifts the rest or not."
+      ]
+    },
+    "4.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "openspec/changes/work-resumes-on-the-readers-word/work.json"
+      ],
+      "notes": [
+        "Measured live 2026-11-17 11:13: the reader's own message arrived over a record whose goal was `interrupted`, set_by \"agent\", left_row 4.2 (python3 over work.json: the state, the setter and the row were all there), and the record still says the same at 11:18 - the clearing did not run. The journal window 11:11:40 onward holds no `openspec-work-*` line at all (service_journal find, 0 matched, anchor on): the extension was silent about a rest it declined to lift.",
+        "The five silent returns in clearAgentRest (workbench.ts, the function at the head of the clearing): locateRoot names no root; activeChanges finds none; the tasks.md read throws; readRecord returns an empty string; and the goal is already active or absent. Every one of them can be the reason a reader's word leaves a rest standing, and none of them leaves a trace.",
+        "A sixth possibility is not a return at all: the handler only calls the clearing when it recognised the run as a reader message - `event.messageType === \"user\"` and a non-empty `event.prompt`. pi's own type (dist/core/extensions/types.d.ts:748, BeforeAgentStartUserEvent) says an RPC prompt arrives exactly that way, so the shape is believed; what is not measured is what this bridge actually sent. The new journal line must name messageType and promptChars, so the next live reading settles it rather than this note.",
+        "Do not add a second notification path and do not touch the reminder's once-per-run guard from this row: the line belongs to the clearing, which runs before the briefing (row 6.1's guard) and must speak even when the briefing is suppressed - which is exactly the state measured at 11:13 (the previous run read the doors, so sawDoorCall suppressed the entry)."
       ]
     }
   }

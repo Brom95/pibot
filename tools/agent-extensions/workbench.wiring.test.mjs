@@ -2703,3 +2703,44 @@ test("a run that ends without an interruption leaves its mark, and the next run 
 	rmSync(root, { recursive: true, force: true });
 	rmSync(declared, { recursive: true, force: true });
 });
+
+// Row 4.3 of work-resumes-on-the-readers-word: measured live on 2026-11-17 at 11:13, the reader's own message reached
+// a record whose goal stood "interrupted", set by the agent on row 4.2, and the extension wrote no line at all about
+// leaving it standing - the journal window from 11:11:40 held no "openspec-work-*" line (service_journal find, 0
+// matched, anchor on). Five silent returns in the clearing and one run shape the handler does not recognise can each
+// do that, so each one owes a line naming the state, the hand that set it, and the check that stopped the clearing.
+test("a rest left standing names the check that left it (4.3)", async () => {
+	const f = fakeDeps();
+	const root = workProject("delta-change", {
+		work: { goal: { state: "interrupted", reason: "the agent stopped to answer the reader", at: "2026-11-17", set_by: "agent", set_at: "2026-11-17T08:10:24Z", left_row: "4.2" } },
+	});
+	const handlers = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+
+	// A run that did not come from the reader - a wake-up entry, a custom message. The rest stands, and the line says
+	// which run shape left it standing in the words the event itself used.
+	await handlers.before_agent_start({ type: "before_agent_start", messageType: "custom", message: { customType: "wake" } }, { cwd: root });
+	const logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-work-rest: delta-change/, "a rest left standing leaves one line behind: " + logged);
+	assert.match(logged, /interrupted/, "naming the state that stands: " + logged);
+	assert.match(logged, /set by agent/, "and the hand that set it: " + logged);
+	assert.match(logged, /not a reader message/, "and the check that stopped the clearing: " + logged);
+	assert.match(logged, /messageType .custom/, "in the words the event itself carried: " + logged);
+
+	// A run that did come from the reader, where the clearing could not reach the checklist at all.
+	rmSync(join(root, "openspec", "changes", "delta-change", "tasks.md"), { force: true });
+	await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: "carry on" }, { cwd: root });
+	const logged2 = f.calls.log.join("\n");
+	assert.match(logged2, /the checklist could not be read/, "a reader run names the check that stopped it: " + logged2.split("\n").slice(-4).join(" | "));
+
+	// A record that holds no rest owes no line: the silence there is the right answer, not the hole this row closes.
+	const quiet = workProject("alpha-change", { work: { goal: { state: "active", reason: "working it", at: "2026-11-17", set_by: "agent", set_at: "2026-11-17T08:00:00Z" } } });
+	const f2 = fakeDeps();
+	const handlers2 = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers2[name] = h; } }, f2.deps);
+	await handlers2.before_agent_start({ type: "before_agent_start", messageType: "custom", message: { customType: "wake" } }, { cwd: quiet });
+	assert.doesNotMatch(f2.calls.log.join("\n"), /openspec-work-rest:/, "no rest standing, no line: " + f2.calls.log.join("\n"));
+
+	rmSync(root, { recursive: true, force: true });
+	rmSync(quiet, { recursive: true, force: true });
+});

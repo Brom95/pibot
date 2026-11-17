@@ -579,23 +579,70 @@ function markUnannouncedEnd(deps: Deps, work: WorkState, facts: { project: strin
 // record, and it runs where his word arrives - the start of a run. The hand the record names is what decides:
 // readersWordClears in the pure module keeps a state the reader set himself, and one the record cannot name a hand
 // for, and says why in the line this writes into the journal.
+// Row 4.3 of work-resumes-on-the-readers-word: a rest that keeps standing while no clearing ran must say so. The
+// measured hole: the reader's own message of 11:13 reached a record whose goal stood "interrupted", set by the agent
+// on row 4.2, and the extension wrote no line at all - five silent returns and one run shape the handler does not
+// recognise can each do that. One line per run that leaves a rest standing, naming the state that stands, the hand
+// that set it, the row it was left on and the check that stopped the clearing. A record with no rest standing owes
+// no line: that silence is the right answer, not the hole this row closes.
+function restStanding(deps: Deps, work: WorkState, facts: { project: string; why: string }): void {
+	const where = locateRoot(deps, facts.project);
+	if (where.reason !== "") {
+		deps.log("openspec-work-rest: a rest may stand and no openspec root was found for "
+			+ (facts.project === "" ? "this conversation" : facts.project) + "; the clearing did not run: " + facts.why);
+		return;
+	}
+	const root = where.root;
+	// The change is named by the session's own hand when it holds one, so a project whose open-change list came back
+	// empty is not silently let off while a rest stands in the change this session was working.
+	const open = activeChanges(deps, root);
+	const change = work.heldChange !== "" ? work.heldChange
+		: (core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goalStates(deps, root) }).change || (open.length === 0 ? "" : open[0]));
+	if (change === "") return;
+	const recordText = readRecord(deps, recordPath(deps, root, change));
+	if (recordText === "") {
+		deps.log("openspec-work-rest: " + change + " - a rest may stand and there is no work record to read; the clearing did not run: " + facts.why);
+		return;
+	}
+	// SAFETY: the pure module's decode answers with a loose shape; the lines below read three fields by name and
+	// test each for absence before printing it.
+	const g = core.parseWork(recordText).goal as any;
+	if (!g) return;
+	const standing = String(g.state || "");
+	if (standing === "" || standing === "active") return;
+	deps.log("openspec-work-rest: " + change + " - the goal stands " + standing + " set by "
+		+ (String(g.set_by || "") === "" ? "a hand this record does not name" : String(g.set_by))
+		+ (String(g.left_row || "") === "" ? "" : ", leaving row " + String(g.left_row))
+		+ "; the clearing did not run: " + facts.why);
+}
+
 function clearAgentRest(deps: Deps, work: WorkState, facts: { project: string; session: string }): { change: string; state: string; reason: string; set_by: string; left_row: string } | null {
 	const where = locateRoot(deps, facts.project);
-	if (where.reason !== "") return null;
+	if (where.reason !== "") {
+		restStanding(deps, work, { project: facts.project, why: "no openspec root was found for this conversation" });
+		return null;
+	}
 	const root = where.root;
 	const open = activeChanges(deps, root);
-	if (open.length === 0) return null;
+	if (open.length === 0) {
+		restStanding(deps, work, { project: facts.project, why: "no open change was listed under " + root });
+		return null;
+	}
 	const change = core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goalStates(deps, root) }).change || open[0];
 	let tasksText = "";
 	try {
 		tasksText = deps.readFile(tasksPath(deps, root, change));
 	}
 	catch {
+		restStanding(deps, work, { project: facts.project, why: "the checklist could not be read: " + tasksPath(deps, root, change) });
 		return null;
 	}
 	const file = recordPath(deps, root, change);
 	const recordText = readRecord(deps, file);
-	if (recordText === "") return null;
+	if (recordText === "") {
+		restStanding(deps, work, { project: facts.project, why: "the work record is empty at " + relative(root, file) });
+		return null;
+	}
 	// A goal that is active or absent is not a rest, so the run is not met with a sentence about nothing moving.
 	const held = core.parseWork(recordText);
 	if (!held.goal || String(held.goal.state || "") === "active") return null;
@@ -2253,7 +2300,20 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			const words = event && event.messageType === "user" && typeof event.prompt === "string" ? String(event.prompt).trim() : "";
 			// A run begins: whatever the last one declared about its own end stops being true of this one.
 			work.declaredRest = false;
-			const cleared = words === "" ? null : clearAgentRest(deps, work, { project: (ctx && ctx.cwd) || "", session: sessionName(deps, ctx) });
+			// Row 4.3: a run that did not come from the reader leaves a rest standing, and that is the answer - but it
+			// is the answer the journal has to give, because the same silence hides the five checks that can stop a
+			// clearing over a message that did come from him.
+			let cleared: { change: string; state: string; reason: string; set_by: string; left_row: string } | null = null;
+			if (words === "") {
+				restStanding(deps, work, {
+					project: (ctx && ctx.cwd) || "",
+					why: "this run is not a reader message (messageType \"" + String((event && event.messageType) || "none") + "\", promptChars="
+						+ (typeof (event && event.prompt) === "string" ? String(event.prompt).length : 0) + ")",
+				});
+			}
+			else {
+				cleared = clearAgentRest(deps, work, { project: (ctx && ctx.cwd) || "", session: sessionName(deps, ctx) });
+			}
 			const handed = brief({ project: (ctx && ctx.cwd) || "", cleared: cleared });
 			return handed ? { message: handed } : undefined;
 		});
