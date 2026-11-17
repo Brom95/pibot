@@ -649,6 +649,7 @@ export function workBriefing(deps: Deps, work: WorkState) {
 			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
 			goal: n.record.goal,
 			cleared: lifted,
+			blocked: (n.blocked || []).map(function (b: any) { return { id: b.id, reason: b.reason || "", whose: b.whose || "" }; }),
 			leftOnRow: labelLeftRow,
 			next: rowForHand
 				? {

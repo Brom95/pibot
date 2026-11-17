@@ -2607,3 +2607,32 @@ test("the readers word clears a goal state the agent set (3.1)", async () => {
 	assert.match(f.calls.log.join("\n"), /openspec-work-cleared: delta-change/, "and the journal says which run lifted it: " + f.calls.log.join("\n"));
 	rmSync(root, { recursive: true, force: true });
 });
+
+// Row 3.2 of work-resumes-on-the-readers-word: the same word that lifts a rest the agent chose leaves a rest the
+// reader chose standing, and it leaves a row that waits on his hands waiting on his hands. The setter is the whole
+// difference, and the hands must be readable in the answer rather than only in the record file.
+test("a pause the reader chose survives his next message (3.2)", async () => {
+	const f = fakeDeps();
+	const root = workProject("beta-change", {
+		work: {
+			goal: { state: "paused", reason: "he asked for a pause to think about the archive", at: "2026-11-17", set_by: "reader", set_at: "2026-11-17T08:00:00Z", left_row: "1.2" },
+			tasks: { "1.2": { block: { reason: "awaits his word on which change to archive first", whose: "the reader" }, notes: ["the archive is his word to give"] } },
+		},
+	});
+	const handlers = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+	const handed = await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: "carry on with what you can" }, { cwd: root });
+
+	const rec = readWork(root, "beta-change");
+	assert.equal(rec.goal.state, "paused", "his own pause stands across his own next message: " + JSON.stringify(rec.goal));
+	assert.equal(rec.goal.reason, "he asked for a pause to think about the archive", "with the reason he gave: " + JSON.stringify(rec.goal));
+	assert.equal(rec.goal.set_by, "reader", "and the hand that set it: " + JSON.stringify(rec.goal));
+	const entry = (rec.tasks && rec.tasks["1.2"]) || {};
+	assert.ok(entry.block, "the row blocked in his hands stays blocked in the record: " + JSON.stringify(rec.tasks));
+	assert.equal(entry.block.whose, "the reader", "with those hands still named: " + JSON.stringify(entry.block));
+
+	const text = String((handed && handed.message && handed.message.content) || "");
+	assert.match(text, /set by reader/, "the answer says whose rest this is, so it is clear why nothing moved: " + text.slice(0, 600));
+	assert.match(text, /1\.2 .*awaits his word on which change to archive first \(the reader\)/s, "and names the row nobody can work from this side, with the hands it is in: " + text.slice(0, 600));
+	rmSync(root, { recursive: true, force: true });
+});

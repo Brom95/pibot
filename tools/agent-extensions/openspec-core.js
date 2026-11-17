@@ -1294,6 +1294,15 @@ function briefingText(facts) {
 	if (Array.isArray(next.notes) && next.notes.length) lines.push("notes: " + next.notes.map((x) => flat(x)).join(" | "));
 	// An age without a way out is a complaint the agent can only read. The two controls the record answers to are
 	// quoted in full, change name included, so the run does not have to remember how the call is spelled.
+	// Row 3.2 of work-resumes-on-the-readers-word: a row nobody can work from this side is named where the run is
+	// met with, together with the hands it is in. The record carries the block; the answer owes the reason and the
+	// hands, so the run does not have to read the file to learn whose word a row waits on.
+	const blocked = Array.isArray(f.blocked) ? f.blocked : [];
+	if (blocked.length) {
+		lines.push("rows stepped over as blocked, with the hands they are in: " + blocked.map(function (b) {
+			return String(b.id || "") + ": " + flat(b.reason) + " (" + (String(b.whose || "") !== "" ? flat(b.whose) : "hands the record does not name") + ")";
+		}).join("; ") + ".");
+	}
 	if (goal && String(goal.state || "") === "active") {
 		const named = JSON.stringify(String(f.change || ""));
 		lines.push("To rest this work: openspec_work { action: \"goal\", change: " + named + ", state: \"paused\", reason: \"<why it rests>\" }. To take it back up: openspec_work { action: \"goal\", change: " + named + ", state: \"active\", reason: \"<why it is carried on>\" }.");
