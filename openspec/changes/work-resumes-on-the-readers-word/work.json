@@ -53,7 +53,8 @@
     },
     "4.2": {
       "files": [
-        "internal/app/app.go"
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
       ],
       "notes": [
         "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record.",
@@ -62,7 +63,11 @@
         "This row reads both halves live, so it waits on rows 3.1 and 3.2 landing (the clearing and the surviving pause) and on a host process running the installed extension - a self-restart the reader names.",
         "The reading to take then: one agent-set block cleared by the reader's own message, and one reader-set pause surviving his next message, each quoted from the record with its state, its reason and the hand that set it.",
         "Superseded: the note above saying WorkChange.Next is filled by nobody. Row 6.4 landed it - app.go fills Next from Change.NextOpenRow(), and GoalSetAt and GoalLeftRow travel in the same mapping, so the seam carries the row the status answer names.",
-        "What the seam still does not carry is a row's files and notes: openspec's recordShape reads the goal and the blocks, not the context a row attaches. The extension's own door reads those; the bridge's carry does not."
+        "What the seam still does not carry is a row's files and notes: openspec's recordShape reads the goal and the blocks, not the context a row attaches. The extension's own door reads those; the bridge's carry does not.",
+        "Both halves of this measurement are reachable now that rows 3.1 and 3.2 landed: the clearing runs at before_agent_start and the answer names the setter and the hands.",
+        "Found while working 3.2 and not fixed there: the work door writes set_by as the literal \"agent\" on every goal write (workbench.ts:1138 and workbench.ts:1649), so a rest the reader chose cannot be recorded as his at all. Row 3.2's live half and this row's second half both need a state whose hand is his.",
+        "The reading to quote then: the record's goal before and after his message with state, reason, set_by and set_at for each; and one row blocked with whose naming his hands, unchanged by his word, with the answer that named those hands.",
+        "The first half is already arranged: an agent-set rest is in the record now, and his next message will lift it and write openspec-work-cleared."
       ]
     },
     "4.1": {
@@ -245,7 +250,7 @@
     "7.3": {
       "files": [
         "tools/agent-extensions/workbench.ts",
-        "internal/openspec/workstate.go"
+        "tools/agent-extensions/openspec-core.js"
       ],
       "notes": [
         "Measured 2026-11-17: pi's `agent_before_settle` never reaches this extension, but `agent_settled` does (the self-restart request is made there and appears in the journal as a pi stderr line). Enforce at the settle event that arrives, not at the boundary that does not - row 5.4 keeps the boundary question apart.",
@@ -253,7 +258,11 @@
         "The notice is the same one group 6 hands at the start of a run; do not build a second notification path. Row 6.3's journal line is what makes this provable afterwards.",
         "Row 7.1 landed the state: GOAL_STATES now holds \"interrupted\", the goal entry carries left_row (the first open row at the moment of the call), and the Go Goal decodes LeftRow.",
         "The reminder at before_agent_start is gated on an ACTIVE goal only (workBriefing: if (!firstRun && !goalActive) return null), so a run begun after an interruption is not yet met with the row it was left on - that gap is this row's \"the next run is told which rows are open\".",
-        "Enforce at agent_settled, which measured to arrive, not at agent_before_settle, which measured never to arrive; row 5.4 keeps the boundary question apart."
+        "Enforce at agent_settled, which measured to arrive, not at agent_before_settle, which measured never to arrive; row 5.4 keeps the boundary question apart.",
+        "The seam is agent_settled, which measured to arrive, not agent_before_settle (row 5.4's reading: the boundary arrives too, but the settle event is where a run is known to have ended without asking for a further turn).",
+        "Track one in-memory flag per low-level run, reset at agent_start: the door's goal write to state interrupted sets it, and agent_settled reads it. The marker must go into work.json through the pure module, because that file has exactly one writer.",
+        "The reminder's door-call guard must yield to the marker: a run that ended silently is met with the open rows even when the run before it read doors - that is this row's gap, and workBriefing is where the guard lives.",
+        "internal/openspec/workstate.go is attached to this row from the Go criterion that was reshaped away; the bridge only reads the record, it does not write this marker. Do not add a second writer."
       ]
     },
     "7.4": {
@@ -267,6 +276,17 @@
         "goalHandsSentence today answers an empty string for state \"interrupted\": the interrupted state has no status sentence yet, and that is this row's wording half.",
         "The state value itself is already separated in the record and the door (row 7.1), so this row is about what the reader reads, not about what the machine stores.",
         "The control text that names the action is the core's controlsText (pause / resume) in tools/agent-extensions/openspec-core.js; the Go status line has no control wording of its own."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "workbench.ts:1138 and workbench.ts:1649 pass setBy: \"agent\" unconditionally - the door has no way to say the state came from the reader's tap or his sentence.",
+        "The value the clearing answers to is the record's goal.set_by: readersWordClears keeps anything that is not \"agent\" or the session's own name, so the door's parameter only has to reach that field.",
+        "Keep the refusal honest: an unknown hand name is refused rather than guessed, because a wrong hand silently decides whether his next message lifts the rest or not."
       ]
     }
   }
