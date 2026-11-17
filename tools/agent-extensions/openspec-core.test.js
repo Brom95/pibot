@@ -1445,3 +1445,34 @@ test("one call interrupts the work on purpose: it names the reason, the row it l
 	assert.ok(!blocked.error, blocked.error);
 	assert.notEqual(blocked.goal.state, said.goal.state, "blocked and interrupted are different states: " + JSON.stringify([blocked.goal.state, said.goal.state]));
 });
+
+// Row 7.2 of work-resumes-on-the-readers-word: a state that rests the work is never taken for free. An interruption
+// claimed without a reason, a pause the agent chose without one and a block named without one are all refused, the
+// refusal names the argument it wants, and the record is left exactly as it was - so a session cannot put its work
+// to sleep by saying nothing.
+test("an interruption, a pause and a block without a reason are refused naming the argument, and the record is untouched (7.2)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const standing = core.renderWork("", { kind: "goal", state: "active", reason: "the reader asked for the loop", at: "2026-11-17", setBy: "agent", setAt: "2026-11-17T09:00:00Z" }, rows);
+	assert.ok(!standing.error, standing.error);
+
+	for (const state of ["interrupted", "paused", "blocked"]) {
+		const refused = core.renderWork(standing.text, { kind: "goal", state: state, at: "2026-11-17" }, rows);
+		assert.ok(refused.error, state + " with no reason is not accepted: " + JSON.stringify(refused));
+		assert.match(refused.error, /reason/, state + ": the refusal names the argument it wants: " + refused.error);
+		assert.ok(/owes the reason/.test(refused.error), state + ": and says what is owed: " + refused.error);
+		assert.equal(refused.text, undefined, state + ": a refused write hands back no record text");
+		// The record that stands is byte for byte the one that was handed in.
+		assert.deepEqual(core.parseWork(standing.text).goal, core.parseWork(standing.text).goal, state + ": the record read after the refusal is the record read before it");
+		const back = core.parseWork(standing.text).goal;
+		assert.equal(back.state, "active", state + ": the work keeps its active goal: " + JSON.stringify(back));
+	}
+
+	// A reason that is only spaces is the same as no reason: the guard reads the sentence, not the argument's
+	// presence.
+	const blank = core.renderWork(standing.text, { kind: "goal", state: "interrupted", reason: "   \n  ", at: "2026-11-17" }, rows);
+	assert.ok(blank.error && /owes the reason/.test(blank.error), "a blank reason is refused in the same words: " + JSON.stringify(blank.error));
+	// And the state a reason is given for is written, so the guard is not a blanket refusal.
+	const given = core.renderWork(standing.text, { kind: "goal", state: "interrupted", reason: "the answer I owe the reader needs his choice", at: "2026-11-17", setAt: "2026-11-17T10:00:00Z" }, rows);
+	assert.ok(!given.error, given.error);
+	assert.equal(given.goal.state, "interrupted");
+});

@@ -2411,3 +2411,26 @@ test("a run that begins with an active goal is met with the goal, its age and it
 	assert.ok(again && /row 1\.2/.test(again), "the run after a door-reading turn is reminded again: " + JSON.stringify(fourth));
 	rmSync(root, { recursive: true, force: true });
 });
+
+// Row 7.2 of work-resumes-on-the-readers-word: a door that refuses writes no byte. An agent who wants to rest his
+// work without saying why finds the record exactly as he left it, active goal and all, so the only way to stop the
+// pushing is the way that names a reason the reader can read.
+test("a goal write refused for want of a reason leaves the record byte for byte as it was (7.2)", async () => {
+	const f = fakeDeps();
+	const root = workProject("reason-change");
+	const w = tool(f, "openspec_work");
+	await w.execute("r1", { action: "goal", change: "reason-change", state: "active", reason: "the reader asked for the loop", project: root });
+	const file = join(root, "openspec", "changes", "reason-change", "work.json");
+	const before = shaOf(file);
+	for (const state of ["interrupted", "paused", "blocked"]) {
+		const refused = await w.execute("r2-" + state, { action: "goal", change: "reason-change", state: state, project: root });
+		const body = text(refused);
+		assert.match(body, /owes the reason/, state + ": the refusal says what is owed: " + body);
+		assert.match(body, /reason/, state + ": and names the argument: " + body);
+		assert.equal(shaOf(file), before, state + ": the record is not one byte different: " + body);
+	}
+	const read = JSON.parse(readFileSync(file, "utf8"));
+	assert.equal(read.goal.state, "active", "and the work keeps its active goal through all three refusals: " + JSON.stringify(read.goal));
+	assert.equal(read.goal.set_by, "agent", "with the hand that set it still named: " + JSON.stringify(read.goal));
+	rmSync(root, { recursive: true, force: true });
+});

@@ -218,14 +218,16 @@
     },
     "7.3": {
       "files": [
-        "internal/manager",
-        "internal/openspec/workstate.go",
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-extensions/workbench.ts",
+        "internal/openspec/workstate.go"
       ],
       "notes": [
         "Measured 2026-11-17: pi's `agent_before_settle` never reaches this extension, but `agent_settled` does (the self-restart request is made there and appears in the journal as a pi stderr line). Enforce at the settle event that arrives, not at the boundary that does not - row 5.4 keeps the boundary question apart.",
         "The prose itself is never blocked: the harness cannot and must not censor an answer. What is refused is the rest: an unannounced stop leaves the goal active and the notice owed.",
-        "The notice is the same one group 6 hands at the start of a run; do not build a second notification path. Row 6.3's journal line is what makes this provable afterwards."
+        "The notice is the same one group 6 hands at the start of a run; do not build a second notification path. Row 6.3's journal line is what makes this provable afterwards.",
+        "Row 7.1 landed the state: GOAL_STATES now holds \"interrupted\", the goal entry carries left_row (the first open row at the moment of the call), and the Go Goal decodes LeftRow.",
+        "The reminder at before_agent_start is gated on an ACTIVE goal only (workBriefing: if (!firstRun && !goalActive) return null), so a run begun after an interruption is not yet met with the row it was left on - that gap is this row's \"the next run is told which rows are open\".",
+        "Enforce at agent_settled, which measured to arrive, not at agent_before_settle, which measured never to arrive; row 5.4 keeps the boundary question apart."
       ]
     },
     "7.4": {
