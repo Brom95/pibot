@@ -32,6 +32,7 @@ export const SIGNAL_WORDS = {
 	forbidden: "forbidden",
 	unreachable: "unreachable",
 	captcha: "captcha",
+	responds: "responds",
 	other: "no-signal",
 };
 
@@ -39,20 +40,30 @@ export const SIGNAL_WORDS = {
 // strongly the page insisted.
 const BLOCK_WORDS = /anomaly|captcha|challenge|not a robot|access denied|unusual traffic|blocked|verify you are/i;
 
-// The endpoints as read out of the installed package's engines.ts on 2026-11-17, plus the public engines
-// that were considered as substitutes. The sweep does not use this table; it only labels what the endpoint
-// answered, so a package update that moves an endpoint shows up as a changed row here rather than silently.
+// The request each package engine sends, read out of the installed package's engines.ts on 2026-11-17, plus
+// the public engines considered as substitutes. The probe sends the same request the sweep sends - same URL,
+// same parameters, same method - because a probe that described a different request reported an endpoint the
+// door never uses. The one deliberate difference: the package draws a random User-Agent per request, the
+// probe sends one fixed Chrome string, and that alone can change a challenge row.
 export const PROBES = [
-	{ engine: "duckduckgo", url: (q) => "https://html.duckduckgo.com/html/?q=" + q, from: "the package's engines.ts" },
-	{ engine: "startpage", url: (q) => "https://www.startpage.com/sp/search?query=" + q, from: "the package's engines.ts" },
-	{ engine: "yandex", url: (q) => "https://yandex.com/search/site/?text=" + q, from: "the package's engines.ts" },
-	{ engine: "brave", url: (q) => "https://search.brave.com/search?q=" + q, from: "the package's engines.ts" },
-	{ engine: "yahoo", url: (q) => "https://search.yahoo.com/search?p=" + q, from: "the package's engines.ts" },
-	{ engine: "ddg-lite", url: (q) => "https://lite.duckduckgo.com/lite/?q=" + q, from: "substitute considered" },
-	{ engine: "ddg-instant-answer", url: (q) => "https://api.duckduckgo.com/?q=" + q + "&format=json&no_html=1", from: "substitute considered" },
-	{ engine: "mojeek", url: (q) => "https://www.mojeek.com/search?q=" + q, from: "substitute considered" },
-	{ engine: "ecosia", url: (q) => "https://www.ecosia.org/search?q=" + q, from: "substitute considered" },
-	{ engine: "marginalia", url: (q) => "https://search.marginalia.nu/search?query=" + q, from: "substitute considered" },
+	{
+		engine: "duckduckgo",
+		from: "the package's engines.ts: POST form q,b,l",
+		request: (q) => ({ url: "https://html.duckduckgo.com/html/", body: new URLSearchParams({ q: decodeURIComponent(q), b: "", l: "wt-wt" }).toString() }),
+	},
+	{ engine: "startpage", from: "the package's engines.ts: GET query,qsr", request: (q) => ({ url: "https://www.startpage.com/sp/search?query=" + q + "&qsr=en_US" }) },
+	{
+		engine: "yandex",
+		from: "the package's engines.ts: GET text,web=1,searchid",
+		request: (q) => ({ url: "https://yandex.com/search/site/?text=" + q + "&web=1&searchid=" + String(1000000 + Math.floor(Math.random() * 9000000)) }),
+	},
+	{ engine: "brave", from: "the package's engines.ts (render-only there)", request: (q) => ({ url: "https://search.brave.com/search?q=" + q }) },
+	{ engine: "yahoo", from: "the package's engines.ts (render-only there)", request: (q) => ({ url: "https://search.yahoo.com/search?p=" + q }) },
+	{ engine: "ddg-lite", from: "substitute considered", request: (q) => ({ url: "https://lite.duckduckgo.com/lite/?q=" + q }) },
+	{ engine: "ddg-instant-answer", from: "substitute considered", request: (q) => ({ url: "https://api.duckduckgo.com/?q=" + q + "&format=json&no_html=1" }) },
+	{ engine: "mojeek", from: "substitute considered", request: (q) => ({ url: "https://www.mojeek.com/search?q=" + q }) },
+	{ engine: "ecosia", from: "substitute considered", request: (q) => ({ url: "https://www.ecosia.org/search?q=" + q }) },
+	{ engine: "marginalia", from: "substitute considered", request: (q) => ({ url: "https://search.marginalia.nu/search?query=" + q }) },
 ];
 
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
@@ -63,17 +74,21 @@ const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l
  */
 export function signalOf(entry) {
 	if (entry.results > 0) return SIGNAL_WORDS.answered;
-	if (entry.status === 0 || (entry.error && /network|fetch failed|ENOTFOUND|ECONN|EAI_AGAIN|socket hang up|aborted|timeout/i.test(String(entry.errorDetail || "") + " " + String(entry.error)))) {
-		if (entry.status === 0) return SIGNAL_WORDS.unreachable;
-	}
+	const network = networkSignal(entry);
+	if (network) return network;
+	// The network said nothing bad; only a sweep can say what the page meant to the package's parser, so a
+	// probe-only row stops at the fact that a page arrived.
+	return entry.results === null || entry.results === undefined ? SIGNAL_WORDS.responds : SIGNAL_WORDS.emptyPage;
+}
+
+/** What the network said, read from the status code and the page's own protest; nothing when the status is healthy. */
+function networkSignal(entry) {
+	if (entry.status === 0) return SIGNAL_WORDS.unreachable;
 	if (entry.status === 429) return SIGNAL_WORDS.rateLimited;
 	if (entry.status === 403) return SIGNAL_WORDS.forbidden;
-	if (entry.status === 202 || entry.blockLines > 0) {
-		if (/captcha/i.test(entry.blockText || "")) return SIGNAL_WORDS.captcha;
-		return SIGNAL_WORDS.challenge;
-	}
-	if (entry.status >= 200 && entry.status < 300) return SIGNAL_WORDS.emptyPage;
-	return SIGNAL_WORDS.other;
+	if (entry.status === 202 || entry.blockLines > 0) return /captcha/i.test(entry.blockText || "") ? SIGNAL_WORDS.captcha : SIGNAL_WORDS.challenge;
+	if (entry.status < 200 || entry.status >= 300) return SIGNAL_WORDS.other;
+	return undefined;
 }
 
 /**
@@ -156,9 +171,16 @@ export function declaredSet(cwd, files = settingsFiles(cwd)) {
 	return { engines: [], file: null, key: null };
 }
 
-async function probeEngine(url, timeoutMs) {
+async function probeEngine(request, timeoutMs) {
+	const headers = { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml" };
+	const init = { redirect: "follow", signal: AbortSignal.timeout(timeoutMs), headers };
+	if (request.body) {
+		init.method = "POST";
+		init.body = request.body;
+		headers["content-type"] = "application/x-www-form-urlencoded";
+	}
 	try {
-		const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(timeoutMs), headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml" } });
+		const res = await fetch(request.url, init);
 		const body = await res.text();
 		const lines = body.split("\n");
 		const blockLines = lines.filter((l) => BLOCK_WORDS.test(l));
@@ -215,7 +237,7 @@ async function probeEngines(probes, q, timeoutMs) {
 	for (const row of probes) {
 		const spec = PROBES.find((p) => p.engine === row.engine);
 		const started = Date.now();
-		Object.assign(row, await probeEngine(spec.url(q), timeoutMs));
+		Object.assign(row, await probeEngine(spec.request(q), timeoutMs));
 		row.ms = Date.now() - started;
 	}
 }
@@ -258,7 +280,8 @@ export async function main(argv) {
 		console.log(sweepTable(probes));
 	}
 	console.log("");
-	console.log("# read: signal=answered means the sweep returned results; empty-page means HTTP 2xx with nothing the parser could read; challenge/captcha/rate-limited/forbidden/unreachable name why.");
+	console.log("# read: signal=answered means the sweep returned results; empty-page means the sweep read a 2xx page with nothing in it the parser could use; responds means a 2xx page arrived where no sweep was taken; challenge/captcha/rate-limited/forbidden/unreachable name why.");
+	console.log("# the probe sends the request the package sends (same URL, parameters, method), but one fixed User-Agent where the package draws a random one per request.");
 	console.log("# the sweep of a render-only engine (brave, yahoo) raises EmptySweepError unless a renderer is passed; the endpoint row is what tells those apart.");
 }
 

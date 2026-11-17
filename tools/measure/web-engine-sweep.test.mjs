@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sweepTable, signalOf, declaredEngines, defaultsOf, mergeReadings, resolveSweptSet, SIGNAL_WORDS } from "./web-engine-sweep.mjs";
+import { sweepTable, signalOf, declaredEngines, defaultsOf, mergeReadings, resolveSweptSet, PROBES, SIGNAL_WORDS } from "./web-engine-sweep.mjs";
 
 // Startpage: the sweep found nothing, and the endpoint looked healthy at HTTP level.
 const startpage = {
@@ -118,8 +118,34 @@ test("the set to sweep: the flag wins, then the machine's declaration, then the 
 	assert.deepEqual(resolveSweptSet(new Set(), "", { engines: [], file: null, key: null }, ["duckduckgo", "startpage"]), ["duckduckgo", "startpage"]);
 });
 
+// A probe that describes a different request than the sweep sends is worse than no probe: the yandex probe
+// left out the web=1 and searchid parameters the package sends and reported an endpoint the sweep does not
+// use, and the duckduckgo probe used a GET while the package POSTs a form. So the shape of each package
+// engine's probe request is pinned against what engines.ts was read to send on 2026-11-17.
+test("a package engine's probe sends the request the package sends", () => {
+	const ddg = PROBES.find((p) => p.engine === "duckduckgo");
+	const ddgRequest = ddg.request("searxng%20instance");
+	assert.equal(ddgRequest.url, "https://html.duckduckgo.com/html/");
+	assert.match(ddgRequest.body ?? "", /(^|&)q=searxng(%20|\+)instance(&|$)/, "the form carries the query, and URLSearchParams writes a space as a plus: " + ddgRequest.body);
+	assert.match(ddgRequest.body ?? "", /(^|&)l=/, "the form carries the region the package passes: " + ddgRequest.body);
+
+	const yandex = PROBES.find((p) => p.engine === "yandex");
+	const yandexUrl = yandex.request("searxng%20instance").url;
+	assert.match(yandexUrl, /yandex\.com\/search\/site\//);
+	assert.match(yandexUrl, /text=searxng%20instance/);
+	assert.match(yandexUrl, /web=1/, "the site-search endpoint needs web=1: " + yandexUrl);
+	assert.match(yandexUrl, /searchid=\d+/, "the package sends a random searchid: " + yandexUrl);
+});
+
 test("a probe row carries no sweep claim at all", () => {
 	const row = { engine: "mojeek", results: null, ms: 924, error: null, status: 200, bytes: 5389, blockLines: 3, blockText: "captcha" };
 	assert.ok(sweepTable([row]).includes("-"), "the results and sweep-error columns read dash for a probe-only row: " + sweepTable([row]));
 	assert.equal(signalOf(row), SIGNAL_WORDS.captcha);
+
+	// A probe that got a healthy page says the page arrived; it cannot say the parser found nothing, since no
+	// parser ran. yandex measured 200 / 59068 bytes in the probe and 5 results in the sweep, and the probe row
+	// labelled that endpoint empty-page - a claim about a reading it never took.
+	const healthy = { engine: "yandex", results: null, ms: 1031, error: null, status: 200, bytes: 59068, blockLines: 0 };
+	assert.equal(signalOf(healthy), SIGNAL_WORDS.responds, "a probe row with 2xx and no protest reads as a response, not as an empty page");
+	assert.ok(!sweepTable([healthy]).includes("empty-page"), sweepTable([healthy]));
 });
