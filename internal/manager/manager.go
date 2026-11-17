@@ -1004,9 +1004,18 @@ func (m *Manager) retireExitedSession(s *Session) {
 		if draftID != "" {
 			s.mu.Lock()
 			s.draftID = ""
+			alreadyEnded := s.endingPublishedFor == draftID
 			s.mu.Unlock()
-			log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published, and the dead session is let go so nothing reads it again", s.ConvID, draftID)
-			m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+			if alreadyEnded {
+				// The run of this draft published its ending with its words a moment before the process went.
+				// A second, empty ending would be the last word the chat hears about that draft - which is what
+				// cost the reader the answers of 13:26 and 13:29. The mark still comes off and the dead session
+				// still goes; only the overwriting ending is withheld.
+				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: that draft's ending was already published when its run settled, so the mark comes off and the dead session is let go without a second ending - the words the run wrote are what the chat gets", s.ConvID, draftID)
+			} else {
+				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published, and the dead session is let go so nothing reads it again", s.ConvID, draftID)
+				m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+			}
 		}
 		m.mu.Lock()
 		if m.sessions[s.ConvID] == s {
@@ -1030,9 +1039,14 @@ func (m *Manager) retireExitedSession(s *Session) {
 	s.mu.Lock()
 	s.Status = "idle"
 	s.draftID = ""
+	runningAlreadyEnded := s.endingPublishedFor == draftID
 	s.mu.Unlock()
-	log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID)
-	m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+	if runningAlreadyEnded {
+		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: that draft had already received its ending, so no empty ending is published over it; the session is let go all the same", s.ConvID, draftID)
+	} else {
+		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID)
+		m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+	}
 	// The ending this branch publishes carries no words, so any wake-up this conversation had claimed is put
 	// back owed rather than spent on it (row 3.1 of restart-ends-the-host-and-stop-ends-the-bridge).
 	m.settleSelfWake(s.ConvID, false)
@@ -1767,7 +1781,19 @@ type Session struct {
 	unsub         func()
 	detached      bool
 	draftID       string
-	promptText    string
+	// endingPublishedFor names the draft whose terminal event this bridge has already published for this
+	// conversation - the ending of a settled run, or the error of a failed one. A process exit that finds the
+	// draft mark still on the session asks this before publishing an ending of its own. Measured live on
+	// 2026-11-17: at 13:26:05 the settled run published its ending carrying 2410 runes of answer, and at 13:26:06
+	// the exit published a second ending for the same draft with no words at all
+	// (`emit run_end chat=123456789 draft="3" text=""`), after which the centre closed that draft
+	// "refused" ("bot: draft closed chat 123456789: "32" -> "33" outcome=refused blocks=5", 13:35:23) - an answer
+	// the reader never saw. The draft mark comes off when an ending is *delivered*, not when it is published, so
+	// the exit used to race the delivery of its own ending. A draft that received no ending at all is the other
+	// case and still gets one from the exit: that is the shape measured on 2026-11-14, when such a draft replayed
+	// every 30 s for 4 min 3 s.
+	endingPublishedFor string
+	promptText         string
 	// agentCh is the session's subscription channel on the manager agent bus;
 	// the dispatcher goroutine below drains it into the session handlers.
 	agentCh chan AgentEvent
@@ -2697,7 +2723,30 @@ func (m *Manager) EmitRunEnd(conv contract.ConversationID, draftID string, text,
 	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunEnd, Run: contract.RunRef(draftID), Text: text, Cause: contract.StopCause(cause), Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_end report refused: %v", err)
 	}
+	// The draft's terminal event is published here whatever the report made of it, and the session of that
+	// conversation is told so: a process exit later asking "does this draft still need an ending" must find this
+	// one and leave its words alone rather than publish an empty ending over them.
+	m.noteDraftEnding(conv, draftID)
 	log.Printf("pibot: emit run_end chat=%s draft=%q text=%q stop=%q kind=%q trace=%q", conv, draftID, text, stopReason, kind, traceID)
+}
+
+// noteDraftEnding records on the live session of a conversation which draft it has just received a terminal event
+// for. The draft mark on a session is cleared when an ending is delivered, not when it is published, so an exit
+// arriving between those two moments would otherwise mistake a draft it ended itself for a draft left without an
+// ending (manager.go:998-1011 keeps that older shape alive on purpose).
+func (m *Manager) noteDraftEnding(conv contract.ConversationID, draftID string) {
+	if draftID == "" {
+		return
+	}
+	m.mu.Lock()
+	s := m.sessions[conv]
+	m.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.endingPublishedFor = draftID
+	s.mu.Unlock()
 }
 
 // EmitRunError reports a run error to the centre: a first-class error
@@ -2707,6 +2756,9 @@ func (m *Manager) EmitRunError(conv contract.ConversationID, draftID string, tex
 	if err := m.Reporter().Report(context.Background(), conv, contract.Event{Kind: contract.RunError, Run: contract.RunRef(draftID), Text: text, Trace: contract.TraceID(traceID)}); err != nil {
 		log.Printf("pibot: run_error report refused: %v", err)
 	}
+	// An error event is a draft's terminal event too: after it, the exit of the process that failed it owes that
+	// draft no further ending.
+	m.noteDraftEnding(conv, draftID)
 	log.Printf("pibot: emit run_error chat=%s draft=%q text=%q trace=%q", conv, draftID, text, traceID)
 }
 
