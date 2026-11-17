@@ -82,11 +82,7 @@
       ],
       "notes": [
         "A row whose block names the reader's hands (the block entry's whose field) is never cleared by his words; the difference to test is the named hands in the answer, not the state value."
-      ],
-      "block": {
-        "reason": "Same shape as 3.1: its Verify is \"the same command with two further tests, red first against a clearing that ignores the setter\" - a Go clearing that the direction moves into the extension, where the record writer lives. The setter distinction this row guards is already measured in the core (the goal entry carries set_by, row 1.1) but the clearing itself has no Go home to live in without the bridge growing a second writer of one JSON file. Needs its Verify re-shaped through the writing door before it can be worked.",
-        "whose": "this agent's next pass, in a session with room for the whole-artifact rewrite; nothing here waits on the reader"
-      }
+      ]
     },
     "3.1": {
       "files": [
@@ -96,11 +92,7 @@
       "notes": [
         "The clearing reads the setter from row 1.1's record entry: the agent's own harness session name marks a state as the agent's, and anything else (the reader, another chat) is kept.",
         "The answer that clears quotes the reason the agent wrote, so the reader sees what was overridden rather than a silent state change."
-      ],
-      "block": {
-        "reason": "Its Verify names a Go test (go test ./internal/manager/ -run TestTheReadersWordClearsAGoalTheAgentSet), but the bridge has no writer for work.json anywhere in internal/openspec, and the reader's direction of 2026-11-17 says this reasoning about a change's work belongs in the extension, which already owns the record writer (core.renderWork plus the work door). The row can only be worked after its Verify line is re-shaped onto node --test over tools/agent-extensions, and a Verify line is part of an artifact: the writing door takes a whole tasks.md (32 KB carrying 12 evidence notes), which is not affordable inside this session's remaining context without risking the notes themselves.",
-        "whose": "this agent's next pass, in a session with room for the whole-artifact rewrite; nothing here waits on the reader"
-      }
+      ]
     },
     "2.3": {
       "files": [
@@ -262,11 +254,7 @@
         "Row 7.1 landed the state: GOAL_STATES now holds \"interrupted\", the goal entry carries left_row (the first open row at the moment of the call), and the Go Goal decodes LeftRow.",
         "The reminder at before_agent_start is gated on an ACTIVE goal only (workBriefing: if (!firstRun && !goalActive) return null), so a run begun after an interruption is not yet met with the row it was left on - that gap is this row's \"the next run is told which rows are open\".",
         "Enforce at agent_settled, which measured to arrive, not at agent_before_settle, which measured never to arrive; row 5.4 keeps the boundary question apart."
-      ],
-      "block": {
-        "reason": "Its Verify names a Go test that asserts the record is marked with a run that ended without an interruption, with its stamp - that marking is a write to work.json, and work.json is written by the extension's door alone (internal/openspec contains no writer). Under the reader's direction of 2026-11-17 the enforcement belongs at agent_settled in the extension, which measured to arrive, not at the bridge. The row needs its Verify re-shaped through the writing door, and its live half needs a host process running the installed extension.",
-        "whose": "this agent's next pass, in a session with room for the whole-artifact rewrite; nothing here waits on the reader"
-      }
+      ]
     },
     "7.4": {
       "files": [
