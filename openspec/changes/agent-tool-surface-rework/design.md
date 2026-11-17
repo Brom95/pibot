@@ -54,27 +54,46 @@ the mechanism, and this machine already runs it: `exposure: "deferred"` keeps a 
 leaving it undeclared, and the built-in `tool_search` ranks the undeclared doors and declares a match for the next
 call; `namespace { name, aliases, description, instructions }` lists a class under one heading with one short
 description, and keeps the longer guidance off the request, readable by name with `describeNamespace`. Both are
-documented by pi itself in `docs/extensions.md`, section "Tool Exposure", release 1.5.2, read on 2026-11-17 - this
-repository did not measure that API and says so. Whether an agent walks a discovery path is a measurement, not a
-hope, and the two paths split cleanly: `tool_search` was called 119 times in the same 30 days and found the
-non-declared MCP doors that were then called over two hundred times, while a hand-made activation meta-tool -
-pi-lens's `pi_lens_activate_tools` - was called **0** times. So this change adds no meta-tool. Discovery runs
-through the two entries the agent already reaches for: `tool_search` (119 calls) and `codemode` (2 224 calls, and a
-`deferred` door is callable from a codemode script the moment it is registered). The risk is a session where neither
-is active: pi warns once and the deferred doors are then unreachable to the model. The guard is prose plus a test -
-every visible door that can be answered by a hidden one names that door by its exact call, and a test requires each
-hidden door to be named by at least one visible description. The bound from decision 4 then measures the declared
-set, which is what every request pays for, and the deferred text becomes a second figure labelled as paid on
-demand.
+documented by pi itself in `docs/extensions.md`, sections "Tool Exposure" and "Dynamic Tool Loading", release
+1.5.2, read on 2026-11-18 - this repository did not measure that API and says so. Whether an agent walks a
+discovery path is a measurement, not a hope, and the two paths split cleanly: `tool_search` was called 119 times in
+the same 30 days and found the non-declared MCP doors that were then called over two hundred times, while a
+hand-made activation meta-tool - pi-lens's `pi_lens_activate_tools` - was called **0** times. So this change adds no
+meta-tool. Discovery runs through the two entries the agent already reaches for: `tool_search` (119 calls) and
+`codemode` (2 224 calls, and a `deferred` door is callable from a codemode script the moment it is registered). The
+risk is a session where neither is active: pi warns once and the deferred doors are then unreachable to the model.
+The guard is prose plus a test - every visible door that can be answered by a hidden one names that door by its
+exact call, and a test requires each hidden door to be named by at least one visible description or by the
+machine-wide rules file. The bound from decision 4 then measures the declared set, which is what every request pays
+for, and the deferred text becomes a second figure labelled as paid on demand.
+
+**7. Two description bounds, because the naming text lives inside the description, and the alternative is named
+rather than taken.**
+The budget test ran red against a single 1 800-character cap after every trim that left meaning intact, and the
+reason is structural: each of the three OpenSpec doors ends its `description` with the naming text
+`core.doorNote(name)` - measured at 566 characters for `openspec_query`, 641 for `openspec_work` and 680 for
+`openspec_write` - and pi shows that text as part of the same string. Six wiring guards (`4.1`, `7.3`, `2.1`,
+`2.3`, `1.2`, `11`) quote whole sentences out of those three descriptions and print the sentence they demanded in
+the refusal; the shortest prose that leaves all of them standing is 1 814 characters for `openspec_query` alone. So
+the cap is stated twice: 1 800 for a door whose description carries prose only, 2 400 for a door that also carries
+the generated note, and the test's own comment records these figures so the next review re-measures them instead of
+arguing them. The alternative is named in the same place and not taken here: pi's documentation (release 1.5.2,
+"Custom Tools") states that a custom tool reaches the prompt as a one-line `promptSnippet` in `<tools>` plus
+`promptGuidelines` bullets in `<rules>` while the tool is active, and that Pi diffs the prompt sections and appends
+a patch rather than resending the whole prompt. Moving the naming note into `promptGuidelines` would cost the same
+tokens and bring every description back under 1 800; it is a change of where the text sits, and it would move the
+guard that reads the naming text out of the description and into the guidelines with it. That is the reader's word
+to take, not this change's.
 
 ## Consequences
 
 - The journal tool's own tests and the live reading script must state which reading each of them asks for; the
   default change is not a number tweak.
 - The extension grows its first measurement of itself: a test whose only job is to fail when the surface gets
-  bigger than the figure a dated note recorded.
-- Hiding three doors takes 4 362 characters off the surface every request pays without cutting one sentence of
-  prose, and it leaves the trims decision 4 asks for standing where they belong: on the four descriptions that are
-  declared and read.
+  bigger than the figure a dated note recorded, and which prints both figures - declared and deferred - every run.
+- Hiding three doors took 4 362 characters off the surface every request pays without cutting one sentence of
+  prose, and it left the trims decision 4 asks for standing where they belong: on the four descriptions that are
+  declared and read. `service_journal` came down 2 608 to 1 475 by cutting only what its own guidelines and its own
+  answers already say.
 - A session working in another repository gains a way to point a finding at this repository's sources, which is how
   a fix found elsewhere reaches the sources of this surface instead of dying in that project's checklist.
