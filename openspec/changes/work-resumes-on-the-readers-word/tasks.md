@@ -60,6 +60,8 @@
   `openspec-work-loop: ...; one further turn asked for` beside the row the pushed turn was handed; the evidence quotes
   the line, the row number it carried, and the seconds between the boundary and the pushed turn's first line.
 - [ ] 4.2 One live reading of both halves, measured in this project.
+- [ ] 5.4 The boundary a run ends on is named, not assumed: which of pi's two settle events reaches this extension.
+  Verify: a measurement, not a test: with the extension logging at agent_end and at agent_before_settle for the same run, one reading of the journal window says which of the two arrives for the pid of a bridge-driven turn; the evidence quotes both lines with their stamps and says whether pi delivered the actionable boundary or the run ended as aborted, which is where the fix belongs - pi's docs say an aborted run goes agent_end to agent_settled and skips the boundary
   Verify: a measurement, not a test: with a change holding open rows, one agent-set block is cleared by the reader's
   own message and the session record for that run shows the next row carried with its context; the evidence quotes
   the message, the goal state before and after with their setters, and the row that came back.

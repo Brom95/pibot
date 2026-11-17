@@ -1,5 +1,10 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "active",
+    "reason": "The reader's word of 2026-11-16 and again 2026-11-17: work every open change to its archive. The writing-door change closed and archived on 2026-11-17 (2026-11-17-artifacts-are-written-through-the-tool, specs updated: 5 added, 1 removed), so this change is the one still open, and row 5.4 names what blocks its pushing half: the settle boundary the loop is registered on is never called.",
+    "at": "2026-11-17",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+  },
   "tasks": {
     "1.1": {
       "files": [
@@ -121,6 +126,17 @@
       "notes": [
         "work.heldChange is a value held outside any tool call (the comment at workbench.ts:431-435), so a host that dies mid-work loses it: this session restarted its host twice today, and after each restart the boundary has no change name until a door call writes one.",
         "The record beside the checklist already names the holder of the active goal, and the goal rule in renderWork writes that holder; the boundary should read the state from the record rather than from the process memory."
+      ]
+    },
+    "5.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "Measured 2026-11-17 06:50: a 90-minute journal window read whole (2,722 lines) carries 4 lines with the string openspec-work-loop, all four quoting this session's own thinking in run_block lines, and none of the decision lines the boundary logging emits - so the handler is registered and never called.",
+        "The host that produced that window (started 06:00) ran the copy with the logging: md5 fe54dede6f649c10d0e7e930d5562b26, commit b3b8703, installed before the host began. The neighbouring agent_settled handler of the same activate() does reach the journal as pi stderr lines, so logging is not the fault.",
+        "Two causes to separate, in this order: pi 1.5.2 not delivering agent_before_settle to this extension, or the bridge ending a turn's run as aborted so pi skips the actionable boundary - the second is a Go-side question in internal/manager."
       ]
     }
   }
