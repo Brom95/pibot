@@ -79,7 +79,10 @@
       "notes": [
         "The probe to quote was run in another project (the CrossPost checkout, and a /tmp/cpb copy of a real repo) with read, edit and bash denied, so the only way out was the door itself.",
         "The skill is installed machine-wide from this repository; the installed copy is what every project's sessions read, so the edit belongs to the source file and the installer check is the proof it landed.",
-        "Keep it a paragraph, not a new tool: the skill already forbids standing routing or measuring apparatus."
+        "Keep it a paragraph, not a new tool: the skill already forbids standing routing or measuring apparatus.",
+        "Measured by the widened instrument: this session started 4 nested harness sessions - three of them timeout 420 pi -p --exclude-tools read,edit,write,bash,ls,grep,find in the CrossPost checkout, one timeout 600 pi -p in /tmp/pibot-surface-probe.",
+        "The paragraph should say the probe is wrapped in timeout on this machine, and that a probe started from inside a codemode script leaves no toolCall of its own in the transcript - a review that counts nested runs from bash calls alone reads a floor.",
+        "Quote the withheld tools exactly as they were withheld: --exclude-tools, not --tools, which is the flag name that worked on pi 1.5.2."
       ]
     },
     "3.2": {

@@ -50,6 +50,109 @@ export const SHELL_FOR_A_TOOL = [
 	},
 ];
 
+/** A session of the harness started from inside another session.
+ *
+ * The harness token has to begin a command segment, outside any quote, and carry its non-interactive flag.
+ * Measured 2026-11-17 on this machine's own session: five bash calls name `pi` where a command could begin
+ * (`pi --help`, a commit here-document, two `ls` runs and a grep), and the one that looked like a nested run
+ * was a grep whose quoted pattern searched for this very flag. A number that merges a probe session into its
+ * parent window makes one figure mean two machines, which is why these are counted apart.
+ */
+
+/** Split one command string where a command begins, ignoring separators that sit inside quotes. */
+export function segmentsOutsideQuotes(text) {
+	const parts = [];
+	let current = "";
+	let quote = null;
+	for (let i = 0; i < text.length; i += 1) {
+		const ch = text[i];
+		if (quote) {
+			current += ch;
+			if (ch === quote && text[i - 1] !== "\\") quote = null;
+			continue;
+		}
+		if (ch === "'" || ch === "\"" || ch === "`") {
+			quote = ch;
+			current += ch;
+			continue;
+		}
+		if (ch === ";" || ch === "\n" || ch === "|" || ch === "&") {
+			if (text[i + 1] === ch) i += 1;
+			parts.push(current);
+			current = "";
+			continue;
+		}
+		current += ch;
+	}
+	parts.push(current);
+	return parts;
+}
+
+/** The string literals of a script, so a command written inside one is read the same way as a typed one. */
+function stringLiteralsOf(code) {
+	const out = [];
+	let open = null;
+	for (let i = 0; i < code.length; i += 1) {
+		const ch = code[i];
+		if (open === null) {
+			if (ch === "'" || ch === "\"" || ch === "`") open = { quote: ch, text: "" };
+			continue;
+		}
+		if (ch === open.quote && code[i - 1] !== "\\") {
+			out.push(open.text);
+			open = null;
+			continue;
+		}
+		open.text += ch;
+	}
+	return out;
+}
+
+const HARNESS_AT_START = /^\s*(?:env\s+)?(?:[\w./-]*\/)?pi\s+(?:-p\b|--print\b)/;
+
+/** Does this segment start a harness session, allowing the wrappers that were sighted in front of it?
+ *
+ * Measured 2026-11-17 on this machine's session: four of the five real probe runs began as `timeout <n> pi -p`,
+ * so a pattern anchored on a bare `pi` reports one run where there were four. Leading variable assignments and
+ * `env` are allowed for the same reason; a wrapper that was never sighted is not guessed at.
+ */
+function harnessSessionStart(segment) {
+	let rest = segment;
+	for (;;) {
+		if (HARNESS_AT_START.test(rest)) return true;
+		const stripped = rest
+			.replace(/^\s*(?:[\w.]+=[^\s]+\s+)+/, "")
+			.replace(/^\s*timeout\s+\d+[smhd]?\s+/, "")
+			.replace(/^\s*env\s+/, "");
+		if (stripped === rest) return false;
+		rest = stripped;
+	}
+}
+
+/** The nested runs among these calls, each with the command that started it.
+ *
+ * A run started from inside a `codemode` script counts too: the harness call it makes never appears in the
+ * transcript as a toolCall of its own, so a counter that reads only bash calls reports a floor. Measured
+ * 2026-11-17 on this machine's session: one nested run is visible as a bash call, while the probe sessions
+ * started from scripts stay invisible until the script text is read.
+ */
+export function nestedRuns(calls) {
+	const found = [];
+	calls.forEach((call) => {
+		if (call.name === "bash") {
+			const command = String((call.arguments && call.arguments.command) || "");
+			if (segmentsOutsideQuotes(command).some((segment) => harnessSessionStart(segment))) found.push({ name: call.name, command: command });
+			return;
+		}
+		if (call.name === "codemode") {
+			const code = String((call.arguments && call.arguments.code) || "");
+			if (!stringLiteralsOf(code).some((literal) => segmentsOutsideQuotes(literal).some((segment) => harnessSessionStart(segment)))) return;
+			found.push({ name: call.name, command: `from a codemode script: ${code.replace(/\s+/g, " ").slice(0, 130)}` });
+		}
+	});
+	return found;
+}
+
 function blocksOf(container) {
 	// The walker hands this both a session entry and the message inside it.
 	const msg = container && typeof container === "object" ? (container.message || container) : {};
@@ -313,6 +416,15 @@ export function report(walked, depth) {
 	lines.push(`  window (the last ${tail.length} calls): ${plural(pairWindow.doors, "door call")}, ${plural(pairWindow.shellReads, "shell reading")} of planning files`);
 	lines.push(`  session (${flat.length} calls): ${plural(pairSession.doors, "door call")}, ${plural(pairSession.shellReads, "shell reading")} of planning files`);
 
+	const nestedWindow = nestedRuns(tail);
+	const nestedSession = nestedRuns(flat);
+	lines.push("\n=== the harness sessions started inside this one: counted apart, so one number never means two machines ===");
+	lines.push(
+		`  window (the last ${tail.length} calls): ${plural(nestedWindow.length, "nested run")}; ` +
+			`session (${flat.length} calls): ${plural(nestedSession.length, "nested run")}`
+	);
+	nestedWindow.forEach((one) => lines.push(`  started by: ${one.command.slice(0, 140).replace(/\n/g, " ")}`));
+
 	lines.push("\n=== the last 12 windows, split at every message the reader sent ===");
 	walked.windows.slice(-12).forEach((window) => {
 		const bad = window.calls.filter((call) => classify(call, walked.results.get(call.id))).length;
@@ -320,7 +432,7 @@ export function report(walked, depth) {
 		const tokens = window.tokens;
 		lines.push(
 			`  ${String(window.calls.length).padStart(2)} calls, ${bad} wasted, ` +
-				`in=${tokens[0]} out=${tokens[1]} cacheR=${tokens[2]} | doors ${pair.doors}, shell ${pair.shellReads} | ${window.reader}`
+				`in=${tokens[0]} out=${tokens[1]} cacheR=${tokens[2]} | nested ${nestedRuns(window.calls).length}, doors ${pair.doors}, shell ${pair.shellReads} | ${window.reader}`
 		);
 	});
 	return lines.join("\n");

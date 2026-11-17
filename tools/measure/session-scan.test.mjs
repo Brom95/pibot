@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, loadoutOf, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
+import { classify, loadoutOf, nestedRuns, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
 
 let counter = 0;
 function user(text) {
@@ -160,6 +160,47 @@ test("the reach view prints three numbers per tool and names where each came fro
 	assert.match(text, /bash[^\n]*declared=0\/1/, "an entry names the whole set shown, so a tool outside it was not shown: " + text);
 	assert.match(text, /1 of 2 sessions carry no loadout entry/, "the window totals say how many sessions cannot answer declared: " + text);
 	assert.match(text, /registered: read from tools\/agent-extensions\/workbench\.ts registerTool names/, "the registered number names its file: " + text);
+});
+
+// Last night's probes - the runs that settled whether a door hidden from the model is still reachable - were
+// harness sessions started inside a session, and this script counted each as one bash call. A number that
+// merges two machines is not a measurement, so the nested runs are counted apart, and a command that only
+// mentions the harness is not one of them.
+test("a harness session started inside another is a nested run, not a shell reading (1.3)", () => {
+	const probe = call("bash", { command: "cd /tmp/cpb && pi --print --tools '' --deny-tools read,edit,bash,write 'call the surface door' 2>&1" });
+	const a = run([user("probe it"), probe.line, resultOf(probe.id, "bash", "the door answered", false)]);
+	const found = nestedRuns([a.first]);
+	assert.equal(found.length, 1, "the probe session counts as one nested run");
+	assert.match(found[0].command, /pi --print/, "and the call that started it is quoted: " + found[0].command);
+	assert.equal(classify(a.first, a.results.get(probe.id)), null, "a nested run is not a wasted move");
+	assert.match(report(a.walked, 2), /window[^\n]*1 nested run/, "the report prints it apart: " + report(a.walked, 2).split("\n").filter((l) => /nested/.test(l)).join(" / "));
+
+	// The sighted classifier trap: a program's name anywhere in a command. Prose about yesterday's probe is not
+	// a run of it, so the count does not lie.
+	const mention = call("bash", { command: "echo \"yesterday we ran pi -p in another project\" && git status --porcelain" });
+	const b = run([user("say it"), mention.line, resultOf(mention.id, "bash", "yesterday we ran pi -p in another project", false)]);
+	assert.equal(nestedRuns([b.first]).length, 0, "a mention is not a run");
+	assert.match(report(b.walked, 2), /window[^\n]*0 nested runs/, "and the report says none: " + report(b.walked, 2).split("\n").filter((l) => /nested/.test(l)).join(" / "));
+
+	// Measured on this machine's own session: the transcript shows 1 nested run out of the several probe sessions
+	// that were actually started, because a bash run made from inside a codemode script never becomes its own
+	// toolCall. The count is a floor unless the code inside codemode is read too.
+	const fromScript = call("codemode", { code: "const r = await tools.bash({ command: \"cd /tmp/cpb && pi --print --tools '' --deny-tools read,edit,bash 'name the doors'\" });\nreturn r;" });
+	const c = run([user("probe again"), fromScript.line, resultOf(fromScript.id, "codemode", "the door answered", false)]);
+	assert.equal(nestedRuns([c.first]).length, 1, "a harness run started from inside a codemode script is the same kind of run");
+
+	// Sighted on this machine, not invented: a grep call whose quoted pattern searches for this very flag was
+	// counted as a harness session. A pattern naming a flag inside quotes is not a run of it.
+	const grepForTheFlag = call("bash", { command: "cd /repo && grep -nc 'pi -p|pi --print|nested' tools/measure/session-scan.mjs" });
+	const d = run([user("check the tool"), grepForTheFlag.line, resultOf(grepForTheFlag.id, "bash", "3", false)]);
+	assert.equal(nestedRuns([d.first]).length, 0, "a quoted pattern naming the flag is not a run: " + d.first.arguments.command);
+
+	// Sighted on this machine, again not invented: every probe session here was started as `timeout <n> pi -p`,
+	// so the harness token does not begin the segment. A counter that accepts only a bare `pi` there misses four
+	// of the five real runs and calls the session one nested run short.
+	const wrapped = call("bash", { command: "cd /x && timeout 420 pi -p --exclude-tools 'read,edit,write,bash' --tools '' --output-format json 'three readings' 2>&1 | tail -3" });
+	const e = run([user("probe wrapped"), wrapped.line, resultOf(wrapped.id, "bash", "the door answered", false)]);
+	assert.equal(nestedRuns([e.first]).length, 1, "a timeout-wrapped harness run is still a harness run: " + e.first.arguments.command);
 });
 
 test("the planning pair is counted: the doors called and the shell readings they replace (4.1)", () => {
