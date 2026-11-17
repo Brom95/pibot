@@ -46,8 +46,9 @@
     },
     "2.1": {
       "files": [
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
         "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/tool-surface-budget.test.mjs"
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
         "Measure the whole file, not the tool objects: an extraction that walked per-tool spans undercounted twice tonight, missing descriptions defined in separate parameter-building functions and reporting openspec_work, service_journal and openspec_row_close as zero.",
@@ -57,7 +58,12 @@
         "The extension is installed machine-wide into every project, so the cost is multiplied by every session on the machine, not by this repository.",
         "Use the reproducible method, not tonight's first figure: a balanced scan of every `description:` key in tools/agent-extensions/workbench.ts, counting the characters inside the string literals. It answers 66 keys and 24483 characters at HEAD before row 1.1, and 66 keys and 24854 characters after it. The 65-strings / 21607-characters figure quoted in the row's Verify line came from the span method that missed descriptions built outside the tool objects; correct the baseline in the Verify line rather than chasing the old number.",
         "Row 1.1 made the surface BIGGER, by 371 characters: the `around` action and the opt-in `anchor` parameter are gone, but the `unanchored` escape and the find-with-around wording cost more than they saved. The budget row therefore has a real increase to pay for, and it comes from a row that removed an action and a parameter.",
-        "Largest five after row 1.1 (characters, line in workbench.ts): 2517 at 1180, 2346 at 1916 (service_journal), 1838 at 2020 (restart_own_host), 1572 at 1643, 1299 at 1477. Smallest: 55, 43, 32 - the parameter descriptions are the shape to aim at."
+        "Largest five after row 1.1 (characters, line in workbench.ts): 2517 at 1180, 2346 at 1916 (service_journal), 1838 at 2020 (restart_own_host), 1572 at 1643, 1299 at 1477. Smallest: 55, 43, 32 - the parameter descriptions are the shape to aim at.",
+        "The test measures the objects buildTools returns (imported from workbench.ts), not spans of the file: the first extraction undercounted twice and reported 21607 across 65 strings, the figure this row's Verify line quotes. The honest baseline is 36721 characters for ten doors, about 9180 tokens, recorded at commit 40ad6a6.",
+        "Per-door cost from the passing measure() (description, parameters, guidelines, snippet): openspec_query 7846 (3069/2599/2046/132), openspec_work 7094 (2217/3193/1577/107), service_journal 5763 (2608/2169/831/155), openspec_write 3608, restart_own_host 3385 (1838/267/1144/136), openspec_change 2606, openspec_row_close 2057, openspec_project 1983, openspec_install_update 1322, openspec_install_state 1057.",
+        "Four descriptions sit over the 1800 cap and are the only prose the trims should touch: openspec_query 3069, service_journal 2608, openspec_work 2217, restart_own_host 1838. The reader's tap at 17:5x chose finishing the trims to the 34000 total and the 1800 cap.",
+        "The 30-day usage ranking of these doors: openspec_row_close 313, openspec_query 278, service_journal 81, openspec_work 63, openspec_change 58, openspec_write 19, restart_own_host 19, and zero for openspec_project, openspec_install_update, openspec_install_state.",
+        "Defect class to avoid while trimming: multi-line string concatenation in workbench.ts loses a space at each wrap unless the continuation literal starts with a space. Four runs were wasted on this on 2026-11-17, and one python splice wrote a block that failed to parse (tsc error at the description of openspec_query). Trims that rewrite a description go in through one splice per tool with the round-trip check in /tmp/splice_desc.py, or through edit calls that keep the leading space."
       ]
     },
     "3.1": {
@@ -72,6 +78,21 @@
         "Stamp the checkout path at install time and answer absent when it is not present; an invented path sends a session to edit the wrong tree.",
         "A session working in another project has no door that writes rows into this repository, so this answer is what lets it record the source path in its own row notes instead of losing a defect found in the installed surface.",
         "The harness-boundary seam is not crossed: the daemon installs nothing; the map comes from the reader running the installer himself."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "pi release 1.5.2, docs/extensions.md section \"Tool Exposure\" (read 2026-11-17): exposure \"deferred\" keeps a door registered and callable - a codemode script reaches it the moment it is registered - while leaving it undeclared to the model, and the built-in tool_search ranks undeclared doors and declares a match for the next call. namespace { name, aliases, description, instructions }: the description is listed under one heading, the instructions are not sent and are read with describeNamespace(name).",
+        "Measured 2026-11-17 over this machine's own session transcripts (48 files, 12 projects, 14732 tool calls, 30 days): openspec_project 0 calls, openspec_install_update 0, openspec_install_state 0. Their cost from the budget test's own measure(): 1983 + 1322 + 1057 = 4362 characters of the 36721 every request pays. Deferring them satisfies the 34000 total bound with no prose cut at all.",
+        "Measured in the same window: tool_search 119 calls and the MCP doors it found called over 200 times; codemode 2224 calls; pi_lens_activate_tools (a hand-made activation meta-tool) 0 calls. That is why this row adds no meta-tool and routes discovery through the built-ins.",
+        "Trap: pi warns once, not every time, when neither tool_search nor codemode is active and non-direct doors exist - then a deferred door is unreachable to the model. settings.json on this machine carries defaultTools [\"+codemode\", \"+tool_search\"] (read 2026-11-17). The visible doors' text must therefore name the hidden door's exact call, and the rules file already does for stores (openspec_project action=stores) and for init (openspec_project).",
+        "Wiring tests already quote sentences out of these descriptions (7.1, 7.2, 7.3, 13, 4.1, 6.1): when a hidden door's text moves into namespace instructions, the sentence a test quotes must move with it or the test moves, and the refusal that sends a caller to that door must keep naming it."
       ]
     }
   }

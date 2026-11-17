@@ -11,8 +11,10 @@
 
 ## 2. The surface carries a measured budget for its own descriptions
 - [ ] 2.1 A test in the extension measures the descriptions the surface sends with every request and refuses when the budget is crossed
-  Verify: node --test on the new budget test, red first at today's baseline of 21607 characters across 65 description strings in tools/agent-extensions/workbench.ts (about 5401 tokens at the harness estimate): it stays red until the trims bring the total, and every single description, under the bound it states; the per-tool figures quoted from the run.
+  Verify: node --test on tools/agent-extensions/tool-surface-budget.test.mjs, red first at the baseline that test itself measures: 36721 characters across the ten doors `buildTools` returns (about 9180 tokens), with four descriptions over the 1800-character cap (openspec_query 3069, service_journal 2608, openspec_work 2217, restart_own_host 1838): it stays red until the trims bring the total, and every single description, under the bound it states; the per-tool figures quoted from the run. The 21607-characters-across-65-strings figure first written into this line came from a span scan that missed descriptions built outside the tool objects, and it stands in this file only as the record of that undercount.
 
+- [ ] 2.2 The three doors this machine never calls are registered deferred, under one namespace, and every visible door names a hidden one by its exact call
+  Verify: node --test on the extension suite, red first: the budget test reports a declared-set figure and a deferred-set figure separately and the declared figure still carries all ten doors at 36721 characters; then the same run with openspec_project, openspec_install_update and openspec_install_state registered with exposure "deferred" under one namespace, where the declared figure drops by their 4362 characters and a new test requires each deferred door to be named by its exact call in at least one declared door's description. Both figures quoted from the run, and the live reading in this session's next run says whether the stores question took one tool_search or one codemode call.
 ## 3. The installed surface says where its source is
 
 - [ ] 3.1 The installed surface names the repository its files come from and the map from each installed file to its source

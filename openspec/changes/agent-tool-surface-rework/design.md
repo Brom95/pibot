@@ -25,16 +25,18 @@ process's start) is already computed in this extension's own reboot notice. Keep
 what makes the next agent say the pair without being told. Where the modified flag is honest - an uncommitted
 documentation tree - the answer names it rather than reporting a clean build.
 
-**4. The description budget lives in a test, and the test reads the whole file.**
-Today's figures (21 607 characters, 65 strings, roughly 5 401 tokens for `tools/agent-extensions/workbench.ts`)
-come from an extraction that undercounted twice when it walked per-tool spans: descriptions defined in separate
-parameter-building functions fell outside them, so `openspec_work`, `service_journal` and `openspec_row_close`
-came back as zero. The test measures the file, not the tool objects it can see. The bound is a total and a
+**4. The description budget lives in a test, and the test reads the tool objects the extension builds.**
+The first extraction walked per-tool spans of the file and undercounted twice: descriptions built in separate
+functions fell outside the span, so three tools came back as zero. The test now imports `buildTools` and measures
+the objects as they ship, which is also the only way to measure a door whose text moves. The bound is a total and a
 per-description cap; the trims are made against it. What must not be trimmed is the trap: several of these
 descriptions exist because a measured refusal happened when the sentence was absent (`openspec_query`'s synonym
 note: 2 of 14 refused calls were the same question asked twice, 127 731 and 25 508 characters; `restart_own_host`:
 a whole tool for one action, with one measured no-op where the guard was a rule rather than code). The budget is
-spent on those, and the test's failure message names the largest description so a trim goes for prose first.
+spent on those, and the failure message names the largest description so a trim goes for prose first. Measured by
+that test at commit 40ad6a6: 36 721 characters for ten doors (about 9 180 tokens) sent with every request to every
+project on this machine, and four descriptions over the 1 800-character cap: `openspec_query` 3 069,
+`service_journal` 2 608, `openspec_work` 2 217, `restart_own_host` 1 838.
 
 **5. The provenance map is the installer's, and the extension only reads it out.**
 The installer already compares installed and source files byte for byte and says `differs`, `same`, `absent`, and
@@ -43,11 +45,36 @@ records (its own checkout path stamped at install, plus the three machine-wide s
 the rules file). When the stamped checkout is absent, the answer says the source is absent from this machine; an
 invented path is worse than none, because a session would edit the wrong tree.
 
+**6. The doors this machine never calls move behind the harness's own discovery; the visible surface becomes what
+a request pays for.**
+Measured over the last 30 days of this machine's own session transcripts (48 files, 12 projects, 14 732 tool calls):
+`openspec_project`, `openspec_install_update` and `openspec_install_state` were called **zero** times, and those
+three doors carry 4 362 of the 36 721 characters the extension sends with every request. The harness already ships
+the mechanism, and this machine already runs it: `exposure: "deferred"` keeps a door registered and callable while
+leaving it undeclared, and the built-in `tool_search` ranks the undeclared doors and declares a match for the next
+call; `namespace { name, aliases, description, instructions }` lists a class under one heading with one short
+description, and keeps the longer guidance off the request, readable by name with `describeNamespace`. Both are
+documented by pi itself in `docs/extensions.md`, section "Tool Exposure", release 1.5.2, read on 2026-11-17 - this
+repository did not measure that API and says so. Whether an agent walks a discovery path is a measurement, not a
+hope, and the two paths split cleanly: `tool_search` was called 119 times in the same 30 days and found the
+non-declared MCP doors that were then called over two hundred times, while a hand-made activation meta-tool -
+pi-lens's `pi_lens_activate_tools` - was called **0** times. So this change adds no meta-tool. Discovery runs
+through the two entries the agent already reaches for: `tool_search` (119 calls) and `codemode` (2 224 calls, and a
+`deferred` door is callable from a codemode script the moment it is registered). The risk is a session where neither
+is active: pi warns once and the deferred doors are then unreachable to the model. The guard is prose plus a test -
+every visible door that can be answered by a hidden one names that door by its exact call, and a test requires each
+hidden door to be named by at least one visible description. The bound from decision 4 then measures the declared
+set, which is what every request pays for, and the deferred text becomes a second figure labelled as paid on
+demand.
+
 ## Consequences
 
 - The journal tool's own tests and the live reading script must state which reading each of them asks for; the
   default change is not a number tweak.
 - The extension grows its first measurement of itself: a test whose only job is to fail when the surface gets
   bigger than the figure a dated note recorded.
+- Hiding three doors takes 4 362 characters off the surface every request pays without cutting one sentence of
+  prose, and it leaves the trims decision 4 asks for standing where they belong: on the four descriptions that are
+  declared and read.
 - A session working in another repository gains a way to point a finding at this repository's sources, which is how
   a fix found elsewhere reaches the sources of this surface instead of dying in that project's checklist.
