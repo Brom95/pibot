@@ -50,7 +50,8 @@
     },
     "1.4": {
       "files": [
-        "openspec/changes/measurements-outlive-the-run-that-made-them/research-reach-2026-11-18.md"
+        "openspec/changes/measurements-outlive-the-run-that-made-them/research-reach-2026-11-17.md",
+        "tools/measure/session-scan.mjs"
       ],
       "notes": [
         "The figures to re-take, taken from a script that is now gone: 48 transcripts, 12 projects, 14 732 tool calls over 30 days; openspec_project, openspec_install_state and openspec_install_update 0 calls each, costing 1983 + 1322 + 1057 = 4362 characters of the 36 721.",
@@ -58,7 +59,13 @@
         "tool_search is the other half of the reach story: 119 calls in the same window, and pi_lens_activate_tools 0 - the reason this change adds no meta-tool.",
         "Already printed by the widened tool on 2026-11-17, one project's directory (13 sessions): 11 of 29 tools registered by the source, 3 deferred; declared not recorded for 13 of 13; openspec_project / openspec_install_state / openspec_install_update called 0 times each.",
         "The run to quote in the note covers every session directory under ~/.pi/agent/sessions/ (the --<project>-- ones), not one project: that is what makes the 30-day claim re-runnable.",
-        "Reading is heavy (this project's newest transcript is 21 MB, 13 files here): run it once, capture the output, and do not re-run per row."
+        "Reading is heavy (this project's newest transcript is 21 MB, 13 files here): run it once, capture the output, and do not re-run per row.",
+        "The note carries the window and the counts; the run that re-takes them is: node tools/measure/session-scan.mjs --reach <each --project-- dir>, registry read from tools/agent-extensions/workbench.ts.",
+        "Measured window: 56 transcripts, 15 project directories, 2026-10-16 to 2026-11-17 (33 days). The three deferred planning doors: 0 calls each.",
+        "The cost half comes from the budget test's printed line (declared 30593 characters over 7 doors, about 7648 tokens, bound 34000; 4 deferred doors carry 6839) - quote the test, not this note, for a cost claim.",
+        "declared is NOT readable from any transcript on this pi: 0 of 56 sessions record a tool set. Never quote a declared figure for a past session; the live agent_surface counts answer is the only one.",
+        "The figures from the dead /tmp/surface_usage.mjs are named in the note as not re-runnable, so nobody cites them again.",
+        "The run is heavy (56 transcripts, one 21 MB): run it once, keep the output, do not re-run it per row."
       ]
     },
     "2.1": {
