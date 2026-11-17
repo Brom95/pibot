@@ -48,12 +48,15 @@
     },
     "3.1": {
       "files": [
-        "tools/agent-rules/AGENTS.md"
+        "tools/agent-environment/agent-env.sh"
       ],
       "notes": [
         "The rule to widen is rule 4, the research step; the sentence to add says that an empty search answer names no engine, so the evidence for a search claim names the engine swept and the status or error seen.",
         "The installer's check answers `installed`, `same` or `stale`: measured on this machine it said `stale` for the skills before the re-copy, so a row reads the word the check printed rather than expecting one.",
-        "A session reads the installed copy under ~/.pi/agent, so the installer runs after the source edit for a live session to see the new wording."
+        "A session reads the installed copy under ~/.pi/agent, so the installer runs after the source edit for a live session to see the new wording.",
+        "The row's Verify line asked for the word `same`; the machine-parts installer names `installed` as the state where the machine holds exactly what the repository holds (agent-env.sh line 12), and that is the word its `check` printed after the re-copy.",
+        "This is the second change in a row whose Verify line named a verb or a word the tool does not print: read the tool's own vocabulary before writing the criterion, the first time measured on install.sh --check (no such verb) and again here.",
+        "The installer is tools/agent-environment/agent-env.sh with verbs install|check; a bare tools/agent-environment/install.sh does not exist and the shell says so."
       ]
     }
   }

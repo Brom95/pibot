@@ -69,7 +69,11 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 
 4. **A research step goes beyond the checkout.** Inside an OpenSpec change or on a plain request of the reader,
    search the internet. A fact the repository does not hold is usually one search away, and a guess about it
-   costs more than the search did.
+   costs more than the search did. An empty search answer says nothing about the internet, so the evidence for
+   a search claim names the engine that was swept and the status or error that engine returned. Measured
+   2026-11-17: the two engines this machine's search tool sweeps by default both returned nothing - one a 202
+   challenge page, one a page its parser read as empty - while a third engine the tool ships but does not
+   enable answered five results in under a second.
 
 5. **A test goes red before the code that turns it green.** Write the test that names the behaviour the row
    asks for, run it, and read it fail for the reason the row's Verify line expects; only then write the
