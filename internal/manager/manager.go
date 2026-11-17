@@ -1238,7 +1238,10 @@ func (m *Manager) sendPrompt(ctx context.Context, s *Session, prompt agent.Promp
 }
 
 func (m *Manager) SendPrompt(ctx context.Context, chatID int64, dir string, text string, images []agent.Image, attachments []string) error {
-	return m.sendPromptPath(ctx, chatID, dir, m.readerPrompt(text, images, attachments, false))
+	// Row 2.1 of work-resumes-on-the-readers-word: the reader's own words are met with the row that is next in his
+	// project, so a run his message opens starts from the work rather than from a re-reading of it. The carry is
+	// read now, at the moment the prompt leaves, and it stands in front of his sentence rather than replacing it.
+	return m.sendPromptPath(ctx, chatID, dir, m.readerPrompt(m.carryWork(chatID, text), images, attachments, false))
 }
 
 // sendPromptPath is one prompt's road through this centre, whichever side of the conversation it came

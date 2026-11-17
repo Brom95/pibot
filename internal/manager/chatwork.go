@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"path"
 	"strings"
 
@@ -42,10 +43,26 @@ type WorkChange struct {
 	GoalReason   string
 	GoalHands    []string
 	BlockedOnRow string
+	// Next is the first row of the checklist still open, with the Verify line the row carries and the files and
+	// notes the work record attaches to it. A nil Next is the seam saying there is nothing to carry, which is a
+	// different fact from a seam that was never asked - and the difference is what the caller writes down.
+	Next *WorkRow
 	// Holder is the session the record says holds the change, with the kind of holder the record named. An
 	// empty Holder is a change nobody has claimed.
 	Holder     string
 	HolderKind string
+}
+
+// WorkRow is one row of a change's checklist as the seam carries it: its number, its title as the checklist file
+// writes it, the Verify line that says what closes it, and the context the work record attaches to it. The Verify
+// line travels whole and the context travels beside it, because a carry that names only a number hands the session
+// a task it cannot begin without reading the checklist again - which is the cost the carry exists to remove.
+type WorkRow struct {
+	ID     string
+	Title  string
+	Verify string
+	Files  []string
+	Notes  []string
 }
 
 // WorkSource reads the open changes of a project directory. A directory that is not an OpenSpec project answers
@@ -69,6 +86,44 @@ type WorkAnswer struct {
 	// by another session is that session's work: its counts are not presented as this chat's progress.
 	HeldHere      bool
 	HeldElsewhere bool
+}
+
+// CarryText is the block a reader's message carries in front of his own words when this chat's project holds work
+// that is being carried on: the change and its counts, the row that is next with its Verify line and its attached
+// files and notes, and the goal the work stands under. It answers "" when there is nothing to carry - no project,
+// a project holding two changes and naming neither, a goal that is not active, a change whose rows are all
+// closed, a change in another session's hands, or a seam that was not given the next row. The words are the
+// centre's, not the reader's: his own sentence still stands last, and the agent reads it as his.
+func (a WorkAnswer) CarryText() string {
+	if a.None || a.Several || a.HeldElsewhere {
+		return ""
+	}
+	c := a.Change
+	if c.GoalState != "active" || c.Open <= 0 || c.Next == nil {
+		return ""
+	}
+	row := c.Next
+	lines := []string{
+		"[The work this conversation's project is carrying on, stated once so this run does not spend its first turns rediscovering it.]",
+		fmt.Sprintf("change: %s - %d/%d (%d%%) closed, %d open.", c.Name, c.Closed, c.Total, c.Share, c.Open),
+		"the task to work now is row " + row.ID + ": " + row.Title,
+	}
+	if row.Verify != "" {
+		lines = append(lines, "  Verify: "+strings.Join(strings.Fields(row.Verify), " "))
+	} else {
+		lines = append(lines, "  this row carries no Verify line, so no measurement closes it: openspec_work { action: \"ready\", change: "+fmt.Sprintf("%q", c.Name)+" } names the rows that cannot be shut")
+	}
+	if len(row.Files) > 0 {
+		lines = append(lines, "  files: "+strings.Join(row.Files, ", "))
+	}
+	if len(row.Notes) > 0 {
+		lines = append(lines, "  notes: "+strings.Join(row.Notes, " | "))
+	}
+	if c.GoalReason != "" {
+		lines = append(lines, "goal: active - "+c.GoalReason)
+	}
+	lines = append(lines, "To close the row when it is measured: openspec_row_close { change: "+fmt.Sprintf("%q", c.Name)+", row: "+fmt.Sprintf("%q", row.ID)+", evidence: \"<what you measured>\" }.")
+	return strings.Join(lines, "\n")
 }
 
 // SetWorkSource hands this centre the reader of a project's planning state. Without it the work ask refuses by
@@ -113,6 +168,31 @@ func (m *Manager) WorkForChat(chatID int64) (WorkAnswer, error) {
 		return WorkAnswer{None: true}, fmt.Errorf("the planning work source could not read the project %s this chat is bound to: %w", dir, err)
 	}
 	return workAnswerFor(dir, state.BoundSession(), changes), nil
+}
+
+// carryWork puts the row that is next in front of the words a reader wrote. It is read at the moment the prompt
+// leaves, so a row closed since his last message is not carried again, and it is composed once per message: the
+// boundary between runs carries a row of its own, and a session told the same row twice reads it as two tasks.
+//
+// A tapped command is not a message the reader wrote in prose: it travels through this same door with its leading
+// slash, and the agent's command parser reads the slash, so a block of prose pushed in front of it would change
+// what the command is. Only prose is met with the carry.
+func (m *Manager) carryWork(chatID int64, text string) string {
+	if strings.HasPrefix(strings.TrimSpace(text), "/") {
+		return text
+	}
+	answer, err := m.WorkForChat(chatID)
+	if err != nil {
+		// The message still travels. A project this centre cannot read is a fact for the log, not a reason to
+		// hold the reader's own words back from his agent.
+		log.Printf("pibot: a reader's message could not be met with the row that is next: %v", err)
+		return text
+	}
+	carry := answer.CarryText()
+	if carry == "" {
+		return text
+	}
+	return carry + "\n\n" + text
 }
 
 // errNoWorkSource names the seam that was left open, so the refusal says which one.
