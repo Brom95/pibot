@@ -1,28 +1,37 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "state": "blocked",
+    "reason": "The checklist is closed - 5 rows of 5 - and every step of mine is done: instrument, tests, research note, the pair, the widened rule and the installed skill. What is left is the archive, and the archive is the reader's named word, together with the decision left from the previous change about a second search engine.",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T18:54:10Z",
-    "set_by": "agent",
-    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "set_at": "2026-11-17T19:07:01Z",
+    "set_by": "the reader",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T18:54:10Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
       "files": [
-        "tools/measure/prose-shape.mjs",
-        "tools/measure/prose-shape.test.mjs"
+        "tools/measure/prose-shape.mjs"
       ],
       "notes": [
         "The tell families come from the research note of this change and from this machine's own vocabulary: padding and cliches, false contrast, template triads, verbal nouns and stacked cases, English-shaped constructions, and private machine words used without explanation.",
         "Russian verbal nouns are the sharpest measurable tell: suffixes like -ци(е)/-овани(е) and a chain of three or more nouns in genitive case (the note names the example 'осуществление плана реализации мероприятий').",
         "blader/humanizer 4.0.0 says word habits change with model releases while structural habits persist, so the word lists are dated in one place and the instrument prints the date of the list it used.",
         "The instrument prints counts and the matched lines, never a verdict: the editor decides. A pattern marked weak alone needs company in the same passage before anything is cut.",
-        "Test first: the red run must name the missing instrument, not a fixture detail."
+        "Test first: the red run must name the missing instrument, not a fixture detail.",
+        "Follow-up for whoever edits the instrument next: the word «изменение» matches the verbal-noun pattern and chains with another verbal noun within four words, so the phrase «нарушение правила, которое это изменение…» was counted as a case chain. «изменение» is also our term for an OpenSpec change, so it is not in the stop list yet: stopping it would also hide «внесение изменений», which is the канцелярит the tell exists to find. The sentence was rewritten instead; the stop-list decision belongs to a later change with a sighting of the second shape.",
+        "Two trade words are already stopped on sighting: «предложение» (a sentence here) and «соединение» (a networking term)."
       ]
     },
     "2.1": {
