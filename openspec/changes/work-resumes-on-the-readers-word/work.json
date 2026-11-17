@@ -1,14 +1,12 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).) set by agent",
+    "state": "blocked",
+    "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T08:35:29Z",
+    "set_at": "2026-11-17T10:09:17Z",
     "set_by": "agent",
-    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "history": [
       {
         "state": "active",
@@ -44,6 +42,24 @@
         "set_at": "2026-11-17T08:31:43Z",
         "set_by": "agent",
         "left_row": "4.2",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).) set by agent",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T08:35:29Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue — and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. What would unblock it is one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped — which rewrites the row's criterion and is also his to write.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:08:56Z",
+        "set_by": "the reader",
+        "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
       }
     ]
