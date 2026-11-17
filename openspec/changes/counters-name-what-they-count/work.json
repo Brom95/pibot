@@ -1,5 +1,16 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "active",
+    "reason": "The change is proposed and its five rows carry their context; the apply step (code under tools/measure and tools/agent-extensions, tests written first) is what comes next.",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T19:47:03Z",
+    "set_by": "agent",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
   "tasks": {
     "1.1": {
       "files": [
@@ -58,6 +69,17 @@
         "The numbers to keep visible for comparison: 3183 calls with 1602 bash, 233 door calls against 88 printed shell readings, 9 wasted in the last 80, 7 nested runs, and the surface figure 30 593 characters over 7 doors (about 7648 tokens) against the 34 000 bound.",
         "Do not delete the old numbers: the note is the comparison a later review reads, and a corrected number with nothing beside it teaches nothing.",
         "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/measure/prose-shape.mjs",
+        "tools/measure/prose-shape.test.mjs"
+      ],
+      "notes": [
+        "Sighted three times, the last on 2026-11-18 while measuring this session's own analysis report: the chain matched across a sentence boundary, joining «сообщения коммитов» (end of one sentence) with «Открыл изменение» (start of the next).",
+        "Both words are terms of our trade, not канцелярит: «сообщение» is a message, and «изменение» is an OpenSpec change. The previous change's work record carries the same sighting for «изменение» and says why it was not stopped: stopping it would also hide «внесение изменений», which is the shape the tell exists to find.",
+        "Wanted shape: a chain is a chain only inside one sentence, and the stop list grows only from a sighting where the term is unmistakable. The chain is built over match positions today, with nothing about sentence ends in it."
       ]
     }
   }

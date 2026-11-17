@@ -54,6 +54,12 @@ The same shape appeared twice more in the same session:
 Three instruments in one session, each printing a confident number for a class it did not measure. That is the
 shape that transfers: a counter whose class name promises one thing and whose pattern matches another.
 
+A seventh sighting of the same shape came from measuring this note's own text: the prose tell-detector chains
+deverbal nouns across a full stop, joining «сообщения коммитов» at the end of one sentence with «Открыл
+изменение» at the start of the next. Both words are terms of our trade - a message, and an OpenSpec change - so
+the chain fires twice and the number means nothing. That instrument is a hand tool of this repository, so the
+finding is a task row in this change, not a sentence in a chat.
+
 ## The same shape, fifth and sixth sighting, in the doors that write and plan
 
 Two more readings of the same session, both about the doors:

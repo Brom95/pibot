@@ -6,6 +6,8 @@
 - [ ] 1.2 A check that proves an absence is not a wasted move
   Verify: node --test over the instrument's own test answers `fail 0` after a red run in which a count check returning zero was filed as a wasted move; re-read over this session's transcript, the last-80 window prints 2 wasted moves and names the expected absences separately, against the 9 it prints today
 
+- [ ] 1.3 The prose tell-detector stops chaining nouns across a full stop
+  Verify: node --test over that instrument's own test answers `fail 0` after a red run in which a chain of two verbal nouns split by a full stop was counted as one case chain; the chain rule stops at a sentence end, and the printed matches for the analysis report of 2026-11-18 lose the two trade-term hits
 ## 2. The doors place a row and refuse a line honestly
 
 - [ ] 2.1 A written row lands under the group heading its call named
