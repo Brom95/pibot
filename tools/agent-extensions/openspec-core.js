@@ -1242,6 +1242,12 @@ function briefingText(facts) {
 	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
 	if (Array.isArray(next.files) && next.files.length) lines.push("files: " + next.files.map((x) => String(x)).join(", "));
 	if (Array.isArray(next.notes) && next.notes.length) lines.push("notes: " + next.notes.map((x) => flat(x)).join(" | "));
+	// An age without a way out is a complaint the agent can only read. The two controls the record answers to are
+	// quoted in full, change name included, so the run does not have to remember how the call is spelled.
+	if (goal && String(goal.state || "") === "active") {
+		const named = JSON.stringify(String(f.change || ""));
+		lines.push("To rest this work: openspec_work { action: \"goal\", change: " + named + ", state: \"paused\", reason: \"<why it rests>\" }. To take it back up: openspec_work { action: \"goal\", change: " + named + ", state: \"active\", reason: \"<why it is carried on>\" }.");
+	}
 	lines.push("Asks openspec_work { action: \"next\", change: " + JSON.stringify(String(f.change || "")) + " } for the row with its context, and { action: \"state\", change: ... } for the record of what is attached to it.");
 	return lines.join("\n");
 }

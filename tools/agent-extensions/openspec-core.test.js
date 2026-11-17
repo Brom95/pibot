@@ -1377,3 +1377,29 @@ test("the goal an answer speaks names the hand that set it and the moment, and s
 	const oldRecord = core.goalLine({ state: "paused", reason: "the reader asked to stop", at: "2026-11-15", holder: "s" });
 	assert.match(oldRecord, /on 2026-11-15 \(the day the record holds, no second\)/, "the day is quoted, and marked as a day: " + oldRecord);
 });
+
+// Row 6.2 of work-resumes-on-the-readers-word: the reminder that meets a run says how long the goal has stood and
+// names both controls that rest it. An age without a way out is a complaint the agent can only read; a way out
+// without an age is a call the agent has no reason to make.
+test("the reminder names the age of the goal and quotes both calls that rest and resume it (6.2)", () => {
+	const facts = {
+		change: "alpha-change",
+		counts: { done: 1, open: 3, total: 4, share: 25 },
+		goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17", set_at: "2026-11-17T09:00:00Z", set_by: "agent", holder: "s-1" },
+		next: { id: "1.2", title: "1.2 Bind the port", verify: "the fixture prints the count", files: ["a.go"], notes: ["one carry per run"] },
+		now: Date.parse("2026-11-17T12:00:00Z"),
+		metBefore: true,
+	};
+	const said = core.briefingText(facts);
+	assert.match(said, /3 hours/, "the reminder says how long the goal has stood: " + said);
+	assert.match(said, /openspec_work \{ action: "goal", change: "alpha-change", state: "paused", reason:/, "it names the call that rests the work: " + said);
+	assert.match(said, /openspec_work \{ action: "goal", change: "alpha-change", state: "active"/, "and the call that takes it back: " + said);
+	// The first-run briefing says the same two things: the way out belongs to the goal state, not to the form of
+	// the sentence that hands it.
+	const first = core.briefingText(Object.assign({}, facts, { metBefore: false }));
+	assert.match(first, /state: "paused"/, first);
+	assert.match(first, /state: "active"/, first);
+	// And a change with no goal record is not offered a way out of a state it does not have.
+	const noGoal = core.briefingText(Object.assign({}, facts, { goal: null }));
+	assert.ok(!/state: "paused"/.test(noGoal), "no goal, no resting call: " + noGoal);
+});

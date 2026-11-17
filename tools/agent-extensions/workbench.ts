@@ -569,7 +569,10 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		// A reminder is met to a goal that is being carried on. Without an active goal the restatement would be a
 		// sentence about counts and a row with nothing holding them together, and the quiet answer is better.
 		if (!firstRun && !goalActive) return null;
-		const rowEntry = n.row && n.record.tasks ? n.record.tasks[n.row.id] : null;
+		// SAFETY: the pure module's row entries are keyed by row number, and TypeScript cannot see that key type
+		// through the JavaScript it is written in. The cast states the shape the module always writes.
+		const taskEntries = n.record.tasks as unknown as Record<string, { files?: unknown; notes?: unknown } | undefined>;
+		const rowEntry = n.row ? taskEntries[n.row.id] : undefined;
 		const hand = {
 			change: change,
 			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
