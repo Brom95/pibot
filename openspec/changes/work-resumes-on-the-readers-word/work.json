@@ -1,14 +1,12 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "returned to active by the reader's word: the record held blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.) set by agent",
+    "state": "paused",
+    "reason": "Staged on purpose by this session for the live half of row 3.4, and to be lifted by the same hand as soon as the reading is in the record. The row asks whether a rest the agent set on its own judgement stands through a run the harness began; the only way to read that in this project is to have such a rest standing and then let one driven wake-up arrive against it. The restart is armed in the same run, so the wake-up prompt carries the harness tag this row added, and the expectation is exact: the goal keeps state paused, its reason and set_by agent untouched, one openspec-work-rest line names the tag as the check that stopped the clearing, and no openspec-work-cleared line is written for that run. Nothing about the work itself is at a standstill - the reading is the work.",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T10:12:49Z",
+    "set_at": "2026-11-17T10:25:04Z",
     "set_by": "agent",
-    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "history": [
       {
         "state": "active",
@@ -69,6 +67,15 @@
         "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.",
         "at": "2026-11-17",
         "set_at": "2026-11-17T10:09:17Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.) set by agent",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:12:49Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
