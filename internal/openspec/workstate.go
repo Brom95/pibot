@@ -17,10 +17,18 @@ import (
 // Goal is the state of a change's goal as its record holds it: active means the work is being carried on,
 // blocked means it cannot be carried on from this side, paused means someone with a hand on it chose to stop
 // it. An empty State is not a fourth state: it means the change keeps no record of a goal.
+//
+// SetBy names the hand that set the state - the agent at work, or the reader - and SetAt is the moment it was set,
+// to the second. Both matter as facts, not as decoration: the reader's next message clears a state the agent set
+// and leaves his own pause alone, so a record that cannot say which hand acted cannot be obeyed; and an age can
+// only be read from a moment that carries the time. A record written before those fields existed reads back with
+// them empty, which is honest, and no hand or hour is invented for it.
 type Goal struct {
 	State  string
 	Reason string
 	Holder string
+	SetBy  string
+	SetAt  string
 }
 
 // Block is a row declared blocked: why it waits, and whose hands the thing it waits on is in.
@@ -49,6 +57,7 @@ type Change struct {
 	Open        int
 	Share       int
 	Goal        Goal
+	GoalTrail   []Goal
 	RecordError string
 	Rows        []Row
 
@@ -273,14 +282,25 @@ func joinFold(head, tail string) string {
 	}
 }
 
+// goalEntry is one goal state as the record writes it: the state, its reason, the day its entry was written, the
+// moment the state was set, the hand that set it, and the session holding it. The same shape serves the state now
+// held and the states cleared before it, because the trail of a cleared state is the same fact one step older.
+type goalEntry struct {
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+	At     string `json:"at"`
+	SetAt  string `json:"set_at"`
+	SetBy  string `json:"set_by"`
+	Holder string `json:"holder"`
+}
+
 // recordShape is the file the extension writes beside the checklist: the goal, and per row the files it touches,
 // the notes about it, and any block with its reason and whose hands it is in. Only the shape this reader needs
 // is decoded; the rest is left where it is.
 type recordShape struct {
 	Goal *struct {
-		State  string `json:"state"`
-		Reason string `json:"reason"`
-		Holder string `json:"holder"`
+		goalEntry
+		History []goalEntry `json:"history"`
 	} `json:"goal"`
 	Tasks map[string]struct {
 		Block *struct {
@@ -290,13 +310,30 @@ type recordShape struct {
 	} `json:"tasks"`
 }
 
+// asGoal turns one decoded entry of the record into the state the rest of the program reads. Trimming is done
+// here and nowhere else, so a field that arrived as spaces reads as the empty string it is.
+func asGoal(e goalEntry) Goal {
+	return Goal{
+		State:  strings.TrimSpace(e.State),
+		Reason: strings.TrimSpace(e.Reason),
+		Holder: strings.TrimSpace(e.Holder),
+		SetBy:  strings.TrimSpace(e.SetBy),
+		SetAt:  strings.TrimSpace(e.SetAt),
+	}
+}
+
 func parseRecord(body []byte, change *Change) error {
 	var shape recordShape
 	if err := json.Unmarshal(body, &shape); err != nil {
 		return err
 	}
 	if shape.Goal != nil {
-		change.Goal = Goal{State: strings.TrimSpace(shape.Goal.State), Reason: strings.TrimSpace(shape.Goal.Reason), Holder: strings.TrimSpace(shape.Goal.Holder)}
+		change.Goal = asGoal(shape.Goal.goalEntry)
+		// The trail is kept in the order the record writes it, oldest state first: a cleared state is a fact about
+		// the work, and the answer that reports a goal the agent set needs to be able to say what it replaced.
+		for _, h := range shape.Goal.History {
+			change.GoalTrail = append(change.GoalTrail, asGoal(h))
+		}
 	}
 	for id, entry := range shape.Tasks {
 		if entry.Block == nil {

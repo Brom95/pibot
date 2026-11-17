@@ -724,6 +724,38 @@ const GOAL_STATES = ["active", "blocked", "paused"];
 
 // An absent file is a state, not a failure: a change written before this record existed has no record, and
 // every question about it is answered from the checklist alone.
+// One goal state as the record writes it. The same shape serves the state now held and the states cleared
+// before it, because a cleared state is the same fact one step older: its state, its reason, the day the
+// entry was written, the moment the state was set to the second, the hand that set it, and the session that
+// holds it. A hand no one named stays empty, so the answer says the hand is not recorded rather than
+// guessing that the agent set it.
+function goalEntryOf(h) {
+	return {
+		state: String(h.state || ""), reason: String(h.reason || ""), at: String(h.at || ""),
+		set_at: String(h.set_at || ""), set_by: String(h.set_by || ""), holder: String(h.holder || ""),
+	};
+}
+
+// The trail of goal states the record has already cleared. A trail that is not a list, or an entry of it that
+// is not an object, is reported as a problem: a record the reader cannot make sense of is told to him, not
+// answered with an empty trail that reads like a goal that has never moved.
+function readGoalTrail(history, problems) {
+	if (history === undefined || history === null) return [];
+	if (!Array.isArray(history)) {
+		problems.push("the record's goal trail is not a list, so no cleared state was read");
+		return [];
+	}
+	const kept = [];
+	for (const h of history) {
+		if (!h || typeof h !== "object" || Array.isArray(h)) {
+			problems.push("an entry of the record's goal trail is not an object, so that cleared state was not read");
+			continue;
+		}
+		kept.push(goalEntryOf(h));
+	}
+	return kept;
+}
+
 function parseWork(text) {
 	if (text === null || text === undefined || String(text).trim() === "") {
 		return { present: false, goal: null, tasks: {}, stale: [], problems: [] };
@@ -744,7 +776,12 @@ function parseWork(text) {
 		else {
 			const state = String(raw.goal.state || "");
 			if (GOAL_STATES.indexOf(state) === -1) problems.push('the record names a goal state "' + state + '" that is not one of ' + GOAL_STATES.join(", ") + ", so the goal is read as unset");
-			goal = { state: GOAL_STATES.indexOf(state) >= 0 ? state : "", reason: String(raw.goal.reason || ""), at: String(raw.goal.at || ""), holder: String(raw.goal.holder || "") };
+			goal = {
+		state: GOAL_STATES.indexOf(state) >= 0 ? state : "",
+		reason: String(raw.goal.reason || ""), at: String(raw.goal.at || ""),
+		set_at: String(raw.goal.set_at || ""), set_by: String(raw.goal.set_by || ""),
+		holder: String(raw.goal.holder || ""), history: readGoalTrail(raw.goal.history, problems),
+		};
 		}
 	}
 	const tasks = {};
@@ -781,12 +818,43 @@ function staleWorkEntries(work, rows) {
 // One write to the record: attach context to a row, block a row, lift a block, or set the goal. It returns the
 // whole new text; the glue writes the file. A row the checklist does not hold is refused with the row numbers
 // the checklist does hold, and no write ever touches the checklist.
+// The moment a goal state was set, to the second. A day alone cannot say how long a goal has stood, and the
+// reminder that a goal has been active for hours reads its age from this stamp. A caller that hands its own
+// stamp keeps it, which is what makes a test and a back-dated record possible.
+function goalStamp(o) {
+	if (typeof o.setAt === "string" && o.setAt.trim()) return o.setAt.trim();
+	return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+// The trail of goal states the record has already cleared: the entry the record held, plus whatever trail that
+// entry carried, oldest first and kept to the last eight. The record is read by a program and quoted by an
+// answer, and a goal set a hundred times must not make either one carry a hundred entries.
+function goalTrailOf(prev) {
+	if (!prev) return [];
+	const older = (Array.isArray(prev.history) ? prev.history : []).map(function (h) { return goalEntryOf(h); });
+	older.push({ state: prev.state, reason: prev.reason, at: prev.at, set_at: prev.set_at || "", set_by: prev.set_by || "", holder: prev.holder || "" });
+	return older.slice(-8);
+}
+
+// The goal entry a call that advances the work writes when it brings the goal back to active: the state, why
+// it moved, the day, the moment to the second, the hand that moved it, the session that holds it, and the
+// trail of the state it replaces. The trail is read from the entry as it stands before the write, so the
+// state being cleared is the trail's last entry rather than a fact that vanishes.
+function goalReturned(prev, o, reason, holderFallback) {
+	return {
+		state: "active", reason: reason, at: (o.at || new Date().toISOString().slice(0, 10)),
+		set_at: goalStamp(o), set_by: String(o.setBy || "").trim(),
+		holder: String(o.holder || holderFallback || ""),
+		history: goalTrailOf(prev),
+	};
+}
+
 function renderWork(current, op, rows) {
 	const o = op || {};
 	const kind = String(o.kind || "");
 	const work = parseWork(current);
 	if (work.problems.length && kind !== "goal") return { error: "refusing to rewrite a work record this reader cannot make sense of: " + work.problems.join("; ") + ". Fix the file by hand or say so in the report; nothing was written." };
-	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, holder: work.goal.holder } : null, tasks: {} };
+	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, set_at: work.goal.set_at, set_by: work.goal.set_by, holder: work.goal.holder, history: work.goal.history.map(function (h) { return goalEntryOf(h); }) } : null, tasks: {} };
 	for (const id of Object.keys(work.tasks)) doc.tasks[id] = Object.assign({}, work.tasks[id], { files: work.tasks[id].files.slice(), notes: work.tasks[id].notes.slice() }, work.tasks[id].block ? { block: Object.assign({}, work.tasks[id].block) } : {});
 	let touched = "";
 	if (kind === "goal") {
@@ -796,7 +864,12 @@ function renderWork(current, op, rows) {
 		}
 		const reason = String(o.reason || "").replace(/\s+/g, " ").trim();
 		if (state !== "active" && reason === "") return { error: 'a goal set to "' + state + '" owes the reason it was set, because that reason is what the reader and the next session read. Pass reason: "...".' };
-		doc.goal = { state: state, reason: reason, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || work.goal && work.goal.holder || "") };
+		doc.goal = {
+			state: state, reason: reason, at: (o.at || new Date().toISOString().slice(0, 10)),
+			set_at: goalStamp(o), set_by: String(o.setBy || "").trim(),
+			holder: String(o.holder || work.goal && work.goal.holder || ""),
+			history: goalTrailOf(work.goal),
+		};
 		// An active goal with no holder is written, not refused (the-goal-keeps-up-with-the-work, row 1.1). The
 		// holder used to be a precondition, and the name it wanted came from a variable pi hands a tool's
 		// subprocess - so every process that resumed a session after a restart was told its own work was not
@@ -866,10 +939,10 @@ function renderWork(current, op, rows) {
 		} else {
 			const by = kind === "close" ? "the closing of row " + touched : "the lifting of the block on row " + touched;
 			if (!doc.goal) {
-				doc.goal = { state: "active", reason: "the work is carried on: " + by, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || "") };
+				doc.goal = goalReturned(doc.goal, o, "the work is carried on: " + by, "");
 				goalMoved = true;
 			} else if (doc.goal.state !== "active") {
-				doc.goal = { state: "active", reason: "returned to active by " + by, at: (o.at || new Date().toISOString().slice(0, 10)), holder: String(o.holder || doc.goal.holder || "") };
+				doc.goal = goalReturned(doc.goal, o, "returned to active by " + by, doc.goal.holder || "");
 				goalMoved = true;
 			} else {
 				goalMoved = false;

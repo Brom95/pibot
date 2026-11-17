@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader's word of 2026-11-16 and 2026-11-17: work every open change to its archive, and add the goal's reminder to this one. Group 6 is that reminder: a run is met with the active goal, its age and the open row; the reminder names the age and the two controls that rest and resume the work; the meeting of a run is written to the journal so it can be counted; the reader's status line gains age, row and closed share. Row 5.4 keeps the separate question of why the end-of-run boundary never fires.",
+    "reason": "The reader's words of 2026-11-16 and 2026-11-17: work every open change to its archive; add the goal's reminder (group 6); and make an answer to him a declared interruption - an undeclared stop leaves the goal active, records the run as ended unfinished, and hands the next run the open rows (group 7). Row 5.4 keeps the separate question of why the end-of-run boundary never fires, and decision 8 puts the new judgment on the settle event that measured to arrive.",
     "at": "2026-11-17",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },

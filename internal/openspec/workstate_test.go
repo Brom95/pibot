@@ -230,3 +230,84 @@ func TestAProjectWithNoPlanningStateAnswersWithNoChanges(t *testing.T) {
 		t.Errorf("want no changes, got %+v", got.Changes)
 	}
 }
+
+// Row 1.1 of work-resumes-on-the-readers-word: the record beside the checklist says which hand set a goal state and
+// when it was set, and a state that was cleared leaves its trail. The hand is not decoration: the reader's next
+// message clears a state the agent set and leaves his own pause alone, so a record that cannot say which hand
+// acted cannot be obeyed. The moment is not decoration either: a goal that has stood for hours is reported
+// differently from one set a minute ago, and an age can only be read from a stamp that carries the time.
+func TestAGoalStateCarriesTheHandThatSetIt(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "openspec", "changes", "alpha-change")
+	write(t, filepath.Join(dir, "tasks.md"), `# Tasks
+
+## 1. A group
+
+- [ ] 1.1 An open row
+  - Verify: a test that ran.
+`)
+	write(t, filepath.Join(dir, "work.json"), `{
+  "goal": {
+    "state": "blocked",
+    "reason": "the transport is not merged",
+    "at": "2026-11-17",
+    "set_at": "2026-11-17T06:12:34Z",
+    "set_by": "agent",
+    "holder": "session-7",
+    "history": [
+      {
+        "state": "paused",
+        "reason": "the reader asked to stop",
+        "at": "2026-11-16",
+        "set_at": "2026-11-16T19:02:00Z",
+        "set_by": "reader",
+        "holder": "session-7"
+      }
+    ]
+  },
+  "tasks": {}
+}`)
+	// A record written before this change: a goal with no hand, no moment and no trail. Reading it must answer with
+	// empty fields rather than inventing a hand or a time.
+	write(t, filepath.Join(root, "openspec", "changes", "beta-change", "tasks.md"), `# Tasks
+
+## 1. A group
+
+- [ ] 1.1 An open row
+  - Verify: a test that ran.
+`)
+	write(t, filepath.Join(root, "openspec", "changes", "beta-change", "work.json"), `{"goal":{"state":"active","reason":"working it","at":"2026-11-16","holder":"session-9"},"tasks":{}}`)
+
+	got, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	byName := map[string]openspec.Change{}
+	for _, c := range got.Changes {
+		byName[c.Name] = c
+	}
+	alpha := byName["alpha-change"]
+	if alpha.Goal.State != "blocked" {
+		t.Fatalf("the goal state still arrives: %+v", alpha.Goal)
+	}
+	if alpha.Goal.SetBy != "agent" {
+		t.Errorf("the hand that set the state: want agent, got %q", alpha.Goal.SetBy)
+	}
+	if alpha.Goal.SetAt != "2026-11-17T06:12:34Z" {
+		t.Errorf("the moment the state was set: want 2026-11-17T06:12:34Z, got %q", alpha.Goal.SetAt)
+	}
+	trail := alpha.GoalTrail
+	if len(trail) != 1 {
+		t.Fatalf("the cleared state leaves one trail entry, got %d: %+v", len(trail), trail)
+	}
+	if trail[0].State != "paused" || trail[0].Reason != "the reader asked to stop" {
+		t.Errorf("the trail names the state that was cleared with its reason: %+v", trail[0])
+	}
+	if trail[0].SetBy != "reader" || trail[0].SetAt != "2026-11-16T19:02:00Z" {
+		t.Errorf("the trail names the hand and the moment of the cleared state: %+v", trail[0])
+	}
+	beta := byName["beta-change"]
+	if beta.Goal.SetBy != "" || beta.Goal.SetAt != "" || len(beta.GoalTrail) != 0 {
+		t.Errorf("a record written before the hand existed is read with empty fields, not invented ones: %+v trail=%+v", beta.Goal, beta.GoalTrail)
+	}
+}

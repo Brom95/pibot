@@ -2317,3 +2317,27 @@ test("the three doors carry the naming text in the description an agent reads (1
 	}
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+// Row 1.1 of work-resumes-on-the-readers-word: a goal state the tool sets says which hand set it and the moment it
+// was set. The hand is not decoration: the reader's next message clears a state the agent set and leaves his own
+// pause alone, and that judgment cannot be made from a record that cannot say who acted. The moment is not
+// decoration either: a goal that has stood for hours is met differently from one set a minute ago, and an age is
+// read from a stamp that carries the time.
+test("a goal the tool sets names the hand and the moment, and the state it replaces stays as a trail (1.1)", async () => {
+	const f = fakeDeps();
+	const root = workProject("trail-change");
+	const w = tool(f, "openspec_work");
+	await w.execute("h1", { action: "goal", change: "trail-change", state: "blocked", reason: "the transport is not merged", project: root });
+	const first = readWork(root, "trail-change");
+	assert.equal(first.goal.state, "blocked", "the state lands: " + JSON.stringify(first.goal));
+	assert.equal(first.goal.set_by, "agent", "the hand that set it is written by the tool, not guessed later: " + JSON.stringify(first.goal));
+	assert.match(first.goal.set_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "the moment carries the time, not just the day: " + JSON.stringify(first.goal));
+
+	await w.execute("h2", { action: "goal", change: "trail-change", state: "paused", reason: "the reader asked to stop", project: root });
+	const second = readWork(root, "trail-change");
+	assert.equal(second.goal.set_by, "agent", "the new state names its hand too: " + JSON.stringify(second.goal));
+	assert.equal(second.goal.history.length, 1, "the state that was replaced leaves its trail in the record: " + JSON.stringify(second.goal));
+	assert.equal(second.goal.history[0].state, "blocked", "the trail names the state that was cleared: " + JSON.stringify(second.goal.history));
+	assert.equal(second.goal.history[0].set_by, "agent", "and the hand that set it: " + JSON.stringify(second.goal.history));
+	assert.ok(second.goal.history[0].set_at, "and the moment it was set: " + JSON.stringify(second.goal.history));
+});

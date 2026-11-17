@@ -762,11 +762,18 @@ test("a record that is not readable JSON answers in words and leaves the row ans
 
 test("a well-formed record reads its goal and its row entries (1.1)", () => {
 	const w = core.parseWork(JSON.stringify({
-		goal: { state: "active", reason: "working it", at: "2026-11-16", holder: "session-7" },
+		goal: { state: "active", reason: "working it", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "reader", holder: "session-7" },
 		tasks: { "1.2": { files: ["internal/manager/chatstate.go"], notes: ["the order is canonical"], block: { reason: "waits on the reader", whose: "the reader" } } },
 	}));
 	assert.equal(w.problems.length, 0, "a clean record says nothing: " + JSON.stringify(w.problems));
-	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", holder: "session-7" });
+	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "reader", holder: "session-7", history: [] });
+	// The trail of cleared states is read too, and a trail that is not a list is a complaint rather than an empty
+	// trail that reads like a goal that has never moved.
+	const trailed = core.parseWork('{"goal":{"state":"active","history":[{"state":"paused","reason":"the reader asked to stop","at":"2026-11-15","set_at":"2026-11-15T18:00:00Z","set_by":"reader"}]}}');
+	assert.equal(trailed.problems.length, 0, "a record with a trail says nothing: " + JSON.stringify(trailed.problems));
+	assert.deepEqual(trailed.goal.history, [{ state: "paused", reason: "the reader asked to stop", at: "2026-11-15", set_at: "2026-11-15T18:00:00Z", set_by: "reader", holder: "" }], "the cleared state keeps its reason, its hand and its moment");
+	const badTrail = core.parseWork('{"goal":{"state":"active","history":"not a list"}}');
+	assert.match(badTrail.problems[0], /goal trail is not a list/, "a goal trail that is not a list is told, not swallowed: " + JSON.stringify(badTrail.problems));
 	assert.deepEqual(w.tasks["1.2"].files, ["internal/manager/chatstate.go"]);
 	assert.deepEqual(w.tasks["1.2"].block, { reason: "waits on the reader", whose: "the reader" });
 	const noHands = core.parseWork('{"tasks":{"1.2":{"block":{"reason":""}}}}');
@@ -818,9 +825,9 @@ test("a write to a row the checklist does not hold is refused with the rows it d
 
 test("the goal write answers a state it holds, owes a reason, and names its holder (1.2)", () => {
 	const rows = core.parseTasks(RECORD_TASKS);
-	const good = core.renderWork("", { kind: "goal", state: "active", reason: "", holder: "session-7", at: "2026-11-16" }, rows);
+	const good = core.renderWork("", { kind: "goal", state: "active", reason: "", holder: "session-7", at: "2026-11-16", setBy: "agent", setAt: "2026-11-16T09:00:00Z" }, rows);
 	assert.ok(!good.error, good.error);
-	assert.deepEqual(good.goal, { state: "active", reason: "", at: "2026-11-16", holder: "session-7" }, good.text);
+	assert.deepEqual(good.goal, { state: "active", reason: "", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "agent", holder: "session-7", history: [] }, good.text);
 	const noHolder = core.renderWork("", { kind: "goal", state: "active", at: "2026-11-16" }, rows);
 	assert.ok(!noHolder.error, "an active goal is written even when this process cannot name its session: " + JSON.stringify(noHolder));
 	assert.equal(core.parseWork(noHolder.text).goal.state, "active", "the goal is active, not refused: " + noHolder.text);
@@ -832,6 +839,7 @@ test("the goal write answers a state it holds, owes a reason, and names its hold
 	const paused = core.renderWork(good.text, { kind: "goal", state: "paused", reason: "the reader asked to stop", at: "2026-11-16" }, rows);
 	assert.equal(core.parseWork(paused.text).goal.state, "paused");
 	assert.equal(core.parseWork(paused.text).goal.holder, "session-7", "a pause keeps the holder it was set under: " + paused.text);
+	assert.equal(core.parseWork(paused.text).goal.history.length, 1, "the state the pause replaces stays in the record: " + paused.text);
 });
 
 test("no write touches the checklist: the bytes of tasks.md are identical before and after (1.2)", () => {
@@ -1287,4 +1295,56 @@ test("the writing door, the work door and the project door each name the other t
 		assert.match(note, /openspec_(query|work|write|row_close|change) \{/, d + ": it spells out the call that asks the question it cannot answer: " + note);
 	}
 	assert.deepEqual(core.doorCrossProblems(), [], "no question is offered at two doors, and every door names the doors that can answer it: " + JSON.stringify(core.doorCrossProblems()));
+});
+
+// Row 1.1 of work-resumes-on-the-readers-word: the record's goal entry carries the hand that set the state and the
+// moment it was set, and a state the next write replaces leaves its trail in the record. The hand is what lets the
+// reader's next message clear a state the agent set and leave his own pause alone; the trail is what lets an answer
+// say what a goal returned to active replaced; and an age can only be read from a moment that carries the time.
+test("the goal entry carries the hand and the moment, and a replaced state leaves its trail (1.1)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const first = core.renderWork("", {
+		kind: "goal", state: "blocked", reason: "the transport is not merged",
+		holder: "session-7", setBy: "agent", at: "2026-11-17", setAt: "2026-11-17T06:12:34Z",
+	}, rows);
+	assert.ok(!first.error, first.error);
+	assert.equal(first.goal.state, "blocked");
+	assert.equal(first.goal.set_by, "agent", "the hand that set the state is written");
+	assert.equal(first.goal.set_at, "2026-11-17T06:12:34Z", "the moment the state was set is written to the second");
+
+	const second = core.renderWork(first.text, {
+		kind: "goal", state: "active", reason: "the reader said to carry on",
+		holder: "session-7", setBy: "agent", at: "2026-11-17", setAt: "2026-11-17T08:00:00Z",
+	}, rows);
+	assert.ok(!second.error, second.error);
+	assert.equal(second.goal.state, "active");
+	assert.deepEqual(
+		second.goal.history,
+		[{ state: "blocked", reason: "the transport is not merged", at: "2026-11-17", set_at: "2026-11-17T06:12:34Z", set_by: "agent", holder: "session-7" }],
+		"the state that was cleared keeps its reason, its hand and its moment in the record: " + second.text
+	);
+
+	// A write that leaves the goal alone leaves its trail alone.
+	const noted = core.renderWork(second.text, { kind: "note", row: "1.2", notes: ["a note that changes nothing about the goal"] }, rows);
+	assert.ok(!noted.error, noted.error);
+	assert.equal(noted.goal.history.length, 1, "a note write does not drop the trail of a cleared state");
+
+	// A state set with no hand says the hand is unknown instead of guessing one, and a moment no one gave is
+	// stamped to the second rather than to the day.
+	const bare = core.renderWork("", { kind: "goal", state: "paused", reason: "waiting on the reader" }, rows);
+	assert.ok(!bare.error, bare.error);
+	assert.equal(bare.goal.set_by, "", "no hand is invented when the caller names none");
+	assert.match(bare.goal.set_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "the moment carries the time, not just the day, because an age is read from it: " + bare.goal.set_at);
+
+	// The trail is kept short: the record is read by a program and quoted by an answer, and a goal that has been
+	// set a hundred times does not make either one carry a hundred entries.
+	let deep = "";
+	for (let i = 0; i < 12; i++) {
+		const step = core.renderWork(deep, { kind: "goal", state: i % 2 ? "active" : "paused", reason: "step " + i, at: "2026-11-17", setAt: "2026-11-17T09:" + String(i).padStart(2, "0") + ":00Z" }, rows);
+		assert.ok(!step.error, step.error);
+		deep = step.text;
+	}
+	const last = core.parseWork(deep);
+	assert.ok(last.goal.history.length <= 8, "the trail is capped, got " + last.goal.history.length);
+	assert.equal(last.goal.history[last.goal.history.length - 1].state, "paused", "the newest cleared state is the last of the trail");
 });

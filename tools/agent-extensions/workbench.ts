@@ -1099,6 +1099,10 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				change: change,
 				row: closed.rowId,
 				holder: sessionName(deps, ctx),
+				// The hand that sets a goal state through this tool is the agent at work, and the record says so: the
+				// reader's next message clears a state the agent set and leaves a pause he set himself alone, and that
+				// judgment needs the record to name the hand rather than a later reader to guess it.
+				setBy: "agent",
 				at: new Date(deps.now()).toISOString().slice(0, 10),
 			}, core.parseTasks(closed.text)) as unknown as {
 				error?: string;
@@ -1608,7 +1612,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			// states which of the two the lines below read, and TypeScript cannot see the either/or it keeps.
 			const written = core.renderWork(
 				recordText,
-				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: sessionName(deps, ctx), at: new Date().toISOString().slice(0, 10) },
+				{ kind: action, change: change, row: String(params.row || ""), files: params.files as string[] | undefined, notes: params.notes as string[] | undefined, reason: String(params.reason || ""), whose: String(params.whose || ""), state: String(params.state || ""), holder: sessionName(deps, ctx), setBy: "agent", at: new Date().toISOString().slice(0, 10) },
 				rows,
 			) as unknown as {
 				error?: string;
