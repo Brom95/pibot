@@ -457,6 +457,15 @@ test("the shell pointer blocks the first run of a covered question and passes th
 
 	const second = await handle(attempt);
 	assert.equal(second, undefined, "the repeat of the same command runs");
+
+	// The whole line is refused, and the refusal has to say so. Measured 2026-11-18 at call 3167 of this
+	// session: a shell line asked a covered question and chained a `git commit` behind it; the block stopped the
+	// line, and the commit was lost without a word - the next command's log is what showed it missing.
+	const chained = await handle({ toolName: "bash", input: { command: "cd /repo && openspec status another-change --json && git commit -q -F /tmp/msg.txt" } });
+	assert.ok(chained && chained.block, "a covered question chained to other commands is blocked: " + JSON.stringify(chained));
+	assert.ok(/did not run/.test(String(chained.reason)), "the refusal says what did not run: " + chained.reason);
+	assert.ok(String(chained.reason).includes("git commit -q -F /tmp/msg.txt"), "and names the part of the line that was lost with it: " + chained.reason);
+	assert.ok(!/«cd \/repo»/.test(String(chained.reason)), "a directory change is not a lost command: " + chained.reason);
 	const passed = lines.filter((l) => l.indexOf("openspec-pointer: the shell ran") === 0);
 	assert.equal(passed.length, 1, "the pass is logged once: " + lines.join(" | "));
 	assert.ok(passed[0].indexOf("openspec_query({ action: \"validate\"") >= 0, "the pass names the action that was offered first: " + passed[0]);

@@ -58,12 +58,16 @@
     },
     "2.2": {
       "files": [
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
         "The refusal sentence lives in workbench.ts - grep for 'is a question the openspec tools answer' to find it, and grep the same phrase across tools/agent-extensions/*.test.* to find the test that pins it today.",
         "Widen that existing test rather than adding a new one, and put the sentence in the refusal answer rather than in a tool description: the surface budget is 30 593 characters over 7 doors against a bound of 34 000, and a refusal costs only the run that already made the mistake.",
-        "The requirement being widened is 'A shell run of a covered question meets the tool pointer first' in openspec-workflow-access."
+        "The requirement being widened is 'A shell run of a covered question meets the tool pointer first' in openspec-workflow-access.",
+        "The leak is found anywhere in the line, so the block takes the whole line: in the real sighting the openspec verb stood at the END, and what was lost stood before it (git add, git commit, git log). Wording that says 'chained after the guarded verb' would describe the opposite of what happened - the refusal says 'chained to'.",
+        "The list of lost commands is built by splitting the line on ; & |, which is naive about quoting: a commit message containing && would come out as two commands that never existed. The refusal is advice for a human-shaped reader, not a record to act on - nothing (a retry, an undo) should be built on that list.",
+        "workbench.wiring.test.mjs counts journal lines by prefix over one handler session ('a shell run of openspec validate was blocked' must appear once). A second chained fixture reusing the same verb breaks that count; use another covered verb (status was chosen) when adding a chained case."
       ]
     },
     "3.1": {

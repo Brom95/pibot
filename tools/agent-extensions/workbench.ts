@@ -2520,12 +2520,23 @@ export function shellPointer(deps: Deps) {
 		}
 		if (pointed.size >= 256) pointed.clear();
 		pointed.set(key, true);
-		deps.log("openspec-pointer: a shell run of openspec " + leak.verb + " was blocked; the call that asks the same question is " + leak.callText);
+		// The block stops the whole shell line, not only the covered verb. Measured 2026-11-18 at call 3167 of
+		// this session: an `openspec validate ... && git commit -q -F /tmp/msg.txt` line was refused, the commit
+		// went with it without a word, and the next command's log is what showed the commit missing. A `cd` at the
+		// head of a line changes nothing outside the line, so naming it would bury the commands really lost.
+		const lost = command
+			.split(/[;&|]{1,2}/)
+			.map((piece: string) => piece.trim())
+			.filter((piece: string) => piece.length > 0 && !core.shellLeak(piece) && !/^cd(\s|$)/.test(piece));
+		deps.log("openspec-pointer: a shell run of openspec " + leak.verb + " was blocked; the call that asks the same question is " + leak.callText + (lost.length ? "; " + lost.length + " chained command(s) in the same line did not run either" : ""));
 		return {
 			block: true,
 			reason:
-				"openspec " + leak.verb + " is a question the openspec tools answer, so it did not run. Make this call instead: " + leak.callText +
-				". The shell stays available when it is really wanted: send the same command again and it runs, with a line in the journal.",
+				"openspec " + leak.verb + " is a question the openspec tools answer, so the whole line did not run. Make this call instead: " + leak.callText + "." +
+				(lost.length
+					? " With it, " + lost.length + " command" + (lost.length === 1 ? "" : "s") + " chained to the covered verb did not run either: " + lost.map((piece) => "\u00ab" + piece.slice(0, 80) + "\u00bb").join(", ") + ". Send those as their own call, once the OpenSpec question is asked through the tool."
+					: "") +
+				" The shell stays available when it is really wanted: send the same command again and it runs, with a line in the journal.",
 		};
 	};
 }
@@ -2681,8 +2692,11 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	// not already active. These two lists are the only honest way to answer "did the deferral reach this session?".
 	deps.sessionToolInventory = () => {
 		try {
-			const all = typeof pi.getAllTools === "function" ? pi.getAllTools() : null;
-			const active = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : null;
+			// SAFETY: pi's host interface does not declare these two methods yet; the call site checks at runtime
+			// that each one is a function before calling it, so the cast only describes what that check enforces.
+			const tools = pi as unknown as { getAllTools?: () => unknown[]; getActiveTools?: () => unknown[] };
+			const all = typeof tools.getAllTools === "function" ? tools.getAllTools() : null;
+			const active = typeof tools.getActiveTools === "function" ? tools.getActiveTools() : null;
 			if (!all || !active) return null;
 			return {
 				registered: (all as any[]).map((t: any) => ({ name: String(t.name), exposure: String(t.exposure ?? ""), source: String((t.sourceInfo && t.sourceInfo.path) || "") })),
