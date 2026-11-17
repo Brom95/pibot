@@ -2,8 +2,9 @@
 
 ## 1. The instrument answers the reach question
 
-- [ ] 1.1 Does a transcript say what the session was shown? Read the loadout entry the harness records and print the declared names per session.
+- [x] 1.1 Does a transcript say what the session was shown? Read the loadout entry the harness records and print the declared names per session.
   Verify: node --test tools/measure/session-scan.test.mjs answers red first over a fixture transcript whose loadout entry names four doors, then green with the entry read; a session with no entry answers 'declared: not recorded'.
+  Measured 2026-11-17: node --test tools/measure/session-scan.test.mjs red first: "SyntaxError: The requested module './session-scan.mjs' does not provide an export named 'loadoutOf'" (tests 1, pass 0, fail 1) - the reading did not exist. Green after it was written: node --test tools/measure/ answers tests 8, pass 8, fail 0. The no-entry half was measured on the machine, not asserted from a fixture: loadoutOf over this project's newest session (5 879 lines) returns null, and the scan behind that found no tool set in any of the 5 848 entries (types message, custom_message, compaction, model_change, thinking_level_change, session, custom; the session entry holds cwd, id, timestamp, version).
 - [ ] 1.2 Which doors did the window's sessions reach? Print, per tool, registered / declared / called, each number naming where it came from - the question the deferral of three doors was decided on, which no tool in the repository answers today.
   Verify: node --test tools/measure/session-scan.test.mjs answers red first - the fixture expects three numbers per tool and the current tool prints none; the window totals line also states how many sessions carry no loadout entry.
 - [ ] 1.3 Is a harness session started from inside another session counted as what it is? Count it as a nested run naming the call that started it, not as the one shell call it was.

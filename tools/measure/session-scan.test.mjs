@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, report, walk } from "./session-scan.mjs";
+import { classify, loadoutOf, report, walk } from "./session-scan.mjs";
 
 let counter = 0;
 function user(text) {
@@ -89,6 +89,36 @@ test("the session splits into one window per message the reader sent", () => {
 // The pair a cost claim needs and this script could not print: how many calls went to the planning doors, and
 // how many readings of the planning files the shell still did - for the window asked and for the whole session.
 // Without both numbers on one line, the claim that a door replaced a shell reading is argued, not measured.
+// The half of the reach question the instrument has never answered: which doors a session was SHOWN, as
+// opposed to which it called. Measured before this row was written - this machine's newest transcript holds
+// 5 848 entries and not one carries a tool set (the entry types are message, custom_message, compaction,
+// model_change, thinking_level_change, session, custom) - so the reading answers null rather than inventing a
+// set, and the reach view prints "declared: not recorded" for a session like that.
+test("a transcript that records a loadout names the doors shown; one that does not says so (1.1)", () => {
+	const shown = [
+		JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo", toolNames: ["read", "bash", "edit", "openspec_query"] }),
+		user("go on"),
+	];
+	const found = loadoutOf(shown);
+	assert.ok(found, "an entry that names the doors is read: " + JSON.stringify(shown[0]));
+	assert.deepEqual([...found.names].sort(), ["bash", "edit", "openspec_query", "read"]);
+	assert.match(found.source, /session[^"]*toolNames/, "the answer says which entry and field the set came from: " + found.source);
+
+	const recordedAsObjects = [
+		JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo", tools: [{ name: "read" }, { name: "bash" }] }),
+		user("go on"),
+	];
+	assert.deepEqual([...loadoutOf(recordedAsObjects).names].sort(), ["bash", "read"], "a loadout recorded as objects carries the same names");
+
+	// The shape this pi actually writes, taken from the machine rather than invented.
+	const realShape = [
+		JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" }),
+		user("go on"),
+		JSON.stringify({ type: "custom_message", customType: "openspec-work-briefing", content: "briefing", id: "c" }),
+	];
+	assert.equal(loadoutOf(realShape), null, "no entry, no claim: the reach answer prints declared: not recorded");
+});
+
 test("the planning pair is counted: the doors called and the shell readings they replace (4.1)", () => {
 	const q1 = call("openspec_query", { action: "changes" });
 	const shell1 = call("bash", { command: "grep -n 'Verify' openspec/changes/some-change/tasks.md" });

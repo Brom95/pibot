@@ -59,6 +59,38 @@ function textOf(entry) {
 		.join("\n");
 }
 
+/** The doors a session was shown, when its transcript records them.
+ *
+ * The reach question has two halves and a transcript holds only one of them: which doors were *called* is
+ * written in every `toolCall` block, which were *declared* is not written at all on the harness this machine
+ * runs. Measured 2026-11-17 on this machine's newest session (5 848 entries): the entry types are message,
+ * custom_message, compaction, model_change, thinking_level_change, session and custom, and none of them
+ * carries a tool set - the `session` entry holds cwd, id, timestamp, version. So this reads the shapes a
+ * harness could record, names the entry and field it read, and answers `null` when nothing is recorded. The
+ * reach view prints `declared: not recorded` from that null; it never prints a set it did not read.
+ */
+export function loadoutOf(lines) {
+	for (const line of lines) {
+		if (!line.trim()) continue;
+		let entry;
+		try {
+			entry = JSON.parse(line);
+		} catch {
+			continue;
+		}
+		if (!entry || typeof entry !== "object" || entry.type === "message") continue;
+		const names = Array.isArray(entry.toolNames)
+			? entry.toolNames.filter((one) => typeof one === "string")
+			: Array.isArray(entry.tools)
+				? entry.tools.map((one) => (typeof one === "string" ? one : one && one.name)).filter(Boolean)
+				: null;
+		if (names && names.length) {
+			return { names: names, source: `${entry.type} entry ${Array.isArray(entry.toolNames) ? "toolNames" : "tools"}` };
+		}
+	}
+	return null;
+}
+
 /** Walk the session once. Returns { windows, results, usageKeys }. */
 export function walk(lines) {
 	const windows = [];
