@@ -233,10 +233,14 @@
     "7.4": {
       "files": [
         "internal/ui/telegram/wording.go",
-        "internal/openspec/workstate.go"
+        "internal/manager/chatwork.go"
       ],
       "notes": [
-        "Group 3 already decides what the reader's next message does to each state: an agent's interruption resumes exactly like an agent's block, and a reader's pause does not. This row is only about how the two read in prose, so wording must not invent a third meaning."
+        "Group 3 already decides what the reader's next message does to each state: an agent's interruption resumes exactly like an agent's block, and a reader's pause does not. This row is only about how the two read in prose, so wording must not invent a third meaning.",
+        "Row 4.1 put the hand into the status chain: openspec.Goal.SetBy -> app.go mapping -> manager.WorkChange.GoalSetBy -> bot.go -> telegram.StatusWork.GoalSetBy -> goalHandsSentence in wording.go, with five new wording codes.",
+        "goalHandsSentence today answers an empty string for state \"interrupted\": the interrupted state has no status sentence yet, and that is this row's wording half.",
+        "The state value itself is already separated in the record and the door (row 7.1), so this row is about what the reader reads, not about what the machine stores.",
+        "The control text that names the action is the core's controlsText (pause / resume) in tools/agent-extensions/openspec-core.js; the Go status line has no control wording of its own."
       ]
     }
   }
