@@ -282,16 +282,21 @@ export function classify(call, result) {
  */
 export function registeredFromSource(path, text) {
 	const lines = text.split("\n");
-	const names = [];
-	const deferred = [];
+	const doors = [];
 	lines.forEach((line, index) => {
 		const found = /^\t\tname: "([a-z_]+)",\s*$/.exec(line);
-		if (!found) return;
-		names.push(found[1]);
-		const block = lines.slice(index + 1, index + 9).join("\n");
-		if (/^\t\texposure: "deferred",\s*$/m.test(block)) deferred.push(found[1]);
+		if (found) doors.push({ name: found[1], line: index });
 	});
-	return { names: names, deferred: deferred, source: `${path} registerTool names` };
+	const deferred = doors
+		.filter((door, position) => {
+			// A door's own block: from its name to the next door's name (or the end of the file). Measured on this
+			// machine, agent_surface writes its exposure key 44 lines under its name, so a fixed window of lines
+			// called a deferred door declared and the reach table disagreed with the budget test.
+			const end = position + 1 < doors.length ? doors[position + 1].line : lines.length;
+			return /^\t\texposure: "deferred",\s*$/m.test(lines.slice(door.line + 1, end).join("\n"));
+		})
+		.map((door) => door.name);
+	return { names: doors.map((door) => door.name), deferred: deferred, source: `${path} registerTool names` };
 }
 
 /**

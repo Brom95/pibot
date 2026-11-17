@@ -162,6 +162,20 @@ test("the reach view prints three numbers per tool and names where each came fro
 	assert.match(text, /bash[^\n]*declared=0\/1/, "an entry names the whole set shown, so a tool outside it was not shown: " + text);
 	assert.match(text, /1 of 2 sessions carry no loadout entry/, "the window totals say how many sessions cannot answer declared: " + text);
 	assert.match(text, /registered: read from tools\/agent-extensions\/workbench\.ts registerTool names/, "the registered number names its file: " + text);
+
+	// The deferred mark has to survive a door whose keys sit far apart. Measured on this machine: agent_surface
+	// writes its name 44 lines above its exposure key, and a short block window reported it as declared while the
+	// budget test of the same repository counts it deferred. A door's block runs to the next door, not to a fixed
+	// number of lines.
+	const farApart = [
+		'\t\tname: "far_door",',
+		...Array(40).fill("\t\tparameter: 1,"),
+		'\t\texposure: "deferred",',
+		'\t\tname: "near_door",',
+	].join("\n");
+	const far = registeredFromSource("tools/agent-extensions/workbench.ts", farApart);
+	assert.deepEqual(far.names, ["far_door", "near_door"], "both doors are seen whatever the distance between keys: " + JSON.stringify(far.names));
+	assert.deepEqual(far.deferred, ["far_door"], "the exposure key belongs to the door above it, not to a line window: " + JSON.stringify(far.deferred));
 });
 
 // Last night's probes - the runs that settled whether a door hidden from the model is still reachable - were
