@@ -373,11 +373,7 @@
         "What still waits, and whose hand it is in: this is Go code of the bridge, and the running bridge is the binary of 2026-11-16 17:47:39 with its process started 17:54:34 (service_journal state). Nothing the extension or this session can do loads it - the act that would load it is the reader's own restart command, and it takes the bridge and every other chat with it. The live reading owed then: one journal sequence naming \"self-restart act chat=...\" and the fresh host's pid, inside the run that carried the ask.",
         "What the machine did with the ask of 11:48:24, read after the fact: the host ended at 12:05:16 when the loop stopped pushing and pi reached its quiet moment (\"self-restart: the run settled with the ask armed: pi is asked to shut down now\" at 12:05:15, then \"pi stderr pid=2196729 ended; its error stream tail follows\"). The new host of 12:24:14 (pid 2230727) read the copy installed at 11:47:32, md5 ce09c173 - the pair a restart owes, and the pair this session reports: the file older than the process means the code the reader approved is the code that answers.",
         "What that seventeen-minute gap cost, and it is row 5.7, not this one: by 12:05:16 the ask was 17 minutes old and the marker's own window is 10 minutes, so selfRestartAsk answered \"nothing is owed\" - no \"self-restart exit chat=\" line, no wake-up, and the chat sat silent until the reader wrote \"Но работа не продолжилась\" at 12:24. The fix in this row makes the exit land inside the window (the bridge ends the host at the end of the run the ask was armed in), which is one reason it is worth its own live reading."
-      ],
-      "block": {
-        "reason": "Код починки в мосте (коммит 1a8ce09, тесты 4 из 4). Живой замер напишет только процесс моста, собравший этот код, а перезапуск службы — команда читателя: она забирает мост и все чаты.",
-        "whose": "the reader"
-      }
+      ]
     },
     "7.5": {
       "files": [
