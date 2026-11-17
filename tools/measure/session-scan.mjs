@@ -55,6 +55,8 @@ export const SHELL_FOR_A_TOOL = [
 	{
 		name: "openspec change document read by shell, no planning door answers it",
 		pattern: /(?:^|[;&|]\s*)(?:grep|cat|head|sed|ls|find|awk|python\d?|node)\b[^|;&]*openspec\/(?:changes|specs)\//,
+		// Not a repeat of anything a door answers: printed as its own count, never as a wasted move.
+		repeatOfADoorCall: false,
 	},
 ];
 
@@ -211,12 +213,15 @@ export function loadoutOf(lines) {
 	return null;
 }
 
-/** Walk the session once. Returns { windows, results, usageKeys }. */
+/** Walk the session once. Returns { windows, results, usageKeys, inFlight }. */
 export function walk(lines) {
 	const windows = [];
 	let current = { reader: "(session start)", calls: [], tokens: [0, 0, 0, 0] };
 	const results = new Map();
 	const usageKeys = new Set();
+	const callOrder = [];
+	const indexOfCall = new Map();
+	let lastResultAt = -1;
 	lines.forEach((line, index) => {
 		if (!line.trim()) return;
 		let entry;
@@ -247,12 +252,15 @@ export function walk(lines) {
 		if (msg.role === "assistant") {
 			for (const block of blocksOf(msg)) {
 				if (block && block.type === "toolCall") {
+					callOrder.push({ id: block.id, index: callOrder.length });
+					indexOfCall.set(block.id, callOrder.length - 1);
 					current.calls.push({ id: block.id, name: block.name, arguments: block.arguments, ts: entry.timestamp });
 				}
 			}
 			return;
 		}
 		if (msg.role === "toolResult") {
+			if (indexOfCall.has(msg.toolCallId)) lastResultAt = Math.max(lastResultAt, indexOfCall.get(msg.toolCallId));
 			results.set(msg.toolCallId, {
 				tool: msg.toolName,
 				isError: Boolean(msg.isError),
@@ -262,7 +270,53 @@ export function walk(lines) {
 		}
 	});
 	windows.push(current);
-	return { windows: windows, results: results, usageKeys: usageKeys };
+	// A call with no result after the last result the file holds is a call that is still running: the reading is
+	// taken while the session is live. Measured 2026-11-18 over this machine's own session: two such calls were
+	// printed among the wasted moves of the last-80 window, and a run looked worse the closer the reading sat to
+	// its own last call.
+	const inFlight = new Set(callOrder.filter((one) => !results.has(one.id) && one.index > lastResultAt).map((one) => one.id));
+	return { windows: windows, results: results, usageKeys: usageKeys, inFlight: inFlight };
+}
+
+/** A check written to prove an absence: it asks for a count, exits nonzero, and prints zero. That is the wanted
+ *  answer, not a mistake. Measured 2026-11-18: one of the nine wasted lines in a session's last-80 window was
+ *  `grep -c` printing 0 for a phrase a rule had just stopped carrying. Counting it punishes a run for checking
+ *  its own invariants, so it gets its own line in the report instead.
+ */
+export function expectedAbsence(call, result) {
+	if (!result || !result.isError || call.name !== "bash") return null;
+	const command = String((call.arguments && call.arguments.command) || "");
+	// The exit code of a chained line belongs to its last chunk, and so does the answer. Splitting on `;` and
+	// `&` (not on `|`, so `... | wc -l` stays one chunk) keeps the reading honest about which question was asked.
+	const chunks = command.split(/[;&]+/).map((chunk) => chunk.trim()).filter(Boolean);
+	if (!countQuestion(chunks[chunks.length - 1] || "")) return null;
+	const lines = String(result.text || "")
+		.split("\n")
+		.map((line) => line.trim())
+		// The harness writes its own last line into every bash result. Reading it as the answer hid the count:
+		// measured 2026-11-18, that cost nine expected absences their class and left them in the wasted list.
+		.filter((line) => line && !/^Command exited with code \d+$/.test(line));
+	if (!lines.length) return null;
+	// The wanted answer is a zero: a bare 0, or a per-file `name:0` count.
+	return /(?:^|:)\s*0\s*$/.test(lines[lines.length - 1]) ? { count: lines.length } : null;
+}
+
+// The shape of a question that asks how many, rather than one that asks for a thing to happen.
+function countQuestion(chunk) {
+	return /(?:\s-\w*c\b|\s--count\b|\|\s*wc\b|\btest\s+\S|\[\s\S|(?:^|\s)!\s*grep\b)/.test(chunk);
+}
+
+/** Is this call a wasted move - an error, a refusal, a lost result, or the shell asking a question a door of
+ *  this machine answers? A read of a document no door answers is not one, and a call the live transcript has
+ *  not finished yet is not one either.
+ */
+function wastedReason(call, result, inFlight) {
+	if (inFlight.has(call.id)) return null;
+	const reason = classify(call, result);
+	if (!reason) return null;
+	const rule = SHELL_FOR_A_TOOL.find((one) => reason.startsWith(one.name + ":"));
+	if (rule && rule.repeatOfADoorCall === false) return null;
+	return reason;
 }
 
 /** Name the wasted move, or null when the call did what it was called for. */
@@ -271,6 +325,7 @@ export function classify(call, result) {
 	const head = result.text.trim();
 	const scoped = REFUSALS.find((one) => one.tool === result.tool && head.startsWith(one.prefix));
 	if (scoped) return "refusal by one of our own tools: " + head.slice(0, 150).replace(/\n/g, " ");
+	if (expectedAbsence(call, result)) return null;
 	if (result.isError) return "tool reported an error: " + head.slice(0, 150).replace(/\n/g, " ");
 	if (call.name === "bash") {
 		const command = String((call.arguments && call.arguments.command) || "");
@@ -438,7 +493,7 @@ export function planningPair(calls, results) {
 		if (!rule) continue;
 		// A document no door answers is not a reading this machine's doors were meant to take away, so it is
 		// counted in its own line and never added to the pair.
-		if (rule.name === "openspec change document read by shell, no planning door answers it") {
+		if (rule.repeatOfADoorCall === false) {
 			otherDocs += 1;
 			continue;
 		}
@@ -470,11 +525,15 @@ export function report(walked, depth) {
 
 	const wasted = [];
 	tail.forEach((call, offset) => {
-		const reason = classify(call, walked.results.get(call.id));
+		const reason = wastedReason(call, walked.results.get(call.id), walked.inFlight);
 		if (reason) wasted.push([flat.length - tail.length + offset + 1, call.name, reason]);
 	});
 	lines.push(`\n=== wasted moves in the window: ${wasted.length} of ${tail.length} ===`);
 	wasted.forEach(([position, name, reason]) => lines.push(`  #${String(position).padEnd(4)} ${name.padEnd(20)} ${reason}`));
+	const absences = (list) => list.filter((call) => expectedAbsence(call, walked.results.get(call.id))).length;
+	lines.push(`  expected absences (a check that asked for zero and got it): ${absences(flat)} in the session, ${absences(tail)} in the window`);
+	const running = (list) => list.filter((call) => walked.inFlight.has(call.id)).length;
+	lines.push(`  calls with no result yet, at the end of a live transcript: ${running(flat)} in the session, ${running(tail)} in the window (not wasted, the session is still writing)`);
 
 	const pairWindow = planningPair(tail, walked.results);
 	const pairSession = planningPair(flat, walked.results);
@@ -498,7 +557,7 @@ export function report(walked, depth) {
 
 	lines.push("\n=== the last 12 windows, split at every message the reader sent ===");
 	walked.windows.slice(-12).forEach((window) => {
-		const bad = window.calls.filter((call) => classify(call, walked.results.get(call.id))).length;
+		const bad = window.calls.filter((call) => wastedReason(call, walked.results.get(call.id), walked.inFlight)).length;
 		const pair = planningPair(window.calls, walked.results);
 		const tokens = window.tokens;
 		lines.push(

@@ -33,7 +33,10 @@
         "classify(call, result) at line 261 decides the wasted classes from the tool result; the shape to recognise is a count question (grep -c, test, a negated grep) whose stdout says zero - the answer is the number, not an error.",
         "In the last-80 window only two of the nine are real mistakes: an edit whose anchor text was not in the file (#3104) and a guarded openspec validate run in the shell (#3167). Four are the path-classifier false positives (#3137, #3142, #3143, #3155), one is a grep -c expecting zero (#3164).",
         "Two entries in that window are calls with no result recorded because the run was still in flight (#3113, #3183); keep them out of the wasted count too, and say so in the test name.",
-        "Do not solve this by telling the writer to append '|| true': that hides real failures, which is why the reading comes from the result rather than from the author's intent."
+        "Do not solve this by telling the writer to append '|| true': that hides real failures, which is why the reading comes from the result rather than from the author's intent.",
+        "This row also took the second class from row 1.1 out of the wasted list: a read of a document no door answers is not a repeat of a door's question, so it prints in its own line only. The rule object carries repeatOfADoorCall: false and wastedReason() honours it.",
+        "Every bash result the harness writes ends with a line 'Command exited with code N'. A rule that reads the last line as the answer reads that trailer instead of the count, which is why eight expected absences first counted as nothing. The trailer is filtered before the last line is read.",
+        "wastedReason(call, result, inFlight) is now the single place the wasted classes are decided: report() and the per-window count both call it, so a class cannot be fixed in one place and left broken in the other."
       ]
     },
     "2.1": {

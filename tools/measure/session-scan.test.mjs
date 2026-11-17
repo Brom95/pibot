@@ -85,6 +85,67 @@ test("a command named inside prose is not a shell run of that command", () => {
 	assert.equal(classify(out.first, out.results.get(c.id)), null, "prose about a command is not a run of it");
 });
 
+test("a count check that asked for zero and got it is not a wasted move (1.2)", () => {
+	// The shape: a check that proves an absence exits nonzero and prints 0, which is the wanted answer.
+	// Measured 2026-11-18 over this machine's own session: one of the nine wasted lines in the last-80 window
+	// was `grep -c "three passes"` printing 0 after the rule stopped carrying that phrase.
+	const c = call("bash", { command: "cd /repo && grep -c 'three passes' tools/agent-rules/AGENTS.md" });
+	const out = run([user("prove the cap is gone"), c.line, resultOf(c.id, "bash", "0", true)]);
+	assert.equal(classify(out.first, out.results.get(c.id)), null, "the absence is the answer: " + classify(out.first, out.results.get(c.id)));
+	const rep = report(run([user("prove the cap is gone"), c.line, resultOf(c.id, "bash", "0", true)]).walked, 1);
+	assert.match(rep, /wasted moves in the window: 0 of 1/, rep.split("\n").filter((l) => /wasted|absence/.test(l)).join("\n"));
+	assert.match(rep, /expected absences \(a check that asked for zero and got it\): 1 in the session, 1 in the window/, rep.split("\n").filter((l) => /wasted|absence/.test(l)).join("\n"));
+});
+
+test("a count check at the end of a chained command answers with its zero too (1.2)", () => {
+	// Measured 2026-11-18 in the session's own wasted list: an installer run followed by `grep -c` printing 0.
+	// The nonzero exit belongs to the last segment, and so does the answer - the head of the output is the
+	// installer's own log, not a failure.
+	const c = call("bash", { command: "cd /repo && agent-env.sh check && grep -c 'three passes' tools/agent-rules/AGENTS.md" });
+	const out = run([user("prove the cap is gone"), c.line, resultOf(c.id, "bash", "installed .pi/agent/AGENTS.md\ninstalled npm:pi-lens 4.5.1\n0\n0\n0", true)]);
+	assert.equal(classify(out.first, out.results.get(c.id)), null, "the last segment asked for a count and printed zero: " + classify(out.first, out.results.get(c.id)));
+});
+
+test("a bash failure that is not a zero count is still a wasted move (1.2)", () => {
+	const c = call("bash", { command: "cd /repo && node tools/lint.mjs" });
+	const out = run([user("lint it"), c.line, resultOf(c.id, "bash", "2 problems found", true)]);
+	assert.match(classify(out.first, out.results.get(c.id)), /tool reported an error/, "a real failure must stay counted: " + classify(out.first, out.results.get(c.id)));
+});
+
+test("the harness trailer line does not hide the zero a count check printed (1.2)", () => {
+	// Measured 2026-11-18 over this machine's own session: every bash result ends with the harness's own line
+	// "Command exited with code N", and a rule that read the last line as the answer found that instead of the
+	// count. Nine checks that asked for zero stayed in the wasted list because of it.
+	const c = call("bash", { command: "cd /repo && journalctl --user -u svc --no-pager | grep -c 'nothing to keep'" });
+	const out = run([user("did anything happen"), c.line, resultOf(c.id, "bash", "0\nCommand exited with code 1", true)]);
+	assert.equal(classify(out.first, out.results.get(c.id)), null, "the count asked for, the count answered: " + classify(out.first, out.results.get(c.id)));
+});
+
+test("a document no door answers is still printed, but not as a wasted move (1.2)", () => {
+	// The second class row 1.1 added names reads the doors do not cover. Counting them as waste would be the
+	// same error in the other direction: the number would claim the agent repeats a question a door answers.
+	const note = call("bash", { command: "grep -n sweep openspec/changes/some-change/research-engine-reach-2026-11-17.md" });
+	const walked = walk([user("what did it print"), note.line, resultOf(note.id, "bash", "202", false)]);
+	const rep = report(walked, 1);
+	assert.match(rep, /wasted moves in the window: 0 of 1/, rep.split("\n").filter((l) => /wasted|door answers/.test(l)).join("\n"));
+	assert.match(rep, /no planning door answers: 1 in the session, 1 in the window/, rep.split("\n").filter((l) => /wasted|door answers/.test(l)).join("\n"));
+});
+
+test("a call at the end of a live transcript has no result yet and is not a wasted move (1.2)", () => {
+	// The reading is taken while the session is still running, so the last call may simply not be finished.
+	// Counting it as waste made a run look worse the closer the reading sat to its own last call.
+	const running = call("bash", { command: "cd /repo && ls" });
+	const walked = walk([user("list"), running.line]);
+	const rep = report(walked, 1);
+	assert.match(rep, /wasted moves in the window: 0 of 1/, rep.split("\n").filter((l) => /wasted|result yet/.test(l)).join("\n"));
+	assert.match(rep, /no result yet, at the end of a live transcript: 1/, rep.split("\n").filter((l) => /wasted|result yet/.test(l)).join("\n"));
+	// A call in the middle whose result never arrived is still a wasted move.
+	const lost = call("bash", { command: "cd /repo && ls" });
+	const later = call("bash", { command: "cd /repo && pwd" });
+	const walked2 = walk([user("x"), lost.line, later.line, resultOf(later.id, "bash", "/repo", false)]);
+	assert.match(classify(walked2.windows[0].calls[0], walked2.results.get(lost.id)), /no result recorded/, "a lost result in the middle stays counted");
+});
+
 test("an error text from another tool is not a refusal by one of ours", () => {
 	// The other sighted bug: matching "refused" in any output. The prefix is scoped to the tool whose name
 	// it begins with, so an editor that printed these words is not our contract speaking.
