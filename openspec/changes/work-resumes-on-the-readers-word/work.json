@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader's words of 2026-11-16 and 2026-11-17: work every open change to its archive; add the goal's reminder (group 6); and make an answer to him a declared interruption - an undeclared stop leaves the goal active, records the run as ended unfinished, and hands the next run the open rows (group 7). Row 5.4 keeps the separate question of why the end-of-run boundary never fires, and decision 8 puts the new judgment on the settle event that measured to arrive.",
+    "reason": "The reader's words of 2026-11-16, 2026-11-17 (twice): work every open change to its archive; add the goal's reminder (group 6); make an answer to him a declared interruption with the open rows handed to the next run (group 7); and - the direction he gave on 2026-11-17 while rows 1.1-2.2 were being worked - move the reasoning about a change's work out of the bridge into the extension gradually, so the bridge carries facts and the extension composes what a run is met with. Group 6 row 6.1 is that home; rows 2.1-2.2 stand on the bridge's prose only until group 6 lands and the Go carry is taken back out.",
     "at": "2026-11-17",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
@@ -37,18 +37,27 @@
     },
     "2.2": {
       "files": [
-        "internal/manager/manager.go"
+        "internal/manager/reader_carry_test.go",
+        "internal/manager/chatwork.go"
       ],
       "notes": [
-        "Build the fixture in the shape the machine measured: the run ends by the death of its process, with the empty run_end the journal printed at 20:39:08 and 20:50:44, and not by a clean settle."
+        "Build the fixture in the shape the machine measured: the run ends by the death of its process, with the empty run_end the journal printed at 20:39:08 and 20:50:44, and not by a clean settle.",
+        "The fixture must end the previous run by the death of its process rather than by its boundary: the shape measured in the live journal at 20:39:08 and 20:50:44. runEndEvent is the boundary; the death shape is the host gone with a run still in flight.",
+        "The carry is read at the moment the prompt leaves (carryWork at SendPrompt), so the death half is about the session's state after a dead host, not about a cached carry.",
+        "This row measured GREEN immediately: the carry reads the work state at the moment the prompt leaves, so the death of a run's process (m.onProcessExit) does not dim it. Its red is a mutation red only - with carryWork removed from SendPrompt the test names the bare prompt.",
+        "The reader's direction of 2026-11-17 makes the Go carry temporary: the composition moves to the extension at before_agent_start. The Go test belongs rewritten to assert the reader's prompt arrives as his own words alone, and the death-shape guarantee moves to an extension test."
       ]
     },
     "4.2": {
       "files": [
-        "internal/manager/manager.go"
+        "internal/app/app.go",
+        "internal/openspec/workstate.go",
+        "internal/manager/chatwork.go"
       ],
       "notes": [
-        "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record."
+        "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record.",
+        "The seam field WorkChange.Next is filled by nobody yet: app.go builds WorkChange without it, and internal/openspec recordShape decodes only the goal and the blocks - not the files and notes a row carries. A live carry is dark until both are wired.",
+        "The composition already exists: SendPrompt calls carryWork, WorkAnswer.CarryText speaks the block. Row 4.2 is the wiring and one live reading, not new text."
       ]
     },
     "4.1": {
@@ -143,12 +152,15 @@
     "6.1": {
       "files": [
         "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/openspec-core.js"
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
         "Measured 2026-11-17: the settle boundary that would push is never called in this build (a 90-minute journal window read whole, 2,722 lines, carries no decision line from the loop), so the start of a run is one of the two places left where a session can still be met. The other is the reader's own message, held by group 2.",
         "The age must come from the record's own stamp beside the goal, not from a guess: row 1.1 of this change puts the setter and the moment into the record, and this row reads them.",
-        "The reminder must stay quiet when the change holds no open rows or its goal is paused or blocked in the reader's hands; group 2's row 2.3 holds the same rule for the message carry, and the two answers must not disagree."
+        "The reminder must stay quiet when the change holds no open rows or its goal is paused or blocked in the reader's hands; group 2's row 2.3 holds the same rule for the message carry, and the two answers must not disagree.",
+        "The reader's direction of 2026-11-17: the reasoning about a change's work belongs in the extension, not the bridge. This row is that home - the extension already reads tasks.md and work.json itself and hands a run a message at before_agent_start (workBriefing, workbench.ts ~2043), with a once-per-session guard that this row removes.",
+        "Whatever this row composes is the same block the bridge's CarryText speaks today (counts, next row, Verify whole, files, notes, goal with hand and moment): do not write a second copy - one composer in openspec-core.js, handed at before_agent_start, and the bridge's prose taken back out."
       ]
     },
     "6.2": {

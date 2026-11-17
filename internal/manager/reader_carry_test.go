@@ -92,3 +92,94 @@ func TestAReadersMessageCarriesTheRowThatIsNext(t *testing.T) {
 		t.Errorf("one carry per run: the prompt names row 1.2 %d times, got:\n%s", n, got)
 	}
 }
+
+// TestTheCarrySurvivesARunWhoseProcessDied is row 2.2 of work-resumes-on-the-readers-word: the carry does not
+// belong to the run that ended at its boundary. It belongs to the conversation, and it has to be there when the
+// previous run was ended by the death of its process - the shape the live journal of pibot.service wrote twice on
+// 2026-11-16, at 20:39:08 and at 20:50:44: `onProcessExit ... detached=false status="running"`, a run gone with no
+// boundary event of its own. The message written after such a death opens a run on a host that never saw the work,
+// and if it arrives carrying only the reader's sentence, that run starts from nothing.
+func TestTheCarrySurvivesARunWhoseProcessDied(t *testing.T) {
+	const dir = "/tmp/pibot-reader-carry-dead-project"
+	m := NewManager("", nil, "", 2)
+	m.SetWorkSource(&fakeWorkSource{byDir: map[string][]WorkChange{
+		dir: {{
+			Name: "alpha-change", Closed: 1, Open: 3, Total: 4, Share: 25, HasChecklist: true,
+			GoalState: "active", GoalReason: "the reader asked for the loop",
+			Holder: "01a1bbbb-0000", HolderKind: "session",
+			Next: &WorkRow{
+				ID:     "1.2",
+				Title:  "1.2 Bind the port the reader chose",
+				Verify: "the fixture names the row and the count it must print, and prints nothing else.",
+				Files:  []string{"internal/manager/manager.go"},
+				Notes:  []string{"the dead host shape: onProcessExit with the run in flight, no boundary event"},
+			},
+		}},
+	}})
+	m.bindings.Ensure(89).BindDir(dir)
+	m.bindings.Ensure(89).BindSession("/home/me/.pi/agent/sessions/01a1bbbb-0000.jsonl")
+
+	a := newFakeAgent(m, convOf(89))
+	s := &Session{ConvID: convOf(89), Dir: dir, Status: "idle", Manager: m, ctx: context.Background(), draftID: "5"}
+	m.sessions[convOf(89)] = s
+	s.live = true
+
+	first := make(chan error, 1)
+	go func() {
+		first <- m.SendPrompt(context.Background(), 89, dir, "start the port work", nil, nil)
+	}()
+	if n := waitForPrompts(a, 1); n < 1 {
+		t.Fatalf("the reader's first message never reached the agent: %d prompts sent", n)
+	}
+	// The run is in flight when its process dies. Nothing about this is a boundary: no answer came, no settle
+	// event came, the process went away.
+	m.onProcessExit(s)
+	if err := <-first; err != nil {
+		t.Logf("the first send reported an error after the death, which the centre's own end-of-run path may answer: %v", err)
+	}
+
+	second := make(chan error, 1)
+	go func() {
+		second <- m.SendPrompt(context.Background(), 89, dir, "and use the port I chose", nil, nil)
+	}()
+	if n := waitForPrompts(a, 2); n < 2 {
+		m.mu.Lock()
+		held := m.sessions[convOf(89)] != nil
+		m.mu.Unlock()
+		t.Fatalf("the message written after the death of the previous run's process reached the agent as %d prompt(s) in all, want 2 (a session bound to the chat: %v)", n, held)
+	}
+	if err := <-second; err != nil {
+		t.Fatalf("the reader's message after the death came back with an error: %v", err)
+	}
+
+	texts := a.sent()
+	got := texts[len(texts)-1].Text
+	for _, want := range []string{
+		"row 1.2",
+		"Verify: the fixture names the row and the count it must print, and prints nothing else.",
+		"internal/manager/manager.go",
+		"the dead host shape: onProcessExit with the run in flight, no boundary event",
+		"3 open",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the run the dead host raised does not carry %q; it received:\n%s", want, got)
+		}
+	}
+	if !strings.HasSuffix(strings.TrimSpace(got), "and use the port I chose") {
+		t.Errorf("the reader's own words should end the prompt, got:\n%s", got)
+	}
+	if n := strings.Count(got, "row 1.2"); n != 1 {
+		t.Errorf("one carry per run: the prompt after the death names row 1.2 %d times, got:\n%s", n, got)
+	}
+}
+
+// waitForPrompts waits for the fake agent to have taken at least n prompts, and answers how many it took.
+func waitForPrompts(a *fakeAgent, n int) int {
+	for i := 0; i < 200; i++ {
+		if got := len(a.sent()); got >= n {
+			return got
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return len(a.sent())
+}
