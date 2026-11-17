@@ -720,10 +720,18 @@ function stateAnswer(facts) {
 // A read never creates the file. An entry naming a row the checklist does not hold is reported as stale and
 // left where it is: deleting the reader's writing is the worse mistake of the two.
 const WORK_FILE = "work.json";
-const GOAL_STATES = ["active", "blocked", "paused"];
+const GOAL_STATES = ["active", "blocked", "paused", "interrupted"];
 
 // An absent file is a state, not a failure: a change written before this record existed has no record, and
 // every question about it is answered from the checklist alone.
+// The row an interruption leaves open: the first row of the checklist still unticked. The interruption names it, so
+// the next run is not left guessing which row the agent stopped on, and so the reader's own message can put that
+// row back in front of the work.
+function firstOpenRowId(rows) {
+	const open = (rows || []).filter((r) => !r.done);
+	return open.length ? String(open[0].id) : "";
+}
+
 // One goal state as the record writes it. The same shape serves the state now held and the states cleared
 // before it, because a cleared state is the same fact one step older: its state, its reason, the day the
 // entry was written, the moment the state was set to the second, the hand that set it, and the session that
@@ -732,7 +740,8 @@ const GOAL_STATES = ["active", "blocked", "paused"];
 function goalEntryOf(h) {
 	return {
 		state: String(h.state || ""), reason: String(h.reason || ""), at: String(h.at || ""),
-		set_at: String(h.set_at || ""), set_by: String(h.set_by || ""), holder: String(h.holder || ""),
+		set_at: String(h.set_at || ""), set_by: String(h.set_by || ""),
+		left_row: String(h.left_row || ""), holder: String(h.holder || ""),
 	};
 }
 
@@ -772,6 +781,7 @@ function readGoal(entry, problems) {
 		state: GOAL_STATES.indexOf(state) >= 0 ? state : "",
 		reason: String(entry.reason || ""), at: String(entry.at || ""),
 		set_at: String(entry.set_at || ""), set_by: String(entry.set_by || ""),
+		left_row: String(entry.left_row || ""),
 		holder: String(entry.holder || ""),
 		history: readGoalTrail(entry.history, problems),
 	};
@@ -877,7 +887,8 @@ function goalLine(goal, now) {
 	return "goal: " + state + (reason !== "" ? " - " + reason : "")
 		+ " (set by " + (who !== "" ? who : "a hand this record does not name")
 		+ " on " + moment + (age !== "" ? ", " + age : "") + ")"
-		+ (holder !== "" ? ", held by session " + holder : "");
+		+ (holder !== "" ? ", held by session " + holder : "")
+		+ (String(g.left_row || "") !== "" ? ", leaving row " + String(g.left_row) + " open" : "");
 }
 
 function goalStamp(o) {
@@ -891,7 +902,7 @@ function goalStamp(o) {
 function goalTrailOf(prev) {
 	if (!prev) return [];
 	const older = (Array.isArray(prev.history) ? prev.history : []).map(function (h) { return goalEntryOf(h); });
-	older.push({ state: prev.state, reason: prev.reason, at: prev.at, set_at: prev.set_at || "", set_by: prev.set_by || "", holder: prev.holder || "" });
+	older.push({ state: prev.state, reason: prev.reason, at: prev.at, set_at: prev.set_at || "", set_by: prev.set_by || "", left_row: prev.left_row || "", holder: prev.holder || "" });
 	return older.slice(-8);
 }
 
@@ -926,6 +937,7 @@ function renderWork(current, op, rows) {
 		doc.goal = {
 			state: state, reason: reason, at: (o.at || new Date().toISOString().slice(0, 10)),
 			set_at: goalStamp(o), set_by: String(o.setBy || "").trim(),
+			left_row: state === "interrupted" ? firstOpenRowId(rows) : "",
 			holder: String(o.holder || work.goal && work.goal.holder || ""),
 			history: goalTrailOf(work.goal),
 		};

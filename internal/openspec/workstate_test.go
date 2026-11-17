@@ -311,3 +311,52 @@ func TestAGoalStateCarriesTheHandThatSetIt(t *testing.T) {
 		t.Errorf("a record written before the hand existed is read with empty fields, not invented ones: %+v trail=%+v", beta.Goal, beta.GoalTrail)
 	}
 }
+
+// TestAGoalInterruptedNamesTheRowItLeftOpen is the Go half of row 7.1 of work-resumes-on-the-readers-word: the
+// state an agent sets when he stops working in order to answer the reader in prose is a state the machine holds,
+// and the row he left open travels in the record beside it. The Go reader sees both without new plumbing, because
+// the reader's status line and the work answer are one field away from naming them (rows 4.1 and 7.4 of the same
+// change), and a record the Go side cannot read is a state the reader is never told about.
+func TestAGoalInterruptedNamesTheRowItLeftOpen(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "openspec", "changes", "alpha-change")
+	write(t, filepath.Join(dir, "tasks.md"), `# Tasks
+
+## 1. A group
+
+- [x] 1.1 A closed row
+  - Verify: a test that ran.
+- [ ] 2.1 The row the agent stopped on
+  - Verify: the reader's answer arrives.
+`)
+	write(t, filepath.Join(dir, "work.json"), `{"goal":{"state":"interrupted","reason":"the answer I owe the reader needs his choice","at":"2026-11-17","set_at":"2026-11-17T10:00:00Z","set_by":"agent","left_row":"2.1","holder":"session-7"},"tasks":{}}`)
+
+	got, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	var alpha openspec.Change
+	for _, c := range got.Changes {
+		if c.Name == "alpha-change" {
+			alpha = c
+		}
+	}
+	if alpha.Name == "" {
+		t.Fatalf("the change was not read at all: %+v", got.Changes)
+	}
+	if alpha.Goal.State != "interrupted" {
+		t.Errorf("an interruption is a state the machine holds, got %q", alpha.Goal.State)
+	}
+	if alpha.Goal.Reason != "the answer I owe the reader needs his choice" {
+		t.Errorf("the reason the agent named is read: %q", alpha.Goal.Reason)
+	}
+	if alpha.Goal.SetBy != "agent" {
+		t.Errorf("the hand that interrupted itself is read: %q", alpha.Goal.SetBy)
+	}
+	if alpha.Goal.LeftRow != "2.1" {
+		t.Errorf("the row the interruption left open travels in the record: %+v", alpha.Goal)
+	}
+	if row, ok := alpha.NextOpenRow(); !ok || row.ID != "2.1" {
+		t.Errorf("and the same row is the one the checklist still holds open: %+v ok=%v", row, ok)
+	}
+}

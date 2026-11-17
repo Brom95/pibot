@@ -29,6 +29,10 @@ type Goal struct {
 	Holder string
 	SetBy  string
 	SetAt  string
+	// LeftRow is the row an interruption names as the one it left open. It is empty for every other state, and the
+	// row itself is still read from the checklist - this is the agent's own word about where he stopped, which the
+	// reader's status line and the work answer both quote (rows 4.1 and 7.4).
+	LeftRow string
 }
 
 // Block is a row declared blocked: why it waits, and whose hands the thing it waits on is in.
@@ -286,12 +290,13 @@ func joinFold(head, tail string) string {
 // moment the state was set, the hand that set it, and the session holding it. The same shape serves the state now
 // held and the states cleared before it, because the trail of a cleared state is the same fact one step older.
 type goalEntry struct {
-	State  string `json:"state"`
-	Reason string `json:"reason"`
-	At     string `json:"at"`
-	SetAt  string `json:"set_at"`
-	SetBy  string `json:"set_by"`
-	Holder string `json:"holder"`
+	State   string `json:"state"`
+	Reason  string `json:"reason"`
+	At      string `json:"at"`
+	SetAt   string `json:"set_at"`
+	SetBy   string `json:"set_by"`
+	LeftRow string `json:"left_row"`
+	Holder  string `json:"holder"`
 }
 
 // recordShape is the file the extension writes beside the checklist: the goal, and per row the files it touches,
@@ -314,11 +319,12 @@ type recordShape struct {
 // here and nowhere else, so a field that arrived as spaces reads as the empty string it is.
 func asGoal(e goalEntry) Goal {
 	return Goal{
-		State:  strings.TrimSpace(e.State),
-		Reason: strings.TrimSpace(e.Reason),
-		Holder: strings.TrimSpace(e.Holder),
-		SetBy:  strings.TrimSpace(e.SetBy),
-		SetAt:  strings.TrimSpace(e.SetAt),
+		State:   strings.TrimSpace(e.State),
+		Reason:  strings.TrimSpace(e.Reason),
+		Holder:  strings.TrimSpace(e.Holder),
+		SetBy:   strings.TrimSpace(e.SetBy),
+		SetAt:   strings.TrimSpace(e.SetAt),
+		LeftRow: strings.TrimSpace(e.LeftRow),
 	}
 }
 

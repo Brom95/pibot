@@ -766,12 +766,12 @@ test("a well-formed record reads its goal and its row entries (1.1)", () => {
 		tasks: { "1.2": { files: ["internal/manager/chatstate.go"], notes: ["the order is canonical"], block: { reason: "waits on the reader", whose: "the reader" } } },
 	}));
 	assert.equal(w.problems.length, 0, "a clean record says nothing: " + JSON.stringify(w.problems));
-	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "reader", holder: "session-7", history: [] });
+	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "reader", left_row: "", holder: "session-7", history: [] });
 	// The trail of cleared states is read too, and a trail that is not a list is a complaint rather than an empty
 	// trail that reads like a goal that has never moved.
 	const trailed = core.parseWork('{"goal":{"state":"active","history":[{"state":"paused","reason":"the reader asked to stop","at":"2026-11-15","set_at":"2026-11-15T18:00:00Z","set_by":"reader"}]}}');
 	assert.equal(trailed.problems.length, 0, "a record with a trail says nothing: " + JSON.stringify(trailed.problems));
-	assert.deepEqual(trailed.goal.history, [{ state: "paused", reason: "the reader asked to stop", at: "2026-11-15", set_at: "2026-11-15T18:00:00Z", set_by: "reader", holder: "" }], "the cleared state keeps its reason, its hand and its moment");
+	assert.deepEqual(trailed.goal.history, [{ state: "paused", reason: "the reader asked to stop", at: "2026-11-15", set_at: "2026-11-15T18:00:00Z", set_by: "reader", left_row: "", holder: "" }], "the cleared state keeps its reason, its hand and its moment");
 	const badTrail = core.parseWork('{"goal":{"state":"active","history":"not a list"}}');
 	assert.match(badTrail.problems[0], /goal trail is not a list/, "a goal trail that is not a list is told, not swallowed: " + JSON.stringify(badTrail.problems));
 	assert.deepEqual(w.tasks["1.2"].files, ["internal/manager/chatstate.go"]);
@@ -827,7 +827,7 @@ test("the goal write answers a state it holds, owes a reason, and names its hold
 	const rows = core.parseTasks(RECORD_TASKS);
 	const good = core.renderWork("", { kind: "goal", state: "active", reason: "", holder: "session-7", at: "2026-11-16", setBy: "agent", setAt: "2026-11-16T09:00:00Z" }, rows);
 	assert.ok(!good.error, good.error);
-	assert.deepEqual(good.goal, { state: "active", reason: "", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "agent", holder: "session-7", history: [] }, good.text);
+	assert.deepEqual(good.goal, { state: "active", reason: "", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "agent", left_row: "", holder: "session-7", history: [] }, good.text);
 	const noHolder = core.renderWork("", { kind: "goal", state: "active", at: "2026-11-16" }, rows);
 	assert.ok(!noHolder.error, "an active goal is written even when this process cannot name its session: " + JSON.stringify(noHolder));
 	assert.equal(core.parseWork(noHolder.text).goal.state, "active", "the goal is active, not refused: " + noHolder.text);
@@ -1320,7 +1320,7 @@ test("the goal entry carries the hand and the moment, and a replaced state leave
 	assert.equal(second.goal.state, "active");
 	assert.deepEqual(
 		second.goal.history,
-		[{ state: "blocked", reason: "the transport is not merged", at: "2026-11-17", set_at: "2026-11-17T06:12:34Z", set_by: "agent", holder: "session-7" }],
+		[{ state: "blocked", reason: "the transport is not merged", at: "2026-11-17", set_at: "2026-11-17T06:12:34Z", set_by: "agent", left_row: "", holder: "session-7" }],
 		"the state that was cleared keeps its reason, its hand and its moment in the record: " + second.text
 	);
 
@@ -1402,4 +1402,46 @@ test("the reminder names the age of the goal and quotes both calls that rest and
 	// And a change with no goal record is not offered a way out of a state it does not have.
 	const noGoal = core.briefingText(Object.assign({}, facts, { goal: null }));
 	assert.ok(!/state: "paused"/.test(noGoal), "no goal, no resting call: " + noGoal);
+});
+
+// Row 7.1 of work-resumes-on-the-readers-word: there is one call that interrupts the work on purpose. The reader's
+// rule of 2026-11-17: an agent who means to answer him in prose must say so and name the reason, or the stop is not
+// a stop and the unfinished rows are read back to him. The state sits beside active, blocked and paused - not a new
+// verb family - and it is not the agent's `blocked`: that says the work waits on something outside, this one says
+// the agent stopped working in order to speak.
+test("one call interrupts the work on purpose: it names the reason, the row it leaves open and the moment, and an empty reason writes nothing (7.1)", () => {
+	const rows = core.parseTasks(RECORD_TASKS);
+	const firstOpen = rows.filter((r) => !r.done)[0];
+	const had = core.renderWork("", { kind: "goal", state: "active", reason: "working the loop", at: "2026-11-17", setBy: "agent", setAt: "2026-11-17T09:00:00Z" }, rows);
+	assert.ok(!had.error, had.error);
+
+	// An interruption that names no reason is refused, and the record is not touched.
+	const refused = core.renderWork(had.text, { kind: "goal", state: "interrupted", at: "2026-11-17" }, rows);
+	assert.ok(refused.error && /owes the reason/.test(refused.error), "an interruption with no reason is refused naming the reason it owes: " + JSON.stringify(refused.error));
+	assert.equal(refused.text, undefined, "a refused interruption writes no record: " + JSON.stringify(refused.text));
+	assert.equal(core.parseWork(had.text).goal.state, "active", "the goal the refusal left standing is the one it found: " + had.text);
+
+	// An interruption that names its reason carries the reason, the row it leaves open and the moment it was set.
+	const said = core.renderWork(had.text, { kind: "goal", state: "interrupted", reason: "the answer I owe the reader needs his choice", setBy: "agent", at: "2026-11-17", setAt: "2026-11-17T10:00:00Z" }, rows);
+	assert.ok(!said.error, said.error);
+	assert.equal(said.goal.state, "interrupted", "the new state is a state the machine holds");
+	assert.equal(said.goal.reason, "the answer I owe the reader needs his choice", "the reason the agent named stands in the record");
+	assert.equal(said.goal.set_at, "2026-11-17T10:00:00Z", "and the moment it was set: " + JSON.stringify(said.goal));
+	assert.ok(said.goal.left_row, "the interruption names the row it leaves open: " + JSON.stringify(said.goal));
+	assert.equal(said.goal.left_row, firstOpen.id, "the row it names is the first open row of the checklist it was handed: " + JSON.stringify(said.goal));
+
+	// Reading the record back says nothing is wrong with the new state, and the line an answer speaks quotes the
+	// row left open beside the reason, so a session that reads its own state later sees what it stopped for.
+	const back = core.parseWork(said.text);
+	assert.equal(back.problems.length, 0, "interrupted is a state the machine holds: " + JSON.stringify(back.problems));
+	assert.equal(back.goal.left_row, firstOpen.id, "the row left open is read back out of the record: " + JSON.stringify(back.goal));
+	const line = core.goalLine(back.goal);
+	assert.match(line, /interrupted - the answer I owe the reader needs his choice/, line);
+	assert.match(line, new RegExp("leaving row " + firstOpen.id + " open"), line);
+
+	// An interruption is not a block: the two must read apart in the state value itself, which is what the reader's
+	// own message will act on later.
+	const blocked = core.renderWork(had.text, { kind: "goal", state: "blocked", reason: "the transport is not merged", setBy: "agent", at: "2026-11-17", setAt: "2026-11-17T10:00:00Z" }, rows);
+	assert.ok(!blocked.error, blocked.error);
+	assert.notEqual(blocked.goal.state, said.goal.state, "blocked and interrupted are different states: " + JSON.stringify([blocked.goal.state, said.goal.state]));
 });

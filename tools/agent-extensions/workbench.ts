@@ -490,7 +490,7 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 		const recordText = readRecord(deps, recordPath(deps, root, change));
 		const n = core.nextTask(tasksText, recordText);
 		const goal = n.record.goal;
-		if (goal && (goal.state === "blocked" || goal.state === "paused")) {
+		if (goal && (goal.state === "blocked" || goal.state === "paused" || goal.state === "interrupted")) {
 			return { kind: "end", entry: null, say: change + ": its goal is " + goal.state + (goal.reason ? " - " + goal.reason : "") + " - the work is at rest by the agent's own record" };
 		}
 		if (n.noOpen) return { kind: "end", entry: null, say: "every row of this change is closed (" + change + "): the change is done, and the archive is the reader's word" };
@@ -1437,6 +1437,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"Take the next task from openspec_work action=next rather than by reading tasks.md: the answer carries the row, its Verify line whole, its attached files and notes, and the counts.",
 			"When you learn something about a row that the next session would otherwise rediscover - which files it touches, a trap in it - record it with openspec_work action=note; say why a row is blocked with openspec_work action=block instead of leaving it open silently.",
 			"openspec_work action=ready is the question to ask before starting work on a change: it names the rows nobody can close, the rows with nothing attached, and the rows that wait on a still-open row of the same change.",
+			"An answer you write to the reader in prose is an interruption you declare: openspec_work { action: \"goal\", state: \"interrupted\", reason: \"<why you stopped working to speak>\" } - it names the row it leaves open. A turn that ends with prose and declares nothing is not a stop: the goal stays active and the open rows are read back to the session.",
 			"Work you cannot carry on is ended with openspec_work action=goal: state blocked with the reason, or paused. That is what stops the machine pushing at the work, and it is what the reader's /status quotes.",
 			"openspec_work never edits tasks.md and never archives: a row closes with openspec_row_close and its measured evidence, and archiving is openspec_change on the reader's named word.",
 		],
@@ -1456,7 +1457,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				notes: { type: "array", items: { type: "string" }, description: "For note: what the row needs that its Verify line does not say - a trap in it, an invariant to hold, the seam to use - one short sentence each. These travel with the row to whoever works it next." },
 				reason: { type: "string", description: "For block and for goal: why. A blocked row's reason and a blocked or paused goal's reason are what /status quotes and what the next session reads first; a state set without one is refused." },
 				whose: { type: "string", description: "For block: whose hands the row is in - the reader, another change, another row. It is what makes a block an end rather than a pause." },
-				state: { type: "string", enum: ["active", "blocked", "paused"], description: "For goal: the state to set. active means the work is being carried on, and one project holds one active goal; blocked means it cannot be carried on from this side and names a reason; paused means someone with a hand on it chose to stop it." },
+				state: { type: "string", enum: ["active", "blocked", "paused", "interrupted"], description: "For goal: the state to set. active means the work is being carried on, and one project holds one active goal; blocked means it cannot be carried on from this side and names a reason; paused means someone with a hand on it chose to stop it; interrupted is the one you set when you stop working in order to answer the reader in prose - it names the reason and the row it leaves open, and it is what a turn ending with prose is allowed to end on." },
 			},
 			required: ["action"],
 		},
@@ -1608,7 +1609,7 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 					for (const w of p.waiting) lines.push("  " + w.id + " waits on " + w.waitsOn + ", which is still open: put the rows in order, or open a change for what waits");
 				} else lines.push("open rows that wait on another open row of this change: none - the checklist does not hold that shape");
 				const goal = core.parseWork(recordText).goal;
-				if (goal && (goal.state === "blocked" || goal.state === "paused")) lines.push(core.goalLine(goal) + ", so this change's work is not being carried on from here");
+				if (goal && (goal.state === "blocked" || goal.state === "paused" || goal.state === "interrupted")) lines.push(core.goalLine(goal) + (goal.state === "interrupted" ? " - the agent stopped working in order to speak, and this change's work waits on that answer" : ", so this change's work is not being carried on from here"));
 				const ready = !p.noVerify.length && !p.waiting.length && !totals?.failed;
 				const nextRow = ready && p.open ? core.nextTask(tasksText, recordText).row : null;
 				lines.push("answer: " + (ready ? "ready - " + (nextRow ? "work row " + nextRow.id + " first" : "nothing is open") : "not ready: the parts named above are what has to be fixed before the first row of work"));
