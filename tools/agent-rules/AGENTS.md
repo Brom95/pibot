@@ -15,6 +15,12 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    artifacts - proposal, spec delta, design, checklist - go through that same door, with the sections the project
    door's `instructions` answer names for the kind, and not through the session's file tools.
 
+   Three OpenSpec doors are registered **deferred** - `openspec_project` (stores, templates, a project root),
+   `openspec_install_state` (the install read against upstream), `openspec_install_update` (the update plan). They
+   are not in the tool list and cost nothing until asked for; reaching them is `tool_search`, or a direct call from
+   a `codemode` script - `tools.openspec_project({ action: "stores" })` needs no search at all. Absence from the
+   list is not absence of the door: assuming it is what a deferral makes cheap, so ask instead.
+
 2. **Documentation and code are written in English; answers to the reader are in the reader's language.** An
    answer is composed in the head, not on disk. Write a first version, rewrite it as the reader reads it, then
    rewrite that again to be more human still: three passes in memory, and only the last one is typed out. Each

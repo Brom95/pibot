@@ -884,6 +884,26 @@ function goalStates(deps: Deps, root: string) {
 	});
 }
 
+// Row 2.2 of agent-tool-surface-rework, decision 6. The three OpenSpec setup doors were measured at ZERO
+// calls over the last 30 days of this machine's own session transcripts (48 files, 12 projects, 14732 tool
+// calls, counted 2026-11-17), and they cost 4362 characters on every request of every session on this
+// machine. `exposure: "deferred"` (pi's own reach field, docs/extensions.md "Tool Exposure", pi 1.5.2) keeps
+// a door registered and callable - a codemode script reaches it the moment it is registered - while leaving
+// it undeclared to the model, and the built-in `tool_search` finds it and declares it for the next call.
+// The one-line class below is what a caller reads instead of the three doors' prose; the longer guidance
+// travels in `instructions`, which pi does not list and a codemode script reads with describeNamespace.
+// No loader of our own is added: measured in the same window, `tool_search` was called 119 times and
+// `codemode` 2224 times, while a hand-made activation meta-tool (pi-lens's pi_lens_activate_tools) was
+// called 0 times. Discovery goes through the two entries the agent already reaches for.
+const openspecSetupNamespace = {
+	name: "openspec_setup",
+	aliases: ["openspec", "setup"],
+	description:
+		"the OpenSpec install and its project root: which stores are registered, what templates a schema resolves to, a project made an OpenSpec root behind a repeated path, and the installed version read against upstream",
+	instructions:
+		"A store is an argument (args.store), never a flag copied through prose; which stores exist is openspec_project action=stores. init runs only when confirm repeats the project's absolute path, and only when the reader wants a root there; it configures no agent instruction files, so the tool surface stays the surface. Never pass confirm on an update from your own judgement - the update replaces the binary a running agent may be using - and never on a version you did not read from the state answer. Quote the version pair from the answer, not from memory, and say whether the upstream facts were fresh or stale.",
+};
+
 export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), work: WorkState = makeWorkState()) {
 	// The lines about the record itself that every answer reading it says in the same words: whether it is
 	// there, what it complains about, which of its entries name no row of the checklist.
@@ -1179,7 +1199,33 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		name: "openspec_query",
 		label: "OpenSpec query",
 		description:
-			"Ask this OpenSpec project about itself without a shell: what changes are active, how many rows each has open and what each one is about in its own words, which rows of one change are open and what their Verify lines demand, what status/validate/doctor/link... say. One call answers one question or a list of them (calls), each under its own heading, against one root; the list alone is a complete call and needs no action repeated beside it. Answers are size-bounded, and every count in one is the number the tool counted, not a floor. In the shell this is `openspec list`, `status`, `show`, `instructions`, `validate`, `doctor` and the rest, each with its output parsed by hand; a shell run of a verb this tool covers is refused, and this call answers instead. Each action reads its own argument: rows, status, linked and instructions read args.change (args.item names the same value), validate reads args.item (args.change names the same value), show and spec read args.item and narrow it with args.requirements: true for the requirement list without its scenarios or args.requirement: <n> for one requirement whole, instructions also reads args.kind, and changes, list, context, schemas, doctor and stores read no name at all. A spec that overflows the bound comes back as the numbered list of its requirements with the count, and the number printed there is the number to ask the requirement with: { action: 'spec', args: { item: 'telegram-bridge', requirement: 37 } }. What this tool never answers is a write - new, archive and init belong to openspec_change, and init to openspec_project, both of which ask for the name to be repeated first - and a full-text search of the archive; there the shell is the right door, and taking it is not a leak. Two calls that are always well formed: { action: 'changes' } asks the active changes of this project - each with its row counts and, under them, its own words about what it is about: the note its README.md keeps, else the opening of its proposal.md - and { action: 'rows', args: { change: 'my-change' }, project: '/home/me/repos/other' } asks one change's open rows in another repository. A shell read of a change's tasks.md - a grep, a cat, a python program counting lines - is this call's own question: `changes` counts them for every change, `rows` for one. A shell loop over each change's proposal.md to learn what each one is about is the same question: `changes` answers it in that one call, and says in words when a change holds no such words." + " " + core.doorNote("openspec_query"),
+			"Ask this OpenSpec project about itself without a shell - it never writes:" +
+			" what changes are active, how many rows each has open and what each one is" +
+			" about in its own words, which rows of one change are open and what their" +
+			" Verify lines demand, status, a spec, validate with strict, doctor, the" +
+			" linked set. Each action reads its own argument: rows, status, linked and" +
+			" instructions read args.change (args.item names the same value), validate" +
+			" reads args.item (args.change names the same value), show and spec read" +
+			" args.item and narrow it with args.requirements: true for the list without" +
+			" its scenarios or args.requirement: <n> for one requirement whole," +
+			" instructions also reads args.kind, and changes, list, context, schemas," +
+			" doctor and stores read no name at all. Several questions travel in one" +
+			" call as a `calls` list: a call carrying that list without its own action" +
+			" is answered from the list alone. The `project` argument names the" +
+			" repository the CLI runs in, so a question about another repository is" +
+			" answered there, file reads and CLI part alike. A spec that overflows the" +
+			" bound comes back as the numbered list of its requirements with the count," +
+			" never as half a spec; the number printed there is the number to ask the" +
+			" requirement by. Ask { action: 'changes' } once, and every active change" +
+			" comes back with its open and closed row counts and with the words it keeps" +
+			" about itself: the note in its README.md, else the opening of its" +
+			" proposal.md. A shell loop over each change's proposal.md to learn what" +
+			" each is about, and a read of a change's tasks.md with grep, cat or a" +
+			" program counting lines, are the same question this call answers. In the" +
+			" shell this is `openspec list`, `status`, `show`, `validate`, `doctor` and" +
+			" those two readings; a full-text search of the archive is not asked here," +
+			" and neither is a write." +
+			" " + core.doorNote("openspec_query"),
 		promptSnippet: "Ask an OpenSpec project: active changes with row counts, a change's open rows with their Verify lines, status, validate, linked set.",
 		promptGuidelines: [
 			"For what is open across changes, or a change's open rows and their Verify lines, call openspec_query (actions changes, rows) instead of grepping tasks.md files.",
@@ -1448,6 +1494,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	const openspecInstallState = {
 		name: "openspec_install_state",
 		label: "OpenSpec tool state",
+		exposure: "deferred",
+		namespace: openspecSetupNamespace,
 		description:
 			"Say what OpenSpec this machine runs and what upstream has: installed version, when the binary was built, the newest release tag and its date, whether the install is behind, and the age of the cached upstream facts. Reads only - it never updates anything. In the shell this is `openspec --version` read next to the install cache and the release channel, by hand, twice a session. It answers one thing: the install and its upstream. The update itself belongs to openspec_install_update, which prints a plan and runs nothing without the reader's named version, and nothing here changes a byte on disk.",
 		promptSnippet: "Report the installed OpenSpec version against the newest upstream release, with the cache age; reads only.",
@@ -1530,6 +1578,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	const openspecInstallUpdate = {
 		name: "openspec_install_update",
 		label: "OpenSpec update plan",
+		exposure: "deferred",
+		namespace: openspecSetupNamespace,
 		description:
 			"Print the command that would bring the OpenSpec install up to the newest release tag, and what it replaces, and write nothing. It runs the install only when the exact target version is given as confirm - and that belongs to the reader's named word in this conversation, because a running agent may be mid-task on the old version. In the shell this is `openspec install <version>` - the command this tool prints instead, and runs only on the reader's named version. It answers one question, the update; the state of the install is openspec_install_state, and the version numbers a report quotes come from that answer rather than from memory. A project's changes are nobody's business here: openspec_query reads them and openspec_change moves them.",
 		promptSnippet: "Plan the OpenSpec update in words (runs nothing); apply it only on the reader's named version.",
@@ -1597,6 +1647,8 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 	const openspecProject = {
 		name: "openspec_project",
 		label: "OpenSpec project questions",
+		exposure: "deferred",
+		namespace: openspecSetupNamespace,
 		description:
 			"The three OpenSpec questions that were steps in the shell until now: which stores are registered, what templates a schema resolves to, and making a project into an OpenSpec root. Initialization configures no agent instruction files (--tools none), so a project initialized through this tool does not acquire a set of generated skills with it: the tools are the surface. init runs only when confirm repeats that project's path exactly - the `project` argument names the project, never a file inside it. In the shell this is `openspec store list`, `openspec templates` and `openspec init <project>`. What it does not do is move a change: opening and archiving belong to openspec_change, which takes a store id as an argument too. And of the three actions here, only `init` writes, and only on that repeated path - read it as the question that needs the reader's word, not as a step to take on the side of another one.",
 		promptSnippet: "Which stores exist, what a schema's templates are, and a project root created only on a repeated path.",
@@ -1915,33 +1967,27 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		name: "service_journal",
 		label: "Read a unit's journal and its running artifact",
 		description:
-			"Ask one systemd unit what its journal says and what artifact its process actually runs. Actions: state " +
-			"(the unit's stamps - the artifact ExecStart runs and when it was written, whether ExecStartPre or " +
-			"ExecStartPost builds anything as the unit starts, when the process entered its active state, and the " +
-			"verdict line saying whether the artifact on disk is newer than the process started from it: the question " +
-			"a deploy must answer before anyone calls a fix live; it also names the revision stamped into the " +
-			"artifact, read by `go version -m`, and the same pair on the agent side, where it " +
-			"names the copy of this tool's own surface that the answering process loaded with its digest and write " +
-			"time beside that process' start), units (which units match a name or are not active, " +
-			"read and shown counted), find (matching lines in a window; asked with `around` it answers the lines either " +
-			"side of the match it found, with the window it read named), count (how many matched, measured over the " +
-			"window read), tail (the window's last lines) and fold (repetition collapsed: one group per distinct line " +
-			"shape with its count and first and last time). " +
-			"Every answer names the window it read and the number it measured: a list it showed is never that number, " +
-			"and a read that stopped at a ceiling is reported as \"at least\", never as exact. Every answer also names the " +
-			"program it started - `journalctl` for a journal window, `systemctl` for a unit's stamps - in the form it was " +
-			"started, so a number in the answer can be traced to a command and re-run. Asked with `marker`, the state " +
-			"reading counts how many times that string occurs in the bytes of the artifact ExecStart names, naming its " +
-			"path and its size: the file on disk only and never the running process, and an artifact that cannot be read " +
-			"says so. Lines are cut to a " +
-			"per-line bound with the full length named, so a 4 KB payload line cannot arrive whole. The reading anchors on " +
-			"the line's own text by default: a match lying inside quoted payload material is dropped and the answer names " +
-			"how many it dropped that way - without that guard a phrase you wrote yourself into a payload counts as an " +
-			"event, which is how a grep on this machine answered 1 for a closing that had never happened. Ask with " +
-			"`unanchored` when the payload itself is the question, and the answer says its number is the unanchored one. " +
-			"`fixedString` reads a pattern literally and matches it in this " +
-			"tool instead of journalctl, and says so. A machine with no journal answers one refusal sentence rather " +
-			"than a partial answer that reads like a complete one. The tool never starts, stops or restarts anything.",
+			"Ask one systemd unit what its journal says and what artifact its process" +
+			" actually runs. `state`: the unit's stamps - the artifact ExecStart names" +
+			" and when it was written, whether ExecStartPre or ExecStartPost builds" +
+			" anything as the unit starts, when the process became active, and the" +
+			" verdict on whether the artifact on disk is newer than the process started" +
+			" from it: the question a deploy must answer before anyone calls a fix live." +
+			" It also names the revision stamped into the artifact (read by `go version" +
+			" -m`), and the same pair on the agent side, which says which copy of this" +
+			" tool's own surface the answering process loaded. `units`: which units" +
+			" match a name or are not active. `find`: the lines matching a pattern in a" +
+			" window, and with `around=N` the lines either side of the match it found," +
+			" with the window named. `count`: how many matched, measured over the window" +
+			" read. `tail`: the window's last lines. `fold`: repetition collapsed - one" +
+			" group per distinct line shape, with its count and first and last time." +
+			" Every answer names the window it read and the number it measured. With" +
+			" `marker` the state reading counts that string in the bytes of the artifact" +
+			" on disk, never the running process, and says so when the artifact cannot" +
+			" be read. The reading anchors on the line's own text by default: a match" +
+			" inside quoted payload material is dropped, and the answer names how many" +
+			" it dropped - without that guard a grep once answered 1 for a closing that" +
+			" had never happened.",
 		promptSnippet: "Read a systemd unit's journal and running artifact: measured counts, bounded lines, folded repetition, and whether the restart would carry what is on disk.",
 		promptGuidelines: [
 			"service_journal answers what a unit's journal says and what artifact its process runs; it never starts, stops or restarts anything, and the tool cannot be asked to do that.",
@@ -2060,7 +2106,30 @@ function selfRestartTool(deps: Deps, host: HostRestartState) {
 		name: "restart_own_host",
 		label: "End the host answering this session",
 		description:
-			"End the host process that is answering this session, so the reader's next message is read by a fresh process on the code the machine has already installed. It is the reload a session can do for itself: until now a session that changed its own extension text had to say so in its answer and wait, while the operator typed the restart command - and that command rebuilds the binary and restarts the service, taking the bridge, every other chat and every run in flight with it. This tool rebuilds nothing and reaches nothing outside the calling process: no build, no service manager, no signal to the bridge, the daemon, or another chat's host. The reader's standing word of 2026-11-17 is that the session may restart itself as often as the work needs, so the ask is not one to beg for each time; the tool cannot check that the work needed it, so the guard it does hold is a window - one accepted ask per project directory per ten-minute window, overridable by PIBOT_SELF_RESTART_WINDOW_MS - written to a marker outside this process, because the process that restarted is the one that must not restart again. The host is not ended at the ask: the ask arms it, and pi's own settle boundary makes the single request, so the answer in flight reaches the reader first. What the ask does not prove is that a process ended: pi waits for a moment when no command is in flight and the session is idle, so which copy the next process loaded is a reading, not an assumption - name the installed copy's md5 against the start time of the process now answering. What this never reloads is the Go code of the bridge itself: that is the reader's restart command, and the description says so because the tool cannot. `note` carries the ask into the marker and the journal line, where a reason outlives the process it was said in, and nothing branches on it.",
+			"End the host process that is answering this session, so the reader's next" +
+			" message is read by a fresh process on the code the machine has already" +
+			" installed. The operator's restart command rebuilds the binary and restarts" +
+			" the service, taking the bridge, every other chat and every run in flight" +
+			" with it; this tool rebuilds nothing and reaches nothing outside the" +
+			" calling process: no build, no service manager, no signal to the bridge," +
+			" the daemon, or another chat's host. What this never reloads is the Go code" +
+			" of the bridge itself: that is the reader's restart command, and the" +
+			" description says so because the tool cannot. The reader's standing word of" +
+			" 2026-11-17 is that the session may restart itself as often as the work" +
+			" needs, so the ask is not one to beg for each time; the tool cannot check" +
+			" that the work needed it, so the guard it holds is a window - one accepted" +
+			" ask per project directory per ten-minute window, overridable by" +
+			" PIBOT_SELF_RESTART_WINDOW_MS - written to a marker outside this process," +
+			" because the process that restarted must not restart again in a loop. The" +
+			" host is not ended at the ask: the ask arms it, and pi's own settle" +
+			" boundary makes the single request, so the answer in flight reaches the" +
+			" reader first. That is not proof a process ended: pi waits for a moment" +
+			" when no command is in flight and the session is idle, so which copy the" +
+			" next process loaded is a reading, not an assumption - name the installed" +
+			" copy's md5 against the start time of the process now answering, and read" +
+			" back after the restart that it happened. Do not leave a question open in" +
+			" the chat when the host ends: the bridge closes it as a refusal the moment" +
+			" the process that asked it is gone.",
 		promptSnippet: "End the agent host answering this session so the next message runs on the code already installed; never the service, never another chat.",
 		promptGuidelines: [
 			"restart_own_host ends only the process answering you, and reloads only what is already installed for that session - extension and skill text. It runs no build, so a change to the Go code is still the reader's restart command.",
