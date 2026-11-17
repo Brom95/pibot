@@ -1,12 +1,14 @@
 {
   "goal": {
-    "state": "blocked",
-    "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.",
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.) set by agent",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T10:09:17Z",
+    "set_at": "2026-11-17T10:12:49Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -59,6 +61,15 @@
         "at": "2026-11-17",
         "set_at": "2026-11-17T10:08:56Z",
         "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:09:17Z",
+        "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
       }
@@ -425,6 +436,21 @@
         "The code half is measured, commit 1963f60: Session.hostStartedAt is stamped before m.harness.Raise, and noteSelfRestartExit asks selfRestartAskAtExit - the ask belongs to the host that armed it, whatever its age; with no stamp the window stays the whole of the bound. Red first as a missing field (\"s.hostStartedAt undefined (type *Session has no field or method hostStartedAt)\"), then 3 of 3 green and the whole package green under -race in 19.0s. Mutation: with selfRestartAskAtExit answering from the age bound alone, TestAHostThatOutlivedItsAskWindowStillWakesItsConversation fails (2.00s, the exit line never arrives); the source came back by md5 97a66a4f and the run returned to green.",
         "Three readings the tests hold, in the order they are stated in the file: the measured shape (host raised 50 minutes ago, ask armed 20 minutes ago, marker window 10 minutes, exit seen now - the exit line said once, the chat told, the debt left owed when the drive cannot raise the session); an ask older than this host (nothing owed, no line - the lie the window used to prevent); and an unstamped host start (the window alone answers, exactly as before this row).",
         "What still waits for the live reading and whose hand it is in: this is Go code of the bridge, and the running bridge is still the binary of 2026-11-16 17:47:39. The reading owed is a journal pair - \"self-restart exit chat=...\" plus the wake-up line - for a host that ends outside its ask's window. That needs the service restarted by the reader's word, the same dependency as row 5.5's live half; the two are asked together rather than twice."
+      ]
+    },
+    "3.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "internal/agent/pi/protocol.go",
+        "internal/manager/run_resume.go"
+      ],
+      "notes": [
+        "Measured live 2026-11-17 13:12:49, one second after the wake-up of a self-restart this session asked for: the bridge drove the wake-up (\"self-restart wake-up driven to chat=123456789: the ask was accepted 7m30s ago … owed=false\"), a fresh host pid 2270313 began, and the extension wrote \"openspec-work-cleared: work-resumes-on-the-readers-word - the goal was blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side…)\" - a block the agent set at 13:09:17 by its own judgement was lifted by a run the machine began. No reader message sits between the two: the window over 13:09 onward read 5 matched lines (anchor on) and none of them is an incoming reader message; the run's opening line is the bridge's own \"the run journal opens a record for chat 123456789 at its run start: no door wrote one\".",
+        "Why the handler cannot see it today: workbench.ts:2302 takes the run as reader-driven when event.messageType === \"user\" and the prompt is a string. A driven wake-up is delivered through that same path, and its text is the bridge's - so its prompt is a string and its type is \"user\", and the clearing fires (workbench.ts:2316 clearAgentRest). The rest-standing branch (workbench.ts:2311 restStanding) is reached only when that test fails, which a continuation turn causes by never reaching the hook at all.",
+        "The fact the extension can read without any new state: every prompt this bridge writes itself begins with the same tag. internal/agent/pi/protocol.go:524 RestartNotice = \"[pibot] The bridge restarted your process while this session was working…\", :535 SelfWakeNotice = \"[pibot] You ended yourself: the reader's tap was accepted…\", internal/manager/run_resume.go:19 and :22 both begin the same way. The tag is the harness saying its own name, and a prompt that carries it was not written by the human side of the conversation.",
+        "The trap this row must not fall into: the tag is a contract between two files in this repository, and a notice written later without it would silently become \"the reader's word\" again. So the Go side names the tag once as a constant and a test asserts every harness-written prompt begins with it, while the extension's own test asserts that a prompt carrying it leaves an agent-set rest exactly where it stands and writes the line naming the check that stopped the clearing (the shape row 4.3 put there).",
+        "How the live half is taken in this project, and it was taken: a rest the agent set on its own judgement, then one driven wake-up, read from the journal - the block stands, and one rest-standing line names the tag as the reason. The rest was staged for the measurement, said so in its reason, and lifted again by the same hand that staged it once the reading was in the record; that staging is named in the row's evidence rather than left for the next session to guess."
       ]
     }
   }

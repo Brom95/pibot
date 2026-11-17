@@ -16,10 +16,10 @@ import (
 // told whether a delivery was recorded and never what the transport called it.
 func resumeNotice(req agent.ResumeRequest) string {
 	if req.LastDelivery == "" {
-		return "[pibot] The bridge restarted while your run was in progress. " +
+		return agent.HarnessPromptTag + " The bridge restarted while your run was in progress. " +
 			"The bridge has no record of a delivered message in this chat."
 	}
-	return "[pibot] The bridge restarted while your run was in progress. " +
+	return agent.HarnessPromptTag + " The bridge restarted while your run was in progress. " +
 		"The bridge has a record of a delivered message in this chat."
 }
 

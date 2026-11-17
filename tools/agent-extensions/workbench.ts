@@ -93,6 +93,15 @@ const DEFAULT_SELF_RESTART_WINDOW_MS = 10 * 60 * 1000;
 const SELF_RESTART_LOG = "self-restart:";
 const RELEASE_API = "https://api.github.com/repos/Fission-AI/openspec/releases/latest";
 
+// The tag every prompt this bridge writes for itself begins with, and the only thing that tells the extension a run
+// was begun by the harness rather than by the human side of the conversation (row 3.4). The Go side spells it once as
+// agent.HarnessPromptTag and pins every notice it writes to that constant in a test; the wiring test for this row
+// matches the tag's own bytes, so if the two sides ever part the test fails before a live run can mistake the
+// machine's words for the reader's. Measured live at 13:12:49: a driven self-restart wake-up cleared a block the
+// agent had set on its own judgement at 13:09 - "openspec-work-cleared: work-resumes-on-the-readers-word - the goal
+// was blocked" - with no reader message between the two journal lines.
+const HARNESS_PROMPT_TAG = "[pibot]";
+
 function envInt(name: string, fallback: number): number {
 	const raw = process.env[name];
 	if (raw === undefined) return fallback;
@@ -2298,7 +2307,10 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			// prompt begins a run (dist/core/agent-session.js:1552), and a continuation the loop asked for does not go
 			// through it - measured 2026-11-17 at 10:06:50, where the pushed turn wrote no briefing and no reminder -
 			// so a turn the loop asked for cannot be mistaken for his word.
-			const words = event && event.messageType === "user" && typeof event.prompt === "string" ? String(event.prompt).trim() : "";
+			const promptText = event && event.messageType === "user" && typeof event.prompt === "string" ? String(event.prompt).trim() : "";
+			// A prompt the harness wrote is not his word, and a rest the agent set on its own judgement stands through
+			// it: the tag names whose hand opened the run.
+			const words = promptText.startsWith(HARNESS_PROMPT_TAG) ? "" : promptText;
 			// A run begins: whatever the last one declared about its own end stops being true of this one.
 			work.declaredRest = false;
 			// Row 4.3: a run that did not come from the reader leaves a rest standing, and that is the answer - but it
@@ -2309,7 +2321,11 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 				restStanding(deps, work, {
 					project: (ctx && ctx.cwd) || "",
 					why: "this run is not a reader message (messageType \"" + String((event && event.messageType) || "none") + "\", promptChars="
-						+ (typeof (event && event.prompt) === "string" ? String(event.prompt).length : 0) + ")",
+						+ (typeof (event && event.prompt) === "string" ? String(event.prompt).length : 0) + ")"
+						+ (promptText.startsWith(HARNESS_PROMPT_TAG)
+							? " - the prompt begins with the harness tag \"" + HARNESS_PROMPT_TAG
+							+ "\", which is how this bridge names the prompts it writes itself, so the clearing answers to the reader's words and not to this one"
+							: ""),
 				});
 			}
 			else {

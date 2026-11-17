@@ -2781,3 +2781,38 @@ test("the standing word for restarting (5.6)", () => {
 	assert.match(d, /md5|which copy|installed copy/i, "and the reading that says whether the new process loaded the installed code: " + d.slice(0, 600));
 	rmSync(f.dir, { recursive: true, force: true });
 });
+
+// Row 3.4 of work-resumes-on-the-readers-word: a prompt the harness wrote is not the reader's word. Measured live
+// at 13:12:49, one second after a self-restart wake-up this session asked for: the bridge drove the wake-up, a fresh
+// host began, and the extension cleared a block the agent had set on its own judgement fourteen minutes earlier -
+// "openspec-work-cleared: work-resumes-on-the-readers-word - the goal was blocked (26 of 27 rows are closed and the
+// one that remains cannot be carried from this side...)". No reader message sits between the two lines.
+test("the harness notice is not the reader's word (3.4)", async () => {
+	const f = fakeDeps();
+	const root = workProject("delta-change", {
+		work: {
+			goal: { state: "blocked", reason: "the work cannot be carried on from this side until the reader names the row", at: "2026-11-17", set_by: "agent", set_at: "2026-11-17T09:00:00Z" },
+			tasks: { "1.2": { files: ["tools/x.ts"], notes: ["the trap sits in the fixture"] } },
+		},
+	});
+	const handlers = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+
+	// The bridge's own words for a self-restart wake-up, tag and all - the case the journal read at 13:12:49.
+	const notice = "[pibot] You ended yourself: the reader's tap was accepted, this session's host shut down at its run's settle, and the bridge is waking you back up.";
+	const handed = await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: notice }, { cwd: root });
+
+	const rec = readWork(root, "delta-change");
+	assert.equal(rec.goal.state, "blocked", "a run the harness began leaves an agent-set rest exactly where it stands: " + JSON.stringify(rec.goal));
+	assert.equal(rec.goal.reason, "the work cannot be carried on from this side until the reader names the row", "with the reason that hand wrote: " + JSON.stringify(rec.goal));
+	assert.equal(rec.goal.set_by, "agent", "and the hand that set it: " + JSON.stringify(rec.goal));
+
+	const logs = f.calls.log.join("\n");
+	assert.doesNotMatch(logs, /openspec-work-cleared: delta-change/, "a driven wake-up must not answer for his word: " + logs);
+	assert.match(logs, /openspec-work-rest: delta-change/, "the check that stopped the clearing names itself: " + logs);
+	assert.match(logs, /\[pibot\]/, "and says the tag is the reason, in the tag's own bytes: " + logs);
+
+	const text = String((handed && handed.message && handed.message.content) || "");
+	assert.match(text, /blocked/, "and the run is met with the rest that stands: " + text.slice(0, 500));
+	rmSync(root, { recursive: true, force: true });
+});
