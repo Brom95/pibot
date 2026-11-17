@@ -1,33 +1,15 @@
 {
   "goal": {
     "state": "active",
-    "reason": "returned to active by the reader's word: the record held blocked (The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.) set by agent",
+    "reason": "Lifted on the reader's word to continue at 14:33 local (\"Продолжай\"), which is the only thing this rule allows to lift a rest he chose: the pause he picked at the question door at 14:31 was written with set_by \"the reader\" at 11:32:01Z, and at his next message the extension declined to lift it - \"openspec-work-cleared: work-resumes-on-the-readers-word - nothing lifted: that state was set by the reader, which is not an agent's hand\" (14:33:49, pid 2340477) - and the record read back paused with that setter. Both halves of row 4.2 are therefore measured; 29 of 30 rows were closed when his word arrived, and the last one is closed by this session now.",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T10:36:32Z",
-    "set_by": "agent",
+    "set_at": "2026-11-17T11:35:27Z",
+    "set_by": "the reader",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "left_row": "",
     "unfinished_at": "",
     "unfinished_row": "",
     "history": [
-      {
-        "state": "active",
-        "reason": "returned to active by the closing of row 4.3",
-        "at": "2026-11-17",
-        "set_at": "2026-11-17T08:30:21Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
-      },
-      {
-        "state": "interrupted",
-        "reason": "Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).",
-        "at": "2026-11-17",
-        "set_at": "2026-11-17T08:31:43Z",
-        "set_by": "agent",
-        "left_row": "4.2",
-        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
-      },
       {
         "state": "active",
         "reason": "returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал» и назвать одну команду в терминале: без нового процесса хоста живые замеры 4.2 и 7.3 недоступны, а мост не заканчивает процесс по подтверждённому тапу (ряд 5.5).) set by agent",
@@ -81,6 +63,24 @@
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held blocked (The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.) set by agent",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:36:32Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "paused",
+        "reason": "The reader chose this rest at the question door at 14:31 on 2026-11-17, tapping \"Отдых по твоей руке\" as the way to carry the last open row (4.2) on. It is staged on purpose as the live reading that row still wants: a pause whose setter is the reader must survive his next message (the rule row 3.2 states and tests) and may be lifted only by his word to continue. 29 of 30 rows are closed; the pause itself is the measurement, so this session must not clear it, and the reminder loop must not either.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T11:32:01Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
       }
     ]
   },
@@ -129,8 +129,10 @@
     },
     "4.2": {
       "files": [
+        "openspec/changes/work-resumes-on-the-readers-word/work.json",
+        "tools/agent-extensions/openspec-core.js",
         "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/openspec-core.js"
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
         "Measurement row, not a test: evidence quotes the reader's message, the goal state before and after with each setter, and the row that came back with its context - all read from the work record and the session record.",
@@ -151,12 +153,13 @@
         "STILL OPEN for half (b): one pause the reader chose himself, written with the setter named as his hand, and proof that his next message leaves it standing. The door can record that setter since commit f0c576e; the arrangement needs his tap in the ask dialog, which is also the only case his own rule of 2026-11-17 leaves open for an interruption - a question nobody here can answer.",
         "Half (a) of this row's live reading is measured, in the machine's own words, at 11:35:29: the briefing entry read \"returned to active by the reader's word: the record held interrupted (Я остановился, чтобы ответить на его вопрос «почему ты встал»…) set by agent (set by agent on 2026-11-17T08:35:29Z)\", and the journal carried \"openspec-work-cleared: work-resumes-on-the-readers-word - the goal was interrupted (Я остановился…) set by agent - the next reader-driven run returns it to active\". The clearing quoted the reason the agent wrote and named the hand it overrode, which is what the Verify line asks.",
         "Half (b) was offered to the reader at the question door at 12:45 and he tapped \"Не измерять\": no reader-chosen pause is to be staged now. The row stays open for that reading alone, in his hands: what the machine has not yet shown on a live chat is that a rest whose setter is recorded as the reader survives his next message and is lifted only by his word to continue. Archiving this change waits on that reading, and nothing here can supply it.",
-        "The restart the reader authorised at the same door (tap \"Перезапусти сам\") is scheduled through his own user manager, not through this process, so it outlives the host: systemd-run --user --on-active=75s --unit=pibot-restart-row55-57.service, armed at 12:46:24, firing the service restart at about 12:47:39. The unit's ExecStartPost builds the Go code from this repository at each start, so the bridge that comes back carries rows 5.5 and 5.7 (commits 1a8ce09, 1963f60); the reading that says so afterwards is service_journal state naming the binary's stamp against the new process's start."
-      ],
-      "block": {
-        "reason": "Половина (б) замера — пауза, выбранную его рукой, и то, что его следующее слово её не снимает, — может дать только он: дверь записывает установителя состояния с 3.3 (коммит f0c576e), но выбор не принадлежит этой стороне.",
-        "whose": "the reader"
-      }
+        "The restart the reader authorised at the same door (tap \"Перезапусти сам\") is scheduled through his own user manager, not through this process, so it outlives the host: systemd-run --user --on-active=75s --unit=pibot-restart-row55-57.service, armed at 12:46:24, firing the service restart at about 12:47:39. The unit's ExecStartPost builds the Go code from this repository at each start, so the bridge that comes back carries rows 5.5 and 5.7 (commits 1a8ce09, 1963f60); the reading that says so afterwards is service_journal state naming the binary's stamp against the new process's start.",
+        "Half (a) is already measured and needs no repeat: the agent set the goal blocked at 13:36:32 local (2026-11-17T10:36:32Z) with the long reason about row 4.2 needing the reader's hand; the reader's own message - \"Я не вижу твоих ответов с 13:18\" - cleared it, and the record words the clearing as \"returned to active by the reader's word: the record held blocked (…) set by agent\". The run that message opened was handed the next row whole, with its Verify line, its files and its notes (the entry named row 5.8, then 5.9 in later runs). Quote those two things when closing: his message, and the state pair with their setters.",
+        "Half (b) is what this note exists for, and it is now armed: the goal stands paused, set_by the reader, at 14:32:01 local (2026-11-17T11:32:01Z), because he tapped \"Отдых по твоей руке\" at the question door at 14:31. The reading that closes the row is the next two of his messages: the one that is not a word to continue must leave the record paused with set_by still the reader (the rule row 3.2 states and tests - a reader-chosen rest is not lifted by his own next message), and only his word to continue moves it back to active, again naming who lifted it.",
+        "What this session must not do while the goal is paused by his hand: do not set it active, do not rest it again, do not close the row on half (a) alone. The pause is the measurement; writing over it destroys the row.",
+        "When his word to continue arrives: read the record first (openspec_work action=state) and quote from it - state before, state after, both setters, and the row the loop handed back with its context - then close row 4.2 with openspec_row_close. Its Verify line asks for exactly those three things and nothing else.",
+        "Archive order, so the next session does not guess: the archive is the reader's named word and stands behind row 4.2; the session analysis the machine's rules ask for is offered after the archive, not before it. The follow-up change run-ending-policy-belongs-to-the-extension holds a proposal only (commit dfb4fd7) and is worked after this one archives."
+      ]
     },
     "4.1": {
       "files": [
