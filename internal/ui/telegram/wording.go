@@ -204,10 +204,18 @@ const (
 	StatusGoalLine            Code = "status-goal-line"
 	StatusGoalHandsLine       Code = "status-goal-hands-line"
 	StatusGoalTaskLine        Code = "status-goal-task-line"
-	StatusHolderOtherLine     Code = "status-holder-other-line"
-	StatusHolderHereLine      Code = "status-holder-here-line"
-	StatusWorkSeveralLine     Code = "status-work-several-line"
-	StatusWorkUnreadableLine  Code = "status-work-unreadable-line"
+	// Whose hands the goal state is in. The state alone cannot say it: the same "blocked" is an agent giving up
+	// and a reader holding the work, and a reader who is shown one sentence for both cannot tell whether he is
+	// being asked for something (row 4.1 of work-resumes-on-the-readers-word).
+	StatusGoalAgentCarriesLine Code = "status-goal-agent-carries-line"
+	StatusGoalAgentBlockLine   Code = "status-goal-agent-block-line"
+	StatusGoalAgentRestLine    Code = "status-goal-agent-rest-line"
+	StatusGoalReaderStopLine   Code = "status-goal-reader-stop-line"
+	StatusGoalReaderBlockLine  Code = "status-goal-reader-block-line"
+	StatusHolderOtherLine      Code = "status-holder-other-line"
+	StatusHolderHereLine       Code = "status-holder-here-line"
+	StatusWorkSeveralLine      Code = "status-work-several-line"
+	StatusWorkUnreadableLine   Code = "status-work-unreadable-line"
 	// StatusLineEnabled and StatusLineVisibility label the two toggles the statusline submenu
 	// offers; ToggleOn and ToggleOff are the words those toggles carry. They are separate from the
 	// detail levels' off word because a setting's state and a level's name are different things that
@@ -379,6 +387,11 @@ var sentences = map[Code]string{
 	StatusGoalLine:             "Goal: %s",
 	StatusGoalHandsLine:        "It waits in the hands of: %s",
 	StatusGoalTaskLine:         "The task it waits on: %s",
+	StatusGoalAgentCarriesLine: "The agent is carrying it.",
+	StatusGoalAgentBlockLine:   "The agent stopped it and says the work waits on something it cannot settle alone.",
+	StatusGoalAgentRestLine:    "The agent chose to rest it.",
+	StatusGoalReaderStopLine:   "You stopped it.",
+	StatusGoalReaderBlockLine:  "You stopped it and named what it waits on.",
 	StatusHolderOtherLine:      "Held by another session: %s, not this chat's",
 	StatusHolderHereLine:       "Held by this chat's session",
 	StatusWorkSeveralLine:      "Several changes are open and nothing names which one: %s",
@@ -967,14 +980,43 @@ type StatusWork struct {
 	// GoalState is what the change's record says about its goal. GoalReason, GoalHands and BlockedOnRow are
 	// what it gives with a goal that is not moving on its own - and a reader who sees "blocked" with a reason
 	// and hands knows the difference between a slow agent and an agent waiting on them.
-	GoalState    string
-	GoalReason   string
+	GoalState  string
+	GoalReason string
+	// GoalSetBy is the hand the record says set the goal state: "agent" or "reader", empty when the record predates
+	// the field or names no hand. It is what makes an agent's block read apart from the reader's own block.
+	GoalSetBy    string
 	GoalHands    []string
 	BlockedOnRow string
 	// Holder and which side of this chat it is on. Another session's counts are that session's progress.
 	Holder        string
 	HeldHere      bool
 	HeldElsewhere bool
+}
+
+// goalHandsSentence says whose hands a goal state is in, out of the hand the record named as its setter. An empty
+// record hand answers "", because hands that are not in the record are not invented into the reader's answer.
+func goalHandsSentence(state, setBy string) string {
+	hand := strings.ToLower(strings.TrimSpace(setBy))
+	if hand == "" {
+		return ""
+	}
+	switch hand {
+	case "reader":
+		if state == "blocked" {
+			return Sentence(StatusGoalReaderBlockLine)
+		}
+		return Sentence(StatusGoalReaderStopLine)
+	case "agent":
+		switch state {
+		case "active":
+			return Sentence(StatusGoalAgentCarriesLine)
+		case "blocked":
+			return Sentence(StatusGoalAgentBlockLine)
+		case "paused":
+			return Sentence(StatusGoalAgentRestLine)
+		}
+	}
+	return ""
 }
 
 // StatusWorkAnswer composes the part of the /status answer that speaks about a project's work. An empty answer
@@ -1002,6 +1044,9 @@ func StatusWorkAnswer(w StatusWork) string {
 			state += " - " + w.GoalReason
 		}
 		lines = append(lines, fmt.Sprintf(Sentence(StatusGoalLine), state))
+		if hands := goalHandsSentence(w.GoalState, w.GoalSetBy); hands != "" {
+			lines = append(lines, hands)
+		}
 		if len(w.GoalHands) > 0 {
 			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalHandsLine), strings.Join(w.GoalHands, ", ")))
 		}

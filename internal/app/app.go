@@ -204,6 +204,7 @@ func (workReader) OpenWork(projectDir string) ([]manager.WorkChange, error) {
 			Share:        c.Share,
 			HasChecklist: c.Total > 0,
 			GoalState:    c.Goal.State,
+			GoalSetBy:    c.Goal.SetBy,
 			GoalReason:   c.Goal.Reason,
 			Holder:       c.Goal.Holder,
 		}

@@ -35,12 +35,14 @@ type WorkChange struct {
 	Total        int
 	Share        int
 	HasChecklist bool
-	// GoalState is what the change's own record says about its goal: "active", "blocked", "paused", or empty
-	// when the change keeps no goal record. Reason and Hands are what the record gives with a goal that does
+	// GoalState is what the change's own record says about its goal: "active", "blocked", "paused", "interrupted",
+	// or empty when the change keeps no goal record. Reason and Hands are what the record gives with a goal that does
 	// not move on its own: why it waits, and whose hands the thing it waits on is in. BlockedOnRow is the row
-	// the record names as the one it waits on.
+	// the record names as the one it waits on. GoalSetBy is the hand that set the state - "agent" or "reader" - which
+	// is what tells an agent's block apart from the reader's own block.
 	GoalState    string
 	GoalReason   string
+	GoalSetBy    string
 	GoalHands    []string
 	BlockedOnRow string
 	// Next is the first row of the checklist still open, with the Verify line the row carries and the files and

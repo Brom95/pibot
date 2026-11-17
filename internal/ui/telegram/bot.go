@@ -3787,6 +3787,7 @@ func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
 		Total:         answer.Change.Total,
 		Share:         answer.Change.Share,
 		GoalState:     answer.Change.GoalState,
+		GoalSetBy:     answer.Change.GoalSetBy,
 		GoalReason:    answer.Change.GoalReason,
 		GoalHands:     answer.Change.GoalHands,
 		BlockedOnRow:  answer.Change.BlockedOnRow,
