@@ -69,3 +69,14 @@
   evidence quotes both lines with their stamps and says whether pi delivered the actionable boundary or the run ended
   as aborted, which is where the fix belongs - pi's docs say an aborted run goes `agent_end` to `agent_settled` and
   skips the boundary.
+
+## 6. The goal is repeated where a session can hear it
+
+- [ ] 6.1 A run that begins in a project with an active goal is handed the goal, its age and the row it is on, even when it is not the session's first run.
+  Verify: `node --test tools/agent-extensions/workbench.wiring.test.mjs` red first, because `workBriefing` answers once per session (`work.briefedFor`) and its text names the change and its counts without the goal, its age or the row: the test drives two runs in one project whose record holds an active goal, and asserts the second run is handed a reminder carrying the row number, the closed share and the age of the goal in hours.
+- [ ] 6.2 The reminder names the age of the goal and offers the two controls that rest it.
+  Verify: `node --test tools/agent-extensions/openspec-core.test.js` red first, because the goal text in the answers carries state, reason and holder with no age and no way out: the test asserts that the reminder line names hours since the goal was set, and quotes both `openspec_work { action: "goal", state: "paused" }` and `openspec_work { action: "goal", state: "active" }` as the ways to rest and resume the work.
+- [ ] 6.3 A run that ended without touching the change is met with the goal again on the next run, and the journal says which runs were met.
+  Verify: a measurement, not a test: with the reminder logged where a run is met (`before_agent_start`), one reading of the journal window shows one reminder line per run whose previous turn made no OpenSpec door call, and the count of those lines equals the number of runs met; the evidence quotes the line, its stamp, and the count read.
+- [ ] 6.4 The reader's status line says which goal is active, on which row it stands, and how long it has stood there.
+  Verify: `go test ./internal/ui/telegram/ -run TestTheStatusLineSaysTheGoalItsRowAndItsAge` red first, because the status wording today carries change names, row counts and the goal state with its reason but no age and no row pointer: the test renders the line for a change whose goal is stamped two hours in the past and asserts the age, the open row number and the closed share all appear in it.

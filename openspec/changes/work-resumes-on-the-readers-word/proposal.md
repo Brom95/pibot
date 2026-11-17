@@ -34,6 +34,10 @@ his answer, and a blocked state the agent declared on its own judgement yields t
   an unanswered question) are untouched.
 - The work record carries who set a goal state and when, so the difference between the agent's judgement and the
   reader's instruction is a fact on disk rather than a memory of the conversation.
+- The active goal is repeated where a session can hear it. Every run that begins under an active goal is met with
+  the goal, the open row it stands on and the age of the goal, and the reminder names both controls: the call that
+  rests the work and the call that resumes it. The reader's status line gains the age, the open row and the closed
+  share, and the meeting of a run is written to the journal so it can be counted afterwards.
 
 ## Capabilities
 

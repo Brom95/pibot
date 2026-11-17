@@ -66,6 +66,45 @@ trail of what was cleared in the record.
 - **WHEN** a goal the agent set is returned to active
 - **THEN** the record still holds the state that was cleared, its reason, its setter and its moment
 
+### Requirement: A run is met with the goal it works under
+
+The system SHALL meet every run that begins in a project holding an active goal with that goal, the open row the
+work stands on, and the age of the goal, and it SHALL do so on each such run of the session rather than on its
+first alone. A run whose change holds no open rows, or whose goal is paused, or blocked with the reader's hands
+named, is met with nothing.
+
+#### Scenario: A later run of one session is met too
+
+- **WHEN** a session's second run begins in a project whose record holds an active goal and the change holds open rows
+- **THEN** that run is handed the goal, the number of the open row with its attached files and notes, and the age of the goal in hours
+
+#### Scenario: A goal at rest is not repeated
+
+- **WHEN** the goal is paused, or blocked with the reader's hands named, or every row of the change is closed
+- **THEN** the run is met with no reminder at all, and the answer that would have carried it says why there is none
+
+#### Scenario: The meeting is provable after the fact
+
+- **WHEN** a run is met with the reminder
+- **THEN** the journal carries one line naming the run met, the change and the row, so a later reading can count which runs were met and which were not
+
+### Requirement: The age of a goal and its way out are said where the work is reported
+
+The status line of a change and the reminder that meets a run SHALL name how long the active goal has stood, the
+open row it stands on, and the closed share of the checklist, and SHALL offer the two controls that rest the work
+and resume it. Age, row and share are read from the record beside the checklist and from the checklist itself,
+never estimated.
+
+#### Scenario: A standing goal shows its age
+
+- **WHEN** the reader asks the status of a change whose goal was set two hours earlier and whose checklist holds open rows
+- **THEN** the line names the two hours, the number of the open row, and the closed share of the checklist
+
+#### Scenario: The way out is in the same line
+
+- **WHEN** the status line or the reminder speaks of an active goal
+- **THEN** it quotes the call that pauses the work and the call that resumes it, so an active goal is never read as a door with no handle
+
 ## MODIFIED Requirements
 
 ### Requirement: The ends of the pushing are named, not counted

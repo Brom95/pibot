@@ -1,7 +1,7 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader's word of 2026-11-16 and again 2026-11-17: work every open change to its archive. The writing-door change closed and archived on 2026-11-17 (2026-11-17-artifacts-are-written-through-the-tool, specs updated: 5 added, 1 removed), so this change is the one still open, and row 5.4 names what blocks its pushing half: the settle boundary the loop is registered on is never called.",
+    "reason": "The reader's word of 2026-11-16 and 2026-11-17: work every open change to its archive, and add the goal's reminder to this one. Group 6 is that reminder: a run is met with the active goal, its age and the open row; the reminder names the age and the two controls that rest and resume the work; the meeting of a run is written to the journal so it can be counted; the reader's status line gains age, row and closed share. Row 5.4 keeps the separate question of why the end-of-run boundary never fires.",
     "at": "2026-11-17",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
   },
@@ -138,6 +138,47 @@
         "Measured 2026-11-17 06:50: a 90-minute journal window read whole (2,722 lines) carries 4 lines with the string openspec-work-loop, all four quoting this session's own thinking in run_block lines, and none of the decision lines the boundary logging emits - so the handler is registered and never called.",
         "The host that produced that window (started 06:00) ran the copy with the logging: md5 fe54dede6f649c10d0e7e930d5562b26, commit b3b8703, installed before the host began. The neighbouring agent_settled handler of the same activate() does reach the journal as pi stderr lines, so logging is not the fault.",
         "Two causes to separate, in this order: pi 1.5.2 not delivering agent_before_settle to this extension, or the bridge ending a turn's run as aborted so pi skips the actionable boundary - the second is a Go-side question in internal/manager."
+      ]
+    },
+    "6.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Measured 2026-11-17: the settle boundary that would push is never called in this build (a 90-minute journal window read whole, 2,722 lines, carries no decision line from the loop), so the start of a run is one of the two places left where a session can still be met. The other is the reader's own message, held by group 2.",
+        "The age must come from the record's own stamp beside the goal, not from a guess: row 1.1 of this change puts the setter and the moment into the record, and this row reads them.",
+        "The reminder must stay quiet when the change holds no open rows or its goal is paused or blocked in the reader's hands; group 2's row 2.3 holds the same rule for the message carry, and the two answers must not disagree."
+      ]
+    },
+    "6.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The reader's word of 2026-11-17 that opened this change: a goal with no age and no end named reads as nagging, and an agent hiding behind a blocked goal is the failure he named first.",
+        "One line, in the answer the session already reads: the reminder is not a second message and not a second tool."
+      ]
+    },
+    "6.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The cheap seam for 'touched nothing' is the conversation the handler is given: count the OpenSpec door calls in it, rather than inventing a new session state the harness would have to keep.",
+        "This row is what makes the reminder provable after the fact: without a journal line the reminder is a claim in a description."
+      ]
+    },
+    "6.4": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/openspec/workstate.go",
+        "internal/manager"
+      ],
+      "notes": [
+        "Row 4.1 of this change puts the setter's hand into the same line; this row adds the age and the row pointer, so the two must agree on the field names the Go side reads out of work.json.",
+        "The Go side already reads work.json for the goal, so this is wording plus one parsed field, not a new store."
       ]
     }
   }
