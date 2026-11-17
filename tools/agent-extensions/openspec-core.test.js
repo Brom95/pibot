@@ -1268,3 +1268,23 @@ test("the writing door's path guard takes the four artifacts of a change and not
 	];
 	for (const p of not) assert.ok(!core.isArtifactPath(p), "the door must refuse " + JSON.stringify(p));
 });
+
+// ---- row 1.2 of artifacts-are-written-through-the-tool: the three doors name each other ----
+
+// The naming text is data in this module, not prose in the registration: that is what lets it be checked without
+// loading pi, and what keeps one question from being offered at two doors. workbench.ts appends it to the
+// description of each door, and the wiring test proves the text reaches the registered surface.
+test("the writing door, the work door and the project door each name the other two and the call to ask there (1.2)", () => {
+	assert.equal(typeof core.doorNote, "function", "the core owns the naming text: core.doorNote");
+	const doors = ["openspec_query", "openspec_work", "openspec_write"];
+	for (const d of doors) {
+		const note = core.doorNote(d);
+		assert.ok(typeof note === "string" && note.length > 200, d + ": the naming text is a sentence, got " + JSON.stringify(note).slice(0, 120));
+		for (const other of doors) {
+			if (other === d) continue;
+			assert.ok(note.includes(other), d + ": its own naming text must name " + other + ": " + note);
+		}
+		assert.match(note, /openspec_(query|work|write|row_close|change) \{/, d + ": it spells out the call that asks the question it cannot answer: " + note);
+	}
+	assert.deepEqual(core.doorCrossProblems(), [], "no question is offered at two doors, and every door names the doors that can answer it: " + JSON.stringify(core.doorCrossProblems()));
+});

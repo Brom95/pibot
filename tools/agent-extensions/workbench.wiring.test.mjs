@@ -1366,7 +1366,15 @@ test("the cost of the longer descriptions is printed, not assumed (4.4)", () => 
 	// the context those rows needed arrived afterwards - the record beside one of those changes carries eight
 	// notes on a single row, attached after the row had already entered the checklist. The door makes the row and
 	// its context one act, and refuses the row that carries neither.
-	assert.ok(total <= 13900, "the ten descriptions together stay inside the budget this repository raises by measurement (13900 characters): " + total + " measured, of which openspec_write costs 849, service_journal 2119 and openspec_query 2502");
+	// The budget moved 13,900 -> 15,600 on 2026-11-17, again on the number the line above prints (14,736 measured):
+	// the three OpenSpec doors now name each other's questions in the description an agent reads, which costs 1,862
+	// characters between them - openspec_query 3,069, openspec_work 2,217, openspec_write 1,250 - because the text
+	// is generated from one table of question-to-door in openspec-core.js and no question can be written at two
+	// doors. What it buys is the requirement itself, and one fact about this repository measured in its own git
+	// history: the writing door's core landed on 2026-11-16 (commit b674dd1) and nothing named it for a day - a
+	// session that needed to create a row with its context had no word to search for, and found it only because a
+	// task row said so. From this change on, the description of the door an agent is already reading points at it.
+	assert.ok(total <= 15600, "the ten descriptions together stay inside the budget this repository raises by measurement (15600 characters): " + total + " measured, of which openspec_query costs 3069, openspec_work 2217 and openspec_write 1250");
 	rmSync(f.dir, { recursive: true, force: true });
 });
 
@@ -2287,4 +2295,25 @@ test("the writing door writes the four artifacts where the layout names them and
 		assert.ok(none.content[0].text.includes(name), "the refusal names the door that holds the question (" + name + "): " + none.content[0].text);
 	}
 	rmSync(root, { recursive: true, force: true });
+});
+
+// Row 1.2, the half that belongs to the surface: the naming text must be inside the description an agent actually
+// reads, not only inside the module that builds it. Today neither existing door carries any word about the
+// writing door, which is what this test is red for.
+test("the three doors carry the naming text in the description an agent reads (1.2)", () => {
+	const f = fakeDeps();
+	const doors = ["openspec_query", "openspec_work", "openspec_write"];
+	for (const d of doors) {
+		const t = tool(f, d);
+		const note = core.doorNote(d);
+		assert.ok(t.description.includes(note.trim()), d + ": its registered description carries the naming text: " + t.description.slice(-320));
+		for (const other of doors) {
+			if (other === d) continue;
+			assert.ok(t.description.includes(other), d + ": the description an agent reads names " + other);
+			// Naming the door is half of it: the description spells out the call to make instead, so a session
+			// refused at the wrong door has the next call in front of it.
+			assert.ok(t.description.includes(core.doorCall(other)), d + ": it spells out the call that asks " + other + ": " + core.doorCall(other));
+		}
+	}
+	rmSync(f.dir, { recursive: true, force: true });
 });

@@ -603,6 +603,66 @@ function renderArtifactWrite(args, facts) {
 	return { kind: kind, file: file, text: content, counts: countRows(String((facts && facts.tasksText) || "")) };
 }
 
+// ---------- the three doors name each other (row 1.2 of artifacts-are-written-through-the-tool) ----------
+
+// One table of which question belongs to which door. The text every door carries is generated from it, so a
+// question cannot be offered at two doors, and the sentence an agent reads is the sentence this module can check
+// without loading pi. workbench.ts appends doorNote(door) to the registered description of each door.
+const THREE_DOORS = ["openspec_query", "openspec_work", "openspec_write"];
+
+// Adjacent entries sharing a door render as one clause, so the sentence stays readable.
+const DOOR_QUESTIONS = [
+	{ q: "what the project asks its CLI - changes and their counts, a change's open rows, status, instructions, a spec, doctor, and strict validation", door: "openspec_query" },
+	{ q: "the guidance an artifact kind keeps - what to write and in which sections", door: "openspec_query" },
+	{ q: "where the work stands - the next row to work with its context and its blockers, and the goal with the session that holds it", door: "openspec_work" },
+	{ q: "writing an artifact whole, and a checklist row with the context it was created with", door: "openspec_write" },
+	{ q: "closing a row with the evidence its Verify line asks for", door: "openspec_row_close" },
+	{ q: "opening a change, and archiving one the reader has named", door: "openspec_change" },
+];
+
+// The call an agent makes instead, spelled out where the agent is reading.
+const DOOR_CALLS = {
+	openspec_query: "openspec_query { action: \"changes\" }",
+	openspec_work: "openspec_work { action: \"next\", change: \"<change>\" }",
+	openspec_write: "openspec_write { action: \"artifact\" | \"row\", change }",
+	openspec_row_close: "openspec_row_close { change, row, evidence }",
+	openspec_change: "openspec_change { action: \"new\" | \"archive\", change }",
+};
+
+function doorCall(door) { return DOOR_CALLS[door] || ""; }
+
+// What this door never does, and where each of those questions is asked instead.
+function doorNote(door) {
+	const parts = [];
+	let lastDoor = "";
+	for (const x of DOOR_QUESTIONS) {
+		if (x.door === door) continue;
+		if (x.door === lastDoor) { parts[parts.length - 1] += "; " + x.q; lastDoor = x.door; continue; }
+		lastDoor = x.door;
+		parts.push(x.q + " - " + doorCall(x.door));
+	}
+	return "What this door never does: " + parts.join("; ") + ".";
+}
+
+// The check the requirement asks for: every one of the three doors names the other two, and no question is
+// offered at two doors. An empty answer is what the test asserts.
+function doorCrossProblems() {
+	const problems = [];
+	const seen = {};
+	for (const x of DOOR_QUESTIONS) {
+		if (seen[x.q]) problems.push("the question " + JSON.stringify(x.q) + " is offered at two doors: " + seen[x.q] + " and " + x.door);
+		seen[x.q] = x.door;
+	}
+	for (const d of THREE_DOORS) {
+		const note = doorNote(d);
+		for (const other of THREE_DOORS) {
+			if (other === d) continue;
+			if (note.indexOf(other) < 0) problems.push(d + " carries no word about " + other);
+		}
+	}
+	return problems;
+}
+
 // ---------- the wrapper's own version ----------
 
 // Compare a dotted version with an upstream release tag (a leading v is allowed).
@@ -1609,6 +1669,10 @@ function handTickedRows(event, diskText) {
 
 module.exports = {
 	composeRowWrites,
+	doorNote,
+	doorCall,
+	doorCrossProblems,
+	THREE_DOORS,
 	isArtifactPath,
 	WRITE_ARTIFACT_ALLOW,
 	renderArtifactWrite,

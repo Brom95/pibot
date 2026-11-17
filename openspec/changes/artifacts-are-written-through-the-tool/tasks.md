@@ -2,11 +2,12 @@
 
 ## 1. The writing door exists and says what it writes
 
-- [ ] 1.1 The door writes the four artifacts and answers with the checklist's counts.
+- [x] 1.1 The door writes the four artifacts and answers with the checklist's counts.
   Verify: `node --test tools/agent-extensions/openspec-core.test.js` is red first with an unknown-action answer
   against the code as it stands, where no writing action exists; green once the door writes `proposal.md`,
   `design.md`, `tasks.md` and a `specs/<capability>/spec.md` delta and answers with the same counts the project
   door would answer for that change.
+  Measured 2026-11-17: Red first, in the words it printed: 'TypeError [Error]: core.renderArtifactWrite is not a function' for all four tests of the writing core in tools/agent-extensions/openspec-core.test.js (74 tests, 73 pass, 1 fail at that point - the guard test 'the writing door path guard takes the four artifacts of a change and nothing else' was the fifth red, printed as 'the door must refuse changes/alpha-change/../../openspec/specs/x/spec.md'). Green after: node --test tools/agent-extensions/openspec-core.test.js answers tests 74, pass 74, fail 0, and the whole extension set answers tests 252, pass 252, fail 0. What the passing tests hold, measured on the disk and not on a mock: the four kinds land at proposal.md, design.md, tasks.md and specs/<capability>/spec.md with the bytes the call carried; a rewritten tasks.md answers '1/3 closed, 2 open of 3' from the file just written; a row written through the door joins as '1.4' and the record beside the checklist holds that number, answering '1/4 closed, 3 open of 4'; a delta for capability beta-capability is refused, names alpha-capability, and creates no directory; a row with neither files nor notes is refused and the checklist bytes are unchanged. Mutation guard on the path rule: replacing the change-directory check in isArtifactPath with an unconditional 'return true' made the guard test red (74 tests, 73 pass, 1 fail), and restoring it from /tmp/core-1.1.bak (md5 2932bd06824358a78f3751356ef8b12d, both sides) returned the set to 252 pass, 0 fail. Commit e30f66f, with the installed extension copy refreshed to match (workbench.ts and openspec-core.js).
 - [ ] 1.2 Each of the three doors names the other two in its own description and argument list.
   Verify: the same command, red first because neither existing door carries any word about the writing door; the
   test reads the three descriptions and asserts each names the other two doors and the call that asks the

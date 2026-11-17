@@ -8,13 +8,21 @@
   "tasks": {
     "1.1": {
       "files": [
+        "tools/agent-extensions/workbench.ts",
         "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
         "tools/agent-extensions/openspec-core.test.js",
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-extensions/installer.test.mjs"
       ],
       "notes": [
         "The read door builds a CLI command (buildArgv, fillsRoot); artifacts are files, so the writing actions must not shell out - they write through the same root resolution the read door uses, and a store id stays an argument (args.store), never a flag copied from prose.",
-        "workbench.ts is where a tool is registered and described: the reader's rule allows rewriting an existing tool's description in the same change, and this row needs that, not an appendix."
+        "workbench.ts is where a tool is registered and described: the reader's rule allows rewriting an existing tool's description in the same change, and this row needs that, not an appendix.",
+        "Trap, measured on the first wiring run: locateRoot answers the PROJECT root (the directory that holds openspec/), not the openspec directory. Joining changes/ onto it refused with 'the project holds no change named \"write-door-change\" at /tmp/work-project-.../changes/...'. Artifact and capability paths go through changesDir()/tasksPath()/recordPath() and <root>/openspec/specs.",
+        "The counts an artifact answer carries are the counts AFTER the write: for kind tasks the recount comes from the content just written (core.countRows(bytes)), not from the checklist read before it. The row-creation requirement says 'after the write' in as many words.",
+        "Two existing tests hold contracts that a new door must be added to: workbench.wiring.test.mjs 'the extension registers exactly the ten tools the project keeps' and installer.test.mjs EXPECTED.workbench, which is the guard that catches a stale installed copy. Forgetting either leaves one red test that looks unrelated.",
+        "A parameter of a registered tool must be named in the tool description or carry its own description of at least 80 characters (workbench.wiring.test.mjs, 'every tool this extension registers describes its parameters and its own limits'). The new door tripped this on 'title'.",
+        "The description budget test ('the cost of the longer descriptions is printed, not assumed') counts only tool.description length and is raised by measurement with a sentence about what the raise buys. 2026-11-17: 12,500 -> 13,900, measured total 13,126 with openspec_write at 849 characters.",
+        "The installed copy at ~/.pi/agent/extensions/workbench/ was refreshed by hand (cp of workbench.ts and openspec-core.js, matching install.sh's mapping workbench.ts=workbench/index.ts); the installer itself rebuilds the binary and restarts the service, which is the reader's command, not a step to take mid-session. A running host keeps the text it loaded until its process ends."
       ]
     },
     "1.2": {
