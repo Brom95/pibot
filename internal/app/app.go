@@ -208,6 +208,17 @@ func (workReader) OpenWork(projectDir string) ([]manager.WorkChange, error) {
 			GoalReason:   c.Goal.Reason,
 			Holder:       c.Goal.Holder,
 		}
+		// The record stamps the moment its goal state was set, in RFC 3339. A stamp the reader's answer cannot place
+		// is no stamp: the field stays zero and the answer says no age.
+		if stamp, err := time.Parse(time.RFC3339, c.Goal.SetAt); err == nil {
+			wc.GoalSetAt = stamp
+		}
+		// The row the work stands on: the first row of the checklist still open, in the file's own order. The reader's
+		// status answer names it (row 6.4 of work-resumes-on-the-readers-word), and the dormant carry in this project
+		// reads its Verify line from here rather than from the checklist again.
+		if row, ok := c.NextOpenRow(); ok {
+			wc.Next = &manager.WorkRow{ID: row.ID, Title: row.Title, Verify: row.Verify}
+		}
 		blocked := c.BlockedRows()
 		if len(blocked) > 0 {
 			// The rows in the checklist's own order, so the row the work waits on is the first one still open,

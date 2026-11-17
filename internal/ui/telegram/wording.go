@@ -212,10 +212,15 @@ const (
 	StatusGoalAgentRestLine    Code = "status-goal-agent-rest-line"
 	StatusGoalReaderStopLine   Code = "status-goal-reader-stop-line"
 	StatusGoalReaderBlockLine  Code = "status-goal-reader-block-line"
-	StatusHolderOtherLine      Code = "status-holder-other-line"
-	StatusHolderHereLine       Code = "status-holder-here-line"
-	StatusWorkSeveralLine      Code = "status-work-several-line"
-	StatusWorkUnreadableLine   Code = "status-work-unreadable-line"
+	// How long the goal state has been standing, and which row of the checklist the work stands on (row 6.4 of
+	// work-resumes-on-the-readers-word). A goal that has stood a week must not read like one set a minute ago.
+	StatusGoalAgeLine        Code = "status-goal-age-line"
+	StatusGoalRestAgeLine    Code = "status-goal-rest-age-line"
+	StatusGoalStandingLine   Code = "status-goal-standing-line"
+	StatusHolderOtherLine    Code = "status-holder-other-line"
+	StatusHolderHereLine     Code = "status-holder-here-line"
+	StatusWorkSeveralLine    Code = "status-work-several-line"
+	StatusWorkUnreadableLine Code = "status-work-unreadable-line"
 	// StatusLineEnabled and StatusLineVisibility label the two toggles the statusline submenu
 	// offers; ToggleOn and ToggleOff are the words those toggles carry. They are separate from the
 	// detail levels' off word because a setting's state and a level's name are different things that
@@ -392,6 +397,9 @@ var sentences = map[Code]string{
 	StatusGoalAgentRestLine:    "The agent chose to rest it.",
 	StatusGoalReaderStopLine:   "You stopped it.",
 	StatusGoalReaderBlockLine:  "You stopped it and named what it waits on.",
+	StatusGoalAgeLine:          "It has stood there for %s.",
+	StatusGoalRestAgeLine:      "It has rested there for %s.",
+	StatusGoalStandingLine:     "The work stands on row %s.",
 	StatusHolderOtherLine:      "Held by another session: %s, not this chat's",
 	StatusHolderHereLine:       "Held by this chat's session",
 	StatusWorkSeveralLine:      "Several changes are open and nothing names which one: %s",
@@ -987,6 +995,13 @@ type StatusWork struct {
 	GoalSetBy    string
 	GoalHands    []string
 	BlockedOnRow string
+	// GoalAge is how long the goal state has been standing, measured by the caller from the record's own stamp. A
+	// zero duration means the record carries no stamp, and then no age is said: an age of zero would claim the goal
+	// was set this instant, which is a fact nobody measured.
+	GoalAge time.Duration
+	// NextRow is the number of the first row of the checklist still open - where the work stands - empty when the
+	// change holds no checklist or no open row.
+	NextRow string
 	// Holder and which side of this chat it is on. Another session's counts are that session's progress.
 	Holder        string
 	HeldHere      bool
@@ -1019,6 +1034,24 @@ func goalHandsSentence(state, setBy string) string {
 	return ""
 }
 
+// goalSpan says how long a goal has been standing in the unit a reader counts projects in: minutes inside an hour,
+// whole hours inside a day, whole days beyond that. Ten seconds of a standing goal is said as "under a minute", not
+// as a bare figure of seconds, because the record's second is not a precision the reader's question was asking for.
+func goalSpan(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return ""
+	case d < time.Minute:
+		return "under a minute"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
+}
+
 // StatusWorkAnswer composes the part of the /status answer that speaks about a project's work. An empty answer
 // means there is nothing to say - the project holds no open change - and the caller leaves the answer it had,
 // so a quiet project reads to its reader exactly as it did before these lines existed.
@@ -1046,6 +1079,16 @@ func StatusWorkAnswer(w StatusWork) string {
 		lines = append(lines, fmt.Sprintf(Sentence(StatusGoalLine), state))
 		if hands := goalHandsSentence(w.GoalState, w.GoalSetBy); hands != "" {
 			lines = append(lines, hands)
+		}
+		if span := goalSpan(w.GoalAge); span != "" {
+			if w.GoalState == "active" {
+				lines = append(lines, fmt.Sprintf(Sentence(StatusGoalAgeLine), span))
+			} else {
+				lines = append(lines, fmt.Sprintf(Sentence(StatusGoalRestAgeLine), span))
+			}
+		}
+		if w.NextRow != "" {
+			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalStandingLine), w.NextRow))
 		}
 		if len(w.GoalHands) > 0 {
 			lines = append(lines, fmt.Sprintf(Sentence(StatusGoalHandsLine), strings.Join(w.GoalHands, ", ")))

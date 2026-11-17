@@ -19,6 +19,7 @@ import (
 	"log"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -45,6 +46,10 @@ type WorkChange struct {
 	GoalSetBy    string
 	GoalHands    []string
 	BlockedOnRow string
+	// GoalSetAt is the moment the record stamps on the goal state, and the zero time means the record carries no
+	// stamp at all - a record written before the field existed, or no goal. The age a reader is told is measured from
+	// this moment, which is the only age the record can answer for.
+	GoalSetAt time.Time
 	// Next is the first row of the checklist still open, with the Verify line the row carries and the files and
 	// notes the work record attaches to it. A nil Next is the seam saying there is nothing to carry, which is a
 	// different fact from a seam that was never asked - and the difference is what the caller writes down.

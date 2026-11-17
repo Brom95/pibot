@@ -3788,6 +3788,8 @@ func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
 		Share:         answer.Change.Share,
 		GoalState:     answer.Change.GoalState,
 		GoalSetBy:     answer.Change.GoalSetBy,
+		GoalAge:       goalAgeOf(answer.Change.GoalSetAt),
+		NextRow:       nextRowNumber(answer.Change.Next),
 		GoalReason:    answer.Change.GoalReason,
 		GoalHands:     answer.Change.GoalHands,
 		BlockedOnRow:  answer.Change.BlockedOnRow,
@@ -3795,6 +3797,27 @@ func (b *Bot) statusWorkAnswer(ctx context.Context, chatID int64) string {
 		HeldHere:      answer.HeldHere,
 		HeldElsewhere: answer.HeldElsewhere,
 	})
+}
+
+// goalAgeOf measures how long the record's goal state has been standing. A record with no stamp, and a stamp lying
+// in the future, both answer no duration: the wording says no age rather than inventing one.
+func goalAgeOf(setAt time.Time) time.Duration {
+	if setAt.IsZero() {
+		return 0
+	}
+	d := time.Since(setAt)
+	if d < 0 {
+		return 0
+	}
+	return d
+}
+
+// nextRowNumber is the number of the row the work stands on, and no row at all when the seam answered none.
+func nextRowNumber(row *manager.WorkRow) string {
+	if row == nil {
+		return ""
+	}
+	return row.ID
 }
 
 // HandleInfo answers /info with the working directory and binary version.
