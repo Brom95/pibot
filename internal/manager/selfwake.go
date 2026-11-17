@@ -313,6 +313,65 @@ func (m *Manager) selfWakeOwedFor(conv contract.ConversationID) bool {
 // Two states keep their process, and both are readings the centre already holds elsewhere: a session inside its
 // compaction clock, which holds minutes of local work nothing can resume (cutValveOpen's rule), and a detached
 // session, whose process the reader is holding rather than the centre.
+// selfRestartActedFile names the record of which accepted ask this bridge has already answered by ending a host and
+// raising a fresh one. It sits beside the marker for the reason the wake debt sits there too: the fact has to outlive
+// the process that learned it. Measured 2026-11-17, the ask of 13:25:27 ended one host at 13:26:05 and the fresh host
+// raised by that very act at 13:29:35, because the only memory of the first act was a field of the Session object the
+// act killed (selfRestartActedAt), and the process the act raised answers as a new Session with that field empty.
+func selfRestartActedFile(dir string) string {
+	marker := selfRestartMarkerFile(dir)
+	if marker == "" {
+		return ""
+	}
+	return strings.TrimSuffix(marker, ".json") + ".acted.json"
+}
+
+// selfRestartActedRecord is that fact: the ask's own stamp, and the moment the bridge answered it.
+type selfRestartActedRecord struct {
+	AskAtMs int64 `json:"askAtMs"`
+	WhenMs  int64 `json:"whenMs"`
+}
+
+func readSelfRestartActed(dir string) (selfRestartActedRecord, bool) {
+	path := selfRestartActedFile(dir)
+	if path == "" {
+		return selfRestartActedRecord{}, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return selfRestartActedRecord{}, false
+	}
+	var rec selfRestartActedRecord
+	if err := json.Unmarshal(raw, &rec); err != nil || rec.AskAtMs <= 0 {
+		return selfRestartActedRecord{}, false
+	}
+	return rec, true
+}
+
+func writeSelfRestartActed(dir string, rec selfRestartActedRecord) bool {
+	path := selfRestartActedFile(dir)
+	if path == "" {
+		return false
+	}
+	body, err := json.Marshal(rec)
+	if err != nil {
+		return false
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return false
+	}
+	return os.WriteFile(path, body, 0o600) == nil
+}
+
+// wakeAlreadySpentFor answers whether the wake-up an ask owes has already been handed to a run that reached the
+// conversation. The debt sits beside the marker and carries its spent stamp; the marker's own window says only that
+// the ask is recent. Measured at 13:29:36, the ask of 13:25:27 was named "owed to the next process" although its
+// wake-up had been spent one second earlier on the answer the run it opened carried.
+func wakeAlreadySpentFor(dir string, at time.Time) bool {
+	rec, ok := readSelfWakeRecord(dir)
+	return ok && rec.AtMs == at.UnixMilli() && rec.SpentMs != 0
+}
+
 func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
 	s.mu.Lock()
 	dir, live, detached := s.Dir, s.live, s.detached
@@ -332,6 +391,13 @@ func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
 	}
 	s.selfRestartActedAt = at
 	s.mu.Unlock()
+	// The Session-level guard above only reaches the process that holds it. The record beside the marker is what the
+	// next host reads, and it is the whole of the answer to "has this ask already ended a host?".
+	if acted, ok := readSelfRestartActed(dir); ok && acted.AskAtMs == at.UnixMilli() {
+		log.Printf("pibot: self-restart ask chat=%s of %s was answered already, at %s, and the process now serving this conversation was raised by that act: one accepted ask ends one host",
+			s.ConvID, at.Format(time.RFC3339), time.UnixMilli(acted.WhenMs).Format(time.RFC3339))
+		return false
+	}
 	named := ""
 	if ask != "" {
 		named = ", the ask named: " + ask
@@ -344,6 +410,10 @@ func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
 		s.selfRestartActedAt = time.Time{}
 		s.mu.Unlock()
 		return false
+	}
+	if !writeSelfRestartActed(dir, selfRestartActedRecord{AskAtMs: at.UnixMilli(), WhenMs: now.UnixMilli()}) {
+		log.Printf("pibot: self-restart act chat=%s: the act of %s could not be recorded beside the marker, so a later host may answer the same ask again",
+			s.ConvID, at.Format(time.RFC3339))
 	}
 	return true
 }
@@ -358,6 +428,9 @@ func (s *Session) endHostForSelfRestartAsk(now time.Time) bool {
 // an earlier process, and a wake-up spoken for it would be a run the reader never asked for.
 func selfRestartAskAtExit(dir string, hostStartedAt, now time.Time) (ask string, at time.Time, owed bool) {
 	if ask, at, owed = selfRestartAsk(dir, now); owed {
+		if wakeAlreadySpentFor(dir, at) {
+			return "", time.Time{}, false
+		}
 		return ask, at, true
 	}
 	if hostStartedAt.IsZero() {
@@ -376,6 +449,9 @@ func selfRestartAskAtExit(dir string, hostStartedAt, now time.Time) (ask string,
 	}
 	at = time.UnixMilli(marker.At)
 	if at.Before(hostStartedAt) {
+		return "", time.Time{}, false
+	}
+	if wakeAlreadySpentFor(dir, at) {
 		return "", time.Time{}, false
 	}
 	return marker.Note, at, true

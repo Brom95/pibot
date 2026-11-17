@@ -1,22 +1,15 @@
 {
   "goal": {
-    "state": "blocked",
-    "reason": "The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.",
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held blocked (The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.) set by agent",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T10:27:55Z",
+    "set_at": "2026-11-17T10:36:32Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
-      {
-        "state": "interrupted",
-        "reason": "Я остановился, чтобы объяснить замер 4.2 простым языком и перезапустить процесс этого сеанса по твоему слову. Открытые строки: 4.2 (нужен твой выбор паузы) и 7.3 (живая половина ждёт нового процесса).",
-        "at": "2026-11-17",
-        "set_at": "2026-11-17T08:10:24Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
-      },
       {
         "state": "active",
         "reason": "returned to active by the closing of row 4.3",
@@ -76,6 +69,15 @@
         "reason": "Staged on purpose by this session for the live half of row 3.4, and to be lifted by the same hand as soon as the reading is in the record. The row asks whether a rest the agent set on its own judgement stands through a run the harness began; the only way to read that in this project is to have such a rest standing and then let one driven wake-up arrive against it. The restart is armed in the same run, so the wake-up prompt carries the harness tag this row added, and the expectation is exact: the goal keeps state paused, its reason and set_by agent untouched, one openspec-work-rest line names the tag as the check that stopped the clearing, and no openspec-work-cleared line is written for that run. Nothing about the work itself is at a standstill - the reading is the work.",
         "at": "2026-11-17",
         "set_at": "2026-11-17T10:25:04Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "blocked",
+        "reason": "The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:27:55Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
@@ -458,6 +460,27 @@
         "The fact the extension can read without any new state: every prompt this bridge writes itself begins with the same tag. internal/agent/pi/protocol.go:524 RestartNotice = \"[pibot] The bridge restarted your process while this session was working…\", :535 SelfWakeNotice = \"[pibot] You ended yourself: the reader's tap was accepted…\", internal/manager/run_resume.go:19 and :22 both begin the same way. The tag is the harness saying its own name, and a prompt that carries it was not written by the human side of the conversation.",
         "The trap this row must not fall into: the tag is a contract between two files in this repository, and a notice written later without it would silently become \"the reader's word\" again. So the Go side names the tag once as a constant and a test asserts every harness-written prompt begins with it, while the extension's own test asserts that a prompt carrying it leaves an agent-set rest exactly where it stands and writes the line naming the check that stopped the clearing (the shape row 4.3 put there).",
         "How the live half is taken in this project, and it was taken: a rest the agent set on its own judgement, then one driven wake-up, read from the journal - the block stands, and one rest-standing line names the tag as the reason. The rest was staged for the measurement, said so in its reason, and lifted again by the same hand that staged it once the reading was in the record; that staging is named in the row's evidence rather than left for the next session to guess."
+      ]
+    },
+    "5.8": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/selfrestart_once_test.go",
+        "internal/manager/selfrestart_end_test.go"
+      ],
+      "notes": [
+        "[\"Measured live 2026-11-17: the ask armed at 13:25:27 ended the host of this conversation at 13:26:05 (\" + '\"self-restart act chat=123456789: the accepted ask of 2026-11-17T13:25:27+03:00 still stands when its run ended and this conversation\\'s host is still answering…\"' + \"), the fresh host pid 2293857 was raised at 13:26:06 with its wake-up driven at 13:26:09, and then the same ask ended that fresh host too at 13:29:35, with a second act line naming the same stamp, a second \" + '\"self-restart exit chat=123456789: the accepted ask of 2026-11-17T13:25:27+03:00 is owed to the next process\"' + \" at 13:29:36 and a second wake-up driven at 13:29:38. One tap ended two processes and woke the conversation twice, and it would have gone on until the marker's window closed at 13:35:27, because every run that wake-up opened ended its own host at its settle.\", \"The reason is shape, not a race: endHostForSelfRestartAsk remembers its act in the Session object (selfRestartActedAt), and the host that act raised answers as a new Session with that field empty. The marker is a file, the wake debt is a file, and the act's own fact was the only one kept in memory.\", \"What the fix is: an acted record beside the marker (selfRestartActedFile, \" + '*.acted.json' + \", holding the ask's own stamp and the moment the bridge answered it), read before the act and written after a successful Revive; and wakeAlreadySpentFor, which keeps an exit from owing a wake-up whose spent stamp already names that ask. The Session-level guard stays as the fast path.\", \"The residue the record does not cover, said rather than hidden: the record is written after the fresh process is raised, so a bridge that died between the signal and the write could answer the same ask once more. A single extra act is what that leaves; a loop is what the record removes.\", \"The machine-side stop taken before any of this was written down: at about 13:31 the marker of that ask was removed from ~/.cache/pibot/self-restart by hand, a copy kept at /tmp/stopped-marker-74f158241a1ea1ac.json, because its ask had been acted twice already and the running bridge could not see that fact. That stop is not the fix and does not pretend to be.\"]}"
+      ]
+    },
+    "5.9": {
+      "files": [
+        "internal/manager/selfwake.go",
+        "internal/manager/manager.go",
+        "internal/agent/pi/live.go",
+        "internal/ui/telegram"
+      ],
+      "notes": [
+        "[\"The reader's own words at 13:36: \" + '\"Я не вижу твоих ответов с 13:18\"' + \". The window 13:17-13:37 read by folding (388 lines, 80 distinct shapes) says the same thing in the bridge's own lines: 12 telegram draft deliveries (method=sendRichMessageDraft, status=200) in the whole window, all of them between 13:17:23 and 13:18:24; and after that, six \" + '\"emit run_block chat=123456789 draft=… kind=report len=0 first=\\\"\\\"\"' + \" blocks between 13:26:28 and 13:36:32. Runs kept producing blocks (45 run_block tool_call lines, 36 thinking lines), and the chat received no answer.\", \"A separate group in the same window must not be blamed for it: 10 lines \" + '\"poll failed: Post \\\"https://api.telegram.org/bot…/getUpdates\\\": context deadline exceeded\"' + \" between 13:19:47 and 13:34:47, each answering \" + '\"retrying in 1s (failure 1)\"' + \" - the inbound path recovered every time, and the reader's own messages did arrive (his 13:36 message is what woke this session).\", \"The mechanism to separate before anything is fixed, stated as a question and not as a conclusion: the act of row 5.5 calls harness.Revive at the run's settle, and retireExitedSession finalises an in-flight draft so delivery does not hang. Whether the finalisation delivered a zero-length message, or the answer text was never assembled because the process died first, is not in these lines. The six len=0 report blocks may also be harness entries rather than prose - the next session must tell the two apart before writing the fix, or it will fix the wrong thing.\", \"What the row must make true: a run that wrote an answer has that answer delivered before its host is ended by a self-restart act. The order to ask of the act: deliver, then end. An empty run may be ended at once.\", \"Why this belongs here and not in a later change: the act is what this change added (row 5.5, commit 1a8ce09), and the first live use of it is what cut the conversation's answers - the defect is this change's, and leaving it out of this checklist would hide the cost of the feature under a closed row.\"]"
       ]
     }
   }
