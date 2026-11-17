@@ -158,12 +158,18 @@
     "5.4": {
       "files": [
         "tools/agent-extensions/workbench.ts",
-        "internal/manager/manager.go"
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
         "Measured 2026-11-17 06:50: a 90-minute journal window read whole (2,722 lines) carries 4 lines with the string openspec-work-loop, all four quoting this session's own thinking in run_block lines, and none of the decision lines the boundary logging emits - so the handler is registered and never called.",
         "The host that produced that window (started 06:00) ran the copy with the logging: md5 fe54dede6f649c10d0e7e930d5562b26, commit b3b8703, installed before the host began. The neighbouring agent_settled handler of the same activate() does reach the journal as pi stderr lines, so logging is not the fault.",
-        "Two causes to separate, in this order: pi 1.5.2 not delivering agent_before_settle to this extension, or the bridge ending a turn's run as aborted so pi skips the actionable boundary - the second is a Go-side question in internal/manager."
+        "Two causes to separate, in this order: pi 1.5.2 not delivering agent_before_settle to this extension, or the bridge ending a turn's run as aborted so pi skips the actionable boundary - the second is a Go-side question in internal/manager.",
+        "The probe is written and measured: agent_end, agent_before_settle and agent_settled each log one arrival line at the entry, before their guards. Red first: the new test failed with \"the extension subscribes to agent_end: tool_call, before_agent_start, agent_before_settle, agent_settled\" - there was no agent_end subscription at all. Green: 265 of 265 extension tests, commit e5ac063, installed copy byte-identical (md5 9d0a79cd33d895be6cdbd00b5b3f8eef).",
+        "The host answering this session (pid 2094894) started at 09:19:27 local, before the probe was written at 09:27, so it cannot emit arrival lines: a 25-minute window read with the fixed string \"openspec-settle:\" answered 2 lines, and both are this session's own thinking quoted inside run_block lines. That is the control reading - it says the probe's lines will be new, not already present.",
+        "For the window that already exists: the copy this host loaded (md5 b7fa7ab0189329a298a98f6ae6a0bebb, written 09:06:24) logs a decision line on every boundary path - the canContinue-false case and every decide() outcome - and the run of this session that ended at 09:25:52 wrote no openspec-work-loop line. Arrival therefore implies a line; the absence of a line for that run says the actionable boundary was not handed that run.",
+        "The two arrival lines of the old host (pid 2002334) at 09:19:25 both read \"openspec-work-loop: none - pi says this conversation cannot continue (canContinue false), so the boundary is not reached\", two seconds before the new host began: the handler is reachable, and pi closes the option to continue at that moment.",
+        "Counting trap for whoever reads next: the bridge quotes this session's own words into run_block lines (kind=thinking, first=\"...\"), and those lines match a plain fixed string of the pattern being counted. Read with anchor:true as well as without, and report both numbers; the pair differs by exactly the payload quotes.",
+        "Door calls are countable in the same journal: emit run_block ... kind=tool_call ... first=\"openspec_work\" appears twice per call (call=open and call=returned), so the number of door calls in a run is the count of the call=open lines, not the count of matching lines."
       ]
     },
     "6.1": {
@@ -196,7 +202,11 @@
       ],
       "notes": [
         "The cheap seam for 'touched nothing' is the conversation the handler is given: count the OpenSpec door calls in it, rather than inventing a new session state the harness would have to keep.",
-        "This row is what makes the reminder provable after the fact: without a journal line the reminder is a claim in a description."
+        "This row is what makes the reminder provable after the fact: without a journal line the reminder is a claim in a description.",
+        "Measured 09:19-09:38 local in this host (pid 2094894): its first run was met with the briefing (line at 09:19:30: \"openspec-work-briefing: work-resumes-on-the-readers-word - the state of the work handed to this session's first run, unasked\"), and no openspec-work-reminder line appears up to 09:38. That absence is correct, not the failure this row hunts: the first run called openspec_work, so the next run is met with nothing.",
+        "The counting this row asks for needs two door-free turns in one host: the first door-free run is met with reminder 1, the following run with reminder 2, and the reading then says reminder lines == runs whose predecessor made no door call. Keep such a pair of turns free of openspec_* calls (git, node, service_journal are free of it).",
+        "Per-run door-call evidence in the same journal: emit run_block ... kind=tool_call ... first=\"openspec_work\" writes two lines per call (call=open and call=returned), so the number of door calls a run made is the count of call=open lines.",
+        "The reminder's own gate to keep in mind while counting: it is handed only when the change's goal is active, so a run that set the goal to interrupted, paused or blocked is met with nothing by design (row 6.1's rule), and that quietness is not a counting mismatch."
       ]
     },
     "6.4": {

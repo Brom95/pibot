@@ -449,7 +449,7 @@ export function makeWorkState(): WorkState {
 // What the settle boundary hands the decision, as plain data: where the run works, which change this session
 // took, whether the run was aborted, and the conversation - which is the only place a question to the reader
 // can be seen, and the only honest source for whether it has been answered.
-export type BoundaryFacts = { project?: string; change?: string; aborted?: boolean; messages?: unknown[] };
+export type BoundaryFacts = { project?: string; change?: string; aborted?: boolean; messages?: unknown[]; piClosesOption?: boolean };
 
 // The three answers the boundary can take: ask for one further turn with this entry, stop the pushing and say
 // which end it took, or ask for nothing at all.
@@ -522,6 +522,12 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 		if (a.kind === "continue") line = "openspec-work-loop: continue - " + a.say + "; one further turn asked for";
 		else if (a.kind === "end") line = "openspec-work-loop: the pushing ends - " + a.say;
 		else line = "openspec-work-loop: none - " + a.say;
+		// Row 5.3 of work-resumes-on-the-readers-word: pi's canContinue flag describes the context at the moment it
+		// was computed - before the boundary's drafts - and pi re-checks it after they are committed
+		// (dist/core/agent-session.js:683 and 1641). It is carried into the same line as the decision the state of
+		// the work took, so one journal line holds both facts and a reading cannot confuse the loop's own end with
+		// pi's closed option.
+		if (facts && facts.piClosesOption) line += " (pi reported canContinue false at this boundary)";
 		deps.log(line);
 			return a;
 	};
@@ -2094,17 +2100,18 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		const push = boundaryContinue(deps, work);
 		pi.on("agent_before_settle", async (event: any, ctx: any) => {
 			deps.log("openspec-settle: agent_before_settle reached");
-			if (event && event.context && event.context.canContinue === false) {
-				// pi itself closed the option to continue. That is a decision the boundary did not get to make,
-				// and it is the one a reader asks about when the work stood still: write it, and say where it came
-				// from - the harness, not the state of the work.
-				deps.log("openspec-work-loop: none - pi says this conversation cannot continue (canContinue false), so the boundary is not reached");
-				return undefined;
-			}
+			// Row 5.3 of work-resumes-on-the-readers-word: this handler used to end itself on pi's flag before it
+			// read the state of the work. Measured 2026-11-17 at 09:43:52 (pid 2112596, one bridge-driven turn): the
+			// arrival lines for agent_end, agent_before_settle and agent_settled all came in the same second, so the
+			// boundary is delivered; and pi computes canContinue from the context before the boundary's drafts, then
+			// re-checks it after they are committed. The entry this loop appends is a custom_message, which is what
+			// makes the context runnable - so pi's first flag is a fact to carry in the line, and the decision belongs
+			// to the work and its record. A real refusal from pi is still reported by pi itself, in its own words.
 			const got = await push({
 				project: (ctx && ctx.cwd) || "",
 				change: work.heldChange,
 				messages: (event && event.context && event.context.contextMessages) || [],
+				piClosesOption: !!(event && event.context && event.context.canContinue === false),
 			});
 			if (got.kind !== "continue" || !got.entry) return undefined;
 			// The decider writes the one line this decision deserves; the handler adds nothing, so a quiet run

@@ -2508,3 +2508,39 @@ test("the extension writes an arrival line for each settle event, at the entry a
 	logged = f.calls.log.join("\n");
 	assert.match(logged, /openspec-settle: agent_settled/, "the final boundary writes that it arrived: " + logged);
 });
+
+// Row 5.3 of work-resumes-on-the-readers-word: the cause of "no further turn was ever asked for" is named by a
+// reading, not assumed. Measured 2026-11-17 at 09:43:52 (pid 2112596, one bridge-driven turn): agent_end,
+// agent_before_settle and agent_settled all reached, in the same second, and the boundary decision line said
+// canContinue false. pi's own code computes that flag from the context before the boundary's drafts and re-checks
+// it after they are committed (dist/core/agent-session.js:683 and 1641), and the entry this loop hands is a
+// custom_message - the thing that makes the context runnable. So the handler treats pi's first flag as a fact to
+// carry, not as a verdict that ends the loop before the work is even read.
+test("a boundary where pi reports canContinue false is decided from the state of the work, and the line says both (5.3)", async () => {
+	const f = fakeDeps();
+	const handlers = {};
+	const root = workProject("delta-change", { work: { goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17", holder: "s" } } });
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers[name] = h; } }, f.deps);
+	const out = await handlers.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: false } }, { cwd: root });
+	assert.ok(out && out.continue === true, "the further turn is asked for, because the entry appended here is the runnable context pi was missing: " + JSON.stringify(out));
+	const handed = (out.entries || []).filter((e) => e.customType === "openspec-work-next-task");
+	assert.equal(handed.length, 1, "exactly one entry is appended: " + JSON.stringify(out.entries));
+	assert.match(handed[0].content, /row 1\.2/, "and it carries the row the work stands on: " + String(handed[0].content).slice(0, 220));
+	const logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-work-loop: continue - .*one further turn asked for/, "the decision line names the decision taken: " + logged);
+	assert.match(logged, /canContinue false/, "and it says pi reported the flag false at this boundary: " + logged);
+
+	// The flag is carried, not swallowed: a boundary that decides to end says so beside pi's flag too, so a reading
+	// can tell the loop's own end from pi's closed option.
+	const done = fakeDeps();
+	const doneRoot = workProject("zeta-change", { tasks: WORK_TASKS.replace(/- \[ \] 1\.2/, "- [x] 1.2").replace(/- \[ \] 1\.3/, "- [x] 1.3").replace(/- \[ \] 1\.4/, "- [x] 1.4"), work: { goal: { state: "active", reason: "working", at: "2026-11-17" } } });
+	const handlers2 = {};
+	activate({ registerTool: () => undefined, on: (name, h) => { handlers2[name] = h; } }, done.deps);
+	const closed = await handlers2.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: false } }, { cwd: doneRoot });
+	assert.ok(closed === undefined || !closed.continue, "a change with every row closed asks for nothing: " + JSON.stringify(closed));
+	const logged2 = done.calls.log.join("\n");
+	assert.match(logged2, /openspec-work-loop: the pushing ends - .*every row of this change is closed/, "and says which end it took: " + logged2);
+	assert.match(logged2, /canContinue false/, "with pi's flag named beside that end: " + logged2);
+	rmSync(root, { recursive: true, force: true });
+	rmSync(doneRoot, { recursive: true, force: true });
+});
