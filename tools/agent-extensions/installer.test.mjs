@@ -304,8 +304,12 @@ test("what the installer writes is what pi loads: the installed entry point regi
 		// The workbench is the extension this repository adds tools to: it carries the OpenSpec verbs and the one
 		// restart a run is allowed to reach (restart_own_host, change the-agent-restarts-its-own-host). A later run
 		// that measures a habit of the shell may add a tool here or rewrite the description of one the host already
-		// declares. The names below are the contract the loader test holds to.
-		workbench: ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"],
+		// declares. The names below are the contract the loader test holds to. The list carries deferred doors too,
+		// because registration is what the loader test checks: `agent_surface` (row 3.1 of agent-tool-surface-rework)
+		// is registered with exposure "deferred", so an old session's recorded loadout will not name it while a new
+		// session and any codemode script will - measured 2026-11-18, one script call reached the deferred stores
+		// door with no search at all.
+		workbench: ["agent_surface", "openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"],
 		"user-ask": ["ask_user_question"],
 	};
 	for (const name of Object.keys(EXPECTED)) {

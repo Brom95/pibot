@@ -85,6 +85,29 @@ fi
 # A command part is called with the verb and nothing else: each step finds its own place to work through the
 # environment pi and pi-lens already agree on (PI_CODING_AGENT_DIR, PILENS_CONFIG_PATH, PI_LENS_HOME), so a
 # reader who moved one of those directories moves the whole layer with it.
+# The record of what this layer installed and from where, in the shape tools/agent-extensions/install.sh and
+# tools/agent-skills/install.sh already keep: `installedPath<TAB>sha256<TAB>sourcePath`, one line per destination,
+# newest write winning. It exists so that the installed surface can answer where it came from: a session in another
+# repository that finds a defect in a file installed by this layer has no door that writes rows back here, and
+# without this line its only choice is to search the filesystem - or to fix the installed copy and lose the fix on
+# the next install (measured 2026-11-17: two defects fixed in the installed copy, the row that found them naming no
+# source). The name is held until the arguments are read, because `--agent-dir` moves the whole installation and a
+# record left at the default path would describe a directory this run never wrote.
+RECORD="${AGENT_DIR}/.pibot-installed"
+sha_of() { sha256sum "$1" | cut -d' ' -f1; }
+record_note() {
+  local tmp="${RECORD}.tmp.$$"
+  if [[ -f "${RECORD}" ]]; then
+    awk -F'\t' -v d="$1" '$1 != d' "${RECORD}" > "${tmp}"
+  else
+    : > "${tmp}"
+  fi
+  printf '%s\t%s\t%s\n' "$1" "$(sha_of "$2")" "$2" >> "${tmp}"
+  mv "${tmp}" "${RECORD}"
+}
+
+# The record belongs to the destination, so it is named after the arguments are read: `--agent-dir` moves the whole
+# installation, and a record left at the default path would describe a directory this run never wrote.
 declare -a PARTS=(
   "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads"
   "build|gopls|golang.org/x/tools/gopls@v0.24.0|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server, pinned to v0.24.0 (the version this repository was worked against, read off its own version line on 2026-11-10): without it a session reads no Go types and pi-lens says tool-not-found; a machine that already has a binary at that place is left alone"
@@ -260,6 +283,14 @@ for part in "${PARTS[@]}"; do
       fi
       ;;
   esac
+
+  # Row 3.1 of agent-tool-surface-rework: the copy is recorded only when the bytes on disk are the bytes of this
+  # repository, so the map never claims a provenance it did not write. A `file` part only: a `link` part points at
+  # a program this machine built itself, and a `build` part at a version this layer pinned - neither has a source
+  # path here to point a fix at, and the answer says so rather than inventing one.
+  if [[ "${VERB}" == "install" && "${kind}" == "file" && -f "${dest}" && -f "${src}" ]] && cmp -s "${src}" "${dest}"; then
+    record_note "${dest}" "${src}"
+  fi
 done
 
 if [[ "${VERB}" == "check" ]]; then

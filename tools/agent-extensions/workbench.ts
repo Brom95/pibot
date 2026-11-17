@@ -78,6 +78,12 @@ export type Deps = {
 	/** The session this process belongs to, as pi names it. The work record names it as the holder of a change,
 	 * so another chat can be told who took the change. Empty when the harness has no session to name. */
 	sessionId: () => string;
+	/** The installers' own records of what they installed and from where, one entry per machine-wide surface
+	 * (row 3.1 of agent-tool-surface-rework). Each file holds `installedPath<TAB>sha256<TAB>sourcePath` lines: the
+	 * shape tools/agent-extensions/install.sh and tools/agent-skills/install.sh already keep, and which
+	 * tools/agent-environment/agent-env.sh now keeps for the rules file too. A test points this at a fixture.
+	 * The door below only reads these; it never guesses a path of its own. */
+	surfaceRecords: () => { surface: string; path: string }[];
 };
 
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -179,6 +185,18 @@ export function defaultDeps(): Deps {
 		callTimeoutMs: envInt("PIBOT_OPENSPEC_TIMEOUT_MS", DEFAULT_CALL_TIMEOUT_MS),
 		maxAnswerChars: envInt("PIBOT_OPENSPEC_MAX_ANSWER", DEFAULT_MAX_ANSWER_CHARS),
 		sessionId: () => process.env.PI_SESSION_ID || "",
+		// The same three directories the installers of this machine write into, in the same convention they use:
+		// install.sh installs extensions under `${PI_CONFIG_DIR:-~/.pi/agent}/extensions` and each installer leaves
+		// its `.pibot-installed` record beside the files it wrote. PI_CODING_AGENT_DIR is what the machine's own
+		// environment layer passes as `--agent-dir`, so the rules-file record is read from where it was written.
+		surfaceRecords: () => {
+			const agentDir = process.env.PI_CONFIG_DIR || process.env.PI_CODING_AGENT_DIR || join(process.env.HOME || "", ".pi/agent");
+			return [
+				{ surface: "extension files", path: join(agentDir, "extensions", ".pibot-installed") },
+				{ surface: "skills", path: join(agentDir, "skills", ".pibot-installed") },
+				{ surface: "rules file", path: join(agentDir, ".pibot-installed") },
+			];
+		},
 		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
 		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
 		// working in one directory share one window, and the refusal says so.
@@ -1987,7 +2005,10 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			" be read. The reading anchors on the line's own text by default: a match" +
 			" inside quoted payload material is dropped, and the answer names how many" +
 			" it dropped - without that guard a grep once answered 1 for a closing that" +
-			" had never happened.",
+			" had never happened. Where the machine's own installed agent files - the" +
+			" extension, the skills, the rules file - come from is `agent_surface`, not" +
+			" this tool: that door names the source checkout and the installed-to-source" +
+			" map.",
 		promptSnippet: "Read a systemd unit's journal and running artifact: measured counts, bounded lines, folded repetition, and whether the restart would carry what is on disk.",
 		promptGuidelines: [
 			"service_journal answers what a unit's journal says and what artifact its process runs; it never starts, stops or restarts anything, and the tool cannot be asked to do that.",
@@ -2033,7 +2054,48 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		},
 	};
 
-	return [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool];
+	// Where the machine's own installed agent files come from. Deferred on purpose (decision 6 of this change):
+	// the question is asked when a session is carrying a finding against an installed copy, not on every request,
+	// and a deferred door is reachable from a codemode script the moment it is registered - measured the same day,
+	// one script call answered the deferred stores question with no search at all.
+	const agentSurfaceDoor = {
+		name: "agent_surface",
+		label: "Name the checkout the installed agent surface was built from",
+		description:
+			"The machine-wide agent surface - the extension files, the skills and the" +
+			" rules file a session runs on - read out of the installers' own records: the" +
+			" source checkout the copies came from, said to be present or absent, and for" +
+			" each surface one counted line and one line per installed file, marked same," +
+			" differs (edited after install), not installed (the record names it and the" +
+			" disk does not hold it) or source gone (the checkout no longer carries it)." +
+			" Nothing is written here and no path is guessed: a checkout this machine does" +
+			" not hold is reported absent, because an invented path sends a session to edit" +
+			" the wrong tree. Measured 2026-11-17: two defects were fixed in installed" +
+			" copies of this surface while the row that found them named no source, and the" +
+			" next install would have replaced the fix with the old bytes. The map comes from" +
+			" the installers' own records - `tools/agent-extensions/install.sh` for the" +
+			" extension files, `tools/agent-skills/install.sh` for the skills," +
+			" `tools/agent-environment/agent-env.sh` for the rules file - so the answer is as" +
+			" current as the last install run, and it names the record each line came from." +
+			" A session in another project that finds a defect in an installed copy carries" +
+			" this answer's checkout path and map line in its own row notes, so the fix" +
+			" reaches the source instead of dying in the copy the next install replaces.",
+		promptSnippet: "Where the machine's own installed agent files come from: the source checkout and the installed-to-source map, read from the installers' records.",
+		promptGuidelines: [
+			"agent_surface answers where an installed copy came from and writes nothing; a checkout that is not on the machine comes back absent rather than a guessed path.",
+			"A defect found in an installed copy is a defect in the source it came from: carry the checkout path and the map line into the notes of the row that found it.",
+		],
+		parameters: {
+			type: "object",
+			properties: {
+				surface: { type: "string", description: "One surface by name - extension files, skills, rules file - to answer that map alone. Leave it out for all three." },
+			},
+		},
+		execute: async (_id: string, params: Record<string, unknown>) => surfaceMapAnswer(deps, params || {}),
+		exposure: "deferred",
+	};
+
+	return [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool, agentSurfaceDoor];
 }
 
 /**
@@ -2090,6 +2152,116 @@ export function agentSurfaceInfo(): { dir: string; files: { path: string; md5: s
 		if (b && Number.isFinite(ticks)) processStartMs = (Number(b[1]) + ticks / 100) * 1000;
 	} catch { processStartMs = null; }
 	return { dir, files, pid: String(process.pid), processStartMs };
+}
+
+// The installed-to-source map, read out of the installers' own records (row 3.1 of agent-tool-surface-rework).
+//
+// A session working in some other repository can hit a defect in the extension, a skill or the rules file this
+// machine installed, and it holds no door that writes rows back into the repository that owns them. Measured
+// 2026-11-17: two defects were fixed in the installed copy of the surface while the row that found them carried no
+// source path, so the fix had nowhere to travel and the next install would have replaced it. The map is the
+// installers' - each leaves `installedPath<TAB>sha256<TAB>sourcePath` lines beside what it wrote - and this reading
+// only repeats them: the sha column is quoted, never re-derived, and a checkout the records name that this machine
+// does not hold comes back absent. An invented path would send a session to edit the wrong tree, which is the one
+// outcome the row exists to prevent.
+function surfaceMapAnswer(deps: Deps, params: Record<string, unknown>): ReturnType<typeof textResult> {
+	const wanted = String((params && params.surface) || "");
+	const declared = deps.surfaceRecords();
+	const records = wanted ? declared.filter((r) => r.surface === wanted) : declared;
+	const lines: string[] = ["agent surface: where the installed extension files, skills and rules file of this machine came from"];
+	const refused = (body: string, details: Record<string, unknown>) => textResult(lines.concat(body).join("\n"), details);
+	if (!records.length) return refused(`no installer record covers a surface called "${wanted}". The surfaces this machine declares: ${declared.map((r) => r.surface).join(", ")}`, { checkout: null, surfaces: [] });
+
+	const read = records.map((r) => {
+		let text: string | null = null;
+		try { text = deps.readFile(r.path); } catch { text = null; }
+		return { surface: r.surface, path: r.path, text: text };
+	});
+	const readable = read.filter((r) => r.text !== null);
+	if (!readable.length) {
+		return refused(`no installer record to read: ${read.map((r) => `${r.surface} at ${r.path}`).join("; ")}`, { checkout: null, surfaces: [] });
+	}
+
+	lines.push("source checkout: derived from the source paths the records name, and checked against this machine; the fix belongs to that tree, not to the installed copies");
+	const sources: string[] = [];
+	const surfaces: Record<string, unknown>[] = [];
+	for (const record of readable) {
+		const entries = String(record.text).split("\n").filter((l) => l.trim()).map((l) => l.split("\t")).filter((c) => c.length >= 3).map((c) => {
+			const installed = c[0];
+			const source = c[2];
+			sources.push(source);
+			return { installed: installed, source: source, status: surfaceEntryStatus(deps, installed, source) };
+		});
+		const counts = new Map<string, number>([["same", 0], ["differs", 0], ["not installed", 0], ["no source in this checkout", 0], ["source gone", 0]]);
+		for (const e of entries) {
+			if (e.status === "same") counts.set("same", (counts.get("same") || 0) + 1);
+			else if (e.status === "differs") counts.set("differs", (counts.get("differs") || 0) + 1);
+			else if (e.status === "source gone") counts.set("source gone", (counts.get("source gone") || 0) + 1);
+			else {
+				// One count for every file the disk does not hold, and a second count inside it for the lines that
+				// cannot be brought back: the record is history, and a reader who is told only "not installed" will run
+				// an installer that has nothing to install from.
+				counts.set("not installed", (counts.get("not installed") || 0) + 1);
+				if (e.status === SURFACE_NO_SOURCE) counts.set("no source in this checkout", (counts.get("no source in this checkout") || 0) + 1);
+			}
+		}
+		const shown = entries.slice(0, 12);
+		lines.push(`${record.surface}: ${entries.length} ${entries.length === 1 ? "line" : "lines"}, same ${counts.get("same")}, differs ${counts.get("differs")}, not installed ${counts.get("not installed")} (of which no source in this checkout ${counts.get("no source in this checkout")}), source gone ${counts.get("source gone")} (record ${record.path})`);
+		for (const e of shown) lines.push(`  ${e.status}: ${e.installed} <- ${e.source}`);
+		if (entries.length > shown.length) lines.push(`  ... and ${entries.length - shown.length} more: ask again with surface=${record.surface} and raise nothing, the count above is the whole list`);
+		surfaces.push({ surface: record.surface, record: record.path, lines: entries.length, counts: Object.fromEntries(counts) });
+	}
+
+	const checkout = commonSourceDir(deps, sources);
+	const present = checkout ? deps.existsDir(checkout.replace(/ \(the recorded sources share .*\)$/, "")) : false;
+	lines.splice(1, 1, `source checkout: ${checkout ?? "unknown - the records name no source path"} (${present ? "present" : "absent - this machine does not hold that checkout; the records name it and nothing here invents a path"})`);
+	lines.push("Compared byte for byte against the source as it stands now; the sha column each record carries is the digest the installer wrote when it copied. Nothing was written here.");
+	return textResult(lines.join("\n"), { checkout: checkout, present: present, surfaces: surfaces });
+}
+
+// One record line, classified. Order matters: a destination the disk does not hold is reported first, since that is
+// the state a reader can act on (install it), and a source the checkout no longer carries is the state that means
+// the copy on disk is an orphan of an older revision.
+function surfaceEntryStatus(deps: Deps, installed: string, source: string): string {
+	let installedBytes: string | null = null;
+	let sourceBytes: string | null = null;
+	try { installedBytes = deps.readFile(installed); } catch { installedBytes = null; }
+	try { sourceBytes = deps.readFile(source); } catch { sourceBytes = null; }
+	if (installedBytes === null) return sourceBytes === null ? SURFACE_NO_SOURCE : "not installed";
+	if (sourceBytes === null) return "source gone";
+	return installedBytes === sourceBytes ? "same" : "differs";
+}
+
+// The word for a record line the disk does not hold and the checkout cannot supply either - a line of history an
+// older install left behind. Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13
+// skill lines were in this state (extensions and skills this repository has since renamed or removed), and the
+// answer called them simply "not installed", which reads as work to do.
+const SURFACE_NO_SOURCE = "not installed (no source in this checkout)";
+
+// The longest directory path shared by every recorded source. For a one-line record that is the directory of that
+// one source, and the answer says so by naming the path it checked: the point is not a tidy repository root, it is
+// a path the reader can cd into, or an honest statement that it is not there.
+function commonSourceDir(deps: Deps, paths: string[]): string | null {
+	if (!paths.length) return null;
+	const parts = paths.map((p) => p.split("/"));
+	let shared = parts[0].slice(0, -1);
+	for (const p of parts) {
+		let i = 0;
+		while (i < shared.length && i < p.length - 1 && shared[i] === p[i]) i++;
+		shared = shared.slice(0, i);
+	}
+	const joined = shared.join("/") || "/";
+	// The common directory of the recorded sources is the deepest path the records prove. Where that directory sits
+	// inside a git checkout, the checkout itself is the tree a fix belongs to, so it is named as well - but only when
+	// a `.git` directory is actually seen above it: the alternative is a root guessed from the shape of the path.
+	let root = joined;
+	for (let hop = 0; hop < 5; hop++) {
+		const parent = root.replace(/\/[^/]*\/?$/, "") || "/";
+		if (parent === root || parent === "/") break;
+		if (!deps.existsDir(join(parent, ".git"))) break;
+		root = parent;
+	}
+	return root === joined ? joined : `${root} (the recorded sources share ${joined})`;
 }
 
 export function makeHostRestartState(): HostRestartState {

@@ -1,0 +1,200 @@
+// Row 3.1 of agent-tool-surface-rework: the installed agent surface has to say where its own files come from.
+//
+// A session working in some other project can hit a defect in the extension, a skill or the rules file installed on
+// this machine, and it has no door that writes rows back into this repository. Without an answer naming the source
+// checkout, the fix is found in the installed copy and dies there; with one, the session records the source path in
+// its own row notes and the fix reaches the tree it belongs to. That was measured on 2026-11-17: two defects were
+// fixed in the installed copy while the row that found them carried no source path at all.
+//
+// The map belongs to the installers: tools/agent-extensions/install.sh and tools/agent-skills/install.sh each keep a
+// `.pibot-installed` record of `installedPath<TAB>sha256<TAB>sourcePath`, and tools/agent-environment/agent-env.sh
+// keeps the same shape for the rules file it copies. The door below only reads those records out; it invents no path,
+// and when the checkout the records name is not on the machine it says absent.
+//
+//   node --test tools/agent-extensions/surface-provenance.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildTools, makeDeps } from "./workbench.ts";
+
+const HERE = import.meta.dirname;
+const REPO = join(HERE, "..", "..");
+const ENV_SH = join(REPO, "tools/agent-environment/agent-env.sh");
+
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+
+function put(root, rel, bytes) {
+	const at = join(root, rel);
+	mkdirSync(join(at, ".."), { recursive: true });
+	writeFileSync(at, bytes);
+	return at;
+}
+
+// A fixture machine: a source checkout, an installed tree, and the installers' records joining them. The four states
+// the answer has to tell apart are all present: one file matching its source, one hand-edited after install, one the
+// record names but the disk does not hold, and one whose source has left the checkout.
+function fixture() {
+	const src = mkdtempSync(join(tmpdir(), "provenance-src-"));
+	const inst = mkdtempSync(join(tmpdir(), "provenance-inst-"));
+	put(src, "tools/agent-extensions/workbench.ts", "SOURCE WORKBENCH\n");
+	put(src, "tools/agent-rules/AGENTS.md", "SOURCE RULES\n");
+	put(src, "tools/agent-skills/keep/SKILL.md", "SOURCE SKILL\n");
+
+	put(inst, "extensions/workbench/index.ts", "SOURCE WORKBENCH\n");
+	put(inst, "skills/keep/SKILL.md", "HAND EDITED AFTER INSTALL\n");
+	// inst/AGENTS.md: the record names it, the disk does not hold it, and the source is still in the checkout.
+	// inst/extensions/git-history/index.ts: neither the disk nor the checkout holds it any more - a line of history,
+	// and saying only "not installed" would send a reader to install something the source tree cannot build.
+	put(inst, "skills/dropped/SKILL.md", "ORPHAN STILL ON DISK\n");
+
+	const records = [
+		{
+			surface: "extension files",
+			path: put(inst, "extensions/.pibot-installed", [
+				`${join(inst, "extensions/workbench/index.ts")}\t${sha("SOURCE WORKBENCH\n")}\t${join(src, "tools/agent-extensions/workbench.ts")}`,
+				`${join(inst, "skills/dropped/SKILL.md")}\t${sha("ORPHAN STILL ON DISK\n")}\t${join(src, "tools/agent-skills/dropped/SKILL.md")}`,
+				`${join(inst, "extensions/git-history/index.ts")}\t${sha("GONE BOTH SIDES\n")}\t${join(src, "tools/agent-extensions/git-history.ts")}`,
+			].join("\n") + "\n"),
+		},
+		{
+			surface: "skills",
+			path: put(inst, "skills/.pibot-installed", `${join(inst, "skills/keep/SKILL.md")}\t${sha("SOURCE SKILL\n")}\t${join(src, "tools/agent-skills/keep/SKILL.md")}\n`),
+		},
+		{
+			surface: "rules file",
+			path: put(inst, ".pibot-installed", `${join(inst, "AGENTS.md")}\t${sha("SOURCE RULES\n")}\t${join(src, "tools/agent-rules/AGENTS.md")}\n`),
+		},
+	];
+	return { src, inst, records };
+}
+
+async function answer(records) {
+	const tools = buildTools(makeDeps({ surfaceRecords: () => records }));
+	const door = tools.find((t) => t.name === "agent_surface");
+	assert.ok(door, "no agent_surface door: the installed surface cannot say where its files come from");
+	const res = await door.execute("p1", {});
+	// The shape pi renders, not the shape the door hand-built. Measured 2026-11-18 in a session of another project:
+	// `tools.agent_surface({})` came back a string of length 0, because the content item was typed "string" and pi
+	// renders items typed "text". A test that only read `.text` of each item could not see that.
+	assert.equal(res.content[0].type, "text", `pi renders content items of type "text"; this door returns type "${res.content[0].type}", which answers live as an empty message`);
+	assert.ok(res.content[0].text.length > 40, `the answer is a message of ${res.content[0].text.length} characters`);
+	return { body: res.content.map((c) => c.text).join(""), door: door, res: res };
+}
+
+test("the surface names the checkout it was installed from and each surface's own map", async () => {
+	const f = fixture();
+	try {
+		const { body } = await answer(f.records);
+		assert.ok(body.includes(f.src), `the answer never names the source checkout: ${body}`);
+		for (const surface of ["extension files", "skills", "rules file"]) {
+			assert.ok(body.includes(surface), `the answer leaves out a surface: ${surface}\n${body}`);
+		}
+		// The four states, each named by a line that carries both paths.
+		assert.match(body, /^.*same: .*extensions\/workbench\/index\.ts <- .*tools\/agent-extensions\/workbench\.ts$/m, `one file matching its source:\n${body}`);
+		assert.match(body, /^.*differs: .*skills\/keep\/SKILL\.md <- .*tools\/agent-skills\/keep\/SKILL\.md$/m, `one file edited after it was installed:\n${body}`);
+		assert.match(body, /^.*not installed: .*AGENTS\.md <- .*tools\/agent-rules\/AGENTS\.md$/m, `a record whose destination is not on disk:\n${body}`);
+		assert.match(body, /^.*source gone: .*skills\/dropped\/SKILL\.md <- .*tools\/agent-skills\/dropped\/SKILL\.md$/m, `a record whose source left the checkout:\n${body}`);
+		// Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13 skill lines named files
+		// neither the disk nor the checkout holds - history left in the record by an earlier install. Marked only
+		// "not installed", the answer sent a reader to install what the source tree can no longer build.
+		assert.match(body, /^.*not installed \(no source in this checkout\): .*extensions\/git-history\/index\.ts <- .*tools\/agent-extensions\/git-history\.ts$/m, `a line the disk does not hold and the checkout cannot supply:\n${body}`);
+		assert.match(body, /not installed 1 \(of which no source in this checkout 1\)/, `the counted line hides how many of the missing files the checkout cannot rebuild:\n${body}`);
+	} finally {
+		rmSync(f.src, { recursive: true, force: true });
+		rmSync(f.inst, { recursive: true, force: true });
+	}
+});
+
+test("the counts per surface are counted from the records, so a drift is one number away", async () => {
+	const f = fixture();
+	try {
+		const { body } = await answer(f.records);
+		const line = body.split("\n").find((l) => l.startsWith("skills:"));
+		assert.ok(line, `no counted line for the skills surface:\n${body}`);
+		assert.ok(/1 line/.test(line) && /differs 1/.test(line), `the skills line counts wrong: ${line}`);
+		const rules = body.split("\n").find((l) => l.startsWith("rules file:"));
+		assert.ok(rules && /not installed 1/.test(rules), `the rules line counts wrong: ${rules}`);
+		assert.match(body, /source checkout: .*present/, `the answer never says whether the checkout is on the machine:\n${body}`);
+	} finally {
+		rmSync(f.src, { recursive: true, force: true });
+		rmSync(f.inst, { recursive: true, force: true });
+	}
+});
+
+test("when the checkout is not on this machine the answer says absent and names the path it looked for", async () => {
+	// A machine that cloned the repository elsewhere, or a checkout since removed: the records still name the old
+	// path. An invented path would send a session to edit the wrong tree, so the answer must refuse instead.
+	const inst = mkdtempSync(join(tmpdir(), "provenance-inst-"));
+	const gone = "/nonexistent-checkout-of-this-machine/tools/agent-rules/AGENTS.md";
+	const records = [{ surface: "rules file", path: put(inst, ".pibot-installed", `${join(inst, "AGENTS.md")}\t0000\t${gone}\n`) }];
+	try {
+		const { body } = await answer(records);
+		assert.match(body, /source checkout: \/nonexistent-checkout-of-this-machine[^\n]*\(absent/, `the answer did not refuse a checkout that is not there:\n${body}`);
+		assert.ok(body.includes(gone), `the absent answer still has to name the path the records carry:\n${body}`);
+	} finally {
+		rmSync(inst, { recursive: true, force: true });
+	}
+});
+
+test("a machine with no installer record says so instead of answering an empty map", async () => {
+	const inst = mkdtempSync(join(tmpdir(), "provenance-empty-"));
+	const records = [{ surface: "extension files", path: join(inst, "extensions/.pibot-installed") }];
+	try {
+		const { body } = await answer(records);
+		assert.match(body, /no installer record/, `an empty record reads as an empty map, not as an absence of records:\n${body}`);
+	} finally {
+		rmSync(inst, { recursive: true, force: true });
+	}
+});
+
+test("the door is registered deferred: it costs nothing until a session asks where its files came from", () => {
+	const tools = buildTools(makeDeps({ surfaceRecords: () => [] }));
+	const door = tools.find((t) => t.name === "agent_surface");
+	assert.ok(door, "no agent_surface door");
+	assert.equal(door.exposure, "deferred", `a door asked once a machine's life should not be declared to every request: ${door.exposure}`);
+});
+
+// The installer of the machine's own parts holds the same map for the rules file, in the shape the extension
+// installers already keep. Without that line the answer can only name two of the three surfaces, and a session that
+// found a defect in the rules file would still be searching the filesystem for its source.
+test("agent-env.sh records where the rules file it copies came from, in the installers' shape", () => {
+	const home = mkdtempSync(join(tmpdir(), "provenance-env-"));
+	const dir = join(home, "agent");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "settings.json"), "{}\n");
+	// The same stubs installer.test.mjs keeps: a pi that declares nothing, a Go toolchain that builds nothing, and a
+	// language server this fixture machine already built off every path. Without them the run reaches the real pi and
+	// the real module cache to answer a question about one line of a record.
+	const bin = join(home, "bin");
+	mkdirSync(bin, { recursive: true });
+	for (const name of ["pi", "go"]) {
+		writeFileSync(join(bin, name), "#!/bin/sh\nexit 0\n");
+		mkdirSync(join(home, "go/bin"), { recursive: true });
+		writeFileSync(join(home, "go/bin/gopls"), "#!/bin/sh\necho 'gopls version: fixture machine'\n");
+		chmodSync(join(home, "go/bin/gopls"), 0o755);
+		chmodSync(join(bin, name), 0o755);
+	}
+	const src = join(REPO, "tools/agent-rules/AGENTS.md");
+	const res = spawnSync("bash", [ENV_SH, "install", "--agent-dir", dir, "--repo-dir", REPO], {
+		encoding: "utf8",
+		env: { ...process.env, HOME: home, PI_CODING_AGENT_DIR: dir, PATH: `${bin}:/usr/bin:/bin` },
+	});
+	try {
+		// Parts this fixture cannot bring up (no pi package step, no Go toolchain) may fail; the record is written by
+		// the rules-file part regardless, which is what this test reads.
+		const record = readFileSync(join(dir, ".pibot-installed"), "utf8");
+		const line = record.split("\n").find((l) => l.split("\t")[0] === join(dir, "AGENTS.md"));
+		assert.ok(line, `the rules file is not in the record the install wrote:\n${record}`);
+		const [, digest, source] = line.split("\t");
+		assert.equal(source, src, `the record names the wrong source: ${line}`);
+		assert.equal(digest, sha(readFileSync(src, "utf8")), "the record's second column is the sha256 of the bytes installed");
+		assert.equal(res.status, 0, `a fixture machine that cannot build gopls is reported, not a crash: ${res.stderr}`);
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});

@@ -106,6 +106,9 @@ test("the whole surface stays within the budget every session on this machine pa
 	const declared = ALL.filter((m) => m.exposure === "direct" || m.exposure === "model-only");
 	const deferred = ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only");
 	const sent = total(declared);
+	// Printed, not assumed: the next review quotes this line instead of re-deriving the number by hand, and a row's
+	// evidence can name the figure the same test measured (the pattern the wiring test's cost line already keeps).
+	console.log(`TOOL SURFACE as this test measures it: declared ${sent} characters over ${declared.length} doors (about ${Math.round(sent / 4)} tokens), against the bound of ${TOTAL_BOUND}; deferred ${deferred.length} door(s) carry ${total(deferred)} characters more, paid only when a session reaches for one.`);
 	assert(sent <= TOTAL_BOUND, `the declared surface sends ${sent} characters with every request to every project on this machine (about ${Math.round(sent / 4)} tokens; ${deferred.length} door(s) deferred carry ${total(deferred)} more, paid only when a session reaches for one), over the budget of ${TOTAL_BOUND} by ${sent - TOTAL_BOUND}. The largest four:\n${report(byLargestDescription().slice(0, 4))}\nThe baseline recorded in this file is 36721 at commit 40ad6a6, measured by this same test. Cut the prose that repeats the schema, and leave the measured traps: the next review re-measures this number rather than arguing it.`);
 });
 
@@ -130,7 +133,7 @@ test("a deferred door is named where a session can read it", async () => {
 	const { readFile } = await import("node:fs/promises");
 	const rules = await readFile(RULES_FILE, "utf8");
 	const declared = ALL.filter((m) => m.exposure === "direct" || m.exposure === "model-only");
-	for (const name of DEFERRED) {
+	for (const name of [...new Set([...DEFERRED, ...ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only").map((m) => m.name)])]) {
 		const inDeclared = declared.some((m) => `${m.descriptionText}\n${m.guidelinesText}\n${m.snippetText}`.includes(name));
 		const inRules = rules.includes(name);
 		assert(inDeclared || inRules, `${name} is deferred, and no text a session always reads names it: neither a declared door's description, guidelines or snippet, nor the machine's rules file at ${RULES_FILE.pathname}. pi warns ONCE when neither tool_search nor codemode is active, so a door nobody names is a door that quietly disappeared: the refusal or the rules must say which call reaches it.`);

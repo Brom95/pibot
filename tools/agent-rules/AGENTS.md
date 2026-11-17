@@ -21,6 +21,12 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    a `codemode` script - `tools.openspec_project({ action: "stores" })` needs no search at all. Absence from the
    list is not absence of the door: assuming it is what a deferral makes cheap, so ask instead.
 
+   `agent_surface`, deferred in the same shape, answers where this machine's own installed agent files - the
+   extension, the skills, the rules file - came from: the source checkout named, or refused as absent when this
+   machine does not hold it, and one map line per installed file. A session working in another repository that finds
+   a defect in an installed copy carries that answer's checkout path and map line in its own row notes: the fix
+   belongs to the source, since the installed copy is what the next install replaces.
+
 2. **Documentation and code are written in English; answers to the reader are in the reader's language.** An
    answer is composed in the head, not on disk. Write a first version, rewrite it as the reader reads it, then
    rewrite that again to be more human still: three passes in memory, and only the last one is typed out. Each

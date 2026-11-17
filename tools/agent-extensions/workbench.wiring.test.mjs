@@ -121,14 +121,14 @@ function tool(f, name) {
 	return found;
 }
 
-test("the extension registers exactly the ten tools the project keeps", () => {
+test("the extension registers exactly the eleven tools the project keeps", () => {
 	const registered = [];
 	activate({ registerTool: (t) => registered.push(t.name) }, {
 		runCli: async () => ({ code: 0, stdout: "{}", stderr: "", killed: false, failedToStart: null }),
 		cwd: () => process.cwd(),
 		stateFile: join(tmpdir(), "openspec-activate-" + process.pid + ".json"),
 	});
-	assert.deepEqual(registered.sort(), ["openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"].sort());
+	assert.deepEqual(registered.sort(), ["agent_surface", "openspec_change", "openspec_project", "openspec_query", "openspec_row_close", "openspec_write", "openspec_work", "openspec_install_state", "openspec_install_update", "restart_own_host", "service_journal"].sort());
 });
 
 test("and it subscribes to the events its guards and its settle probe need", () => {
