@@ -782,6 +782,7 @@ function readGoal(entry, problems) {
 		reason: String(entry.reason || ""), at: String(entry.at || ""),
 		set_at: String(entry.set_at || ""), set_by: String(entry.set_by || ""),
 		left_row: String(entry.left_row || ""),
+		unfinished_at: String(entry.unfinished_at || ""), unfinished_row: String(entry.unfinished_row || ""),
 		holder: String(entry.holder || ""),
 		history: readGoalTrail(entry.history, problems),
 	};
@@ -940,12 +941,15 @@ function renderWork(current, op, rows) {
 	const kind = String(o.kind || "");
 	const work = parseWork(current);
 	if (work.problems.length && kind !== "goal") return { error: "refusing to rewrite a work record this reader cannot make sense of: " + work.problems.join("; ") + ". Fix the file by hand or say so in the report; nothing was written." };
-	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, set_at: work.goal.set_at, set_by: work.goal.set_by, holder: work.goal.holder, history: work.goal.history.map(function (h) { return goalEntryOf(h); }) } : null, tasks: {} };
+	const doc = { goal: work.goal ? { state: work.goal.state, reason: work.goal.reason, at: work.goal.at, set_at: work.goal.set_at, set_by: work.goal.set_by, holder: work.goal.holder, left_row: work.goal.left_row, unfinished_at: work.goal.unfinished_at, unfinished_row: work.goal.unfinished_row, history: work.goal.history.map(function (h) { return goalEntryOf(h); }) } : null, tasks: {} };
 	for (const id of Object.keys(work.tasks)) doc.tasks[id] = Object.assign({}, work.tasks[id], { files: work.tasks[id].files.slice(), notes: work.tasks[id].notes.slice() }, work.tasks[id].block ? { block: Object.assign({}, work.tasks[id].block) } : {});
 	let touched = "";
 	// Row 3.1 of work-resumes-on-the-readers-word: the rest an agent declared on his own judgement is the one the
 	// reader's word lifts, and the hand is the whole criterion for the difference.
 	let goalCleared = null, goalKept = "";
+	// Row 7.3 of work-resumes-on-the-readers-word: the mark a settled run leaves when it named no stop, and the
+	// reading that spends it.
+	let goalMarked = null;
 	if (kind === "goal") {
 		const state = String(o.state || "");
 		if (GOAL_STATES.indexOf(state) === -1) {
@@ -967,6 +971,19 @@ function renderWork(current, op, rows) {
 	} else if (kind === "readers_word") {
 		const moved = readersWordClears(doc.goal, o);
 		goalCleared = moved.cleared; goalKept = moved.kept; doc.goal = moved.goal;
+	} else if (kind === "unfinished_run") {
+		// A run that settled without naming a stop leaves this mark, and the goal it was working stays active. The
+		// prose itself is never refused - the harness cannot censor an answer - only the pretence that the work came
+		// to rest by itself.
+		if (!doc.goal) return { error: 'the record holds no goal to mark: openspec_work { action: "goal", change: "' + (o.change || "<change>") + '", state: "...", reason: "..." } names the state first. Nothing was written.' };
+		doc.goal.unfinished_at = goalStamp(o);
+		doc.goal.unfinished_row = String(o.leftRow || "").trim();
+		goalMarked = { at: doc.goal.unfinished_at, row: doc.goal.unfinished_row };
+	} else if (kind === "unfinished_read") {
+		// The mark is spent by the run it was written for: one unannounced end buys one meeting at the start of a
+		// run, not a notice repeated for the rest of the session.
+		goalMarked = { at: String(doc.goal && doc.goal.unfinished_at || ""), row: String(doc.goal && doc.goal.unfinished_row || "") };
+		if (doc.goal) { doc.goal.unfinished_at = ""; doc.goal.unfinished_row = ""; }
 	} else {
 		const rowId = String(o.row || "").trim();
 		if (!rowId) return { error: 'a "' + kind + '" write names the row it belongs to: its number (2.1), its title, or a part of a title.' };
@@ -1051,6 +1068,7 @@ function renderWork(current, op, rows) {
 	if (goalMoved !== null) answer.goalMoved = goalMoved;
 	if (goalHeld) answer.goalHeld = goalHeld;
 	if (kind === "readers_word") { answer.cleared = goalCleared; answer.kept = goalKept; }
+	if (kind === "unfinished_run" || kind === "unfinished_read") answer.unfinished = goalMarked;
 	return answer;
 }
 
@@ -1273,6 +1291,21 @@ function clearedGoalLine(lifted) {
 	return "the goal was resting (" + String(lifted.state) + reason + ") set by " + whose + "; his word returned it to active" + back + ".";
 }
 
+// The lines a run is met with when the run before it settled without naming a stop (row 7.3 of
+// work-resumes-on-the-readers-word): the stamp of that end, the row it left open, and every row the change still
+// holds open with the criterion each is measured by. Answers an empty list when there is nothing to say.
+function unfinishedRowsLines(left, openRows) {
+	if (!left || String(left.at || "") === "") return [];
+	const lines = ["the run before this one ended without saying it stopped (at " + String(left.at) + ")"
+		+ (String(left.row || "") !== "" ? ", leaving row " + String(left.row) + " open" : "")
+		+ ". The rows this change holds open, each with what it is measured by:"];
+	for (const r of (Array.isArray(openRows) ? openRows : [])) {
+		lines.push("row " + String(r.id) + ": " + flat(r.title));
+		if (flat(r.verify) !== "") lines.push("Verify: " + flat(r.verify));
+	}
+	return lines;
+}
+
 function briefingText(facts) {
 	const f = facts || {};
 	const counts = f.counts || {};
@@ -1303,6 +1336,9 @@ function briefingText(facts) {
 			return String(b.id || "") + ": " + flat(b.reason) + " (" + (String(b.whose || "") !== "" ? flat(b.whose) : "hands the record does not name") + ")";
 		}).join("; ") + ".");
 	}
+	// Row 7.3 of work-resumes-on-the-readers-word: a run that settled without naming a stop is answered at the start
+	// of the next one with every row the change still holds open and the criterion each of them is measured by.
+	lines.push.apply(lines, unfinishedRowsLines(f.unfinished, f.openRows));
 	if (goal && String(goal.state || "") === "active") {
 		const named = JSON.stringify(String(f.change || ""));
 		lines.push("To rest this work: openspec_work { action: \"goal\", change: " + named + ", state: \"paused\", reason: \"<why it rests>\" }. To take it back up: openspec_work { action: \"goal\", change: " + named + ", state: \"active\", reason: \"<why it is carried on>\" }.");

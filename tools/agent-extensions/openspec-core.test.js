@@ -766,7 +766,7 @@ test("a well-formed record reads its goal and its row entries (1.1)", () => {
 		tasks: { "1.2": { files: ["internal/manager/chatstate.go"], notes: ["the order is canonical"], block: { reason: "waits on the reader", whose: "the reader" } } },
 	}));
 	assert.equal(w.problems.length, 0, "a clean record says nothing: " + JSON.stringify(w.problems));
-	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "reader", left_row: "", holder: "session-7", history: [] });
+	assert.deepEqual(w.goal, { state: "active", reason: "working it", at: "2026-11-16", set_at: "2026-11-16T09:00:00Z", set_by: "reader", left_row: "", unfinished_at: "", unfinished_row: "", holder: "session-7", history: [] });
 	// The trail of cleared states is read too, and a trail that is not a list is a complaint rather than an empty
 	// trail that reads like a goal that has never moved.
 	const trailed = core.parseWork('{"goal":{"state":"active","history":[{"state":"paused","reason":"the reader asked to stop","at":"2026-11-15","set_at":"2026-11-15T18:00:00Z","set_by":"reader"}]}}');

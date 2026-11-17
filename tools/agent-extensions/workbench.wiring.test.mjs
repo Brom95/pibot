@@ -2662,3 +2662,44 @@ test("the door records whose hand set the goal (3.3)", async () => {
 	assert.equal(rec3.goal.set_by, "the reader", "and a refused write changes nothing in the record: " + JSON.stringify(rec3.goal));
 	rmSync(root, { recursive: true, force: true });
 });
+
+// Row 7.3 of work-resumes-on-the-readers-word: an answer to the reader is either a stop the session names, with a
+// reason and the row it leaves open, or it is not a stop at all. The mark that says which it was belongs in the
+// work record - one file, one writer - and the notice belongs where a run is met, which is the same notice group 6
+// hands. Nothing here censors prose: the record only refuses to let an unannounced end look like the work came to rest.
+test("a run that ends without an interruption leaves its mark, and the next run is met with the rows it left open (7.3)", async () => {
+	const f = fakeDeps();
+	const root = workProject("delta-change", { work: { goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17", set_by: "agent", holder: "test-session" } } });
+	const handlers = {};
+	const tools = {};
+	activate({ registerTool: (t) => { tools[t.name] = t; }, on: (name, h) => { handlers[name] = h; } }, f.deps);
+	await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: "carry on" }, { cwd: root });
+	await handlers.agent_settled({ type: "agent_settled", outcome: {} }, { cwd: root });
+
+	const rec = readWork(root, "delta-change");
+	assert.equal(rec.goal.state, "active", "a run that ends without saying so does not rest the work: " + JSON.stringify(rec.goal));
+	assert.match(String(rec.goal.unfinished_at || ""), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, "the record marks the run that ended without a declared stop, with its stamp: " + JSON.stringify(rec.goal));
+	assert.equal(rec.goal.unfinished_row, "1.2", "and names the row it was left on: " + JSON.stringify(rec.goal));
+	assert.match(f.calls.log.join("\n"), /openspec-work-unfinished: delta-change/, "and the journal names it too: " + f.calls.log.join("\n"));
+
+	const again = await handlers.before_agent_start({ type: "before_agent_start", messageType: "user", prompt: "carry on" }, { cwd: root });
+	const met = String((again && again.message && again.message.content) || "");
+	assert.match(met, /ended without saying it stopped/, "the next run is told why it is met again: " + met.slice(0, 700));
+	for (const id of ["1.2", "1.3", "1.4"]) assert.match(met, new RegExp("row " + id.replace(".", "\\.")), "and the open row " + id + " is named: " + met.slice(0, 700));
+	assert.ok((met.match(/Verify:/g) || []).length >= 3, "each of them with its Verify line whole: " + met.slice(0, 700));
+
+	// A stop the session did name is a different fact and owes no mark.
+	const g = fakeDeps();
+	const declared = workProject("zeta-change", { work: { goal: { state: "active", reason: "carried on", at: "2026-11-17", set_by: "agent", holder: "test-session" } } });
+	const h2 = {};
+	const t2 = {};
+	activate({ registerTool: (t) => { t2[t.name] = t; }, on: (name, hh) => { h2[name] = hh; } }, g.deps);
+	await t2.openspec_work.execute("d1", { action: "goal", change: "zeta-change", state: "interrupted", reason: "stopped to answer him", project: declared });
+	await h2.agent_settled({ type: "agent_settled", outcome: {} }, { cwd: declared });
+	const rec2 = readWork(declared, "zeta-change");
+	assert.equal(rec2.goal.state, "interrupted", "the declared stop stands as it was written: " + JSON.stringify(rec2.goal));
+	assert.ok(!rec2.goal.unfinished_at, "and it needs no mark beside it: " + JSON.stringify(rec2.goal));
+	assert.ok(!g.calls.log.some((l) => String(l).indexOf("openspec-work-unfinished") >= 0), "the journal says nothing about a stop that was named: " + g.calls.log.join("\n"));
+	rmSync(root, { recursive: true, force: true });
+	rmSync(declared, { recursive: true, force: true });
+});

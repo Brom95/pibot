@@ -440,10 +440,10 @@ async function upstreamFacts(deps: Deps) {
  * (change-work-continuity) reads the same value, so the door that hands the next task and the loop that
  * hands it again cannot disagree about which change a run is working in.
  */
-export type WorkState = { heldChange: string; briefedFor: string; sawDoorCall: boolean };
+export type WorkState = { heldChange: string; briefedFor: string; sawDoorCall: boolean; declaredRest: boolean };
 
 export function makeWorkState(): WorkState {
-	return { heldChange: "", briefedFor: "", sawDoorCall: false };
+	return { heldChange: "", briefedFor: "", sawDoorCall: false, declaredRest: false };
 }
 
 // What the settle boundary hands the decision, as plain data: where the run works, which change this session
@@ -533,6 +533,47 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 	};
 }
 
+// Row 7.3 of work-resumes-on-the-readers-word: a run that settles without the session naming a stop leaves a mark
+// in the record and the goal stays active. The prose is never censored - only the pretence that the work came to
+// rest by itself is refused. A run the reader stopped himself is his own act and owes no mark.
+function markUnannouncedEnd(deps: Deps, work: WorkState, facts: { project: string; aborted: boolean }): void {
+	if (facts.aborted || work.declaredRest) return;
+	const where = locateRoot(deps, facts.project);
+	if (where.reason !== "") return;
+	const root = where.root;
+	const open = activeChanges(deps, root);
+	if (open.length === 0) return;
+	const change = core.chooseChange({ sessionChange: work.heldChange, activeChanges: open, goals: goalStates(deps, root) }).change || open[0];
+	let tasksText = "";
+	try {
+		tasksText = deps.readFile(tasksPath(deps, root, change));
+	}
+	catch {
+		return;
+	}
+	const file = recordPath(deps, root, change);
+	const recordText = readRecord(deps, file);
+	if (recordText === "") return;
+	const held = core.parseWork(recordText);
+	if (!held.goal || String(held.goal.state || "") !== "active") return;
+	const n = core.nextTask(tasksText, recordText);
+	if (n.noOpen) return;
+	// SAFETY: the pure module answers with a refusal shape or with this whole shape, never a mix; the cast states
+	// which of the two the lines below read.
+	const written = core.renderWork(recordText, {
+		kind: "unfinished_run", change: change, leftRow: n.row ? n.row.id : "",
+		setAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+	}, core.parseTasks(tasksText)) as unknown as { error?: string; text?: string; unfinished?: { at: string; row: string } | null };
+	if (written.error || !written.text) {
+		deps.log("openspec-work-unfinished: " + change + " - the record refused the mark: " + (written.error || "no text came back"));
+		return;
+	}
+	deps.writeFile(file, written.text);
+	const mark = written.unfinished || { at: "", row: "" };
+	deps.log("openspec-work-unfinished: " + change + " - the run settled without naming a stop, at " + mark.at
+		+ (mark.row === "" ? "" : ", leaving row " + mark.row + " open") + "; the goal stays active");
+}
+
 // Row 3.1 of work-resumes-on-the-readers-word: a rest the agent declared on his own judgement is the one the
 // reader's word lifts. The clearing lives in the extension because the extension is the only writer of the work
 // record, and it runs where his word arrives - the start of a run. The hand the record names is what decides:
@@ -582,6 +623,31 @@ function clearAgentRest(deps: Deps, work: WorkState, facts: { project: string; s
 	return { change: change, state: lifted.state, reason: lifted.reason, set_by: lifted.set_by, left_row: lifted.left_row };
 }
 
+// The mark a previous run left when it settled without naming a stop (row 7.3 of
+// work-resumes-on-the-readers-word), or null when the record carries none.
+function leftOpenMark(recordText: string): { at: string; row: string } | null {
+	if (recordText === "") return null;
+	const g = core.parseWork(recordText).goal as any;
+	if (!g || String(g.unfinished_at || "") === "") return null;
+	return { at: String(g.unfinished_at), row: String(g.unfinished_row || "") };
+}
+
+// The mark is spent by the run it was written for: one unannounced end buys one meeting at the start of a run,
+// not a notice repeated for the rest of the session.
+function spendLeftMark(deps: Deps, file: string, recordText: string, change: string): void {
+	// SAFETY: the pure module answers with a refusal shape or with this whole shape, never a mix; the cast states
+	// which of the two the lines below read.
+	const spent = core.renderWork(recordText, { kind: "unfinished_read", change: change }, core.parseTasks("")) as unknown as { error?: string; text?: string; unfinished?: { at: string; row: string } | null };
+	if (spent.error || !spent.text) {
+		deps.log("openspec-work-unfinished: " + change + " - the mark could not be spent: " + (spent.error || "no text came back"));
+		return;
+	}
+	deps.writeFile(file, spent.text);
+	const mark = spent.unfinished || { at: "", row: "" };
+	deps.log("openspec-work-unfinished-read: " + change + " - the mark of the run that ended at " + mark.at + " was handed to this run"
+		+ (mark.row === "" ? "" : " with row " + mark.row));
+}
+
 // The briefing a session's first run is handed, so a fresh context window starts from the state of the work
 // instead of spending its first turns rediscovering it (row 5.1). One briefing per session, in one project.
 export function workBriefing(deps: Deps, work: WorkState) {
@@ -595,7 +661,6 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		const sawDoorCall = work.sawDoorCall;
 		work.sawDoorCall = false;
 		const firstRun = work.briefedFor !== root;
-		if (!firstRun && sawDoorCall) return null;
 		const open = activeChanges(deps, root);
 		if (open.length === 0) return quietBriefing(deps, work, root, null);
 		const goals = goalStates(deps, root);
@@ -609,7 +674,13 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		catch {
 			return null;
 		}
-		const n = core.nextTask(tasksText, readRecord(deps, recordPath(deps, root, change)));
+		const recordText = readRecord(deps, recordPath(deps, root, change));
+		// Row 7.3 of work-resumes-on-the-readers-word: the guard that keeps a run from being handed the state it
+		// asked for a minute ago yields to a mark that the last run never named its own end. That is not a state the
+		// session went looking for.
+		const left = leftOpenMark(recordText);
+		if (!firstRun && sawDoorCall && left === null) return null;
+		const n = core.nextTask(tasksText, recordText);
 		if (n.noOpen) {
 			const share = core.shareOf(n.counts);
 			return quietBriefing(deps, work, root, {
@@ -641,14 +712,20 @@ export function workBriefing(deps: Deps, work: WorkState) {
 			const back = core.findRow(core.parseTasks(tasksText), wanted) as unknown as { error?: string; row?: { id: string; title: string; verify: string; done: boolean } };
 			const backRow = back.row;
 			const blockedIds = n.blocked || [];
-			if (!back.error && backRow && !backRow.done && !blockedIds.some((b: any) => b.id === backRow.id)) { rowForHand = backRow; labelLeftRow = true; }
+			if (!back.error && backRow && !backRow.done && !blockedIds.some((b: any) => b.id === backRow.id)) rowForHand = backRow;
 		}
+		// The label is only owed when the row handed is not the checklist's own next row: when they are the same row,
+		// saying it twice would be a second name for one thing. The comparison is by the row's number, because the
+		// two objects come from different reads of the same checklist.
+		labelLeftRow = !rowForHand || !n.row ? false : String(rowForHand.id) !== String(n.row.id);
 		const rowEntry = rowForHand ? taskEntries[rowForHand.id] : undefined;
 		const hand = {
 			change: change,
 			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
 			goal: n.record.goal,
 			cleared: lifted,
+			unfinished: left,
+			openRows: left === null ? [] : (core.parseTasks(tasksText).filter(function (r: any) { return !r.done; }).slice(0, 12) as any[]),
 			blocked: (n.blocked || []).map(function (b: any) { return { id: b.id, reason: b.reason || "", whose: b.whose || "" }; }),
 			leftOnRow: labelLeftRow,
 			next: rowForHand
@@ -668,6 +745,9 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		} else {
 			deps.log("openspec-work-reminder: " + change + " - the goal, its age and the row handed to this run, because the run before it read none of the OpenSpec doors");
 		}
+		// The mark is spent here, after the text carrying it was composed: one unannounced end buys one meeting, not
+		// a notice repeated for the rest of the session (row 7.3).
+		if (left !== null) spendLeftMark(deps, recordPath(deps, root, change), recordText, change);
 		return {
 			customType: firstRun ? "openspec-work-briefing" : "openspec-work-reminder",
 			content: core.briefingText(hand),
@@ -1740,6 +1820,10 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			};
 			if (written.error) return textResult("openspec_work: " + written.error + " Nothing was written.", { refused: true, ran: false });
 			deps.writeFile(file, written.text || "");
+			if (action === "goal" && String(params.state || "") !== "active") {
+				// Row 7.3: the session named where it stopped, so the settle boundary owes no mark for this run.
+				work.declaredRest = true;
+			}
 			const after = core.parseWork(written.text || "");
 			const share = core.shareOf(core.countRows(tasksText));
 			const lines = ["the record for " + change + " was written at " + relative(root, file) + " (" + (share.text === "" ? "no checklist read" : share.text + " closed") + ")"];
@@ -2167,6 +2251,8 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			// through it - measured 2026-11-17 at 10:06:50, where the pushed turn wrote no briefing and no reminder -
 			// so a turn the loop asked for cannot be mistaken for his word.
 			const words = event && event.messageType === "user" && typeof event.prompt === "string" ? String(event.prompt).trim() : "";
+			// A run begins: whatever the last one declared about its own end stops being true of this one.
+			work.declaredRest = false;
 			const cleared = words === "" ? null : clearAgentRest(deps, work, { project: (ctx && ctx.cwd) || "", session: sessionName(deps, ctx) });
 			const handed = brief({ project: (ctx && ctx.cwd) || "", cleared: cleared });
 			return handed ? { message: handed } : undefined;
@@ -2216,6 +2302,9 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			// agent_settled reached is the shape of a run pi ended as aborted, and it is only readable if all three
 			// events speak when they come.
 			deps.log("openspec-settle: agent_settled reached");
+			// Row 7.3 of work-resumes-on-the-readers-word: this is where a run is known to have ended without the
+			// session naming a stop, so it is where the mark belongs. The restart ask below is untouched by it.
+			markUnannouncedEnd(deps, work, { project: (ctx && ctx.cwd) || "", aborted: !!(event && event.aborted) });
 			return settled(event, ctx);
 		});
 	}
