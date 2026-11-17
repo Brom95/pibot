@@ -301,6 +301,7 @@ async function actionState(o, deps) {
 		const st = deps.stat ? await deps.stat(exe) : null;
 		if (!st) out.push(`artifact ${exe}: not readable by this user, build time unknown`);
 		else { mtimeMs = st.mtimeMs; out.push(`artifact ${exe} size=${st.size} written ${new Date(mtimeMs).toISOString()}`); }
+		out.push(await artifactRevision(exe, deps));
 	} else out.push("artifact: the ExecStart line names no absolute path");
 	// Row 3.1 of the-journal-tool-runs-journalctl-and-systemctl: the bytes of the artifact on disk can be asked
 	// whether they carry a marker. This is the reading that cost a hand-built `strings` call on 2026-11-16, when a
@@ -333,7 +334,58 @@ async function actionState(o, deps) {
 			? "verdict: the artifact on disk is newer than the running process - what is on disk is NOT what is running; the unit must be restarted (and rebuilt) before the change is live"
 			: "verdict: the running process is not older than the artifact on disk - what is running matches what is on disk as far as these two stamps reach");
 	}
+	// Row 1.2 of agent-tool-surface-rework: the deploy question has a second half, and it is about the agent
+	// itself. Measured 2026-11-17 14:24:38, 14:25:20 and 14:26:24: the same question was asked three times in
+	// fifteen minutes and every time as two calls, the second one a shell reading of the loaded extension copy
+	// and of the answering process. One answer carries both halves, and names the program behind each stamp.
+	out.push(...(await agentSurfaceLines(deps)));
 	return out.join("\n");
+}
+
+// artifactRevision asks the machine's own program what revision is stamped into the built artifact. The tool does
+// not parse Go's build info itself: a parser of this format would drift the day the format does, and an answer
+// that names `go version -m` can be re-run by whoever doubts it.
+async function artifactRevision(exe, deps) {
+	let ran;
+	try {
+		ran = await deps.runCli(["go", "version", "-m", exe], 15000, undefined, undefined);
+	} catch {
+		return `revision: not read - this machine offers no \`go\` to run (the reading wanted was: go version -m ${exe})`;
+	}
+	if (ran && ran.enoent) return `revision: not read - no \`go\` program on this machine (the reading wanted was: go version -m ${exe})`;
+	const err = String((ran && ran.stderr) || "").trim();
+	if (ran && ran.code !== 0) return `revision: not read - go version -m ${exe} refused it (exit ${ran.code}): ${err.slice(0, 160) || "no reason given"}`;
+	const out = String((ran && ran.stdout) || "");
+	const rev = /vcs\.revision=([0-9a-f]+)/.exec(out);
+	const mod = /vcs\.modified=(true|false)/.exec(out);
+	const when = /vcs\.time=(\S+)/.exec(out);
+	if (!rev) return `revision: no stamped revision - go version -m ${exe} answers no vcs stamp (built outside a source tree, or with the stamp turned off), so only the write time can be compared`;
+	return `revision ${rev[1]}${when ? ", stamped " + when[1] : ""}, tree modified=${mod ? mod[1] : "unknown"} (read by go version -m ${exe})`
+		+ (mod && mod[1] === "true" ? " - the tree was modified when this was built, so the revision named here is not the whole build" : "");
+}
+
+// agentSurfaceLines is the half of the deploy question that the bridge cannot answer: which copy of the agent's
+// own surface this reading is coming from, and when the process answering it began. The extension hands the tool
+// the paths and the digests; the tool states the derived fact, in the same words the artifact verdict uses.
+async function agentSurfaceLines(deps) {
+	const s = deps && deps.agentSurface;
+	if (!s || !Array.isArray(s.files) || !s.files.length) {
+		return ["agent surface: not read - this caller gave the tool no view of the copy it was loaded from (the extension passes it; a script running the core does not)"];
+	}
+	const out = [`agent surface: the copy this reading comes from, in ${s.dir} (${s.files.length} file(s) read)`];
+	let newest = 0;
+	for (const f of s.files) {
+		newest = Math.max(newest, Number(f.writtenMs) || 0);
+		out.push(`agent surface ${f.path} md5=${f.md5} written ${new Date(Number(f.writtenMs) || 0).toISOString()}`);
+	}
+	const startMs = Number.isFinite(s.processStartMs) ? s.processStartMs : null;
+	const started = startMs !== null ? startMs / 1000 : await processStartEpoch(s.pid, deps);
+	if (started === null) return out.concat([`this process start: unknown (pid ${s.pid || "?"} unreadable in /proc)`]);
+	out.push(`this process started ${new Date(started * 1000).toISOString()} (pid ${s.pid || "self"})`);
+	out.push(newest > started * 1000 + 1000
+		? "verdict (agent surface): the agent surface on disk is newer than the answering process - this process does NOT carry the copy on disk; a NEW pi process is what loads it"
+		: "verdict (agent surface): the answering process is not older than the agent surface on disk - this process carries the copy that is on disk");
+	return out;
 }
 
 async function processStartEpoch(pid, deps) {
@@ -345,7 +397,10 @@ async function processStartEpoch(pid, deps) {
 		btime = m ? Number(m[1]) : null;
 		const p = await deps.readFile("/proc/" + pid + "/stat");
 		const fields = String(p).trim().split(/\s+/);
-		ticks = fields.length >= 22 ? Number(fields[21]) : null;
+		// The second field of /proc/<pid>/stat is the command name in parentheses and may contain spaces, which
+		// shifts every later field: the start time is the 20th field after the closing parenthesis.
+		const close = fields.findIndex((x) => x.endsWith(")"));
+		ticks = close >= 0 ? Number(fields[close + 20]) : fields.length >= 22 ? Number(fields[21]) : null;
 	} catch { return null; }
 	if (btime === null || ticks === null || !Number.isFinite(ticks)) return null;
 	return btime + ticks / 100;
@@ -378,10 +433,17 @@ export async function journalAnswer(action, args, deps) {
 	return answer + "\n" + readThroughLine(ran);
 }
 
-// readThroughLine names the program that was started, in the form it was started, so any count or stamp in the
-// answer above can be traced to a machine command and re-run by whoever doubts it.
+// readThroughLine names the programs that were started, each with its own first reading in the form it was run,
+// so any count or stamp in the answer above can be traced to a machine command and re-run by whoever doubts it.
+// Measured 2026-11-17: a state reading now runs systemctl, `go version -m` and sometimes journalctl, and the older
+// wording claimed "+1 more reading by the same program" for a reading that had used three different programs.
 function readThroughLine(vectors) {
-	const head = vectors[0];
-	const more = vectors.length > 1 ? " (+" + (vectors.length - 1) + " more reading" + (vectors.length > 2 ? "s" : "") + " by the same program)" : "";
-	return "read through: " + head.join(" ") + more;
+	const byProgram = new Map();
+	for (const v of vectors) {
+		const p = v[0];
+		const g = byProgram.get(p) || { n: 0, first: v.join(" ") };
+		g.n++;
+		byProgram.set(p, g);
+	}
+	return "read through: " + [...byProgram.values()].map((g) => `${g.first} (${g.n} reading${g.n > 1 ? "s" : ""})`).join("; ");
 }

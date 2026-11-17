@@ -97,6 +97,40 @@ test("the unit readings start systemctl with the scope the call asked for", asyn
 });
 
 
+// Row 1.2 of agent-tool-surface-rework: the deploy question was asked three times on 2026-11-17 (14:24:38,
+// 14:25:20, 14:26:24) and each time as two calls. The surface must answer it once, with the revision stamped into
+// the artifact and the copy of itself this process loaded.
+test("the surface's state answer carries both halves of the deploy question in one call", async () => {
+	const started = [];
+	const deps = makeDeps({
+		runProgram: async (argv) => {
+			started.push(argv);
+			if (argv[0] === "systemctl" && argv.indexOf("show") >= 0) {
+				return { code: 0, stderr: "", killed: false, stdout: [
+					"Id=pibot.service", "LoadState=loaded", "ActiveState=active", "SubState=running",
+					"MainPID=1", "NRestarts=0",
+					"ExecStart={ path=/home/brom/.local/bin/pibot ; argv[]=/home/brom/.local/bin/pibot ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] }",
+				].join("\n") + "\n" };
+			}
+			if (argv[0] === "go") {
+				return { code: 0, stderr: "", killed: false, stdout: "/home/brom/.local/bin/pibot go1.24.7 linux/amd64\n\tbuild\n\tvcs=git\n\tvcs.revision=8c2a833def\n\tvcs.time=2026-11-17T18:10:02Z\n\tvcs.modified=false\n" };
+			}
+			return { code: 0, stderr: "", killed: false, stdout: "" };
+		},
+	});
+	const tools = buildTools(deps, makeHostRestartState(), makeWorkState());
+	const tool = tools.find((t) => t.name === "service_journal");
+	const res = await tool.execute("d1", { action: "state", unit: "pibot.service" }, undefined, undefined, {});
+	const text = res.content.map((c) => c.text).join(" ");
+	assert(text.includes("8c2a833def"), "the stamped revision is not in the surface's answer: " + text);
+	assert(/modified=false/.test(text), "the modified flag is not in the answer: " + text);
+	assert(/agent surface \S+ md5=[0-9a-f]{8,}/.test(text), "the surface does not name the copy it was loaded from: " + text);
+	assert(/this process started \d{4}-\d\d-\d\dT/.test(text), "the surface does not stamp its own process: " + text);
+	const go = started.find((a) => a[0] === "go");
+	assert(go && go.slice(0, 3).join(" ") === "go version -m", "the revision reading is not `go version -m <artifact>`: " + JSON.stringify(go));
+	assert(go && go[3] === "/home/brom/.local/bin/pibot", "the revision reading was not asked of the artifact the unit runs: " + JSON.stringify(go));
+});
+
 // Row 3.2: the surface carries the marker reading and says what it reads - the file on disk, never the process.
 test("the surface takes a marker for the artifact reading and names what it reads", async () => {
 	const { tool } = build();

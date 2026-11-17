@@ -326,6 +326,87 @@ function showFor(path) {
 
 const procFixture = { "/proc/stat": "btime 1700000000\n", "/proc/4321/stat": Array(21).fill("0").join(" ") + " 100" };
 
+// Row 1.2 of agent-tool-surface-rework. Measured 2026-11-17: the question "is the code I built the code that
+// runs?" was asked three times in fifteen minutes (14:24:38, 14:25:20, 14:26:24), and every one of them cost two
+// calls - the tool's state reading, then a shell call for `go version -m` over the artifact and the stamp of the
+// answering process. The pair is the deploy question, so the state reading answers it once.
+test("the state answer names the revision stamped into the artifact and the program that read it", async () => {
+	const goOut = "/home/brom/.local/bin/pibot go1.24.7 linux/amd64\n"
+		+ "\tbuild\t-buildvcs=true\n\tvcs=git\n\tvcs.revision=15f90d7fabc123\n\tvcs.time=2026-11-17T14:23:31Z\n\tvcs.modified=true\n";
+	const r = runner([
+		{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() },
+		{ match: (a) => a[0] === "go", stdout: () => goOut },
+	]);
+	const answer = await journalAnswer("state", { unit: "pibot.service" }, {
+		runCli: r.runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T12:00:00Z"), size: 10004460 }),
+		readFile: async (p) => procFix(1700000000, 100)[p],
+	});
+	assert(answer.includes("15f90d7fabc123"), "the stamped revision did not reach the answer: " + answer);
+	assert(/modified=true/.test(answer), "the modified flag was not reported as stamped: " + answer);
+	assert(answer.includes("go version -m /home/brom/.local/bin/pibot"), "the answer did not name the program that read the revision: " + answer);
+});
+
+test("an artifact with no build info is named as such, and a machine with no go invents no revision", async () => {
+	const plain = runner([
+		{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() },
+		{ match: (a) => a[0] === "go", stdout: () => "/home/brom/.local/bin/pibot go1.24.7 linux/amd64\n" },
+	]);
+	const noBuild = await journalAnswer("state", { unit: "pibot.service" }, {
+		runCli: plain.runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T12:00:00Z"), size: 10 }),
+		readFile: async (p) => procFix(1700000000, 100)[p],
+	});
+	assert(/no stamped revision/i.test(noBuild), "a build with no vcs stamp was left unexplained: " + noBuild);
+	assert(!/vcs\.revision/.test(noBuild), noBuild);
+
+	const gone = runner([
+		{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() },
+		{ match: (a) => a[0] === "go", code: 127, stdout: () => "", stderr: () => "go: command not found" },
+	]);
+	const noGo = await journalAnswer("state", { unit: "pibot.service" }, {
+		runCli: gone.runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T12:00:00Z"), size: 10 }),
+		readFile: async (p) => procFix(1700000000, 100)[p],
+	});
+	assert(/revision: not read/i.test(noGo), "the missing program was not named: " + noGo);
+	assert(noGo.includes("go"), noGo);
+	assert(!/vcs\.revision/.test(noGo), noGo);
+});
+
+test("the state answer carries the agent-side pair: the copy this process loaded and when it started", async () => {
+	// Measured 2026-11-17 14:25:21: a session had to read the loaded copy of the extension (52b47b7b) against the
+	// host start (14:21:14) by hand, in a second call. The copy this repository installs is index.ts in the agent
+	// extensions directory, and the answering process is the one reading the question.
+	const surface = {
+		dir: "/home/brom/.pi/agent/extensions/workbench",
+		files: [{ path: "/home/brom/.pi/agent/extensions/workbench/index.ts", md5: "9be6beed8", writtenMs: Date.parse("2026-11-17T13:23:52Z") }],
+		pid: "2293857",
+	};
+	// btime plus the start time in clock ticks: 1794900000 + 2196600/100 = 2026-11-17T13:26:06Z.
+	const proc = { "/proc/stat": "btime 1794900000\n", "/proc/2293857/stat": Array(21).fill("0").join(" ") + " 2196600" };
+	const r = runner([{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() }]);
+	const answer = await journalAnswer("state", { unit: "pibot.service" }, {
+		runCli: r.runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T09:17:44Z"), size: 10 }),
+		readFile: async (p) => proc[p] || "",
+		agentSurface: surface,
+	});
+	assert(answer.includes("agent surface /home/brom/.pi/agent/extensions/workbench/index.ts md5=9be6beed8"), "the loaded copy of the agent surface is not named: " + answer);
+	assert(answer.includes("this process started 2026-11-17T13:26:06"), "the answering process is not stamped: " + answer);
+	assert(/the answering process is not older than the agent surface on disk/i.test(answer), "the agent-side verdict is missing or wrong: " + answer);
+
+	// And the other direction: a copy written after the process started is not carried by this process.
+	const r2 = runner([{ match: (a) => a[0] === "systemctl", stdout: () => systemctlShow() }]);
+	const later = await journalAnswer("state", { unit: "pibot.service" }, {
+		runCli: r2.runCli,
+		stat: async () => ({ mtimeMs: Date.parse("2026-11-16T09:17:44Z"), size: 10 }),
+		readFile: async (p) => proc[p] || "",
+		agentSurface: { ...surface, files: [{ path: surface.files[0].path, md5: "9be6beed8", writtenMs: Date.parse("2026-11-17T13:30:00Z") }] },
+	});
+	assert(/the agent surface on disk is newer than the answering process/i.test(later), later);
+});
+
 test("the marker count is read from the artifact's own bytes", async () => {
 	const bytes = Buffer.from("xx richPayloadParts yy richPayloadParts zz richPayloadParts", "latin1");
 	const depsFor = (readBytes) => ({

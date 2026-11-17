@@ -16,6 +16,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import core from "./openspec-core.js";
 import { journalAnswer, JOURNAL_ACTIONS } from "./journal-core.js";
@@ -1918,7 +1919,10 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			"(the unit's stamps - the artifact ExecStart runs and when it was written, whether ExecStartPre or " +
 			"ExecStartPost builds anything as the unit starts, when the process entered its active state, and the " +
 			"verdict line saying whether the artifact on disk is newer than the process started from it: the question " +
-			"a deploy must answer before anyone calls a fix live), units (which units match a name or are not active, " +
+			"a deploy must answer before anyone calls a fix live; it also names the revision stamped into the " +
+			"artifact, read by `go version -m`, and the same pair on the agent side, where it " +
+			"names the copy of this tool's own surface that the answering process loaded with its digest and write " +
+			"time beside that process' start), units (which units match a name or are not active, " +
 			"read and shown counted), find (matching lines in a window; asked with `around` it answers the lines either " +
 			"side of the match it found, with the window it read named), count (how many matched, measured over the " +
 			"window read), tail (the window's last lines) and fold (repetition collapsed: one group per distinct line " +
@@ -1974,6 +1978,9 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 				// string: a text read would lose the bytes a decoder refused and quietly change what was counted.
 				readBytes: async (p: string) => { try { return readFileSync(p); } catch { return null; } },
 				readFile: async (p: string) => readFileSync(p, "utf8"),
+				// Row 1.2: the state answer also carries the agent side of the deploy question - the copy of this
+				// surface the answering process loaded, with its digest and write time beside the process start.
+				agentSurface: agentSurfaceInfo(),
 			});
 			const refused = /^unknown action/.test(answer);
 			return textResult(answer, { action: String((params && params.action) || ""), unit: String((params && params.unit) || ""), scope: String((params && params.scope) || "user"), refused: refused });
@@ -2003,6 +2010,41 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
  * arms the act here, and `agent_settled` - pi's final, notification-only boundary - makes the one request.
  */
 export type HostRestartState = { armed: boolean; requested: boolean };
+
+/**
+ * Which copy of this surface the answering process loaded, and when it started - row 1.2 of
+ * agent-tool-surface-rework. Measured 2026-11-17 at 14:24:38, 14:25:20 and 14:26:24: the deploy question was
+ * asked three times in fifteen minutes and every time as two calls, the second one a shell reading of the
+ * installed copy's digest and of the process start. The digests here are read from the directory pi loaded this
+ * module from, so the answer speaks of the copy that is running and not of a source tree that may be absent.
+ */
+export function agentSurfaceInfo(): { dir: string; files: { path: string; md5: string; writtenMs: number }[]; pid: string; processStartMs: number | null } {
+	let dir = "";
+	try { dir = dirname(fileURLToPath(import.meta.url)); } catch { dir = ""; }
+	let files: { path: string; md5: string; writtenMs: number }[] = [];
+	if (dir) {
+		try {
+			files = readdirSync(dir)
+				.filter((f) => /\.(ts|js|mjs)$/.test(f))
+				.slice(0, 6)
+				.map((f) => {
+					const p = join(dir, f);
+					return { path: p, md5: createHash("md5").update(readFileSync(p)).digest("hex"), writtenMs: statSync(p).mtimeMs };
+				});
+		} catch { files = []; }
+	}
+	let processStartMs: number | null = null;
+	try {
+		const b = /btime\s+(\d+)/.exec(readFileSync("/proc/stat", "utf8"));
+		const fields = readFileSync("/proc/self/stat", "utf8").trim().split(/\s+/);
+		// /proc/self/stat field 2 is the command name in parentheses and may hold spaces, which shifts the rest:
+		// the start time is the 20th field after the closing parenthesis.
+		const close = fields.findIndex((x) => x.endsWith(")"));
+		const ticks = Number(close >= 0 ? fields[close + 20] : fields[21]);
+		if (b && Number.isFinite(ticks)) processStartMs = (Number(b[1]) + ticks / 100) * 1000;
+	} catch { processStartMs = null; }
+	return { dir, files, pid: String(process.pid), processStartMs };
+}
 
 export function makeHostRestartState(): HostRestartState {
 	return { armed: false, requested: false };
