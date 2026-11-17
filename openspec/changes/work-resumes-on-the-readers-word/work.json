@@ -1,22 +1,13 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "Staged on purpose by this session for the live half of row 3.4, and to be lifted by the same hand as soon as the reading is in the record. The row asks whether a rest the agent set on its own judgement stands through a run the harness began; the only way to read that in this project is to have such a rest standing and then let one driven wake-up arrive against it. The restart is armed in the same run, so the wake-up prompt carries the harness tag this row added, and the expectation is exact: the goal keeps state paused, its reason and set_by agent untouched, one openspec-work-rest line names the tag as the check that stopped the clearing, and no openspec-work-cleared line is written for that run. Nothing about the work itself is at a standstill - the reading is the work.",
+    "state": "blocked",
+    "reason": "The staged rest has served its purpose and is closed out by the same hand that staged it: row 3.4 is measured and closed (its note quotes the line the fresh host wrote at 13:26:09 and the record read after it), so the pause this session set at 13:25:04 no longer describes any real standstill in the work. The work itself now rests for a different reason, and this state is this session's judgement rather than a rest he asked for: 27 of 28 rows are closed, and the one open row (4.2) needs a live reading this side cannot produce - a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue. At the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so that reading does not exist to be taken. What carries the change on is one sentence from him choosing a rest, or his word that the second half is dropped - which rewrites the row's criterion and is his to write. The archive stands behind that row and is his named word in any case.",
     "at": "2026-11-17",
-    "set_at": "2026-11-17T10:25:04Z",
+    "set_at": "2026-11-17T10:27:55Z",
     "set_by": "agent",
     "left_row": "",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
     "history": [
-      {
-        "state": "active",
-        "reason": "The reader's words of 2026-11-16, 2026-11-17 (twice): work every open change to its archive; add the goal's reminder (group 6); make an answer to him a declared interruption with the open rows handed to the next run (group 7); and - the direction he gave on 2026-11-17 while rows 1.1-2.2 were being worked - move the reasoning about a change's work out of the bridge into the extension gradually, so the bridge carries facts and the extension composes what a run is met with. Group 6 row 6.1 is that home; rows 2.1-2.2 stand on the bridge's prose only until group 6 lands and the Go carry is taken back out.",
-        "at": "2026-11-17",
-        "set_at": "",
-        "set_by": "",
-        "left_row": "",
-        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
-      },
       {
         "state": "interrupted",
         "reason": "Я остановился, чтобы объяснить замер 4.2 простым языком и перезапустить процесс этого сеанса по твоему слову. Открытые строки: 4.2 (нужен твой выбор паузы) и 7.3 (живая половина ждёт нового процесса).",
@@ -76,6 +67,15 @@
         "reason": "returned to active by the reader's word: the record held blocked (26 of 27 rows are closed and the one that remains cannot be carried from this side. Row 4.2 asks for a live reading in two halves; half (a), an agent-set rest cleared by the reader's message, is measured and quoted in its note. Half (b) needs a rest chosen by the reader's own hand, surviving his next message and lifted only by his word to continue - and at the question door on 2026-11-17 at 12:45 he tapped \"Не измерять\", so no such pause exists in this chat to read. The Verify line names both halves, so the archive of this change stands behind that reading, and archiving is the reader's named word in any case. This state is this session's own judgement, not a rest he asked for; the hand the missing reading is in is his. What would carry the change on: one sentence from him choosing a rest (the door then records the setter as his hand), or his word that the second half is to be dropped - which rewrites the row's criterion and is also his to write.) set by agent",
         "at": "2026-11-17",
         "set_at": "2026-11-17T10:12:49Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "paused",
+        "reason": "Staged on purpose by this session for the live half of row 3.4, and to be lifted by the same hand as soon as the reading is in the record. The row asks whether a rest the agent set on its own judgement stands through a run the harness began; the only way to read that in this project is to have such a rest standing and then let one driven wake-up arrive against it. The restart is armed in the same run, so the wake-up prompt carries the harness tag this row added, and the expectation is exact: the goal keeps state paused, its reason and set_by agent untouched, one openspec-work-rest line names the tag as the check that stopped the clearing, and no openspec-work-cleared line is written for that run. Nothing about the work itself is at a standstill - the reading is the work.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T10:25:04Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
