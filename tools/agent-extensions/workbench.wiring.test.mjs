@@ -2544,3 +2544,34 @@ test("a boundary where pi reports canContinue false is decided from the state of
 	rmSync(root, { recursive: true, force: true });
 	rmSync(doneRoot, { recursive: true, force: true });
 });
+
+// Row 5.2 of work-resumes-on-the-readers-word: the live reading can only say what the line says, so the line the
+// boundary writes now names the rule that picked the change. Measured 2026-11-17 at 10:06:50 in the host started at
+// 10:03:52: the boundary handed a row of work-resumes-on-the-readers-word although that run made no door call - a
+// window over the run's own minutes answers 0 lines matching first="openspec_ ... call=open - so the name came from
+// the project and its records, not from the session's memory. But the project holds exactly one open change, and
+// that one is also the one whose record holds the active goal: the live line cannot tell those two rules apart.
+// The two-change fixture below can, and the line now names whichever rule spoke, so the next boundary says it too.
+test("the boundary line says which rule named the change it hands a row for (5.2)", async () => {
+	const one = fakeDeps();
+	const oneRoot = workProject("solo-change", { work: { goal: { state: "active", reason: "carried on", at: "2026-11-17" } } });
+	const h1 = {};
+	activate({ registerTool: () => undefined, on: (name, hh) => { h1[name] = hh; } }, one.deps);
+	await h1.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } }, { cwd: oneRoot });
+	const line1 = one.calls.log.filter((l) => String(l).startsWith("openspec-work-loop:")).join("\n");
+	assert.match(line1, /row 1\.2 of solo-change is still open \(named from the project holds exactly one open change\)/, "one open change names itself by its count: " + line1);
+
+	const two = fakeDeps();
+	const twoRoot = workProject("quiet-change", { tasks: WORK_TASKS });
+	mkdirSync(join(twoRoot, "openspec", "changes", "carried-change"), { recursive: true });
+	writeFileSync(join(twoRoot, "openspec", "changes", "carried-change", "tasks.md"), WORK_TASKS);
+	writeFileSync(join(twoRoot, "openspec", "changes", "carried-change", "work.json"), JSON.stringify({ goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17" } }));
+	const h2 = {};
+	activate({ registerTool: () => undefined, on: (name, hh) => { h2[name] = hh; } }, two.deps);
+	await h2.agent_before_settle({ type: "agent_before_settle", entries: [], continue: false, outcome: {}, context: { contextMessages: [], canContinue: true } }, { cwd: twoRoot });
+	const line2 = two.calls.log.filter((l) => String(l).startsWith("openspec-work-loop:")).join("\n");
+	assert.match(line2, /named from its record is the one holding an active goal/, "with two changes open and neither taken, the record is what names one: " + line2);
+	assert.match(line2, /row 1\.2 of carried-change/, "and the row handed belongs to that change: " + line2);
+	rmSync(oneRoot, { recursive: true, force: true });
+	rmSync(twoRoot, { recursive: true, force: true });
+});

@@ -508,7 +508,7 @@ export function boundaryContinue(deps: Deps, work: WorkState) {
 			goal: goal,
 			blocked: n.blocked,
 		});
-		return { kind: "continue", entry: { type: "custom_message", customType: "openspec-work-next-task", content: content, display: false }, say: "row " + n.row.id + " of " + change + " is still open" };
+		return { kind: "continue", entry: { type: "custom_message", customType: "openspec-work-next-task", content: content, display: false }, say: "row " + n.row.id + " of " + change + " is still open (named from " + picked.source + ")" };
 	};
 	// Every decision is written down, the asking-for-nothing included. Measured 2026-11-17: three hours of a
 	// session holding a change with open rows and an active goal carried no `openspec-work-loop` line at all, and
