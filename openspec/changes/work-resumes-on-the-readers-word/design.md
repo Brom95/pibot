@@ -77,6 +77,20 @@ to wake. Rejected: repeating the whole briefing every turn, since the answer wou
 it keeps, and a session already working the row would pay for it twice. Kept quiet: a goal paused, or blocked with
 the reader's hands named, or a change with every row closed, meets a run with nothing at all.
 
+### Decision 8. An undeclared stop is judged at the settle event that actually arrives
+
+The rule the reader set on 2026-11-17 is that prose to him is a chosen interruption, named with a reason, and that
+anything else leaves the work unfinished and tells the agent so. Judging that at pi's actionable boundary is the
+natural place, and it is measured dead: no decision line from the pushing has ever reached the journal in this
+build, while the settle event of the same handler does reach it (the self-restart request is made there and
+appears as a pi stderr line). So the judgment belongs at the settle event that arrives: the run's end is recorded,
+the goal stays active when no interruption was declared, and the notice is handed at the start of the next run
+through the same path group 6 builds. Rejected: judging only when the reader's next message arrives, which lets a
+whole conversation drift between his words; rejected as well, blocking the prose itself, since the harness has no
+business censoring an answer, and the reader's rule is about the rest the agent takes, not about the words he
+sends. Kept: one state in the record for an interruption made to speak, distinct from a block that waits on
+something outside the conversation.
+
 ## Risks / Trade-offs
 
 - A reminder every run costs context and can read as nagging -> it is one message, it names the row it hands

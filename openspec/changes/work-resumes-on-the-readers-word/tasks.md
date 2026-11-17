@@ -80,3 +80,15 @@
   Verify: a measurement, not a test: with the reminder logged where a run is met (`before_agent_start`), one reading of the journal window shows one reminder line per run whose previous turn made no OpenSpec door call, and the count of those lines equals the number of runs met; the evidence quotes the line, its stamp, and the count read.
 - [ ] 6.4 The reader's status line says which goal is active, on which row it stands, and how long it has stood there.
   Verify: `go test ./internal/ui/telegram/ -run TestTheStatusLineSaysTheGoalItsRowAndItsAge` red first, because the status wording today carries change names, row counts and the goal state with its reason but no age and no row pointer: the test renders the line for a change whose goal is stamped two hours in the past and asserts the age, the open row number and the closed share all appear in it.
+
+## 7. A report to the reader is an explicit interruption, or it is not an end
+
+
+- [ ] 7.1 There is one call that interrupts the work on purpose: it names the reason, and it is what lets a turn end with prose.
+  Verify: `node --test tools/agent-extensions/openspec-core.test.js` red first, because the goal states today are active, blocked and paused with no word for an interruption made to speak to the reader: the test asserts the new state answers with the reason quoted, the row it leaves open and the moment it was set, and that the same call refused without a reason writes nothing.
+- [ ] 7.2 An interruption claimed without a reason, and a pause the agent chose without one, are refused: the work keeps its active goal.
+  Verify: `node --test tools/agent-extensions/openspec-core.test.js` red first against a state change that accepts an empty reason: the test asserts an interruption with no reason returns a refusal that names the `reason` argument, that the record is left byte-for-byte as it was, and that the same refusal answers for a `paused` set by an agent with no reason.
+- [ ] 7.3 A run that ends with prose and no interruption does not rest the work: the record marks it as left unfinished, the goal stays active, and the next run is told which rows are open.
+  Verify: `go test ./internal/manager/ -run TestARunThatEndsWithoutAnInterruptionLeavesTheGoalActive` red first, because a finished run today leaves the goal and the record untouched: the test reads the record after such a run and asserts the goal is still active, that the run is marked as ending without an interruption with its stamp, and that the next run's prompt names the open row numbers with their Verify lines.
+- [ ] 7.4 An interruption the agent declared is readable by the reader: the status line and the work answer say the work was interrupted on purpose, quote his reason, and name the row it resumes on.
+  Verify: `go test ./internal/ui/telegram/ -run TestAnInterruptionReadsDifferentlyFromAPause` red first, because the status wording renders the three goal states without an interruption state: the test renders the line for an agent's interruption and for a reader's pause and asserts the two read differently, the reason is quoted in both, and the open row number appears only with the interruption.

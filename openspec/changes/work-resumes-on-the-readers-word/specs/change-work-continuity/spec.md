@@ -105,6 +105,55 @@ never estimated.
 - **WHEN** the status line or the reminder speaks of an active goal
 - **THEN** it quotes the call that pauses the work and the call that resumes it, so an active goal is never read as a door with no handle
 
+### Requirement: An answer to the reader is an interruption the agent declares
+
+An agent that ends a turn with an answer while the change it works on holds an open row SHALL declare the
+interruption in that turn and name its reason. A declaration without a reason is refused and writes nothing. An
+end that is not declared does not rest the work: the goal stays active and the run is recorded as ended
+unfinished.
+
+#### Scenario: An interruption said out loud
+
+- **WHEN** an agent answers the reader and declares the interruption with its reason
+- **THEN** the record beside the checklist carries that interruption with its reason, the moment it was made and the open row it leaves behind
+
+#### Scenario: An interruption with no reason is refused
+
+- **WHEN** a declaration or a pause arrives with no reason
+- **THEN** the call is refused, names the argument that carries the reason, and no line of the record changes
+
+#### Scenario: An undeclared stop is not an end
+
+- **WHEN** a run ends with an answer, no interruption was declared, and the change holds open rows under an active goal
+- **THEN** the goal stays active, the run is recorded as ended without a declaration, and the next run is handed the open rows
+
+#### Scenario: The refusal writes no line of the record
+
+- **WHEN** a declaration is refused for want of a reason
+- **THEN** the record beside the checklist keeps its previous bytes, and the answer names the argument that carries the reason
+
+#### Scenario: Speech is free, the rest is not
+
+- **WHEN** an agent sends an answer without declaring an interruption
+- **THEN** the answer is delivered untouched, and nothing in the record claims that the work came to rest
+
+### Requirement: An undeclared stop is notified until the work is resumed or interrupted on purpose
+
+The system SHALL tell the agent, at the start of its next run, which rows remained open at an undeclared end,
+quoting each row's number and its criterion whole, and SHALL repeat that notice for every such run until the work
+is resumed or an interruption is declared with its reason. A run whose session resumed the work, or declared the
+interruption, is met with no notice.
+
+#### Scenario: The notice carries the work left behind
+
+- **WHEN** the previous run ended undeclared while rows were open
+- **THEN** the next run receives the numbers of those rows with their criteria, and the journal line for the run met names the change and the row
+
+#### Scenario: The notice ends when the work is spoken for
+
+- **WHEN** the agent declares an interruption with its reason, or the reader's word resumes the work
+- **THEN** the notice stops, and the answer the reader sees names the declared reason or the row the resume carried
+
 ## MODIFIED Requirements
 
 ### Requirement: The ends of the pushing are named, not counted

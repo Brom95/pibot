@@ -180,6 +180,47 @@
         "Row 4.1 of this change puts the setter's hand into the same line; this row adds the age and the row pointer, so the two must agree on the field names the Go side reads out of work.json.",
         "The Go side already reads work.json for the goal, so this is wording plus one parsed field, not a new store."
       ]
+    },
+    "7.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "internal/openspec/workstate.go"
+      ],
+      "notes": [
+        "The reader's rule of 2026-11-17: the agent must interrupt the task explicitly and name the reason when he means to send prose, otherwise the pause is blocked and he is told about the unfinished tasks.",
+        "One state, not a new verb family: it belongs beside active/blocked/paused in GOAL_STATES and in the record beside the checklist, so the Go reader, the work door and /status all see it without new plumbing.",
+        "It must be distinguishable from the agent's `blocked`: blocked says the work waits on something outside; this one says the agent stopped working in order to speak."
+      ]
+    },
+    "7.2": {
+      "files": [
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Today the wrapper refuses a goal state with no reason for blocked and paused only; the new state must go through the same guard, and the test holds all three."
+      ]
+    },
+    "7.3": {
+      "files": [
+        "internal/manager",
+        "internal/openspec/workstate.go",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Measured 2026-11-17: pi's `agent_before_settle` never reaches this extension, but `agent_settled` does (the self-restart request is made there and appears in the journal as a pi stderr line). Enforce at the settle event that arrives, not at the boundary that does not - row 5.4 keeps the boundary question apart.",
+        "The prose itself is never blocked: the harness cannot and must not censor an answer. What is refused is the rest: an unannounced stop leaves the goal active and the notice owed.",
+        "The notice is the same one group 6 hands at the start of a run; do not build a second notification path. Row 6.3's journal line is what makes this provable afterwards."
+      ]
+    },
+    "7.4": {
+      "files": [
+        "internal/ui/telegram/wording.go",
+        "internal/openspec/workstate.go"
+      ],
+      "notes": [
+        "Group 3 already decides what the reader's next message does to each state: an agent's interruption resumes exactly like an agent's block, and a reader's pause does not. This row is only about how the two read in prose, so wording must not invent a third meaning."
+      ]
     }
   }
 }

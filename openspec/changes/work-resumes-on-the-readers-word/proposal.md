@@ -39,6 +39,11 @@ his answer, and a blocked state the agent declared on its own judgement yields t
   rests the work and the call that resumes it. The reader's status line gains the age, the open row and the closed
   share, and the meeting of a run is written to the journal so it can be counted afterwards.
 
+- **Breaking:** an answer to the reader is an interruption the agent declares, or it is not an end. An end that
+  declares nothing leaves the goal active, is recorded as ended unfinished, and hands the next run the open rows
+  with their criteria; a declared interruption names its reason, and one without a reason is refused. The answer
+  itself is never censored: what is refused is the rest.
+
 ## Capabilities
 
 - `change-work-continuity`
