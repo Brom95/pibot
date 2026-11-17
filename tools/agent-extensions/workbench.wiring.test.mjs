@@ -117,6 +117,10 @@ function fakeDeps(opts) {
 		// Row 3.2: what the harness says about its own tools. A fixture that never asks gets the same answer the
 		// default gives on a harness with no tool lists: nothing, which the door refuses rather than counts.
 		sessionToolInventory: () => (o.inventory === undefined ? null : o.inventory),
+		// The seam row 2.1 added, carried by the fake as an explicit answer rather than left missing: measured
+		// 2026-11-17, a fake that did not know it turned the counts answer into "deps.harnessInstall is not a
+		// function". Paths a fake names are marked as its own, so no test can read them as this machine's.
+		harnessInstall: () => (o.harnessInstall === undefined ? null : o.harnessInstall),
 	};
 	return { deps: deps, tools: buildTools(deps), dir: dir, binaryFile: binaryFile, calls: calls };
 }
@@ -2843,6 +2847,15 @@ test("the surface names two counts of its own doors, and refuses when only half 
 	assert.match(body, /this extension registered 3 doors/, `the count of doors this extension registered is missing:\n${body}`);
 	assert.match(body, /declared to this session 2/, `the count this session was actually shown is missing:\n${body}`);
 	assert.match(body, /not declared 1: agent_surface/, `the doors hidden from the model are not named:\n${body}`);
+	// The same answer also says where the harness running the session is installed - here the fake's own marked
+	// paths, so a reader cannot mistake them for this machine's (row 2.1).
+	f.deps.harnessInstall = () => ({ version: "0.0.0-test", versionFile: "/fake/install/current-version", binPath: "/fake/install/releases/0.0.0-test/node_modules/.bin/pi", packageDir: "/fake/install/releases/0.0.0-test/node_modules/@someone/pi-coding-agent" });
+	const withHarness = text(await tool(f, "agent_surface").execute("s1b", { action: "counts" }));
+	assert.match(withHarness, /the harness that runs this session: pi 0\.0\.0-test/, `the counts answer does not say where the harness runs from:\n${withHarness}`);
+	assert.ok(withHarness.includes("/fake/install/releases/0.0.0-test/node_modules/@someone/pi-coding-agent"), `the named package directory is missing:\n${withHarness}`);
+	f.deps.harnessInstall = () => null;
+	const blind = text(await tool(f, "agent_surface").execute("s1c", { action: "counts" }));
+	assert.match(blind, /the harness that runs this session: not located/, `an unreadable machine must be answered honestly:\n${blind}`);
 
 	// Half an inventory must not come back as one number: a single count reads like the whole surface.
 	f.deps.sessionToolInventory = () => ({ registered: [mine("agent_surface", "deferred"), mine("openspec_query", "direct")], declared: null });

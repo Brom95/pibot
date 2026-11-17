@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildTools, makeDeps } from "./workbench.ts";
+import { buildTools, makeDeps, readManagedPiInstall } from "./workbench.ts";
 
 const HERE = import.meta.dirname;
 const REPO = join(HERE, "..", "..");
@@ -84,6 +84,38 @@ async function answer(records) {
 	assert.equal(res.content[0].type, "text", `pi renders content items of type "text"; this door returns type "${res.content[0].type}", which answers live as an empty message`);
 	assert.ok(res.content[0].text.length > 40, `the answer is a message of ${res.content[0].text.length} characters`);
 	return { body: res.content.map((c) => c.text).join(""), door: door, res: res };
+}
+
+// A session that has to read the harness's own code - its tool surface, its docs, the source of a surprise in
+// an answer - reaches it today only by writing the path from memory. Measured 2026-11-17: two `cd` attempts at
+// the same path in one run, both wrong, the real one differing by one directory. So the answer names a path it
+// read, or says it could not read one; it never prints a remembered path.
+test("the surface names the harness installation it read, and never a path it guessed (2.1)", async () => {
+	const f = fixture();
+	const real = readManagedPiInstall();
+	if (!real) {
+		// The honest half, stated where it can be seen rather than assumed: on a machine that does not export the
+		// managed install root, no path may appear.
+		const blind = await answerWith(makeDeps({ surfaceRecords: () => f.records, harnessInstall: () => null }));
+		assert.match(blind.body, /the harness that runs this session: not located/, `a machine that cannot be read must say so:\n${blind.body}`);
+		return;
+	}
+	assert.match(real.packageDir, /^\//, `a package directory, not a bare name: ${real.packageDir}`);
+	const found = await answer(f.records);
+	assert.match(found.body, /the harness that runs this session/, `no such line in the answer:\n${found.body}`);
+	assert.ok(found.body.includes(real.packageDir), `the answer never names the harness path it read:\n${found.body}`);
+	assert.ok(found.body.includes(real.versionFile), `and it names where the version came from:\n${found.body}`);
+
+	const blind = await answerWith(makeDeps({ surfaceRecords: () => f.records, harnessInstall: () => null }));
+	assert.match(blind.body, /the harness that runs this session: not located/, `a machine that cannot be read must say so:\n${blind.body}`);
+	assert.ok(!blind.body.includes(real.packageDir), `and it must not print the path it did not read:\n${blind.body}`);
+});
+
+async function answerWith(deps) {
+	const tools = buildTools(deps);
+	const door = tools.find((t) => t.name === "agent_surface");
+	const res = await door.execute("p2", {});
+	return { body: res.content.map((c) => c.text).join("") };
 }
 
 test("the surface names the checkout it was installed from and each surface's own map", async () => {

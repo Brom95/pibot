@@ -17,8 +17,9 @@
 
 ## 2. The surface answer says where the harness runs
 
-- [ ] 2.1 Where does the program running this session live? One added line in the surface answer names the harness installation it read, so a session reading the harness's own source stops writing the path from memory.
+- [x] 2.1 Where does the program running this session live? One added line in the surface answer names the harness installation it read, so a session reading the harness's own source stops writing the path from memory.
   Verify: node --test tools/agent-extensions/surface-provenance.test.mjs answers red first with the words 'the answer never names where the harness runs from' on a fixture inventory whose built-in entries carry a package path, then green; an inventory with no readable path answers that none was read.
+  Measured 2026-11-17: node --test tools/agent-extensions/surface-provenance.test.mjs red first: "SyntaxError: The requested module ./workbench.ts does not provide an export named readManagedPiInstall" (the reading did not exist), and a second red in the wiring suite: "TypeError: deps.harnessInstall is not a function" - the shared fake did not carry the seam, which is what made the counts answer crash rather than answer. Green after both were written: node --test tools/agent-extensions/ answers tests 296, pass 296, fail 0 (the provenance file alone: tests 7, pass 7). The path named is read from the machine, printed by the same reading the door uses: version 1.5.2 from /home/brom/.pi/agent/install/current-version, binPath /home/brom/.pi/agent/install/releases/1.5.2/node_modules/.bin/pi, packageDir /home/brom/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent; the test asserts that exact directory appears in the answer, and that with the seam stubbed to null the answer says 'not located' and prints no path. Description of the door unchanged: the budget test still prints declared 30593 characters over 7 doors against the bound of 34000, and its 1800-per-door bound is untouched (agent_surface at 1797).
 
 ## 3. The two standards the probes earned
 

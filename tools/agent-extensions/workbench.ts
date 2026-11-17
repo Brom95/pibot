@@ -13,7 +13,7 @@
 
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -89,6 +89,12 @@ export type Deps = {
 	 * null, and a harness that says nothing is answered with a refusal rather than a number; activate() replaces this
 	 * with the live reading once the doors are registered. */
 	sessionToolInventory: () => { registered: { name: string; exposure: string; source: string }[] | null; declared: string[] | null } | null;
+	/** Where the harness that runs this session is installed, read from the machine (row 2.1 of
+	 * measurements-outlive-the-run-that-made-them). The need was measured, not supposed: one run wrote the same
+	 * remembered path twice in two `cd` attempts and both were wrong. The default reads the installer's own files
+	 * and answers null when the machine says nothing; the answer then says it located nothing, and no remembered
+	 * path is printed. */
+	harnessInstall: () => { version: string; versionFile: string; binPath: string; packageDir: string } | null;
 };
 
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -203,6 +209,7 @@ export function defaultDeps(): Deps {
 			];
 		},
 		sessionToolInventory: () => null,
+		harnessInstall: () => readManagedPiInstall(),
 		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
 		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
 		// working in one directory share one window, and the refusal says so.
@@ -2181,6 +2188,48 @@ export function agentSurfaceInfo(): { dir: string; files: { path: string; md5: s
 // only repeats them: the sha column is quoted, never re-derived, and a checkout the records name that this machine
 // does not hold comes back absent. An invented path would send a session to edit the wrong tree, which is the one
 // outcome the row exists to prevent.
+/** Where the harness running this session is installed, read from the files its installer leaves behind.
+ *
+ * Measured on this machine by reading the launcher itself (/home/brom/.pi/agent/bin/pi): it reads
+ * $pi_agent_dir/install/current-version, execs $root/releases/<version>/node_modules/.bin/pi and exports
+ * PI_MANAGED_INSTALL_ROOT=$pi_agent_dir/install. So the three reads are that environment value, that version file
+ * and the real target of that .bin/pi link, and the package directory is found by walking up from the real target
+ * to the first directory under a node_modules that carries its own package.json - a scoped or unscoped layout then
+ * reads the same way, and no path is composed from a name the machine did not give.
+ */
+export function readManagedPiInstall(env: Record<string, string | undefined> = process.env): { version: string; versionFile: string; binPath: string; packageDir: string } | null {
+	const root = env.PI_MANAGED_INSTALL_ROOT;
+	if (!root) return null;
+	const versionFile = join(root, "current-version");
+	let version: string;
+	let binPath: string;
+	let target: string;
+	try {
+		version = readFileSync(versionFile, "utf8").trim();
+		if (!version || !/^[A-Za-z0-9._+-]+$/.test(version)) return null;
+		binPath = join(root, "releases", version, "node_modules", ".bin", "pi");
+		target = realpathSync(binPath);
+	} catch {
+		return null;
+	}
+	let dir = dirname(target);
+	while (dir !== dirname(dir)) {
+		if (existsSync(join(dir, "package.json")) && dir.includes("/node_modules/")) break;
+		dir = dirname(dir);
+	}
+	if (!existsSync(join(dir, "package.json"))) return null;
+	return { version: version, versionFile: versionFile, binPath: binPath, packageDir: dir };
+}
+
+// One sentence, in both answers that describe this process: where the harness running it is installed, and the
+// file each part was read from. A session that has to read pi's own code - the source of a surprise in a tool
+// answer - reaches it from this line instead of from memory.
+function harnessInstallLine(deps: Deps): string {
+	const found = deps.harnessInstall();
+	if (!found) return "the harness that runs this session: not located - PI_MANAGED_INSTALL_ROOT is unset or unreadable here, and this door prints no path it did not read";
+	return `the harness that runs this session: pi ${found.version}, version read from ${found.versionFile}; its code sits at ${found.packageDir}, read through ${found.binPath}`;
+}
+
 function surfaceMapAnswer(deps: Deps, params: Record<string, unknown>): ReturnType<typeof textResult> {
 	const wanted = String((params && params.surface) || "");
 	const declared = deps.surfaceRecords();
@@ -2232,6 +2281,7 @@ function surfaceMapAnswer(deps: Deps, params: Record<string, unknown>): ReturnTy
 	const checkout = commonSourceDir(deps, sources);
 	const present = checkout ? deps.existsDir(checkout.replace(/ \(the recorded sources share .*\)$/, "")) : false;
 	lines.splice(1, 1, `source checkout: ${checkout ?? "unknown - the records name no source path"} (${present ? "present" : "absent - this machine does not hold that checkout; the records name it and nothing here invents a path"})`);
+	lines.push(harnessInstallLine(deps));
 	lines.push("Compared byte for byte against the source as it stands now; the sha column each record carries is the digest the installer wrote when it copied. Nothing was written here.");
 	return textResult(lines.join("\n"), { checkout: checkout, present: present, surfaces: surfaces });
 }
@@ -2285,6 +2335,7 @@ function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
 		`this extension registered ${ours.length} doors${dir ? ` from ${dir}` : ""}: ${list(ours)}`,
 		`declared to this session ${shown.length}: ${list(shown)}`,
 		`hidden from the model, registered and not declared ${hidden.length}: ${hidden.length ? list(hidden) : "(none)"}`,
+		harnessInstallLine(deps),
 		"A deferred door is callable from a codemode script the moment it is registered, and tool_search declares it for the next call only while it is not already active. A session resumed under an older transcript restores the older declared set, which is why this answer names the two numbers instead of one.",
 	];
 	return textResult(lines.join("\n"), { registered: ours.length, declared: shown.length, hidden: hidden.map((t) => t.name), from: dir });
