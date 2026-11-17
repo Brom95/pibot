@@ -133,12 +133,18 @@
     },
     "5.3": {
       "files": [
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
         "This row is the one the reader's question turns on: a goal that is active and open rows that are not closed must produce a further turn, and today nothing in the journal says a further turn was ever asked for.",
         "The end conditions of the pushing are states, not counts, and this change adds one more: a block the agent set yields to the reader's word (row 3.1), so the pushed turn is expected again after that word.",
-        "Blocked behind the cause found on row 5.1, measured 2026-11-17: the row this one needs to observe has never been handed by a pushed turn in this build, because the boundary that would hand it is not reached. Do not start 5.3 by waiting for a pushed turn; settle 5.1's cause first."
+        "Blocked behind the cause found on row 5.1, measured 2026-11-17: the row this one needs to observe has never been handed by a pushed turn in this build, because the boundary that would hand it is not reached. Do not start 5.3 by waiting for a pushed turn; settle 5.1's cause first.",
+        "The cause is found and named: the handler ended itself on pi's canContinue flag before reading the work. Row 5.4's reading proved the boundary is delivered (arrival lines for agent_end, agent_before_settle and agent_settled, one pid, one second), and pi's code computes that flag from the context before the boundary drafts and re-checks after they are committed - the custom_message this loop appends is what makes the context runnable.",
+        "The handler change is in commit acaa9c3: the flag is passed into the decision and carried into the journal line as \"(pi reported canContinue false at this boundary)\", and the work state alone decides continue, end or none. Red first: \"the further turn is asked for, because the entry appended here is the runnable context pi was missing: undefined\". node --test over tools/agent-extensions: 266 of 266.",
+        "The live reading this row still wants: at the next boundary of a run in a project with an active goal and open rows, the journal should carry \"openspec-work-loop: continue - row <id> of work-resumes-on-the-readers-word is still open; one further turn asked for\", the row number it handed, and the seconds between that line and the pushed turn's first line.",
+        "What has to happen for that: a host process has to load commit acaa9c3. The host answering this session (pid 2112596, started 09:41:19) loaded the copy before it, so its own boundaries still write the old none line.",
+        "Watch one thing when it runs: the loop now asks at every settle boundary while the goal is active and rows are open, so a pushed run that ends without resting the work will be pushed again. The ends of the pushing are states - every row closed, the goal not active, no open row actionable, a standing question to the reader, an aborted run - and the record's blocked entries are what stop it when only blocked rows are left."
       ]
     },
     "5.2": {
