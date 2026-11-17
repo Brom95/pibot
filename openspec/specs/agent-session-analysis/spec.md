@@ -11,6 +11,9 @@ session's own record, and the remedy is placed where another project on the mach
 When a session is analysed for what slowed it down, the analysis SHALL quote the friction from the session's own
 record rather than from memory, and SHALL name the shape that another project would meet, with where the remedy
 would live so that other projects reach it. A project-local remedy MAY be offered, and SHALL NOT be the only one.
+The analysis SHALL also take stock of what the session already used - the tools, skills and rules it reached for -
+and SHALL say for each whether it is kept, reworked, narrowed, widened or retired, and what would change in it.
+Offering only new things SHALL NOT satisfy this requirement.
 
 #### Scenario: The friction is quoted, not recalled
 
@@ -27,3 +30,10 @@ would live so that other projects reach it. A project-local remedy MAY be offere
 - **WHEN** an analysis offers a tool, a skill or a rule
 - **THEN** it says what the offer improves and what number would show that it improved, in words the next analysis
   can re-measure
+
+#### Scenario: What already exists is examined, not skipped past
+
+- **WHEN** an analysis proposes something new while the session was already using a tool, skill or rule that
+  reaches the same friction
+- **THEN** it names that existing one, says what would be reworked, narrowed, widened or retired in it, or says
+  why leaving it unchanged is the right answer
