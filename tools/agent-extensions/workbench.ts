@@ -1957,15 +1957,18 @@ function writeArtifactAnswer(deps: Deps, root: string, change: string, params: R
 		return textResult("openspec_write: refusing to write " + rel + ": the writing door writes only a change's proposal.md, design.md, tasks.md and specs/<capability>/spec.md - never a path outside one change directory.", { refused: true, created: false });
 	}
 	const file = join(root, "openspec", "changes", change, String(res.file));
-	const bytes = String(res.text);
+	const chars = String(res.text);
 	deps.mkdir(dirname(file));
-	deps.writeFile(file, bytes);
-	deps.log("openspec-write: wrote " + rel + " (" + bytes.length + " bytes) of " + change);
+	deps.writeFile(file, chars);
+	// The number named here is the length of the text the call carried, in characters. It is not the size of the
+	// file on disk: this project's prose holds em-dashes, and a UTF-8 file with them is larger in bytes than the
+	// string it was written from (measured 2026-11-17: the answer said 7,061 for a file wc counts at 7,067).
+	deps.log("openspec-write: wrote " + rel + " (" + chars.length + " characters) of " + change);
 	// For a rewritten checklist the counts the answer carries are the counts of the file the call just wrote -
 	// "after the write" is not "before it" (the row-creation requirement says so in as many words).
-	const counts = (res.kind === "tasks" ? core.countRows(bytes) : res.counts) as { open: number; done: number; total: number };
+	const counts = (res.kind === "tasks" ? core.countRows(chars) : res.counts) as { open: number; done: number; total: number };
 	return textResult(
-		"openspec_write: wrote " + rel + " (" + bytes.length + " bytes), kind " + res.kind + ".\n" + countsLine(change, counts) +
+		"openspec_write: wrote " + rel + " (" + chars.length + " characters), kind " + res.kind + ".\n" + countsLine(change, counts) +
 		(tasksText === "" && res.kind !== "tasks"
 			? " - this change holds no tasks.md yet: write it with { action: \"artifact\", kind: \"tasks\", ... }, then its rows with { action: \"row\" }, each carrying its files or its notes."
 			: ""),

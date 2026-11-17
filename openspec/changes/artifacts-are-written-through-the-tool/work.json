@@ -27,12 +27,19 @@
     },
     "1.2": {
       "files": [
+        "tools/agent-extensions/openspec-core.js",
         "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/openspec-core.js"
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/openspec-core.test.js"
       ],
       "notes": [
         "The spec's REMOVED requirement ('The two doors say which questions belong to which') is replaced by one covering three doors: this row is where the replacement becomes visible in the descriptions an agent reads first.",
-        "Trap: a description that names a door but not the call for the missing question leaves the agent calling a read door with a write - the scenario 'No question lives at two doors' is what fails first."
+        "Trap: a description that names a door but not the call for the missing question leaves the agent calling a read door with a write - the scenario 'No question lives at two doors' is what fails first.",
+        "Design worth keeping: the naming text is data in openspec-core.js (DOOR_QUESTIONS, DOOR_CALLS, doorNote, doorCall, doorCrossProblems) generated from one question-to-door table, and workbench.ts appends doorNote(door) to each registered description. That is what lets row 1.2's test run under the command the Verify line names (openspec-core.test.js, no pi loaded), and it makes 'no question at two doors' a property of the data rather than of three hand-written sentences.",
+        "The other half - that the generated text actually reaches the surface an agent reads - is held by workbench.wiring.test.mjs 'the three doors carry the naming text in the description an agent reads (1.2)': each of the three descriptions must contain core.doorNote(door) and, for each other door, both its name and core.doorCall(that door).",
+        "Trap in that test, measured when it was first written: asserting that a door's own description contains its OWN call is wrong and fails (openspec_query: the description spells out a call to ask elsewhere). The requirement is about the calls of the OTHER doors.",
+        "Cost, measured by the length line in the budget test: the naming text costs 1,862 characters across openspec_query (3,069), openspec_work (2,217) and openspec_write (1,250); total for ten tools 14,736, budget raised 13,900 -> 15,600 by measurement with the reason written beside the number.",
+        "Guard proof: moving the writing door's entry in DOOR_QUESTIONS to another door turned exactly the two 1.2 tests red (254 tests, 252 pass, 2 fail); restoring from /tmp/core-1.2.bak (md5 66285abe707d74c24b1a96d0a93f9511 both sides) returned 254 pass, 0 fail."
       ]
     },
     "2.4": {
@@ -103,10 +110,16 @@
     },
     "3.1": {
       "files": [
-        "tools/agent-extensions/openspec-core.js"
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
       ],
       "notes": [
-        "The capability list is the read door's own answer (action list with the specs filter), not a second walk of the tree; a delta under an unknown capability writes its file today and the archive then syncs nothing."
+        "The capability list is the read door's own answer (action list with the specs filter), not a second walk of the tree; a delta under an unknown capability writes its file today and the archive then syncs nothing.",
+        "Deviation, written down as rule 5 asks: the capability rule was written inside row 1.1's core, so its test could not be red-first on this row's own terms. The guard is proven by mutation instead, measured 2026-11-17: replacing the capability check in specsDeltaFile (caps.indexOf(cap) === -1) with a literal false turned exactly two tests red - the core delta test and the writing door's wiring test - and restoring from /tmp/core-3.1.bak (md5 66285abe707d74c24b1a96d0a93f9511 both sides) returned 254 pass, 0 fail.",
+        "The list of capability ids the refusal carries is not a constant: writeArtifactAnswer reads the directories under <root>/openspec/specs with deps.listDir filtered by deps.existsDir, so a capability the project gains is named without any change to the code. The wiring test holds that: alpha-capability is a real directory in the scratch project, beta-capability is not.",
+        "The refusal also refuses a capability that is not one directory name (a slash, a dot-dot), before the existence check, because the id becomes a path."
       ]
     }
   }

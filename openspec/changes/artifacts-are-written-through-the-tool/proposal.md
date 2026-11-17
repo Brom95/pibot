@@ -33,7 +33,17 @@ OpenSpec's own doors rather than by hand.
 
 ## Capabilities
 
-- `openspec-workflow-access`
+### New Capabilities
+
+None. This change adds no capability and names no new directory: it extends the one the project already
+holds, and the door that refuses a delta aimed at an invented capability is one of the requirements it adds.
+
+### Modified Capabilities
+
+- `openspec-workflow-access`: the checklist row is created with its context, one call writes the row and the
+  record entry beside it, a written row takes the shape of the checklist it joins, an artifact is written whole
+  through the door, and the three doors name each other's questions in their own descriptions. The requirement
+  that spoke of two doors naming each other is removed.
 
 ## Impact
 
