@@ -2366,3 +2366,48 @@ test("the door's answers name the hand and the moment beside a goal that is not 
 	assert.match(rd, /goal: blocked/, "the ready answer reports a goal that is not moving: " + head(rd));
 	assert.match(rd, /set by agent|held by a hand|blocked by the agent/, "and says whose state it is: " + head(rd));
 });
+
+// Row 6.1 of work-resumes-on-the-readers-word: a run that begins in a project holding an active goal is met with
+// that goal, its age and the row the work is on - even when it is not the session's first run. The guard today is
+// `work.briefedFor === root`, which answers once per session, and a session that has been working for an hour
+// forgets what it was working on between turns while the record remembers it perfectly well.
+test("a run that begins with an active goal is met with the goal, its age and its row, and so is the next one (6.1)", async () => {
+	const f = fakeDeps({ clock: { value: Date.parse("2026-11-17T12:00:00Z") } });
+	const pi = fakePi(f);
+	const root = workProject("omega-change", {
+		work: {
+			goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17", set_at: "2026-11-17T09:00:00Z", set_by: "agent", holder: "test-session" },
+			tasks: { "1.2": { files: ["internal/manager/manager.go"], notes: ["the trap: one carry per run"] } },
+		},
+	});
+
+	const first = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "start the work", images: [] }, { cwd: root });
+	assert.ok(first && first.message, "the first run is handed the state of the work: " + JSON.stringify(first));
+
+	// The second run of the same session. Nothing between the two runs read one of the OpenSpec doors, so the
+	// state of the work is restated rather than assumed.
+	const second = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "go on", images: [] }, { cwd: root });
+	const body = second && second.message && second.message.content;
+	assert.ok(body, "the second run of the session is met with the goal too: " + JSON.stringify(second));
+	assert.equal(second.message.display, false, "and it is not shown to the reader as a message of his own: " + JSON.stringify(second.message.display));
+	assert.match(body, /omega-change/, "it names the change: " + body);
+	assert.match(body, /row 1\.2/, "the row the work is on: " + body);
+	assert.match(body, /25%/, "the closed share: " + body);
+	assert.match(body, /3 hours/, "and the age of the goal in hours: " + body);
+	assert.match(body, /the reader asked for the loop/, "the reason the goal carries: " + body);
+	assert.match(body, /internal\/manager\/manager\.go/, "the files attached to the row: " + body);
+	assert.match(body, /the trap: one carry per run/, "the notes attached to the row: " + body);
+
+	// A run whose previous turn did read one of the doors is not reminded: the agent asked for the state a
+	// moment ago, and repeating it would be a sentence the session already has.
+	const toolCall = await pi.handlers.tool_call({ type: "tool_call", toolName: "openspec_work", args: { action: "next", change: "omega-change" } });
+	const third = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "and now?", images: [] }, { cwd: root });
+	assert.ok(!third || third.message === undefined, "the run after a turn that read the doors is met with nothing: " + JSON.stringify(third) + " (the tool_call answered " + JSON.stringify(toolCall) + ")");
+
+	// And the reminder comes back on the run after that one, because the turn that read the doors is now two
+	// turns old.
+	const fourth = await pi.handlers.before_agent_start({ type: "before_agent_start", prompt: "still going", images: [] }, { cwd: root });
+	const again = fourth && fourth.message && fourth.message.content;
+	assert.ok(again && /row 1\.2/.test(again), "the run after a door-reading turn is reminded again: " + JSON.stringify(fourth));
+	rmSync(root, { recursive: true, force: true });
+});

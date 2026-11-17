@@ -835,21 +835,48 @@ function staleWorkEntries(work, rows) {
 // ago it began: a block the agent set is one his next message lifts, a pause he chose himself is one his words
 // leave alone. A record written before those fields were kept says the hand and the moment are not named, rather
 // than inventing an agent and an hour.
-function goalLine(goal) {
+// How long a goal state has stood, in the words an answer speaks it. Read from the moment the record carries -
+// the second-precision one when it has it, the day otherwise - and only when the answer also knows the moment it
+// is speaking from. A stamp lying in the future claims no age.
+function goalAgeText(goal, now) {
+	const g = goal || {};
+	const stamp = String(g.set_at || g.at || "");
+	if (stamp === "" || now === undefined || now === null) return "";
+	const at = Date.parse(stamp);
+	if (Number.isNaN(at)) return "";
+	const ms = typeof now === "number" ? now : Date.parse(String(now));
+	if (Number.isNaN(ms)) return "";
+	const mins = Math.floor((ms - at) / 60000);
+	if (mins < 0) return "";
+	if (mins < 60) return mins + (mins === 1 ? " minute ago" : " min ago");
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return hours + (hours === 1 ? " hour ago" : " hours ago");
+	const days = Math.floor(hours / 24);
+	return days + (days === 1 ? " day ago" : " days ago");
+}
+
+// The moment a goal state was set, as the answer says it: the second-precision stamp when the record carries one,
+// the day otherwise and marked as the day it is, and a plain statement when it carries neither.
+function momentText(g) {
+	const when = String(g.set_at || "");
+	if (when !== "") return when;
+	const day = String(g.at || "");
+	if (day !== "") return day + " (the day the record holds, no second)";
+	return "a moment this record does not name";
+}
+
+function goalLine(goal, now) {
 	const g = goal || {};
 	const state = String(g.state || "");
 	if (state === "") return "goal: none recorded for this change";
 	const reason = flat(g.reason);
 	const who = String(g.set_by || "");
-	const when = String(g.set_at || "");
-	const day = String(g.at || "");
-	// A record written before the second was kept still knows the day, and the day is quoted rather than passed
-	// over as unknown - but it is quoted as the day it is, so nobody reads an age out of it and calls it exact.
-	const moment = when !== "" ? when : (day !== "" ? day + " (the day the record holds, no second)" : "a moment this record does not name");
+	const moment = momentText(g);
 	const holder = String(g.holder || "");
+	const age = goalAgeText(g, now);
 	return "goal: " + state + (reason !== "" ? " - " + reason : "")
 		+ " (set by " + (who !== "" ? who : "a hand this record does not name")
-		+ " on " + moment + ")"
+		+ " on " + moment + (age !== "" ? ", " + age : "") + ")"
 		+ (holder !== "" ? ", held by session " + holder : "");
 }
 
@@ -1206,11 +1233,15 @@ function briefingText(facts) {
 	const goal = f.goal;
 	const next = f.next || {};
 	const lines = [VOICE];
-	lines.push("This session has not been told about the open change in this project, so here it is: " + String(f.change || "") + ".");
+	lines.push(f.metBefore
+		? "The work this session is carrying on, restated because the last run read none of the OpenSpec doors: " + String(f.change || "") + "."
+		: "This session has not been told about the open change in this project, so here it is: " + String(f.change || "") + ".");
 	lines.push("tasks: " + Number(counts.done || 0) + "/" + Number(counts.total || 0) + " (" + Number(counts.share || 0) + "%) closed, " + Number(counts.open || 0) + " open of " + Number(counts.total || 0) + ".");
-	lines.push(goalLine(goal) + ".");
+	lines.push(goalLine(goal, f.now) + ".");
 	lines.push("next row " + String(next.id || "") + ": " + flat(next.title || next.id));
 	if (flat(next.verify) !== "") lines.push("Verify: " + flat(next.verify));
+	if (Array.isArray(next.files) && next.files.length) lines.push("files: " + next.files.map((x) => String(x)).join(", "));
+	if (Array.isArray(next.notes) && next.notes.length) lines.push("notes: " + next.notes.map((x) => flat(x)).join(" | "));
 	lines.push("Asks openspec_work { action: \"next\", change: " + JSON.stringify(String(f.change || "")) + " } for the row with its context, and { action: \"state\", change: ... } for the record of what is attached to it.");
 	return lines.join("\n");
 }
@@ -1835,6 +1866,7 @@ module.exports = {
 	pushHand: pushHand,
 	pushChoose: pushChoose,
 	briefingText: briefingText,
+	goalAgeText: goalAgeText,
 	quietBriefingText: quietBriefingText,
 	cutHereDocs: cutHereDocs,
 	CREATES_ROOT: ["init"],

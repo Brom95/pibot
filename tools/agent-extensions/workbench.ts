@@ -440,10 +440,10 @@ async function upstreamFacts(deps: Deps) {
  * (change-work-continuity) reads the same value, so the door that hands the next task and the loop that
  * hands it again cannot disagree about which change a run is working in.
  */
-export type WorkState = { heldChange: string; briefedFor: string };
+export type WorkState = { heldChange: string; briefedFor: string; sawDoorCall: boolean };
 
 export function makeWorkState(): WorkState {
-	return { heldChange: "", briefedFor: "" };
+	return { heldChange: "", briefedFor: "", sawDoorCall: false };
 }
 
 // What the settle boundary hands the decision, as plain data: where the run works, which change this session
@@ -534,7 +534,13 @@ export function workBriefing(deps: Deps, work: WorkState) {
 		const where = locateRoot(deps, facts.project);
 		if (where.reason !== "") return null;
 		const root = where.root;
-		if (work.briefedFor === root) return null;
+		// Row 6.1: the once-per-session guard answers only the first briefing. A later run in a project whose goal
+		// is active is met with the same facts restated, unless the run before it read one of the OpenSpec doors -
+		// a state the session asked for a minute ago is not a state it needs handed to it again.
+		const sawDoorCall = work.sawDoorCall;
+		work.sawDoorCall = false;
+		const firstRun = work.briefedFor !== root;
+		if (!firstRun && sawDoorCall) return null;
 		const open = activeChanges(deps, root);
 		if (open.length === 0) return quietBriefing(deps, work, root, null);
 		const goals = goalStates(deps, root);
@@ -557,19 +563,37 @@ export function workBriefing(deps: Deps, work: WorkState) {
 			});
 		}
 		work.briefedFor = root;
-		// A message the reader never sees and never asked for should at least be nameable afterwards: the journal
-		// says what was injected, on whose first run, and how big it was.
-		deps.log("openspec-work-briefing: " + change + " - the state of the work handed to this session's first run, unasked");
 		const counts = n.counts;
 		const share = core.shareOf(counts);
+		const goalActive = !!(n.record.goal && n.record.goal.state === "active");
+		// A reminder is met to a goal that is being carried on. Without an active goal the restatement would be a
+		// sentence about counts and a row with nothing holding them together, and the quiet answer is better.
+		if (!firstRun && !goalActive) return null;
+		const rowEntry = n.row && n.record.tasks ? n.record.tasks[n.row.id] : null;
+		const hand = {
+			change: change,
+			counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
+			goal: n.record.goal,
+			next: n.row
+				? {
+					id: n.row.id, title: n.row.title, verify: n.row.verify,
+					files: rowEntry && Array.isArray(rowEntry.files) ? rowEntry.files : [],
+					notes: rowEntry && Array.isArray(rowEntry.notes) ? rowEntry.notes : [],
+				}
+				: {},
+			now: deps.now(),
+			metBefore: !firstRun,
+		};
+		if (firstRun) {
+			// A message the reader never sees and never asked for should at least be nameable afterwards: the journal
+			// says what was injected, on whose first run, and how big it was.
+			deps.log("openspec-work-briefing: " + change + " - the state of the work handed to this session's first run, unasked");
+		} else {
+			deps.log("openspec-work-reminder: " + change + " - the goal, its age and the row handed to this run, because the run before it read none of the OpenSpec doors");
+		}
 		return {
-			customType: "openspec-work-briefing",
-			content: core.briefingText({
-				change: change,
-				counts: { done: counts.done, open: counts.open, total: counts.total, share: share.percent },
-				goal: n.record.goal,
-				next: n.row ? { id: n.row.id, title: n.row.title, verify: n.row.verify } : {},
-			}),
+			customType: firstRun ? "openspec-work-briefing" : "openspec-work-reminder",
+			content: core.briefingText(hand),
 			display: false,
 			details: { change: change, open: counts.open, done: counts.done, total: counts.total },
 		};
@@ -2033,6 +2057,9 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		const pointer = shellPointer(deps);
 		const ticks = rowTickGuard(deps);
 		pi.on("tool_call", async (event: any) => {
+			// Row 6.1 keeps one memory of its own: whether the run that just finished asked the OpenSpec doors
+			// anything. A run that did already holds the state of the work, so the next one is not handed it again.
+			if (event && typeof event.toolName === "string" && event.toolName.indexOf("openspec_") === 0) work.sawDoorCall = true;
 			const fromPointer = await pointer(event);
 			if (fromPointer !== undefined) return fromPointer;
 			return ticks(event);
