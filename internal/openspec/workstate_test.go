@@ -360,3 +360,56 @@ func TestAGoalInterruptedNamesTheRowItLeftOpen(t *testing.T) {
 		t.Errorf("and the same row is the one the checklist still holds open: %+v ok=%v", row, ok)
 	}
 }
+
+// TestTheHeldChangeSurvivesTheDeathOfItsHost is the durable half of row 5.2 of work-resumes-on-the-readers-word.
+// The extension remembers which change its session is working on, and a host process that dies takes that memory
+// with it; what the next process rebuilds the work from is the record on disk. So the reader must answer, with no
+// memory of its own, the holder the dead session left behind, the goal the record holds active with the hand and the
+// moment that set it, and the row the checklist still holds open. If any of that lived in memory, the work would
+// stop at the death and no restart would bring it back.
+func TestTheHeldChangeSurvivesTheDeathOfItsHost(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "openspec", "changes", "held-change")
+	write(t, filepath.Join(dir, "tasks.md"), `# Tasks
+
+## 1. A group
+
+- [x] 1.1 A closed row
+  - Verify: a test that ran.
+- [ ] 1.2 The row the work stands on
+  - Verify: the further turn arrives.
+`)
+	write(t, filepath.Join(dir, "work.json"), `{"goal":{"state":"active","reason":"the reader asked for the loop","at":"2026-11-17","set_at":"2026-11-17T09:00:00Z","set_by":"agent","holder":"a-session-whose-host-died"},"tasks":{"1.2":{"files":["internal/manager/manager.go"]}}}`)
+
+	// The first process reads it, then is gone. Nothing is carried between the two reads: each call opens the
+	// directory again and answers from the bytes it finds.
+	first, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("the first read: %v", err)
+	}
+	second, err := openspec.ReadProject(root)
+	if err != nil {
+		t.Fatalf("the read after the process died: %v", err)
+	}
+	if len(second.Changes) != 1 || second.Changes[0].Name != "held-change" {
+		t.Fatalf("the change is still open after the host died: %+v", second.Changes)
+	}
+	got := second.Changes[0]
+	if got.Goal.Holder != "a-session-whose-host-died" {
+		t.Errorf("the holder the dead session left is still named: %+v", got.Goal)
+	}
+	if got.Goal.State != "active" || got.Goal.Reason != "the reader asked for the loop" {
+		t.Errorf("the goal the record holds active is read with its reason: %+v", got.Goal)
+	}
+	if got.Goal.SetBy != "agent" || got.Goal.SetAt != "2026-11-17T09:00:00Z" {
+		t.Errorf("and with the hand and the moment that set it: %+v", got.Goal)
+	}
+	if row, ok := got.NextOpenRow(); !ok || row.ID != "1.2" {
+		t.Errorf("the row the work stands on comes out of the checklist: %+v ok=%v", row, ok)
+	}
+	// The two reads answer the same thing, which is the point: the reader keeps nothing between them, so the second
+	// answer is rebuilt from the file and not remembered from before the death.
+	if got.Goal != first.Changes[0].Goal {
+		t.Errorf("the answer after the death is the answer before it, rebuilt from the file: %+v against %+v", got.Goal, first.Changes[0].Goal)
+	}
+}

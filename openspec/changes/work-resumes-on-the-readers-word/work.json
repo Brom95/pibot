@@ -133,12 +133,16 @@
     },
     "5.2": {
       "files": [
-        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
         "internal/openspec/workstate.go"
       ],
       "notes": [
         "work.heldChange is a value held outside any tool call (the comment at workbench.ts:431-435), so a host that dies mid-work loses it: this session restarted its host twice today, and after each restart the boundary has no change name until a door call writes one.",
-        "The record beside the checklist already names the holder of the active goal, and the goal rule in renderWork writes that holder; the boundary should read the state from the record rather than from the process memory."
+        "The record beside the checklist already names the holder of the active goal, and the goal rule in renderWork writes that holder; the boundary should read the state from the record rather than from the process memory.",
+        "Both test halves of this row are measured: the extension's boundary hands the row of the change whose record holds an active goal when its in-memory heldChange is empty (red with the active-goal fallback in core.chooseChange taken out), and the named Go test in ./internal/openspec answers the holder, the goal with set_by and set_at, and the open row from a fresh read (red with the holder decode dropped).",
+        "The Verify's live clause is not taken yet: it needs a host process running the extension code that is installed now, which this session's host is not - a self-restart the reader has approved is what makes it readable.",
+        "When that reading is taken, quote the journal window: the boundary line naming the change the record holds active, with its stamp and the count of lines read.",
+        "The Verify names a Go test 'against the in-memory value the boundary reads today' - the bridge no longer has that boundary; it lives in the extension (rows 6.1-6.2 landed it), so the in-memory red was measured there and said so."
       ]
     },
     "5.4": {

@@ -2434,3 +2434,37 @@ test("a goal write refused for want of a reason leaves the record byte for byte 
 	assert.equal(read.goal.set_by, "agent", "with the hand that set it still named: " + JSON.stringify(read.goal));
 	rmSync(root, { recursive: true, force: true });
 });
+
+// Row 5.2 of work-resumes-on-the-readers-word: the change a session holds has to survive the death of the host that
+// held it. The extension remembers "which change am I working on" in the process, and a process that died takes that
+// memory with it; what is left is the record each change keeps in the project, and the boundary at the end of a run
+// must read that rather than mourn the memory. The test starts from a fresh WorkState - exactly what a new host
+// process has - in a project holding two open changes, so the answer cannot come from there being only one.
+test("the change the record holds active survives the death of the host that held it (5.2)", async () => {
+	const f = fakeDeps();
+	const root = workProject("held-change", { work: { goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17", set_at: "2026-11-17T09:00:00Z", set_by: "agent", holder: "a-session-whose-host-died" } } });
+	// A second open change, holding no goal at all: the project is no longer one change deep, so the only thing
+	// that can name which one the work stands on is the record.
+	mkdirSync(join(root, "openspec", "changes", "other-change"), { recursive: true });
+	writeFileSync(join(root, "openspec", "changes", "other-change", "tasks.md"), "# Tasks\n\n## 1. Another group\n\n- [ ] 1.1 A row of the change nobody is carrying\n  - Verify: " + WORK_VERIFY + "\n");
+
+	const afterDeath = makeWorkState();
+	assert.equal(afterDeath.heldChange, "", "a process that has just started holds no change in memory: " + JSON.stringify(afterDeath));
+	const got = await boundary(f, afterDeath, { project: root });
+	assert.equal(got.kind, "continue", "the pushing does not stop because the memory of a dead process is gone: " + got.kind + " - " + (got.say || ""));
+	assert.match(got.say, /held-change/, "the boundary names the change the record holds active: " + got.say);
+	assert.match(got.entry.content, /held-change/, "and the entry it hands names the same change: " + got.entry.content.slice(0, 200));
+	assert.match(got.entry.content, /row 1\.2/, "with the row the work stands on: " + got.entry.content.slice(0, 240));
+	assert.ok(!got.entry.content.includes("other-change"), "the change with no goal record is not the one carried on: " + got.entry.content.slice(0, 240));
+
+	// And the dead holder does not make the change somebody else's: the loop's choice comes from the record's goal,
+	// not from a holder string that names a session which no longer exists.
+	// The same project, with a live memory of a different change: the session's own memory is read first, which is
+	// what shows the answer above came out of the record rather than out of the order the directory lists things in.
+	const remembering = makeWorkState();
+	remembering.heldChange = "other-change";
+	const remembered = await boundary(f, remembering, { project: root });
+	assert.match(remembered.say, /other-change/, "a session that remembers carries the change it remembers: " + remembered.say);
+	assert.match(got.say, /held-change/, "while a session that remembers nothing carries the change the record holds active: " + got.say);
+	rmSync(root, { recursive: true, force: true });
+});
