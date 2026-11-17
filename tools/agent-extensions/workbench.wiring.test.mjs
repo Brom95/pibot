@@ -111,6 +111,12 @@ function fakeDeps(opts) {
 		maxAnswerChars: 24000,
 		// The session this process belongs to, which the record names as the holder of a change.
 		sessionId: () => (o.sessionId === undefined ? "test-session" : o.sessionId),
+		// Row 3.1: the shared fixture answers "no installer record anywhere" unless a test points it at one, so a test
+		// that reaches the map door fails on an assertion of its own rather than on a missing function.
+		surfaceRecords: () => (o.records === undefined ? [] : o.records),
+		// Row 3.2: what the harness says about its own tools. A fixture that never asks gets the same answer the
+		// default gives on a harness with no tool lists: nothing, which the door refuses rather than counts.
+		sessionToolInventory: () => (o.inventory === undefined ? null : o.inventory),
 	};
 	return { deps: deps, tools: buildTools(deps), dir: dir, binaryFile: binaryFile, calls: calls };
 }
@@ -2815,4 +2821,36 @@ test("the harness notice is not the reader's word (3.4)", async () => {
 	const text = String((handed && handed.message && handed.message.content) || "");
 	assert.match(text, /blocked/, "and the run is met with the rest that stands: " + text.slice(0, 500));
 	rmSync(root, { recursive: true, force: true });
+});
+
+// Row 3.2 of agent-tool-surface-rework: what a session is shown, said as two numbers rather than inferred.
+//
+// Measured 2026-11-18 in the process restarted for row 2.2: a session resumed under its own transcript restored all
+// ten doors its earlier process had been declared, so the deferral changed nothing for it, and `tool_search` answered
+// "No matching tools found." to four queries including the exact tool name - searchAndLoad
+// (dist/extensions/tool-search/tool.js) keeps only candidates that are searchable AND not already active. A door that
+// quietly disappeared is the failure mode of a deferral, so the surface has to be able to say, in one answer, how many
+// doors it registered and how many this session was actually shown.
+test("the surface names two counts of its own doors, and refuses when only half the inventory is knowable", async () => {
+	const f = fakeDeps();
+	const here = import.meta.dirname;
+	const mine = (name, exposure) => ({ name: name, exposure: exposure, source: join(here, "workbench.ts") });
+	f.deps.sessionToolInventory = () => ({
+		registered: [mine("openspec_query", "direct"), mine("service_journal", "direct"), mine("agent_surface", "deferred"), { name: "read", exposure: "direct", source: "/somewhere/else/built-in.js" }],
+		declared: ["openspec_query", "service_journal", "read"],
+	});
+	const body = text(await tool(f, "agent_surface").execute("s1", { action: "counts" }));
+	assert.match(body, /this extension registered 3 doors/, `the count of doors this extension registered is missing:\n${body}`);
+	assert.match(body, /declared to this session 2/, `the count this session was actually shown is missing:\n${body}`);
+	assert.match(body, /not declared 1: agent_surface/, `the doors hidden from the model are not named:\n${body}`);
+
+	// Half an inventory must not come back as one number: a single count reads like the whole surface.
+	f.deps.sessionToolInventory = () => ({ registered: [mine("agent_surface", "deferred"), mine("openspec_query", "direct")], declared: null });
+	const half = text(await tool(f, "agent_surface").execute("s2", { action: "counts" }));
+	assert.match(half, /refused/, `half an inventory was printed as a number instead of refused:\n${half}`);
+	assert.doesNotMatch(half, /registered 2/, `one count printed without the other:\n${half}`);
+
+	f.deps.sessionToolInventory = () => null;
+	const none = text(await tool(f, "agent_surface").execute("s3", { action: "counts" }));
+	assert.match(none, /harness answers neither/, `a harness with no tool lists is not told so:\n${none}`);
 });

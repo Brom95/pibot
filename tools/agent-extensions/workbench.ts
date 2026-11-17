@@ -84,6 +84,11 @@ export type Deps = {
 	 * tools/agent-environment/agent-env.sh now keeps for the rules file too. A test points this at a fixture.
 	 * The door below only reads these; it never guesses a path of its own. */
 	surfaceRecords: () => { surface: string; path: string }[];
+	/** What the harness this process runs under says about its own tools (row 3.2 of agent-tool-surface-rework):
+	 * pi.getAllTools() and pi.getActiveTools(), narrowed to the three fields the counts need. The default answers
+	 * null, and a harness that says nothing is answered with a refusal rather than a number; activate() replaces this
+	 * with the live reading once the doors are registered. */
+	sessionToolInventory: () => { registered: { name: string; exposure: string; source: string }[] | null; declared: string[] | null } | null;
 };
 
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -197,6 +202,7 @@ export function defaultDeps(): Deps {
 				{ surface: "rules file", path: join(agentDir, ".pibot-installed") },
 			];
 		},
+		sessionToolInventory: () => null,
 		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
 		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
 		// working in one directory share one window, and the refusal says so.
@@ -2079,7 +2085,12 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			" current as the last install run, and it names the record each line came from." +
 			" A session in another project that finds a defect in an installed copy carries" +
 			" this answer's checkout path and map line in its own row notes, so the fix" +
-			" reaches the source instead of dying in the copy the next install replaces.",
+			" reaches the source instead of dying in the copy the next install replaces." +
+			" \`action: counts\` answers a second question about this very process: how many" +
+			" doors this extension registered and how many this session was actually shown," +
+			" refusing when the harness names only one of the two - a resumed session" +
+			" restores the tool loadout recorded in its own transcript, so a deferral can" +
+			" exist and still be invisible to the session that reads the answer.",
 		promptSnippet: "Where the machine's own installed agent files come from: the source checkout and the installed-to-source map, read from the installers' records.",
 		promptGuidelines: [
 			"agent_surface answers where an installed copy came from and writes nothing; a checkout that is not on the machine comes back absent rather than a guessed path.",
@@ -2089,9 +2100,15 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 			type: "object",
 			properties: {
 				surface: { type: "string", description: "One surface by name - extension files, skills, rules file - to answer that map alone. Leave it out for all three." },
+				action: { type: "string", enum: ["map", "counts"], description: "\"map\" (the default) is the installed-to-source map; \"counts\" is the pair of numbers about this process: doors registered by this extension and doors declared to this session." },
 			},
 		},
-		execute: async (_id: string, params: Record<string, unknown>) => surfaceMapAnswer(deps, params || {}),
+		execute: async (_id: string, params: Record<string, unknown>) => {
+			const action = String((params && params.action) || "map");
+			if (action === "counts") return surfaceCountsAnswer(deps);
+			if (action !== "map") return textResult(`agent_surface answers two questions: action "map" (where the installed extension, skills and rules file came from) and action "counts" (how many doors this extension registered, and how many this session was shown). "${action}" is neither.`, { refused: "unknown action" });
+			return surfaceMapAnswer(deps, params || {});
+		},
 		exposure: "deferred",
 	};
 
@@ -2236,7 +2253,42 @@ function surfaceEntryStatus(deps: Deps, installed: string, source: string): stri
 // older install left behind. Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13
 // skill lines were in this state (extensions and skills this repository has since renamed or removed), and the
 // answer called them simply "not installed", which reads as work to do.
+// The word for a record line the disk does not hold and the checkout cannot supply either - a line of history an
+// older install left behind. Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13
+// skill lines were in this state (extensions and skills this repository has since renamed or removed), and the
+// answer called them simply "not installed", which reads as work to do.
 const SURFACE_NO_SOURCE = "not installed (no source in this checkout)";
+
+// The two numbers a session can otherwise only guess: how many doors this extension registered, and how many the
+// model was actually shown (row 3.2 of agent-tool-surface-rework). The need is measured, not supposed: in the
+// process restarted for row 2.2, all ten doors this extension registers were still declared to the model, because a
+// resumed session restores the loadout recorded in its own transcript, and `tool_search` answered "No matching tools
+// found." to four queries including the exact tool name - searchAndLoad keeps only candidates that are searchable
+// AND not already active. A half answer is refused rather than printed: one number alone reads to the next session
+// as the whole surface.
+function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
+	const inv = deps.sessionToolInventory();
+	if (!inv || !inv.registered || !inv.declared) {
+		const halves = inv
+			? `the harness answered one half only: ${inv.registered ? "the registered list arrived" : "no registered list"}, ${inv.declared ? "the declared list arrived" : "no declared list"}`
+			: "the harness answers neither question: it gives no registered list and no declared list";
+		return textResult(`agent_surface counts: refused - ${halves}. One count printed without the other reads like the whole surface, so neither number is given. The two readings this answer needs are pi.getAllTools() and pi.getActiveTools() (docs/extensions.md, "pi.getActiveTools() / pi.getAllTools()").`, { refused: inv ? "half an inventory" : "no inventory" });
+	}
+	const dir = agentSurfaceInfo().dir;
+	const ours = dir ? inv.registered.filter((t) => String(t.source || "").startsWith(dir)) : inv.registered;
+	const shownSet = new Set(inv.declared.map((n) => String(n)));
+	const shown = ours.filter((t) => shownSet.has(t.name));
+	const hidden = ours.filter((t) => !shownSet.has(t.name));
+	const list = (items: { name: string }[]) => items.map((t) => t.name).join(", ");
+	const lines = [
+		"agent_surface counts, read from this process and not from the machine:",
+		`this extension registered ${ours.length} doors${dir ? ` from ${dir}` : ""}: ${list(ours)}`,
+		`declared to this session ${shown.length}: ${list(shown)}`,
+		`hidden from the model, registered and not declared ${hidden.length}: ${hidden.length ? list(hidden) : "(none)"}`,
+		"A deferred door is callable from a codemode script the moment it is registered, and tool_search declares it for the next call only while it is not already active. A session resumed under an older transcript restores the older declared set, which is why this answer names the two numbers instead of one.",
+	];
+	return textResult(lines.join("\n"), { registered: ours.length, declared: shown.length, hidden: hidden.map((t) => t.name), from: dir });
+}
 
 // The longest directory path shared by every recorded source. For a one-line record that is the directory of that
 // one source, and the answer says so by naming the path it checked: the point is not a tidy repository root, it is
@@ -2571,6 +2623,24 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	// boundary reads it, and the two cannot disagree about which change a run concerns.
 	const work = makeWorkState();
 	for (const tool of buildTools(deps, host, work)) pi.registerTool(tool);
+	// Row 3.2: what this process was actually shown. A session resumed under its own transcript restores the tool
+	// loadout recorded there - measured 2026-11-18 in the process restarted for row 2.2, where all ten doors were
+	// still declared and `tool_search` answered "No matching tools found." to four queries including the exact tool
+	// name, because searchAndLoad (dist/extensions/tool-search/tool.js) keeps only candidates that are searchable and
+	// not already active. These two lists are the only honest way to answer "did the deferral reach this session?".
+	deps.sessionToolInventory = () => {
+		try {
+			const all = typeof pi.getAllTools === "function" ? pi.getAllTools() : null;
+			const active = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : null;
+			if (!all || !active) return null;
+			return {
+				registered: (all as any[]).map((t: any) => ({ name: String(t.name), exposure: String(t.exposure ?? ""), source: String((t.sourceInfo && t.sourceInfo.path) || "") })),
+				declared: (active as any[]).map(String),
+			};
+		} catch {
+			return null;
+		}
+	};
 	if (typeof pi.on === "function") {
 		// One subscription, two questions asked of every tool call: is this the CLI in a shell, and is this a row
 		// ticked without its evidence. Each guard keeps its own memory, and the first one that answers wins.
