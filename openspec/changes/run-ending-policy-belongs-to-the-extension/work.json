@@ -94,11 +94,17 @@
     },
     "2.3": {
       "files": [
-        "internal/agent/pi/sessions.go"
+        "internal/agent/pi/sessions.go",
+        "internal/agent/ports.go",
+        "internal/agent/pi/run_ending_statement.go",
+        "internal/agent/pi/ending_statement_record_test.go"
       ],
       "notes": [
         "turnEndingOf answers agent.TurnEnding{Reached: EndingKind(stopReason, errMsg, text)} today; preferring the statement means the same tail walk carries a statement found later than the last assistant message.",
-        "Keep the measured kind as the fallback: design.md decision 8 is the degradation path for a pi started without this extension, and the second fixture holds it."
+        "Keep the measured kind as the fallback: design.md decision 8 is the degradation path for a pi started without this extension, and the second fixture holds it.",
+        "TurnEnding answers agent.TurnEnding{Reached, Kind, Tool}; the pair of fixtures lives in one test: a record whose custom pibot:run-ending entry sits AFTER its last assistant message must answer Reached with the stated kind, and a record with no such entry must answer with what turnEndingOf measures today (EndingKind over stopReason/errorMessage/text).",
+        "Preference rule to hold: the statement wins when Stated is true and its Kind is one of the contract names; a stated kind that is empty (the run wrote an answer) means no ending, and that is not the same as falling back to the measured kind - decide which of the two the record answers with in the test's words, not in a comment.",
+        "The record walk for the statement already exists (SessionStore.EndingStatement, landed in 2319818) and recordTailLines is shared; row 2.3 should not open the file a third time - read both facts in one pass or reuse the two methods, and keep the window bounded at recordTailWindow."
       ]
     },
     "3.1": {
