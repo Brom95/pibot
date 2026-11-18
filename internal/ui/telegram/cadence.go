@@ -75,14 +75,16 @@ func (r *BatchRun) Place(b *contract.Block, now time.Time) bool {
 type Draft struct {
 	DraftID string
 	Blocks  []map[string]any
-	// ToolBlocks remembers, by the handle a tool call is reported under, the rendered block that
-	// shows the call while it is still open. The draft's Blocks slice holds that very map, so a
-	// finished call is placed by writing its rendering into the map already in place: one call is
-	// one block in the reader's message, in the position its start gave it, and the order of the
-	// draft never moves under him. This is also the only handle that tells two calls of one tool
-	// apart - matching a finished call to its line by tool name or by text would hand one call's
-	// result to another, which is the pairing rule of this system.
-	ToolBlocks map[string]map[string]any
+	// Calls remembers every tool call this draft shows, by the handle the call was reported
+	// under, together with what the draft knows about that call: the block the reader sees, the call
+	// that made it, the calls it made in the order they started, and whether it has reported. The
+	// draft's Blocks slice holds that very block map, so a finished call is shown by writing its
+	// rendering into the map already in place: one call is one block in the reader's message, in the
+	// position its start gave it, and the order of the draft never moves under him. The handle is also
+	// the only thing that tells two calls of one tool apart, or two calls of one tool's maker apart -
+	// matching by tool name or by text would hand one call's result to another, which is the pairing
+	// rule of this system.
+	Calls map[string]*callSlot
 	// LiveAnswer holds the trimmed text of an earlier mid-run answer that was
 	// already delivered live as its own message. The manager carries the last
 	// streamed answer text onto the run-end outcome, so finalise compares
@@ -114,6 +116,24 @@ type Draft struct {
 	// a chat's stream is made of, and the floor of a closed message is what the next block is measured
 	// against.
 	LastBoundary time.Time
+}
+
+// callSlot is one tool call as this draft shows it.
+type callSlot struct {
+	// handle is the handle this slot is remembered under, kept beside the slot so a rule can name the call
+	// it belongs to without reaching back through the map that holds it.
+	handle string
+	// block is the rendered map the draft holds - the very map sitting in Draft.Blocks, or nested
+	// inside another call's block, which is why updating it in place reaches the reader's message.
+	block map[string]any
+	// parent is the handle of the call that made this one, empty for a call the agent asked for.
+	parent string
+	// children are the handles of the calls this call made, in the order they started: the order the
+	// reader reads them in is the order the run made them, and the list is what lets the parent keep
+	// them when its own rendering is rewritten by its result.
+	children []string
+	// reported says the call has told the bridge what it returned.
+	reported bool
 }
 
 // PastFloor answers whether this chat may close a message now: false while a boundary made
@@ -148,54 +168,131 @@ func (d *Draft) NoteBlock(now time.Time) {
 	}
 }
 
-// MergesIntoOpenCall answers whether this block is a call the draft already shows reporting what it
+// UpdatesACallItShows answers whether this block is a call the draft already shows reporting what it
 // returned. It is the one block that never makes a boundary: a call is one message for the reader, and
 // the open line it already holds is where the result belongs.
-func (d *Draft) MergesIntoOpenCall(b *contract.Block) bool {
+func (d *Draft) UpdatesACallItShows(b *contract.Block) bool {
 	if d == nil || b == nil {
 		return false
 	}
 	if b.Kind != contract.BlockToolCall || b.CallRef == "" || !b.ResultKnown {
 		return false
 	}
-	open, ok := d.ToolBlocks[b.CallRef]
-	return ok && open != nil
+	open, ok := d.Calls[b.CallRef]
+	return ok && open != nil && !open.reported
 }
 
-// PlaceToolBlock puts one rendered tool-call block into the draft, and answers whether it took the
-// place of the open line of the same call instead of joining the draft as a block of its own.
+// callPlace answers where a rendered call block went in the draft.
 //
-// A call that is still open is remembered under its handle and added by the caller. A call that has
-// finished and is remembered is rendered over the block the draft already shows: the remembered map
-// is the map the draft holds, so overwriting its keys updates the reader's view in place. Anything
-// this cannot remember - a block with no handle, a result for a call never seen - is added as its own
-// block, because a fact shown late still has to be shown.
-func (d *Draft) PlaceToolBlock(b *contract.Block, rendered map[string]any) bool {
-	if d == nil || b == nil || rendered == nil {
+// The three answers are not decoration: the boundary rule and the buffer's copy of a block both depend
+// on whether a block stands at the top of the message, takes the place of one line the draft already
+// shows, or sits inside the block of the call that made it. Only the first is a block of the message.
+type callPlace int
+
+const (
+	// callOpensBlock is a block of the message in its own right: the draft counts it, and the 30-second
+	// buffer copies it.
+	callOpensBlock callPlace = iota
+	// callFillsLine replaced the open line of the same call, so the reader has one line for that call.
+	callFillsLine
+	// callSitsInsideCaller sits inside the block of the call that made it: it is not a message, and the
+	// buffer does not copy it, because it already stands inside the block the buffer holds.
+	callSitsInsideCaller
+)
+
+// PlaceCall puts one rendered tool-call block into the draft and answers where it went.
+//
+// A call another call made goes inside that call's block, in the order the calls started, whenever this
+// draft shows the call that made it: the reader reads the script's calls inside the script, which is what
+// he asked for on 2026-11-18. A call whose caller this draft does not show - the caller's start event was
+// never seen, or the caller's block was declined - stands as a block of its own, because a fact shown late
+// still has to be shown. The same call arriving a second time is written over the block the draft already
+// holds, so one call is one place in the reader's message.
+func (d *Draft) PlaceCall(b *contract.Block, rendered map[string]any) callPlace {
+	if d == nil || b == nil || rendered == nil || b.Kind != contract.BlockToolCall {
+		return callOpensBlock
+	}
+	if b.CallRef == "" {
+		// A call with no handle cannot be paired with anything, and a draft that indexed it would be
+		// guessing which later call it was.
+		return callOpensBlock
+	}
+	if d.Calls == nil {
+		d.Calls = map[string]*callSlot{}
+	}
+	if held, ok := d.Calls[b.CallRef]; ok && held != nil && held.block != nil {
+		d.writeCallSlot(held, rendered)
+		held.reported = held.reported || b.ResultKnown
+		return callFillsLine
+	}
+	slot := &callSlot{handle: b.CallRef, block: rendered, reported: b.ResultKnown, parent: b.ParentCallRef}
+	d.Calls[b.CallRef] = slot
+
+	if d.sitsInsideCaller(b, slot, rendered) {
+		return callSitsInsideCaller
+	}
+	return callOpensBlock
+}
+
+// sitsInsideCaller places a call made by another call inside the block of that caller, and answers whether
+// this draft shows the caller at all. A call is remembered under its own handle first, whichever way this
+// answer goes: a nested call whose caller left the draft is still a call the reader may see again.
+func (d *Draft) sitsInsideCaller(b *contract.Block, slot *callSlot, rendered map[string]any) bool {
+	if b.ParentCallRef == "" {
 		return false
 	}
-	if b.Kind != contract.BlockToolCall || b.CallRef == "" {
+	caller, ok := d.Calls[b.ParentCallRef]
+	if !ok || caller == nil || caller.block == nil {
 		return false
 	}
-	if !b.ResultKnown {
-		if d.ToolBlocks == nil {
-			d.ToolBlocks = map[string]map[string]any{}
-		}
-		d.ToolBlocks[b.CallRef] = rendered
-		return false
-	}
-	open, ok := d.ToolBlocks[b.CallRef]
-	if !ok || open == nil {
-		return false
-	}
-	for k := range open {
-		delete(open, k)
+	appendNestedBlock(caller.block, rendered)
+	caller.children = append(caller.children, b.CallRef)
+	slot.parent = b.ParentCallRef
+	return true
+}
+
+// writeCallSlot renders a finished call over the block the draft already shows for it. The map being
+// written is the map the draft (and any buffer copy of it) holds, so writing its keys is what updates the
+// reader's view without moving the block. Whatever the reader could already see inside that block is put
+// back afterwards: a finished call is a rewritten block, not an emptied one.
+func (d *Draft) writeCallSlot(slot *callSlot, rendered map[string]any) {
+	for k := range slot.block {
+		delete(slot.block, k)
 	}
 	for k, v := range rendered {
-		open[k] = v
+		slot.block[k] = v
 	}
-	delete(d.ToolBlocks, b.CallRef)
-	return true
+	d.reattachChildren(slot)
+}
+
+// reattachChildren puts the blocks of the calls one call made back inside that call's block, in the order
+// those calls started. The blocks are the same maps the draft remembers, so a nested call that reports
+// later is still read where it stands.
+func (d *Draft) reattachChildren(slot *callSlot) {
+	if len(slot.children) == 0 {
+		return
+	}
+	inner, _ := slot.block["blocks"].([]map[string]any)
+	reattached := make([]map[string]any, 0, len(inner)+len(slot.children))
+	reattached = append(reattached, inner...)
+	kept := slot.children[:0]
+	for _, handle := range slot.children {
+		child, ok := d.Calls[handle]
+		if !ok || child == nil || child.block == nil || handle == slot.handle {
+			continue
+		}
+		reattached = append(reattached, child.block)
+		kept = append(kept, handle)
+	}
+	slot.children = kept
+	slot.block["blocks"] = reattached
+}
+
+// appendNestedBlock places one rendered block inside a details block, in the order the reader is to read
+// it: after whatever that block already carries.
+func appendNestedBlock(parent, child map[string]any) {
+	inner, _ := parent["blocks"].([]map[string]any)
+	parent["blocks"] = append(inner, child)
 }
 
 // ExpiredWindow reports whether the interim window has elapsed since the window started. The

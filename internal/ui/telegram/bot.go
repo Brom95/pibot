@@ -4214,7 +4214,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// A block boundary in per-block cadence: everything the live draft carried becomes the reader's
 	// message, and this block opens the next one. The two blocks that never make a boundary are the ones
 	// the draft already holds a place for - a call reporting what it returned is that call's one message.
-	if eachBlock && !ds.MergesIntoOpenCall(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
+	if eachBlock && !ds.UpdatesACallItShows(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
 		if nds := b.closeDraftForNextBlock(ctx, chatID, ds); nds == nil {
 			return
 		} else {
@@ -4225,8 +4225,11 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// reports what came back - and the second delivery takes the place of the first rather than
 	// joining the message beside it: one call is one line for the reader, and the only handle that
 	// says which line belongs to which call is the handle the call was reported under.
-	earnedItsOwnBlock := !ds.PlaceToolBlock(block, stream)
-	if earnedItsOwnBlock {
+	// Where this call block went decides whether it is a block of the message: a call that fills its
+	// own line or sits inside the call that made it is not one, and neither the draft count nor the
+	// buffer copy treats it as one.
+	place := ds.PlaceCall(block, stream)
+	if place == callOpensBlock {
 		ds.Blocks = append(ds.Blocks, stream)
 		ds.NoteBlock(time.Now())
 	}
@@ -4257,7 +4260,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 			if len(bs.Blocks) == 0 && stream != nil {
 				bs.WindowStart = time.Now()
 			}
-			if stream != nil && !proseStream && earnedItsOwnBlock {
+			if stream != nil && !proseStream && place == callOpensBlock {
 				// The buffer collects the interim blocks the draft stream does not deliver
 				// by itself: thinking, tool actions, reports and section anchors. Prose
 				// paragraphs are excluded by their content KIND, which is known before

@@ -54,7 +54,8 @@
         "internal/ui/telegram/nested_call_block_test.go"
       ],
       "notes": [
-        "children are re-attached by handle, in order, after ToolStreamBlock's fresh map is written over the parent's map - decision 4 of design.md, which refuses telling a parent's own text and its children apart by reading the summary string"
+        "children are re-attached by handle, in order, after ToolStreamBlock's fresh map is written over the parent's map - decision 4 of design.md, which refuses telling a parent's own text and its children apart by reading the summary string",
+        "a pre-existing flake was sighted while working this row: TestNoSilentCut/long_arguments in internal/ui/telegram fails in some full-package runs of this checkout and of commit 93e243e alike; blockTextOf joins block maps in range order, so the order of the call text and the cut note in the joined body moves between runs"
       ]
     },
     "2.3": {
