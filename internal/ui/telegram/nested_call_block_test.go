@@ -188,3 +188,44 @@ func TestTheScriptThatReportedKeepsTheCallsItMade(t *testing.T) {
 		t.Errorf("the finished script block does not carry what the script returned: %q", whole)
 	}
 }
+
+// TestACallWhoseCallerTheDraftDoesNotShowStandsOnItsOwn is the limit of the placement: the bridge may have
+// never seen the calling call (a run resumed or replayed, or a block this interface declined to render),
+// and then the call made from it is shown as a block of its own. A reader who is told about a call is never
+// shown less of it because the parent was missing; only the place changes.
+func TestACallWhoseCallerTheDraftDoesNotShowStandsOnItsOwn(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &Settings{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+	b.StreamUpdateHandler(ctx, 100, callMadeByScript("call_orphan/1", "call_unseen", "bash",
+		"bash\ncommand = go test ./internal/ui/telegram", ""))
+
+	top := lastDraftPayload(t, ft)
+	lines := toolBlocksAtTop(top)
+	if len(lines) != 1 || !strings.Contains(lines[0], "bash") {
+		t.Fatalf("the call whose caller was never seen is not shown as a block of its own: %q", lines)
+	}
+
+	b.StreamUpdateHandler(ctx, 100, callMadeByScript("call_orphan/1", "call_unseen", "bash",
+		"bash\ncommand = go test ./internal/ui/telegram", "ok github.com/brom/pibot"))
+
+	top = lastDraftPayload(t, ft)
+	lines = toolBlocksAtTop(top)
+	if len(lines) != 1 {
+		t.Fatalf("the orphan call appears %d times, want its one block filled in place: %q", len(lines), lines)
+	}
+	var mine map[string]any
+	for _, blk := range top {
+		if blk != nil && strings.Contains(RichTextPlain(blk["summary"]), "bash") {
+			mine = blk
+		}
+	}
+	if mine == nil {
+		t.Fatalf("no block of the call in the payload: %v", top)
+	}
+	if body := textOfRichBlock(mine); !strings.Contains(body, "go test ./internal/ui/telegram") || !strings.Contains(body, "ok github.com/brom/pibot") {
+		t.Errorf("the orphan call lost its arguments or what it returned: %q", body)
+	}
+}
