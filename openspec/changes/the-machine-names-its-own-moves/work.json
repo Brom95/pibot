@@ -106,11 +106,16 @@
     },
     "5.1": {
       "files": [
-        "tools/agent-rules/AGENTS.md"
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-environment/agent-env.sh"
       ],
       "notes": [
         "Sentence for the rule about measurements and checks: a check that reads the project's own work files may not require the work to be unfinished - read the finished artifact whole, or say the work is done and pass. Sentence for rule 6: text meant for a file is a value, and an unresolved substitution marker is part of that text, not only a quoting hazard - the form sighted three times was a template-literal escape left in a plain string.",
-        "The installed copy under the agent directory is replaced by the installer, which stays the reader's command; report the differing state rather than installing on the side."
+        "The installed copy under the agent directory is replaced by the installer, which stays the reader's command; report the differing state rather than installing on the side.",
+        "The rules file is installed by the manifest in tools/agent-environment/agent-env.sh (line 112: file|AGENTS.md|tools/agent-rules/AGENTS.md|~/.pi/agent/AGENTS.md). Edit the source there; the installed copy is what a running process reads, and only the reader runs the installer.",
+        "To re-take the check: bash tools/agent-environment/agent-env.sh check - exit 1, 'differs .pi/agent/AGENTS.md', 'checked: 1 declared part(s) differ or are unowned'. It writes nothing, so it is safe to run any time; the state clears when the reader installs.",
+        "Quoting the marker shapes: this file and any door text must keep them inside backticks or a fenced block, or the guard refuses the quote. The evidence note of this row follows that rule.",
+        "The shapes named in the sentence were read out of the diffs of ffde67f and 638ac26 with a script that printed the 70 characters around each occurrence, not from memory; use the same reading before changing that sentence again."
       ]
     },
     "5.2": {

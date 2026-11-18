@@ -41,12 +41,22 @@ and the evidence notes repaired by hand (`ffde67f`, `638ac26`). The instrument t
    text heading for a file. A broader pattern (any `${...}`, any `$()`) is rejected: it would refuse code samples,
    shell substitutions and the guard's own documentation. The pattern table is written so a future sighting adds a
    line to it, the way `VERBAL_NOUN_STOPS` in `prose-shape.mjs` grows from named sightings.
-5. **The guard reaches the tools that put text into a file.** It subscribes where `shellPointer` and `rowTickGuard`
-   subscribe, and refuses a first `write` or `edit` whose text carries the marker; a repeat of the same call runs,
-   and one journal line is written per event - the memory-with-a-memory shape the two existing guards use, so a
-   false refusal costs one call and cannot wedge a run. `bash` is left alone on purpose: row 2.2 of the archived
-   change showed how unreliable splitting a chained shell line is, and a marker inside a commit message is worth a
-   different fix later.
+5. **The guard reaches the doors that put text into a file, and does not yield to a repeat.** It subscribes in
+   the one `tool_call` chain where `shellPointer` and `rowTickGuard` stand - the guards are a list now, so a new
+   guard is added to the list rather than rewriting the subscription - and it refuses an `openspec_write` or
+   `openspec_row_close` whose text carries the shape, one journal line per event. The door-level refusals in the
+   pure module stay as a second line, so a call that reaches the writer without the chain is refused too, and both
+   lines read one table (`markerInParams`).
+   Revised during apply, 2026-11-18, row 3.2: this decision first said a repeat of the same call runs, borrowing the
+   shell pointer's shape. That borrowing does not hold for a write: for a shell line a repeat is the agent insisting
+   on a question a tool could answer, while for a write the repeated bytes are the defect itself, so a yielding
+   guard would put into the file exactly what it refused. The escape for a false refusal is a changed text rather
+   than an insisted one, and it exists - the shape quoted inside inline code or a fenced block answers no marker,
+   which is how the archived session analysis of the previous change names the shape, and a test holds that. The
+   delta asks for what ships: refused first, then "the same text sent again, with the marker replaced by the value
+   it was meant to hold" writes it, with one journal line for the event. `bash` is left alone on purpose: row 2.2
+   of the archived change showed how unreliable splitting a chained shell line is, and a marker inside a commit
+   message is worth a different fix later.
 6. **Nothing is added to what the model is shown.** The text of the refusal is not a description: the surface figure
    the machine pays per request stays where the last reading put it (7 declared doors, 30 593 characters), and that
    is a row-level measurement, not an assumption.
@@ -64,9 +74,10 @@ and the evidence notes repaired by hand (`ffde67f`, `638ac26`). The instrument t
 - [The harness rewords its send-back text] → the dated table simply stops matching and the call is booked as an
   error, which is the behaviour before this change; the miss is visible as an unexplained error count in the next
   reading.
-- [A legitimate file's text carries the marker shape: a code sample, a doc about substitution] → the guard yields on
-  the repeat by design, and the journal line says what was refused, so a false refusal costs one call and leaves a
-  trace; the narrow pattern list keeps the rate low.
+- [A legitimate file's text carries the marker shape: a code sample, a doc about substitution] → inline code and
+  fenced blocks answer no marker, so the common cases pass unchanged, and a prose mention costs one call to put it
+  in backticks. The guard does not yield to an identical repeat (decision 5), because the repeat would write the
+  defect; the narrow dated pattern list keeps the rate low, and every refusal leaves a journal line.
 - [The finished-work fix could mask a wrong path] → the delta requires the check to fail naming the directory when
   it finds no work file at all, so finished work and a wrong path are told apart.
 - [Retiring the probe loses a reading a note depends on] → the readings it produced are quoted in the archived

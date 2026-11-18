@@ -82,6 +82,13 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    the measurement a claim about a tool rests on goes where the next review can re-run it, not into the agent's
    memory of this conversation.
 
+   A check the repository runs over its own work files has to outlive that work the same way. It reads a change
+   whose rows are all closed as finished work, in full, and not as a checklist that went missing; and when the file
+   is not there at all it fails naming the directory it looked in, so that a moved or misnamed directory cannot pass
+   for a finished change. Measured 2026-11-18, the day a change closed its last row (6 of 6): the live check over
+   this repository's own checklists printed «OPEN ROWS READ 0 across 2 open change(s)» and died, because it asked
+   only for open rows and the only open change had nothing left to do.
+
 4. **A research step goes beyond the checkout.** Inside an OpenSpec change or on a plain request of the reader,
    search the internet. A fact the repository does not hold is usually one search away, and a guess about it
    costs more than the search did. An empty search answer says nothing about the internet, so the evidence for
@@ -116,3 +123,13 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    is about to change, and when that text is not there the measurement refuses and says what it looked for. Measured
    that day: six runs of a mutation check whose anchor had been written down from memory, run against a file that had
    been rewritten in the meantime - each run printed a conclusion, and none of them measured anything.
+
+   The same folding leaves a mark when the text reaches a file: an escape a template literal needs around a dollar
+   sign, left inside a plain string, stands in the artifact where the measured value should be. Measured 2026-11-18,
+   in three closed rows of one change, mended by hand afterwards - two notes in one commit, one in another: one row
+   carried `${'$'}{BEFORE}` and `${'$'}{AFTER}` where two summed counts should have stood, another carried
+   `${'$'}{'PROSE'}` where a test's printed totals should have stood, and a third carried `${'$'}HOME/...` where the
+   path of the transcript being read should have stood. The writing doors now refuse a text that still carries the
+   shape, naming the marker and the line and character it stands at, and they write nothing until the call sends the
+   value the marker was standing for. A shape meant as documentation of the guard is quoted inside backticks or a
+   fenced block, which is what the guard reads as a quote of the shape rather than a leak of it.
