@@ -52,7 +52,6 @@ const NAMED_DESCRIPTION_BOUND = 2400;
 // (48 files, 12 projects, 14732 tool calls, counted 2026-11-17). A declared door costs its text on every
 // request to every project; a deferred door costs nothing until a session reaches for it.
 const DEFERRED = ["openspec_project", "openspec_install_state", "openspec_install_update"];
-const RULES_FILE = new URL("../../tools/agent-rules/AGENTS.md", import.meta.url);
 
 function measure() {
 	const tools = buildTools(makeDeps({}), makeHostRestartState(), makeWorkState());
@@ -139,14 +138,16 @@ test("the doors this machine never calls are registered undeclared, under one cl
 	// hold no door name of one repository - a list that goes stale the day a door is added and costs characters in
 	// every request of every project the surface is installed into (tools/agent-extensions/tool-surface-budget.test.mjs
 	// keeps the bound; the bound measured 2026-11-18 was 37432 characters of hidden door text against 34000 declared).
-	test("the rules name the way to a hidden tool and no tool of one repository", async () => {
-		const { readFile } = await import("node:fs/promises");
-		const rules = await readFile(RULES_FILE, "utf8");
+// Row 1.2 of the-machine-rules-come-from-the-extension moved this reading off the installed file and onto
+// the text the extension composes: a check that reads a file an installer owns proves something about a copy,
+// not about what a run is sent.
+	test("the standing text names the way to a hidden tool, holds no tool name of one repository, and restates nothing the run-start message reports live", async () => {
+		const rules = standingMachineRules();
 		const hidden = [...new Set(ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only").map((m) => m.name))];
 		const named = hidden.filter((name) => rules.includes(name));
 		assert(
 			!named.length,
-			`${named.length} of ${hidden.length} hidden tool names still stand in the machine-wide rules at ${RULES_FILE.pathname}: ${named.join(", ")}. Those names belong to one repository and travel into every project this machine installs the rules into, where they go stale the day a door is added or dropped; the standing text is to name the call that finds a hidden tool instead, and the names belong in the code that registers it.`,
+			`${named.length} of ${hidden.length} hidden tool names still stand in the text the extension composes: ${named.join(", ")}. Those names belong to one repository and travel into every project this extension is loaded in, where they go stale the day a door is added or dropped; the standing text is to name the call that finds a hidden tool instead, and the names belong in the code that registers them.`,
 		);
 		const sentences = rules.split(/(?<=[.!?])\s+/);
 		// Row 3.3: the way named in the standing text is the one that answers from inside the script. A codemode-only
@@ -157,7 +158,17 @@ test("the doors this machine never calls are registered undeclared, under one cl
 		const namesTheWay = sentences.some((s) => /searchTools|describeTool|ALL_TOOLS/.test(s) && /shell|bash/i.test(s));
 		assert(
 			namesTheWay,
-			`the machine-wide rules at ${RULES_FILE.pathname} never say in one sentence both which call inside a script finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) and that asking it comes before a shell does the same work. A codemode-only session is not declared the model-side finding call at all (the run-start guard withdraws it), so the standing text that names that call sends the session looking for a tool it is no longer shown, and it reaches for bash inside the script instead of the ready-made tool it cannot see.`,
+			`the standing text the extension composes never says in one sentence both which call inside a script finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) and that asking it comes before a shell does the same work. A codemode-only session is not declared the model-side finding call at all - the run-start guard withdraws it - so standing text that names that call sends a session looking for a tool it is no longer shown, and it reaches for bash inside the script instead of the ready-made tool it cannot see.`,
+		);
+
+		// Row 1.2: the mode, the tool names and the counts of this process are what the run-start notice reports,
+		// current by construction. Standing text that copies them goes stale the day a door is added, and every
+		// request of every project pays for the copy while it does.
+		const restatements = [/37 432/, /declares 0 characters over 0 tools/, /tool_search/];
+		const copied = restatements.filter((re) => re.test(rules));
+		assert(
+			!copied.length,
+			`the standing text the extension composes restates what the run-start message reports about this very process: ${copied.map((re) => String(re)).join(", ")}. The notice names the mode, every tool of this repository the model is not shown, and the counts of the process - registered 11, declared 0, hidden 11, measured in a fresh process. The figures that make the deferral a deliberate choice are printed by this file\u0027s own budget line: declared 0 characters over 0 doors, deferred 11 doors carrying 37432 characters more. A hand-written copy of that is a claim that ages and a cost every request pays.`,
 		);
 	});
 
