@@ -16,8 +16,7 @@
       "files": [
         "tools/measure/session-scan.mjs",
         "tools/measure/session-scan.test.mjs",
-        "tools/measure/sendback-probe.mjs",
-        "tools/measure/calltext-probe.mjs"
+        "tools/measure/sendback-probe.mjs"
       ],
       "notes": [
         "Sighting: 5 of the 8 wasted moves in the last-80 window of this machine's own transcript were send-backs - calls 3325, 3330, 3333 and 3345 answered 'RETRYABLE' or 'RE-READ REQUIRED', and call 3330 answered 'PARTIAL APPLY'. Copy those result texts from the transcript into the fixtures; do not write them from memory.",
@@ -27,7 +26,9 @@
         "The marker is matched at the head of the result text (an emoji and spaces may sit in front), or inside the first 120 characters right after the harness's own 'Error:' - the nested shape, a codemode run whose inner call was sent back. Measured 44 captured: 38 direct, 6 nested. A rule matching the words anywhere also booked a shell grep of this file's own table; tools/measure/sendback-probe.mjs prints that split, and one test pins the grep case.",
         "The fixtures came out of the transcript through tools/measure/calltext-probe.mjs (calls 3325, 3330, 3331, 3333, 3345). My first attempt at the same fixtures, written before reading that file, was the vacuous kind the row warns about - it named shapes the transcript does not hold.",
         "To re-take the before/after pair: git show 1204da1:tools/measure/session-scan.mjs > /tmp/old-session-scan.mjs, then run both over the same newest jsonl. At that commit the class does not exist yet.",
-        "This file's block comments are dense: one edit here dropped the closing terminator of a doc comment and only 'node --check' caught it, and a Unicode class written as \\pL throws at load in u-mode. Run node --check after touching a comment block."
+        "This file's block comments are dense: one edit here dropped the closing terminator of a doc comment and only 'node --check' caught it, and a Unicode class written as \\pL throws at load in u-mode. Run node --check after touching a comment block.",
+        "Superseded path in the evidence above: tools/measure/calltext-probe.mjs was retired into the instrument's own --call option in commit 1abf6cd. Re-take the fixture texts with: node tools/measure/session-scan.mjs <transcript> --call 3325,3330,3331,3333,3345 --span 0. The fixtures themselves are now in the test file and need no script.",
+        "tools/measure/sendback-probe.mjs, named in the evidence above, is kept: it answers a question the option does not - how the send-backs split by tool and by marker word - and its own row is 3.1."
       ]
     },
     "1.2": {
@@ -57,12 +58,18 @@
     },
     "3.1": {
       "files": [
-        "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/workbench.wiring.test.mjs"
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/workbench.ts"
       ],
       "notes": [
         "Sightings: three closed rows of the archived change needed their evidence repaired afterwards - two in commit ffde67f, one in commit 638ac26. Take the marker shape out of those two commits' diffs and put it in the fixture verbatim; it is a template-literal escape left inside a plain string, printed as a dollar-brace-quote run.",
-        "Keep the pattern list narrow on purpose. A broad rule over any dollar-brace would refuse code samples, shell substitutions and the guard's own documentation; the list is a table that grows from a named sighting, the way VERBAL_NOUN_STOPS grows in tools/measure/prose-shape.mjs."
+        "Keep the pattern list narrow on purpose. A broad rule over any dollar-brace would refuse code samples, shell substitutions and the guard's own documentation; the list is a table that grows from a named sighting, the way VERBAL_NOUN_STOPS grows in tools/measure/prose-shape.mjs.",
+        "The guard is one table and three call sites in the pure core: SUBSTITUTION_MARKERS, substitutionMarker(), and the checks inside renderArtifactWrite, renderAddRow (through firstRowMarker) and renderClose. The doors in workbench.ts need no change, because each of them already returns the pure module's error unchanged.",
+        "A quoted marker shape must sit inside backticks or a fenced block, or the guard refuses the quote: inline code and fenced spans are blanked at their own length before the scan. This row's own evidence follows that rule; a later close that quotes the shape bare will be refused by the copy it runs on.",
+        "openspec-core.js is CommonJS in style (module.exports at the end). A top-level 'export function' there flips Node's syntax detection and every extension test fails to load with 'module is not defined in ES module scope' - the way this cost one round trip during apply.",
+        "Finding for the analysis, measured while working here: nothing on this machine type-checks the extension. No tsconfig and no node_modules at the project root, install.sh runs no tsc, and node --test loads the file through pi-jiti, which strips types. An implicit-any parameter sat in workbench.ts since commit d01e66e (2026-11-17) with 302 tests green over it; pi-lens' source=lsp reading is the only check that sees it, and it is push-only, so 'cannot confirm clean' is not '0 diagnostics'."
       ]
     },
     "3.2": {

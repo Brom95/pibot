@@ -413,6 +413,48 @@ function noteFor(text, row) {
 // Tick one row and write its evidence as the note the repository uses. Returns the new text plus the
 // before/after lines, the note and the new counts; refuses without evidence, and refuses a row that
 // is already closed. Writes nothing itself - the caller persists text (only ever a tasks.md).
+/** A marker of the shape a template literal needs to write a dollar sign, left standing inside text meant for a
+ *  file. Sighting: three closed rows of the archived change counters-name-what-they-count had their evidence
+ *  repaired afterwards - two in commit ffde67f, one in commit 638ac26 - each carrying `${'$'}` where a measured
+ *  path or number should have stood. The list is narrow on purpose: a rule over any dollar-brace would refuse
+ *  shell substitutions, code samples and this guard's own documentation, so it grows only from a named sighting,
+ *  the way VERBAL_NOUN_STOPS grows in tools/measure/prose-shape.mjs.
+ */
+const SUBSTITUTION_MARKERS = [
+	{ shape: "${'$'}", sighted: "2026-11-18, mended by hand in commits ffde67f and 638ac26" },
+];
+
+/** Where the first marker stands in the text, with its line and character, or null when the text carries none.
+ *  Text inside backticks quotes the shape instead of leaking it - the archived session analysis writes the
+ *  marker that way to describe it - so inline code and fenced blocks are blanked out before the scan, at their
+ *  own length, so the reported offsets still count the text as the call sent it.
+ */
+function substitutionMarker(text) {
+	const value = String(text || "");
+	const blanked = value
+		.replace(/```[\s\S]*?```/g, (span) => " ".repeat(span.length))
+		.replace(/`[^`\n]*`/g, (span) => " ".repeat(span.length));
+	for (const one of SUBSTITUTION_MARKERS) {
+		const at = blanked.indexOf(one.shape);
+		if (at === -1) continue;
+		const before = value.slice(0, at).split("\n");
+		return { shape: one.shape, at: at, line: before.length, character: before[before.length - 1].length + 1, sighted: one.sighted };
+	}
+	return null;
+}
+
+// What the guard says when it finds one: the shape, where it stands, what to send instead, and the fact that
+// nothing was written - the answer a caller can act on without reading the file back.
+function markerRefusal(what, where) {
+	return (
+		"a substitution marker stands in the " + what + " this call carries: " + where.shape + " at line " + where.line +
+		", character " + where.character + " of the text. That shape is the escape a template literal needs around a" +
+		" dollar sign, left inside a plain string: the text was assembled as code, and the escape reached the file in" +
+		" place of the value. Send the value the marker was standing for - the number measured, the path read - or keep" +
+		" the shape inside backticks when you mean to document it. Nothing was written. Sighted " + where.sighted + "."
+	);
+}
+
 function renderClose(text, ref, evidence, opts) {
 	const when = (opts && opts.now) || new Date().toISOString().slice(0, 10);
 	const rows = parseTasks(text);
@@ -423,6 +465,10 @@ function renderClose(text, ref, evidence, opts) {
 	const row = found.row;
 	if (row.done) return { error: "row \"" + row.id + "\" is already closed" + (row.noteLines.length ? ", with its note" : "") + ": a close needs an open row" };
 	const ev = String(evidence == null ? "" : evidence).trim();
+	const markedEvidence = substitutionMarker(ev);
+	if (markedEvidence) {
+		return { error: markerRefusal("evidence for", markedEvidence) + (row.verify ? "\nThe row's Verify line, which this call did bring: " + row.verify : "") };
+	}
 	if (!ev) {
 		return {
 			error:
@@ -474,6 +520,18 @@ function parseGroups(text) {
 // the row is not in the file yet, so that line can only come from the call - and names the two arguments that carry
 // context. Like renderClose, this writes nothing itself: the caller persists text, and the same call writes the
 // record entry the returned context describes.
+// The pieces of a row, in the order the call carries them: the checklist line, then the record beside it.
+function firstRowMarker(title, verify, files, notes) {
+	const pieces = [["title", title], ["verify", verify]]
+		.concat(files.map((one, i) => ["files[" + i + "]", one]))
+		.concat(notes.map((one, i) => ["notes[" + i + "]", one]));
+	for (const [piece, value] of pieces) {
+		const marked = substitutionMarker(value);
+		if (marked) return { error: markerRefusal(piece + " of the row being added", marked), verify: verify };
+	}
+	return null;
+}
+
 function renderAddRow(text, spec, _opts) {
 	const rows = parseTasks(text);
 	const title = String((spec && spec.title) || "").trim().replace(/\s+/g, " ");
@@ -482,6 +540,10 @@ function renderAddRow(text, spec, _opts) {
 	if (!verify) return { error: "refusing to add \"" + title + "\": a row enters a checklist with the criterion that says when it is closed - its Verify line - and this call brings none" };
 	const files = ((spec && spec.files) || []).map((f) => String(f).trim()).filter(Boolean);
 	const notes = ((spec && spec.notes) || []).map((n) => String(n).trim()).filter(Boolean);
+	// A row enters the checklist and the record beside it in one act, so every piece of text the call carries is
+	// read before either file is touched.
+	const markedRow = firstRowMarker(title, verify, files, notes);
+	if (markedRow) return markedRow;
 	if (!files.length && !notes.length) {
 		return {
 			error:
@@ -625,6 +687,8 @@ function renderArtifactWrite(args, facts) {
 		};
 	}
 	const content = args && args.content;
+	const markedContent = substitutionMarker(typeof content === "string" ? content : "");
+	if (markedContent) return { error: markerRefusal("artifact content", markedContent) };
 	if (typeof content !== "string" || content.trim() === "") {
 		return {
 			error: "an artifact of kind " + kind + " is written whole from the content the call carries, and the `content`"
@@ -1951,6 +2015,7 @@ module.exports = {
 	isArtifactPath,
 	WRITE_ARTIFACT_ALLOW,
 	renderArtifactWrite,
+	substitutionMarker,
 	ARTIFACT_KINDS,
 	ARTIFACT_FILES,
 	renderAddRow,

@@ -1201,6 +1201,28 @@ test("the first closed row records a goal for a change that had none (2.3)", () 
 // content the call carries, a delta aimed at a capability the project does not hold is refused with the names it
 // does hold, and the answer carries the checklist's counts. The core stays a pure function: the door in
 // workbench.ts is what touches the disk, so these tests hold every rule that is not an open() call.
+// Row 3.1 of the-machine-names-its-own-moves, at the pure level: the shape list stays narrow on purpose, and the
+// shape itself is copied out of commits ffde67f and 638ac26, where closed rows had to be mended by hand.
+test("the substitution marker is refused in every text the writing doors carry, and only that shape (3.1)", () => {
+	const at = core.substitutionMarker("read ${'$'}HOME/x");
+	assert.ok(at, "the shape is found");
+	assert.equal(at.line, 1, "the line it stands on is named");
+	assert.equal(at.character, 6, "and the character, counted as the call sent the text");
+	assert.equal(core.substitutionMarker("read $HOME/x and ${OTHER} too"), null, "a shell substitution is not the marker");
+	assert.equal(core.substitutionMarker("the shape `${'$'}`-style"), null, "inside backticks the shape quotes itself, which is how the archived analysis writes it");
+	assert.equal(core.substitutionMarker("```\nconst a = `${'$'}x`;\n```"), null, "and a fenced code sample is documentation too");
+
+	const tasks = fs.readFileSync(tasksFile(OPEN_FIXTURE), "utf8");
+	const target = core.parseTasks(tasks).filter((r) => !r.done)[0];
+	const closed = core.renderClose(tasks, target.id, "measured at ${'$'}HOME/x", { now: "2026-11-18" });
+	assert.match(String(closed.error), /substitution marker/, "the closing door refuses the evidence before the tick: " + JSON.stringify(closed).slice(0, 160));
+	const artifact = core.renderArtifactWrite({ kind: "proposal", content: "# Why\n\nread ${'$'}HOME/x\n" }, { capabilities: [], tasksText: ART_TASKS });
+	assert.match(String(artifact.error), /substitution marker/, "the writing door refuses the artifact before the file: " + JSON.stringify(artifact).slice(0, 160));
+	assert.equal(artifact.text, undefined, "and a refused artifact carries no text to write");
+	const row = core.renderAddRow(ART_TASKS, { title: "A row", verify: "the test named", notes: ["read ${'$'}HOME/x again"] });
+	assert.match(String(row.error), /notes\[0\] of the row/, "and names which piece of the row carries it: " + JSON.stringify(row).slice(0, 160));
+});
+
 const ART_TASKS = [
 	"# Tasks",
 	"",

@@ -2254,6 +2254,53 @@ test("the boundary writes the decision it took, including the decision that asks
 	rmSync(rootGo, { recursive: true, force: true });
 });
 
+// ---- row 3.1 of the-machine-names-its-own-moves: text that still carries a substitution marker ----
+
+// The marker shape, copied out of the diffs of the two archived commits that had to repair their evidence
+// afterwards: ffde67f fixed two notes written with the marker in place of the numbers measured, 638ac26 one.
+// It is the escape a template literal needs around a dollar sign, left standing inside a plain string.
+const MARKER = "${'$'}HOME/.pi/agent/sessions/one.jsonl";
+
+test("a write whose text still carries a substitution marker is refused before the file (3.1)", async () => {
+	const TASKS = "# Tasks\n\n## 1. One group\n\n- [ ] 1.1 One row is open.\n  Verify: the door writes.\n";
+	const f = fakeDeps();
+	const root = workProject("marker-change", { tasks: TASKS });
+	const dir = join(root, "openspec", "changes", "marker-change");
+	const w = tool(f, "openspec_write");
+	const leak = "Why\n\nThe instrument read " + MARKER + " and printed 3.\n";
+
+	const first = await w.execute("w-leak", { change: "marker-change", action: "artifact", kind: "proposal", content: leak, project: root });
+	assert.ok(first.details.refused && !first.details.created, "a text carrying the marker is refused, not written: " + first.content[0].text.slice(0, 240));
+	assert.ok(!existsSync(join(dir, "proposal.md")), "the refusal wrote no byte and no directory: " + JSON.stringify(f.calls.log));
+	assert.match(first.content[0].text, /substitution marker/, "the refusal says what it found: " + first.content[0].text);
+	assert.ok(first.content[0].text.includes("${'$'}"), "and shows the marker itself: " + first.content[0].text);
+	assert.match(first.content[0].text, /line 3, character \d+/, "and names where it stands: " + first.content[0].text);
+
+	const clean = leak.replace(MARKER, "the transcript at /home/brom/.pi/agent/sessions/one.jsonl");
+	const again = await w.execute("w-clean", { change: "marker-change", action: "artifact", kind: "proposal", content: clean, project: root });
+	assert.ok(again.details.created, "the same call with the marker replaced by its value writes the file: " + again.content[0].text.slice(0, 240));
+	assert.equal(readFileSync(join(dir, "proposal.md"), "utf8"), clean, "and the bytes on disk are the text without the marker");
+	const writeLines = f.calls.log.filter((line) => /openspec-write/.test(line));
+	assert.equal(writeLines.length, 1, "the refused call logged nothing, the accepted one left one line: " + writeLines.join(" | "));
+
+	// The row half of the same door: a note carrying the marker is refused, and the checklist keeps its shape.
+	const rowLeak = await w.execute("w-row-leak", { change: "marker-change", action: "row", title: "A row about readings", verify: "the door writes", notes: ["read " + MARKER + " again"], project: root });
+	assert.ok(rowLeak.details.refused && !rowLeak.details.created, "a row note carrying the marker is refused: " + rowLeak.content[0].text.slice(0, 240));
+	assert.equal(readFileSync(join(dir, "tasks.md"), "utf8"), TASKS, "the checklist did not change: " + readFileSync(join(dir, "tasks.md"), "utf8").slice(0, 140));
+
+	// The evidence path, which is where the three archived repairs came from in the first place.
+	const c = tool(f, "openspec_row_close");
+	const closeLeak = await c.execute("c-leak", { change: "marker-change", row: "1.1", evidence: "Measured: the reading of " + MARKER + " printed 3.", project: root });
+	assert.ok(closeLeak.details.refused, "evidence carrying the marker is refused before the tick: " + closeLeak.content[0].text.slice(0, 240));
+	assert.match(readFileSync(join(dir, "tasks.md"), "utf8"), /- \[ \] 1\.1/, "and the row is still unticked afterwards");
+
+	// The shape inside backticks is documentation of the guard, not a leak: the archived session analysis quotes
+	// it that way, and a rule that refused the quote would refuse its own documentation.
+	const doc = await w.execute("w-doc", { change: "marker-change", action: "artifact", kind: "design", content: "Design\n\nThe marker (`" + MARKER + "`-style) lands in the artifact.\n", project: root });
+	assert.ok(doc.details.created, "a marker quoted inside backticks is documentation of the shape: " + doc.content[0].text.slice(0, 240));
+	rmSync(root, { recursive: true, force: true });
+});
+
 // ---- row 1.1 of artifacts-are-written-through-the-tool: the writing door, end to end ----
 
 // The core rules are held in openspec-core.test.js; what is held here is that the registered door reaches the
