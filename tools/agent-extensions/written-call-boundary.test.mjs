@@ -8,7 +8,7 @@
 // markup. Prose that quotes markup is a different case and is left to today's line beside the answer.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +86,40 @@ test("a codemode-only run that writes the whole call as text is corrected inside
 	const body = String(message.content);
 	assert(body.includes("tools.write({"), "the message does not name the script form that reaches the tool (expected tools.write({ ... })): " + body);
 	assert(body.includes("<tool_call>") || body.includes("written as text"), "the message does not say what the run just did, so the model cannot tell which of its own messages is being answered: " + body);
+});
+
+test("a name no script of this session declares is corrected without a form being invented", async () => {
+	// Row 1.2. The trap this closes is the one commit 1ac0616 closed on the Go side: offering tools._read, a form that
+	// exists nowhere, because the shape of the name was mistaken for a name. Here the asked name is tools_code_mode,
+	// whose inner name nothing declares.
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: () => {} }));
+	const proposed = await endTurns(f, [turnEvent(writtenCall("tools_code_mode"), 0)]);
+	const ask = proposed.find((p) => p.continue === true);
+	assert(ask, "an unmapped name of the nested shape was handed no correction at the boundary; the boundary was handed: " + JSON.stringify(proposed));
+	const message = (ask.entries || []).find((e) => e && e.type === "custom_message");
+	assert(message, "the continuation was asked with no message for the model to read: " + JSON.stringify((ask.entries || []).map((e) => e && e.type)));
+	const body = String(message.content);
+	for (const reach of ["searchTools", "describeTool", "ALL_TOOLS"]) {
+		assert(body.includes(reach), "the correction does not point at what a script can ask of itself (" + reach + "): " + body);
+	}
+	assert(!body.includes("tools.code_mode("), "the correction invented a form for a name no script of this session declares: " + body);
+	assert(!body.includes("tools._code_mode("), "the correction kept an underscore of the shape inside the name: " + body);
+	// The two sides read one rule. If the bridge's sentence stops naming these three calls, the sentence the model
+	// reads in the two paths no longer says the same thing about the same name.
+	const go = readFileSync(join(HERE, "..", "..", "internal", "agent", "pi", "protocol.go"), "utf8");
+	for (const reach of ["searchTools", "describeTool", "ALL_TOOLS"]) {
+		assert(go.includes(reach), "internal/agent/pi/protocol.go no longer names " + reach + " in the sentence it hands the agent for an unmapped nested name");
+	}
+});
+
+test("a name the session is declared does not get corrected into a script", async () => {
+	// Row 1.2, second arm: the model may call codemode and the finding call as calls of its own. Correcting one of
+	// those into a script would send the run the wrong way on purpose.
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: () => {} }));
+	const proposed = await endTurns(f, [turnEvent(writtenCall("codemode"), 0)]);
+	assert.equal(proposed.length, 0, "a call of a tool this session declares was corrected anyway: " + JSON.stringify(proposed));
 });
 
 test("a session whose harness is not codemode-only is left alone at that boundary", async () => {

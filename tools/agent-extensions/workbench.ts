@@ -2494,21 +2494,27 @@ export function nestedInnerToolName(name: string): string {
 	return inner;
 }
 
+function scriptNameLists(deps: Deps): { ours: string[]; shown: string[] } | null {
+	const reading = surfaceReading(deps);
+	if (!reading) return null;
+	const nameOf = (entry: any) => (entry && typeof entry.name === "string" ? entry.name : String(entry));
+	return { ours: reading.ours.map(nameOf), shown: reading.shown.map(nameOf) };
+}
+
 // The name a script of this session can reach, and the form that reaches it: pi's own four, or one of the doors this
 // extension registered and the mode keeps hidden. Nothing else gets a form offered to it.
-function scriptFormFor(deps: Deps, name: string): string {
-	const doors = surfaceReading(deps);
+function scriptFormFor(names: { ours: string[] } | null, name: string): string {
 	const inner = nestedInnerToolName(name);
 	const bare = inner === "" ? String(name || "").trim() : "";
 	const candidates = [inner, bare].filter((n) => n !== "");
 	for (const candidate of candidates) {
 		if (PI_SCRIPT_TOOLS.indexOf(candidate) >= 0) return "tools." + candidate + "({ ... })";
-		if (doors && doors.ours.indexOf(candidate) >= 0) return "tools." + candidate + "({ ... })";
+		if (names && names.ours.indexOf(candidate) >= 0) return "tools." + candidate + "({ ... })";
 	}
 	return "";
 }
 
-export function writtenCallCorrection(deps: Deps) {
+export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = () => []) {
 	return async function onTurnEnd(event: any, _ctx: any): Promise<Record<string, unknown> | undefined> {
 		if (!event || event.outcome !== "completed") return undefined;
 		// A turn that ran a call has nothing to correct: the model asked, and the harness heard it.
@@ -2517,16 +2523,26 @@ export function writtenCallCorrection(deps: Deps) {
 		if (!isWholeWrittenCall(text)) return undefined;
 		const asked = writtenCallName(text);
 		if (asked === "") return undefined;
-		const form = scriptFormFor(deps, asked);
-		if (form === "") return undefined;
+		const names = scriptNameLists(deps);
+		// A tool this session is actually declared is a call the model may make for its own; sending it into a script
+		// would be the wrong correction on purpose. The reading is pi's own list of declared tools, not this
+		// extension's subset: codemode and the finding call are declared in this mode and are not ours.
+		if (activeNames().indexOf(asked) >= 0) return undefined;
+		const form = scriptFormFor(names, asked);
+		const head = "Your last message was a tool call written as text: " + asked + ". Nothing ran, and this session declares no call of that name. ";
+		const body = form !== ""
+			? head + "In this mode the call belongs inside a codemode script, as " + form + ". Make that call now, or write the answer the reader is waiting for."
+			: head +
+			  (nestedInnerToolName(asked) !== ""
+					? "The shape tools_<name> says how a codemode script addresses a tool; this session's script declares no tool of that inner name, and no form is being claimed for it. "
+					: "This session's script declares no tool of that name, and no form is being claimed for it. ") +
+			  "From inside a codemode script, searchTools('what you need the machine to do'), describeTool('<name>') and ALL_TOOLS answer what a script can call. Ask there, then make the call, or write the answer the reader is waiting for.";
 		return {
 			entries: (Array.isArray(event.entries) ? event.entries.slice() : []).concat([
 				{
 					type: "custom_message",
 					customType: "written-call-correction",
-					content:
-						"Your last message was a tool call written as text: " + asked + ". Nothing ran, and this session declares no call of that name. " +
-						"In this mode the call belongs inside a codemode script, as " + form + ". Make that call now, or write the answer the reader is waiting for.",
+					content: body,
 					display: false,
 					details: { asked: asked, form: form, turn: event.turnIndex },
 				},
@@ -3230,7 +3246,19 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// Row 1.1 of unexecuted-calls-are-carried-back-in-the-run: the same gate the mode notice uses - a session whose
 		// harness runs every call through a script - and the boundary where pi still decides whether the run continues.
 		if (deps.sessionMode() === "only") {
-			const correctWrittenCall = writtenCallCorrection(deps);
+			const declaredNames = (): string[] => {
+			// SAFETY: pi documents getActiveTools() as the tools a session is declared (docs/extensions.md,
+			// "pi.getActiveTools() / pi.getAllTools() / pi.setActiveTools()"), and this harness hands extensions no type
+			// for the host object; the guard below re-reads the entry shape before trusting it, and a host that answers
+			// nothing yields an empty list, which only means every name is treated as undeclared.
+				const host = pi as unknown as { getActiveTools?: () => unknown[] };
+				if (typeof host.getActiveTools !== "function") return [];
+				return host
+					.getActiveTools()
+					.map((entry: any) => (typeof entry === "string" ? entry : entry && typeof entry.name === "string" ? entry.name : ""))
+					.filter((name: string) => name !== "");
+			};
+			const correctWrittenCall = writtenCallCorrection(deps, declaredNames);
 			pi.on("turn_end", async (event: any, ctx: any) => correctWrittenCall(event, ctx));
 		}
 		// Row 1.1: the standing machine rules ride the run's prompt as one named section. Its own subscription, because
