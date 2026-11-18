@@ -81,7 +81,10 @@ instrument SHALL answer the reach question across the sessions of a window - for
 registered, was it declared to the model, was it called - and SHALL treat a session of the harness started from
 inside another session as a session of its own, naming the call that started it, rather than as one shell call.
 A measurement written for one run only, in a place the repository does not keep, SHALL NOT be cited as evidence a
-later review can re-run.
+later review can re-run. Every class the instrument counts SHALL be named in words that say what its pattern
+matches, and a class quoted in a report SHALL NOT gather documents the machine's own doors do not answer. A check
+written to show that something is absent SHALL be reported as a check that answered, when the absence is the
+answer asked for, and SHALL NOT be counted among the wasted moves.
 
 #### Scenario: A finding is written down
 
@@ -118,6 +121,20 @@ later review can re-run.
 - **WHEN** a review would cite a figure produced by a script kept outside the repository
 - **THEN** the figure is either re-taken by the instrument the repository keeps, or the finding is written as read
   off the code and says so
+
+#### Scenario: a class name that promises more than the pattern matches
+
+- **WHEN** the instrument prints a count of shell readings of planning files
+- **THEN** the pattern behind that count names the files the doors answer - the checklist, the proposal, the
+  design, a spec delta, the work record - and not any path under the planning directory
+- **AND** the printed line names the class, so that a report can quote it without widening its meaning
+
+#### Scenario: an absence that is the wanted answer
+
+- **WHEN** a command in the session exists to show that a pattern occurs zero times, and it exits nonzero for
+  exactly that reason
+- **THEN** the instrument reports it as a check that answered, naming the count it returned
+- **AND** the wasted-move count does not grow by it
 
 ### Requirement: A measurement that changes code names the text it changes
 
