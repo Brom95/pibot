@@ -92,12 +92,16 @@
     },
     "4.1": {
       "files": [
-        "tools/agent-extensions/openspec-core.test.js",
-        "tools/agent-extensions/openspec-core.js"
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/openspec-core.test.js"
       ],
       "notes": [
         "Sighting: the day the previous change reached six rows of six closed, its live check failed with 'at least one row was read out of a real checklist', because it filtered for open rows only. The repair made in commit 53469a6 is pinned by this row rather than left as an unowned fix.",
-        "Keep both halves: finished work is read whole, a wrong path fails naming the directory. Without the second half a moved directory would look like finished work."
+        "Keep both halves: finished work is read whole, a wrong path fails naming the directory. Without the second half a moved directory would look like finished work.",
+        "The rule now lives in checkRows and checklistReading (openspec-core.js, the section 'reading a repository's own checklists'). The live test only walks the directories and hands over text-or-null; a second copy of the selection rule in a test is what made the 53469a6 fix unowned.",
+        "checklistReading stays pure: the caller reads the disk and passes {name, path, text|null}. A change written into that signature (passing paths instead of text) would put fs into the pure module, which this file's header forbids.",
+        "To re-take the red: git worktree add /tmp/pibot-pre-41 53469a6^, then node --test tools/agent-extensions/openspec-core.test.js there - 79/80 with 'OPEN ROWS READ 0 across 2 open change(s)'. Remove the worktree afterwards.",
+        "Mutation that proves the two tests guard the rule: replace the return of checkRows with 'return open;' (the pre-repair shape) and the 4.1 pair fails, 81/83; the mutation script asserts its anchor against the file it edits."
       ]
     },
     "5.1": {

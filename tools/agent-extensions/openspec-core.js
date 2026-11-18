@@ -502,6 +502,48 @@ function renderClose(text, ref, evidence, opts) {
 	};
 }
 
+// ---------- reading a repository's own checklists (row 4.1 of the-machine-names-its-own-moves) ----------
+
+/** The rows a check over a repository's own checklists should read.
+ *
+ *  The shape being checked - every row carries its criterion, unlabelled - belongs to the file, not to the state
+ *  of the work. Measured again 2026-11-18 in a worktree of commit 53469a6^: on the day this repository's own
+ *  change closed its last row, the live check printed 'OPEN ROWS READ 0 across 2 open change(s)' and failed,
+ *  because it asked only for open rows and the only open change had none. So an open change with nothing left
+ *  open is read whole, and finished work is never a missing checklist.
+ */
+function checkRows(all, where) {
+	const open = all.filter((r) => !r.done);
+	return where === "open" && open.length ? open : all;
+}
+
+/** The reading such a check answers, with its failure wording beside it.
+ *
+ *  `entries` is what the caller read from disk: one {name, path, text} per change directory, with text null when
+ *  tasks.md was not there. The file reads stay with the caller, so this stays a pure function. An empty directory
+ *  is not finished work, and it is named in the failure: a moved or misnamed directory would otherwise look just
+ *  like a change that had nothing left to do (measured 2026-11-18, this change's row 4.1, where the old check
+ *  skipped such a directory in silence and then failed with a sentence that named nothing).
+ */
+function checklistReading(where, entries) {
+	const looked = [];
+	const rows = [];
+	for (const one of entries || []) {
+		looked.push(String(one.path));
+		if (one.text === null || one.text === undefined) continue;
+		for (const row of checkRows(parseTasks(one.text), where)) rows.push({ change: one.name, row: row });
+	}
+	if (!rows.length) {
+		return {
+			rows: rows,
+			looked: looked,
+			error: "no row was read out of this checkout's own checklists, which looked in: " + looked.join(", ") +
+				" - a directory with no tasks.md is not finished work, so check the name and whether the directory moved",
+		};
+	}
+	return { rows: rows, looked: looked, error: null };
+}
+
 // ---------- adding a row to a checklist ----------
 
 // The numbered groups a checklist holds, in the order they appear: `## 2. A row is created with its context`.
@@ -2051,6 +2093,8 @@ module.exports = {
 	isArtifactPath,
 	WRITE_ARTIFACT_ALLOW,
 	renderArtifactWrite,
+	checkRows,
+	checklistReading,
 	substitutionMarker,
 	markerInParams,
 	markerRefusal,

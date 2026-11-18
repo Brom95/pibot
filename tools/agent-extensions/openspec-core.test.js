@@ -1072,26 +1072,67 @@ test("live: every open row of this repository's own checklist answers its criter
 		names = fs.readdirSync(base).filter((n) => !n.startsWith(".") && fs.statSync(path.join(base, n)).isDirectory()).sort().slice(-1);
 	}
 	assert.ok(names.length >= 1, "this checkout holds a checklist of its own to read, open or archived");
-	let rowsRead = 0;
-	for (const name of names) {
+	// The reading and its failure wording live in the pure module (checkRows, checklistReading), because the rule
+	// is what row 4.1 pins: finished work is read whole, and a directory with no tasks.md is named in the failure
+	// rather than skipped in silence. Measured again 2026-11-18 in a worktree of commit 53469a6^: the inline
+	// version printed 'OPEN ROWS READ 0 across 2 open change(s)' and died the day this repository's own change
+	// closed its last row, because it asked only for open rows.
+	const entries = names.map((name) => {
 		const tasksPath = path.join(base, name, "tasks.md");
-		if (!fs.existsSync(tasksPath)) continue;
-		const all = core.parseTasks(fs.readFileSync(tasksPath, "utf8"));
-		// A finished change is not a missing checklist. Measured 2026-11-18, the day this repository's own change
-		// reached 6 of 6 rows closed: the live check answered "at least one row was read out of a real checklist",
-		// because it asked only for open rows and the only open change had none. The shape being checked - every row
-		// carries its criterion, unlabelled - belongs to the file, not to the state of the work, so a change with
-		// nothing left to do is read whole.
-		const open = all.filter((r) => !r.done);
-		const rows = where === "open" ? (open.length ? open : all) : all;
-		for (const r of rows) {
-			rowsRead += 1;
-			assert.ok(r.verify.length > 0, where + " row " + r.id + " of " + name + " answers no criterion, and its title is: " + r.title.slice(0, 120));
-			assert.doesNotMatch(r.verify, /^Verify:/i, "the criterion arrives without its own label: " + r.verify.slice(0, 80));
-		}
+		return { name: name, path: tasksPath, text: fs.existsSync(tasksPath) ? fs.readFileSync(tasksPath, "utf8") : null };
+	});
+	const read = core.checklistReading(where, entries);
+	assert.equal(read.error, null, read.error || "");
+	for (const one of read.rows) {
+		assert.ok(one.row.verify.length > 0, where + " row " + one.row.id + " of " + one.change + " answers no criterion, and its title is: " + one.row.title.slice(0, 120));
+		assert.doesNotMatch(one.row.verify, /^Verify:/i, "the criterion arrives without its own label: " + one.row.verify.slice(0, 80));
 	}
-	console.log("OPEN ROWS READ " + rowsRead + " across " + names.length + " " + where + " change(s), every one with a criterion");
-	assert.ok(rowsRead >= 1, "at least one row was read out of a real checklist of this repository");
+	console.log("OPEN ROWS READ " + read.rows.length + " across " + names.length + " " + where + " change(s), every one with a criterion");
+});
+
+// Row 4.1 of the-machine-names-its-own-moves. The failure was taken again, not remembered: in a worktree of
+// commit 53469a6^ (the tree before the repair), node --test over this same file answered tests 80 / pass 79 /
+// fail 1, printing 'OPEN ROWS READ 0 across 2 open change(s)' and failing 'at least one row was read out of a
+// real checklist of this repository' - the live check died the day its own change closed its last row, because it
+// asked only for open rows. Both halves are held here: finished work is read whole, and a checkout with nothing
+// to read says where it looked.
+test("a change with every row closed is read whole, not treated as a missing checklist (4.1)", () => {
+	const finished = [
+		"# Tasks", "", "## 1. The work", "",
+		"- [x] 1.1 First row closed.", "  Verify: the first test named it.", "",
+		"- [x] 1.2 Second row closed.", "  Verify: the second test named it.", "",
+	].join("\n");
+	const all = core.parseTasks(finished);
+	assert.equal(all.length, 2, "the fixture holds two rows");
+	assert.ok(all.every((r) => r.done), "and both of them are closed");
+	const read = core.checkRows(all, "open");
+	assert.equal(read.length, 2, "a change with nothing left open is still read whole, not skipped: " + read.map((r) => r.id).join(","));
+	assert.ok(read.every((r) => r.verify.length > 0), "and every row brings its criterion");
+	assert.equal(core.checkRows(all, "archived").length, 2, "an archived change is read whole too");
+	const openText = [
+		"# Tasks", "", "## 1. The work", "",
+		"- [x] 1.1 Closed one.", "  Verify: named.", "",
+		"- [ ] 1.2 Open one.", "  Verify: named too.", "",
+	].join("\n");
+	assert.deepEqual(core.checkRows(core.parseTasks(openText), "open").map((r) => r.id), ["1.2"], "a change that still has open rows is checked through them, as it was");
+});
+
+test("a checkout whose change directory holds no checklist fails by naming the directory it read (4.1)", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pibot-no-checklist-"));
+	const empty = path.join(dir, "moved-change");
+	fs.mkdirSync(empty, { recursive: true });
+	const read = core.checklistReading("open", [{ name: "moved-change", path: path.join(empty, "tasks.md"), text: null }]);
+	assert.ok(read.error, "a directory with no tasks.md is not finished work: " + JSON.stringify(read).slice(0, 200));
+	assert.ok(read.error.includes(path.join(empty, "tasks.md")), "and the answer names the path it looked in: " + read.error);
+	assert.match(read.error, /not finished work/, "saying why, so a moved directory is not mistaken for a finished change: " + read.error);
+	const whole = core.checklistReading("open", [
+		{ name: "moved-change", path: path.join(empty, "tasks.md"), text: null },
+		{ name: "finished-change", path: path.join(dir, "finished-change", "tasks.md"), text: "# Tasks\n\n## 1. The work\n\n- [x] 1.1 Closed.\n  Verify: named.\n" },
+	]);
+	assert.equal(whole.error, null, "a second change with rows closes the reading: " + JSON.stringify(whole).slice(0, 200));
+	assert.equal(whole.rows.length, 1, "and the finished change contributes its closed row, read whole");
+	assert.equal(whole.rows[0].row.verify, "named.", "with its criterion attached");
+	fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // The strict check asked by word, not by a default the caller cannot see. Measured 2026-11-15 at call #657 of one
