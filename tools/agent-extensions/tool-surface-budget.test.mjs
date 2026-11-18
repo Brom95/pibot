@@ -129,13 +129,29 @@ test("the doors this machine never calls are registered undeclared, under one cl
 	assert(groupDescription > 80 && groupDescription <= 400, `the namespace "${group}" carries a ${groupDescription}-character class description: short enough to read, long enough to say what the class is for.`);
 });
 
-test("a deferred door is named where a session can read it", async () => {
-	const { readFile } = await import("node:fs/promises");
-	const rules = await readFile(RULES_FILE, "utf8");
-	const declared = ALL.filter((m) => m.exposure === "direct" || m.exposure === "model-only");
-	for (const name of [...new Set([...DEFERRED, ...ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only").map((m) => m.name)])]) {
-		const inDeclared = declared.some((m) => `${m.descriptionText}\n${m.guidelinesText}\n${m.snippetText}`.includes(name));
-		const inRules = rules.includes(name);
-		assert(inDeclared || inRules, `${name} is deferred, and no text a session always reads names it: neither a declared door's description, guidelines or snippet, nor the machine's rules file at ${RULES_FILE.pathname}. pi warns ONCE when neither tool_search nor codemode is active, so a door nobody names is a door that quietly disappeared: the refusal or the rules must say which call reaches it.`);
-	}
-});
+// Row 1.1 of the-rules-name-the-way-to-a-tool-not-the-tools. The old version of this check walked every hidden door
+	// name and required it to appear in the rules file, because pi warns ONCE when neither tool_search nor codemode is
+	// active and a door nobody names is a door that quietly disappeared. That assertion is what put eleven names of
+	// one repository into the machine-wide rules (measured 2026-11-18: the paragraph grew to 11 names and 10 lines).
+	// On this machine codemode is always active, and a hidden door stays reachable from inside its scripts and through
+	// the finding call, so the standing text owes the way rather than the list: the rules must name the call that finds
+	// a tool the session was not shown, must say that asking it comes before a shell answers the same work, and must
+	// hold no door name of one repository - a list that goes stale the day a door is added and costs characters in
+	// every request of every project the surface is installed into (tools/agent-extensions/tool-surface-budget.test.mjs
+	// keeps the bound; the bound measured 2026-11-18 was 37432 characters of hidden door text against 34000 declared).
+	test("the rules name the way to a hidden tool and no tool of one repository", async () => {
+		const { readFile } = await import("node:fs/promises");
+		const rules = await readFile(RULES_FILE, "utf8");
+		const hidden = [...new Set(ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only").map((m) => m.name))];
+		const named = hidden.filter((name) => rules.includes(name));
+		assert(
+			!named.length,
+			`${named.length} of ${hidden.length} hidden tool names still stand in the machine-wide rules at ${RULES_FILE.pathname}: ${named.join(", ")}. Those names belong to one repository and travel into every project this machine installs the rules into, where they go stale the day a door is added or dropped; the standing text is to name the call that finds a hidden tool instead, and the names belong in the code that registers it.`,
+		);
+		const sentences = rules.split(/(?<=[.!?])\s+/);
+		const namesTheWay = sentences.some((s) => s.includes("tool_search") && /shell|bash/i.test(s));
+		assert(
+			namesTheWay,
+			`the machine-wide rules at ${RULES_FILE.pathname} never say in one sentence both which call finds a tool the session was not shown (tool_search) and that asking it comes before a shell does the same work. A session shown only pi's own codemode and tool_search will reach for the shell it can see instead of the tool it cannot, and pi warns only ONCE when neither tool_search nor codemode is active.`,
+		);
+	});

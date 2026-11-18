@@ -2169,9 +2169,9 @@ export function agentSurfaceInfo(): { dir: string; files: { path: string; md5: s
 	if (dir) {
 		try {
 			files = readdirSync(dir)
-				.filter((f) => /\.(ts|js|mjs)$/.test(f))
+				.filter((f: string) => /\.(ts|js|mjs)$/.test(f))
 				.slice(0, 6)
-				.map((f) => {
+				.map((f: string) => {
 					const p = join(dir, f);
 					return { path: p, md5: createHash("md5").update(readFileSync(p)).digest("hex"), writtenMs: statSync(p).mtimeMs };
 				});
@@ -2183,7 +2183,7 @@ export function agentSurfaceInfo(): { dir: string; files: { path: string; md5: s
 		const fields = readFileSync("/proc/self/stat", "utf8").trim().split(/\s+/);
 		// /proc/self/stat field 2 is the command name in parentheses and may hold spaces, which shifts the rest:
 		// the start time is the 20th field after the closing parenthesis.
-		const close = fields.findIndex((x) => x.endsWith(")"));
+		const close = fields.findIndex((x: string) => x.endsWith(")"));
 		const ticks = Number(close >= 0 ? fields[close + 20] : fields[21]);
 		if (b && Number.isFinite(ticks)) processStartMs = (Number(b[1]) + ticks / 100) * 1000;
 	} catch { processStartMs = null; }

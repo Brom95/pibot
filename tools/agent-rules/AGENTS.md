@@ -10,25 +10,24 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
 1. **Work that changes what the application does goes through the OpenSpec workflow.** Behaviour the reader can
    feel is written down there before it is built: the proposal, the spec delta, the work, the archive. A comment,
    a typo, a note is not that. A task row is created **with the context found while exploring it**: the writing
-   door `openspec_write { action: "row" }` carries the files the row touches and the notes about it, and refuses a
-   row that carries neither, because context written later is a sentence written from memory. The change's
+   tool that adds a task row carries the files the row touches and the notes about it, and refuses a row that
+   carries neither, because context written later is a sentence written from memory. The change's
    artifacts - proposal, spec delta, design, checklist - go through that same door, with the sections the project
    door's `instructions` answer names for the kind, and not through the session's file tools.
 
-   A session of this machine runs with `codemode` as its only way to call a tool, and the doors this repository
-   registers are all **deferred** there: `openspec_query`, `openspec_write`, `openspec_work`, `openspec_row_close`,
-   `openspec_change`, `openspec_project`, `openspec_install_state`, `openspec_install_update`, `service_journal`,
-   `restart_own_host`, `agent_surface`. Only `codemode` and `tool_search` are declared to such a session - measured
-   2026-11-18, the extension declares 0 characters over 0 doors and holds 37 432 characters of door text behind the
-   deferral, where the same extension before the rule paid 30 593 characters over 7 declared doors against the bound
-   of 34 000. A deferred door is reached from inside a `codemode` script -
-   `tools.openspec_query({ action: "changes" })` needs no search at all - or through `tool_search`, which declares it
-   for a call of its own. Absence from the list is not absence of the door: assuming it is what a deferral makes
-   cheap, so ask instead.
+   A session of this machine runs with `codemode` as its only way to call a tool, and every tool this repository
+   registers is **deferred** there: the session is shown only pi's own `codemode` and `tool_search`. Measured
+   2026-11-18, that extension declares 0 characters over 0 tools and keeps 37 432 characters of tool text behind the
+   deferral, where the same extension paid 30 593 characters over 7 declared tools against the bound of 34 000 before
+   the rule. `tool_search` is the way to a tool the session was not shown: it lists what is registered on the machine
+   and declares the one it finds for a call of its own, and a deferred tool answers a `codemode` script the moment it
+   is registered, with no search at all. Before a session does through `bash` something a registered tool already
+   answers, it asks `tool_search` what exists and uses what it finds. Absence from the tools a session is shown is not
+   absence of the tool: assuming it is what a deferral makes cheap, so ask instead.
 
-   `agent_surface`, deferred in the same shape, answers where this machine's own installed agent files - the
-   extension, the skills, the rules file - came from: the source checkout named, or refused as absent when this
-   machine does not hold it, and one map line per installed file. A session working in another repository that finds
+   The tool that answers where this machine's own installed agent files - the extension, the skills, the rules file -
+   came from is deferred in the same shape: it names the source checkout they came from, refuses as absent a checkout
+   this machine does not hold rather than guessing a path, and prints one map line per installed file. A session working in another repository that finds
    a defect in an installed copy carries that answer's checkout path and map line in its own row notes: the fix
    belongs to the source, since the installed copy is what the next install replaces.
 

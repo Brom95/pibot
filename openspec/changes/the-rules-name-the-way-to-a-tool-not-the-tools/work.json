@@ -1,0 +1,36 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "the assertion today loops over DEFERRED plus every non-direct door and accepts a hit in a declared door description or in the rules file (line 139); with zero declared doors only the rules file can satisfy it, which is what forced the eleven-name list in",
+        "pi warns ONCE when neither tool_search nor codemode is active, which is why the old assertion exists; on this machine codemode is always active, so naming the finding call in the rules is enough for a session to reach a hidden door",
+        "ALL and DEFERRED are built at the top of the file from the extension inventory; RULES_FILE is defined at line 55"
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "the paragraph to replace begins \"A session of this machine runs with `codemode` as its only way to call a tool\" and names openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, openspec_project, openspec_install_state, openspec_install_update, service_journal, restart_own_host, agent_surface",
+        "the next paragraph names agent_surface again for the installed-to-source map: keep the fact, drop the name",
+        "rule 3 names the review-agent-tools skill and the workbench extension: those are not doors of the hidden set, leave them",
+        "a sentence carrying a measurement survives a trim (agent-tool-review), and the figures above are that measurement"
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-environment/agent-env.sh"
+      ],
+      "notes": [
+        "a resumed session keeps the loadout recorded in its transcript (measured 2026-11-18 in the process restarted for row 2.2 of the previous change), so the reading must come from a process started after the install",
+        "bash tools/agent-environment/agent-env.sh install --repo-dir <checkout> writes .pi/agent/AGENTS.md and prints installed; the root ./install.sh refuses to run from under the bridge"
+      ]
+    }
+  }
+}
