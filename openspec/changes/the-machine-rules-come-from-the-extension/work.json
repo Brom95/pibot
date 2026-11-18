@@ -28,24 +28,32 @@
     "1.2": {
       "files": [
         "tools/agent-extensions/workbench.ts",
-        "tools/agent-extensions/tool-surface-budget.test.mjs"
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
+        "tools/agent-rules/AGENTS.md"
       ],
       "notes": [
         "the way assertion sits at the bottom of tool-surface-budget.test.mjs and reads RULES_FILE today; it must read the composed standing text and keep both halves: no hidden door name of this repository, and one sentence carrying /searchTools|describeTool|ALL_TOOLS/ together with /shell|bash/i",
         "codemodeModeNotice already names the mode, all eleven tool names and the counts 11/0/11 live, so the standing text does not restate them; the figures that make the deferral a choice stay in the budget line the test prints (declared 0 over 0 doors; deferred 11 door(s) carry 37432 characters more)",
-        "rule 3 of the standing text names the workbench extension and the review-agent-tools skill in prose; those are not doors of the hidden set, so the no-name assertion does not touch them"
+        "rule 3 of the standing text names the workbench extension and the review-agent-tools skill in prose; those are not doors of the hidden set, so the no-name assertion does not touch them",
+        "the standing text was first drafted from the installed copy at /home/brom/.pi/agent/AGENTS.md, and that copy is OLDER than tools/agent-rules/AGENTS.md: a sentence-level diff of the composition against the file showed 21 file sentences with weak overlap. Compare machine text against the file in the checkout, never against an installed copy or a remembered one.",
+        "the way sentence has to carry both halves in ONE sentence, because the test splits the text into sentences and requires /searchTools|describeTool|ALL_TOOLS/ and /shell|bash/i to meet in one; the paragraph that satisfied it read: it asks searchTools, describeTool or ALL_TOOLS first, a ready-made tool comes before the shell.",
+        "assertion messages in tool-surface-budget.test.mjs are template literals evaluated eagerly: deleting the RULES_FILE const before the message that interpolates it turns the whole file into ReferenceError RULES_FILE is not defined, which hides the intended red. Fix the message, then the const."
       ]
     },
     "1.3": {
       "files": [
         "tools/agent-extensions/standing-prose.test.mjs",
-        "tools/measure/prose-shape.mjs"
+        "tools/measure/prose-shape.mjs",
+        "tools/agent-extensions/workbench.ts"
       ],
       "notes": [
         "prose-shape.mjs exports its measurement (prose-shape.test.mjs shows the shape; TELL_LIST_DATE is 2026-11-17): sentence count, longest in words, share over 25 words, and a count per tell family with the lines it matched - import it rather than shelling out",
         "it skips fenced code, table rows and headings, and prints the character count as context, not as a score: the tool's own header says no row asks a text to be shorter",
         "baseline to beat, measured today: 76 sentences, 46 over 25 words (61 percent), longest 71 words",
-        "a sentence carrying a measurement survives a trim (the budget test's header names refusals that happened when one was cut); moving a figure means moving it to a test that prints it, and the row's evidence names where it went"
+        "a sentence carrying a measurement survives a trim (the budget test's header names refusals that happened when one was cut); moving a figure means moving it to a test that prints it, and the row's evidence names where it went",
+        "the baseline this row must beat is now the composition, not the file: measured 2026-11-18 after row 1.2, the standing text is 58 sentences, 35 of them over 25 words (60 percent), longest 48 words; the file it replaces carries 76 sentences, 46 over 25 (61 percent), longest 71. The row's Verify line quotes the file's figures, so print both.",
+        "the standing text stands at 8869 characters against the bound of 9000: a prose edit has 131 characters of room, so every restored clause has to be paid for by a trim in the same block.",
+        "do not trim a sentence that carries a measurement: the bound guard's own header lists refusals that happened when one was cut; moving a figure means naming where it now lives (the budget line of tool-surface-budget.test.mjs prints declared 0 over 0 doors and deferred 11 doors carrying 37432 characters)."
       ]
     },
     "2.1": {
@@ -57,7 +65,9 @@
       "notes": [
         "the entry to drop is the first line of the PARTS array: file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads",
         "drift.sh drives ${agent}/AGENTS.md through all four states, including the one that matters most - a foreign file must not be rewritten and must report unowned; re-point it at a part that stays owned (the pi-lens settings file from the lens-settings part, or an installed extension copy) and keep all four states",
-        "install.sh calls agent-env.sh check near lines 114 and 323; the per-part line and the Russian count line both change when the entry goes"
+        "install.sh calls agent-env.sh check near lines 114 and 323; the per-part line and the Russian count line both change when the entry goes",
+        "machineRulesSection writes the section on every run, but while the installed rules file stands at the agent directory the guard inside it skips the section - it reads options.contextFiles, whose entries are { path, content } (dist/core/system-prompt.js renderProjectContext) - so the machine is never sent the same rules twice. Row 2.2 removes that file, and the section becomes the only source: check the log line machine-rules-section after the removal.",
+        "the duplicate check uses the phrase Documentation and code is written in English as its marker; if a prose rewrite ever drops that heading, the guard stops firing and the rules are paid for twice."
       ]
     },
     "2.2": {
