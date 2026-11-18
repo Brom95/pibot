@@ -1,5 +1,16 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "active",
+    "reason": "The reader asked for the move and authorised deleting the installed rules copy once the extension's section is live: rows 1.1-1.3 build and measure the section, rows 2.1-2.3 take the file and the install step away.",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T13:27:47Z",
+    "set_by": "agent",
+    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
   "tasks": {
     "1.1": {
       "files": [
