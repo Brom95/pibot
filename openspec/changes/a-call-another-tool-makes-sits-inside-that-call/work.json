@@ -1,0 +1,109 @@
+{
+  "goal": {
+    "state": "active",
+    "reason": "the reader asked for the calls a script makes to sit inside the script block; 9 rows open, group 1 first",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T07:24:33Z",
+    "set_by": "agent",
+    "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
+    "history": []
+  },
+  "tasks": {
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/batch_nested_call_test.go"
+      ],
+      "notes": [
+        "the parent is read from parentToolCallId and never derived from the \"<parent>/<n>\" handle shape - decision 2 of design.md",
+        "RPC passes these events whole: dist/modes/json-event.js line 16 returns any non-message_update event unchanged; docs/extensions.md line 2794 states the same shape",
+        "the handle is a correlation handle only the observing side reads, the way CallRef is documented in internal/contract/content.go",
+        "BatchRun holds the agent's blocks and renders at flush, so its tree is kept as child blocks under the parent's entry and assembled in Render - decision 7 of design.md",
+        "the 30-second buffer state needs nothing of its own: it holds the very maps the draft holds, so a child already inside a parent's map is inside the buffer's copy, and adding it again is the duplicate this decision refuses"
+      ]
+    },
+    "1.1": {
+      "files": [
+        "internal/agent/pi/report.go",
+        "internal/agent/pi/protocol.go",
+        "internal/contract/content.go",
+        "internal/agent/pi/nested_call_test.go"
+      ],
+      "notes": [
+        "the caller is read from the event field parentToolCallId and never derived from the '<parent>/<n>' handle shape - decision 2 of design.md",
+        "RPC hands these events over whole: dist/modes/json-event.js line 16 returns any event that is not a message_update unchanged, and dist/core/agent-session.js lines 465-468 emit the nested ones to session subscribers",
+        "the new field is a correlation handle only the observing side reads, in the words already written for CallRef in internal/contract/content.go"
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/nested_call_block_test.go"
+      ],
+      "notes": [
+        "the draft's own record of the calls it shows - handle to rendered map, its caller, its children in arrival order, whether it reported - replaces Draft.ToolBlocks, which today remembers open calls only",
+        "the map the draft remembers is the map the draft holds, which is what lets a finished call reach the reader without a new message (decision 3 of design.md)"
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/nested_call_block_test.go"
+      ],
+      "notes": [
+        "children are re-attached by handle, in order, after ToolStreamBlock's fresh map is written over the parent's map - decision 4 of design.md, which refuses telling a parent's own text and its children apart by reading the summary string"
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/nested_call_block_test.go"
+      ],
+      "notes": [
+        "the two real shapes of this case: the caller's start event was never seen (a resumed or replayed run), or ToolStreamBlock declined the caller's block - the fallback is the same in both, and it is the only place a nested call may stand alone"
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/nested_call_block_test.go"
+      ],
+      "notes": [
+        "a block that joins inside another block is not counted by Draft.NoteBlock, exactly as a finished call merging into its own open line is not counted today",
+        "the count of sends, not a look at the payload, is what makes this test able to fail: a nested block placed at the top of a later message would still read well in the payload"
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/cadence.go",
+        "internal/ui/telegram/open_call_boundary_test.go"
+      ],
+      "notes": [
+        "this is the other face of the reader's complaint and it is sighted today: two calls the agent asked for in one message put the open line in one message and the result in the next, because the new draft had forgotten the handle",
+        "decision 5 of design.md; the carry-over is taken only by the block-boundary pass (closeDraftForNextBlock), not by the closes used by finalise, stop or a cadence tap"
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/ui/telegram/open_call_boundary_test.go"
+      ],
+      "notes": [
+        "the pair of calls is the shape of a real run: the agent asked for two scripts in one message, as the archived session analyses of this machine show often enough to be ordinary"
+      ]
+    },
+    "4.2": {
+      "files": [
+        "internal/ui/telegram/rich_split.go",
+        "internal/ui/telegram/rich_split_nested_test.go"
+      ],
+      "notes": [
+        "the budgets are Telegram's own (500 blocks including nested details, 32768 characters) and already live in internal/telegram/limits.go, so this row pins what row 7.2 of render-agent-markdown-whole-in-telegram built rather than adding to it"
+      ]
+    }
+  }
+}
