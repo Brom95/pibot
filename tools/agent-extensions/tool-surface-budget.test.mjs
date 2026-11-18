@@ -112,6 +112,12 @@ test("the whole surface stays within the budget every session on this machine pa
 });
 
 test("the doors this machine never calls are registered undeclared, under one class the caller can see", () => {
+	// The figure that made the deferral a decision, printed here because it lives nowhere else now: the standing
+	// rules carried it until row 1.2 of the-machine-rules-come-from-the-extension took the surface prose out. Recorded
+	// 2026-11-18 against this same surface before the rule: 30 593 characters of door text over 7 declared doors,
+	// against the bound this file guards. It is recorded, not re-measured: the state it describes is gone.
+	const deferredToday = ALL.filter((m) => m.exposure !== "direct" && m.exposure !== "model-only");
+	console.log(`DEFERRAL, recorded and measured: before the rule the same extension paid 30 593 characters of door text over 7 declared doors against the bound of ${TOTAL_BOUND} (recorded 2026-11-18); today ${deferredToday.length} doors are deferred, and their ${total(deferredToday)} characters are paid only when a session reaches for one.`);
 	const byName = new Map(ALL.map((m) => [m.name, m]));
 	const stillDeclared = DEFERRED.filter((name) => {
 		const m = byName.get(name);
