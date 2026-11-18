@@ -72,3 +72,27 @@ Row 2.3 re-measures that number after the change and brings it back if the bound
 
 The bridge owns one thing here and nothing more: what it renders to the chat. Row 2.2 measured that markup
 never reaches the reader today, and that stays tested rather than assumed.
+
+## Decision 4: the mode decides the exposure, and deferral is the mechanism
+
+The extension is the part that hands a session its doors, so the two-door visibility row 2.3 asks for needs no new
+knowledge about the mode: it needs the door objects to ask the mode before they answer with an exposure. The rule the
+row holds: for a session running codemode-only, every door this extension registers carries `exposure: "deferred"`, and
+the two doors a session still sees - `codemode` and `tool_search` - come from pi itself, not from this extension, so
+the extension declares nothing there. For any other mode the exposure stays as it is written today.
+
+Measured today, and the reason the row is written at all: only four of the eleven registered doors carry the deferred
+exposure (tools/agent-extensions/workbench.ts at 1528, 1612, 1681 and 2119), the surface test prints declared 30 593
+characters over 7 doors against the bound of 34 000 with 6 839 characters more behind the four deferred ones, and
+`agent_surface { action: "counts" }` reads registered 11, declared 11, hidden 0 for a codemode-only session resumed
+into this process.
+
+The leak is not a guess and the extension already carries its own record of it (workbench.ts 2884-2889): in the process
+restarted for row 2.2 all ten doors were still declared and `tool_search` answered the words No matching tools found to
+four queries including the exact tool name, because searchAndLoad in the harness keeps only candidates that are
+searchable and not already active. A deferred door that the session was already handed cannot be reached through
+tool_search, which is why the row verifies the pair of numbers and not the presence of a flag somewhere.
+
+Deferral and not removal, for one measured reason: the doors stay reachable from inside a codemode script (43 such
+calls in the session record named on row 1.1), so hiding them from the model costs nothing for the work this machine
+actually does, while removing them would.

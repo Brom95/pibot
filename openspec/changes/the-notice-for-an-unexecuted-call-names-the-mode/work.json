@@ -1,22 +1,12 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.",
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held paused (Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.) set by agent",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T10:54:45Z",
+    "set_at": "2026-11-18T10:56:47Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
     "history": [
-      {
-        "state": "active",
-        "reason": "returned to active by the reader's word: the record held paused (Row 2.1 was explored but not worked, and the journal changed what the row expects: at 12:12 today the chat was given the tool-call markup itself as the run ending text (emit run_end chat=123456789 draft=41, naming the read call and its path), and the same shape repeats later. So the red this row must take is that emitted markup, not a lone closing line. The writing door has no way to attach that measurement to an already open row (it knows only artifact and row), so the next session starts from this reason and from the journal reading, and the change still owes design decision 1 on how the bridge learns the mode. The session context ran out at the point where the test for the telegram package was to be written.) set by agent",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:28:06Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
       {
         "state": "paused",
         "reason": "Row 3.1 waits on the readers choice recorded in design decision 2: stub doors for the harness names (read, write, edit, bash) which costs declared surface against the bound kept in the repository, or a silent message_end strip which costs no surface but returns no call error. Rows 1.1, 1.2 and 2.2 are closed with their measurements; the reader-visible half turned out to be already held by the bridge, measured in internal/ui/telegram/unexecuted_call_partial_test.go. Nothing was archived: a checklist with all rows closed is not finished work while decision 1 and decision 2 stay open.",
@@ -76,6 +66,15 @@
         "reason": "returned to active by the reader's word: the record held paused (Row 2.3 was rewritten to the rule the reader asked for and the reading of the extension had only begun when this session ran out of context. What the next pass starts from: registered and declared are read through deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is pi's own reach field and is already set at 1528 and 1612, and today a resumed session shows registered 11, declared 11, hidden 0 - that pair is the red the row asks for, read from agent_surface counts. The surface the fresh session pays is 30593 characters over 7 declared doors with 6839 more behind 4 deferred ones; under the row the extension declares none of them.) set by agent",
         "at": "2026-11-18",
         "set_at": "2026-11-18T10:54:01Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:54:45Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
