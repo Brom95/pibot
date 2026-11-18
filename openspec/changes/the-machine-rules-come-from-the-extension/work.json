@@ -1,15 +1,32 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "The reader asked for the move and authorised deleting the installed rules copy once the extension's section is live: rows 1.1-1.3 build and measure the section, rows 2.1-2.3 take the file and the install step away.",
+    "state": "interrupted",
+    "reason": "Rows 1.1-1.3 are closed; the withdrawal waits on a question only the reader can answer about his own machine. tools/agent-environment/agent-env.sh declares exactly one part of kind file - the rules copy - and its ownership marker, its --force refusal and its differs/unowned report exist only for that part; installer.test.mjs (3 tests) and test/drift.sh (4 states) use that same file as their example. Either the file machinery stays with no production part using it and the four drift states are re-pointed at a test fixture, or it leaves with the file it existed for and drift/ownership coverage stays with tools/agent-extensions/install.sh, where 5 file parts really are installed. The row this leaves open is 2.2, and through it 2.3; row 2.1's proof comes after them, because while the copy stands at /home/brom/.pi/agent/AGENTS.md the extension skips its own section so the machine is never sent the rules twice.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T13:27:47Z",
+    "set_at": "2026-11-18T14:34:47Z",
     "set_by": "agent",
+    "left_row": "2.1",
     "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
-    "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "The reader asked for the move and authorised deleting the installed rules copy once the extension's section is live: rows 1.1-1.3 build and measure the section, rows 2.1-2.3 take the file and the install step away.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T13:27:47Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "interrupted",
+        "reason": "Rows 1.1-1.3 are closed; the withdrawal waits on a choice the agent side cannot make for the machine. tools/agent-environment/agent-env.sh declares exactly one part of kind file - the rules copy - and its ownership marker, its --force refusal and its differs/unowned report exist only for that part; installer.test.mjs (3 tests) and test/drift.sh (4 states) use that same file as their example. Either the file machinery stays with no production part using it and the four drift states are re-pointed at a test fixture, or it leaves with the file it existed for and drift/ownership coverage stays with tools/agent-extensions/install.sh, where 5 file parts really are installed. The row this leaves open is 2.2, and through it 2.3; row 2.1's proof comes after them, because while the copy stands at /home/brom/.pi/agent/AGENTS.md the extension skips its own section so the machine is never sent the rules twice.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T14:34:29Z",
+        "set_by": "the reader",
+        "left_row": "2.1",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
@@ -63,27 +80,38 @@
     },
     "2.1": {
       "files": [
-        "tools/agent-environment/agent-env.sh",
-        "tools/agent-environment/installer.test.mjs",
-        "tools/agent-environment/test/drift.sh"
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
+        "/home/brom/.pi/agent/extensions/workbench/index.ts",
+        "internal/agent/pi/stderr_journal_test.go"
       ],
       "notes": [
         "the entry to drop is the first line of the PARTS array: file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads",
         "drift.sh drives ${agent}/AGENTS.md through all four states, including the one that matters most - a foreign file must not be rewritten and must report unowned; re-point it at a part that stays owned (the pi-lens settings file from the lens-settings part, or an installed extension copy) and keep all four states",
         "install.sh calls agent-env.sh check near lines 114 and 323; the per-part line and the Russian count line both change when the entry goes",
         "machineRulesSection writes the section on every run, but while the installed rules file stands at the agent directory the guard inside it skips the section - it reads options.contextFiles, whose entries are { path, content } (dist/core/system-prompt.js renderProjectContext) - so the machine is never sent the same rules twice. Row 2.2 removes that file, and the section becomes the only source: check the log line machine-rules-section after the removal.",
-        "the duplicate check uses the phrase Documentation and code is written in English as its marker; if a prose rewrite ever drops that heading, the guard stops firing and the rules are paid for twice."
+        "the duplicate check uses the phrase Documentation and code is written in English as its marker; if a prose rewrite ever drops that heading, the guard stops firing and the rules are paid for twice.",
+        "This session cannot close the row: its own process started at 12:37 UTC, before the composed section existed in the installed extension (md5 5c40758fdee7c961f425ecf355919797). A fresh process is what proves it, and restart_own_host creates one for this chat; the reader's own command restarts the service for every other chat.",
+        "pi does not record the system prompt in the transcript: in the newest session file the two entries with role \"system\" have empty content, so \"read the section out of what the session is shown\" cannot be done by reading the .jsonl. What a fresh session can do: recite the six numbered heads and their figures, and name the mode and the deferred count its own notice reports.",
+        "A harder artifact is available and not yet built: pibot pipes pi's stderr into the journal (internal/agent/pi/stderr_journal_test.go), so one console.error line at appendSystemPrompt time - \"machine rules section: N characters, 6 heads\" - would let the next review re-read the proof with service_journal (unit pibot.service, the pattern, the window).",
+        "Session files live under /home/brom/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/ named <start-time>_<session-id>.jsonl; the file rotates when the conversation is compacted, so a fresh session must list the newest rather than reuse a remembered name."
       ]
     },
     "2.2": {
       "files": [
         "tools/agent-environment/agent-env.sh",
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-environment/installer.test.mjs",
+        "tools/agent-environment/test/drift.sh",
+        "tools/agent-environment/install.sh"
       ],
       "notes": [
         "order matters: install the extension, confirm the section reaches a fresh process, only then delete /home/brom/.pi/agent/AGENTS.md - deleting first leaves the machine with no standing rules at all",
         "the reading comes from the JSONL of a nested pi run (pi --print --no-session --mode json): the run's own message_end record with role system carries the sections; the nested process keeps working after it answers and dies on the harness timeout at 240s, exit 124, with the answer already in the stream at 0.5s - measured 2026-11-18",
-        "a nested pi is a session of this machine too: it is handed the work briefing and may start working the row itself, so keep the prompt to one call and do not let it reach the work record"
+        "a nested pi is a session of this machine too: it is handed the work briefing and may start working the row itself, so keep the prompt to one call and do not let it reach the work record",
+        "The rules copy is the only entry of kind file in the PARTS array (agent-env.sh line 112). The build and command parts (gopls, lens-settings, pi-packages) have no destination file that the installer owns, so after the line goes there is no file part left in that script: its ownership marker, its --force refusal and its differs/unowned report have nothing in production to act on.",
+        "installer.test.mjs uses AGENTS.md as its example in three tests (installed byte-for-byte and unchanged on the second run; hand-edited copy reported differs and repaired; a foreign file reported unowned and never overwritten without --force), and test/drift.sh drives the same file through all four states (installed, differs, missing, unowned).",
+        "The choice the row cannot make for itself: leave the file-kind machinery in agent-env.sh with no production part using it, and re-point the four drift states at a fixture the test injects; or take the machinery out with the file it existed for, and let tools/agent-extensions/install.sh (which installs 5 file parts and reports одинаковы/отличаются/отсутствуют) carry the drift and ownership coverage. The second reads as a cleaner withdrawal, the first as keeping a seam another future file part can use.",
+        "The check output of the environment installer prints one line per part plus the count line, both in Russian: 5 одинаковы, 0 отличаются, 0 отсутствуют - всего объявлений 5 today; with the rules line gone it reads 4 fewer declarations, and install.sh calls agent-env.sh check near lines 114 and 323."
       ]
     },
     "2.3": {
