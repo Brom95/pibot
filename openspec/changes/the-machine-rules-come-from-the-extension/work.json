@@ -1,9 +1,9 @@
 {
   "goal": {
     "state": "paused",
-    "reason": "All six rows are closed with measured evidence and validate answers valid under --strict; what remains is the archive, which is the reader's named word and not this side's to take. The installed rules file is gone from the agent directory, the composed section reaches a fresh process (read from its own stream), and the installed extension copy matches its source, so a new session already runs on the new source.",
+    "reason": "All six rows closed with measured evidence; the change is finished work waiting on the reader's named word to archive.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T15:32:24Z",
+    "set_at": "2026-11-18T17:15:57Z",
     "set_by": "agent",
     "left_row": "",
     "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
@@ -50,6 +50,24 @@
         "at": "2026-11-18",
         "set_at": "2026-11-18T15:32:07Z",
         "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "paused",
+        "reason": "All six rows are closed with measured evidence and validate answers valid under --strict; what remains is the archive, which is the reader's named word and not this side's to take. The installed rules file is gone from the agent directory, the composed section reaches a fresh process (read from its own stream), and the installed extension copy matches its source, so a new session already runs on the new source.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T15:32:24Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (All six rows are closed with measured evidence and validate answers valid under --strict; what remains is the archive, which is the reader's named word and not this side's to take. The installed rules file is gone from the agent directory, the composed section reaches a fresh process (read from its own stream), and the installed extension copy matches its source, so a new session already runs on the new source.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T15:34:28Z",
+        "set_by": "agent",
         "left_row": "",
         "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
       }

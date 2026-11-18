@@ -1,0 +1,89 @@
+// Row 2.1 of unexecuted-calls-are-carried-back-in-the-run, written after three live nested-pi probes spent minutes on
+// model behaviour that could not be pinned (each probe 150 s, and the model wrote the markup only in some of its runs).
+// This one drives pi's own extension machinery instead: the loader that registers a handler, the runner that decides
+// whether a boundary is dispatched at all, and the boundary pi's AgentSession builds (dist/core/extensions/loader.js,
+// loadExtensionFromFactory near line 552; dist/core/extensions/runner.js, ExtensionRunner.hasHandlers near line 520 and
+// emitBoundary near line 767). The answer comes from the harness code rather than from what a model chose to write.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { makeDeps, default as activate } from "./workbench.ts";
+
+// pi's code is named the way this machine names it everywhere: the version in install/current-version, read from the
+// release directory it points at (workbench.ts, the same reading the surface-counts door prints).
+const installHome = join(homedir(), ".pi", "agent", "install");
+const piVersion = readFileSync(join(installHome, "current-version"), "utf8").trim();
+const piRoot = join(installHome, "releases", piVersion, "node_modules", "@earendil-works", "pi-coding-agent");
+const { createExtensionRuntime, loadExtensionFromFactory } = await import(pathToFileURL(join(piRoot, "dist/core/extensions/loader.js")).href);
+const { ExtensionRunner } = await import(pathToFileURL(join(piRoot, "dist/core/extensions/runner.js")).href);
+
+const CWD = mkdtempSync(join(tmpdir(), "written-call-pi-runner-"));
+const MARKUP =
+	"<tool_call>\n<function=tools_write>\n<parameter=path>/tmp/probe.txt</parameter>\n<parameter=content>x</parameter>\n</function>\n</tool_call>";
+
+async function runnerWithLogs(logs, modeAt) {
+	const runtime = createExtensionRuntime();
+	// pi's activate path overwrites deps.sessionMode with a read of the host's getSettings (workbench.ts near line
+	// 3230), so the mode has to be answered by the host object itself - which is how the bridge's pi process answers
+	// it. modeAt is a function of the moment: "activation" is when extensions are loaded and the surface is built,
+	// "run" is when a run starts. getActiveTools is answered too, because the correction asks it before offering any
+	// form to a written name.
+	let moment = "activation";
+	const ext = await loadExtensionFromFactory(
+		(pi) => {
+			pi.getSettings = () => (moment === "activation" && modeAt === "late" ? undefined : { codemode: { mode: "only" } });
+			pi.getActiveTools = () => ["codemode"];
+			activate(pi, makeDeps({ log: (line) => logs.push(String(line)) }));
+		},
+		CWD,
+		undefined,
+		runtime,
+		join(process.cwd(), "tools", "agent-extensions", "workbench.ts"),
+	);
+	// The session manager and model registry are only reached by the doors, not by the boundary under test; an empty
+	// stand-in keeps the test about dispatch rather than about pi's storage.
+	const runner = new ExtensionRunner([ext], runtime, CWD, { getHeader: () => null, getBranch: () => [], getEntry: () => null }, {});
+	return { runner, logs, setMoment: (m) => { moment = m; } };
+}
+
+test("pi's loader registers the correction, and pi's runner reaches it at the settle boundary", async () => {
+	const logs = [];
+	const { runner } = await runnerWithLogs(logs, "activation");
+	// pi stores handlers in a Map and asks hasHandlers before it dispatches a boundary at all; a handler registered
+	// for neither of these two events means the correction never gets a chance to answer the ending.
+	assert(runner.hasHandlers("agent_before_settle"), "the loaded extension registered no handler for agent_before_settle, so pi would not dispatch the boundary at all");
+	assert(runner.hasHandlers("message_end"), "the loaded extension registered no message_end handler, so no boundary can read back the closing assistant message");
+
+	await runner.emit({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: MARKUP }] }, turnIndex: 0 });
+	const boundary = await runner.emitBoundary(
+		{ type: "agent_before_settle", outcome: "completed" },
+		async () => ({ canContinue: true, contextMessages: [], llmMessages: [], pendingMessages: [], contextEntries: [] }),
+	);
+	const mine = (boundary.entries || []).find((e) => e && e.customType === "written-call-correction");
+	assert(mine, "pi dispatched the settle boundary and the correction proposed nothing: entries " + JSON.stringify((boundary.entries || []).map((e) => e && (e.customType || e.type))) + ", continue " + boundary.continue + ", valid " + boundary.valid);
+	assert(String(mine.content).includes("tools.write({"), "the correction named no form: " + String(mine.content));
+	assert.equal(boundary.continue, true, "pi carried no continuation out of the boundary: " + JSON.stringify(boundary));
+	assert(logs.some((l) => l.includes("written-call-caught")), "no journal line came from the correction: " + JSON.stringify(logs));
+});
+
+test("a host that answers the mode only after extensions are loaded still gets the correction", async () => {
+	// Measured live 2026-11-18 in three probes of this project's own pi process: the mode notice - which asks the mode
+	// when a run starts - printed every time, and the boundary corrections never did. The registration of those
+	// handlers was gated on reading codemode.mode at activation, and at that moment the host answered nothing. A
+	// correction that only exists when the harness happened to be ready early is not a correction.
+	const logs = [];
+	const { runner, setMoment } = await runnerWithLogs(logs, "late");
+	setMoment("run");
+	await runner.emit({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: MARKUP }] }, turnIndex: 0 });
+	const boundary = await runner.emitBoundary(
+		{ type: "agent_before_settle", outcome: "completed" },
+		async () => ({ canContinue: true, contextMessages: [], llmMessages: [], pendingMessages: [], contextEntries: [] }),
+	);
+	const mine = (boundary.entries || []).find((e) => e && e.customType === "written-call-correction");
+	assert(mine, "the host answered codemode.mode only after activation, and the correction was not there: continue " + boundary.continue + ", entries " + JSON.stringify((boundary.entries || []).map((e) => e && (e.customType || e.type))));
+	assert(logs.some((l) => l.includes("written-call-caught")), "the correction was asked but wrote no line: " + JSON.stringify(logs));
+});
+

@@ -170,6 +170,50 @@ test("every correction leaves one line naming the name, the form and the attempt
 	assert(fieldsOf(lines[1], "tools_bash", "tools.bash({ ... })", "2"), "the second correction line: " + lines[1]);
 });
 
+// The boundary pi actually fires for this ending, read live from a nested pi of this project on 2026-11-18: the run
+// wrote whole markup, no tool call ran, and the stream held 12 turn_start against 11 turn_end - the turn that ends a
+// run without a call never reaches the loop's finishTurn, which is where pi dispatches turn_end
+// (dist/core/agent-session.js, _dispatchTurnEndBoundary near line 569). The boundary that does fire is
+// agent_before_settle near line 1636, and its event carries outcome only - no message - so the extension has to read
+// back the assistant text it saw finalized at message_end.
+async function settleRun(f, message, outcome) {
+	for (const handler of f.handlers.message_end || []) await handler({ message, turnIndex: 0 }, { cwd: f.outside });
+	const proposed = [];
+	for (const handler of f.handlers.agent_before_settle || []) {
+		const out = await handler({ outcome: outcome || "completed", entries: [] }, { cwd: f.outside });
+		if (out) proposed.push(out);
+	}
+	return proposed;
+}
+
+test("the ending that closes a run without a tool call is corrected at the settle boundary", async () => {
+	const flogs = [];
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: (line) => flogs.push(String(line)) }));
+	const proposed = await settleRun(f, { role: "assistant", content: [{ type: "text", text: writtenCall("tools_write") }] });
+	const ask = proposed.find((p) => p.continue === true);
+	assert(ask, "nothing was asked at agent_before_settle for a run that closed on whole markup; the handlers registered for that boundary: " + ((f.handlers.agent_before_settle || []).length));
+	const message = (ask.entries || []).find((e) => e && e.type === "custom_message");
+	assert(message, "the settle boundary asked for continuation with no message for the model: " + JSON.stringify((ask.entries || []).map((e) => e && e.type)));
+	assert(String(message.content).includes("tools.write({"), "the settle correction did not name the form: " + String(message.content));
+	assert(flogs.some((l) => l.includes("written-call-caught") && l.includes("boundary=settle")), "the settle correction wrote no line naming the boundary it answered: " + JSON.stringify(flogs));
+});
+
+test("a run whose last assistant message was answered by a tool result is not corrected at the settle boundary", async () => {
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: () => {} }));
+	for (const handler of f.handlers.message_end || []) {
+		await handler({ message: { role: "assistant", content: [{ type: "text", text: writtenCall("tools_write") }] }, turnIndex: 0 }, { cwd: f.outside });
+		await handler({ message: { role: "tool", content: [{ type: "text", text: "a call ran" }] }, turnIndex: 0 }, { cwd: f.outside });
+	}
+	const proposed = [];
+	for (const handler of f.handlers.agent_before_settle || []) {
+		const out = await handler({ outcome: "completed", entries: [] }, { cwd: f.outside });
+		if (out) proposed.push(out);
+	}
+	assert.equal(proposed.filter((p) => p.continue === true).length, 0, "a run that ended after a tool result was corrected at settle anyway: " + JSON.stringify(proposed));
+});
+
 test("a session whose harness is not codemode-only is left alone at that boundary", async () => {
 	const f = hostFixture("off");
 	activate(f.pi, makeDeps({ log: () => {} }));

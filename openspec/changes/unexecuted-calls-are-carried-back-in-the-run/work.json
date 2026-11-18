@@ -6,6 +6,9 @@
     "set_at": "2026-11-18T15:54:30Z",
     "set_by": "agent",
     "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
   "tasks": {
@@ -58,14 +61,19 @@
     },
     "2.1": {
       "files": [
-        "tools/agent-extensions/install.sh",
-        "tools/agent-extensions/workbench.ts"
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/written-call-boundary.test.mjs",
+        "/home/brom/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js"
       ],
       "notes": [
         "The live read is forced on purpose: ask the nested pi to answer with exactly the harness markup for tools_write and nothing else, and the run produces the same shape the field produces by accident.",
         "Drive it as before: pi --print --no-session --mode json with a wall-clock timeout, capture stdout as the stream and stderr separately; the parser reads the entries and the written-call-caught line from those two files.",
         "A nested pi is a session of this machine and may wander: measured 2026-11-18 one nested run loaded a skill, opened a dialog question that closed unanswered, and listed changes. Write nothing in the checkout from a nested run, and keep the timeout short (150 s was enough).",
-        "The copy installed at /home/brom/.pi/agent/extensions/workbench.ts is what a fresh process loads; install.sh declares 5 file parts and its --check line prints same/differs/absent counts."
+        "The copy installed at /home/brom/.pi/agent/extensions/workbench.ts is what a fresh process loads; install.sh declares 5 file parts and its --check line prints same/differs/absent counts.",
+        "Measured live 2026-11-18 in a nested pi of this project (stream /tmp/row21.json): 12 turn_start and only 11 turn_end - pi dispatches turn_end from agent.finishTurn (_dispatchTurnEndBoundary, dist/core/agent-session.js near line 569), and the turn that ends a run with no tool call never reaches finishTurn. A handler registered only on turn_end does not see the ending this change is about.",
+        "The boundary that does fire there is agent_before_settle (dist/core/agent-session.js near line 1636), and its event carries only outcome, not message: the finalized assistant text has to be captured on message_end and read back at that boundary.",
+        "Why pi accepted the continuation: _buildBoundaryContext computes canContinue as hasNonSystemContext && finalRole !== assistant, and drafts are committed before that check (near lines 568-572 and 1639-1647). A custom_message draft lands as a user-role message, so the continuation the correction asks for is runnable; the openspec-work-loop extension's request was refused at that boundary precisely because it asked for continuation with no such entry.",
+        "The live run also wrote the markup exactly as the field does (one assistant text message of tool_call/function/parameter lines) and ended kind=call_not_executed - the extension's own run-ending line confirms the shape the correction is meant to catch."
       ]
     },
     "2.2": {

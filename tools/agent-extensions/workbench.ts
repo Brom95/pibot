@@ -2522,11 +2522,21 @@ function scriptFormFor(names: { ours: string[] } | null, name: string): string {
 // Row 1.4: each ask writes one line, so the number of endings repaired inside a run is read from the journal.
 export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = () => []) {
 	const bound = { asked: 0, names: [] as string[] };
-	const onTurnEnd = async function onTurnEnd(event: any, _ctx: any): Promise<Record<string, unknown> | undefined> {
-		if (!event || event.outcome !== "completed") return undefined;
-		// A turn that ran a call has nothing to correct: the model asked, and the harness heard it.
-		if (Array.isArray(event.toolResults) && event.toolResults.length > 0) return undefined;
-		const text = assistantTextOf(event.message);
+	// Row 2.1, read live from a nested pi of this project: the message that ends a run without a tool call is never
+	// seen by turn_end, because pi dispatches that boundary from the loop's finishTurn (dist/core/agent-session.js,
+	// _dispatchTurnEndBoundary near line 569) and the ending this change answers does not pass through it.
+	// agent_before_settle does fire there (near line 1636), and its event carries outcome and no message - so the
+	// finalized assistant text is captured at message_end and read back at that boundary.
+	let carried: { text: string; turnIndex: number } | null = null;
+	const onMessageEnd = async function onMessageEnd(event: any): Promise<undefined> {
+		if (deps.sessionMode() !== "only") return undefined;
+		const message = event && event.message;
+		if (message && message.role === "assistant") carried = { text: assistantTextOf(message), turnIndex: Number(event.turnIndex ?? -1) };
+		else carried = null;
+		return undefined;
+	};
+	async function decide(text: string, turnIndex: number, entriesRaw: unknown, outcome: string, boundary: string): Promise<Record<string, unknown> | undefined> {
+		if (outcome !== "completed") return undefined;
 		if (!isWholeWrittenCall(text)) return undefined;
 		const asked = writtenCallName(text);
 		if (asked === "") return undefined;
@@ -2550,30 +2560,56 @@ export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = 
 					: "This session's script declares no tool of that name, and no form is being claimed for it. ") +
 			  "From inside a codemode script, searchTools('what you need the machine to do'), describeTool('<name>') and ALL_TOOLS answer what a script can call. Ask there, then make the call, or write the answer the reader is waiting for.";
 		deps.log(
-			"written-call-caught: turn=" + String(event.turnIndex ?? "?") + " name=" + asked + " form=" + (form !== "" ? form : "none") + " attempt=" + bound.asked,
+			// The boundary the correction answers is named because pi fires both of them, and which one a
+			// given ending reached is the thing a later reading asks of the journal (row 2.1 measured the live process
+			// answering at turn where the first reading expected settle).
+			"written-call-caught: turn=" + String(turnIndex) + " boundary=" + boundary + " name=" + asked + " form=" + (form !== "" ? form : "none") + " attempt=" + bound.asked,
 		);
 		return {
-			entries: (Array.isArray(event.entries) ? event.entries.slice() : []).concat([
+			entries: (Array.isArray(entriesRaw) ? (entriesRaw as unknown[]).slice() : []).concat([
 				{
 					type: "custom_message",
 					customType: "written-call-correction",
 					content: body,
 					display: false,
-					details: { asked: asked, form: form, turn: event.turnIndex },
+					details: { asked: asked, form: form, turn: turnIndex },
 				},
 			]),
 			continue: true,
 		};
+	}
+	const onTurnEnd = async function onTurnEnd(event: any): Promise<Record<string, unknown> | undefined> {
+		// Row 1.2's live defect: the mode is asked when the event arrives, not when the extension is loaded.
+		// Gating registration on the activation-time read measured wrong on 2026-11-18 - three probes of this
+		// project's own pi process printed the mode notice (which asks at run start) and never a correction.
+		if (deps.sessionMode() !== "only") return undefined;
+		if (!event) return undefined;
+		// A turn that ran a call has nothing to correct: the model asked, and the harness heard it.
+		if (Array.isArray(event.toolResults) && event.toolResults.length > 0) return undefined;
+		const out = await decide(assistantTextOf(event.message), Number(event.turnIndex ?? -1), event.entries, String(event.outcome ?? "completed"), "turn");
+		if (out) carried = null;
+		return out;
 	};
-	return Object.assign(onTurnEnd, {
+	const onBeforeSettle = async function onBeforeSettle(event: any): Promise<Record<string, unknown> | undefined> {
+		if (deps.sessionMode() !== "only") return undefined;
+		if (!carried) return undefined;
+		const out = await decide(carried.text, carried.turnIndex, event && event.entries, String((event && event.outcome) || "completed"), "settle");
+		carried = null;
+		return out;
+	};
+	return {
+		onTurnEnd,
+		onBeforeSettle,
+		onMessageEnd,
 		// The bound belongs to one run, not to the session: pi starts a run for each prompt of the reader, and the
 		// three written calls measured 2026-11-18 stood in three runs of one process, so a session-long counter would
-		// let the first run spend what the next one is owed.
+		// let the first run spend what the next one is owed. The carried message belongs to a run too.
 		reset: (): void => {
 			bound.asked = 0;
 			bound.names = [];
+			carried = null;
 		},
-	});
+	};
 }
 
 export function codemodeModeNotice(deps: Deps, work: WorkState) {
@@ -3267,25 +3303,30 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// _prepareRun: every handler's message is pushed into the starting messages).
 		const modeNotice = codemodeModeNotice(deps, work);
 		pi.on("before_agent_start", async () => modeNotice());
-		// Row 1.1 of unexecuted-calls-are-carried-back-in-the-run: the same gate the mode notice uses - a session whose
-		// harness runs every call through a script - and the boundary where pi still decides whether the run continues.
-		if (deps.sessionMode() === "only") {
-			const declaredNames = (): string[] => {
+		// Rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run: the boundary where pi still decides
+		// whether a run continues. These subscriptions are made for every host, and each handler asks the harness its
+		// mode when the event arrives. Gating the registration itself on the activation-time mode read was measured
+		// wrong live on 2026-11-18: three probes of this project's own pi process printed the mode notice (which asks
+		// at run start) every time and printed no correction once, because at activation the host answered nothing for
+		// codemode.mode - and a correction that exists only when the harness happened to be ready early is no
+		// correction (the fixture in written-call-pi-runner.test.mjs drives that host shape).
+		const declaredNames = (): string[] => {
 			// SAFETY: pi documents getActiveTools() as the tools a session is declared (docs/extensions.md,
 			// "pi.getActiveTools() / pi.getAllTools() / pi.setActiveTools()"), and this harness hands extensions no type
-			// for the host object; the guard below re-reads the entry shape before trusting it, and a host that answers
+			// for the host object; the code below re-reads the entry shape before trusting it, and a host that answers
 			// nothing yields an empty list, which only means every name is treated as undeclared.
-				const host = pi as unknown as { getActiveTools?: () => unknown[] };
-				if (typeof host.getActiveTools !== "function") return [];
-				return host
-					.getActiveTools()
-					.map((entry: any) => (typeof entry === "string" ? entry : entry && typeof entry.name === "string" ? entry.name : ""))
-					.filter((name: string) => name !== "");
-			};
-			const correctWrittenCall = writtenCallCorrection(deps, declaredNames);
-			pi.on("agent_start", async () => correctWrittenCall.reset());
-			pi.on("turn_end", async (event: any, ctx: any) => correctWrittenCall(event, ctx));
-		}
+			const host = pi as unknown as { getActiveTools?: () => unknown[] };
+			if (typeof host.getActiveTools !== "function") return [];
+			return host
+				.getActiveTools()
+				.map((entry: any) => (typeof entry === "string" ? entry : entry && typeof entry.name === "string" ? entry.name : ""))
+				.filter((name: string) => name !== "");
+		};
+		const correctWrittenCall = writtenCallCorrection(deps, declaredNames);
+		pi.on("agent_start", async () => correctWrittenCall.reset());
+		pi.on("message_end", async (event: any) => correctWrittenCall.onMessageEnd(event));
+		pi.on("turn_end", async (event: any) => correctWrittenCall.onTurnEnd(event));
+		pi.on("agent_before_settle", async (event: any) => correctWrittenCall.onBeforeSettle(event));
 		// Row 1.1: the standing machine rules ride the run's prompt as one named section. Its own subscription, because
 		// it mutates systemPromptOptions.sections in place instead of injecting a message (docs/extensions.md,
 		// before_agent_start: collections are mutable, and later handlers see the change).

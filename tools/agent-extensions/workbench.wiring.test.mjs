@@ -149,8 +149,20 @@ test("and it subscribes to the events its guards and its settle probe need", () 
 	});
 	assert.deepEqual(
 		events.sort(),
-		["agent_before_settle", "agent_end", "agent_settled", "before_agent_start", "before_agent_start", "before_agent_start", "tool_call"],
-		"tool_call for the two pointers; before_agent_start three times - the mode notice of row 3.1 and the work briefing, because one run-start handler injects one message, and the standing machine rules of row 1.1 of the-machine-rules-come-from-the-extension, which mutates systemPromptOptions.sections in place instead of injecting a message; and agent_end, agent_before_settle, agent_settled for the settle events whose arrival the loop and the probe write down"
+		[
+			"agent_before_settle",
+			"agent_before_settle",
+			"agent_end",
+			"agent_settled",
+			"agent_start",
+			"before_agent_start",
+			"before_agent_start",
+			"before_agent_start",
+			"message_end",
+			"tool_call",
+			"turn_end",
+		],
+		"tool_call for the two pointers; before_agent_start three times - the mode notice of row 3.1 and the work briefing, because one run-start handler injects one message, and the standing machine rules of row 1.1 of the-machine-rules-come-from-the-extension, which mutates systemPromptOptions.sections in place instead of injecting a message; agent_end, agent_before_settle and agent_settled for the settle events whose arrival the loop and the probe write down; and for rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run a second agent_before_settle, plus message_end, turn_end and agent_start - the written-call correction reads the closing assistant message at message_end, asks at both boundaries because pi dispatches turn_end only when the loop continues, and clears its own bound at agent_start"
 	);
 });
 
