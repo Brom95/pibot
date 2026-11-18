@@ -1,9 +1,9 @@
 {
   "goal": {
     "state": "active",
-    "reason": "Row 3.1 closed 2026-11-18 (7/13): the exit asks the agent statement and pairs it by the moment. Carried on to 3.2. Context measured for 3.2 while 3.1 was closed: the two publish sites now pass stated.Kind (manager.go idle branch at :1017 and running branch past :1048), the helper is statedEndingForExit and the journal fragment is statedEndingClause; draft_ending_once_test.go two cases stay green unmodified, and its first case drives endingPublishedFor through m.EmitRunEnd before retireExitedSession, so the third case of that file (a statement standing beside a note that already ended the draft) has both facts available. Note the ordering decision 4 keeps: endingPublishedFor still decides WHETHER an ending is published, and the statement decides WHICH kind is carried; row 3.2 asserts one terminal event per draft id with a statement present. For 3.3: EmitRunError (manager.go:974, detached) still has no kind slot, and the last-resort closing is what names process_death_without_statement; the notice agent.NoticeEndingStated is still not carried onto the Session, so the exit always reads the record.",
+    "reason": "Row 3.2 closed 2026-11-18 (8/13): a note that already ended a draft is asked before the statement, asserted on both branches; manager.go untouched (md5 c06156ec0001953d92c6a302de3e86af). Carried on to 3.3. Context measured while 3.2 was closed, for 3.3: (1) internal/contract/run_ending.go already carries RunEndingUndeclared = \"ending_not_stated\", added early by row 2.1 with a comment that dates it to this row, while design.md decision 5 names RunEndingUndeclaredDeath = \"process_death_without_statement\" - 3.3 decides which of the two the machine owns and what happens to the other, including its line in internal/contract/vocabulary_test.go allowlist (that guard refused row 2.1 new contract funcs until each carried a dated reason). (2) runEndingNames is what pi-side RunEndingStatementOf and statedEndingName use to decide a name is owned, so any name added there changes what the record read answers with: measure that too. (3) The three answers already have journal words: \"ending was already published\" (idle, note) and \"had already received its ending\" (running, note) for answer (a); statedEndingClause in manager.go gives the fragment for answer (b) - carrying the kind the agent side stated / from a run whose own statement named no ending it recognises / with no statement from the agent side to name it; answer (c) is today closing at manager.go:1017 and past :1048 with kind \"\". (4) EmitRunError at :974 (detached) still has no kind slot at all. (5) 4.1 then classifies the new name as an interruption in internal/ui/telegram and keeps the counts of wording_codes_test.go, wording_stop_test.go and run_ending_kind_test.go unchanged.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T04:24:09Z",
+    "set_at": "2026-11-18T04:33:50Z",
     "set_by": "agent",
     "left_row": "",
     "holder": "01a1ecc1-6886-700f-a8b2-322f31de4b56",
@@ -40,6 +40,15 @@
         "reason": "Row 2.3 closed 2026-11-18 (6/13): the record read prefers the stated ending. Carried on to 3.1. Context measured for 3.1 while 2.3 was closed: the record reference the exit must ask is m.LastSession(chatID) through m.recordReading() (the same pair closingAskTheRecordOwes uses, manager.go:2977); the two places that publish an ending at the exit are EmitRunEnd with empty kind at manager.go:1017 (idle with a draft) and at the running branch past :1048, and EmitRunError has no kind slot at all, so the detached branch at :974 needs a decision about what consulting the statement means there. The fixture selfRestartTestSession (selfrestart_end_test.go:34) binds no session path, so m.LastSession answers empty there and the record read answers no record: the row test has to bind the record (aChatRememberedWithARecord in boot_closing_ask_test.go:333 shows the shape) or the red will be about the fixture, not about the statement.",
         "at": "2026-11-18",
         "set_at": "2026-11-18T04:09:24Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ecc1-6886-700f-a8b2-322f31de4b56"
+      },
+      {
+        "state": "active",
+        "reason": "Row 3.1 closed 2026-11-18 (7/13): the exit asks the agent statement and pairs it by the moment. Carried on to 3.2. Context measured for 3.2 while 3.1 was closed: the two publish sites now pass stated.Kind (manager.go idle branch at :1017 and running branch past :1048), the helper is statedEndingForExit and the journal fragment is statedEndingClause; draft_ending_once_test.go two cases stay green unmodified, and its first case drives endingPublishedFor through m.EmitRunEnd before retireExitedSession, so the third case of that file (a statement standing beside a note that already ended the draft) has both facts available. Note the ordering decision 4 keeps: endingPublishedFor still decides WHETHER an ending is published, and the statement decides WHICH kind is carried; row 3.2 asserts one terminal event per draft id with a statement present. For 3.3: EmitRunError (manager.go:974, detached) still has no kind slot, and the last-resort closing is what names process_death_without_statement; the notice agent.NoticeEndingStated is still not carried onto the Session, so the exit always reads the record.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T04:24:09Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1ecc1-6886-700f-a8b2-322f31de4b56"
