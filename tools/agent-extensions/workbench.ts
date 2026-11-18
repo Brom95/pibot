@@ -2506,6 +2506,56 @@ export function hostSettledGuard(deps: Deps, host: HostRestartState) {
 export const RUN_ENDING_ENTRY_TYPE = "pibot:run-ending";
 const RUN_ENDING_LOG = "run-ending:";
 
+// The kind names are spelled exactly as `internal/contract/run_ending.go` spells them, because the value
+// crosses the pipe and the interface words its line from it: a name that drifts by one word arrives as an
+// unrecognised cause and the reader is told his run was interrupted when it was not.
+export const RUN_ENDING_NO_ANSWER_WORDS = "without_answer_words";
+export const RUN_ENDING_CALL_NOT_EXECUTED = "call_not_executed";
+export const RUN_ENDING_ABORTED = "run_aborted";
+
+// The two shapes of tool-call markup are copied from `internal/agent/pi/protocol.go:468-469`, where they are
+// dated to the assistant texts recorded in this machine's session files on 2026-11-08, so that the reading
+// made here and the reading made across the pipe call the same text what it is. The matching pair is written
+// without the `g` flag on purpose: `String.prototype.replace` wants the global patterns, while `RegExp.test`
+// with a `g` pattern advances `lastIndex` and answers differently on the next call - Go's `MatchString` has
+// no such state, and a shared-looking pattern would quietly disagree with the Go rule it mirrors.
+const answerToolCallBlocks = /<(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)\b[\s\S]*?(?:<\/(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)>|$)/g;
+const answerToolCallFragments = /^[ \t]*<\/?(?:function|parameter|invoke|antml:[a-z_]+|tool_call|tool_result)\b.*$/gm;
+const answerToolCallBlockMatch = /<(?:tool_call|tool_result|antml:tool_call|antml:function_calls?)\b/;
+const answerToolCallFragmentMatch = /^[ \t]*<\/?(?:function|parameter|invoke|antml:[a-z_]+|tool_call|tool_result)\b/m;
+
+/** The words a run really wrote as its answer: call markup out, the harness stop marker out, what is left trimmed. */
+function answerWords(text: string): string {
+	const noBlocks = text.replace(answerToolCallBlocks, "");
+	const noFragments = noBlocks.replace(answerToolCallFragments, "");
+	// The marker line is the harness's own closer, written into the streamed answer (the interface strips the
+	// same line in `stripSynthesizedStopMarker`), and a run left with nothing but it wrote no answer.
+	return noFragments.split("\n").filter((line) => !line.trim().startsWith("\ud83c\udfc1")).join("\n").trim();
+}
+
+function carriesCallMarkup(text: string): boolean {
+	return answerToolCallBlockMatch.test(text) || answerToolCallFragmentMatch.test(text);
+}
+
+// The stop reasons pi spells for a run that reached its end on its own. The set is copied from
+// `EndingKind` in `internal/agent/pi/protocol.go`, whose own comment says the exclusions of the measurement it
+// splits were kept unchanged: a run the reader stopped, an interrupted run and an errored run each already
+// have their own handling on this machine.
+const finishedStopReasons = new Set(["stop", "end_turn", "end", "completed", "finalized", "eos", ""]);
+
+/** Which ending this run reached, measured on the words it ended with rather than on the words it wrote along the way. */
+function runEndingKind(stopReason: string, words: string, markup: boolean): string {
+	const reason = String(stopReason || "").trim().toLowerCase();
+	// pi spells an aborted run's stop reason "aborted" and carries "This operation was aborted" beside it -
+	// measured 2026-11-09 at 16:08:36, 16:30:46 and 16:34:09, each seconds after a restart this bridge asked
+	// for (the pair is dated in `internal/contract/run_ending.go`). A run stopped mid-work owes the reader a
+	// resume, not a request for words, so this is asked before the words are looked at.
+	if (reason === "aborted") return RUN_ENDING_ABORTED;
+	if (words !== "") return "";
+	if (markup) return RUN_ENDING_CALL_NOT_EXECUTED;
+	return finishedStopReasons.has(reason) ? RUN_ENDING_NO_ANSWER_WORDS : "";
+}
+
 export type RunEndingStatement = {
 	/** Which kind of ending this run reached, spelled as `internal/contract/run_ending.go` spells it; empty for a run that wrote its answer. */
 	kind: string;
@@ -2553,15 +2603,15 @@ function restartAskStands(deps: Deps, at: number): boolean {
  */
 export function runEndingStatement(deps: Deps, messages: any[]): RunEndingStatement {
 	const got = runAnswerText(messages);
-	const answer = got.text.trim();
+	const words = answerWords(got.text);
 	const at = deps.now();
 	// The marker, not this process's memory, is the fact: it is what outlived the host an accepted ask ended
 	// (git 7b28cb6), so the statement repeats what the marker says instead of what this run remembers.
 	return {
-		kind: "",
-		wroteAnswer: answer !== "",
+		kind: runEndingKind(got.stopReason, words, carriesCallMarkup(got.text)),
+		wroteAnswer: words !== "",
 		stopReason: got.stopReason,
-		answerRunes: [...answer].length,
+		answerRunes: [...words].length,
 		restartAsked: restartAskStands(deps, at),
 		at: at,
 	};

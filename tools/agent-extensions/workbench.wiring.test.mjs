@@ -2998,3 +2998,61 @@ test("a run states its own ending into the record the agent keeps, once per run 
 	// written next to it, not instead of it.
 	assert.match(f.calls.log.join("\n"), /openspec-settle: agent_end reached/, "the arrival line of the settle probe is still written: " + f.calls.log.join(" | "));
 });
+
+// Row 1.2 of run-ending-policy-belongs-to-the-extension: the statement names which ending the run reached,
+// and the four shapes are the ones this machine has already measured and dated in the shared vocabulary
+// (internal/contract/run_ending.go: without_answer_words, call_not_executed, run_aborted, and a run that
+// wrote its answer). The fixtures are copied from records, not written from memory: the tool-call markup is
+// line 13 of internal/contract/call_as_text_tool_name_test.go, whose own comment says the tag shapes are the
+// assistant texts recorded in this machine's session files on 2026-11-08; the aborted pair is pi's stopReason
+// "aborted" with its errorMessage "This operation was aborted", measured at 16:08:36, 16:30:46 and 16:34:09 on
+// 2026-11-09 (the same file names them). A statement that named the wrong kind would be worse than none: the
+// bridge would carry that wrong name into the reader's line about his run.
+test("the statement names the kind of ending the run reached, for each shape measured here (1.2)", async () => {
+	const statementFor = (messages) => {
+		const f = fakeDeps();
+		const appended = [];
+		const pi = {
+			handlers: {},
+			registerTool: () => undefined,
+			on: (name, fn) => { pi.handlers[name] = fn; },
+			appendEntry: (customType, data) => { appended.push({ customType: customType, data: data }); },
+		};
+		activate(pi, f.deps);
+		pi.handlers.agent_end({ type: "agent_end", messages: messages }, { cwd: "/tmp" });
+		assert.equal(appended.length, 1, "one statement per run: " + JSON.stringify(appended.map((e) => e.customType)));
+		return appended[0].data;
+	};
+
+	// A run that wrote its answer is not one of the endings this names, and saying so is what stops the
+	// bridge asking the agent for words the reader already has.
+	const answered = statementFor([{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Готово." }] }]);
+	assert.equal(answered.kind, "", "a run that wrote its answer names no ending kind: " + JSON.stringify(answered));
+	assert.equal(answered.wroteAnswer, true, "and says it wrote words: " + JSON.stringify(answered));
+
+	// The ending whose whole text is tool-call markup: the harness never executed a call, so the reader was
+	// never asked anything, and a line saying "the run wrote no answer" is a sentence about something that
+	// never happened (contract/run_ending.go, RunEndingCallNotExecuted; the markup below is the shape a real
+	// run wrote for a tool this session does not declare).
+	const callMarkup = "<tool_call>\n<function=read>\n<parameter=path>\n/media/x/SKILL.md\n</parameter>\n</function>\n</tool_call>";
+	const call = statementFor([{ role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: callMarkup }] }]);
+	assert.equal(call.kind, "call_not_executed", "text that is nothing but call markup is named as the call that never ran: " + JSON.stringify(call));
+	assert.equal(call.wroteAnswer, false, "and it wrote no answer words: " + JSON.stringify(call));
+
+	// A run pi stopped mid-work. The name is the one contract/run_ending.go dates to 2026-11-09: pi spells the
+	// stop reason "aborted" and carries "This operation was aborted" as its error, seconds after a restart the
+	// bridge itself asked for.
+	const aborted = statementFor([{ role: "assistant", stopReason: "aborted", errorMessage: "This operation was aborted", content: [{ type: "text", text: "I was working on " }] }]);
+	assert.equal(aborted.kind, "run_aborted", "a run pi aborted is named as aborted, not as a run that finished without words: " + JSON.stringify(aborted));
+
+	// The ending the closing ask was written for: finished on its own, and no answer text left behind
+	// (contract/run_ending.go, RunEndingWithoutAnswerWords).
+	const wordless = statementFor([{ role: "assistant", stopReason: "stop", content: [] }]);
+	assert.equal(wordless.kind, "without_answer_words", "a run that ended with no words at all names that ending: " + JSON.stringify(wordless));
+	assert.equal(wordless.wroteAnswer, false, "and says so: " + JSON.stringify(wordless));
+
+	// The 🏁 line the harness writes into a streamed answer is not the run's own prose; a run whose only text
+	// is that marker reached the same ending as one that wrote nothing.
+	const markerOnly = statementFor([{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "🏁 Generation stopped" }] }]);
+	assert.equal(markerOnly.kind, "without_answer_words", "a run left with only the harness stop marker wrote no answer either: " + JSON.stringify(markerOnly));
+});
