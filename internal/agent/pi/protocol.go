@@ -706,23 +706,37 @@ func ClosingAskForUnexecutedCallNamed(name string) string {
 	// sentence only said the name was unknown and left the agent to rediscover the script form.
 	what := "call a tool this session does declare, or write the final message the reader is waiting for."
 	if inner := nestedToolScriptName(name); inner != "" {
-		what = "a tool of that shape is reached from inside a codemode script, as tools." + inner + "({ ... }), not as a call of its own; or write the final message the reader is waiting for."
+		if codemodeCarriesToolName(inner) {
+			what = "a tool of that shape is reached from inside a codemode script, as tools." + inner + "({ ... }), not as a call of its own; or write the final message the reader is waiting for."
+		} else {
+			// The shape says how a script addresses a tool; it says nothing about whether a tool of that inner
+			// name is one a script declares. Measured 2026-11-18: the one-underscore strip kept a second underscore
+			// and offered tools._read, a call the harness does not have, and the run wrote the same call three times
+			// in one session. What a script can call is answered by the readings inside the script, so the ask points
+			// at them rather than inventing a form.
+			what = "the shape is how a codemode script addresses a tool, but this bridge knows no script that declares one of that inner name; what a script can call is answered from inside the script by searchTools, describeTool or ALL_TOOLS. Or write the final message the reader is waiting for."
+		}
 	} else if codemodeCarriesToolName(name) {
 		what = "this run works in codemode only, and a tool of that name is reached from inside a codemode script, as tools." + name + "({ ... }); or write the final message the reader is waiting for."
 	}
 	return closingAskUnexecutedHead + " It asked for a tool named '" + name + "' and this session declares no tool of that name, so writing the request again ends the same way: " + what
 }
 
-// nestedToolScriptName strips the tools_ prefix that a codemode script puts in front of a nested tool's
-// name, and says so only for that shape: tools_write -> write, tools_bash -> bash. Anything else, including
-// an invented name like code_mode_note, gets no claim about a form.
+// nestedToolScriptName strips the tools prefix and the underscores a codemode script puts in front of a
+// nested tool's name, and says so only for that shape: tools_write -> write, tools_bash -> bash, and - measured
+// 2026-11-18 in a session of this project, three calls written as text in one run - tools__read -> read. The
+// underscores after the prefix are part of the shape, not part of the name: keeping one offered the agent
+// tools._read, a form that exists nowhere, and the run wrote the call again. Anything without an underscore
+// after the prefix, an empty inner name, or an invented name like code_mode_note, gets no claim about a form.
 func nestedToolScriptName(name string) string {
-	const prefix = "tools_"
-	if !strings.HasPrefix(name, prefix) {
+	const prefix = "tools"
+	trimmed := strings.TrimSpace(name)
+	if !strings.HasPrefix(trimmed, prefix) {
 		return ""
 	}
-	inner := strings.TrimSpace(name[len(prefix):])
-	if inner == "" || strings.ContainsAny(inner, " \t\"'") {
+	rest := trimmed[len(prefix):]
+	inner := strings.TrimLeft(rest, "_")
+	if inner == rest || inner == "" || strings.ContainsAny(inner, " \t\"'") {
 		return ""
 	}
 	return inner
