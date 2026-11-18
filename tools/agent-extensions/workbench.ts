@@ -2534,7 +2534,7 @@ export function shellPointer(deps: Deps) {
 			reason:
 				"openspec " + leak.verb + " is a question the openspec tools answer, so the whole line did not run. Make this call instead: " + leak.callText + "." +
 				(lost.length
-					? " With it, " + lost.length + " command" + (lost.length === 1 ? "" : "s") + " chained to the covered verb did not run either: " + lost.map((piece) => "\u00ab" + piece.slice(0, 80) + "\u00bb").join(", ") + ". Send those as their own call, once the OpenSpec question is asked through the tool."
+					? " With it, " + lost.length + " command" + (lost.length === 1 ? "" : "s") + " chained to the covered verb did not run either: " + lost.map((piece: string) => "\u00ab" + piece.slice(0, 80) + "\u00bb").join(", ") + ". Send those as their own call, once the OpenSpec question is asked through the tool."
 					: "") +
 				" The shell stays available when it is really wanted: send the same command again and it runs, with a line in the journal.",
 		};
