@@ -521,15 +521,51 @@ function parseGroups(text) {
 // context. Like renderClose, this writes nothing itself: the caller persists text, and the same call writes the
 // record entry the returned context describes.
 // The pieces of a row, in the order the call carries them: the checklist line, then the record beside it.
-function firstRowMarker(title, verify, files, notes) {
-	const pieces = [["title", title], ["verify", verify]]
-		.concat(files.map((one, i) => ["files[" + i + "]", one]))
-		.concat(notes.map((one, i) => ["notes[" + i + "]", one]));
-	for (const [piece, value] of pieces) {
-		const marked = substitutionMarker(value);
-		if (marked) return { error: markerRefusal(piece + " of the row being added", marked), verify: verify };
+// The first piece of text, out of a list of [what, text] pairs, that carries the shape.
+function firstMarker(pairs) {
+	for (const pair of pairs) {
+		const where = substitutionMarker(pair[1]);
+		if (where) return { piece: pair[0], where: where };
 	}
 	return null;
+}
+
+// The pieces of a row, in the order the call carries them: the checklist line, then the record beside it.
+function rowPieces(title, verify, files, notes) {
+	return [["title", title], ["verify", verify]]
+		.concat((files || []).map((one, i) => ["files[" + i + "]", one]))
+		.concat((notes || []).map((one, i) => ["notes[" + i + "]", one]));
+}
+
+/** Which argument of a writing door carries the shape, read the way the doors themselves read it. The guard in the
+ *  extension, the door's own refusal and the tests all ask this one table, so the three cannot name different
+ *  arguments: `openspec_write` carries an artifact's content, or a row's title, Verify line, files and notes;
+ *  `openspec_row_close` carries the evidence. A shell line is not read here at all - the extension's markerGuard
+ *  says why.
+ */
+function markerInParams(toolName, params) {
+	const name = String(toolName || "");
+	const p = params || {};
+	let hit = null;
+	if (name === "openspec_write") {
+		if (String(p.action || "") === "row") {
+			hit = firstMarker(rowPieces(p.title, p.verify, p.files, p.notes));
+		} else {
+			const where = substitutionMarker(typeof p.content === "string" ? p.content : "");
+			hit = where ? { piece: "content", where: where } : null;
+		}
+	} else if (name === "openspec_row_close") {
+		const where = substitutionMarker(String(p.evidence == null ? "" : p.evidence));
+		hit = where ? { piece: "evidence", where: where } : null;
+	}
+	if (!hit) return null;
+	return { piece: hit.piece, where: hit.where, text: markerRefusal(hit.piece === "content" ? "artifact content" : hit.piece + " of " + name, hit.where) };
+}
+
+function firstRowMarker(title, verify, files, notes) {
+	const hit = firstMarker(rowPieces(title, verify, files, notes));
+	if (!hit) return null;
+	return { error: markerRefusal(hit.piece + " of the row being added", hit.where), verify: verify };
 }
 
 function renderAddRow(text, spec, _opts) {
@@ -2016,6 +2052,8 @@ module.exports = {
 	WRITE_ARTIFACT_ALLOW,
 	renderArtifactWrite,
 	substitutionMarker,
+	markerInParams,
+	markerRefusal,
 	ARTIFACT_KINDS,
 	ARTIFACT_FILES,
 	renderAddRow,

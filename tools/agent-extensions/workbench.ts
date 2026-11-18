@@ -2553,6 +2553,37 @@ export function shellPointer(deps: Deps) {
  * lock, and the agent in front of it knows the file better than this does. What the guard refuses is the quiet
  * case - the tick nobody was asked about.
  */
+/** The marker guard, standing with the shell pointer and the row-tick guard: a writing door whose text still
+ *  carries the escape a template literal leaves behind is answered before the door runs, and each such event
+ *  leaves one journal line. The shape list and the wording of the refusal live with the other writing rules, in
+ *  openspec-core.js, so the guard, the door and the tests read one table and cannot name different arguments.
+ *  One deliberate difference from the two guards beside it: an identical repeat is answered the same way rather
+ *  than let through. For a shell line a repeat means the agent insists on a question the tool could answer; for a
+ *  write the repeat would write the leak, which is the thing being refused. A false refusal is answered by
+ *  changing the text - the shape quoted inside backticks is documentation of it, and the archived session
+ *  analysis writes it that way - so the guard still costs one call and cannot wedge a run.
+ *
+ *  A shell line is not read here on purpose: splitting one line into its commands is what the archived change's
+ *  row on chained shell lines showed to be unreliable, and a shape inside a commit message wants a different fix
+ *  (the message is not a file this machine writes).
+ */
+export function markerGuard(deps: Deps) {
+	return async function onWriteCall(event: any): Promise<unknown> {
+		const name = String((event && event.toolName) || "");
+		if (name !== "openspec_write" && name !== "openspec_row_close") return undefined;
+		// The host hands a tool call's arguments in `input`; `args` is what the wiring fixtures of this repository
+		// send. Reading either keeps the guard from silently doing nothing when one of the two shapes changes.
+		const input = (event && (event.input || event.args)) || {};
+		const hit = core.markerInParams(name, input);
+		if (!hit) return undefined;
+		deps.log(
+			"openspec-marker: " + name + " refused before the file; " + hit.piece + " carries " + hit.where.shape +
+			" at line " + hit.where.line + ", character " + hit.where.character + " of the text (" + hit.where.sighted + ")"
+		);
+		return { block: true, reason: hit.text };
+	};
+}
+
 export function rowTickGuard(deps: Deps, state?: { refused: Set<string> }) {
 	const refused = state ? state.refused : new Set<string>();
 	const TICK_TOOLS = ["edit", "multiedit", "multi_edit", "write", "create_file", "write_file", "str_replace"];
@@ -2707,17 +2738,20 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		}
 	};
 	if (typeof pi.on === "function") {
-		// One subscription, two questions asked of every tool call: is this the CLI in a shell, and is this a row
-		// ticked without its evidence. Each guard keeps its own memory, and the first one that answers wins.
-		const pointer = shellPointer(deps);
-		const ticks = rowTickGuard(deps);
+		// One subscription, three questions asked of every tool call: is this the CLI in a shell, is this a row
+		// ticked without its evidence, and does a writing door carry a substitution marker in its text. The guards
+		// stand in one list, each with its own memory, and the first one that answers wins - so adding a guard is
+		// adding it to the list, not rewriting the subscription.
+		const guards = [shellPointer(deps), rowTickGuard(deps), markerGuard(deps)];
 		pi.on("tool_call", async (event: any) => {
 			// Row 6.1 keeps one memory of its own: whether the run that just finished asked the OpenSpec doors
 			// anything. A run that did already holds the state of the work, so the next one is not handed it again.
 			if (event && typeof event.toolName === "string" && event.toolName.startsWith("openspec_")) work.sawDoorCall = true;
-			const fromPointer = await pointer(event);
-			if (fromPointer !== undefined) return fromPointer;
-			return ticks(event);
+			for (const guard of guards) {
+				const answer = await guard(event);
+				if (answer !== undefined) return answer;
+			}
+			return undefined;
 		});
 		// A session's first run in a project holding an open change is handed the state of that work, unasked, so
 		// a fresh context window does not spend its first turns rediscovering what the checklist already says.

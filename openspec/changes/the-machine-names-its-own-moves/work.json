@@ -75,12 +75,19 @@
     "3.2": {
       "files": [
         "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/openspec-core.js",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
         "tools/measure/tool-surface.mjs"
       ],
       "notes": [
         "Same shape as the two existing guards: memory per process, first attempt refused, an identical repeat runs. A false refusal then costs one call and cannot wedge a run.",
         "bash is left out deliberately: the archived change's row on chained shell lines showed how unreliable splitting one line is, and a marker inside a commit message wants a different fix.",
-        "Re-take the surface with: node tools/measure/tool-surface.mjs"
+        "Re-take the surface with: node tools/measure/tool-surface.mjs",
+        "Deviation from the propose note, recorded on purpose: 'an identical repeat runs' is the shell pointer's shape, and for a writing door a repeat would write the leak. The marker guard refuses the repeat too, and the escape for a false refusal is the backtick quote, pinned in openspec-core.test.js.",
+        "The subscription now walks one list of guards: [shellPointer, rowTickGuard, markerGuard]. Adding a guard means adding it to that list; the test for it fires handlers.tool_call on a fake host, which is the only way to prove the subscription rather than the guard alone.",
+        "The host passes a tool call's arguments as event.input; this repository's older fixtures pass event.args. markerGuard reads either and says why in a comment - a guard that reads only one shape does nothing when the other changes.",
+        "The event test messages must not build JSON.stringify(undefined): the message expression runs before the assertion, so a guard that rightly answers nothing (a clean call) crashed the message builder before the assertion could pass.",
+        "Surface reading to re-take: node tools/measure/tool-surface.mjs - 'declared to the model: 7 doors, 30593 characters', with 4 deferred doors at 6839 characters. A guard that lives in the pure core costs none of it; a new description line would move the figure, and that figure is the pair a later review compares."
       ]
     },
     "4.1": {

@@ -2280,8 +2280,8 @@ test("a write whose text still carries a substitution marker is refused before t
 	const again = await w.execute("w-clean", { change: "marker-change", action: "artifact", kind: "proposal", content: clean, project: root });
 	assert.ok(again.details.created, "the same call with the marker replaced by its value writes the file: " + again.content[0].text.slice(0, 240));
 	assert.equal(readFileSync(join(dir, "proposal.md"), "utf8"), clean, "and the bytes on disk are the text without the marker");
-	const writeLines = f.calls.log.filter((line) => /openspec-write/.test(line));
-	assert.equal(writeLines.length, 1, "the refused call logged nothing, the accepted one left one line: " + writeLines.join(" | "));
+	const writeLines = f.calls.log.filter((line) => /openspec-write: wrote/.test(line));
+	assert.equal(writeLines.length, 1, "the refused call logged nothing about writing, the accepted one left one line: " + writeLines.join(" | ") + " | all: " + f.calls.log.join(" | ") + " (row 3.2 adds a separate openspec-marker line for the refusal)");
 
 	// The row half of the same door: a note carrying the marker is refused, and the checklist keeps its shape.
 	const rowLeak = await w.execute("w-row-leak", { change: "marker-change", action: "row", title: "A row about readings", verify: "the door writes", notes: ["read " + MARKER + " again"], project: root });
@@ -2299,6 +2299,37 @@ test("a write whose text still carries a substitution marker is refused before t
 	const doc = await w.execute("w-doc", { change: "marker-change", action: "artifact", kind: "design", content: "Design\n\nThe marker (`" + MARKER + "`-style) lands in the artifact.\n", project: root });
 	assert.ok(doc.details.created, "a marker quoted inside backticks is documentation of the shape: " + doc.content[0].text.slice(0, 240));
 	rmSync(root, { recursive: true, force: true });
+});
+
+// ---- row 3.2 of the-machine-names-its-own-moves: the guard sits with the other guards ----
+
+test("the marker guard is subscribed with the other two and writes one journal line per event (3.2)", async () => {
+	const f = fakeDeps();
+	const pi = fakePi(f);
+	const handle = pi.handlers.tool_call;
+	const ev = (toolName, input) => ({ type: "tool_call", toolName: toolName, input: input });
+
+	const leak = "Why\n\nread " + MARKER + "\n";
+	const first = await handle(ev("openspec_write", { change: "guard-change", action: "artifact", kind: "proposal", content: leak }));
+	const show = (value) => String(value === undefined ? "(no guard answered)" : JSON.stringify(value)).slice(0, 200);
+	assert.ok(first !== undefined, "the chain answers a write that carries the marker, before the door runs: " + show(first));
+	assert.match(String(first && first.reason), /substitution marker/, "and the answer names the shape: " + show(first));
+	assert.match(String(first && first.reason), /line 3, character 6/, "with the place it stands at: " + show(first));
+	assert.equal(f.calls.log.filter((line) => /openspec-marker/.test(line)).length, 1, "one journal line for the event: " + f.calls.log.join(" | "));
+	assert.match(f.calls.log.join("\n"), /openspec_write.*content|content.*openspec_write/, "and the line names the door and the argument it found it in: " + f.calls.log.join(" | "));
+
+	const again = await handle(ev("openspec_write", { change: "guard-change", action: "artifact", kind: "proposal", content: leak }));
+	assert.ok(again !== undefined, "an identical repeat is refused too, unlike the shell pointer: writing the same bytes would write the leak");
+	assert.equal(f.calls.log.filter((line) => /openspec-marker/.test(line)).length, 2, "and that event leaves its own line: " + f.calls.log.join(" | "));
+
+	// A clean call to the same door is the guards' business for other reasons only: the marker guard stays silent.
+	const clean = await handle(ev("openspec_row_close", { change: "guard-change", row: "1.1", evidence: "node --test: 3 tests green" }));
+	assert.equal(f.calls.log.filter((line) => /openspec-marker/.test(line)).length, 2, "the clean call added no marker line: " + f.calls.log.join(" | ") + " | answered: " + String(clean).slice(0, 120));
+
+	// A shell line is left out on purpose: splitting one line into commands is what the archived change's row on
+	// chained shell lines showed to be unreliable, and a shape inside a commit message wants a different fix.
+	const shell = await handle(ev("bash", { command: "echo " + MARKER }));
+	assert.ok(shell === undefined || !/substitution marker/.test(String((shell && shell.reason) || "")), "the marker guard does not read a shell line: " + String(shell === undefined ? "(nothing)" : JSON.stringify(shell)).slice(0, 160));
 });
 
 // ---- row 1.1 of artifacts-are-written-through-the-tool: the writing door, end to end ----
