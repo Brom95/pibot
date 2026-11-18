@@ -54,3 +54,21 @@ nothing at all, because the strip left no words and an answer without words is n
 So the reader-visible half of his word is already held by the bridge: nothing was withheld, there was nothing
 to show. Decision 2 keeps its meaning on the agent side: the run should not end in a message the harness
 cannot take in the first place, and the choice between 2a and 2b is still his.
+
+## Decision chosen 2026-11-18: the extension decides, the bridge stays out of it
+
+The reader's words: чем меньше ошибок видит пользователь, тем лучше; мост не отвечает за работу самого харнеса, а
+ошибки вызова инструментов поперёк codemode решаются на уровне pi и его расширений. Read with his earlier word
+(разметку не отдаём, молча, на уровне расширения, перехватываем вызов и отдаём агенту ошибку), decision 2 takes
+shape 2a: the workbench extension registers the four names the harness owns (read, write, edit, bash) as doors
+that never run a tool and answer the attempt with an error naming the codemode script form. The attempt then is
+a call the harness itself takes, ends with tool_execution_end and an error result (docs/extensions.md line 369),
+and the reader sees nothing of it.
+
+The cost named in advance, not discovered afterwards: four more declared doors against the surface bound kept
+in the repository (30 593 characters over 7 doors, quoted from the archived analysis at
+openspec/changes/archive/2026-11-18-run-ending-policy-belongs-to-the-extension/research-agent-surface-2026-11-18.md).
+Row 2.3 re-measures that number after the change and brings it back if the bound moves.
+
+The bridge owns one thing here and nothing more: what it renders to the chat. Row 2.2 measured that markup
+never reaches the reader today, and that stays tested rather than assumed.
