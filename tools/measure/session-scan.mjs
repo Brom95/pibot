@@ -306,6 +306,38 @@ function countQuestion(chunk) {
 	return /(?:\s-\w*c\b|\s--count\b|\|\s*wc\b|\btest\s+\S|\[\s\S|(?:^|\s)!\s*grep\b)/.test(chunk);
 }
 
+/** The harness words its send-backs in prose, not in a flag: the call comes back so the agent can make it again
+ *  with a fresher read or a corrected anchor. Measured 2026-11-18 over this machine's own transcript: 5 of the
+ *  8 wasted moves in the last-80 window were these (calls 3325, 3330, 3331, 3333 and 3345), and each one was
+ *  followed by a call that did the work. Booking a retry as a wasted move punishes the careful part of a run,
+ *  the same error the expected-absence class fixes. The list of words is dated; if the harness rewords them,
+ *  the call falls back to `tool reported an error` - the behaviour this class replaced, visible as an
+ *  unexplained error count in the next reading.
+ */
+export const SENT_BACK_CLASS = "sent back by the harness for another attempt";
+const SEND_BACK_WORDS = ["RETRYABLE", "RE-READ REQUIRED", "PARTIAL APPLY"]; // sighted 2026-11-18
+
+// The marker stands at the head of the result text, with an emoji and spaces in front of it. One other shape is
+// the same event one layer down: a codemode run that fails because a tool call inside it was sent back, where
+// the marker follows the harness's own "Error:" (measured 2026-11-18: 38 direct results and 6 such runs in this
+// session). Words in the middle of anything else - this instrument's own table, grepped by a later run - do not
+// make a send-back, which is what a first version of the rule got wrong.
+function markerAt(text, word) {
+	if (new RegExp("^[^\\p{L}\\p{N}]*" + word + "\\b", "u").test(text)) return true;
+	const nested = text.search(new RegExp("Error: [^\\p{L}\\p{N}]*" + word + "\\b", "u"));
+	return nested >= 0 && nested < 120;
+}
+
+export function sentBack(result) {
+	if (!result || !result.isError) return null;
+	const head = String(result.text || "").trim();
+	const word = SEND_BACK_WORDS.find((one) => markerAt(head, one));
+	if (!word) return null;
+	const at = head.indexOf(word);
+	const dash = head.indexOf("\u2014", at);
+	return { word: word, detail: (dash > at ? head.slice(dash + 1) : head.slice(at + word.length)).trim().replace(/\s+/g, " ").slice(0, 90) };
+}
+
 /** Is this call a wasted move - an error, a refusal, a lost result, or the shell asking a question a door of
  *  this machine answers? A read of a document no door answers is not one, and a call the live transcript has
  *  not finished yet is not one either.
@@ -316,6 +348,8 @@ function wastedReason(call, result, inFlight) {
 	if (!reason) return null;
 	const rule = SHELL_FOR_A_TOOL.find((one) => reason.startsWith(one.name + ":"));
 	if (rule && rule.repeatOfADoorCall === false) return null;
+	// A call the harness asked to make again was retried, not wasted; the class is printed in its own line.
+	if (reason.startsWith(SENT_BACK_CLASS + ":")) return null;
 	return reason;
 }
 
@@ -326,6 +360,8 @@ export function classify(call, result) {
 	const scoped = REFUSALS.find((one) => one.tool === result.tool && head.startsWith(one.prefix));
 	if (scoped) return "refusal by one of our own tools: " + head.slice(0, 150).replace(/\n/g, " ");
 	if (expectedAbsence(call, result)) return null;
+	const back = sentBack(result);
+	if (back) return SENT_BACK_CLASS + ": " + back.word + " - " + back.detail;
 	if (result.isError) return "tool reported an error: " + head.slice(0, 150).replace(/\n/g, " ");
 	if (call.name === "bash") {
 		const command = String((call.arguments && call.arguments.command) || "");
@@ -541,6 +577,8 @@ export function report(walked, depth) {
 	lines.push(`  expected absences (a check that asked for zero and got it): ${absences(flat)} in the session, ${absences(tail)} in the window`);
 	const running = (list) => list.filter((call) => walked.inFlight.has(call.id)).length;
 	lines.push(`  calls with no result yet, at the end of a live transcript: ${running(flat)} in the session, ${running(tail)} in the window (not wasted, the session is still writing)`);
+	const sent = (list) => list.filter((call) => String(classify(call, walked.results.get(call.id)) || "").startsWith(SENT_BACK_CLASS + ":")).length;
+	lines.push(`  ${SENT_BACK_CLASS}: ${sent(flat)} in the session, ${sent(tail)} in the window (the call was asked for again, and the next one usually did the work)`);
 
 	const pairWindow = planningPair(tail, walked.results);
 	const pairSession = planningPair(flat, walked.results);

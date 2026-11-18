@@ -5,21 +5,29 @@
     "at": "2026-11-18",
     "set_at": "2026-11-18T00:32:27Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": []
   },
   "tasks": {
     "1.1": {
       "files": [
         "tools/measure/session-scan.mjs",
-        "tools/measure/session-scan.test.mjs"
+        "tools/measure/session-scan.test.mjs",
+        "tools/measure/sendback-probe.mjs",
+        "tools/measure/calltext-probe.mjs"
       ],
       "notes": [
         "Sighting: 5 of the 8 wasted moves in the last-80 window of this machine's own transcript were send-backs - calls 3325, 3330, 3333 and 3345 answered 'RETRYABLE' or 'RE-READ REQUIRED', and call 3330 answered 'PARTIAL APPLY'. Copy those result texts from the transcript into the fixtures; do not write them from memory.",
         "wastedReason(call, result, inFlight) is the single place the classes are chosen (report() and the per-window count both call it), so the new class goes there and nowhere else.",
         "The class is printed in its own line and kept out of the wasted count, in the shape expectedAbsence already uses; a subtotal inside the wasted count would not be what a report quotes.",
-        "The harness words its send-backs in prose, not in a flag, so the match list is a dated table next to the class: RETRYABLE, RE-READ REQUIRED, PARTIAL APPLY. If the harness rewords, the call falls back to 'tool reported an error', which is today's behaviour."
+        "The harness words its send-backs in prose, not in a flag, so the match list is a dated table next to the class: RETRYABLE, RE-READ REQUIRED, PARTIAL APPLY. If the harness rewords, the call falls back to 'tool reported an error', which is today's behaviour.",
+        "The marker is matched at the head of the result text (an emoji and spaces may sit in front), or inside the first 120 characters right after the harness's own 'Error:' - the nested shape, a codemode run whose inner call was sent back. Measured 44 captured: 38 direct, 6 nested. A rule matching the words anywhere also booked a shell grep of this file's own table; tools/measure/sendback-probe.mjs prints that split, and one test pins the grep case.",
+        "The fixtures came out of the transcript through tools/measure/calltext-probe.mjs (calls 3325, 3330, 3331, 3333, 3345). My first attempt at the same fixtures, written before reading that file, was the vacuous kind the row warns about - it named shapes the transcript does not hold.",
+        "To re-take the before/after pair: git show 1204da1:tools/measure/session-scan.mjs > /tmp/old-session-scan.mjs, then run both over the same newest jsonl. At that commit the class does not exist yet.",
+        "This file's block comments are dense: one edit here dropped the closing terminator of a doc comment and only 'node --check' caught it, and a Unicode class written as \\pL throws at load in u-mode. Run node --check after touching a comment block."
       ]
     },
     "1.2": {

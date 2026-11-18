@@ -32,6 +32,53 @@ function run(lines) {
 	return { walked: walked, first: flat[0], results: walked.results };
 }
 
+// Fixtures for the class row 1.1 adds. They are copied out of this machine's own session transcript
+// (calls 3325, 3330, 3331, 3333 and 3345 of the newest jsonl under
+// ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/), where 5 of the 8 wasted moves in
+// the last-80 window were the harness sending an `edit` back to be tried again. They are not invented: the
+// first version of this row's fixtures, written from memory, passed against the un-fixed instrument.
+const SEND_BACKS = [
+	"\u{1F504} RETRYABLE \u2014 Edit without read: you have not read `/media/brom/storage/Projects/personal/pibot/tools/agent-extensions/workbench.ts` in this conversation. Read it first, then retry: `read path=\"/media/brom/storage/Projects/personal/pibot/tools/agent-extensions/workbench.ts\"`.",
+	"\u26A0\uFE0F PARTIAL APPLY \u2014 2 edits committed (edits[1], edits[0]). Do NOT resubmit the applied edits.\n\nedits[2].oldText (\"? \" With it, \" + lost.length + \" command\" + (lost.length ===\") was not found in the current file content. This text does not appear anywhere in the file, even ignoring indentation differences",
+	"\u{1F6D1} RE-READ REQUIRED \u2014 You have submitted this oldText before and it still does not match.\n\nDo NOT retry from memory. Re-read `/media/brom/storage/Projects/personal/pibot/tools/agent-extensions/workbench.ts` to get the current content, then rebuild your edit from the verbatim file text.",
+	"\u{1F504} RETRYABLE \u2014 Edit target not found\n\nedits[0].oldText (\"test(\"an ordinary failure that is not a zero count is still \") was not found in the current file content.",
+];
+
+test("a call the harness sent back for another attempt is named apart from a failure (1.1)", () => {
+	for (const [i, text] of SEND_BACKS.entries()) {
+		const c = call("edit", { path: "tools/agent-extensions/workbench.ts" });
+		const out = run([user("edit it"), c.line, resultOf(c.id, "edit", text, true)]);
+		const got = classify(out.first, out.results.get(c.id));
+		assert.match(got, /^sent back by the harness/, "fixture " + i + " was booked as: " + got);
+	}
+});
+
+test("a send-back does not grow the wasted count, and its own line counts window and session (1.1)", () => {
+	const a = call("edit", { path: "x" });
+	const b = call("edit", { path: "x" });
+	const walked = walk([user("edit twice"), a.line, resultOf(a.id, "edit", SEND_BACKS[2], true), b.line, resultOf(b.id, "edit", SEND_BACKS[0], true)]);
+	const rep = report(walked, 2);
+	const shown = rep.split("\n").filter((l) => /wasted|sent back|absences/.test(l)).join("\n");
+	assert.match(rep, /wasted moves in the window: 0 of 2/, shown);
+	assert.match(rep, /sent back by the harness[^\n]*: 2 in the session, 2 in the window/, shown);
+});
+
+test("a call that only quotes the marker words is not a send-back (1.1)", () => {
+	// The words of the class are also words a session greps for: this session searched the instrument's own
+	// source for them. A class matched anywhere in the text would book that search as a retry.
+	const c = call("bash", { command: "grep -n 'RETRYABLE\|PARTIAL APPLY' tools/measure/session-scan.mjs" });
+	const out = run([user("where are the words"), c.line, resultOf(c.id, "bash", "286:\tconst SEND_BACK_WORDS = [\"RETRYABLE\", \"PARTIAL APPLY\"]; // sighted 2026-11-18\nCommand exited with code 1", true)]);
+	assert.doesNotMatch(String(classify(out.first, out.results.get(c.id))), /sent back by the harness/, classify(out.first, out.results.get(c.id)));
+});
+
+test("a send-back inside a codemode run is still the same event (1.1)", () => {
+	// Measured 2026-11-18: 38 of the 44 send-backs of this session were direct tool results, and 6 arrived as a
+	// codemode script error carrying a nested refusal - the same event, one layer down.
+	const c = call("codemode", { code: "await tools.edit({...})" });
+	const out = run([user("edit through the script"), c.line, resultOf(c.id, "codemode", "Script failed\nWall time 1.9 seconds\nOutput:\n\nScript error: Error: \u26A0\uFE0F PARTIAL APPLY \u2014 2 edits committed (edits[1], edits[0]). Do NOT resubmit the applied edits.", true)]);
+	assert.match(classify(out.first, out.results.get(c.id)), /^sent back by the harness/, classify(out.first, out.results.get(c.id)));
+});
+
 test("a shell read of a change's tasks.md is named as a call the tool exists to make", () => {
 	const c = call("bash", { command: "cd /repo && grep -n \"2.7\" openspec/changes/some-change/tasks.md" });
 	const out = run([user("count the rows"), c.line, resultOf(c.id, "bash", "44:- [ ] 2.7 ...", false)]);
