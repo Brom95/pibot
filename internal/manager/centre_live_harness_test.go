@@ -3,11 +3,13 @@ package manager
 import (
 	"fmt"
 	agentpi "github.com/brom/pibot/internal/agent/pi"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -62,6 +64,38 @@ func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
 		}
 	})
 
+	// Row 5.1 of run-ending-policy-belongs-to-the-extension. The entry that states how a run ended is
+	// written by the extension in the agent session and read by the adapter, and decision 7 stops it there:
+	// the custom type, the entry_appended event and the slots of the entry are the adapter's vocabulary. What
+	// the centre asks is a question in the generalized words - agent.SessionRecords.EndingStatement - and what
+	// it gets back is this project's concept (agent.RunEndingStatement). This reading counts the production
+	// files of this package that name the entry shape itself, and it is written as a count, so the row shows
+	// the number it moved instead of asserting a number it never measured.
+	t.Run("the centre names no entry shape of the agent-side statement", func(t *testing.T) {
+		sites := entryShapeSites(t, ".")
+		t.Logf("run-ending entry shape: %d site(s) naming it in the production files of this package; row 5.1 prints this count before and after", len(sites))
+		for _, s := range sites {
+			t.Errorf("%s:%d names the entry shape %q: the centre would be reading one implementation's words about how a run ended, where it was asked to put the question to the agent side and take back this project's concept", s.file, s.line, s.needle)
+		}
+		// A reader that reports zero everywhere and cannot report a planted site reads nothing. The probe is
+		// the same shape the import guard uses for the same reason (row 16.5 of layered-module-architecture).
+		dir := t.TempDir()
+		probe := filepath.Join(dir, "centre_reaches_the_entry.go")
+		source := "package manager\n\n" +
+			"import pi \"github.com/brom/pibot/internal/agent/pi\"\n\n" +
+			"var probeType = pi.RunEndingEntryType\n" +
+			"var probeEvent = \"entry_appended\"\n" +
+			"var probeSlot = \"answerRunes\"\n"
+		if err := os.WriteFile(probe, []byte(source), 0o600); err != nil {
+			t.Fatalf("the probe file cannot be written: %v", err)
+		}
+		found := entryShapeSites(t, dir)
+		if len(found) == 0 {
+			t.Fatalf("the entry-shape reader reported nothing for a file written to have it: the zero above means nothing")
+		}
+		t.Logf("run-ending entry shape: the same reader reports %d site(s) in a file written to have it (first: %q at line %d)", len(found), found[0].needle, found[0].line)
+	})
+
 	t.Run("the centre holds no harness of a specific agent", func(t *testing.T) {
 		// Row 16.2 turned this from a counted skip into an assertion: the centre holds no value of the
 		// concrete agent side, because the launcher raises, releases and revives the live agent of each
@@ -106,6 +140,72 @@ func TestTheCentreRaisesNoHarnessOfItsOwn(t *testing.T) {
 			}
 		}
 	})
+}
+
+// entryShapeSite is one production file naming one shape of the entry the agent side writes about its own
+// run: the custom type, the protocol event pi emits for an appended entry, the adapter constant that names
+// that type, or a slot of the entry's data. The line number travels with it, because a count nobody can open
+// is a count nobody can act on.
+type entryShapeSite struct {
+	file   string
+	line   int
+	needle string
+}
+
+// entryShapeNames are the shapes the adapter owns about the run-ending entry. The generalized concepts the
+// centre is allowed to name (agent.SessionRecords.EndingStatement, agent.RunEndingStatement) are deliberately
+// absent: those are this project's words, and decision 7 of design.md keeps the entry's shape on the other
+// side of that seam.
+var entryShapeNames = map[string]bool{
+	"pibot:run-ending":   true,
+	"entry_appended":     true,
+	"RunEndingEntryType": true,
+	"wroteAnswer":        true,
+	"answerRunes":        true,
+	"restartAsked":       true,
+	"customType":         true,
+}
+
+// entryShapeSites reads every non-test source of a directory for those shapes and reports each site with the
+// line it stands on. Comments are skipped by construction: the file is parsed into a syntax tree and only
+// identifiers and string literals are looked at, so a comment that mentions the entry shape does not count as
+// the centre reaching for it - the same reason the import count of this guard strips comments.
+func entryShapeSites(t *testing.T, dir string) []entryShapeSite {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("cannot read %s: %v", dir, err)
+	}
+	fset := token.NewFileSet()
+	var out []entryShapeSite
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("cannot parse %s: %v", name, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch v := n.(type) {
+			case *ast.Ident:
+				if entryShapeNames[v.Name] {
+					out = append(out, entryShapeSite{file: name, line: fset.Position(v.Pos()).Line, needle: v.Name})
+				}
+			case *ast.BasicLit:
+				if v.Kind == token.STRING {
+					unquoted, err := strconv.Unquote(v.Value)
+					if err == nil && entryShapeNames[unquoted] {
+						out = append(out, entryShapeSite{file: name, line: fset.Position(v.Pos()).Line, needle: unquoted})
+					}
+				}
+			}
+			return true
+		})
+	}
+	return out
 }
 
 // importedSite is one production file of this package that imports the concrete agent side, with the
