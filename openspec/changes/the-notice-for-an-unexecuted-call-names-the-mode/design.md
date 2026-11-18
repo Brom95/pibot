@@ -39,3 +39,18 @@ gets nothing of the request, and the handling belongs to the extension.
 
 3. **The line the chat reads for this ending stops carrying markup either way.** Today it carries the markup whole,
 measured in the journal; whatever shape 2 takes, the bridge must not put tool-request text into a chat message.
+
+## Correction of 2026-11-18, taken while row 2.2 was worked
+
+The premise that decisions 2 and 3 were written on is wrong about what the reader was shown. The journal line
+emit run_end is printed by the manager at internal/manager/manager.go:2832 from the centre's ending event text,
+not from the message the bridge sends. The delivery path strips the markup before any answer leaves the
+telegram package (harnessCallStripFromAnswer at internal/ui/telegram/bot.go:1037, called from sendAnswerBlocks
+at 1051), and a test holding the exact text of the 12:12 ending passes today: internal/ui/telegram/
+unexecuted_call_partial_test.go prints ok github.com/brom/pibot/internal/ui/telegram - no tag survives, prose
+around the request stands, and the strip names read. What the chat received for those four endings was
+nothing at all, because the strip left no words and an answer without words is not sent.
+
+So the reader-visible half of his word is already held by the bridge: nothing was withheld, there was nothing
+to show. Decision 2 keeps its meaning on the agent side: the run should not end in a message the harness
+cannot take in the first place, and the choice between 2a and 2b is still his.
