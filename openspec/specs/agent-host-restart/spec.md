@@ -62,8 +62,9 @@ the bound the machine holds is the window in the third scenario, and the act is 
 
 Where a run has settled and delivered its answer and the host serving that chat then ends, the chat SHALL hold no
 open draft at the moment that ending is recorded, and no block of that run SHALL reach the chat after it. A draft
-the ending leaves with no run behind it SHALL be closed at that ending, by the same delivery a closed draft
-already uses, and SHALL NOT be kept alive by the replay timer.
+the ending leaves with no run behind it SHALL be closed at that ending, by the same delivery a closed draft already
+uses, and SHALL NOT be kept alive by the replay timer. A draft's ending is read from the agent side's statement
+about its run, not from its process exit.
 
 #### Scenario: The ending is recorded with nothing open
 
@@ -86,6 +87,15 @@ already uses, and SHALL NOT be kept alive by the replay timer.
 - **WHEN** a restart was held behind that run, or the reader's next message reaches the chat
 - **THEN** the ledger counts no unsettled record for the run whose host ended
 - **AND** the fresh host answers without the bridge waiting on the record of a process that is gone
+
+#### Scenario: The ending the host left behind was stated by the run itself
+
+- **GIVEN** the run of that chat stated its own ending - that it wrote its answer, and which kind of ending it
+  reached - and the host then ended at the boundary its accepted self-restart ask chose
+- **WHEN** the bridge records that exit and finds a draft mark on the session
+- **THEN** the draft is closed on the strength of that statement, and no ending without words is published over the
+  answer the run delivered
+- **AND** the line recording the exit names the stated kind and says the ending was left alone because of it
 
 ### Requirement: The end of the host is said in the conversation, not only in the journal
 
