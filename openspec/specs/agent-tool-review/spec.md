@@ -136,6 +136,22 @@ answer asked for, and SHALL NOT be counted among the wasted moves.
 - **THEN** the instrument reports it as a check that answered, naming the count it returned
 - **AND** the wasted-move count does not grow by it
 
+#### Scenario: a call the harness sent back for another attempt
+
+- **WHEN** a call in the session was returned by the harness to be tried again - a read record that expired, an
+  anchor that was not in the file, a submit that applied in part
+- **THEN** the instrument reports it in a class named for what happened, with its count for the window and for the
+  session
+- **AND** the wasted-move count does not grow by it, because the call was retried rather than wasted
+
+#### Scenario: a sighting quoted from the record it came from
+
+- **WHEN** a report quotes the calls that surrounded one numbered call of a transcript, and a later review wants
+  that quote re-taken
+- **THEN** the instrument prints those calls from the same walk it already makes, given the call number, and no
+  second script is needed
+- **AND** the figure or quotation in the report is re-taken by that one command
+
 ### Requirement: A measurement that changes code names the text it changes
 
 A measurement that changes a file in order to show what a test would catch - a mutation, a probe, a temporary
@@ -160,13 +176,22 @@ NOT report the absence of an effect as a result.
 
 A measurement or a tool call that carries a longer text - an evidence note, a commit message, a line quoted from
 a log - SHALL pass that text as a value of its own, and SHALL NOT fold it into the source of the script that
-carries it, where the script's quoting can end it early.
+carries it, where the script's quoting can end it early. Text that would reach a file still carrying an
+unresolved substitution marker SHALL be refused before the file is written, and the refusal SHALL name the marker
+and where it stands in the text; the same text sent again, with the marker replaced by the value it was meant to
+carry, runs, with one journal line for the event.
 
 #### Scenario: The text is longer than the script that carries it
 
 - **WHEN** a note or a quoted line is given to a script as part of the script's own source
 - **THEN** the call is refused or the text is corrupted, and this is measured rather than assumed
 - **AND** the same text passed as one value of its own reaches the program unchanged
+
+#### Scenario: a marker reaches for a file
+
+- **WHEN** a write or an edit carries text with an unresolved substitution marker in it
+- **THEN** the first attempt is refused, naming the marker and the place it stands in the text
+- **AND** the file is left unwritten, and the repeated call writes it with one journal line for the event
 
 ### Requirement: The installed surface names the repository it comes from
 
@@ -248,3 +273,42 @@ open until the reading is taken.
 - **WHEN** the reproduction prints a different failure from the one the row remembered
 - **THEN** the note quotes what was printed, says what was expected, and the row is not closed on the remembered
   words
+
+### Requirement: A check that reads the project's own work files survives the work finishing
+
+A check that reads the project's own work files - a task checklist, a work record - SHALL ask about the shape of
+those files, not about the state of the work in them, and SHALL NOT fail because the work it reads has finished.
+Where nothing is left open, the check SHALL read the finished artifact whole, or say the work is finished and pass.
+
+#### Scenario: the last row closed today
+
+- **WHEN** such a check runs on the day its own change reached every row closed
+- **THEN** it answers from the finished checklist's rows, or states that the work is finished and passes
+- **AND** no test fails for want of open work
+
+#### Scenario: a wrong path is not mistaken for finished work
+
+- **WHEN** the check finds no work file at all where it looks
+- **THEN** it fails, naming the directory it read
+- **AND** finished work and a wrong path are told apart
+
+### Requirement: A fixture for a shape of text is quoted from where it was seen
+
+A test that pins a detector of text shapes - a prose tell, a class of calls, a pattern over documents - SHALL take
+its failing fixture from the document or record where the shape was seen, so the red run can be checked against a
+real sighting. A fixture invented from memory that passes against the un-fixed instrument is a vacuous fixture and
+SHALL be replaced by the quoted one before the row that adds it closes.
+
+#### Scenario: the invented fixture goes green too early
+
+- **WHEN** a fixture written from memory passes against the instrument as it stands, before any code of the row is
+  written
+- **THEN** the row stays open, and the fixture copied out of the measured document - which goes red for the reason
+  the row names - replaces it
+- **AND** the replaced fixture and the document it came from are named in the row's evidence
+
+#### Scenario: the red run is quoted as evidence
+
+- **WHEN** the row's evidence quotes the failing test
+- **THEN** it names the document the fixture was copied from, so a later reader can open that document and see the
+  shape the test now pins
