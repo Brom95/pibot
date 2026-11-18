@@ -1,0 +1,76 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/tool-surface-budget.test.mjs",
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "the vehicle is event.systemPromptOptions.sections inside a before_agent_start handler: custom sections render as <name> newline content newline </name>, and pi diffs the sections the model has against the desired ones (dist/core/system-prompt.js lines 114-136)",
+        "the handler mutates systemPromptOptions in place and returns nothing - docs/extensions.md lists systemPromptOptions among the in-place mutations later handlers see; workbench.ts already has two before_agent_start subscriptions (the mode notice, the work briefing) and a third is fine",
+        "the bound belongs beside TOTAL_BOUND in tool-surface-budget.test.mjs; the file today measures 13742 characters and 2185 of them are the two surface paragraphs rule 1 carries",
+        "compose the standing text as data in workbench.ts; do not read tools/agent-rules/AGENTS.md at run time - the budget test's header records that scanning literals undercounted (25114 against 36721) and a run guessing a checkout path is what harnessInstall exists to avoid"
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "the way assertion sits at the bottom of tool-surface-budget.test.mjs and reads RULES_FILE today; it must read the composed standing text and keep both halves: no hidden door name of this repository, and one sentence carrying /searchTools|describeTool|ALL_TOOLS/ together with /shell|bash/i",
+        "codemodeModeNotice already names the mode, all eleven tool names and the counts 11/0/11 live, so the standing text does not restate them; the figures that make the deferral a choice stay in the budget line the test prints (declared 0 over 0 doors; deferred 11 door(s) carry 37432 characters more)",
+        "rule 3 of the standing text names the workbench extension and the review-agent-tools skill in prose; those are not doors of the hidden set, so the no-name assertion does not touch them"
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/standing-prose.test.mjs",
+        "tools/measure/prose-shape.mjs"
+      ],
+      "notes": [
+        "prose-shape.mjs exports its measurement (prose-shape.test.mjs shows the shape; TELL_LIST_DATE is 2026-11-17): sentence count, longest in words, share over 25 words, and a count per tell family with the lines it matched - import it rather than shelling out",
+        "it skips fenced code, table rows and headings, and prints the character count as context, not as a score: the tool's own header says no row asks a text to be shorter",
+        "baseline to beat, measured today: 76 sentences, 46 over 25 words (61 percent), longest 71 words",
+        "a sentence carrying a measurement survives a trim (the budget test's header names refusals that happened when one was cut); moving a figure means moving it to a test that prints it, and the row's evidence names where it went"
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-environment/agent-env.sh",
+        "tools/agent-environment/installer.test.mjs",
+        "tools/agent-environment/test/drift.sh"
+      ],
+      "notes": [
+        "the entry to drop is the first line of the PARTS array: file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads",
+        "drift.sh drives ${agent}/AGENTS.md through all four states, including the one that matters most - a foreign file must not be rewritten and must report unowned; re-point it at a part that stays owned (the pi-lens settings file from the lens-settings part, or an installed extension copy) and keep all four states",
+        "install.sh calls agent-env.sh check near lines 114 and 323; the per-part line and the Russian count line both change when the entry goes"
+      ]
+    },
+    "2.2": {
+      "files": [
+        "tools/agent-environment/agent-env.sh",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "order matters: install the extension, confirm the section reaches a fresh process, only then delete /home/brom/.pi/agent/AGENTS.md - deleting first leaves the machine with no standing rules at all",
+        "the reading comes from the JSONL of a nested pi run (pi --print --no-session --mode json): the run's own message_end record with role system carries the sections; the nested process keeps working after it answers and dies on the harness timeout at 240s, exit 124, with the answer already in the stream at 0.5s - measured 2026-11-18",
+        "a nested pi is a session of this machine too: it is handed the work briefing and may start working the row itself, so keep the prompt to one call and do not let it reach the work record"
+      ]
+    },
+    "2.3": {
+      "files": [
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-environment/agent-env.sh"
+      ],
+      "notes": [
+        "the file's first line is the installer marker <!-- pibot:tools/agent-environment ... --> whose only job is telling ours from a foreign file at the installed path; it goes with the file",
+        "agent_surface's installed-to-source map reads the installers' own records, so the rules surface disappears from that map when the part leaves the table - regenerate by running the installers, never hand-edit the record",
+        "the standing text in workbench.ts becomes the only place machine policy is edited; say so in the extension header comment so the next session does not look for a file"
+      ]
+    }
+  }
+}
