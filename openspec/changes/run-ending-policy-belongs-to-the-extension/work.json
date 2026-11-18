@@ -1,14 +1,12 @@
 {
   "goal": {
     "state": "active",
-    "reason": "The reader named this change on 2026-11-18 and answered the two questions the proposal had left for design.md: the ending declaration lives in the agent's own session record, the bridge does not wait for it before publishing, and an undeclared death names its kind. The artifacts and the work are carried from here.",
+    "reason": "Row 2.3 closed 2026-11-18 (6/13): the record read prefers the stated ending. Carried on to 3.1. Context measured for 3.1 while 2.3 was closed: the record reference the exit must ask is m.LastSession(chatID) through m.recordReading() (the same pair closingAskTheRecordOwes uses, manager.go:2977); the two places that publish an ending at the exit are EmitRunEnd with empty kind at manager.go:1017 (idle with a draft) and at the running branch past :1048, and EmitRunError has no kind slot at all, so the detached branch at :974 needs a decision about what consulting the statement means there. The fixture selfRestartTestSession (selfrestart_end_test.go:34) binds no session path, so m.LastSession answers empty there and the record read answers no record: the row test has to bind the record (aChatRememberedWithARecord in boot_closing_ask_test.go:333 shows the shape) or the red will be about the fixture, not about the statement.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T02:23:02Z",
+    "set_at": "2026-11-18T04:09:24Z",
     "set_by": "agent",
-    "holder": "01a1ec5f-a95b-7177-a779-68cee1fcf7ba",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1ecc1-6886-700f-a8b2-322f31de4b56",
     "history": [
       {
         "state": "active",
@@ -27,6 +25,15 @@
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "active",
+        "reason": "The reader named this change on 2026-11-18 and answered the two questions the proposal had left for design.md: the ending declaration lives in the agent's own session record, the bridge does not wait for it before publishing, and an undeclared death names its kind. The artifacts and the work are carried from here.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T02:23:02Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ec5f-a95b-7177-a779-68cee1fcf7ba"
       }
     ]
   },
