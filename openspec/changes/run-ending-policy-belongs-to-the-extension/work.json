@@ -1,12 +1,14 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "Its only open row 4.2 belongs to the reader (the rest whose choice must be his own hand), so this side cannot carry it on; the four rows of agent-tool-surface-rework are workable now and take the active goal.",
-    "at": "2026-11-17",
-    "set_at": "2026-11-17T12:09:00Z",
+    "state": "active",
+    "reason": "The reader named this change on 2026-11-18 and answered the two questions the proposal had left for design.md: the ending declaration lives in the agent's own session record, the bridge does not wait for it before publishing, and an undeclared death names its kind. The artifacts and the work are carried from here.",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T02:23:02Z",
     "set_by": "agent",
+    "holder": "01a1ec5f-a95b-7177-a779-68cee1fcf7ba",
     "left_row": "",
-    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -16,8 +18,162 @@
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
+      },
+      {
+        "state": "paused",
+        "reason": "Its only open row 4.2 belongs to the reader (the rest whose choice must be his own hand), so this side cannot carry it on; the four rows of agent-tool-surface-rework are workable now and take the active goal.",
+        "at": "2026-11-17",
+        "set_at": "2026-11-17T12:09:00Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370"
       }
     ]
   },
-  "tasks": {}
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "The wiring test drives the extension's own registered handlers: see the settle test near workbench.wiring.test.mjs:2579, which asserts handlers.agent_end exists and calls it with ({type:'agent_end',messages:[...]},{cwd}).",
+        "That test's fake pi has no appendEntry today, so the row adds one that records calls; the extension must survive its absence (row 1.3) rather than assume it.",
+        "pi.appendEntry persists a custom entry into the session record AND emits {\"type\":\"entry_appended\",\"entry\":...} on the RPC stream (docs/extensions.md, docs/json.md): one write, two readers. Custom entries never enter the LLM context."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs",
+        "internal/contract/run_ending.go"
+      ],
+      "notes": [
+        "The kind strings the extension writes must be the shared ones spelled in internal/contract/run_ending.go: without_answer_words, call_not_executed, run_aborted. A drifted string arrives as an unrecognised cause and the interface reads it as an interruption.",
+        "The aborted case is readable at agent_end from the last assistant message's stopReason 'aborted' - measured 2026-11-09 (16:08:36, 16:30:46, 16:34:09) and dated in that file's comment - so no agent_settled entry is needed.",
+        "agent_end fires for each low-level run and pi may retry or drain a queued follow-up afterwards (docs/extensions.md), so the newest entry, not the first, is what an exit must read."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "The same agent_end handler also writes 'openspec-settle: agent_end reached' and the self-restart act is armed at tool_call and fired at agent_settled; a throw inside the statement write must not skip either.",
+        "The installed copy at ~/.pi/agent/extensions is what every pi process on this machine loads: a throw there wedges every run, so the wiring test runs before the installer (tools/agent-extensions/install.sh)."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "internal/agent/pi/report.go",
+        "internal/agent/pi/protocol.go",
+        "internal/agent/live.go",
+        "internal/agent/pi/run_ending_statement_test.go"
+      ],
+      "notes": [
+        "runReader.read switches on ev['type'] and returns nil for a type it does not know (report.go ~line 95-120): that silence is what the red test names.",
+        "Client.DeliverLine (client.go:385) is the seam for handing one protocol line to a client without spawning pi - used by existing tests.",
+        "The concept struct goes in internal/agent (Notice kinds in live.go), not in internal/contract: pi's event and entry names must stop at the adapter, and the centre's guard forbids a raw event map in the centre."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/agent/pi/sessions.go",
+        "internal/agent/ports.go",
+        "internal/agent/pi/session_statement_read_test.go"
+      ],
+      "notes": [
+        "SessionStore.TurnEnding reads a bounded tail (recordTailWindow = 4<<20) and its walk skips entries whose type is not 'message' - a custom entry is type 'custom', so the walk has to look at it without dropping the 'message' answer.",
+        "The fixture line is copied from docs/session-format.md line 169: {\"type\":\"custom\",\"id\":\"h8i9j0k1\",\"parentId\":\"g7h8i9j0\",\"timestamp\":\"...\",\"customType\":\"my-extension\",\"data\":{\"count\":42}}, re-typed to this change's customType.",
+        "The telegram-bridge requirement 'A restart is not made slower by what a start reads' is what keeps the window bounded; the 2026-11-06 measurement over 80 records (longest 33,928,520 bytes) is quoted in sessions.go."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/agent/pi/sessions.go"
+      ],
+      "notes": [
+        "turnEndingOf answers agent.TurnEnding{Reached: EndingKind(stopReason, errMsg, text)} today; preferring the statement means the same tail walk carries a statement found later than the last assistant message.",
+        "Keep the measured kind as the fallback: design.md decision 8 is the degradation path for a pi started without this extension, and the second fixture holds it."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "internal/manager/manager.go",
+        "internal/manager/exit_uses_the_statement_test.go",
+        "internal/agent/live.go"
+      ],
+      "notes": [
+        "The three exit branches of retireExitedSession are manager.go:974 (detached, EmitRunError), :1017 (idle with a draft mark) and :1048 (running): all three consult the statement, not only the running one.",
+        "endingPublishedFor is written only by EmitRunEnd/EmitRunError through noteDraftEnding (manager.go:2718, 2755); design.md decision 4 keeps it for the one question 'did this process already speak about this draft'.",
+        "The pairing is the draft open on that session at the moment of the exit (s.draftID under s.mu); the statement itself carries no draft id, because the bridge allocates those (RunRefs.Next)."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "internal/manager/draft_ending_once_test.go",
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "That file already pins both shapes 2ff26f1 separated: a draft ended twice fails, and TestTheExitStillEndsADraftThatNeverReceivedAnEnding holds the 2026-11-14 19:27:54 shape. The second test is the degradation guard and must stay green.",
+        "The failure that row's evidence quotes, and that this row's red re-takes: 'a draft whose run had already published its ending was ended 2 times, want 1. The centre heard: run=1 text=\"the answer the run wrote for the reader\", run=1 text=\"\"'."
+      ]
+    },
+    "3.3": {
+      "files": [
+        "internal/contract/run_ending.go",
+        "internal/manager/manager.go",
+        "internal/manager/exit_uses_the_statement_test.go"
+      ],
+      "notes": [
+        "New name for an undeclared death goes in run_ending.go beside the other three, with a dated comment naming the 2026-11-14 19:27:54 and 2026-11-17 13:26:06 sightings.",
+        "EmitRunEnd sends cause = kind when kind is not empty (manager.go:2718): passing the new name as kind is what lets the interface read one place's decision instead of guessing again."
+      ]
+    },
+    "4.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go",
+        "internal/ui/telegram/undeclared_death_notice_test.go"
+      ],
+      "notes": [
+        "classifyRunStop (bot.go:4642) already returns outcomeInterrupted for an unknown cause, so the draft machine does not move: what changes is the sentence for this named kind, added to the sentences table in wording.go.",
+        "That table mixes languages: StopRunAcknowledged and AnswerCarriedCallAsText are Russian, RunInterrupted is English. The new sentence is written in the reader's language (Russian), as the archived change's row 5.1 did.",
+        "wording_codes_test.go pins the table's sentences one per code; adding a Code there keeps that test honest rather than letting a new string float unowned."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "internal/manager/centre_live_harness_test.go",
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "That guard counts, rather than asserts zero, while its own row is open: it prints how many production files of the centre still import internal/agent/pi. Do not turn the old sites into a failure; show that this change adds no new site for the entry shape.",
+        "The forbidden shapes are an import edge, a concrete agent-side value reachable from the centre's types, and an implementation's event map on the centre's bus (AgentEvent.Raw)."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "ARCHITECTURE.md",
+        "internal/agent/doc.go",
+        "internal/manager/manager.go"
+      ],
+      "notes": [
+        "Check which package notes exist before naming them in the evidence: internal/agent/doc.go exists, internal/manager/ has no doc.go, so the manager's sentence goes in the comment over retireExitedSession.",
+        "ARCHITECTURE.md already carries the layer claims; the sentence to add names both halves: who states an ending, and who decides that a draft is closed."
+      ]
+    },
+    "5.3": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "Install with bash tools/agent-extensions/install.sh, which keeps its record at ~/.pi/agent/extensions/.pibot-installed; this session's host then needs restart_own_host to load the new extension - the extension half needs no service restart.",
+        "Count with a fixed-string grep over the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, quoting that path and the count in the evidence; the entry line is the one written by rows 1.1-1.2.",
+        "The Go half reaches the live bridge only on the reader's service restart - no agent-side door restarts the unit, and tools/agent-extensions/install.sh refuses to run inside the service it restarts."
+      ]
+    }
+  }
 }

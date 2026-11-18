@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. The agent side writes down what its run reached
+
+- [ ] 1.1 Does the extension say what its run reached, in the record the agent keeps? It appends one entry of this change's own custom type at the boundary pi calls `agent_end`. Verify: the extension's own wiring test (`node --test tools/agent-extensions/workbench.wiring.test.mjs`) answers `fail 0` after a red run in which the list of entries the fake pi was given is still empty when the registered `agent_end` handler returns; the entry carries the custom type this change names and the fields decision 2 of design.md lists
+- [ ] 1.2 Which kind of ending does that entry name for each shape this machine has measured? Four cases are decided in one place in the extension. Verify: the same wiring test names the kind for an answer written, for no words at all, for a text whose whole content is a tool call written as text, and for a run pi stopped (`stopReason` aborted), and is red first on whichever kind the extension does not yet choose; the texts are quoted - the call-as-text markup from the session files `internal/contract/run_ending.go` dates to 2026-11-08, the answer case from the journal line of 13:26:05 quoted in `2ff26f1`
+- [ ] 1.3 What happens when pi offers no way to append an entry, or the write fails? The handler keeps the rest of its settle work and says the statement is missing. Verify: the wiring test drives that handler with `appendEntry` absent and with `appendEntry` throwing, and asserts the other settle work of the same boundary still runs and that one log line names the missing statement; red first: the handler dies at the write and the later work never happens
+
+## 2. The bridge reads that entry instead of reconstructing the ending
+
+- [ ] 2.1 Does the adapter name the entry pi emits and carry it upward as this project's concept? The event name and the entry's slots stop inside `internal/agent/pi`. Verify: a test in `internal/agent/pi` hands two `entry_appended` protocol lines to the client - one of this change's custom type, one of another extension's - and answers `fail 0` after a red run in which no notice at all reaches the centre for either line; exactly one stated ending arrives, and none for the other type
+- [ ] 2.2 Is the statement still readable after the process that wrote it is gone? The read joins the port that already reads a record's bounded tail. Verify: a test over `agent.SessionRecords` answers the statement for a record whose custom-entry line is copied from `docs/session-format.md` (the `{"type":"custom",...,"customType":...,"data":{...}}` line quoted in the row's notes), answers no statement for a record that holds none, and answers no record for a path that does not exist; red first: the method is not there and the test does not compile, naming it
+- [ ] 2.3 Does the record read prefer that statement, and keep its own measurement where there is none? Both halves are held in one pair of fixtures. Verify: one record carrying a statement after its last assistant message is answered with the stated kind, one carrying none is answered with the kind `turnEndingOf` measures today, and the whole `internal/agent/pi` package stays green; red first on the stated record, where today's answer is the measured kind
+
+## 3. What a process death is allowed to do
+
+- [ ] 3.1 When a process dies, whose answer decides the ending of the draft left open - the statement or this side's memory? The exit asks the statement before it asks what it published itself. Verify: an `internal/manager` test answers `fail 0` after a red run copied from the live shape `emit run_end chat=123456789 draft="3" text="" stop="" kind=""` at 2026-11-17 13:26:06: the centre hears one ending for that draft, and it carries the kind the agent side stated rather than nothing at all
+- [ ] 3.2 A draft whose ending already reached the chat gets no second ending at the exit, statement or no statement. Verify: the two cases of `internal/manager/draft_ending_once_test.go` stay green and a third case puts a statement beside the note, asserting one terminal event per draft id; the red for the pair is the failure `2ff26f1` printed - that draft ended 2 times, want 1
+- [ ] 3.3 A death no statement covers says so by name, and the journal says which of the three answers acted. A new ending name enters the shared vocabulary at `internal/contract/run_ending.go`. Verify: an `internal/manager` test asserts the cause carried on that closing is the name decision 5 of design.md introduces, and that the three journal lines for the three answers differ and name their answer; red first, where the closing carries no cause at all (`stop="" kind=""`)
+
+## 4. The line the reader gets says what was measured
+
+- [ ] 4.1 The interface words an undeclared death as the death it is, and changes nothing else. The cause the event carries decides it. Verify: an `internal/ui/telegram` test asserts the new name classifies as an interruption and that its sentence says the agent's process died without saying how the run ended, and that `wording_codes_test.go`, `wording_stop_test.go` and `run_ending_kind_test.go` keep their counts unchanged; red first: the constant is not there and the test does not compile, naming it
+
+## 5. The seam holds, the documents say it, the live machine shows it
+
+- [ ] 5.1 The centre reaches the statement only through the agent-side vocabulary. The guard that counts the centre's reach into an implementation's event map gains the new names. Verify: the reading in `internal/manager/centre_live_harness_test.go` prints the counted sites before and after, and answers 0 sites naming this change's entry shape; red first: the guard reports the sites the first version of this work left in the centre
+- [ ] 5.2 The architecture document and the two package notes say who states an ending and who closes a draft. Verify: a reading of `ARCHITECTURE.md` and of `internal/agent/doc.go` and `internal/manager/doc.go` prints the sentence naming both halves, quoted in the row's evidence; measured against the code, the sentence names the entry's writer and the exit's three questions
+- [ ] 5.3 The live machine writes one statement per run of this conversation. Verify: a measurement rather than a test - after the extension installer has run and this session's host has restarted, a fixed-string count over the live session record of this conversation prints the entry line at least once per completed run, with the record path and the counting command quoted
+
+## Workflow follow-up
+
+- Archive the change with the archive door once every row carries its measured evidence; the reader asked for the archive on 2026-11-18.
+- The daemon half of this change reaches the live bridge only when the reader restarts its service; the extension half reaches a session when its host restarts. Say so in the report rather than implying both are live.
