@@ -1,5 +1,14 @@
 {
-  "goal": null,
+  "goal": {
+    "state": "active",
+    "reason": "The propose step is written: proposal, one capability delta (2 requirements modified, 2 added in agent-tool-review), design with eight decisions, and eight rows each created with its files and notes. The apply step comes next, tests red first, starting with the counter class.",
+    "at": "2026-11-18",
+    "set_at": "2026-11-18T00:32:27Z",
+    "set_by": "agent",
+    "left_row": "",
+    "holder": "01a1e2ca-c2d8-71e9-ad08-4e5090fd9370",
+    "history": []
+  },
   "tasks": {
     "1.1": {
       "files": [
