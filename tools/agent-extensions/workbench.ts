@@ -2514,8 +2514,15 @@ function scriptFormFor(names: { ours: string[] } | null, name: string): string {
 	return "";
 }
 
+// Row 1.3 and 1.4 of the same change: how far the boundary may go. pi's own docs warn that an unconditional
+// continuation request is re-evaluated after the next response and can loop, so the correction carries a bound - two
+// asks for one run, and a name already corrected is refused before the bound is spent, because the first message
+// already named the exact form. The bound is per run, not per session: measured 2026-11-18 one session wrote three such
+// calls in a row, which is three runs of one process, and a session-long counter would let the first run spend it.
+// Row 1.4: each ask writes one line, so the number of endings repaired inside a run is read from the journal.
 export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = () => []) {
-	return async function onTurnEnd(event: any, _ctx: any): Promise<Record<string, unknown> | undefined> {
+	const bound = { asked: 0, names: [] as string[] };
+	const onTurnEnd = async function onTurnEnd(event: any, _ctx: any): Promise<Record<string, unknown> | undefined> {
 		if (!event || event.outcome !== "completed") return undefined;
 		// A turn that ran a call has nothing to correct: the model asked, and the harness heard it.
 		if (Array.isArray(event.toolResults) && event.toolResults.length > 0) return undefined;
@@ -2524,10 +2531,15 @@ export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = 
 		const asked = writtenCallName(text);
 		if (asked === "") return undefined;
 		const names = scriptNameLists(deps);
-		// A tool this session is actually declared is a call the model may make for its own; sending it into a script
-		// would be the wrong correction on purpose. The reading is pi's own list of declared tools, not this
-		// extension's subset: codemode and the finding call are declared in this mode and are not ours.
+		// A tool this session is declared is a call the model may make of its own; sending it into a script would be
+		// the wrong correction on purpose. The reading is pi's own list of declared tools, not this extension's
+		// filtered subset: codemode and the finding call are declared in this mode and are not ours - the fixture
+		// handed a written codemode call a correction while only the filtered subset was consulted.
 		if (activeNames().indexOf(asked) >= 0) return undefined;
+		if (bound.names.indexOf(asked) >= 0) return undefined;
+		if (bound.asked >= 2) return undefined;
+		bound.names.push(asked);
+		bound.asked += 1;
 		const form = scriptFormFor(names, asked);
 		const head = "Your last message was a tool call written as text: " + asked + ". Nothing ran, and this session declares no call of that name. ";
 		const body = form !== ""
@@ -2537,6 +2549,9 @@ export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = 
 					? "The shape tools_<name> says how a codemode script addresses a tool; this session's script declares no tool of that inner name, and no form is being claimed for it. "
 					: "This session's script declares no tool of that name, and no form is being claimed for it. ") +
 			  "From inside a codemode script, searchTools('what you need the machine to do'), describeTool('<name>') and ALL_TOOLS answer what a script can call. Ask there, then make the call, or write the answer the reader is waiting for.";
+		deps.log(
+			"written-call-caught: turn=" + String(event.turnIndex ?? "?") + " name=" + asked + " form=" + (form !== "" ? form : "none") + " attempt=" + bound.asked,
+		);
 		return {
 			entries: (Array.isArray(event.entries) ? event.entries.slice() : []).concat([
 				{
@@ -2550,6 +2565,15 @@ export function writtenCallCorrection(deps: Deps, activeNames: () => string[] = 
 			continue: true,
 		};
 	};
+	return Object.assign(onTurnEnd, {
+		// The bound belongs to one run, not to the session: pi starts a run for each prompt of the reader, and the
+		// three written calls measured 2026-11-18 stood in three runs of one process, so a session-long counter would
+		// let the first run spend what the next one is owed.
+		reset: (): void => {
+			bound.asked = 0;
+			bound.names = [];
+		},
+	});
 }
 
 export function codemodeModeNotice(deps: Deps, work: WorkState) {
@@ -3259,6 +3283,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 					.filter((name: string) => name !== "");
 			};
 			const correctWrittenCall = writtenCallCorrection(deps, declaredNames);
+			pi.on("agent_start", async () => correctWrittenCall.reset());
 			pi.on("turn_end", async (event: any, ctx: any) => correctWrittenCall(event, ctx));
 		}
 		// Row 1.1: the standing machine rules ride the run's prompt as one named section. Its own subscription, because

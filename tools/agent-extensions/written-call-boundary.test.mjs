@@ -122,6 +122,54 @@ test("a name the session is declared does not get corrected into a script", asyn
 	assert.equal(proposed.length, 0, "a call of a tool this session declares was corrected anyway: " + JSON.stringify(proposed));
 });
 
+// The run-start boundary as pi hands it, used only to ask whether the correction's own memory starts a run clean.
+async function startRun(f) {
+	for (const handler of f.handlers.agent_start || []) await handler({ turnIndex: 0 }, { cwd: f.outside });
+}
+
+test("one run is corrected twice at most, and never twice for the same name", async () => {
+	// Row 1.3. pi's own docs name the hazard: a boundary that asks for continuation without a guard is asked again
+	// after the next response, and can loop. The bound here is two per run, and a name already corrected is refused
+	// before the bound is spent, because the first correction already named the exact form.
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: () => {} }));
+	const proposed = await endTurns(f, [
+		turnEvent(writtenCall("tools_write"), 0),
+		turnEvent(writtenCall("tools_write"), 1),
+		turnEvent(writtenCall("tools_bash"), 2),
+		turnEvent(writtenCall("tools_read"), 3),
+	]);
+	const asked = proposed.filter((p) => p.continue === true);
+	assert.equal(asked.length, 2, "the run was handed " + asked.length + " continuations where the bound is two: " + JSON.stringify(proposed.map((p) => p && p.continue)));
+	const second = String(asked[0].entries.find((e) => e.type === "custom_message").content);
+	const third = String(asked[1].entries.find((e) => e.type === "custom_message").content);
+	assert(second.includes("tools.write({"), "the first correction did not name the form for tools_write: " + second);
+	assert(third.includes("tools.bash({"), "the second correction did not name the form for the next name: " + third);
+});
+
+test("the bound of a correction starts clean when a new run starts", async () => {
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: () => {} }));
+	const first = await endTurns(f, [turnEvent(writtenCall("tools_write"), 0), turnEvent(writtenCall("tools_write"), 1)]);
+	assert.equal(first.filter((p) => p.continue === true).length, 1, "the same name was corrected twice inside one run: " + JSON.stringify(first.map((p) => p && p.continue)));
+	await startRun(f);
+	const next = await endTurns(f, [turnEvent(writtenCall("tools_write"), 0)]);
+	assert.equal(next.filter((p) => p.continue === true).length, 1, "the bound of the run before was still spent when this run started: " + JSON.stringify(next.map((p) => p && p.continue)));
+});
+
+test("every correction leaves one line naming the name, the form and the attempt", async () => {
+	// Row 1.4: the count of repaired endings is read from the journal, so the line is the measurement.
+	const f = hostFixture("only");
+	activate(f.pi, makeDeps({ log: (line) => f.logs.push(String(line)) }));
+	await endTurns(f, [turnEvent(writtenCall("tools_write"), 0), turnEvent(writtenCall("tools_bash"), 1)]);
+	const lines = f.logs.filter((l) => l.includes("written-call-caught"));
+	assert.equal(lines.length, 2, "the two corrections left " + lines.length + " lines: " + JSON.stringify(f.logs));
+	const fieldsOf = (line, name, form, attempt) =>
+		line.includes("written-call-caught") && line.includes("turn=") && line.includes("name=" + name) && line.includes("form=" + form) && line.includes("attempt=" + attempt);
+	assert(fieldsOf(lines[0], "tools_write", "tools.write({ ... })", "1"), "the first correction line does not name turn, name, form and attempt: " + lines[0]);
+	assert(fieldsOf(lines[1], "tools_bash", "tools.bash({ ... })", "2"), "the second correction line: " + lines[1]);
+});
+
 test("a session whose harness is not codemode-only is left alone at that boundary", async () => {
 	const f = hostFixture("off");
 	activate(f.pi, makeDeps({ log: () => {} }));
