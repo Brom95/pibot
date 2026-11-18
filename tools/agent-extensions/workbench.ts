@@ -2487,9 +2487,90 @@ export function hostSettledGuard(deps: Deps, host: HostRestartState) {
 	};
 }
 
+/**
+ * The run's own statement of how it ended (run-ending-policy-belongs-to-the-extension, decisions 1 and 2).
+ *
+ * That a run ended, and what kind of ending it reached, is measured here and guessed across the pipe. Until
+ * this change the bridge decided it, and the only record of that decision was a field in the bridge's own
+ * memory (`endingPublishedFor`, git 2ff26f1). At 13:26:06 on 2026-11-17 the process of a session exited and
+ * the bridge published a second, wordless ending for a draft whose run had written 2 410 runes one second
+ * earlier (`emit run_end chat=123456789 draft="3" text=""`); that draft closed `refused` at 13:35:23, and the
+ * reader had no answer from 13:18 onwards.
+ *
+ * The statement goes into the record the agent keeps about its own conversation: `pi.appendEntry` persists a
+ * custom entry AND emits `{"type":"entry_appended","entry":...}` on the RPC stream (docs/extensions.md,
+ * docs/json.md), so one write is durable and in reach of the living bridge at the same time, and a custom
+ * entry never enters the LLM context. The bridge keeps allocating draft ids (decision 2), so this statement
+ * names the agent side's own facts and the bridge pairs it with the run it holds open.
+ */
+export const RUN_ENDING_ENTRY_TYPE = "pibot:run-ending";
+const RUN_ENDING_LOG = "run-ending:";
+
+export type RunEndingStatement = {
+	/** Which kind of ending this run reached, spelled as `internal/contract/run_ending.go` spells it; empty for a run that wrote its answer. */
+	kind: string;
+	/** Whether the run wrote answer words - the fact the bridge must not re-measure from the text it happens to hold. */
+	wroteAnswer: boolean;
+	/** pi's own word for why the run stopped, carried unchanged so a journal line can quote it. */
+	stopReason: string;
+	/** How many runes the answer ran to: the 13:26:05 and 13:26:06 pair is quoted in runes, and a count travels better than a sentence. */
+	answerRunes: number;
+	/** Whether an accepted self-restart ask stands for this project directory, read from the marker that outlived the host it ended. */
+	restartAsked: boolean;
+	/** The moment this statement was written, on the clock this process reads. */
+	at: number;
+};
+
+/** The run's own words and pi's own word for why it stopped, read out of the messages this boundary was handed. */
+function runAnswerText(messages: any[]): { text: string; stopReason: string } {
+	let text = "";
+	let stopReason = "";
+	for (const m of messages || []) {
+		if (!m || m.role !== "assistant") continue;
+		if (typeof m.stopReason === "string") stopReason = m.stopReason;
+		for (const c of (Array.isArray(m.content) ? m.content : [])) {
+			if (c && c.type === "text" && typeof c.text === "string") text += c.text;
+		}
+	}
+	return { text: text, stopReason: stopReason };
+}
+
+/** Whether the marker of an accepted self-restart ask still stands for this project directory at `at`. */
+function restartAskStands(deps: Deps, at: number): boolean {
+	if (typeof deps.restartMarkerFile !== "function" || typeof deps.readJson !== "function") return false;
+	const where = deps.restartMarkerFile();
+	if (!where) return false;
+	const marker = deps.readJson(where);
+	return !!(marker && typeof marker.at === "number" && at - marker.at < deps.selfRestartWindowMs);
+}
+
+/**
+ * Measure one run's ending out of the messages pi handed this boundary.
+ *
+ * The assistant message is read the way the agent's own record writes it (`role`, `stopReason`, `content`
+ * blocks of type `text`) - the same description `internal/agent/pi/protocol.go` reads that record with, so
+ * the live reading and the record reading start from one shape of a message.
+ */
+export function runEndingStatement(deps: Deps, messages: any[]): RunEndingStatement {
+	const got = runAnswerText(messages);
+	const answer = got.text.trim();
+	const at = deps.now();
+	// The marker, not this process's memory, is the fact: it is what outlived the host an accepted ask ended
+	// (git 7b28cb6), so the statement repeats what the marker says instead of what this run remembers.
+	return {
+		kind: "",
+		wroteAnswer: answer !== "",
+		stopReason: got.stopReason,
+		answerRunes: [...answer].length,
+		restartAsked: restartAskStands(deps, at),
+		at: at,
+	};
+}
+
 export type PiHost = {
 	registerTool: (tool: unknown) => void;
 	on?: (name: string, handler: (event: any, ctx?: any) => Promise<unknown> | unknown) => void;
+	appendEntry?: (customType: string, data?: unknown) => void;
 };
 
 /**
@@ -2802,8 +2883,17 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// pid's window then says which arrived, and a missing line means the event never came. Without these lines a
 		// quiet run and an undelivered boundary look identical in the journal, which is how this question stayed open
 		// for three hours of a session holding an active goal.
-		pi.on("agent_end", async () => {
+		pi.on("agent_end", async (event: any) => {
 			deps.log("openspec-settle: agent_end reached");
+			// Row 1.1 of run-ending-policy-belongs-to-the-extension: the run says what it reached, into the
+			// record the agent keeps. pi hands this boundary the run's own messages (docs/extensions.md:
+			// event.messages are the messages of that low-level run), so the measurement is made while the
+			// words are still here, and the entry that carries it outlives the process that writes it.
+			const statement = runEndingStatement(deps, (event && event.messages) || []);
+			if (typeof pi.appendEntry === "function") {
+				pi.appendEntry(RUN_ENDING_ENTRY_TYPE, statement);
+				deps.log(RUN_ENDING_LOG + " stated: kind=" + statement.kind + " answer=" + statement.wroteAnswer + " runes=" + statement.answerRunes + " stop=" + statement.stopReason + " restartAsked=" + statement.restartAsked + " - written into the agent's own record as a " + RUN_ENDING_ENTRY_TYPE + " entry, where a later process can read it");
+			}
 		});
 		const push = boundaryContinue(deps, work);
 		pi.on("agent_before_settle", async (event: any, ctx: any) => {

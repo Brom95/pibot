@@ -2954,3 +2954,47 @@ test("the surface names two counts of its own doors, and refuses when only half 
 	const none = text(await tool(f, "agent_surface").execute("s3", { action: "counts" }));
 	assert.match(none, /harness answers neither/, `a harness with no tool lists is not told so:\n${none}`);
 });
+
+// Row 1.1 of run-ending-policy-belongs-to-the-extension: the fact that a run ended, and what it ended as,
+// is written by the side that watched the run, into the record that agent keeps about its own conversation -
+// which outlives the process that wrote it. Until this row the only record of an ending was a field in the
+// bridge's own memory (endingPublishedFor, git 2ff26f1), and that is what died at 13:26:06 on 2026-11-17,
+// letting the bridge publish a second, wordless ending over a draft whose run had written «Этот процесс
+// сейчас завершится по моей просьбе…» one second earlier. The line quoted below is that run's own text,
+// read out of the commit note of 2ff26f1 rather than invented: the same note gives the pair
+// `emit run_end ... text="Этот процесс сейчас завершится по моей просьбе…"` at 13:26:05 and
+// `emit run_end ... draft="3" text="" stop="" kind=""` at 13:26:06.
+test("a run states its own ending into the record the agent keeps, once per run (1.1)", async () => {
+	const f = fakeDeps();
+	const appended = [];
+	const pi = {
+		handlers: {},
+		registerTool: () => undefined,
+		on: (name, fn) => { pi.handlers[name] = fn; },
+		appendEntry: (customType, data) => { appended.push({ customType: customType, data: data }); },
+	};
+	activate(pi, f.deps);
+	assert.ok(pi.handlers.agent_end, "the extension still subscribes to agent_end: " + Object.keys(pi.handlers).join(", "));
+	await pi.handlers.agent_end({
+		type: "agent_end",
+		messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Этот процесс сейчас завершится по моей просьбе, а не потому, что работа кончилась." }] }],
+	}, { cwd: "/tmp" });
+
+	const stated = appended.filter((e) => e.customType === "pibot:run-ending");
+	assert.equal(stated.length, 1, "one statement of this run's ending is appended to the agent's own record: " + JSON.stringify(appended.map((e) => e.customType)));
+	const data = stated[0].data;
+	// decision 2 of design.md names what the statement carries: which kind of ending, whether the run wrote
+	// answer words, pi's own word for why it stopped, whether an accepted restart ask stands, the moment, and
+	// how many runes the answer ran to - the last of these because the 13:26:06 pair is readable in runes.
+	assert.equal(typeof data.wroteAnswer, "boolean", "the statement says whether the run wrote answer words: " + JSON.stringify(data));
+	assert.equal(data.wroteAnswer, true, "a run that wrote the sentence above wrote answer words: " + JSON.stringify(data));
+	assert.equal(typeof data.kind, "string", "the statement names the kind of ending it reached, or an empty string for a run that wrote its answer: " + JSON.stringify(data));
+	assert.equal(data.stopReason, "stop", "pi's own word for why the run stopped travels unchanged: " + JSON.stringify(data));
+	assert.equal(data.answerRunes, [..."Этот процесс сейчас завершится по моей просьбе, а не потому, что работа кончилась."].length, "the answer is counted in runes, the unit the 13:26:05 reading is quoted in: " + JSON.stringify(data));
+	assert.equal(data.restartAsked, false, "no self-restart ask stands in this fixture, and the statement says so rather than guessing: " + JSON.stringify(data));
+	assert.equal(typeof data.at, "number", "the statement carries the moment it was written: " + JSON.stringify(data));
+
+	// The arrival line row 5.4 of work-resumes-on-the-readers-word put in this handler stays: the statement is
+	// written next to it, not instead of it.
+	assert.match(f.calls.log.join("\n"), /openspec-settle: agent_end reached/, "the arrival line of the settle probe is still written: " + f.calls.log.join(" | "));
+});
