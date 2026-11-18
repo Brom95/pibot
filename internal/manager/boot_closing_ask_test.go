@@ -237,6 +237,11 @@ func (c *countRecordReads) ClearUnheld(ctx context.Context, dir string, held []a
 	return c.inner.ClearUnheld(ctx, dir, held)
 }
 
+func (c *countRecordReads) EndingStatement(ctx context.Context, ref agent.SessionRef) (agent.RunEndingStatement, bool, error) {
+	c.call("EndingStatement")
+	return c.inner.EndingStatement(ctx, ref)
+}
+
 func (c *countRecordReads) TurnEnding(ctx context.Context, ref agent.SessionRef) (agent.TurnEnding, bool, error) {
 	c.call("TurnEnding")
 	return c.inner.TurnEnding(ctx, ref)

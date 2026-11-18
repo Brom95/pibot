@@ -796,6 +796,10 @@ func (noRecords) ProjectsWithRecords(context.Context) ([]agent.ProjectMeta, erro
 	return nil, errNoSessionRecords
 }
 
+func (noRecords) EndingStatement(context.Context, agent.SessionRef) (agent.RunEndingStatement, bool, error) {
+	return agent.RunEndingStatement{}, false, errNoSessionRecords
+}
+
 func (noRecords) RecordsIn(context.Context, string) ([]agent.SessionMeta, error) {
 	return nil, errNoSessionRecords
 }

@@ -79,5 +79,8 @@ func RunEndingStatementOf(ev map[string]any) (agent.RunEndingStatement, bool) {
 			st.AtMs = parsed.UnixMilli()
 		}
 	}
+	// Reaching this line is itself the fact: some entry of this custom type was read, which is what the
+	// centre's honest answer about an ending nobody stated has to rule out first.
+	st.Stated = true
 	return st, true
 }

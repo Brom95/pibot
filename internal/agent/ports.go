@@ -109,6 +109,14 @@ type SessionRecords interface {
 	// records are never touched.
 	ClearUnheld(ctx context.Context, dir string, held []SessionRef) (int, error)
 
+	// EndingStatement reports what the agent side itself wrote about how one of its runs ended, read out of
+	// the record it keeps. The second answer says whether this agent holds the record at all; a record that
+	// holds no such entry is answered as a held record whose statement was never written, and that
+	// difference is what the name for an undeclared ending rests on. This is the second question a process
+	// cannot answer out of its own memory - the first is TurnEnding - and it is asked because the answer
+	// outlives the process that wrote it (row 2.2 of run-ending-policy-belongs-to-the-extension).
+	EndingStatement(ctx context.Context, ref SessionRef) (RunEndingStatement, bool, error)
+
 	// TurnEnding reports what one record's final turn reached. The second answer says whether this
 	// agent holds the record at all, so a record that is not there is never answered as a turn that
 	// reached nothing; an error is only a read that could not happen. This is the one question a

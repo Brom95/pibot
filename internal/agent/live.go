@@ -175,6 +175,11 @@ type Notice struct {
 // centre decides which one it is answering with (spec: live-run-boundary), and a disagreement is a fact
 // worth the journal.
 type RunEndingStatement struct {
+	// Stated says a statement was actually read - from the live event or from a record. It is what tells "a
+	// record is held here and it says nothing about how the run ended" apart from "a record holds this
+	// statement", and the difference is what the honest name for an undeclared ending rests on.
+	Stated bool
+
 	// Kind is the ending the agent side named, spelled with the names internal/contract owns and empty for
 	// a run that wrote its answer. It is empty in one other case as well: the agent side named an ending
 	// this binary has never heard of, which is a version skew and is carried in StatedKind instead.

@@ -374,7 +374,12 @@ var portShape = map[string][]string{
 	// what its own conversation owes its reader. The row's own reason for asking is that a bridge starting
 	// after an ending cannot remember it, and a second copy of the ending in the bridge's storage would be
 	// one fact in two places (design.md D9).
-	"SessionRecords": {"ClearUnheld", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
+	// SessionRecords gains EndingStatement with row 2.2 of run-ending-policy-belongs-to-the-extension (added
+	// 2026-11-18): what the agent side wrote about how its own run ended is read out of the record the agent
+	// keeps, and that read joins this port rather than becoming a second way a centre reaches an agent's
+	// files - the same reason TurnEnding is here. Row 5.2 of the same change carries the same sentence into
+	// ARCHITECTURE.md and the two package notes.
+	"SessionRecords": {"ClearUnheld", "EndingStatement", "ProjectsWithRecords", "RecordByRef", "RecordExchanges", "RecordsIn", "TurnEnding"},
 	"ProjectSource":  {"MergedProjects", "Projects"},
 	"CommandSource":  {"Commands", "RefreshCommands"},
 	// RuntimeFacts embeds LiveFigures: the figures are declared once, in LiveFigures, which a centre can
