@@ -121,11 +121,14 @@
     "5.2": {
       "files": [
         "tools/agent-skills/openspec-artifact-writing/SKILL.md",
-        "tools/agent-rules/AGENTS.md"
+        "tools/agent-skills/install.sh"
       ],
       "notes": [
         "This is guidance, not enforcement: the number the next review re-measures is whether the red run quoted by a detector row names a source document, and today that number is 1 of 3.",
-        "Keep the skill's own shape: it states duties, not commands, and it must not name paths of this repository, since the skill is installed machine-wide for every project."
+        "Keep the skill's own shape: it states duties, not commands, and it must not name paths of this repository, since the skill is installed machine-wide for every project.",
+        "The guidance lives in the section 'The Verify line has to be able to fail', right after the sentence about measurements that are not tests, and is a pair of sentences: the duty, then the measured reason (2 of 3 first fixtures vacuous, from the archived session analysis finding 4).",
+        "To re-measure that it reaches an installed skill without touching the live machine: bash tools/agent-skills/install.sh --dest /tmp/pibot-skill-dest --skill openspec-artifact-writing, then grep the temp copy; remove the temp directory afterwards. The skills installer has no --check verb, so the reading of the live copy is diff against the source.",
+        "The count decision 8 asks the next review for: rows whose evidence names a document path or a commit, over this change's tasks.md. At the close of the last row it was 7 of 7; the python split on '- [x]' blocks with the pattern .md/.mjs/.jsonl/'commit <sha>'/'worktree of' is the reading to repeat."
       ]
     }
   }

@@ -92,6 +92,14 @@ test that only agrees with what the code already does. Where the row's measureme
 from a file, a line the machine already printed, a document - the Verify line says so and the note quotes the
 number instead.
 
+A fixture that has to go red names the document or record it was copied from - a transcript with its call numbers,
+a report, a journal line, a diff - in the Verify line or in the row's notes, because a fixture written from memory
+agrees with whatever the un-fixed code already does. Measured 2026-11-18 in the session analysis of the change
+`counters-name-what-they-count`: 2 of the 3 first fixtures for the prose tell-detector passed vacuously against the
+un-fixed instrument, and only the phrase copied out of a report failed for the reason the row named; where the red
+was taken against an older commit rather than a document, the note names that commit and the command that re-takes
+the run against it.
+
 A Verify line names the thing that **fails** when the requirement does not hold:
 
 > Verify: an offer the transport refuses is retried, and the journal records the kind it refused.
