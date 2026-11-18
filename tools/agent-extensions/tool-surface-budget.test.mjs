@@ -30,7 +30,7 @@
 
 import test from "node:test";
 import assert from "node:assert";
-import { makeDeps, makeWorkState, makeHostRestartState, buildTools } from "./workbench.ts";
+import { makeDeps, makeWorkState, makeHostRestartState, buildTools, standingMachineRules, machineRulesSection, MACHINE_RULES_SECTION } from "./workbench.ts";
 
 const TOTAL_BOUND = 34000;
 const PER_DESCRIPTION_BOUND = 1800;
@@ -160,3 +160,56 @@ test("the doors this machine never calls are registered undeclared, under one cl
 			`the machine-wide rules at ${RULES_FILE.pathname} never say in one sentence both which call inside a script finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) and that asking it comes before a shell does the same work. A codemode-only session is not declared the model-side finding call at all (the run-start guard withdraws it), so the standing text that names that call sends the session looking for a tool it is no longer shown, and it reaches for bash inside the script instead of the ready-made tool it cannot see.`,
 		);
 	});
+
+// Row 1.1 of the-machine-rules-come-from-the-extension. The standing machine rules were a file:
+// tools/agent-rules/AGENTS.md copied by tools/agent-environment/agent-env.sh to ${AGENT_DIR}/AGENTS.md, where the
+// installer owned it and reported installed / differs / unowned. Measured 2026-11-18 on that file: 13742 characters,
+// 2406 words, 76 sentences, of which 46 (61 percent) run past 25 words and the longest at 71 - the text about prose
+// shape broke its own rule about prose shape. 2185 characters of it, the two paragraphs rule 1 carries, restated what
+// the run-start notice reports live.
+//
+// The vehicle now is a named part of the prompt: pi renders custom sections as <name> newline content newline
+// </name>, and diffs the sections the model already has against the desired ones, patching only what changed
+// (dist/core/system-prompt.js near lines 106-136, and diffSystemPromptSections). A section name must match
+// /^[a-z][a-z0-9_-]*$/ and cannot be "preamble" (the same file, line 7). The bound below guards what every request
+// to every project on this machine pays, the same reason TOTAL_BOUND guards the tool surface.
+const STANDING_BOUND = 9000;
+// A floor, because a bound alone is satisfiable by a stub: the six rules are the text, and a standing text of a few
+// hundred characters is not the six rules. Row 1.1's own Verify line is about the measured size, so the measure that
+// prints 0 must fail rather than sail under a ceiling.
+const STANDING_FLOOR = 4000;
+const RULE_HEADS = [
+	"Work that changes what the application does goes through the OpenSpec workflow",
+	"Documentation and code are written in English",
+	"After a change is archived, offer the reader a session analysis",
+	"A research step goes beyond the checkout",
+	"A test goes red before the code that turns it green",
+	"A script handed to a tool is passed as written",
+];
+
+test("the extension composes the standing machine rules, hands them to the run as one named prompt part, and stays inside the bound", async () => {
+	const standing = standingMachineRules();
+	const missing = RULE_HEADS.filter((head) => !standing.includes(head));
+	console.log(`STANDING MACHINE RULES as the extension composes them: ${standing.length} characters against the bound of ${STANDING_BOUND} (the installed file this replaces carries 13742); rule heads present ${RULE_HEADS.length - missing.length}/${RULE_HEADS.length}.`);
+	assert(!missing.length, `the standing text the extension composes is missing ${missing.length} of ${RULE_HEADS.length} rule heads: ${missing.join(" | ")}. The six numbered rules are the standing text; measuring ${standing.length} characters against a bound of ${STANDING_BOUND} is only a measurement once all six are in it.`);
+	assert(standing.length >= STANDING_FLOOR, `the standing text measures ${standing.length} characters, under the floor of ${STANDING_FLOOR}: that is not six rules, and a bound with no floor is met by an empty string.`);
+	assert(standing.length <= STANDING_BOUND, `the standing text sends ${standing.length} characters with every request of every project on this machine (about ${Math.round(standing.length / 4)} tokens), over the bound of ${STANDING_BOUND} by ${standing.length - STANDING_BOUND}. The file this replaces carried 13742, and 2185 of those characters were the two paragraphs that restated what the run-start notice reports about the process itself.`);
+
+	// The same measurement, now handed to a run: pi renders a custom section as a tag-wrapped part of the prompt and
+	// patches only the part that changed, so the text is only paid for once it stands in the sections of the run.
+	const event = { systemPromptOptions: { sections: {} } };
+	const handler = machineRulesSection(makeDeps({}));
+	await handler(event, { cwd: "/tmp" });
+	const written = (event.systemPromptOptions && event.systemPromptOptions.sections || {})[MACHINE_RULES_SECTION] || "";
+	assert(written.length, `the run-start handler wrote no standing text under the section name "${MACHINE_RULES_SECTION}": the event's sections carry ${Object.keys(event.systemPromptOptions.sections || {}).join(", ") || "(none)"}. pi renders a custom section as <name> newline content newline </name> and patches only the section that changed, so a standing text that is not in the sections of the run's prompt is a standing text nobody reads.`);
+	assert(written === standingMachineRules(), `the section "${MACHINE_RULES_SECTION}" carries ${written.length} characters while standingMachineRules() composes ${standingMachineRules().length}: two sources of one text means the number bounded above is not the number sent.`);
+
+	// The state between this row and the row that removes the installed copy: a machine that still reads the rules as
+	// a context file would otherwise be sent the same text twice, 8968 characters on top of the 13742 it already pays.
+	const carried = { systemPromptOptions: { sections: {}, contextFiles: [{ path: "/home/example/.pi/agent/AGENTS.md", content: standingMachineRules() }] } };
+	const logs = [];
+	await machineRulesSection(makeDeps({ log: (m) => logs.push(String(m)) }))(carried, { cwd: "/tmp" });
+	const added = Object.keys(carried.systemPromptOptions.sections).length;
+	assert(added === 0, `the section was added on top of a context file that already carries the standing rules: sections now hold ${added} part(s). One text paid for twice is how a transition costs 8968 characters a request; the run that already reads the rules from a file needs no section, and the row that deletes the file makes the section the only source again.`);
+	assert(logs.some((l) => /context file/.test(l)), `no log line says why the section was skipped; the lines read: ${logs.join(" | ") || "(none)"}. A silent skip is how a missing section gets mistaken for a working one.`);
+});

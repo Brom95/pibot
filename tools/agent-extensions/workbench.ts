@@ -2448,6 +2448,63 @@ export function codemodeModeNotice(deps: Deps, work: WorkState) {
 		};
 	};
 }
+
+// Row 1.1 of the-machine-rules-come-from-the-extension: the standing machine rules are composed here instead of read
+// from a file some installer copied into the machine beforehand. The section name becomes the tag pi renders
+// (<machine_rules> ... </machine_rules>), so it must match /^[a-z][a-z0-9_-]*$/ and cannot be "preamble"
+// (dist/core/system-prompt.js line 7). The empty composition below is the state row 1.1's Verify line asks to measure
+// first: a test that prints "standing text: 0 characters" says the composition was not skipped by accident.
+export const MACHINE_RULES_SECTION = "machine_rules";
+// Row 1.1 of the-machine-rules-come-from-the-extension: the standing machine rules are composed here rather than
+// copied into the machine by an installer. The blocks below are the six numbered rules of the text this repository
+// used to install as AGENTS.md in the agent directory, plus the two paragraphs rule 1 carries about this machine's
+// tool surface; row 1.2 takes those two paragraphs out, because the run-start notice above reports that surface live
+// and current by construction. pi renders a custom section as <machine_rules> newline content newline </machine_rules>,
+// diffs the sections a model already has against the desired ones, and patches only the part that changed
+// (dist/core/system-prompt.js lines 106-136); a section name must match the pattern in that file's line 7 and cannot
+// be "preamble". tools/agent-extensions/tool-surface-budget.test.mjs measures what this text costs every request of
+// every project on this machine, and prints the number against its bound.
+const MACHINE_RULES_BLOCKS: string[] = [
+	"1. **Work that changes what the application does goes through the OpenSpec workflow.** Behaviour the reader can feel is written down there before it is built: the proposal, the spec delta, the work, the archive. A comment, a typo or a note is not that. A task row is created with the context found while exploring it: the tool that adds a row carries the files it touches and the notes about it, and refuses a row that carries neither, because context written later is written from memory. The artifacts of a change go through that same tool, in the sections its instructions answer names for the kind, not through the session's file tools.",
+	"A session of this machine runs with `codemode` as its only way to call a tool, and every tool this repository registers is **deferred** there: the session is shown only pi's own `codemode` and `tool_search`. Measured 2026-11-18, that extension declares 0 characters over 0 tools and keeps 37 432 characters of tool text behind the deferral, where the same extension paid 30 593 characters over 7 declared tools against the bound of 34 000 before the rule. `tool_search` is the way to a tool the session was not shown: it lists what is registered on the machine and declares the one it finds for a call of its own, and a deferred tool answers a `codemode` script the moment it is registered, with no search at all. Before a session does through `bash` something a registered tool already answers, it asks `tool_search` what exists and uses what it finds. Absence from the tools a session is shown is not absence of the tool: assuming it is what a deferral makes cheap, so ask instead.",
+	"The tool that answers where this machine's own installed agent files - the extension, the skills and the rules file - came from is deferred in the same shape: it names the source checkout they came from, refuses as absent a checkout this machine does not hold rather than guessing a path, and prints one map line per installed file. A session working in another repository that finds a defect in an installed copy carries that answer's checkout path and map line in its own row notes: the fix belongs to the source, since the installed copy is what the next install replaces.",
+	"2. **Documentation and code are written in English; answers to the reader are in the reader's language.** That language is whatever he writes in; a term of art keeps its accepted form. Write a first version, then edit it as an editor edits, in as many passes as the text needs. Each pass cuts what stumbles the ear, leaves one thought in a sentence, and ends by reading the text back for sense. A sentence that sounds finished but says nothing, a fact buried under clauses, a number quoted without saying what it counts: the pass that made them is done again rather than typed. The first pass never goes out. A pass that loses a number, a name, a date, a path or a claim is an error, not an improvement: the fact goes back in other words. Length is not the goal; the instrument prints the character count as context (the reader's word, 2026-11-17). The skill writing-for-the-reader carries the order of the passes and the tell lists in both languages. tools/measure/prose-shape.mjs measures a draft and its final: sentence count, longest sentence, share above 25 words, and tell families with the lines they matched. The last pass is a proofread: spelling, the look of translated English, and register. A name this machine invented for its own part either names what the reader knows or is explained in that sentence. A question to the reader is one plain sentence whose options name what he recognises: the decision is his, and so is its vocabulary.",
+	"3. **After a change is archived, offer the reader a session analysis.** An open change is unfinished business: the reader's word of 2026-11-16 is that analyses come after the archive, when the whole change is visible end to end. While a change is open, a run that stops owes him the work record and an honest report of what waits on whose hand, not an analysis. From the analysis, offer the tool or the skill that would speed his work, and say what each improves and how that is checked. It also takes stock of what the session used - tools, skills, rules - and says whether each is kept, reworked, narrowed, widened or retired: new things alone are not an analysis, and reworking what exists is usually the finding worth having (the reader's word, 2026-11-17). What it names is the shape of the friction, not one project's name for it: the act that repeats in any similar project goes in, what only this machine has stays out. A tool triggered by a proper noun of one repository is a script, not a tool; its arguments let it travel. Measured 2026-11-16: one debugging analysis first described a reader of this project's own log lines; rewritten with the unit, the pattern and the window as arguments, the same reading answered any unit on any machine and found four bugs. A tool this repository adds goes into its workbench extension, where an existing description may be rewritten too; the skill review-agent-tools carries the checklist, and any measurement a claim rests on goes where the next review can re-run it. A check over the repository's work files must outlive that work: it reads a change with all rows closed as finished work, and when a file is missing it fails naming the directory it looked in. Measured 2026-11-18, the day a change closed its last row (6 of 6): the live check printed «OPEN ROWS READ 0 across 2 open change(s)» and died, because it asked only for open rows and the only open change had nothing left to do.",
+	"4. **A research step goes beyond the checkout.** Inside an OpenSpec change or on a plain request of the reader, search the internet. A fact the repository does not hold is one search away, and a guess about it costs more than the search. An empty search answer says nothing about the internet, so the evidence for a search claim names the engine swept and the status or error it returned. Measured 2026-11-17: the two engines this machine's search tool sweeps by default both returned nothing - one a 202 challenge page, one a page its parser read as empty - while a third engine the tool ships but does not enable answered five results in under a second.",
+	"5. **A test goes red before the code that turns it green.** Write the test that names the behaviour the row asks for, run it, and read it fail for the reason the row's Verify line expects; only then write the implementation. A test written after the code agrees with whatever the code does, so it cannot say what it would have caught, and the row it closes stands unguarded. A measurement that is not a test - a count, a log line, a document - says so in its Verify line, and its evidence quotes the number. The evidence under a closed row names the failure the test printed first, in the words it printed it. When the code the test targets is already in the tree, that failure is not quoted from memory: take the run again against the commit the change starts from (a worktree is enough), and name that commit, the file run and what the reproduction printed. Measured 2026-11-17: a row was about to close on a red remembered from an earlier run, and the reproduction printed something else - `1 failed | 17 passed (18)` against the crash `deps.surfaceRecords is not a function` the remembered words described. Measured 2026-11-15: the first three rows of agent-works-until-the-change-closes were written code-then-test, and their notes name no failing run.",
+	"6. **A script handed to a tool is passed as written, so the quoting inside it belongs to the writer.** JavaScript given to `codemode` is source, not a string: a template literal ends at the first backtick, and a here-document ends at the first line that matches its name. Text meant for another program - a commit message, a quoted sentence, a file's contents - is a separate value, never text folded into one. Measured 2026-11-14: a batch of six edits died on one backtick in a commit message. Measured again 2026-11-16: three calls were refused the same way, two on a string carrying quoted evidence, one on two edits aimed at one span. The same rule holds a measurement that changes code: read the text it means to replace from the file it is about to change, and when that text is absent the measurement refuses and says what it looked for. Measured that day: six runs of a mutation check whose anchor had been written from memory, against a file rewritten in the meantime - each printed a conclusion, and none measured anything. The same folding leaves a mark in a file: an escape a template literal needs around a dollar sign, left in a plain string, stands where the measured value should. Measured 2026-11-18: three closed rows of one change carried such a marker where a measured value should have stood, and were mended by hand afterwards. The writing tools now refuse a text that still carries the shape, naming the marker and where it stands."
+];
+
+export function standingMachineRules(): string { return MACHINE_RULES_BLOCKS.join("\n\n"); }
+
+// One phrase that only the standing rules carry, used to notice that a run was already handed them as a context file.
+const RULE_HEADS_FOR_DUPLICATE_CHECK = "Documentation and code are written in English";
+
+// Written on every run, not once per process: pi answers a changed section with a patch for that section alone, so
+// re-stating it is what lets a corrected rule reach a session already running instead of only the next one.
+export function machineRulesSection(deps: Deps) {
+	return async function onRunStart(event: any, _ctx: any): Promise<void> {
+		const options = event && event.systemPromptOptions;
+		const sections = options && options.sections;
+		if (!sections) {
+			deps.log("machine-rules-section: the run hands no mutable systemPromptOptions.sections, so the standing rules are not sent to this run");
+			return;
+		}
+		// The transition, until the row that withdraws the installed copy lands: a machine that still reads these rules
+		// as a context file (the installer wrote it at the agent directory) is sent the same text once, not twice -
+		// measured 2026-11-18, the standing composition is 8968 characters and the installed file carries 13742, so
+		// paying both is 8968 characters on every request of every project. The guard reads the content of the context
+		// files the run was handed (dist/core/system-prompt.js renderProjectContext, entries of { path, content }),
+		// so it also stands when a reader keeps rules of his own at that path.
+		const carried = (options.contextFiles || []).find((f: any) => String((f && f.content) || "").includes(RULE_HEADS_FOR_DUPLICATE_CHECK));
+		if (carried) {
+			deps.log("machine-rules-section: this run already reads the standing rules as a context file at " + String(carried.path || "(unnamed)") + ", so no section is added on top of it");
+			return;
+		}
+		sections[MACHINE_RULES_SECTION] = standingMachineRules();
+	};
+}
+
 // The longest directory path shared by every recorded source. For a one-line record that is the directory of that
 // one source, and the answer says so by naming the path it checked: the point is not a tidy repository root, it is
 // a path the reader can cd into, or an honest statement that it is not there.
@@ -3059,6 +3116,11 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// _prepareRun: every handler's message is pushed into the starting messages).
 		const modeNotice = codemodeModeNotice(deps, work);
 		pi.on("before_agent_start", async () => modeNotice());
+		// Row 1.1: the standing machine rules ride the run's prompt as one named section. Its own subscription, because
+		// it mutates systemPromptOptions.sections in place instead of injecting a message (docs/extensions.md,
+		// before_agent_start: collections are mutable, and later handlers see the change).
+		const rulesSection = machineRulesSection(deps);
+		pi.on("before_agent_start", async (event: any, ctx: any) => { await rulesSection(event, ctx); });
 		const brief = workBriefing(deps, work);
 		pi.on("before_agent_start", async (event: any, ctx: any) => {
 			// Row 3.1 of work-resumes-on-the-readers-word: a run begun by the human side of this conversation lifts a
