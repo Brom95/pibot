@@ -184,7 +184,7 @@ test("a count check that asked for zero and got it is not a wasted move (1.2)", 
 	// The shape: a check that proves an absence exits nonzero and prints 0, which is the wanted answer.
 	// Measured 2026-11-18 over this machine's own session: one of the nine wasted lines in the last-80 window
 	// was `grep -c "three passes"` printing 0 after the rule stopped carrying that phrase.
-	const c = call("bash", { command: "cd /repo && grep -c 'three passes' tools/agent-rules/AGENTS.md" });
+	const c = call("bash", { command: "cd /repo && grep -c 'three passes' vendor/legacy-rules/AGENTS.md" });
 	const out = run([user("prove the cap is gone"), c.line, resultOf(c.id, "bash", "0", true)]);
 	assert.equal(classify(out.first, out.results.get(c.id)), null, "the absence is the answer: " + classify(out.first, out.results.get(c.id)));
 	const rep = report(run([user("prove the cap is gone"), c.line, resultOf(c.id, "bash", "0", true)]).walked, 1);
@@ -196,7 +196,7 @@ test("a count check at the end of a chained command answers with its zero too (1
 	// Measured 2026-11-18 in the session's own wasted list: an installer run followed by `grep -c` printing 0.
 	// The nonzero exit belongs to the last segment, and so does the answer - the head of the output is the
 	// installer's own log, not a failure.
-	const c = call("bash", { command: "cd /repo && agent-env.sh check && grep -c 'three passes' tools/agent-rules/AGENTS.md" });
+	const c = call("bash", { command: "cd /repo && agent-env.sh check && grep -c 'three passes' vendor/legacy-rules/AGENTS.md" });
 	const out = run([user("prove the cap is gone"), c.line, resultOf(c.id, "bash", "installed .pi/agent/AGENTS.md\ninstalled npm:pi-lens 4.5.1\n0\n0\n0", true)]);
 	assert.equal(classify(out.first, out.results.get(c.id)), null, "the last segment asked for a count and printed zero: " + classify(out.first, out.results.get(c.id)));
 });

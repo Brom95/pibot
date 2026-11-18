@@ -178,9 +178,10 @@ test("the doors this machine never calls are registered undeclared, under one cl
 		);
 	});
 
-// Row 1.1 of the-machine-rules-come-from-the-extension. The standing machine rules were a file:
-// tools/agent-rules/AGENTS.md copied by tools/agent-environment/agent-env.sh to ${AGENT_DIR}/AGENTS.md, where the
-// installer owned it and reported installed / differs / unowned. Measured 2026-11-18 on that file: 13742 characters,
+// Row 1.1 of the-machine-rules-come-from-the-extension. The standing machine rules were a file: the repository
+// held the text and the environment layer installed a copy at the agent directory, owning it and reporting
+// installed / differs / unowned. That part left the layer's table in row 2.1, and row 2.3 withdrew the file. The
+// copy measured 13742 characters,
 // 2406 words, 76 sentences, of which 46 (61 percent) run past 25 words and the longest at 71 - the text about prose
 // shape broke its own rule about prose shape. 2185 characters of it, the two paragraphs rule 1 carries, restated what
 // the run-start notice reports live.

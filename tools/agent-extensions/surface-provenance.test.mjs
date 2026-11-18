@@ -42,7 +42,7 @@ function fixture() {
 	const src = mkdtempSync(join(tmpdir(), "provenance-src-"));
 	const inst = mkdtempSync(join(tmpdir(), "provenance-inst-"));
 	put(src, "tools/agent-extensions/workbench.ts", "SOURCE WORKBENCH\n");
-	put(src, "tools/agent-rules/AGENTS.md", "SOURCE RULES\n");
+	put(src, "vendor/legacy-rules/AGENTS.md", "SOURCE RULES\n");
 	put(src, "tools/agent-skills/keep/SKILL.md", "SOURCE SKILL\n");
 
 	put(inst, "extensions/workbench/index.ts", "SOURCE WORKBENCH\n");
@@ -67,7 +67,7 @@ function fixture() {
 		},
 		{
 			surface: "rules file",
-			path: put(inst, ".pibot-installed", `${join(inst, "AGENTS.md")}\t${sha("SOURCE RULES\n")}\t${join(src, "tools/agent-rules/AGENTS.md")}\n`),
+			path: put(inst, ".pibot-installed", `${join(inst, "AGENTS.md")}\t${sha("SOURCE RULES\n")}\t${join(src, "vendor/legacy-rules/AGENTS.md")}\n`),
 		},
 	];
 	return { src, inst, records };
@@ -129,7 +129,7 @@ test("the surface names the checkout it was installed from and each surface's ow
 		// The four states, each named by a line that carries both paths.
 		assert.match(body, /^.*same: .*extensions\/workbench\/index\.ts <- .*tools\/agent-extensions\/workbench\.ts$/m, `one file matching its source:\n${body}`);
 		assert.match(body, /^.*differs: .*skills\/keep\/SKILL\.md <- .*tools\/agent-skills\/keep\/SKILL\.md$/m, `one file edited after it was installed:\n${body}`);
-		assert.match(body, /^.*not installed: .*AGENTS\.md <- .*tools\/agent-rules\/AGENTS\.md$/m, `a record whose destination is not on disk:\n${body}`);
+		assert.match(body, /^.*not installed: .*AGENTS\.md <- .*vendor\/legacy-rules\/AGENTS\.md$/m, `a record whose destination is not on disk:\n${body}`);
 		assert.match(body, /^.*source gone: .*skills\/dropped\/SKILL\.md <- .*tools\/agent-skills\/dropped\/SKILL\.md$/m, `a record whose source left the checkout:\n${body}`);
 		// Measured live in another project on 2026-11-18: 18 of 23 extension lines and 7 of 13 skill lines named files
 		// neither the disk nor the checkout holds - history left in the record by an earlier install. Marked only
@@ -162,7 +162,7 @@ test("when the checkout is not on this machine the answer says absent and names 
 	// A machine that cloned the repository elsewhere, or a checkout since removed: the records still name the old
 	// path. An invented path would send a session to edit the wrong tree, so the answer must refuse instead.
 	const inst = mkdtempSync(join(tmpdir(), "provenance-inst-"));
-	const gone = "/nonexistent-checkout-of-this-machine/tools/agent-rules/AGENTS.md";
+	const gone = "/nonexistent-checkout-of-this-machine/vendor/legacy-rules/AGENTS.md";
 	const records = [{ surface: "rules file", path: put(inst, ".pibot-installed", `${join(inst, "AGENTS.md")}\t0000\t${gone}\n`) }];
 	try {
 		const { body } = await answer(records);

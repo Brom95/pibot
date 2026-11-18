@@ -1,15 +1,32 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "state": "paused",
+    "reason": "All three rows are closed with their measured evidence and the fix is committed (1ac0616, its tests taken red first); what remains is the archive, which is the reader's named word and not this side's to take. Until then this change holds no active goal, so the project's active goal belongs to the change still being worked.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T14:53:42Z",
+    "set_at": "2026-11-18T15:28:59Z",
     "set_by": "agent",
-    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T14:53:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "paused",
+        "reason": "All three rows are closed with their measured evidence and the fix is committed (1ac0616 with its tests taken red first); what remains is the archive, which is the reader's named word and not this side's to take. Until then this change holds no active goal, so the project's active goal belongs to the change still being worked.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T15:28:42Z",
+        "set_by": "the reader",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      }
+    ]
   },
   "tasks": {}
 }
