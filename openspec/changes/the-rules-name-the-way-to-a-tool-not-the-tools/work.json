@@ -1,12 +1,14 @@
 {
   "goal": {
-    "state": "blocked",
-    "reason": "Two of three rows are closed and committed (2c2f88b): the rules text names the way to a hidden tool and no tool name of this repository, and the surface-budget check was rewritten red-then-green (fail 1 with all eleven names standing in the rules, then tests 310, pass 310, fail 0). Row 2.1 is blocked from this side: its Verify line wants a pi process that began after the rewritten rules copy was written at 14:53, and the counts door reads only the process that calls it - this session is resumed under a transcript that records the older loadout (registered 11, declared 11, hidden 0). The reading belongs to the reader: he said he will start the new process himself. In that process one call to the surface-counts question answers it, and the row closes there.",
+    "state": "active",
+    "reason": "returned to active by the lifting of the block on row 2.1",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T12:10:12Z",
-    "set_by": "the reader",
+    "set_at": "2026-11-18T12:35:18Z",
+    "set_by": "agent",
+    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
     "left_row": "",
-    "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -14,6 +16,15 @@
         "at": "2026-11-18",
         "set_at": "2026-11-18T11:54:47Z",
         "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "blocked",
+        "reason": "Two of three rows are closed and committed (2c2f88b): the rules text names the way to a hidden tool and no tool name of this repository, and the surface-budget check was rewritten red-then-green (fail 1 with all eleven names standing in the rules, then tests 310, pass 310, fail 0). Row 2.1 is blocked from this side: its Verify line wants a pi process that began after the rewritten rules copy was written at 14:53, and the counts door reads only the process that calls it - this session is resumed under a transcript that records the older loadout (registered 11, declared 11, hidden 0). The reading belongs to the reader: he said he will start the new process himself. In that process one call to the surface-counts question answers it, and the row closes there.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T12:10:12Z",
+        "set_by": "the reader",
         "left_row": "",
         "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
       }
@@ -53,11 +64,43 @@
         "the live half is not measured: the counts door answers only about the process that calls it, and this session was resumed, so it reports 11 of 11 declared from its own transcript loadout",
         "a nested measurement attempt was tried and failed: pi --print --no-session asked to call the counts door once was killed by a 420-second timeout and printed nothing, so do not repeat that shape at that length - a fresh session of the reader is the cheaper reading",
         "what a new process must answer to close the row: registered 11 doors of this extension, 0 declared, 11 hidden, plus the rules text naming tool_search as the way"
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/codemode-mode-notice.test.mjs"
       ],
-      "block": {
-        "reason": "The live half of the Verify line needs a pi process that began after 14:53, when the rewritten rules copy was written: the counts door reads only its own process, and this session is resumed under a transcript that records its own older tool loadout (it answers registered 11, declared 11, hidden 0). The install half is already measured - the copy is byte-identical to tools/agent-rules/AGENTS.md.",
-        "whose": "the reader, in the new process he said he would start"
-      }
+      "notes": [
+        "the seam is the fake pi host workbench.wiring.test.mjs builds near line 441 (registerTool plus on capturing handlers); this fixture adds getSettings, getAllTools, getActiveTools and setActiveTools, which pi exposes and workbench.ts already reaches for through runtime checks near line 2900",
+        "the three counts come from deps.sessionToolInventory(), the same reading the surface-counts door refuses to print one half of; reuse it instead of writing a second inventory reading",
+        "the run-start handler in activate() already returns a message object with customType, content, display and details for the work briefing - that is the shape pi injects, and one handler returns one message, so the notice rides its own subscription",
+        "one notice per process belongs on WorkState beside briefedFor, not in a module-level variable, so a test can drive two runs and see the second answer quietly"
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/mode-visibility.test.mjs"
+      ],
+      "notes": [
+        "activate() calls buildTools(deps, host, work) with three arguments near line 2895; the mode is the fifth parameter, and this repository's name for the script-only mode is codemode-only while pi's setting value is the string only",
+        "the harness reading is pi.getSettings().codemode.mode, the same call pi's own codemode extension makes (dist/extensions/codemode/index.js line 11); a host that answers no getSettings keeps today's behaviour, so the wiring tests whose fake host carries only registerTool still get eleven deferred doors",
+        "the plain-tools fixture asserts the four doors deferred by hand at their own definitions: agent_surface, openspec_install_state, openspec_install_update, openspec_project"
+      ]
+    },
+    "3.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-rules/AGENTS.md",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
+      ],
+      "notes": [
+        "pi hides the declarations of active DIRECT tools in mode only, not of deferred ones (prepareCodemodeLoadout in dist/extensions/codemode/tool.js near line 284), so a door the model-side finding call loads is declared in full: the withdrawal removes the finding call itself, not what it loads",
+        "the removal goes through pi.setActiveTools with the declared set read from pi.getActiveTools() and filtered; docs/extensions.md says calling it inside before_agent_start has the same effect as editing that run's selected tools",
+        "the way assertion splits the rules text on end-of-sentence punctuation and needs one sentence carrying both searchTools and /shell|bash/i; the paragraph to edit begins 'A session of this machine runs with' and is the one row 1.2 rewrote",
+        "the installed copy is written by: bash tools/agent-environment/agent-env.sh install --repo-dir /media/brom/storage/Projects/personal/pibot; the root ./install.sh refuses to run from under the bridge"
+      ]
     }
   }
 }

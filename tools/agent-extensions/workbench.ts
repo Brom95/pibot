@@ -94,6 +94,13 @@ export type Deps = {
 	 * remembered path twice in two `cd` attempts and both were wrong. The default reads the installer's own files
 	 * and answers null when the machine says nothing; the answer then says it located nothing, and no remembered
 	 * path is printed. */
+	/** What the harness reports for its own tool mode: pi's `codemode.mode`, "on" or "only". Empty when the
+	 * host answers nothing (rows 3.1 to 3.3 of the-rules-name-the-way-to-a-tool-not-the-tools). activate()
+	 * replaces the default with the live reading of the process. */
+	sessionMode: () => string;
+	/** Replace the set of tools the harness declares to the model, through pi.setActiveTools. False when the
+	 * host offers no such call, which is what an old pi and a test host both answer. */
+	setDeclaredTools: (names: string[]) => boolean;
 	harnessInstall: () => { version: string; versionFile: string; binPath: string; packageDir: string } | null;
 };
 
@@ -209,6 +216,8 @@ export function defaultDeps(): Deps {
 			];
 		},
 		sessionToolInventory: () => null,
+		sessionMode: () => "",
+		setDeclaredTools: () => false,
 		harnessInstall: () => readManagedPiInstall(),
 		// Keyed by the working directory, not by pi's session file: a raised session may be resumed under a
 		// new file name, and a guard that disarms itself at the moment it is needed guards nothing. Two chats
@@ -481,10 +490,10 @@ async function upstreamFacts(deps: Deps) {
  * (change-work-continuity) reads the same value, so the door that hands the next task and the loop that
  * hands it again cannot disagree about which change a run is working in.
  */
-export type WorkState = { heldChange: string; briefedFor: string; sawDoorCall: boolean; declaredRest: boolean };
+export type WorkState = { heldChange: string; briefedFor: string; sawDoorCall: boolean; declaredRest: boolean; modeNoticed: boolean };
 
 export function makeWorkState(): WorkState {
-	return { heldChange: "", briefedFor: "", sawDoorCall: false, declaredRest: false };
+	return { heldChange: "", briefedFor: "", sawDoorCall: false, declaredRest: false, modeNoticed: false };
 }
 
 // What the settle boundary hands the decision, as plain data: where the run works, which change this session
@@ -938,6 +947,17 @@ const openspecSetupNamespace = {
 // The mode a session of this machine runs in, and the only one the exposure rule below answers for today:
 // "codemode-only" is a session whose tool calls go through a codemode script, which is how the bridge starts
 // every pi process it owns. Passing any other word asks for the doors as their own definitions set them.
+// The mode name this repository's exposure rule answers for, and the map from pi's own setting onto it
+// (decision 1 of the-rules-name-the-way-to-a-tool-not-the-tools). pi spells the script-only mode "only" in
+// codemode.mode; a host that answers nothing keeps the surface written for that mode, which is what this machine
+// runs today. "plain-tools" is the mode the mode-visibility test already keeps: nothing here changes for it.
+export const SCRIPT_ONLY_MODE = "codemode-only";
+// pi's own model-side finding call, declared by `defaultTools: ["+tool_search"] on this machine.
+export const MODEL_SIDE_FINDING_CALL = "tool_search";
+export function modeFromHarness(raw: string): string {
+	return raw === "on" ? "plain-tools" : SCRIPT_ONLY_MODE;
+}
+
 export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), work: WorkState = makeWorkState(), mode: string = "codemode-only") {
 	// The lines about the record itself that every answer reading it says in the same words: whether it is
 	// there, what it complains about, which of its entries name no row of the checklist.
@@ -2336,23 +2356,98 @@ function surfaceCountsAnswer(deps: Deps): ReturnType<typeof textResult> {
 			: "the harness answers neither question: it gives no registered list and no declared list";
 		return textResult(`agent_surface counts: refused - ${halves}. One count printed without the other reads like the whole surface, so neither number is given. The two readings this answer needs are pi.getAllTools() and pi.getActiveTools() (docs/extensions.md, "pi.getActiveTools() / pi.getAllTools()").`, { refused: inv ? "half an inventory" : "no inventory" });
 	}
-	const dir = agentSurfaceInfo().dir;
-	const ours = dir ? inv.registered.filter((t) => String(t.source || "").startsWith(dir)) : inv.registered;
-	const shownSet = new Set(inv.declared.map((n) => String(n)));
-	const shown = ours.filter((t) => shownSet.has(t.name));
-	const hidden = ours.filter((t) => !shownSet.has(t.name));
+	const reading = surfaceReading(deps) as { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; dir: string };
 	const list = (items: { name: string }[]) => items.map((t) => t.name).join(", ");
 	const lines = [
 		"agent_surface counts, read from this process and not from the machine:",
-		`this extension registered ${ours.length} doors${dir ? ` from ${dir}` : ""}: ${list(ours)}`,
-		`declared to this session ${shown.length}: ${list(shown)}`,
-		`hidden from the model, registered and not declared ${hidden.length}: ${hidden.length ? list(hidden) : "(none)"}`,
+		`this extension registered ${reading.ours.length} doors${reading.dir ? ` from ${reading.dir}` : ""}: ${list(reading.ours)}`,
+		`declared to this session ${reading.shown.length}: ${list(reading.shown)}`,
+		`hidden from the model, registered and not declared ${reading.hidden.length}: ${reading.hidden.length ? list(reading.hidden) : "(none)"}`,
 		harnessInstallLine(deps),
 		"A deferred door is callable from a codemode script the moment it is registered, and tool_search declares it for the next call only while it is not already active. A session resumed under an older transcript restores the older declared set, which is why this answer names the two numbers instead of one.",
 	];
-	return textResult(lines.join("\n"), { registered: ours.length, declared: shown.length, hidden: hidden.map((t) => t.name), from: dir });
+	return textResult(lines.join("\n"), { registered: reading.ours.length, declared: reading.shown.length, hidden: reading.hidden.map((t) => t.name), from: reading.dir });
 }
 
+// The surface of this repository inside this process: the doors this extension registered, which of them the model was
+// declared, and which are hidden. One reading for both answers that speak about it - the surface-counts door and the
+// mode notice below - so the two can never hand a session different numbers about one and the same process.
+function surfaceReading(deps: Deps): { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[]; dir: string } | null {
+	const inv = deps.sessionToolInventory();
+	if (!inv || !inv.registered || !inv.declared) return null;
+	const dir = agentSurfaceInfo().dir;
+	const ours = dir ? inv.registered.filter((t) => String(t.source || "").startsWith(dir)) : inv.registered;
+	const shownSet = new Set(inv.declared.map((n) => String(n)));
+	return {
+		ours,
+		shown: ours.filter((t) => shownSet.has(t.name)),
+		hidden: ours.filter((t) => !shownSet.has(t.name)),
+		dir,
+	};
+}
+
+// Rows 3.1 and 3.3 of the-rules-name-the-way-to-a-tool-not-the-tools.
+//
+// A session whose harness routes every tool call through a script is nowhere told so: it is shown one call, it sees
+// the shell inside that call, and it redoes in the shell the work a registered door already answers. The notice is
+// handed at the start of a run, once per process, and carries the mode in the harness's own word, the names this
+// process holds hidden, the way a script reaches them, and the three counts of the reading above.
+//
+// The withdrawal is the other half of the row. pi hides the declarations of active `direct` tools in mode "only" but
+// not of `deferred` ones (prepareCodemodeLoadout, dist/extensions/codemode/tool.js near line 284), so the model-side
+// finding call is the one thing that can put this extension's door text back into every later request: measured
+// 2026-11-18 in one session of this bridge, a single call to it declared all eleven doors, and the counts of that
+// process then answered "declared to this session 11" and "hidden 0" - 37432 characters back where the deferral had
+// put them out of the request, while a script in the same session reached doors that had never been declared at all.
+function modeNoticeText(
+	reading: { ours: { name: string }[]; shown: { name: string }[]; hidden: { name: string }[] },
+	findingCallWithdrawn: boolean,
+): string {
+	return [
+		`This session runs in pi's ${SCRIPT_ONLY_MODE} tool mode (codemode.mode "only"): every tool call this agent makes goes through a codemode script, and a tool call written as a call of its own is not executed.`,
+		`Surface of this repository as this process reports it: registered ${reading.ours.length}, declared to the model ${reading.shown.length}, hidden ${reading.hidden.length}.`,
+		`Ready-made tools the model is not shown - call one inside a script as tools.<name>({ ... }): ${reading.ours.map((t) => t.name).join(", ")}. describeTool("<name>") answers the arguments of one, ALL_TOOLS lists every tool a script can call, and searchTools("<question>") ranks them; all three answer from inside the script and declare nothing to the model.`,
+		"A ready-made tool comes before redoing its work in bash: the shell is the last resort, not the first call of a run.",
+		findingCallWithdrawn
+			? `The model-side finding call ${MODEL_SIDE_FINDING_CALL} was withdrawn from this session's declared tools, because every tool it would load is already callable from a script.`
+			: `The model-side finding call ${MODEL_SIDE_FINDING_CALL} is still declared: this harness answers no call to change the declared set.`,
+	].join("\n\n");
+}
+
+// Row 3.3, applied on every run of such a session: a resumed session restores the declared set its own transcript
+// carries, so the finding call comes back and is taken out again rather than remembered as gone.
+function withdrawModelSideFindingCall(deps: Deps): boolean {
+	const inv = deps.sessionToolInventory();
+	if (!inv || !inv.declared || inv.declared.indexOf(MODEL_SIDE_FINDING_CALL) < 0) return false;
+	const kept = inv.declared.filter((n: string) => n !== MODEL_SIDE_FINDING_CALL);
+	if (!deps.setDeclaredTools(kept)) {
+		deps.log(`codemode-mode-notice: the harness declares ${MODEL_SIDE_FINDING_CALL} to a ${SCRIPT_ONLY_MODE} session and answers no setActiveTools, so the declared set stands as it is`);
+		return false;
+	}
+	deps.log(`codemode-mode-notice: ${MODEL_SIDE_FINDING_CALL} was withdrawn from the declared tools of a ${SCRIPT_ONLY_MODE} session; every tool it loads is callable from a script`);
+	return true;
+}
+
+export function codemodeModeNotice(deps: Deps, work: WorkState) {
+	return async function onRunStart(): Promise<Record<string, unknown> | undefined> {
+		if (deps.sessionMode() !== "only") return undefined;
+		// The withdrawal first: the counts the notice carries are then the counts of the session as it now stands.
+		const withdrawn = withdrawModelSideFindingCall(deps);
+		if (work.modeNoticed) return undefined;
+		const reading = surfaceReading(deps);
+		if (!reading) return undefined;
+		work.modeNoticed = true;
+		deps.log(`codemode-mode-notice: a ${SCRIPT_ONLY_MODE} session was handed its mode with ${reading.ours.length} tool names and the counts ${reading.ours.length}/${reading.shown.length}/${reading.hidden.length}`);
+		return {
+			message: {
+				customType: "codemode-mode-notice",
+				content: modeNoticeText(reading, withdrawn),
+				display: false,
+				details: { mode: "only", registered: reading.ours.length, declared: reading.shown.length, hidden: reading.hidden.length, finding_call_withdrawn: withdrawn },
+			},
+		};
+	};
+}
 // The longest directory path shared by every recorded source. For a one-line record that is the directory of that
 // one source, and the answer says so by naming the path it checked: the point is not a tidy repository root, it is
 // a path the reader can cd into, or an honest statement that it is not there.
@@ -2891,7 +2986,34 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 	// One session's memory of which change it is working on: the work door writes it, the loop at the settle
 	// boundary reads it, and the two cannot disagree about which change a run concerns.
 	const work = makeWorkState();
-	for (const tool of buildTools(deps, host, work)) pi.registerTool(tool);
+	// Rows 3.1 to 3.3 of the-rules-name-the-way-to-a-tool-not-the-tools: three readings of the harness this process
+	// runs under, wired before the doors are built because two of them decide what gets built. The mode is pi's own
+	// setting, the surface is the two tool lists pi answers, and the declared set is something an extension is allowed
+	// to change (docs/extensions.md, pi.getActiveTools() / pi.getAllTools() / pi.setActiveTools()). A host that answers
+	// nothing keeps the surface this repository registers today, which is what the wiring tests whose fake host carries
+	// only registerTool depend on.
+	deps.sessionMode = () => {
+		try {
+	// SAFETY: pi's host interface does not declare getSettings yet (docs/extensions.md names it, and
+		// pi's own codemode extension calls it); the call site checks that it is a function before calling it,
+		// so the cast only describes what that check enforces.
+		const host = pi as unknown as { getSettings?: () => { codemode?: { mode?: string } } | undefined };
+			return typeof host.getSettings === "function" ? String(host.getSettings()?.codemode?.mode ?? "") : "";
+		} catch {
+			return "";
+		}
+	};
+	deps.setDeclaredTools = (names: string[]) => {
+// SAFETY: same host interface, same runtime check - pi documents setActiveTools as an extension
+		// call and older hosts answer without it, which deps.setDeclaredTools reports as false.
+		const host = pi as unknown as { setActiveTools?: (names: string[]) => void };
+		if (typeof host.setActiveTools !== "function") return false;
+		host.setActiveTools(names);
+		return true;
+	};
+	// Decision 1: the exposure rule follows the mode the harness reports, not a name this repository keeps to itself.
+	// On this machine codemode.mode is "only", the mode every door here is registered deferred under.
+	for (const tool of buildTools(deps, host, work, modeFromHarness(deps.sessionMode()))) pi.registerTool(tool);
 	// Row 3.2: what this process was actually shown. A session resumed under its own transcript restores the tool
 	// loadout recorded there - measured 2026-11-18 in the process restarted for row 2.2, where all ten doors were
 	// still declared and `tool_search` answered "No matching tools found." to four queries including the exact tool
@@ -2931,6 +3053,12 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		});
 		// A session's first run in a project holding an open change is handed the state of that work, unasked, so
 		// a fresh context window does not spend its first turns rediscovering what the checklist already says.
+		// Rows 3.1 and 3.3: the mode reports itself at the start of a run, once per process, and pi's model-side finding
+		// call is taken out of the declared set of every run of such a session. Registered as its own subscription
+		// because one run-start handler injects one message, and pi keeps the message of each (agent-session.js,
+		// _prepareRun: every handler's message is pushed into the starting messages).
+		const modeNotice = codemodeModeNotice(deps, work);
+		pi.on("before_agent_start", async () => modeNotice());
 		const brief = workBriefing(deps, work);
 		pi.on("before_agent_start", async (event: any, ctx: any) => {
 			// Row 3.1 of work-resumes-on-the-readers-word: a run begun by the human side of this conversation lifts a

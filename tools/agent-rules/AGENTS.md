@@ -16,14 +16,22 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    door's `instructions` answer names for the kind, and not through the session's file tools.
 
    A session of this machine runs with `codemode` as its only way to call a tool, and every tool this repository
-   registers is **deferred** there: the session is shown only pi's own `codemode` and `tool_search`. Measured
+   registers is **deferred** there. The session is shown one call, and it is shown no tool this repository
+   registered. Measured
    2026-11-18, that extension declares 0 characters over 0 tools and keeps 37 432 characters of tool text behind the
    deferral, where the same extension paid 30 593 characters over 7 declared tools against the bound of 34 000 before
-   the rule. `tool_search` is the way to a tool the session was not shown: it lists what is registered on the machine
-   and declares the one it finds for a call of its own, and a deferred tool answers a `codemode` script the moment it
-   is registered, with no search at all. Before a session does through `bash` something a registered tool already
-   answers, it asks `tool_search` what exists and uses what it finds. Absence from the tools a session is shown is not
-   absence of the tool: assuming it is what a deferral makes cheap, so ask instead.
+   the rule. The extension now says the mode out loud. At the start of a run it hands the session the mode it runs in,
+   the names of the tools it was not shown, and the counts of its own surface. It also takes pi's model-side finding
+   call out of what such a session is declared, and that is a measured saving rather than tidiness: one call to that
+   finding call declared every deferred tool of one extension and put 37 432 characters of tool text back into every
+   later request of the session (measured 2026-11-18), while a script in the same session was already calling tools it
+   had never been shown.
+
+   The way to a tool the session was not shown lives inside the script. ALL_TOOLS lists what a script can call,
+   searchTools ranks that list, and describeTool answers the arguments of one; none of the three declares anything to
+   the model. Before a session reaches for `bash`, it asks searchTools what a script can already do, because a
+   ready-made tool comes before the shell. Absence from the tools a session is shown is not absence of the tool, and
+   assuming it is what a deferral makes cheap.
 
    The tool that answers where this machine's own installed agent files - the extension, the skills, the rules file -
    came from is deferred in the same shape: it names the source checkout they came from, refuses as absent a checkout

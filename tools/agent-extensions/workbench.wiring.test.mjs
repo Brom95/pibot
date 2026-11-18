@@ -149,8 +149,8 @@ test("and it subscribes to the events its guards and its settle probe need", () 
 	});
 	assert.deepEqual(
 		events.sort(),
-		["agent_before_settle", "agent_end", "agent_settled", "before_agent_start", "tool_call"],
-		"tool_call for the two pointers, before_agent_start for the work briefing, agent_end and agent_before_settle and agent_settled for the settle events whose arrival the loop and the probe write down"
+		["agent_before_settle", "agent_end", "agent_settled", "before_agent_start", "before_agent_start", "tool_call"],
+		"tool_call for the two pointers; before_agent_start twice, once for the mode notice of row 3.1 and once for the work briefing, because one run-start handler injects one message; and agent_end, agent_before_settle, agent_settled for the settle events whose arrival the loop and the probe write down"
 	);
 });
 

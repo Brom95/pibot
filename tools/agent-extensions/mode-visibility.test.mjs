@@ -6,7 +6,7 @@
 // function of the mode rather than of the door - design.md decision 4.
 import test from "node:test";
 import assert from "node:assert";
-import { makeDeps, makeWorkState, makeHostRestartState, buildTools } from "./workbench.ts";
+import { makeDeps, makeWorkState, makeHostRestartState, buildTools, default as activate } from "./workbench.ts";
 
 test("a codemode-only session is handed no declared door of this extension", () => {
 	const doors = buildTools(makeDeps({}), makeHostRestartState(), makeWorkState());
@@ -43,4 +43,33 @@ test("a session in another mode keeps the exposure the doors carry today", () =>
 	);
 	const declared = doors.filter((t) => t.exposure !== "deferred").map((t) => String(t.name));
 	assert.strictEqual(declared.length, 7, "declared in another mode: " + declared.join(", "));
+});
+
+// Row 3.2 of the-rules-name-the-way-to-a-tool-not-the-tools: the mode these doors follow is the harness's own, read at
+// registration, and not a name this repository keeps to itself. pi spells the script-only mode "only" in codemode.mode;
+// activate() maps that onto this repository's "codemode-only", and any other value onto the plain-tools fixture above.
+// A host that answers nothing keeps today's surface, which is what the wiring tests whose fake host carries only
+// registerTool depend on.
+test("the mode the exposure rule follows is read from the harness, not defaulted in the code", () => {
+	const surfaces = {};
+	const hosts = {
+		only: { registerTool: () => undefined, on: () => undefined, getSettings: () => ({ codemode: { mode: "only" } }) },
+		on: { registerTool: () => undefined, on: () => undefined, getSettings: () => ({ codemode: { mode: "on" } }) },
+		unknown: { registerTool: () => undefined, on: () => undefined },
+	};
+	for (const name of Object.keys(hosts)) {
+		const host = hosts[name];
+		const built = [];
+		host.registerTool = (t) => built.push({ name: String(t.name), exposure: String(t.exposure || "direct") });
+		activate(host, makeDeps({ log: () => {} }));
+		surfaces[name] = {
+			deferred: built.filter((t) => t.exposure === "deferred").map((t) => t.name).sort(),
+			declared: built.filter((t) => t.exposure !== "deferred").map((t) => t.name).sort(),
+		};
+	}
+	const handDeferred = ["agent_surface", "openspec_install_state", "openspec_install_update", "openspec_project"];
+	assert.strictEqual(surfaces.only.deferred.length, 11, "a host reporting codemode.mode only got " + surfaces.only.deferred.length + " deferred doors of 11; declared: " + surfaces.only.declared.join(", "));
+	assert.deepStrictEqual(surfaces.on.deferred, handDeferred, "a host reporting codemode.mode on deferred the doors its own definitions defer by hand; expected " + handDeferred.join(", ") + ", got " + surfaces.on.deferred.join(", "));
+	assert.strictEqual(surfaces.on.declared.length, 7, "a host reporting codemode.mode on declared " + surfaces.on.declared.length + " doors, where its own definitions declare 7: " + surfaces.on.declared.join(", "));
+	assert.strictEqual(surfaces.unknown.deferred.length, 11, "a host naming no mode got " + surfaces.unknown.deferred.length + " deferred doors; the surface this repository registers today is the fallback: " + surfaces.unknown.declared.join(", "));
 });

@@ -149,9 +149,14 @@ test("the doors this machine never calls are registered undeclared, under one cl
 			`${named.length} of ${hidden.length} hidden tool names still stand in the machine-wide rules at ${RULES_FILE.pathname}: ${named.join(", ")}. Those names belong to one repository and travel into every project this machine installs the rules into, where they go stale the day a door is added or dropped; the standing text is to name the call that finds a hidden tool instead, and the names belong in the code that registers it.`,
 		);
 		const sentences = rules.split(/(?<=[.!?])\s+/);
-		const namesTheWay = sentences.some((s) => s.includes("tool_search") && /shell|bash/i.test(s));
+		// Row 3.3: the way named in the standing text is the one that answers from inside the script. A codemode-only
+		// session is not declared the model-side finding call at all - the run-start guard withdraws it - so naming that
+		// call in the rules would send a session looking for a tool it is no longer shown. The script-side readings answer
+		// with no declaration: measured 2026-11-18, searchTools answered a hidden door of this extension with its full
+		// description, and ALL_TOOLS listed 27 script-callable tools in the same script.
+		const namesTheWay = sentences.some((s) => /searchTools|describeTool|ALL_TOOLS/.test(s) && /shell|bash/i.test(s));
 		assert(
 			namesTheWay,
-			`the machine-wide rules at ${RULES_FILE.pathname} never say in one sentence both which call finds a tool the session was not shown (tool_search) and that asking it comes before a shell does the same work. A session shown only pi's own codemode and tool_search will reach for the shell it can see instead of the tool it cannot, and pi warns only ONCE when neither tool_search nor codemode is active.`,
+			`the machine-wide rules at ${RULES_FILE.pathname} never say in one sentence both which call inside a script finds a tool the session was not shown (searchTools, describeTool, ALL_TOOLS) and that asking it comes before a shell does the same work. A codemode-only session is not declared the model-side finding call at all (the run-start guard withdraws it), so the standing text that names that call sends the session looking for a tool it is no longer shown, and it reaches for bash inside the script instead of the ready-made tool it cannot see.`,
 		);
 	});
