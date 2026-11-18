@@ -1,0 +1,89 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs"
+      ],
+      "notes": [
+        "Sighting: 5 of the 8 wasted moves in the last-80 window of this machine's own transcript were send-backs - calls 3325, 3330, 3333 and 3345 answered 'RETRYABLE' or 'RE-READ REQUIRED', and call 3330 answered 'PARTIAL APPLY'. Copy those result texts from the transcript into the fixtures; do not write them from memory.",
+        "wastedReason(call, result, inFlight) is the single place the classes are chosen (report() and the per-window count both call it), so the new class goes there and nowhere else.",
+        "The class is printed in its own line and kept out of the wasted count, in the shape expectedAbsence already uses; a subtotal inside the wasted count would not be what a report quotes.",
+        "The harness words its send-backs in prose, not in a flag, so the match list is a dated table next to the class: RETRYABLE, RE-READ REQUIRED, PARTIAL APPLY. If the harness rewords, the call falls back to 'tool reported an error', which is today's behaviour."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "openspec/changes/the-machine-names-its-own-moves/research-counter-classes-2026-11-18.md"
+      ],
+      "notes": [
+        "Do not overwrite the previous reading: the archived change's note keeps the 48-against-40 twelve-window comparison, and this note holds the new pair. A corrected number with nothing beside it teaches nothing.",
+        "The transcript is the newest jsonl under ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/, named in full at the head of the note; quote a figure with the call count of the moment it was taken, because a live transcript moves under the reading."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/measure/session-scan.mjs",
+        "tools/measure/session-scan.test.mjs",
+        "tools/measure/callwindow-probe.mjs"
+      ],
+      "notes": [
+        "The numbering must be the same numbering the wasted list prints, or a '#N' quoted in a report and a '#N' asked for mean different calls.",
+        "Delete tools/measure/callwindow-probe.mjs in the same commit that adds the option: it is a second untested walk over the same record, and the review checklist says a measurement lives where the next review can re-run it.",
+        "The archived evidence in openspec/changes/archive/2026-11-18-counters-name-what-they-count/tasks.md is the acceptance quote: the command must print the same command line and the same refusal text."
+      ]
+    },
+    "3.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/workbench.wiring.test.mjs"
+      ],
+      "notes": [
+        "Sightings: three closed rows of the archived change needed their evidence repaired afterwards - two in commit ffde67f, one in commit 638ac26. Take the marker shape out of those two commits' diffs and put it in the fixture verbatim; it is a template-literal escape left inside a plain string, printed as a dollar-brace-quote run.",
+        "Keep the pattern list narrow on purpose. A broad rule over any dollar-brace would refuse code samples, shell substitutions and the guard's own documentation; the list is a table that grows from a named sighting, the way VERBAL_NOUN_STOPS grows in tools/measure/prose-shape.mjs."
+      ]
+    },
+    "3.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/measure/tool-surface.mjs"
+      ],
+      "notes": [
+        "Same shape as the two existing guards: memory per process, first attempt refused, an identical repeat runs. A false refusal then costs one call and cannot wedge a run.",
+        "bash is left out deliberately: the archived change's row on chained shell lines showed how unreliable splitting one line is, and a marker inside a commit message wants a different fix.",
+        "Re-take the surface with: node tools/measure/tool-surface.mjs"
+      ]
+    },
+    "4.1": {
+      "files": [
+        "tools/agent-extensions/openspec-core.test.js",
+        "tools/agent-extensions/openspec-core.js"
+      ],
+      "notes": [
+        "Sighting: the day the previous change reached six rows of six closed, its live check failed with 'at least one row was read out of a real checklist', because it filtered for open rows only. The repair made in commit 53469a6 is pinned by this row rather than left as an unowned fix.",
+        "Keep both halves: finished work is read whole, a wrong path fails naming the directory. Without the second half a moved directory would look like finished work."
+      ]
+    },
+    "5.1": {
+      "files": [
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "Sentence for the rule about measurements and checks: a check that reads the project's own work files may not require the work to be unfinished - read the finished artifact whole, or say the work is done and pass. Sentence for rule 6: text meant for a file is a value, and an unresolved substitution marker is part of that text, not only a quoting hazard - the form sighted three times was a template-literal escape left in a plain string.",
+        "The installed copy under the agent directory is replaced by the installer, which stays the reader's command; report the differing state rather than installing on the side."
+      ]
+    },
+    "5.2": {
+      "files": [
+        "tools/agent-skills/openspec-artifact-writing/SKILL.md",
+        "tools/agent-rules/AGENTS.md"
+      ],
+      "notes": [
+        "This is guidance, not enforcement: the number the next review re-measures is whether the red run quoted by a detector row names a source document, and today that number is 1 of 3.",
+        "Keep the skill's own shape: it states duties, not commands, and it must not name paths of this repository, since the skill is installed machine-wide for every project."
+      ]
+    }
+  }
+}
