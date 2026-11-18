@@ -312,3 +312,117 @@ SHALL be replaced by the quoted one before the row that adds it closes.
 - **WHEN** the row's evidence quotes the failing test
 - **THEN** it names the document the fixture was copied from, so a later reader can open that document and see the
   shape the test now pins
+
+### Requirement: The standing machine rules arrive from the extension that runs the session
+
+The system SHALL compose the standing machine rules inside the extension every pi process of the machine loads, and
+SHALL deliver them to a session as a named part of the prompt the harness can diff and replace. The rules SHALL NOT
+depend on a file some installer copied into the machine beforehand.
+
+#### Scenario: A session starts with no rules file installed
+
+- **WHEN** a pi process of this machine starts a run in a machine state where no rules file exists at the agent
+  directory
+- **THEN** the session is still shown the standing machine rules, as the same named prompt section the extension
+  writes, and the harness reports that section among the parts of its prompt
+
+#### Scenario: The standing text changes between two runs
+
+- **WHEN** a session already running is handed a standing text that differs from the one it has
+- **THEN** the harness patches only that part of the prompt rather than replaying the whole prompt to the model
+
+### Requirement: The standing rules are measured as they are composed
+
+The system SHALL state the standing rules as one text the tests measure as they ship: a bound on its size, a bound on
+the share of its sentences that run long, and an assertion that it names the way to a tool the session was not shown
+beside the shell that way comes before. Neither number SHALL be read out of a file the installer owns.
+
+#### Scenario: The standing text grows past its bound
+
+- **WHEN** the composed standing text exceeds the bound the surface check states
+- **THEN** the check fails naming the measured character count and the bound, and the text does not ship
+
+#### Scenario: The standing text goes stale against the live surface
+
+- **WHEN** the standing text describes tools or counts of the machine surface that the run-start message also reports
+- **THEN** the standing text carries no such copy: the mode, the tool names and the counts come from the message the
+  process writes about itself
+
+### Requirement: The installer writes no rules file into the agent directory
+
+The installer of this repository SHALL NOT copy or own a rules file at the agent directory, and its check SHALL NOT
+report one. A file at that path belongs to whoever put it there.
+
+#### Scenario: A reader keeps his own rules file
+
+- **WHEN** a file named AGENTS.md sits at the agent directory and this repository's installer runs over it
+- **THEN** the installer neither reads it, reports it, nor rewrites it
+
+#### Scenario: The machine used to have the installed copy
+
+- **WHEN** the installed copy is removed from a machine that had it
+- **THEN** the installer's check answers that nothing is missing, and a pi process started afterwards still reads the
+  standing rules from the extension
+
+### Requirement: The machine rules name the way to a tool, not the tools of one repository
+
+The system SHALL carry, in the machine-wide rules text every session of this machine reads, one named way to reach a
+tool that is registered on the machine and not declared to the session, and SHALL NOT list such tools by the names
+one repository gave them. The rules SHALL state that a session is to ask that way for tools before it does through
+a shell work that a registered tool already answers.
+
+#### Scenario: A registered tool is hidden from the model
+
+- **WHEN** a tool registered on this machine is not declared to a session
+- **THEN** the standing rules text names the call that finds it, and no name of that tool appears in that text
+
+#### Scenario: A session is about to rebuild a tool in a shell
+
+- **WHEN** the standing rules text is read by a session about to run a shell command answering something a
+  registered tool answers
+- **THEN** the rules tell it to ask for tools first, and name that asking as the step before the shell rather than
+  an alternative to it
+
+#### Scenario: A list of names is withdrawn from the standing text
+
+- **WHEN** the rules stop naming the tools of one repository
+- **THEN** the figures saying what each hidden tool costs or saves every request stay in the standing text or in
+  the change that withdrew the list, so the withdrawal reads as a measured trim and not as a lost fact
+
+### Requirement: A session is told which tool mode it runs in
+
+The system SHALL tell a session whose harness runs every tool call through a script what that mode is, at the start of
+a run, and SHALL name in the same message the tools the repository registers that the model is not shown, the way a
+script calls them, and the counts the process reports for its own surface. A session in another mode SHALL NOT be
+handed that message.
+
+#### Scenario: A codemode-only run begins
+
+- **WHEN** a session whose harness reports the script-only tool mode begins a run
+- **THEN** the session is handed a message naming that mode, naming the registered tools of this repository that the
+  model is not shown, and stating as three numbers how many tools that repository registers, how many are declared to
+  the model and how many are hidden
+
+#### Scenario: A run begins in another mode
+
+- **WHEN** a session whose harness does not report the script-only tool mode begins a run
+- **THEN** no mode message is handed to it, and the tools of that repository keep the reach their own definitions
+  declare
+
+### Requirement: A script-only session is not declared a model-side finding call
+
+The system SHALL keep the model-side tool-finding call out of the tools declared to a session whose harness runs every
+tool call through a script, and the standing rules text SHALL name the finding call that lives inside the script as
+the way to a tool the session was not shown.
+
+#### Scenario: The model-side finding call is declared to a script-only session
+
+- **WHEN** a session in the script-only tool mode has the model-side finding call among its declared tools
+- **THEN** the extension removes it from the declared set, and every tool that repository registers stays registered
+  and callable from a script
+
+#### Scenario: A session looks for the way in the standing text
+
+- **WHEN** a session reads the machine rules for the way to a tool it was not shown
+- **THEN** the rules name the finding call that answers from inside a script, and name asking it as the step before a
+  shell does the same work by hand

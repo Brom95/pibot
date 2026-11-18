@@ -1,15 +1,31 @@
 {
   "goal": {
     "state": "active",
-    "reason": "the work is carried on: the closing of row 1.1",
+    "reason": "returned to active by the reader's word: the record held paused (All seven rows closed with measured evidence (commits 14ec3d9, 9bb62bb, a457d62, 4deb1f0); the change is finished work waiting on the reader's named word to archive.) set by agent",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T15:54:30Z",
+    "set_at": "2026-11-18T22:48:45Z",
     "set_by": "agent",
     "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
-    "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
-    "history": []
+    "history": [
+      {
+        "state": "active",
+        "reason": "the work is carried on: the closing of row 1.1",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T15:54:30Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      },
+      {
+        "state": "paused",
+        "reason": "All seven rows closed with measured evidence (commits 14ec3d9, 9bb62bb, a457d62, 4deb1f0); the change is finished work waiting on the reader's named word to archive.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T17:44:19Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
+      }
+    ]
   },
   "tasks": {
     "1.1": {
