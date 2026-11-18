@@ -1,14 +1,12 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "returned to active by the lifting of the block on row 2.1",
+    "state": "paused",
+    "reason": "All six rows are closed and openspec validate --strict passes; what remains is the archive, which waits on the reader's named word, so this change is not what the machine should be pushing on.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T12:35:18Z",
+    "set_at": "2026-11-18T13:27:36Z",
     "set_by": "agent",
-    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
     "left_row": "",
-    "unfinished_at": "",
-    "unfinished_row": "",
+    "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
     "history": [
       {
         "state": "active",
@@ -27,6 +25,15 @@
         "set_by": "the reader",
         "left_row": "",
         "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the lifting of the block on row 2.1",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T12:35:18Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083"
       }
     ]
   },
