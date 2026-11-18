@@ -42,6 +42,17 @@
         "requirement 101 of telegram-bridge forbids the bridge naming a tool it did not read from the text, and the archived case of 2026-11-08 measured seventeen messages of a re-issued code in one session",
         "the word that says the run works in codemode may only stand where the run is known to take its calls inside a codemode script; design.md decision 1 states how the bridge knows that, and it is an open question"
       ]
+    },
+    "2.1": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/unexecuted_call_partial_test.go"
+      ],
+      "notes": [
+        "the readers word of 2026-11-18 in this session is to show it: what the run had already written reaches the chat rather than dying with the run, and this row is the half the proposal promises",
+        "four endings of this kind were measured on 2026-11-18 in the record 2026-11-18T06-47-07-682Z_01a1ed68, and the chat received nothing for any of them",
+        "requirement 100 of telegram-bridge is copied whole into this change before the row is worked, since a MODIFIED requirement travels whole and that delta is the other file this change owes"
+      ]
     }
   }
 }
