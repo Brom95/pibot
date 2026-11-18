@@ -71,6 +71,17 @@ func nestedToolBlock(parent map[string]any, tool string) map[string]any {
 	return nil
 }
 
+// firstToolSummary returns the collapsed line of the first tool block of a payload, empty when the payload
+// carries none.
+func firstToolSummary(rm map[string]any) any {
+	for _, blk := range richBlocks(rm) {
+		if blk != nil && blk["type"] == "details" && strings.HasPrefix(RichTextPlain(blk["summary"]), ToolSummaryPrefix) {
+			return blk["summary"]
+		}
+	}
+	return nil
+}
+
 // lastDraftPayload returns the blocks of the newest draft push.
 func lastDraftPayload(t *testing.T, ft *fakeTransport) []map[string]any {
 	t.Helper()
@@ -227,5 +238,39 @@ func TestACallWhoseCallerTheDraftDoesNotShowStandsOnItsOwn(t *testing.T) {
 	}
 	if body := textOfRichBlock(mine); !strings.Contains(body, "go test ./internal/ui/telegram") || !strings.Contains(body, "ok github.com/brom/pibot") {
 		t.Errorf("the orphan call lost its arguments or what it returned: %q", body)
+	}
+}
+
+// TestACallMadeInsideACallOpensNoMessage is the reader's sentence in full: the calls a script makes are
+// inserted into the script block "а не приходить отдельными сообщениями". A block that goes inside another
+// block is not a message, so it opens no boundary even when the boundary floor has passed since the draft's
+// message opened - which is the ordinary case for a script that runs longer than a second.
+func TestACallMadeInsideACallOpensNoMessage(t *testing.T) {
+	ft := &fakeTransport{}
+	b := &Bot{cfg: &Settings{}, tg: ft}
+	ctx := context.Background()
+
+	b.StreamStartHandler(ctx, 100)
+	b.StreamUpdateHandler(ctx, 100, scriptCall("call_script", "codemode\ncode = await tools.read({ path: \"cadence.go\" })"))
+	opened := ft.drafts[len(ft.drafts)-1]
+	if !strings.Contains(RichTextPlain(firstToolSummary(opened.rm)), "codemode") {
+		t.Fatalf("the script call did not open the live draft: %q", RichTextPlain(firstToolSummary(opened.rm)))
+	}
+	sentBefore := len(ft.finalizes)
+	boundaryIsOld(b, 100)
+
+	b.StreamUpdateHandler(ctx, 100, callMadeByScript("call_script/1", "call_script", "read",
+		"read\npath = internal/ui/telegram/cadence.go", ""))
+
+	if sent := len(ft.finalizes) - sentBefore; sent != 0 {
+		t.Fatalf("a call made inside a call the draft shows closed a message: the chat was sent %d message(s) of its own", sent)
+	}
+	last := ft.drafts[len(ft.drafts)-1]
+	if last.DraftID != opened.DraftID {
+		t.Errorf("the live draft was restarted for a call that belongs inside it: draft %d became %d", opened.DraftID, last.DraftID)
+	}
+	lines := toolBlocksAtTop(richBlocks(last.rm))
+	if len(lines) != 1 || !strings.Contains(lines[0], "codemode") {
+		t.Fatalf("the message the reader is watching no longer shows one block for the script: %q", lines)
 	}
 }

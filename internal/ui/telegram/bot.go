@@ -4212,9 +4212,10 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// message. The final answer is delivered separately by StreamFinaliseHandler.
 	//
 	// A block boundary in per-block cadence: everything the live draft carried becomes the reader's
-	// message, and this block opens the next one. The two blocks that never make a boundary are the ones
-	// the draft already holds a place for - a call reporting what it returned is that call's one message.
-	if eachBlock && !ds.UpdatesACallItShows(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
+	// message, and this block opens the next one. The blocks that never make a boundary are the ones the
+	// draft already holds a place for - a call reporting what it returned, and a call made by a call the
+	// draft shows, which belongs inside that call's block instead of beside it.
+	if eachBlock && !ds.UpdatesACallItShows(block) && !ds.JoinsACallTheDraftShows(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
 		if nds := b.closeDraftForNextBlock(ctx, chatID, ds); nds == nil {
 			return
 		} else {

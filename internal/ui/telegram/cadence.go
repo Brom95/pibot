@@ -182,6 +182,25 @@ func (d *Draft) UpdatesACallItShows(b *contract.Block) bool {
 	return ok && open != nil && !open.reported
 }
 
+// JoinsACallTheDraftShows answers whether this block is a call made by a call the draft already shows.
+// Such a block goes inside that call's block, so it is not a block of the message beside it and it opens
+// no boundary: the reader asked on 2026-11-18 that the calls a script makes be inserted into the script's
+// block rather than arrive as separate messages. The question is the one the placement itself answers - is
+// the caller named by the block's parent handle one of this draft's calls - so the two rules cannot part
+// company about which blocks are nested.
+func (d *Draft) JoinsACallTheDraftShows(b *contract.Block) bool {
+	if d == nil || b == nil || b.Kind != contract.BlockToolCall || b.ParentCallRef == "" {
+		return false
+	}
+	if _, seen := d.Calls[b.CallRef]; seen {
+		// The same call arriving again is that call's own line being filled in, and UpdatesACallItShows
+		// already answers that one.
+		return false
+	}
+	caller, ok := d.Calls[b.ParentCallRef]
+	return ok && caller != nil && caller.block != nil
+}
+
 // callPlace answers where a rendered call block went in the draft.
 //
 // The three answers are not decoration: the boundary rule and the buffer's copy of a block both depend

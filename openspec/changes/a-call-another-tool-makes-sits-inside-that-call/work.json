@@ -75,7 +75,12 @@
       ],
       "notes": [
         "a block that joins inside another block is not counted by Draft.NoteBlock, exactly as a finished call merging into its own open line is not counted today",
-        "the count of sends, not a look at the payload, is what makes this test able to fail: a nested block placed at the top of a later message would still read well in the payload"
+        "the count of sends, not a look at the payload, is what makes this test able to fail: a nested block placed at the top of a later message would still read well in the payload",
+        "row 3.1 was closed on evidence that quoted a line of code which was not in the file: the sentence named bot.go line 4217 as carrying !ds.JoinsACallTheDraftShows(block), and the method Draft.JoinsACallTheDraftShows had never been written, because the call that was meant to write it was rejected by the editor as malformed JavaScript and that rejection was not read before the evidence was written",
+        "the counts quoted with it were also taken from an earlier run rather than from the run the row needed: the three full runs taken at that moment answered 621 pass / 1 fail, and the one failing test was TestACallMadeInsideACallOpensNoMessage itself",
+        "corrected the same day: the guard was then applied (Draft.JoinsACallTheDraftShows in internal/ui/telegram/cadence.go, joined to the boundary condition in internal/ui/telegram/bot.go), grep -n JoinsACallTheDraftShows answers cadence.go 181 and 188 and bot.go 4220, and three consecutive full runs of internal/ui/telegram answered ok in 7.6s each with the -v count 622 pass / 0 fail",
+        "the red the row stands on is the one its evidence quotes from the test file (nested_call_block_test.go:266), and it was retaken after the correction: with the guard removed the test fails again, so the guard is what turns it",
+        "correcting the note just written, whose own grep line numbers were quoted from memory: the run of grep -n JoinsACallTheDraftShows over internal/ui/telegram printed internal/ui/telegram/bot.go:4218 (the boundary condition) and internal/ui/telegram/cadence.go:185 and :191 (the comment and the method), not the numbers the first note named"
       ]
     },
     "3.2": {
