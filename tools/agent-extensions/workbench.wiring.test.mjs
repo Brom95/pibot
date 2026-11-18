@@ -3056,3 +3056,48 @@ test("the statement names the kind of ending the run reached, for each shape mea
 	const markerOnly = statementFor([{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "🏁 Generation stopped" }] }]);
 	assert.equal(markerOnly.kind, "without_answer_words", "a run left with only the harness stop marker wrote no answer either: " + JSON.stringify(markerOnly));
 });
+
+// Row 1.3 of run-ending-policy-belongs-to-the-extension: a statement that cannot be written must not take the
+// rest of the boundary down with it, and it must not fail in silence. The case is not hypothetical: the entry
+// is written into the agent's own record, and a record that is read-only, or a pi build whose appendEntry is
+// not there, is an ordinary Tuesday. Today the handler calls appendEntry guarded only by a typeof check, so a
+// throw escapes the handler and everything after it in the same handler is lost without a word in the journal.
+test("a statement that cannot be written is said out loud and costs nothing else (1.3)", async () => {
+	// The write throws: the boundary must still do the work that comes after the statement.
+	const f = fakeDeps();
+	const handlers = {};
+	activate({
+		registerTool: () => undefined,
+		on: (name, fn) => { handlers[name] = fn; },
+		appendEntry: () => { throw new Error("the session record is read-only"); },
+	}, f.deps);
+	let threw = null;
+	try {
+		await handlers.agent_end({ type: "agent_end", messages: [{ role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: "An answer the reader will get." }] }] }, { cwd: "/tmp" });
+	} catch (e) {
+		threw = e;
+	}
+	assert.equal(threw, null, "a failing entry write does not escape the run's boundary: " + (threw && threw.message));
+	const logged = f.calls.log.join("\n");
+	assert.match(logged, /openspec-settle: agent_end reached/, "the arrival line was written before the write was even tried: " + logged);
+	assert.match(logged, /run-ending: .*not written/, "and the failure is named in the journal, not left to the bridge to discover: " + logged);
+	assert.match(logged, /the session record is read-only/, "with the reason this harness gave: " + logged);
+
+	// The same boundary still works afterwards: the final boundary marks an end the session did not name, which
+	// is the work of row 7.3 of work-resumes-on-the-readers-word and stands in no way beside this statement.
+	const root = workProject("theta-change", { work: { goal: { state: "active", reason: "the reader asked for the loop", at: "2026-11-17", set_by: "agent", holder: "test-session" } } });
+	await handlers.agent_settled({ type: "agent_settled", outcome: {} }, { cwd: root });
+	assert.match(f.calls.log.join("\n"), /openspec-settle: agent_settled reached/, "the final boundary still runs after the failed write: " + f.calls.log.join("\n"));
+	assert.match(f.calls.log.join("\n"), /openspec-work-unfinished: theta-change/, "and still marks the end the session did not name: " + f.calls.log.join("\n"));
+	rmSync(root, { recursive: true, force: true });
+
+	// A harness that offers no way to append an entry says so once, in the journal, and nothing else changes:
+	// the degradation rule of layer-boundaries is that a missing capability is recorded, not hidden.
+	const g = fakeDeps();
+	const handlersBlind = {};
+	activate({ registerTool: () => undefined, on: (name, fn) => { handlersBlind[name] = fn; } }, g.deps);
+	await handlersBlind.agent_end({ type: "agent_end", messages: [] }, { cwd: "/tmp" });
+	const blindLogged = g.calls.log.join("\n");
+	assert.match(blindLogged, /openspec-settle: agent_end reached/, "the arrival line stands for a harness that declares nothing: " + blindLogged);
+	assert.match(blindLogged, /run-ending: .*no .*appendEntry/, "and the missing door is named, so a bridge that decides the ending alone can say why: " + blindLogged);
+});

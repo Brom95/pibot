@@ -2617,6 +2617,39 @@ export function runEndingStatement(deps: Deps, messages: any[]): RunEndingStatem
 	};
 }
 
+/**
+ * Write this run's statement into the record the agent keeps, and say out loud when that cannot happen.
+ *
+ * Two shapes of failure are named rather than swallowed: a harness that offers no `appendEntry` at all (the
+ * degradation case `layer-boundaries` requires be recorded, not hidden), and an entry write that the agent's
+ * own record refuses. Neither is allowed to take the rest of this boundary down with it - the same handler
+ * also carries the arrival line the settle probe writes, and the next boundary marks the ends a session did
+ * not name - and neither is allowed to pass silently, because the bridge's next question about this run
+ * ("did the agent side say how it ended?") is answered by exactly this entry.
+ */
+function stateRunEnding(pi: PiHost, deps: Deps, messages: any[]) {
+	if (typeof pi.appendEntry !== "function") {
+		deps.log(RUN_ENDING_LOG + " not written: this harness gives the extension no appendEntry, so nothing states this run's ending in the agent's own record, and a bridge that later finds this process gone has only the fact of the exit to decide from");
+		return;
+	}
+	let statement: RunEndingStatement;
+	try {
+		statement = runEndingStatement(deps, messages);
+	}
+	catch (e: unknown) {
+		deps.log(RUN_ENDING_LOG + " not written: measuring this run's ending failed - " + (e instanceof Error ? e.message : String(e)) + ", and no statement was made about it");
+		return;
+	}
+	try {
+		pi.appendEntry(RUN_ENDING_ENTRY_TYPE, statement);
+	}
+	catch (e: unknown) {
+		deps.log(RUN_ENDING_LOG + " not written: the entry could not be appended to the agent's record - " + (e instanceof Error ? e.message : String(e)));
+		return;
+	}
+	deps.log(RUN_ENDING_LOG + " stated: kind=" + statement.kind + " answer=" + statement.wroteAnswer + " runes=" + statement.answerRunes + " stop=" + statement.stopReason + " restartAsked=" + statement.restartAsked + " - written into the agent's own record as a " + RUN_ENDING_ENTRY_TYPE + " entry, where a later process can read it");
+}
+
 export type PiHost = {
 	registerTool: (tool: unknown) => void;
 	on?: (name: string, handler: (event: any, ctx?: any) => Promise<unknown> | unknown) => void;
@@ -2939,11 +2972,7 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 			// record the agent keeps. pi hands this boundary the run's own messages (docs/extensions.md:
 			// event.messages are the messages of that low-level run), so the measurement is made while the
 			// words are still here, and the entry that carries it outlives the process that writes it.
-			const statement = runEndingStatement(deps, (event && event.messages) || []);
-			if (typeof pi.appendEntry === "function") {
-				pi.appendEntry(RUN_ENDING_ENTRY_TYPE, statement);
-				deps.log(RUN_ENDING_LOG + " stated: kind=" + statement.kind + " answer=" + statement.wroteAnswer + " runes=" + statement.answerRunes + " stop=" + statement.stopReason + " restartAsked=" + statement.restartAsked + " - written into the agent's own record as a " + RUN_ENDING_ENTRY_TYPE + " entry, where a later process can read it");
-			}
+			stateRunEnding(pi, deps, (event && event.messages) || []);
 		});
 		const push = boundaryContinue(deps, work);
 		pi.on("agent_before_settle", async (event: any, ctx: any) => {
