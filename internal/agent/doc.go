@@ -17,6 +17,15 @@
 // constant values as well as names, because a value smuggles a foreign word as
 // easily as a name does.
 //
+// What a run reached at its end is a concept of this package, and so is the asking
+// of it: `SessionRecords.EndingStatement` answers with a `RunEndingStatement`, which
+// says what the agent side wrote about its own run. The entry that carries that
+// statement inside the agent's record — its custom type, the event the runtime emits
+// for an appended entry, the slots of its data — is the adapter's vocabulary and stays
+// in internal/agent/pi, and the three kind names a statement can carry are spelled once
+// in internal/contract/run_ending.go. Row 5.2 of run-ending-policy-belongs-to-the-extension;
+// row 5.1 of the same change counts 0 production files of the centre naming that shape.
+//
 // The dependency rule this package lives under: it may import internal/contract and
 // the standard library, and nothing else in this project. internal/agent/pi imports
 // this package; this package never imports its own adapter, and never imports the

@@ -13,6 +13,13 @@ starts on this page should expect to find; the same numbers with their test line
 constructor-by-constructor picture of who builds what, are in
 `openspec/changes/layered-module-architecture/research-architecture-2026-11-10.md`.
 
+Those counts were last re-measured on 2026-11-10, and no test computes them. A reading made on 2026-11-18, under
+row 5.2 of `run-ending-policy-belongs-to-the-extension`, found `internal/manager` at 10 995 production lines
+over 41 non-test files and `internal/ui/telegram` at 13 087 over 37, with 26 473 of its own test lines in 152
+files: the rows below understate both. The numbers were left standing rather than quietly replaced, because the
+counts in this document also carry test lines and a method count whose definitions that reading did not repeat;
+the row that re-lays this table owes the command it used.
+
 ## The packages, and what each one is allowed to know
 
 | package | what it is | may import |
@@ -106,6 +113,34 @@ themselves.
   are reconciled before this one can be asked to answer.
 
 `main.go` is `config.Load()` plus `app.Run`. It names no adapter, bridge, centre or transport.
+
+## Who states an ending, and who closes a draft
+
+**The agent side states its own ending.** The extension this machine installs with its agent files writes it:
+`tools/agent-extensions/workbench.ts` declares `RUN_ENDING_ENTRY_TYPE = "pibot:run-ending"` and appends one
+custom entry to the agent's own session record at the `agent_end` boundary — the call site is one, line 2975.
+A run that never reaches that boundary says nothing about itself, and naming that absence is the centre's job,
+below. The adapter is the only reader of the entry (`internal/agent/pi/run_ending_statement.go`), and what it
+gives back is one question answered in this project's words: `agent.SessionRecords.EndingStatement` returning
+`agent.RunEndingStatement`. The centre asks that question and never opens the file, and
+`TestTheCentreRaisesNoHarnessOfItsOwn` counts the production files of the centre that name the entry's shape
+— the custom type, the `entry_appended` event, the slots of the entry's data — printing 0 in the tree
+`run-ending-policy-belongs-to-the-extension` starts from (`7a38869`) and 0 in the tree it hands on (row 5.1).
+
+**The centre decides that a draft is closed.** Its process is gone, and the exit works through three questions
+in this order; `exitAnswerClause` (`internal/manager/manager.go`) names the three answers in the journal line
+it writes. Has this bridge already published the ending of that draft — then those words are left alone. Does a
+statement of the agent side cover this run — then the kind it stated travels as the cause of the closing. Did
+nobody state anything — then the exit names the absence itself, `contract.RunEndingUndeclaredDeath`
+(`process_death_without_statement`), rather than handing the interface an empty cause to guess at; the shape it
+replaced, `stop="" kind=""`, is what the journal carried at 2026-11-14 19:27:54 and again at 2026-11-17
+13:26:06. The three kind names a statement can carry — `without_answer_words`, `call_not_executed`,
+`run_aborted` — are spelled once in `internal/contract/run_ending.go`, and the extension copies those spellings
+(`workbench.ts:2512-2514`), because a name that drifts by one word arrives as an unrecognised cause. The
+fourth name above, `process_death_without_statement`, is never stated by the agent side: it names an absence,
+and only the side that watched the process go can name one. The
+reading that owns the exit's order is `internal/manager/exit_uses_the_statement_test.go`; the sentence a reader
+is given for an undeclared death is pinned in `internal/ui/telegram/undeclared_death_notice_test.go`.
 
 ## The drain, in the order it actually spends its time
 
