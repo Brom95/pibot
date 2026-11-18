@@ -108,8 +108,12 @@ record_note() {
 
 # The record belongs to the destination, so it is named after the arguments are read: `--agent-dir` moves the whole
 # installation, and a record left at the default path would describe a directory this run never wrote.
+# Row 2.1 of the-machine-rules-come-from-the-extension: the machine-wide rules are no longer a file this layer
+# installs. They are composed by the workbench extension as one named part of every run's prompt
+# (tools/agent-extensions/workbench.ts, standingMachineRules), so a copy at the agent directory would be the same
+# text paid for twice. What this table now declares is one program and two steps; the words this layer is allowed
+# to answer - installed, differs, missing, unowned - are probed on those parts, in test/drift.sh.
 declare -a PARTS=(
-  "file|AGENTS.md|tools/agent-rules/AGENTS.md|${AGENT_DIR}/AGENTS.md|the machine-wide rules every pi process of this machine reads"
   "build|gopls|golang.org/x/tools/gopls@v0.24.0|${PI_BIN_DIR:-${HOME}/.local/bin}/gopls|the Go language server, pinned to v0.24.0 (the version this repository was worked against, read off its own version line on 2026-11-10): without it a session reads no Go types and pi-lens says tool-not-found; a machine that already has a binary at that place is left alone"
   "command|lens-settings|tools/agent-environment/lens-config.sh||the machine's own pi-lens settings: runners off for want of a binary here, and back on the day a binary appears"
   "command|pi-packages|tools/agent-environment/pi-packages.sh||the pi packages a session of this project is built on, declared through the pi CLI so a pi update does not quietly lose them"
@@ -285,7 +289,9 @@ for part in "${PARTS[@]}"; do
   esac
 
   # Row 3.1 of agent-tool-surface-rework: the copy is recorded only when the bytes on disk are the bytes of this
-  # repository, so the map never claims a provenance it did not write. A `file` part only: a `link` part points at
+  # repository, so the map never claims a provenance it did not write. A `file` part only - and since row 2.1 of
+  # the-machine-rules-come-from-the-extension this layer declares no part of that kind, so a run of it writes no
+  # record line at all: the branch stands for the day a declared file part returns to the table. a `link` part points at
   # a program this machine built itself, and a `build` part at a version this layer pinned - neither has a source
   # path here to point a fix at, and the answer says so rather than inventing one.
   if [[ "${VERB}" == "install" && "${kind}" == "file" && -f "${dest}" && -f "${src}" ]] && cmp -s "${src}" "${dest}"; then

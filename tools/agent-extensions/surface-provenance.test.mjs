@@ -191,10 +191,12 @@ test("the door is registered deferred: it costs nothing until a session asks whe
 	assert.equal(door.exposure, "deferred", `a door asked once a machine's life should not be declared to every request: ${door.exposure}`);
 });
 
-// The installer of the machine's own parts holds the same map for the rules file, in the shape the extension
-// installers already keep. Without that line the answer can only name two of the three surfaces, and a session that
-// found a defect in the rules file would still be searching the filesystem for its source.
-test("agent-env.sh records where the rules file it copies came from, in the installers' shape", () => {
+// Row 2.1 of the-machine-rules-come-from-the-extension: this layer installs no copy of the machine's rules, so it
+// has no provenance to claim for one. The map keeps its rule - it names only what an installer wrote - and a record
+// written by this layer says nothing about a rules file. On a machine installed before the row, the old line stays
+// where it was written until the installed copy is taken away, and the map says so honestly: not installed, then
+// source gone. What this test reads is that a fresh install of the layer writes no such line and names no such file.
+test("agent-env.sh claims no provenance for a file it no longer installs", () => {
 	const home = mkdtempSync(join(tmpdir(), "provenance-env-"));
 	const dir = join(home, "agent");
 	mkdirSync(dir, { recursive: true });
@@ -211,20 +213,16 @@ test("agent-env.sh records where the rules file it copies came from, in the inst
 		chmodSync(join(home, "go/bin/gopls"), 0o755);
 		chmodSync(join(bin, name), 0o755);
 	}
-	const src = join(REPO, "tools/agent-rules/AGENTS.md");
 	const res = spawnSync("bash", [ENV_SH, "install", "--agent-dir", dir, "--repo-dir", REPO], {
 		encoding: "utf8",
 		env: { ...process.env, HOME: home, PI_CODING_AGENT_DIR: dir, PATH: `${bin}:/usr/bin:/bin` },
 	});
 	try {
-		// Parts this fixture cannot bring up (no pi package step, no Go toolchain) may fail; the record is written by
-		// the rules-file part regardless, which is what this test reads.
-		const record = readFileSync(join(dir, ".pibot-installed"), "utf8");
-		const line = record.split("\n").find((l) => l.split("\t")[0] === join(dir, "AGENTS.md"));
-		assert.ok(line, `the rules file is not in the record the install wrote:\n${record}`);
-		const [, digest, source] = line.split("\t");
-		assert.equal(source, src, `the record names the wrong source: ${line}`);
-		assert.equal(digest, sha(readFileSync(src, "utf8")), "the record's second column is the sha256 of the bytes installed");
+		assert.doesNotMatch(res.stdout + res.stderr, /AGENTS\.md/, `a run of this layer named a rules copy: ${res.stdout}${res.stderr}`);
+		let record = "";
+		try { record = readFileSync(join(dir, ".pibot-installed"), "utf8"); } catch { record = ""; }
+		const aimed = record.split("\n").filter((l) => l.split("\t")[0].endsWith("/AGENTS.md"));
+		assert.equal(aimed.length, 0, `the record names a rules copy this layer does not write:\n${record}`);
 		assert.equal(res.status, 0, `a fixture machine that cannot build gopls is reported, not a crash: ${res.stderr}`);
 	} finally {
 		rmSync(home, { recursive: true, force: true });
