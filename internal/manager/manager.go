@@ -1017,8 +1017,9 @@ func (m *Manager) retireExitedSession(s *Session) {
 				// still goes; only the overwriting ending is withheld.
 				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: that draft's ending was already published when its run settled, so the mark comes off and the dead session is let go without a second ending - the words the run wrote are what the chat gets", s.ConvID, draftID)
 			} else {
-				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published, and the dead session is let go so nothing reads it again", s.ConvID, draftID)
-				m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+				stated := m.statedEndingForExit(s)
+				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published%s, and the dead session is let go so nothing reads it again", s.ConvID, draftID, statedEndingClause(stated))
+				m.EmitRunEnd(s.ConvID, draftID, "", "", stated.Kind, contract.TraceIDFrom(s.ctx))
 			}
 		}
 		m.mu.Lock()
@@ -1048,8 +1049,9 @@ func (m *Manager) retireExitedSession(s *Session) {
 	if runningAlreadyEnded {
 		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: that draft had already received its ending, so no empty ending is published over it; the session is let go all the same", s.ConvID, draftID)
 	} else {
-		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID)
-		m.EmitRunEnd(s.ConvID, draftID, "", "", "", contract.TraceIDFrom(s.ctx))
+		stated := m.statedEndingForExit(s)
+		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published%s and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID, statedEndingClause(stated))
+		m.EmitRunEnd(s.ConvID, draftID, "", "", stated.Kind, contract.TraceIDFrom(s.ctx))
 	}
 	// The ending this branch publishes carries no words, so any wake-up this conversation had claimed is put
 	// back owed rather than spent on it (row 3.1 of restart-ends-the-host-and-stop-ends-the-bridge).
@@ -1061,6 +1063,59 @@ func (m *Manager) retireExitedSession(s *Session) {
 	m.mu.Unlock()
 }
 
+// statedEndingForExit asks the agent side what its own run reached before this centre answers that question
+// out of the fact that a process is gone (decision 4 of design.md, and row 3.1 of
+// run-ending-policy-belongs-to-the-extension). The reading is the port that already reads a record bounded
+// tail - the same pair closingAskTheRecordOwes uses at manager.go:2977 - so no second copy of that reading
+// appears on this side of the seam.
+//
+// The statement carries no draft id, because the bridge allocates those (decision 2), so what pairs it with
+// the run the exit is closing is the moment: a statement is about that run only when it was stamped at or
+// after the moment this centre raised the process that died, and a statement whose own stamp this side
+// cannot read has no age and so is not about it either. The context is this centre own, not the dead
+// sessions: the retirement is exactly the moment that context stops.
+//
+// An empty Kind does not mean nobody stated anything. A run that wrote its answer states no ending, and a
+// name this binary has never heard travels as a skew in StatedKind (row 2.1 of the same change, and the
+// answer row 2.3 wrote for the record read). Either way no name is invented here, and the last-resort closing
+// keeps its shape until row 3.3 gives it an honest one.
+func (m *Manager) statedEndingForExit(s *Session) agent.RunEndingStatement {
+	var none agent.RunEndingStatement
+	chatID, ok := s.ConvID.Int64()
+	if !ok {
+		return none
+	}
+	path := m.LastSession(chatID)
+	if path == "" {
+		return none
+	}
+	st, held, err := m.recordReading().EndingStatement(context.Background(), agent.SessionRef(path))
+	if err != nil || !held || !st.Stated {
+		return none
+	}
+	if st.AtMs == 0 {
+		return none
+	}
+	s.mu.Lock()
+	raised := s.hostStartedAt
+	s.mu.Unlock()
+	if !raised.IsZero() && st.AtMs < raised.UnixMilli() {
+		return none
+	}
+	return st
+}
+
+// statedEndingClause says in the journal which of the two answers named the ending this exit published: the
+// words of the agent side, or nothing at all. Row 3.3 owns the three sentences this grows into.
+func statedEndingClause(st agent.RunEndingStatement) string {
+	if st.Kind != "" {
+		return fmt.Sprintf(", carrying the kind the agent side stated, %q", st.Kind)
+	}
+	if st.Stated {
+		return fmt.Sprintf(", from a run whose own statement named no ending it recognises (%q)", st.StatedKind)
+	}
+	return ", with no statement from the agent side to name it"
+}
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()
 	if s, ok := m.sessions[contract.ConversationIDFromInt64(chatID)]; ok {
