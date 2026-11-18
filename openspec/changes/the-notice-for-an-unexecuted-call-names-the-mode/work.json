@@ -1,0 +1,36 @@
+{
+  "goal": null,
+  "tasks": {
+    "3.1": {
+      "files": [
+        "internal/agent/pi/protocol.go",
+        "internal/agent/pi/unexecuted_call_mode_test.go"
+      ],
+      "notes": [
+        "the ask is composed in ClosingAskForUnexecutedCallNamed at internal/agent/pi/protocol.go 688-713, and nestedToolScriptName at 714-724 already knows the script form, but only for a name the model wrote with the tools_ prefix",
+        "the readers word of 2026-11-18 in this session asks that a run working with codemode as its only door be told so in those words",
+        "four such endings were measured in the record ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/2026-11-18T06-47-07-682Z_01a1ed68-c0a1-7232-a635-3abaf9e45f85.jsonl, two of them among the last 60 calls, and each one cost the reader a turn with no answer"
+      ]
+    },
+    "1.1": {
+      "files": [
+        "internal/agent/pi/protocol.go",
+        "internal/agent/pi/unexecuted_call_mode_test.go"
+      ],
+      "notes": [
+        "the ask is composed in ClosingAskForUnexecutedCallNamed at internal/agent/pi/protocol.go 688-713, and nestedToolScriptName at 714-724 already knows the script form, but only for a name the model wrote with the tools_ prefix",
+        "the readers word of 2026-11-18 in this session asks that a run whose only door is codemode be told so in those words",
+        "four such endings were measured in the record ~/.pi/agent/sessions/--media-brom-storage-Projects-personal-pibot--/2026-11-18T06-47-07-682Z_01a1ed68-c0a1-7232-a635-3abaf9e45f85.jsonl, two of them among the last 60 calls, and each one cost the reader a turn with no answer"
+      ]
+    },
+    "1.2": {
+      "files": [
+        "internal/agent/pi/unexecuted_call_mode_test.go"
+      ],
+      "notes": [
+        "requirement 101 of telegram-bridge forbids the bridge naming a tool it did not read from the text, and the archived case of 2026-11-08 measured seventeen messages of a re-issued code in one session",
+        "the word that says the run works in codemode may only stand where the run is known to take its calls inside a codemode script; design.md decision 1 states how the bridge knows that, and it is an open question"
+      ]
+    }
+  }
+}

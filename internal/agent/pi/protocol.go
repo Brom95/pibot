@@ -707,6 +707,8 @@ func ClosingAskForUnexecutedCallNamed(name string) string {
 	what := "call a tool this session does declare, or write the final message the reader is waiting for."
 	if inner := nestedToolScriptName(name); inner != "" {
 		what = "a tool of that shape is reached from inside a codemode script, as tools." + inner + "({ ... }), not as a call of its own; or write the final message the reader is waiting for."
+	} else if codemodeCarriesToolName(name) {
+		what = "this run works in codemode only, and a tool of that name is reached from inside a codemode script, as tools." + name + "({ ... }); or write the final message the reader is waiting for."
 	}
 	return closingAskUnexecutedHead + " It asked for a tool named '" + name + "' and this session declares no tool of that name, so writing the request again ends the same way: " + what
 }
@@ -724,6 +726,20 @@ func nestedToolScriptName(name string) string {
 		return ""
 	}
 	return inner
+}
+
+// codemodeCarriesToolName says whether the harness itself owns a tool of this name, which is what lets the
+// ask name the mode the run works in instead of only the name that failed. Measured on 2026-11-18 in one
+// session record: four endings of this kind, two of them among the last 60 calls, every one asking for a
+// bare read, and each of them wrote the name again, because the sentence before this one said only that no
+// tool of that name is declared. An invented name is not on this list and takes no claim about a mode, and
+// that is what row 1.2 holds.
+func codemodeCarriesToolName(name string) bool {
+	switch strings.TrimSpace(name) {
+	case "read", "write", "edit", "bash":
+		return true
+	}
+	return false
 }
 
 // ClosingAskFor chooses the sentence the bridge sends from the ending kind it measured. The no-words

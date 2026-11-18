@@ -39,11 +39,19 @@ func TestClosingAskNamesTheScriptFormForANestedToolName(t *testing.T) {
 	if strings.Contains(ask, "call a tool this session does declare") {
 		t.Errorf("the nested ask still sends the agent off to find a tool by itself: %q", ask)
 	}
-	// A name without that shape keeps the sentence exactly as it was, script hint absent.
-	for _, name := range []string{"read", "code", "code_mode_note", "tools_"} {
+	// A name the model made up keeps the sentence exactly as it was: no script hint, and no claim about a
+	// mode the bridge did not measure. A name the harness itself owns gets the mode and the form, and that is
+	// what rows 1.1 and 1.2 of this change hold.
+	for _, name := range []string{"code", "code_mode_note", "tools_"} {
 		got := ClosingAskForUnexecutedCallNamed(name)
 		if strings.Contains(got, "codemode script") || strings.Contains(got, "tools.") {
 			t.Errorf("the script hint leaked onto the name %q: %q", name, got)
+		}
+	}
+	for _, name := range []string{"read", "write", "edit", "bash"} {
+		got := ClosingAskForUnexecutedCallNamed(name)
+		if !strings.Contains(got, "codemode only") || !strings.Contains(got, "tools."+name+"(") {
+			t.Errorf("the ask for the harness name %q lost the mode or the script form: %q", name, got)
 		}
 	}
 	if got := ClosingAskForUnexecutedCallNamed("tools_bash"); !strings.Contains(got, "tools.bash(") {
