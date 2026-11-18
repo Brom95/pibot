@@ -1,6 +1,7 @@
 package pi
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -71,18 +72,47 @@ func RunEndingStatementOf(ev map[string]any) (agent.RunEndingStatement, bool) {
 	if r, ok := data["restartAsked"].(bool); ok {
 		st.RestartAsked = r
 	}
-	// The extension stamps its own statement in Coordinated Universal Time. A stamp this side cannot read
-	// leaves AtMs at zero, which is what a statement of no known age is: the centre treats a statement whose
-	// age it cannot tell as one that is not about the run in front of it, rather than treating it as fresh.
-	if at, ok := data["at"].(string); ok {
-		if parsed, err := time.Parse(time.RFC3339, at); err == nil {
-			st.AtMs = parsed.UnixMilli()
-		}
-	}
+	// The moment of the statement travels in whichever of the two forms this machine's writers use. The one
+	// that states a run's ending fills its own slot from the clock it reads, and that clock is a number:
+	// workbench.ts:65 declares "now: () => number" and workbench.ts:190 gives Date.now(), so the JSON number
+	// is the shape the live record holds (row 5.4 of run-ending-policy-belongs-to-the-extension, measured
+	// 2026-11-18 against the installed copy). The RFC3339 form is what pi stamps its own entries with
+	// (docs/session-format.md:164-174) and what the fixtures of rows 2.1-2.3 planted first, so both are read
+	// and neither is guessed at. Anything else leaves AtMs at zero, which is what a statement of no known age
+	// is: the centre treats a statement whose age it cannot tell as one that is not about the run in front of
+	// it, rather than treating it as fresh.
+	st.AtMs = statementStamp(data["at"])
 	// Reaching this line is itself the fact: some entry of this custom type was read, which is what the
 	// centre's honest answer about an ending nobody stated has to rule out first.
 	st.Stated = true
 	return st, true
+}
+
+// statementStamp reads the moment a statement was written out of either form a writer uses for it: the
+// RFC3339 string pi stamps its own entries with, or the epoch milliseconds an extension clock gives. A value
+// that is neither - a word where a number was expected, a string that is not a moment, a number that is not
+// a moment on any clock - answers 0, which the centre reads as "no age known" and never as fresh.
+func statementStamp(at any) int64 {
+	switch v := at.(type) {
+	case string:
+		if parsed, err := time.Parse(time.RFC3339, v); err == nil {
+			return parsed.UnixMilli()
+		}
+	case float64:
+		// encoding/json hands every JSON number to this case. Date.now() is whole milliseconds, so a
+		// fractional part is a writer meaning something else and is refused, and so is any value outside the
+		// range a millisecond clock can mean - a float this big has no date to read back to.
+		if v <= 0 || v != math.Trunc(v) || v > 1e15 {
+			return 0
+		}
+		return int64(v)
+	case int64:
+		if v <= 0 || v > int64(1e15) {
+			return 0
+		}
+		return v
+	}
+	return 0
 }
 
 // statedEndingName answers what the record read names as the ending of a turn once a statement of the agent
