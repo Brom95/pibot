@@ -84,3 +84,27 @@ func RunEndingStatementOf(ev map[string]any) (agent.RunEndingStatement, bool) {
 	st.Stated = true
 	return st, true
 }
+
+// statedEndingName answers what the record read names as the ending of a turn once a statement of the agent
+// side covers that turn: the name the statement carries, when this machine owns it, and no ending at all
+// otherwise. The caller reaches here only for a statement written after the last message entry of the turn,
+// which is the position rule design.md decision 6 gives the record read (row 2.3 of
+// run-ending-policy-belongs-to-the-extension).
+//
+// Two shapes answer with the empty string, and both are the agent side having said something, not this side
+// having failed to read it. A statement that carries no name is the agent saying its run wrote its answer -
+// internal/contract/run_ending.go spells that as no name at all, and RunEndingIsKnown answers false for the
+// empty string on purpose. A statement carrying a name this binary has never heard is a version skew
+// between the extension in the agent session and this bridge (row 2.1), and the word stays readable in
+// StatedKind for whoever answers about that run.
+//
+// Neither shape falls back on the measurement of the words, which is what the empty kind is often read as
+// when the text is a tool call written as text. design.md decision 8 keeps that measurement for a harness
+// that states nothing at all, and the delta scenario of run-interruption says the chat is not sent an ending
+// composed over the words its run had already written.
+func statedEndingName(st agent.RunEndingStatement) string {
+	if contract.RunEndingIsKnown(st.StatedKind) {
+		return st.StatedKind
+	}
+	return ""
+}

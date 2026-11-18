@@ -437,13 +437,7 @@ func (s SessionStore) EndingStatement(ctx context.Context, ref agent.SessionRef)
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			continue
 		}
-		if entry["type"] != "custom" {
-			continue
-		}
-		// A record line holds the entry itself, while the live pipe hands the same entry inside an
-		// entry_appended event. Wrapping it here is what lets one reading parse both shapes instead of
-		// keeping a second parser that drifts from the first the moment either side changes a slot.
-		statement, stated := RunEndingStatementOf(map[string]any{"type": "entry_appended", "entry": entry})
+		statement, stated := recordStatement(entry)
 		if !stated {
 			continue
 		}
@@ -452,10 +446,23 @@ func (s SessionStore) EndingStatement(ctx context.Context, ref agent.SessionRef)
 	return agent.RunEndingStatement{}, true, nil
 }
 
+// recordStatement reads one line of the record the agent keeps as a statement about how a run ended. A
+// record line holds the entry itself, while the live pipe hands the same entry inside an entry_appended
+// event: wrapping it here is what lets one reading parse both shapes, instead of a second parser that
+// drifts from the first the moment either side changes a slot.
+func recordStatement(entry map[string]any) (agent.RunEndingStatement, bool) {
+	return RunEndingStatementOf(map[string]any{"type": "entry_appended", "entry": entry})
+}
+
 // TurnEnding reads what the final turn of one record reached, in the ending-kind names the contract owns.
 // It is the read design.md D9 points a bridge at instead of a second copy of the ending: what the agent's
 // own record says about how its last turn ended is already on disk, and it survives the process that wrote
 // it. The reference is the path this store gives a record, which is the identity the centre holds.
+//
+// One pass answers both halves of the question, because the second half is answered by position: where the
+// agent side wrote a statement after the last message entry of that turn, the answer carries the name that
+// statement states; where the record holds none, it carries the kind these words measure. The window is the
+// same bounded tail either way (decision 6 and decision 8 of run-ending-policy-belongs-to-the-extension).
 func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (agent.TurnEnding, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return agent.TurnEnding{}, false, err
@@ -464,7 +471,12 @@ func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (age
 	if err != nil || !held {
 		return agent.TurnEnding{}, held, err
 	}
-	// Walked backwards from the end, with the partial line at the front of the window already dropped.
+	// Walked backwards from the end, with the partial line at the front of the window already dropped. One
+	// pass answers both questions this read asks, because the second one is answered by position: a statement
+	// covers the turn only when it sits after the last message entry, and a backward walk meets such a
+	// statement before it meets the message it follows. Anything further back belongs to an earlier turn.
+	var statement agent.RunEndingStatement
+	stated := false
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])
 		if line == "" {
@@ -474,10 +486,23 @@ func (s SessionStore) TurnEnding(ctx context.Context, ref agent.SessionRef) (age
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			continue
 		}
-		if entry["type"] != "message" {
-			continue
+		switch entry["type"] {
+		case "custom":
+			if stated {
+				// An older statement cannot say more about this turn than the newer one already does - the rule
+				// row 2.2 holds for this same record.
+				continue
+			}
+			if st, ok := recordStatement(entry); ok {
+				statement, stated = st, true
+			}
+		case "message":
+			ending := turnEndingOf(entry)
+			if stated {
+				ending.Reached = statedEndingName(statement)
+			}
+			return ending, true, nil
 		}
-		return turnEndingOf(entry), true, nil
 	}
 	return agent.TurnEnding{}, true, nil
 }

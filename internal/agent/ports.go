@@ -121,6 +121,12 @@ type SessionRecords interface {
 	// agent holds the record at all, so a record that is not there is never answered as a turn that
 	// reached nothing; an error is only a read that could not happen. This is the one question a
 	// process cannot answer out of its own memory — see TurnEnding.
+	//
+	// Where the agent side stated how its run ended, in a statement written after that turn's last
+	// message entry, Reached carries the kind the agent named; where the record holds no such statement,
+	// it carries the kind this side measures from the words the run left. A statement naming no ending is
+	// answered as no ending, not as a missing statement (decision 6 of run-ending-policy-belongs-to-the-extension,
+	// row 2.3).
 	TurnEnding(ctx context.Context, ref SessionRef) (TurnEnding, bool, error)
 }
 
@@ -140,7 +146,9 @@ type TurnEnding struct {
 	// reader is left without a report for are contract.RunEndingWithoutAnswerWords and
 	// contract.RunEndingCallNotExecuted. It is empty when the tail of the record is not a turn that
 	// reached its end: a record that stops mid-action, or that ends with a question nobody answered,
-	// says that nothing is owed.
+	// says that nothing is owed. It is empty in one more case, and that one is the agent's own word: a
+	// statement covering the turn that names no ending, which is the agent side saying its run wrote the
+	// answer instead of reaching an ending at all.
 	Reached string
 
 	// Kind is the agent's own spelling of the ending as its record writes it. It is kept so that the
