@@ -6,6 +6,9 @@
     "set_at": "2026-11-18T10:28:06Z",
     "set_by": "agent",
     "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -68,6 +71,17 @@
         "the readers word of 2026-11-18 in this session is to show it: what the run had already written reaches the chat rather than dying with the run, and this row is the half the proposal promises",
         "four endings of this kind were measured on 2026-11-18 in the record 2026-11-18T06-47-07-682Z_01a1ed68, and the chat received nothing for any of them",
         "requirement 100 of telegram-bridge is copied whole into this change before the row is worked, since a MODIFIED requirement travels whole and that delta is the other file this change owes"
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/unexecuted_call_partial_test.go"
+      ],
+      "notes": [
+        "supersedes the wording this row was written with: the readers word of 2026-11-18 is that the markup is not shown at all and the handling belongs to the extension, recorded as design decision 2, and decision 3 is the half that stays true in either shape",
+        "measured today in the journal rather than assumed: emit run_end chat=123456789 draft=41 at 12:12 carried the request markup as the run ending text, naming the read call and the path home/.pi/agent/skills/ask-the-master/SKILL.md, and the same shape repeats later with tools/agent-skills/review-agent-tools/SKILL.md; read with journalctl --user over the pibot service unit between 11:40 and 12:20",
+        "the harness leaves room on both sides of the choice: pi 1.5.2 docs/extensions.md line 369 (an unknown tool ends with tool_execution_end and an error result) and lines 316 and 420 (message_end is a chained transformation event). The choice between stub doors and a silent strip is the readers word and is still his to give"
       ]
     }
   }
