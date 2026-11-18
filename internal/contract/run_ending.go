@@ -35,7 +35,38 @@ const (
 	// was not reaching for a tool - the run was stopped mid-work, and what it owes the reader is a
 	// resume, not a request for words (openspec/changes/a-cut-run-comes-back-on-its-own, row 1.1).
 	RunEndingAborted = "run_aborted"
+
+	// RunEndingUndeclared names the one ending nobody measured: the side that watched the run said nothing
+	// about how it ended, and the only fact left is that its process is gone. It exists so that a centre which
+	// must still close the run - every draft it holds is already travelling on that run, and an open draft is
+	// replayed by the next tap on a button that looks live - says which ending it is answering with instead of
+	// publishing an empty cause that reads to a reader as an ordinary finish. The name is honest about its own
+	// origin: it records the absence of a statement, and not a kind of ending.
+	//
+	// Measured 2026-11-17 on this machine: three sessions of one chat - 07:07:05, 09:29:03 and 10:59:57 UTC -
+	// closed with a run still in flight, each on the cause of a process that exited while a run was open, and
+	// in every case the reader was left with a line that announced only the fact of the exit; at 10:58:44 he
+	// wrote «закрывайся» because nothing had told him what had happened to the run. Added 2026-11-18 by row 3.5
+	// of run-ending-policy-belongs-to-the-extension.
+	RunEndingUndeclared = "ending_not_stated"
 )
+
+// runEndingNames is the set of ending names this machine owns, and it is the only place that set is written.
+// A reader of another side's words needs it: the extension in an agent's session names the ending it reached,
+// and a name that is not in this set is a version skew between two halves of one machine, not an ending.
+var runEndingNames = map[string]bool{
+	RunEndingWithoutAnswerWords: true,
+	RunEndingCallNotExecuted:    true,
+	RunEndingAborted:            true,
+	RunEndingUndeclared:         true,
+}
+
+// RunEndingIsKnown answers whether a name is one of this machine's ending names. The empty string answers
+// false on purpose: a run that wrote its answer states no ending at all, and that is carried as no name, not
+// as a name that means "nothing happened".
+func RunEndingIsKnown(name string) bool {
+	return runEndingNames[name]
+}
 
 // harnessCallFuncName finds the name a run wrote for the tool it wanted. The tag spelling is the one every
 // measured case used; the attribute spelling is the one the harness writes in its other dialect.

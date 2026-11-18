@@ -132,6 +132,15 @@ const (
 	// NoticeExited says the live agent is gone: the process this side was reading stopped. What a centre
 	// owes a run that never reported its end is the centre's, and this notice says only that it never will.
 	NoticeExited NoticeKind = "exited"
+
+	// NoticeEndingStated says the agent side wrote into the record it keeps what its own run reached. It is
+	// the one notice that carries a fact about how a run ended which is known on the agent's side of the
+	// pipe and nowhere else: the words the run ended with, and whether the session had asked to be restarted,
+	// are measurements made while the run is still standing, and a bridge that finds the process gone much
+	// later cannot recover either of them. What the centre does with a stated ending - and what it does when
+	// none was ever stated - is the centre's, and row 3.1 of run-ending-policy-belongs-to-the-extension
+	// moves that decision.
+	NoticeEndingStated NoticeKind = "ending_stated"
 )
 
 // Notice is one thing a live agent said about its work, translated out of the agent's own event shapes.
@@ -150,6 +159,51 @@ type Notice struct {
 	// AskedFor names what the agent's side asked for, for NoticeUncarryable, in that side's words. It is
 	// carried so the refusal can be stated about a real request rather than about nothing at all.
 	AskedFor string
+	// Statement is what the agent side wrote about its own run, for NoticeEndingStated. It carries values
+	// and no sentence, the way a report notice does: an interface that had to read prose out of it would be
+	// inheriting the agent side's wording, which the port exists to keep out.
+	Statement *RunEndingStatement
+}
+
+// RunEndingStatement is the agent side's own record of how one of its runs ended, carried across the port
+// as values. The extension in the agent's session writes it (the entry named by pi.RunEndingEntryType) on
+// the boundary that closes a run, and it is the only account of an ending that exists when the process that
+// made the ending is already gone.
+//
+// It is not the twin of Ending: Ending is what this side reads off the stream while the turn is still in
+// flight, and this is what the agent side chose to persist about the same run. Where the two disagree, the
+// centre decides which one it is answering with (spec: live-run-boundary), and a disagreement is a fact
+// worth the journal.
+type RunEndingStatement struct {
+	// Kind is the ending the agent side named, spelled with the names internal/contract owns and empty for
+	// a run that wrote its answer. It is empty in one other case as well: the agent side named an ending
+	// this binary has never heard of, which is a version skew and is carried in StatedKind instead.
+	Kind string
+
+	// StatedKind keeps the words the agent side used, exactly as it wrote them, so a skew can be read for
+	// what it is rather than guessed at from an empty Kind.
+	StatedKind string
+
+	// WroteAnswer says the run left words behind - the measurement made on what it ended with, not on what
+	// it wrote along the way.
+	WroteAnswer bool
+
+	// StopReason is the agent's own word for why its run stopped, carried for the journal.
+	StopReason string
+
+	// AnswerRunes counts the answer words the run ended with, after the call markup and the harness's own
+	// stop marker were taken out. It is a number and not the words themselves: what crosses the port here is
+	// a fact about the ending, not the answer, which has its own way to the reader.
+	AnswerRunes int
+
+	// RestartAsked says the agent's session had asked to be restarted and had not been acted on when the run
+	// closed. It is carried because that ask outlives the host it was made in (git 7b28cb6), so an ending
+	// that follows it is a different fact from an unexplained death.
+	RestartAsked bool
+
+	// AtMs is the agent side's own stamp on the statement, in Unix milliseconds, and is what a stale
+	// statement is recognised by (row 3.4 of run-ending-policy-belongs-to-the-extension).
+	AtMs int64
 }
 
 // Ending is what one live turn of an agent reached: the words it wrote as its answer, the failure it

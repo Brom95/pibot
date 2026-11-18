@@ -110,6 +110,16 @@ func (r *runReader) read(ev map[string]any) []agent.Notice {
 		return []agent.Notice{{Kind: agent.NoticeEnds, Ending: endingOf(ev)}}
 	case t == "agent_settled":
 		return []agent.Notice{{Kind: agent.NoticeSettled}}
+	case t == "entry_appended":
+		// Row 2.1 of run-ending-policy-belongs-to-the-extension: an entry the agent side appended into the
+		// record it keeps. pi writes this event for any such entry, and this extension appends three kinds,
+		// so the reading in RunEndingStatementOf is what decides - an entry that is not the ending statement
+		// answers no notice here, and the question and its offer keep the doors they already have.
+		statement, stated := RunEndingStatementOf(ev)
+		if !stated {
+			return nil
+		}
+		return []agent.Notice{{Kind: agent.NoticeEndingStated, Statement: &statement}}
 	case reportEventTypes[t]:
 		block := ReportBlock(ev)
 		if block == nil {
