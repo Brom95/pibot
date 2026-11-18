@@ -4,7 +4,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, loadoutOf, nestedRuns, reachProjects, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { callAt, classify, loadoutOf, nestedRuns, reachProjects, reachText, reachView, registeredFromSource, report, walk } from "./session-scan.mjs";
 
 const sessionHead = JSON.stringify({ type: "session", version: 3, id: "s", timestamp: "t", cwd: "/repo" });
 
@@ -77,6 +81,50 @@ test("a send-back inside a codemode run is still the same event (1.1)", () => {
 	const c = call("codemode", { code: "await tools.edit({...})" });
 	const out = run([user("edit through the script"), c.line, resultOf(c.id, "codemode", "Script failed\nWall time 1.9 seconds\nOutput:\n\nScript error: Error: \u26A0\uFE0F PARTIAL APPLY \u2014 2 edits committed (edits[1], edits[0]). Do NOT resubmit the applied edits.", true)]);
 	assert.match(classify(out.first, out.results.get(c.id)), /^sent back by the harness/, classify(out.first, out.results.get(c.id)));
+});
+
+// Row 2.1: a report quotes a call as "#3167", and the number is worthless unless the file that printed it gives
+// the call back. The archived change quoted the shell line whose refusal lost a chained commit (call 3167 of
+// this machine's own transcript) and re-taking it needed a separate untested script - callwindow-probe.mjs -
+// whose numbering nobody had pinned. These tests pin the numbering and the one command that answers it.
+
+test("the number in the wasted list is the number the same file answers (2.1)", () => {
+	const a = call("bash", { command: "echo a" });
+	const b = call("bash", { command: "cd /repo && grep -n '2.7' openspec/changes/some-change/tasks.md" });
+	const c = call("bash", { command: "echo c" });
+	const walked = walk([
+		user("three questions"),
+		a.line, resultOf(a.id, "bash", "a", false),
+		b.line, resultOf(b.id, "bash", "44:- [ ] 2.7 ...", false),
+		c.line, resultOf(c.id, "bash", "c", false),
+	]);
+	const rep = report(walked, 3);
+	assert.match(rep, /#2\s+bash\s+openspec planning file read by shell/, rep.split("\n").filter((l) => l.includes("#")).join("\n"));
+	const at = callAt(walked, 2, 1);
+	assert.equal(at.length, 3, "the asked call and one on each side");
+	assert.equal(at[1].n, 2, "the asked call sits in the middle of what comes back");
+	assert.match(at[1].call.arguments.command, /tasks\.md/, JSON.stringify(at[1].call));
+	assert.match(String(at[1].result.text), /2\.7/, JSON.stringify(at[1].result));
+	assert.equal(callAt(walked, 99, 1), null, "a number past the last call is an answer, not an empty list");
+});
+
+test("--call over a file prints the shell line and its answer that an archived quote names (2.1)", () => {
+	const a = call("read", { path: "docs/notes.md" });
+	const b = call("bash", { command: "cd /repo && git add -A && git commit -q -m 'close 3.1' && openspec validate some-change --strict" });
+	const refusal = "openspec validate is a question the openspec tools answer, so the whole line did not run. Make this call instead: openspec_query({ action: \"validate\", args: { item: \"some-change\" } }).";
+	const dir = mkdtempSync(join(tmpdir(), "pibot-scan-call-"));
+	const file = join(dir, "session.jsonl");
+	writeFileSync(file, [sessionHead, user("commit and validate"), a.line, resultOf(a.id, "read", "the note", false), b.line, resultOf(b.id, "bash", refusal, true)].join("\n") + "\n");
+	const script = new URL("./session-scan.mjs", import.meta.url).pathname;
+	const ran = spawnSync(process.execPath, [script, file, "--call", "2"], { encoding: "utf8" });
+	assert.equal(ran.status, 0, ran.stderr);
+	const shown = ran.stdout.split("\n").filter((l) => /call 2 of|git commit|whole line|booked as/.test(l)).join("\n");
+	assert.match(ran.stdout, /call 2 of 2/, shown);
+	assert.match(ran.stdout, /openspec validate some-change --strict/, shown);
+	assert.match(ran.stdout, /the whole line did not run/, shown);
+	const gone = spawnSync(process.execPath, [script, file, "--call", "99"], { encoding: "utf8" });
+	assert.equal(gone.status, 2, gone.stdout);
+	assert.match(gone.stderr, /no call number 99 of 2/, gone.stderr);
 });
 
 test("a shell read of a change's tasks.md is named as a call the tool exists to make", () => {

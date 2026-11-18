@@ -44,12 +44,15 @@
       "files": [
         "tools/measure/session-scan.mjs",
         "tools/measure/session-scan.test.mjs",
-        "tools/measure/callwindow-probe.mjs"
+        "openspec/changes/the-machine-names-its-own-moves/research-counter-classes-2026-11-18.md"
       ],
       "notes": [
         "The numbering must be the same numbering the wasted list prints, or a '#N' quoted in a report and a '#N' asked for mean different calls.",
         "Delete tools/measure/callwindow-probe.mjs in the same commit that adds the option: it is a second untested walk over the same record, and the review checklist says a measurement lives where the next review can re-run it.",
-        "The archived evidence in openspec/changes/archive/2026-11-18-counters-name-what-they-count/tasks.md is the acceptance quote: the command must print the same command line and the same refusal text."
+        "The archived evidence in openspec/changes/archive/2026-11-18-counters-name-what-they-count/tasks.md is the acceptance quote: the command must print the same command line and the same refusal text.",
+        "The numbering is the 1-based position in the flattened session, the same expression the wasted list uses; callAt and callWindowText are the exports, and the CLI takes --call N[,N...] with --span S. A number outside the transcript exits 2 with 'no call number N of M', because a silent empty answer reads as 'that call did not happen'.",
+        "Both one-off probes are gone (callwindow-probe.mjs, calltext-probe.mjs). Row 1.1's evidence names calltext-probe.mjs as it was at that moment: re-take those fixture texts with --call 3325,3330,3331,3333,3345 --span 0.",
+        "The CLI block parses flags into a copy of argv before the positional path, so --call may sit before or after the file name; the --reach mode runs before that block and is unaffected."
       ]
     },
     "3.1": {

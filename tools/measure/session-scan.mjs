@@ -544,9 +544,57 @@ function plural(count, word) {
 	return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/** Every call of the session, in transcript order. The 1-based position in this list is the `#N` the wasted
+ *  list prints, and that is the number a report quotes - so it must also be the number the reader can ask back.
+ */
+const flatten = (walked) => walked.windows.reduce((all, one) => all.concat(one.calls), []);
+
+/** The call a quoted number means, with `span` calls on each side of it, or null when the number falls outside
+ *  the transcript. A report that quotes `#3167` is only evidence if the same file gives that call back: the
+ *  archived change quoted the shell line whose refusal lost a chained commit, and re-taking that quote needed a
+ *  second, untested script whose numbering nobody had pinned.
+ */
+export function callAt(walked, n, span = 1) {
+	const flat = flatten(walked);
+	const wanted = Number(n);
+	if (!Number.isInteger(wanted) || wanted < 1 || wanted > flat.length) return null;
+	const wide = Number.isInteger(span) ? Math.max(0, span) : 1;
+	const out = [];
+	for (let i = Math.max(1, wanted - wide); i <= Math.min(flat.length, wanted + wide); i += 1) {
+		const call = flat[i - 1];
+		out.push({ n: i, call: call, result: walked.results.get(call.id) || null });
+	}
+	return out;
+}
+
+/** The text for those calls: the arguments as sent, the answer as it came back, and what the counter booked the
+ *  call as, so a quoted sighting can be re-read without deriving the class by hand again.
+ */
+export function callWindowText(walked, numbers, span = 1) {
+	const total = flatten(walked).length;
+	const cut = (value, wide) => (value.length > wide ? value.slice(0, wide) + " […]" : value);
+	const lines = [];
+	for (const n of numbers) {
+		const at = callAt(walked, n, span);
+		if (!at) return { ok: false, message: `no call number ${n} of ${total} in this transcript` };
+		lines.push(`\n=== call ${n} of ${total}: ${at.length} call${at.length === 1 ? "" : "s"} printed, asked with ${span} on each side ===`);
+		for (const one of at) {
+			lines.push(`  #${one.n} ${one.call.name}`);
+			lines.push(`     arguments: ${cut(JSON.stringify(one.call.arguments || {}), 900)}`);
+			if (!one.result) {
+				lines.push("     answer: none recorded - the transcript ends inside this call");
+				continue;
+			}
+			lines.push(`     answer${one.result.isError ? " (an error)" : ""}: ${cut(String(one.result.text || "").replace(/\s+/g, " "), 900)}`);
+			lines.push(`     booked as: ${classify(one.call, one.result)}`);
+		}
+	}
+	return { ok: true, lines: lines };
+}
+
 /** The report: a histogram of the last `depth` calls, the wasted ones, and the windows. */
 export function report(walked, depth) {
-	const flat = walked.windows.reduce((all, window) => all.concat(window.calls), []);
+	const flat = flatten(walked);
 	const tail = flat.slice(Math.max(0, flat.length - depth));
 	const lines = [];
 	lines.push(`tool calls: ${flat.length} in the session, the last ${tail.length} looked at here`);
@@ -670,10 +718,22 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 		});
 		process.exit(0);
 	}
-	const path = args[0];
-	const depth = Number(args[1] || 100);
+	// A quoted "#N" has to come back from the file that printed it, so the flag may sit on either side of the
+	// file name: `<file> --call 3167`, widened with `--span 3` when the calls around it matter.
+	const positional = args.slice();
+	const takeFlag = (name) => {
+		const at = positional.indexOf(name);
+		if (at === -1) return null;
+		const value = positional[at + 1];
+		positional.splice(at, 2);
+		return value;
+	};
+	const callValue = takeFlag("--call");
+	const spanValue = takeFlag("--span");
+	const path = positional[0];
+	const depth = Number(positional[1] || 100);
 	if (!path) {
-		console.error("usage: node tools/measure/session-scan.mjs <session.jsonl> [depth=100]");
+		console.error("usage: node tools/measure/session-scan.mjs <session.jsonl> [depth=100] [--call N[,N...]] [--span 1]");
 		process.exit(2);
 	}
 	let raw;
@@ -683,5 +743,20 @@ if (process.argv[1] && process.argv[1].endsWith("session-scan.mjs")) {
 		console.error(`session-scan: the history could not be read: ${failure.message}`);
 		process.exit(1);
 	}
-	console.log(report(walk(raw.split("\n")), depth));
+	const walked = walk(raw.split("\n"));
+	if (callValue !== null && callValue !== undefined) {
+		const numbers = String(callValue).split(",").map((one) => Number(one.trim()));
+		if (!numbers.length || numbers.some((one) => !Number.isInteger(one))) {
+			console.error("session-scan: --call takes the numbers the wasted list prints, eg --call 3167 or --call 3167,3168");
+			process.exit(2);
+		}
+		const shown = callWindowText(walked, numbers, spanValue === null ? 1 : Number(spanValue));
+		if (!shown.ok) {
+			console.error(`session-scan: ${shown.message}`);
+			process.exit(2);
+		}
+		shown.lines.forEach((line) => console.log(line));
+		process.exit(0);
+	}
+	console.log(report(walked, depth));
 }

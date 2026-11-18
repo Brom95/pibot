@@ -17,13 +17,20 @@ node tools/measure/session-scan.mjs "$f" 80                      # the instrumen
 git show 1204da1:tools/measure/session-scan.mjs > /tmp/old-session-scan.mjs
 node /tmp/old-session-scan.mjs "$f" 80                           # the same session, without the new class
 node tools/measure/sendback-probe.mjs "$f"                       # which calls the new class captures, and how
-node tools/measure/calltext-probe.mjs "$f" 3325 3330 3331 3333 3345   # the fixture texts, read out of the file
+node tools/measure/session-scan.mjs "$f" --call 3325,3330,3331,3333,3345 --span 0   # the fixture texts, from the file
 node --test tools/measure/                                       # the classifiers pinned: tests 46, fail 0
 ```
 
 The session is the live one, so its call count grows while the work goes on. The two columns are taken one minute
 apart, at 3445 and 3447 calls, against the 3183 calls of the earlier reading; a difference in a window is not a
 change in behaviour when the window covers different calls.
+
+One place where a re-taken quote does not match the archived wording, and should not be smoothed over: call 3167,
+the shell line whose refusal lost a chained commit, prints the guard's answer as `openspec validate is a question
+the openspec tools answer, so it did not run` - the wording the guard had at that moment. The archived row for the
+fix quotes `so the whole line did not run`, which is the sentence the fix added later. The stored answer is what
+the call received, so `--call 3167` prints the older sentence, and the archived note describes the behaviour that
+followed.
 
 ## The pair
 
