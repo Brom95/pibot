@@ -1,30 +1,13 @@
 {
   "goal": {
-    "state": "active",
-    "reason": "returned to active by the reader's word: the record held paused (Row 2.3 was read against the harness and its red cannot exist in the shape the row names. The four measured failures are not attempts the harness took: the model wrote the request as assistant text, so pi saw no call at all (the session record carries the markup inside the message text, and the bridge classified the ending from that text). Registering the four harness names as extension doors therefore cannot stop those endings: it answers a call the harness actually takes, which is a different case and one the reader never sees anyway (row 2.2 measured that no markup reaches the chat today). What the row can be: a stub door for each name that answers a real attempt with an error naming tools.<name>(, or a silent message_end transformation that keeps such text from ever leaving the session, or both. That choice changes what the row verifies, and it belongs to the reader; the bridge side is already tested and unchanged.) set by agent",
+    "state": "paused",
+    "reason": "Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T10:49:23Z",
+    "set_at": "2026-11-18T10:54:45Z",
     "set_by": "agent",
+    "left_row": "",
     "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
     "history": [
-      {
-        "state": "active",
-        "reason": "the work is carried on: the closing of row 1.1",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:04:50Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
-      {
-        "state": "paused",
-        "reason": "Row 2.1 was explored but not worked, and the journal changed what the row expects: at 12:12 today the chat was given the tool-call markup itself as the run ending text (emit run_end chat=123456789 draft=41, naming the read call and its path), and the same shape repeats later. So the red this row must take is that emitted markup, not a lone closing line. The writing door has no way to attach that measurement to an already open row (it knows only artifact and row), so the next session starts from this reason and from the journal reading, and the change still owes design decision 1 on how the bridge learns the mode. The session context ran out at the point where the test for the telegram package was to be written.",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:13:43Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
       {
         "state": "active",
         "reason": "returned to active by the reader's word: the record held paused (Row 2.1 was explored but not worked, and the journal changed what the row expects: at 12:12 today the chat was given the tool-call markup itself as the run ending text (emit run_end chat=123456789 draft=41, naming the read call and its path), and the same shape repeats later. So the red this row must take is that emitted markup, not a lone closing line. The writing door has no way to attach that measurement to an already open row (it knows only artifact and row), so the next session starts from this reason and from the journal reading, and the change still owes design decision 1 on how the bridge learns the mode. The session context ran out at the point where the test for the telegram package was to be written.) set by agent",
@@ -66,6 +49,33 @@
         "reason": "Row 2.3 was read against the harness and its red cannot exist in the shape the row names. The four measured failures are not attempts the harness took: the model wrote the request as assistant text, so pi saw no call at all (the session record carries the markup inside the message text, and the bridge classified the ending from that text). Registering the four harness names as extension doors therefore cannot stop those endings: it answers a call the harness actually takes, which is a different case and one the reader never sees anyway (row 2.2 measured that no markup reaches the chat today). What the row can be: a stub door for each name that answers a real attempt with an error naming tools.<name>(, or a silent message_end transformation that keeps such text from ever leaving the session, or both. That choice changes what the row verifies, and it belongs to the reader; the bridge side is already tested and unchanged.",
         "at": "2026-11-18",
         "set_at": "2026-11-18T10:47:28Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 was read against the harness and its red cannot exist in the shape the row names. The four measured failures are not attempts the harness took: the model wrote the request as assistant text, so pi saw no call at all (the session record carries the markup inside the message text, and the bridge classified the ending from that text). Registering the four harness names as extension doors therefore cannot stop those endings: it answers a call the harness actually takes, which is a different case and one the reader never sees anyway (row 2.2 measured that no markup reaches the chat today). What the row can be: a stub door for each name that answers a real attempt with an error naming tools.<name>(, or a silent message_end transformation that keeps such text from ever leaving the session, or both. That choice changes what the row verifies, and it belongs to the reader; the bridge side is already tested and unchanged.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:49:23Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 2.3 was rewritten to the rule the reader asked for and the reading of the extension had only begun when this session ran out of context. What the next pass starts from: registered and declared are read through deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is pi's own reach field and is already set at 1528 and 1612, and today a resumed session shows registered 11, declared 11, hidden 0 - that pair is the red the row asks for, read from agent_surface counts. The surface the fresh session pays is 30593 characters over 7 declared doors with 6839 more behind 4 deferred ones; under the row the extension declares none of them.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:52:11Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 was rewritten to the rule the reader asked for and the reading of the extension had only begun when this session ran out of context. What the next pass starts from: registered and declared are read through deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is pi's own reach field and is already set at 1528 and 1612, and today a resumed session shows registered 11, declared 11, hidden 0 - that pair is the red the row asks for, read from agent_surface counts. The surface the fresh session pays is 30593 characters over 7 declared doors with 6839 more behind 4 deferred ones; under the row the extension declares none of them.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:54:01Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
