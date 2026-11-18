@@ -30,6 +30,11 @@ type ToolResult struct {
 	// DurationMS is how long the tool's execute() took, as pi measured it. Zero when the
 	// event carried none, which is what pi documents for a tool that did not run.
 	DurationMS int64
+	// ParentCallID is pi's id for the call that made this one, when another call made it, read from the
+	// same field the start event carries. A finished call needs it because the interface places the call
+	// inside the block of whoever made it, and a result whose pairing was never seen still says who made
+	// the call it closes.
+	ParentCallID string
 }
 
 // ToolResultFromEvent decodes one tool_execution_end event. An event naming no tool names no
@@ -43,6 +48,9 @@ func ToolResultFromEvent(ev map[string]any) (ToolResult, bool) {
 	res := ToolResult{Name: name, Text: toolResultText(ev["result"])}
 	if id, ok := ev["toolCallId"].(string); ok {
 		res.CallID = strings.TrimSpace(id)
+	}
+	if parent, ok := ev["parentToolCallId"].(string); ok {
+		res.ParentCallID = strings.TrimSpace(parent)
 	}
 	if isErr, ok := ev["isError"].(bool); ok {
 		res.IsError = isErr

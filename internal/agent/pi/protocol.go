@@ -186,6 +186,14 @@ type ToolAction struct {
 	// when the arguments are known. It is surfaced verbatim in the stream so the
 	// chat sees the complete tool call, not just a human-friendly hint.
 	Raw string
+	// ParentCallID is pi's id for the call that made this one, when another call made it: the id the
+	// calling tool was running under when this call began. pi names it on the same event as the call
+	// itself ("parentToolCallId"; dist/core/nested-tool-calls.js of the installed 1.5.2 bundle emits it
+	// on every tool_execution_* event of a call made through ctx.executeTool, which is how a codemode
+	// script reaches the other tools). It is read out of that field and never inferred from the shape of
+	// CallID: "<parent>/<n>" is pi's own numbering, and a parent read from a spelling is a parent guessed.
+	// Empty for a call the agent asked for, and for an event that named none.
+	ParentCallID string
 	// Result is the finished call that closed this action, once the run reported one.
 	// It stays nil while the call is open, and it is set only by the pairing in
 	// tool_result.go - never by the tool name.

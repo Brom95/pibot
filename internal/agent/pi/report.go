@@ -142,11 +142,12 @@ func (r *runReader) toolBegins(ev map[string]any) []agent.Notice {
 	return []agent.Notice{{
 		Kind: agent.NoticeToolBegins,
 		Block: &contract.Block{
-			Kind:     contract.BlockToolCall,
-			Text:     FormatToolAction(action),
-			ToolName: action.Name,
-			Summary:  action.Summary,
-			CallRef:  action.CallID,
+			Kind:          contract.BlockToolCall,
+			Text:          FormatToolAction(action),
+			ToolName:      action.Name,
+			Summary:       action.Summary,
+			CallRef:       action.CallID,
+			ParentCallRef: action.ParentCallID,
 		},
 	}}
 }
@@ -163,12 +164,14 @@ func (r *runReader) toolEnds(ev map[string]any) []agent.Notice {
 	}
 	action, paired := r.ensureStream().ToolFinished(res)
 	block := &contract.Block{
-		Kind:             contract.BlockToolCall,
-		CallRef:          res.CallID,
-		ToolName:         res.Name,
-		ResultKnown:      true,
-		ResultText:       res.Text,
-		ResultIsError:    res.IsError,
+		Kind:          contract.BlockToolCall,
+		CallRef:       res.CallID,
+		ParentCallRef: res.ParentCallID,
+		ToolName:      res.Name,
+		ResultKnown:   true,
+		ResultText:    res.Text,
+		ResultIsError: res.IsError,
+		// ResultDurationMS travels beside the two handles; see contract.Block for what it measures.
 		ResultDurationMS: res.DurationMS,
 	}
 	if paired {
@@ -177,6 +180,12 @@ func (r *runReader) toolEnds(ev map[string]any) []agent.Notice {
 		block.Text = FormatToolAction(action)
 		block.ToolName = action.Name
 		block.Summary = action.Summary
+		if block.ParentCallRef == "" {
+			// Who made the call is a fact this side already saw when the call began; an end event that
+			// names no caller does not unsay it. This is the caller read off the paired call, not a parent
+			// inferred from the shape of an id.
+			block.ParentCallRef = action.ParentCallID
+		}
 	}
 	return []agent.Notice{{Kind: agent.NoticeToolEnds, Block: block}}
 }

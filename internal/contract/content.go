@@ -174,6 +174,16 @@ type Block struct {
 	// Empty for every block that does not report a tool call, and for a tool-call block whose
 	// call the observing side could not name.
 	CallRef string
+	// ParentCallRef names which tool call made this call, when another call made it - the handle of
+	// the call that was running when this one began. It is a second correlation handle on the same rule
+	// as CallRef: chosen by the side that observed the call, never read by another layer, and the only
+	// thing that says that two blocks belong to one call's work rather than standing beside each other.
+	// An interface that shows the calling call shows the call it made inside that call's block; an
+	// interface that shows the call it made on its own has nothing to place it in.
+	//
+	// Empty for a call the agent itself asked for, which is the ordinary case, and for a call whose
+	// observing side was not told who made it.
+	ParentCallRef string
 	// The four fields below describe a finished tool call: that it finished, what it reported,
 	// whether it reported that as an error, and how long the agent said it ran. All four are
 	// empty for a block that is not a finished call, and for every kind but a tool call.
