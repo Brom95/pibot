@@ -96,3 +96,19 @@ tool_search, which is why the row verifies the pair of numbers and not the prese
 Deferral and not removal, for one measured reason: the doors stay reachable from inside a codemode script (43 such
 calls in the session record named on row 1.1), so hiding them from the model costs nothing for the work this machine
 actually does, while removing them would.
+
+## Decision 5: the mode has to be an argument, because the doors are built before any session is known
+
+Grep over tools/agent-extensions/workbench.ts on 2026-11-18: the words codemodeOnly and codemode_only do not occur in
+the file, `exposure: "deferred"` stands at four places (1528, 1612, 1681, 2119) and the other seven doors carry no
+exposure field at all, which pi reads as declared. And every door object is made inside buildTools (line 938), once,
+when the extension is loaded - before any session, any transcript and any inventory exist. So the mode cannot be read
+from pi at the moment the exposure is written: deps.sessionToolInventory is a question about a running session, and it
+answers nothing about a door that was already declared at load.
+
+What the row therefore implements: buildTools takes the mode as an argument, with the machine's own default (a session
+that takes its calls through a codemode script), and every door it builds asks that argument for its exposure instead
+of carrying a hand-written field. The two fixtures are then two calls of one function, which is what makes the row's
+Verify line answerable at all: a codemode-only call declares none of the eleven, another mode keeps today's split of
+four deferred and seven declared. Whether a future pass wants to derive the mode from the session rather than pass it
+is a separate question with its own measurement, and it is not what this row closes on.
