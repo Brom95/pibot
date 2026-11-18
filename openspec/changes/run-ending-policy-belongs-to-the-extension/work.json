@@ -79,14 +79,17 @@
     },
     "2.2": {
       "files": [
-        "internal/agent/pi/sessions.go",
         "internal/agent/ports.go",
-        "internal/agent/pi/session_statement_read_test.go"
+        "internal/agent/pi/sessions.go",
+        "internal/agent/pi/run_ending_statement.go"
       ],
       "notes": [
         "SessionStore.TurnEnding reads a bounded tail (recordTailWindow = 4<<20) and its walk skips entries whose type is not 'message' - a custom entry is type 'custom', so the walk has to look at it without dropping the 'message' answer.",
         "The fixture line is copied from docs/session-format.md line 169: {\"type\":\"custom\",\"id\":\"h8i9j0k1\",\"parentId\":\"g7h8i9j0\",\"timestamp\":\"...\",\"customType\":\"my-extension\",\"data\":{\"count\":42}}, re-typed to this change's customType.",
-        "The telegram-bridge requirement 'A restart is not made slower by what a start reads' is what keeps the window bounded; the 2026-11-06 measurement over 80 records (longest 33,928,520 bytes) is quoted in sessions.go."
+        "The telegram-bridge requirement 'A restart is not made slower by what a start reads' is what keeps the window bounded; the 2026-11-06 measurement over 80 records (longest 33,928,520 bytes) is quoted in sessions.go.",
+        "The port is agent.SessionRecords, declared at internal/agent/ports.go:92 and implemented by agentpi.SessionStore (the assertion var _ agent.SessionRecords = SessionStore{} sits at internal/agent/pi/sessions.go:281); the new method joins it next to TurnEnding, the record-reading twin of the live Ending.",
+        "readTail (internal/agent/pi/sessions.go:119) walks the JSONL backwards with maxRecHops = 4096 and stops at turn_start; a run that churned thousands of tool entries can push its ending entry below that bound, so the scan stops at the final assistant message rather than at a fixed hop count, or a written statement is silently missed.",
+        "The line shape is the custom entry of docs/session-format.md: {\"type\":\"custom\",\"id\":...,\"timestamp\":...,\"customType\":\"pibot:run-ending\",\"data\":{...}}; RunEndingStatementOf already parses the data slots, so the record path parses the entry's own slots and reuses that reading instead of writing a second parser."
       ]
     },
     "2.3": {
@@ -123,12 +126,15 @@
     "3.3": {
       "files": [
         "internal/contract/run_ending.go",
-        "internal/manager/manager.go",
-        "internal/manager/exit_uses_the_statement_test.go"
+        "internal/contract/run_ending_known_test.go",
+        "internal/contract/vocabulary_test.go",
+        "internal/manager/manager.go"
       ],
       "notes": [
         "New name for an undeclared death goes in run_ending.go beside the other three, with a dated comment naming the 2026-11-14 19:27:54 and 2026-11-17 13:26:06 sightings.",
-        "EmitRunEnd sends cause = kind when kind is not empty (manager.go:2718): passing the new name as kind is what lets the interface read one place's decision instead of guessing again."
+        "EmitRunEnd sends cause = kind when kind is not empty (manager.go:2718): passing the new name as kind is what lets the interface read one place's decision instead of guessing again.",
+        "The contract half already landed in commit d873b86: RunEndingUndeclared = ending_not_stated, the set runEndingNames, RunEndingIsKnown, the allowlist entry in vocabulary_test.go with a dated reason, and run_ending_known_test.go asserting the set is exactly the four names.",
+        "What is left here: the manager publishing that name when no statement was written, and three journal lines that name which answer acted - stated, measured, or undeclared."
       ]
     },
     "4.1": {
