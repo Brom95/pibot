@@ -17,6 +17,15 @@ type Code string
 const (
 	// RunInterrupted is the outcome line when the stream ended before the answer did.
 	RunInterrupted Code = "run-interrupted"
+	// RunDiedWithoutStatement is the outcome line of a run whose agent process died without the agent side
+	// ever saying how the run ended. It is not RunInterrupted: that one says the stream ended before its answer
+	// did, and what the reader has to know here is that the process itself went away mid-run and left no word
+	// about its end. The line is written in the reader language, as the other sentences this interface added are.
+	// (Row 4.1 of run-ending-policy-belongs-to-the-extension; the shape measured 2026-11-14 19:27:54, where the
+	// draft of a gone process replayed every 30 s for 4 min 3 s, and 2026-11-17 13:26:06, where the closing
+	// carried stop="" kind="" over a run that had written 2 410 runes a second earlier.)
+	RunDiedWithoutStatement Code = "run-died-without-statement"
+
 	// RunClosedWithoutAnswer is the outcome line of a run that ended the way a finished run
 	// ends and carried no answer text at all. Without it the last thing a reader sees is the
 	// leftover window dump of working blocks, and a tool action gets read as the run's
@@ -350,6 +359,10 @@ var sentences = map[Code]string{
 	CutRunStoppedByReader: "⏹ You stopped this run, so the bridge drops the continuation it owed the earlier cut. Nothing is being carried on in this chat.",
 	CutRunUnknownCause:    "⚠️ The bridge stopped trying to continue this run on its own. The reason it can name: %s.",
 	RunInterrupted:        "⚠️ The run was interrupted before its answer finished. Send your message again to continue.",
+	// Both halves are said: what went away, and what it never said. The old empty cause read to the reader as an
+	// ordinary finish, and at 10:58:44 on 2026-11-17 he wrote «закрывайся» instead of sending his message
+	// again. The sentence names the host he can ask for, because that is the thing he can act on.
+	RunDiedWithoutStatement: "⚠️ Процесс агента умер и не сказал, чем закончился запуск. Финала у этого запуска не будет: отправь сообщение ещё раз, и мост поднимет новый процесс.",
 	// No count of asks, and no claim that one was made: measured 2026-11-09, the sentence landed on a run that had
 	// never been asked at all (18:56:56), and the chain that refills itself makes any fixed number wrong.
 	RunClosedWithoutAnswer:   "🏁 The agent finished its work without writing you an answer. What it did is in the messages above.",

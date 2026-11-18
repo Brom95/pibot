@@ -4444,10 +4444,7 @@ func (b *Bot) StreamFinaliseHandler(ctx context.Context, chatID int64, text, sto
 		// The one message that must interrupt the Master: the answer he waits for is not
 		// coming, and that has to be said plainly. A run the drain ended also gets told what cut
 		// it, because the Master is watching the reinstall that caused it.
-		notice := interruptionNotice
-		if b.takeDrainCut(chatID) {
-			notice = drainInterruptionNotice
-		}
+		notice := b.interruptionNoticeFor(chatID, stopReason)
 		if err := b.SendNotifying(ctx, chatID, withLoss(notice)); err != nil {
 			log.Printf("bot: interruption notice chat %d: %v", chatID, err)
 		}
@@ -4616,6 +4613,12 @@ func closingNoticeFor(outcome runOutcome, callAsTextTool string) string {
 // sentence, no formatting markers, and it carries the interruption notification.
 var interruptionNotice = Sentence(RunInterrupted)
 
+// undeclaredDeathNotice is the outcome line of a run whose agent process died and whose own record holds
+// no statement about how the run ended. The generic interruption line stays for every other interrupted
+// run: this one names the death, because that is the fact the reader acts on (row 4.1 of
+// run-ending-policy-belongs-to-the-extension).
+var undeclaredDeathNotice = Sentence(RunDiedWithoutStatement)
+
 // drainInterruptionNotice is the outcome line of a run the drain ended by asking the manager to
 // finish it. It names the daemon restart, because a chat that is watching a reinstall happen is
 // not served by an unexplained interruption.
@@ -4625,6 +4628,21 @@ var drainInterruptionNotice = Sentence(DaemonRestarted)
 // text when it cut the run. It is harness bookkeeping, not answer text, so it never
 // reaches the Master as part of an answer.
 var synthesizedStopMarker = Sentence(GenerationStopped)
+
+// interruptionNoticeFor chooses the one line an interrupted run sends, from the cause the centre passed:
+// the sentence of a death the agent side never stated, the line of a run the drain cut, or the generic
+// interruption for everything else. The outcome kind is not consulted here beyond being interrupted: what
+// moves for the named death is the words only (row 4.1 of run-ending-policy-belongs-to-the-extension). The
+// drain claim is consumed once, by this function, so a caller that asks twice would lose it.
+func (b *Bot) interruptionNoticeFor(chatID int64, stopReason string) string {
+	if b.takeDrainCut(chatID) {
+		return drainInterruptionNotice
+	}
+	if strings.TrimSpace(stopReason) == contract.RunEndingUndeclaredDeath {
+		return undeclaredDeathNotice
+	}
+	return interruptionNotice
+}
 
 // classifyRunStop decides what kind of ending this is from the cause the centre reported. Row 8.1 of
 // openspec/changes/carry-agent-questions-to-the-interface: the two endings the agent adapter measures
