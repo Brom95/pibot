@@ -5,8 +5,10 @@ package telegram
 // no clock of their own: the bridge passes now, and the window rule is stated here.
 
 import (
-	"github.com/brom/pibot/internal/contract"
+	"reflect"
 	"time"
+
+	"github.com/brom/pibot/internal/contract"
 )
 
 // BoundaryFloor is the shortest distance two message boundaries of one chat may be put at: a block
@@ -168,18 +170,19 @@ func (d *Draft) NoteBlock(now time.Time) {
 	}
 }
 
-// UpdatesACallItShows answers whether this block is a call the draft already shows reporting what it
-// returned. It is the one block that never makes a boundary: a call is one message for the reader, and
-// the open line it already holds is where the result belongs.
-func (d *Draft) UpdatesACallItShows(b *contract.Block) bool {
+// FillsACallTheDraftShows answers whether this block is a call the draft already shows - a call that was
+// reported under a handle this draft holds a place for. Such a block is never a message of its own: one
+// call is one thing for the reader to read, and the line the draft already holds is where what the call
+// said belongs, whether the arrival is the call reporting its result or the same open call seen again.
+func (d *Draft) FillsACallTheDraftShows(b *contract.Block) bool {
 	if d == nil || b == nil {
 		return false
 	}
-	if b.Kind != contract.BlockToolCall || b.CallRef == "" || !b.ResultKnown {
+	if b.Kind != contract.BlockToolCall || b.CallRef == "" {
 		return false
 	}
-	open, ok := d.Calls[b.CallRef]
-	return ok && open != nil && !open.reported
+	held, ok := d.Calls[b.CallRef]
+	return ok && held != nil
 }
 
 // JoinsACallTheDraftShows answers whether this block is a call made by a call the draft already shows.
@@ -193,12 +196,117 @@ func (d *Draft) JoinsACallTheDraftShows(b *contract.Block) bool {
 		return false
 	}
 	if _, seen := d.Calls[b.CallRef]; seen {
-		// The same call arriving again is that call's own line being filled in, and UpdatesACallItShows
+		// The same call arriving again is that call's own line being filled in, and FillsACallTheDraftShows
 		// already answers that one.
 		return false
 	}
 	caller, ok := d.Calls[b.ParentCallRef]
 	return ok && caller != nil && caller.block != nil
+}
+
+// CarriesOnlyWaitingCalls answers whether every block of the run this draft carries is a call that has not
+// reported. It is the question a boundary asks before it sends: a message made of nothing but lines saying
+// that a call is still running is not something the reader can read to the end of, and the draft holding
+// them keeps being the reader's live message. The count of blocks the run put in the draft is the one that
+// belongs in this comparison: the statusline the bridge composes around the run's blocks is not a block of
+// the run, and a boundary that counted it would think it had something finished to send.
+func (d *Draft) CarriesOnlyWaitingCalls() bool {
+	if d == nil {
+		return false
+	}
+	waiting := len(d.WaitingCallLines())
+	return waiting > 0 && d.Carried == waiting
+}
+
+// richBlockIsSame answers whether two blocks are the very same block the draft holds. A rendered block is
+// a Go map, and a map cannot be compared with ==, so identity is read as the address of the map value: the
+// draft's Blocks slice, the buffer's copy of it and the draft's record of one call all hold the same map,
+// and no rule here rebuilds a block on the way.
+func richBlockIsSame(a, b map[string]any) bool {
+	return a != nil && b != nil && reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
+}
+
+// waitingCallLine is one call line the draft carries that has not reported, together with the record of
+// the call it belongs to.
+type waitingCallLine struct {
+	block map[string]any
+	slot  *callSlot
+}
+
+// WaitingCallLines answers, in the order the reader would read them, the blocks of this draft that are
+// calls which have not reported yet. The draft knows which calls reported because it keeps a record per
+// handle, and it knows which block belongs to which call because the block is the map the record holds.
+// Asking changes nothing.
+func (d *Draft) WaitingCallLines() []waitingCallLine {
+	if d == nil {
+		return nil
+	}
+	var waiting []waitingCallLine
+	for _, blk := range d.Blocks {
+		if blk == nil {
+			continue
+		}
+		for _, slot := range d.Calls {
+			if slot != nil && !slot.reported && richBlockIsSame(slot.block, blk) {
+				waiting = append(waiting, waitingCallLine{block: blk, slot: slot})
+				break
+			}
+		}
+	}
+	return waiting
+}
+
+// TakeWaitingCallLines takes the lines of calls that have not reported out of what this draft carries and
+// answers them with their records. A message the bridge has sent cannot be edited again, and a call that
+// has not reported has not said what it did: those lines go with the draft that follows a boundary rather
+// than into a message the reader would scroll back through holding a line that says the call is still
+// running, and into another message when the call finally reports.
+func (d *Draft) TakeWaitingCallLines() []waitingCallLine {
+	lines := d.WaitingCallLines()
+	if len(lines) == 0 {
+		return nil
+	}
+	waiting := make(map[int]bool, len(lines))
+	for i, blk := range d.Blocks {
+		for _, line := range lines {
+			if richBlockIsSame(blk, line.block) {
+				waiting[i] = true
+				break
+			}
+		}
+	}
+	kept := make([]map[string]any, 0, len(d.Blocks)-len(lines))
+	for i, blk := range d.Blocks {
+		if waiting[i] {
+			continue
+		}
+		kept = append(kept, blk)
+	}
+	d.Blocks = kept
+	return lines
+}
+
+// CarryWaitingCallLines moves the records of calls that have not reported from the draft that closed into
+// this draft, and counts their blocks as part of what this draft carries. The line the reader already
+// watched goes on being watched in the message that follows, and when the call reports,
+// FillsACallTheDraftShows answers that this is the same call, so the result is written over that line.
+func (d *Draft) CarryWaitingCallLines(lines []waitingCallLine, from *Draft, now time.Time) {
+	if d == nil || from == nil || len(lines) == 0 {
+		return
+	}
+	if d.Calls == nil {
+		d.Calls = map[string]*callSlot{}
+	}
+	for _, line := range lines {
+		if line.block == nil || line.slot == nil {
+			continue
+		}
+		d.Blocks = append(d.Blocks, line.block)
+		line.slot.block = line.block
+		d.Calls[line.slot.handle] = line.slot
+		delete(from.Calls, line.slot.handle)
+		d.NoteBlock(now)
+	}
 }
 
 // callPlace answers where a rendered call block went in the draft.
@@ -354,16 +462,31 @@ func (r *BatchRun) Add(block *contract.Block, now time.Time) {
 }
 
 // Render turns the blocks a batch accumulated into message content in arrival order,
-// dropping the blocks this interface declines to show.
+// dropping the blocks this interface declines to show, and it shows the same tree the live draft
+// showed: a call another call made stands inside the block of the call that made it. The batch keeps
+// its blocks as they arrived, so the tree is built here from the handles the calls were reported
+// under - the same fact the draft places with, and no reading of a rendered string.
 func (r *BatchRun) Render(paragraphLimit int) []map[string]any {
 	if r == nil {
 		return nil
 	}
 	blocks := make([]map[string]any, 0, len(r.Blocks))
+	shown := map[string]map[string]any{}
 	for _, block := range r.Blocks {
 		stream, ok := RenderBatchBlock(block, paragraphLimit)
 		if !ok || stream == nil {
 			continue
+		}
+		if block != nil && block.Kind == contract.BlockToolCall && block.CallRef != "" {
+			// A call arriving twice keeps one entry, because BatchRun.Add put the finished block in
+			// the open line's place: the handle names the entry the call's own calls belong under.
+			shown[block.CallRef] = stream
+		}
+		if block != nil && block.Kind == contract.BlockToolCall && block.ParentCallRef != "" && block.ParentCallRef != block.CallRef {
+			if caller, seen := shown[block.ParentCallRef]; seen {
+				appendNestedBlock(caller, stream)
+				continue
+			}
 		}
 		blocks = append(blocks, stream)
 	}

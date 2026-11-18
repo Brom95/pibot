@@ -4215,7 +4215,7 @@ func (b *Bot) StreamUpdateHandler(ctx context.Context, chatID int64, block *cont
 	// message, and this block opens the next one. The blocks that never make a boundary are the ones the
 	// draft already holds a place for - a call reporting what it returned, and a call made by a call the
 	// draft shows, which belongs inside that call's block instead of beside it.
-	if eachBlock && !ds.UpdatesACallItShows(block) && !ds.JoinsACallTheDraftShows(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
+	if eachBlock && !ds.FillsACallTheDraftShows(block) && !ds.JoinsACallTheDraftShows(block) && ds.CarriesSomething() && ds.PastFloor(time.Now()) {
 		if nds := b.closeDraftForNextBlock(ctx, chatID, ds); nds == nil {
 			return
 		} else {
@@ -5129,8 +5129,39 @@ func (b *Bot) endDraftAndOpenNext(ctx context.Context, chatID int64, ds *Draft, 
 // closeDraftForNextBlock is a block boundary in per-block cadence: what the live draft carried becomes the
 // reader's message, its id is dropped for good, and the block that made the boundary streams into the
 // draft that follows it.
+//
+// A call that has not reported is the exception the reader's run depends on. Its line says the call is
+// running, and a message already sent cannot be edited again: delivering that line would leave a running
+// call frozen in the chat's history, and the answer it brings would arrive as a second block in another
+// message. So the line waits - it is carried into the draft that follows, where the result fills the same
+// place when it comes. A draft whose blocks are all such waiting lines has nothing finished to make a
+// message of, and the message the reader is watching keeps its id.
 func (b *Bot) closeDraftForNextBlock(ctx context.Context, chatID int64, ds *Draft) *Draft {
-	return b.endDraftAndOpenNext(ctx, chatID, ds, false, true)
+	b.draftMu.Lock()
+	onlyWaiting := ds.CarriesOnlyWaitingCalls()
+	var carried []waitingCallLine
+	if !onlyWaiting {
+		carried = ds.TakeWaitingCallLines()
+	}
+	b.draftMu.Unlock()
+	if onlyWaiting {
+		log.Printf("bot: block boundary chat %d found only a call still running in the draft: the message keeps its id %q", chatID, ds.DraftID)
+		return ds
+	}
+	next := b.endDraftAndOpenNext(ctx, chatID, ds, false, true)
+	if next == nil {
+		return nil
+	}
+	if len(carried) > 0 {
+		b.draftMu.Lock()
+		next.CarryWaitingCallLines(carried, ds, time.Now())
+		b.draftMu.Unlock()
+		next.Blocks = statusLineFor(ctx, b, chatID).Refresh(next.Blocks)
+		if err := b.saveDraft(ctx, chatID, next, true); err != nil {
+			log.Printf("bot: saveDraft carrying an unfinished call chat %d: %v", chatID, err)
+		}
+	}
+	return next
 }
 
 // Detach clears the chat's session routing while keeping the agent instance

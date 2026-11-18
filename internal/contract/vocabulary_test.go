@@ -396,6 +396,15 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// here so the next reader does not have to rediscover it.)
 		"Block.CallRef": true, "Block.ResultKnown": true, "Block.ResultText": true,
 		"Block.ResultIsError": true, "Block.ResultDurationMS": true,
+		// ParentCallRef carries the handle of the call that made a call on the block of the call that was
+		// made. It is a fact the agent side stated in its own event and not one this daemon inferred: the id of
+		// a nested call is this agent's own numbering, so a caller read out of an id would be a guess. An
+		// interface needs the handle because it is the only thing that says which block a call made from
+		// another call belongs inside; without it the calls a script made stand beside the script's block
+		// instead of in it, which is what the reader complained about on 2026-11-18. The reason they are shared
+		// is written here so the next reader does not have to rediscover it (openspec change
+		// a-call-another-tool-makes-sits-inside-that-call, decision 1 of design.md).
+		"Block.ParentCallRef": true,
 	}
 	for _, d := range collectDeclaredNames(t) {
 		if !want[d.name] {

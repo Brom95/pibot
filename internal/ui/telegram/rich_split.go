@@ -206,6 +206,21 @@ func richCopyWith(blk map[string]any, key string, entries any) map[string]any {
 		cp[key] = rows
 		return cp
 	}
+	// The copy keeps the type the block carried its inner sequence in. A block holding nested
+	// blocks - a details block around the calls a script made, a quotation around its paragraphs - holds
+	// them as []map[string]any, and that is the shape the counter recurses into: turn the sequence into
+	// []any here and the copy counts as one block, so a divided block stops being counted as the payload
+	// it is.
+	if _, wasTyped := blk[key].([]map[string]any); wasTyped {
+		inner := make([]map[string]any, 0, len(entries.([]any)))
+		for _, entry := range entries.([]any) {
+			if blkMap, ok := entry.(map[string]any); ok {
+				inner = append(inner, blkMap)
+			}
+		}
+		cp[key] = inner
+		return cp
+	}
 	cp[key] = entries
 	return cp
 }
