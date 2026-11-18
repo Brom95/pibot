@@ -158,6 +158,23 @@ func TestTheExitNamesTheClosingWhenNoStatementCoversTheRun(t *testing.T) {
 	}
 }
 
+// The rename this row made to the shared vocabulary has one consequence worth a fixture: the old spelling of
+// the undeclared-death name, ending_not_stated, is no longer a name this machine owns, so a record whose
+// statement carries it is a version skew and not an ending. The exit names no kind for it, and says in the
+// journal that the words it read are not its own.
+func TestAStatementInTheOldSpellingOfTheUndeclaredNameIsReadAsASkew(t *testing.T) {
+	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
+	endings, logs := oneEndingAtTheExitOver(t, 4434, time.Time{}, "running", "",
+		endingAssistantRecordLine(at), endingStatementRecordLine("ending_not_stated", at))
+	cause := theOneCause(t, endings, logs)
+	if cause != "" {
+		t.Fatalf("a statement in the old spelling of the undeclared-death name was answered with cause %q, want no kind at all: a name this machine no longer owns is a skew, and the closing of a run the agent did speak about is not the absence decision 5 names. The log: %s", cause, logs)
+	}
+	if !strings.Contains(logs, "words this machine does not own") {
+		t.Fatalf("the exit did not say that the statement it read was written in words this machine does not own: %s", logs)
+	}
+}
+
 // Three answers acted at three moments of one retirement, and decision 4 works through them in a fixed order:
 // first whether this bridge already published the ending of that draft, then whether a statement covers the
 // run, and only then an answer without one. Row 3.3 asks the journal to say which of the three spoke, so a
