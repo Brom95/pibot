@@ -6,6 +6,9 @@
     "set_at": "2026-11-18T14:36:08Z",
     "set_by": "agent",
     "holder": "01a1ee92-29c9-71d2-adcf-b063fbb62083",
+    "left_row": "",
+    "unfinished_at": "",
+    "unfinished_row": "",
     "history": [
       {
         "state": "active",
@@ -107,10 +110,11 @@
     },
     "2.2": {
       "files": [
-        "tools/agent-environment/agent-env.sh",
-        "tools/agent-environment/installer.test.mjs",
-        "tools/agent-environment/test/drift.sh",
-        "tools/agent-environment/install.sh"
+        "/home/brom/.pi/agent/AGENTS.md",
+        "/home/brom/.pi/agent/.pibot-installed",
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/surface-provenance.test.mjs",
+        "tools/agent-extensions/tool-surface-budget.test.mjs"
       ],
       "notes": [
         "order matters: install the extension, confirm the section reaches a fresh process, only then delete /home/brom/.pi/agent/AGENTS.md - deleting first leaves the machine with no standing rules at all",
@@ -119,19 +123,30 @@
         "The rules copy is the only entry of kind file in the PARTS array (agent-env.sh line 112). The build and command parts (gopls, lens-settings, pi-packages) have no destination file that the installer owns, so after the line goes there is no file part left in that script: its ownership marker, its --force refusal and its differs/unowned report have nothing in production to act on.",
         "installer.test.mjs uses AGENTS.md as its example in three tests (installed byte-for-byte and unchanged on the second run; hand-edited copy reported differs and repaired; a foreign file reported unowned and never overwritten without --force), and test/drift.sh drives the same file through all four states (installed, differs, missing, unowned).",
         "The choice the row cannot make for itself: leave the file-kind machinery in agent-env.sh with no production part using it, and re-point the four drift states at a fixture the test injects; or take the machinery out with the file it existed for, and let tools/agent-extensions/install.sh (which installs 5 file parts and reports одинаковы/отличаются/отсутствуют) carry the drift and ownership coverage. The second reads as a cleaner withdrawal, the first as keeping a seam another future file part can use.",
-        "The check output of the environment installer prints one line per part plus the count line, both in Russian: 5 одинаковы, 0 отличаются, 0 отсутствуют - всего объявлений 5 today; with the rules line gone it reads 4 fewer declarations, and install.sh calls agent-env.sh check near lines 114 and 323."
+        "The check output of the environment installer prints one line per part plus the count line, both in Russian: 5 одинаковы, 0 отличаются, 0 отсутствуют - всего объявлений 5 today; with the rules line gone it reads 4 fewer declarations, and install.sh calls agent-env.sh check near lines 114 and 323.",
+        "Back the file up to /tmp before deleting it: if the fresh process shows no standing section, restore it and leave the row open - a machine with neither file nor section has no rules at all.",
+        "machineRulesSection in workbench.ts skips its own section while a context file carries the phrase \"Documentation and code is written in English\"; after this deletion the section is the only source, so the log line machine-rules-section becomes the marker that it fired.",
+        "A fresh process is read through a nested run: pi --print --no-session --mode json, the answer arrives at about 0.5s while the process lives to the 240s harness timeout with exit 124; the record with role system carries the prompt sections. Keep the prompt narrow - a nested pi is a session of this machine and may start working the row itself.",
+        "agent_surface with action counts answers the door pair for the process that asks it: doors registered by this extension and doors declared to that session. The standing expectation is 11 registered, 0 declared, 11 hidden.",
+        "The record line for the deleted copy stays in ~/.pi/agent/.pibot-installed after this row, and surface-provenance reads it as not installed; row 2.3 turns it into source gone."
       ]
     },
     "2.3": {
       "files": [
         "tools/agent-rules/AGENTS.md",
-        "tools/agent-extensions/workbench.ts",
-        "tools/agent-environment/agent-env.sh"
+        "tools/agent-extensions/standing-prose.test.mjs",
+        "tools/agent-extensions/surface-provenance.test.mjs",
+        "tools/agent-environment/agent-env.sh",
+        "tools/agent-environment/installer.test.mjs"
       ],
       "notes": [
         "the file's first line is the installer marker <!-- pibot:tools/agent-environment ... --> whose only job is telling ours from a foreign file at the installed path; it goes with the file",
         "agent_surface's installed-to-source map reads the installers' own records, so the rules surface disappears from that map when the part leaves the table - regenerate by running the installers, never hand-edit the record",
-        "the standing text in workbench.ts becomes the only place machine policy is edited; say so in the extension header comment so the next session does not look for a file"
+        "the standing text in workbench.ts becomes the only place machine policy is edited; say so in the extension header comment so the next session does not look for a file",
+        "standing-prose.test.mjs reads that file live and falls back to recorded figures once it is gone: RECORDED_BASELINE instrument 83/45 (54 percent)/71 words, hand 76/46 (61 percent)/71, 13742 characters, and the measurement floor of 10 dated sentences with 2 of them surface prose. Keep both the constants and the fallback branch, and let the printed line say it is a recorded reading.",
+        "References to the path that the grep in the Verify line counts sit in: standing-prose.test.mjs (the URL and the comments), surface-provenance.test.mjs (fixture data that uses tools/agent-rules/AGENTS.md as an example path - rename the example, or the grep never reaches 0), tool-surface-budget.test.mjs and agent-env.sh comments, and installer.test.mjs's header.",
+        "The installer ownership marker line at the head of the file goes with the file; nothing reads it any more - the record is keyed by destination, and agent-env.sh's record branch is commented as unreachable while no part of kind file is declared.",
+        "Four notes attached to row 2.2 describe the state before row 2.1 closed (commit 5c0487f): the parts table now declares one program and two steps, its drift probes sit on the pi-lens settings file and the gopls program, and ./install.sh --check on this machine answers with no AGENTS.md line and the extensions count line unchanged at 5 declarations."
       ]
     }
   }

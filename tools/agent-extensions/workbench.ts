@@ -2499,7 +2499,12 @@ export function machineRulesSection(deps: Deps) {
 			deps.log("machine-rules-section: this run already reads the standing rules as a context file at " + String(carried.path || "(unnamed)") + ", so no section is added on top of it");
 			return;
 		}
-		sections[MACHINE_RULES_SECTION] = standingMachineRules();
+		const section = standingMachineRules();
+		sections[MACHINE_RULES_SECTION] = section;
+		// Row 2.2 of the-machine-rules-come-from-the-extension: this is the only trace, per process, that the standing text
+		// was sent. pibot pipes pi's stderr into the journal (internal/agent/pi/stderr_journal_test.go), so a later
+		// review asks the journal for this line and the character count instead of trying to read a prompt.
+		deps.log("machine-rules-section: added " + section.length + " characters of standing rules as the \"" + MACHINE_RULES_SECTION + "\" part of this run's prompt");
 	};
 }
 

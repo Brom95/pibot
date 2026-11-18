@@ -215,11 +215,19 @@ test("the extension composes the standing machine rules, hands them to the run a
 	// The same measurement, now handed to a run: pi renders a custom section as a tag-wrapped part of the prompt and
 	// patches only the part that changed, so the text is only paid for once it stands in the sections of the run.
 	const event = { systemPromptOptions: { sections: {} } };
-	const handler = machineRulesSection(makeDeps({}));
+	const sentLogs = [];
+	const handler = machineRulesSection(makeDeps({ log: (m) => sentLogs.push(String(m)) }));
 	await handler(event, { cwd: "/tmp" });
 	const written = (event.systemPromptOptions && event.systemPromptOptions.sections || {})[MACHINE_RULES_SECTION] || "";
 	assert(written.length, `the run-start handler wrote no standing text under the section name "${MACHINE_RULES_SECTION}": the event's sections carry ${Object.keys(event.systemPromptOptions.sections || {}).join(", ") || "(none)"}. pi renders a custom section as <name> newline content newline </name> and patches only the section that changed, so a standing text that is not in the sections of the run's prompt is a standing text nobody reads.`);
 	assert(written === standingMachineRules(), `the section "${MACHINE_RULES_SECTION}" carries ${written.length} characters while standingMachineRules() composes ${standingMachineRules().length}: two sources of one text means the number bounded above is not the number sent.`);
+
+	// Row 2.2 of the-machine-rules-come-from-the-extension: once the installed copy is gone, the trace that a given
+	// process was sent the standing text is one line this extension writes to stderr, and pibot pipes that stream
+	// into the journal (internal/agent/pi/stderr_journal_test.go). Both skip cases print; the success case must print
+	// too, or "the section is live" is a claim about a prompt nobody can read out of anything.
+	const sent = sentLogs.filter((l) => /machine-rules-section/.test(l));
+	assert(sent.some((l) => new RegExp("added " + standing.length + " characters").test(l)), "the run-start handler added the section and printed nothing about it. Lines read: " + (sent.join(" | ") || "(none)") + ". The number is what a later review re-reads from the journal, the same way it re-reads the skip lines.");
 
 	// The state between this row and the row that removes the installed copy: a machine that still reads the rules as
 	// a context file would otherwise be sent the same text twice, 8968 characters on top of the 13742 it already pays.
