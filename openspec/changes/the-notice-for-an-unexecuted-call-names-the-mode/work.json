@@ -1,39 +1,13 @@
 {
   "goal": {
     "state": "active",
-    "reason": "returned to active by the reader's word: the record held paused (Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.) set by agent",
+    "reason": "The reader's word of 2026-11-18: the extension intercepts the call and the answer is not given to the user, and he asks why the goal stopped on its own. It stopped because I wrote it paused; the pushing itself does not end and would have brought the row back. Resumed, and row 2.3 carries that contract: exposure as a function of the mode, the second fixture, the surface count printed, and the tool-call guard answering the attempt instead of the reader seeing it.",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T10:56:47Z",
+    "set_at": "2026-11-18T11:01:32Z",
     "set_by": "agent",
+    "left_row": "",
     "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
     "history": [
-      {
-        "state": "paused",
-        "reason": "Row 3.1 waits on the readers choice recorded in design decision 2: stub doors for the harness names (read, write, edit, bash) which costs declared surface against the bound kept in the repository, or a silent message_end strip which costs no surface but returns no call error. Rows 1.1, 1.2 and 2.2 are closed with their measurements; the reader-visible half turned out to be already held by the bridge, measured in internal/ui/telegram/unexecuted_call_partial_test.go. Nothing was archived: a checklist with all rows closed is not finished work while decision 1 and decision 2 stay open.",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:38:06Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
-      {
-        "state": "active",
-        "reason": "returned to active by the reader's word: the record held paused (Row 3.1 waits on the readers choice recorded in design decision 2: stub doors for the harness names (read, write, edit, bash) which costs declared surface against the bound kept in the repository, or a silent message_end strip which costs no surface but returns no call error. Rows 1.1, 1.2 and 2.2 are closed with their measurements; the reader-visible half turned out to be already held by the bridge, measured in internal/ui/telegram/unexecuted_call_partial_test.go. Nothing was archived: a checklist with all rows closed is not finished work while decision 1 and decision 2 stay open.) set by agent",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:44:37Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
-      {
-        "state": "active",
-        "reason": "The reader chose the shape: the extension intercepts the attempt and answers the agent with an error, the bridge renders nothing of it. Row 2.3 carries that contract now.",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:45:42Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
       {
         "state": "paused",
         "reason": "Row 2.3 was read against the harness and its red cannot exist in the shape the row names. The four measured failures are not attempts the harness took: the model wrote the request as assistant text, so pi saw no call at all (the session record carries the markup inside the message text, and the bridge classified the ending from that text). Registering the four harness names as extension doors therefore cannot stop those endings: it answers a call the harness actually takes, which is a different case and one the reader never sees anyway (row 2.2 measured that no markup reaches the chat today). What the row can be: a stub door for each name that answers a real attempt with an error naming tools.<name>(, or a silent message_end transformation that keeps such text from ever leaving the session, or both. That choice changes what the row verifies, and it belongs to the reader; the bridge side is already tested and unchanged.",
@@ -75,6 +49,33 @@
         "reason": "Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.",
         "at": "2026-11-18",
         "set_at": "2026-11-18T10:54:45Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:56:47Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "Row 2.3 has its red and no green yet, and this session ran out of context at 56.8k of 58k before workbench.ts could be read for the mode. Measured: node --test tools/agent-extensions/mode-visibility.test.mjs fails with '7 door(s) of this extension stand declared to a codemode-only session: openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal' (commit 1615ae0); the four deferred doors are deferred by hand at their own definitions, which design decision 4 replaces with a rule of the mode. What the next pass owes: make exposure a function of the mode in buildTools, add the second fixture (a session in another mode keeping the exposure the doors carry today), print the surface-budget count for the codemode-only fixture, and settle the pi-lens report of 3 errors in tools/agent-extensions/workbench.ts that arrived as a cascade after the new test file started importing it - read them before touching the file, they may be the test import and not the code.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T10:59:42Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "active",
+        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 has its red and no green yet, and this session ran out of context at 56.8k of 58k before workbench.ts could be read for the mode. Measured: node --test tools/agent-extensions/mode-visibility.test.mjs fails with '7 door(s) of this extension stand declared to a codemode-only session: openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal' (commit 1615ae0); the four deferred doors are deferred by hand at their own definitions, which design decision 4 replaces with a rule of the mode. What the next pass owes: make exposure a function of the mode in buildTools, add the second fixture (a session in another mode keeping the exposure the doors carry today), print the surface-budget count for the codemode-only fixture, and settle the pi-lens report of 3 errors in tools/agent-extensions/workbench.ts that arrived as a cascade after the new test file started importing it - read them before touching the file, they may be the test import and not the code.) set by agent",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:01:09Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
