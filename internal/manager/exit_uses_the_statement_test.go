@@ -38,7 +38,7 @@ func endingAssistantRecordLine(at string) string {
 // oneEndingAtTheExitOver stands one live session of a chat with a run in flight, a record of that session
 // holding `entries`, and a process that then goes away. It answers the run_end events the centre heard for
 // the open draft and the journal the exit wrote.
-func oneEndingAtTheExitOver(t *testing.T, chatID int64, hostStart time.Time, status string, entries ...string) ([]contract.Event, string) {
+func oneEndingAtTheExitOver(t *testing.T, chatID int64, hostStart time.Time, status, runEndingText string, entries ...string) ([]contract.Event, string) {
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	dir := t.TempDir()
@@ -70,12 +70,20 @@ func oneEndingAtTheExitOver(t *testing.T, chatID int64, hostStart time.Time, sta
 	draft := m.nextDraftID()
 	s.draftID = draft
 	s.Status = status
+	// The ending the run published for that draft, when its run settled before the process went. Publishing it is
+	// what writes the note endingPublishedFor (noteDraftEnding, manager.go:2755), and decision 4 of design.md
+	// asks that note first: it decides whether the exit publishes an ending at all.
+	if runEndingText != "" {
+		m.EmitRunEnd(conv, draft, runEndingText, "", "", "")
+	}
 	m.retireExitedSession(s)
 
 	return endingsForRun(t, out, draft), logs.String()
 }
 
-func theOneCause(t *testing.T, endings []contract.Event, logs string, draftless string) string {
+// theOneCause answers the cause of the one ending the centre heard for the draft, and fails the test when
+// the exit published two endings or none: that count is the fact draft_ending_once_test.go exists to hold.
+func theOneCause(t *testing.T, endings []contract.Event, logs string) string {
 	t.Helper()
 	if len(endings) != 1 {
 		t.Fatalf("the centre heard %d endings for the draft its process ended, want exactly 1: %s. The log: %s", len(endings), describeEndings(endings), logs)
@@ -87,8 +95,8 @@ func theOneCause(t *testing.T, endings []contract.Event, logs string, draftless 
 // process went, and the centre ended that draft naming nothing at all.
 func TestTheExitEndsTheOpenDraftWithTheEndingTheAgentSideStated(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
-	endings, logs := oneEndingAtTheExitOver(t, 4413, time.Time{}, "running", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
-	cause := theOneCause(t, endings, logs, "")
+	endings, logs := oneEndingAtTheExitOver(t, 4413, time.Time{}, "running", "", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
+	cause := theOneCause(t, endings, logs)
 	if cause != contract.RunEndingAborted {
 		t.Fatalf("the ending published at the exit carries cause %q, want the kind the agent side stated, %q. The live shape this row answers is the empty one: emit run_end chat=123456789 draft=3 text=\"\" stop=\"\" kind=\"\". The log: %s", cause, contract.RunEndingAborted, logs)
 	}
@@ -105,8 +113,8 @@ func TestTheExitEndsTheOpenDraftWithTheEndingTheAgentSideStated(t *testing.T) {
 // The statement is asked there too, not only where the run was in flight.
 func TestTheExitEndsAnIdleDraftWithTheEndingTheAgentSideStated(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
-	endings, logs := oneEndingAtTheExitOver(t, 4417, time.Time{}, "idle", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingWithoutAnswerWords, at))
-	cause := theOneCause(t, endings, logs, "")
+	endings, logs := oneEndingAtTheExitOver(t, 4417, time.Time{}, "idle", "", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingWithoutAnswerWords, at))
+	cause := theOneCause(t, endings, logs)
 	if cause != contract.RunEndingWithoutAnswerWords {
 		t.Fatalf("the ending published for an idle draft carries cause %q, want the kind the agent side stated, %q. The log: %s", cause, contract.RunEndingWithoutAnswerWords, logs)
 	}
@@ -115,8 +123,8 @@ func TestTheExitEndsAnIdleDraftWithTheEndingTheAgentSideStated(t *testing.T) {
 func TestAStatementWrittenBeforeThisHostDoesNotEndThisDraft(t *testing.T) {
 	raised := time.Now().UTC().Truncate(time.Second)
 	older := raised.Add(-time.Hour).Format(time.RFC3339)
-	endings, logs := oneEndingAtTheExitOver(t, 4414, raised, "running", endingAssistantRecordLine(older), endingStatementRecordLine(contract.RunEndingAborted, older))
-	cause := theOneCause(t, endings, logs, "")
+	endings, logs := oneEndingAtTheExitOver(t, 4414, raised, "running", "", endingAssistantRecordLine(older), endingStatementRecordLine(contract.RunEndingAborted, older))
+	cause := theOneCause(t, endings, logs)
 	if cause != "" {
 		t.Fatalf("a statement written an hour before this centre raised the process that died named this runs ending, cause=%q. The log: %s", cause, logs)
 	}
@@ -127,8 +135,8 @@ func TestAStatementWrittenBeforeThisHostDoesNotEndThisDraft(t *testing.T) {
 // internal/agent/pi/run_ending_statement.go).
 func TestAStatementWhoseAgeCannotBeReadNamesNoEnding(t *testing.T) {
 	at := "not-a-stamp"
-	endings, logs := oneEndingAtTheExitOver(t, 4416, time.Time{}, "running", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
-	cause := theOneCause(t, endings, logs, "")
+	endings, logs := oneEndingAtTheExitOver(t, 4416, time.Time{}, "running", "", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
+	cause := theOneCause(t, endings, logs)
 	if cause != "" {
 		t.Fatalf("a statement whose own stamp could not be read named this runs ending, cause=%q. The log: %s", cause, logs)
 	}
@@ -139,8 +147,8 @@ func TestAStatementWhoseAgeCannotBeReadNamesNoEnding(t *testing.T) {
 // and it is row 3.3 that names which answer acted.
 func TestTheExitStillEndsADraftWhoseRecordStatesNothingAboutItsEnd(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
-	endings, logs := oneEndingAtTheExitOver(t, 4415, time.Time{}, "running", endingAssistantRecordLine(at))
-	cause := theOneCause(t, endings, logs, "")
+	endings, logs := oneEndingAtTheExitOver(t, 4415, time.Time{}, "running", "", endingAssistantRecordLine(at))
+	cause := theOneCause(t, endings, logs)
 	if cause != "" {
 		t.Fatalf("a record holding no statement named an ending, cause=%q. The log: %s", cause, logs)
 	}

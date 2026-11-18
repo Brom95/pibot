@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brom/pibot/internal/contract"
 )
@@ -136,5 +137,42 @@ func TestTheExitStillEndsADraftThatNeverReceivedAnEnding(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "exited its process while idle with draft") {
 		t.Fatalf("the exit did not say it ended a draft the run never ended: %s", logs.String())
+	}
+}
+
+// Rows 3.1 and 3.2 of run-ending-policy-belongs-to-the-extension meet in these two cases. The note about what
+// this bridge already published still decides WHETHER an ending is published at the exit, and the statement
+// the agent side wrote about its own run decides WHICH kind an ending carries when one is published
+// (decision 4 of design.md). So a statement standing beside a draft whose ending already reached the chat
+// changes nothing: the draft gets one terminal event, the one carrying the words its run wrote, and the
+// stated kind does not open a second ending.
+func TestTheExitLeavesADraftItsRunEndedAloneEvenWhenTheAgentStatedAnEnding(t *testing.T) {
+	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
+	endings, logs := oneEndingAtTheExitOver(t, 4421, time.Time{}, "idle", "the answer the run wrote for the reader",
+		endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
+	if len(endings) != 1 {
+		t.Fatalf("a draft whose run had already published its ending was ended %d times, want 1. The centre heard: %s. The log: %s",
+			len(endings), describeEndings(endings), logs)
+	}
+	if endings[0].Text != "the answer the run wrote for the reader" {
+		t.Fatalf("the one ending the chat received carries %q, want the words the run wrote", endings[0].Text)
+	}
+	if !strings.Contains(logs, "ending was already published") {
+		t.Fatalf("the exit ended a draft its run had ended without saying the ending was left alone: %s", logs)
+	}
+}
+
+// The same hold on the other branch of the retirement: the session was marked running, its run had published
+// the ending of this draft, and the process went anyway.
+func TestTheExitLeavesARunningDraftItsRunEndedAloneEvenWhenTheAgentStatedAnEnding(t *testing.T) {
+	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
+	endings, logs := oneEndingAtTheExitOver(t, 4422, time.Time{}, "running", "the answer the run wrote for the reader",
+		endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
+	if len(endings) != 1 {
+		t.Fatalf("a running draft whose ending was already published was ended %d times, want 1. The centre heard: %s. The log: %s",
+			len(endings), describeEndings(endings), logs)
+	}
+	if !strings.Contains(logs, "had already received its ending") {
+		t.Fatalf("the exit published over a draft that had its ending without saying so: %s", logs)
 	}
 }
