@@ -15,11 +15,16 @@ re-run the installer; `install.sh --check` says `differs` while the copy and the
    artifacts - proposal, spec delta, design, checklist - go through that same door, with the sections the project
    door's `instructions` answer names for the kind, and not through the session's file tools.
 
-   Three OpenSpec doors are registered **deferred** - `openspec_project` (stores, templates, a project root),
-   `openspec_install_state` (the install read against upstream), `openspec_install_update` (the update plan). They
-   are not in the tool list and cost nothing until asked for; reaching them is `tool_search`, or a direct call from
-   a `codemode` script - `tools.openspec_project({ action: "stores" })` needs no search at all. Absence from the
-   list is not absence of the door: assuming it is what a deferral makes cheap, so ask instead.
+   A session of this machine runs with `codemode` as its only way to call a tool, and the doors this repository
+   registers are all **deferred** there: `openspec_query`, `openspec_write`, `openspec_work`, `openspec_row_close`,
+   `openspec_change`, `openspec_project`, `openspec_install_state`, `openspec_install_update`, `service_journal`,
+   `restart_own_host`, `agent_surface`. Only `codemode` and `tool_search` are declared to such a session - measured
+   2026-11-18, the extension declares 0 characters over 0 doors and holds 37 432 characters of door text behind the
+   deferral, where the same extension before the rule paid 30 593 characters over 7 declared doors against the bound
+   of 34 000. A deferred door is reached from inside a `codemode` script -
+   `tools.openspec_query({ action: "changes" })` needs no search at all - or through `tool_search`, which declares it
+   for a call of its own. Absence from the list is not absence of the door: assuming it is what a deferral makes
+   cheap, so ask instead.
 
    `agent_surface`, deferred in the same shape, answers where this machine's own installed agent files - the
    extension, the skills, the rules file - came from: the source checkout named, or refused as absent when this

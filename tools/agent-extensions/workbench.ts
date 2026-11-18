@@ -935,7 +935,10 @@ const openspecSetupNamespace = {
 		"A store is an argument (args.store), never a flag copied through prose; which stores exist is openspec_project action=stores. init runs only when confirm repeats the project's absolute path, and only when the reader wants a root there; it configures no agent instruction files, so the tool surface stays the surface. Never pass confirm on an update from your own judgement - the update replaces the binary a running agent may be using - and never on a version you did not read from the state answer. Quote the version pair from the answer, not from memory, and say whether the upstream facts were fresh or stale.",
 };
 
-export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), work: WorkState = makeWorkState()) {
+// The mode a session of this machine runs in, and the only one the exposure rule below answers for today:
+// "codemode-only" is a session whose tool calls go through a codemode script, which is how the bridge starts
+// every pi process it owns. Passing any other word asks for the doors as their own definitions set them.
+export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartState(), work: WorkState = makeWorkState(), mode: string = "codemode-only") {
 	// The lines about the record itself that every answer reading it says in the same words: whether it is
 	// there, what it complains about, which of its entries name no row of the checklist.
 	const recordLines = (record: { present: boolean; problems: string[] }, stale: string[]) => {
@@ -2119,7 +2122,16 @@ export function buildTools(deps: Deps, host: HostRestartState = makeHostRestartS
 		exposure: "deferred",
 	};
 
-	return [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool, agentSurfaceDoor];
+	// Decision 5 of the-notice-for-an-unexecuted-call-names-the-mode: reach is a rule of the mode, not a field
+	// written next to one door and forgotten at the next. A codemode-only session is shown only pi's own codemode
+	// and tool_search, so every door registered here arrives deferred and stays reachable from inside a script
+	// (measured 2026-11-18: 43 calls of these doors in one session record were made from inside scripts, and 2224
+	// calls of codemode in another window; the old split of 30593 characters over 7 declared doors against the bound
+	// of 34000, with 6839 more behind four deferred doors, is what this replaces for that mode). Any other mode
+	// keeps the reach the doors carry in their own definitions, which is the second fixture of row 2.3.
+	const doors = [openspecQuery, openspecRowClose, openspecWrite, openspecWork, openspecChange, openspecInstallState, openspecInstallUpdate, openspecProject, restartOwnHost, serviceJournalTool, agentSurfaceDoor];
+	if (mode !== "codemode-only") return doors;
+	return doors.map((door: Record<string, unknown>) => ({ ...door, exposure: "deferred" }));
 }
 
 /**
