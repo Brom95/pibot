@@ -16,6 +16,7 @@ package manager
 import (
 	"fmt"
 	"log"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,8 +126,8 @@ func TestAStatementWrittenBeforeThisHostDoesNotEndThisDraft(t *testing.T) {
 	older := raised.Add(-time.Hour).Format(time.RFC3339)
 	endings, logs := oneEndingAtTheExitOver(t, 4414, raised, "running", "", endingAssistantRecordLine(older), endingStatementRecordLine(contract.RunEndingAborted, older))
 	cause := theOneCause(t, endings, logs)
-	if cause != "" {
-		t.Fatalf("a statement written an hour before this centre raised the process that died named this runs ending, cause=%q. The log: %s", cause, logs)
+	if cause != contract.RunEndingUndeclaredDeath {
+		t.Fatalf("a statement written an hour before this centre raised the process that died was answered with cause %q, want the name for a death no statement covers, %q: the pairing rule keeps a statement of an earlier host from naming this run, and then decision 5 names the answer the exit is left with. The log: %s", cause, contract.RunEndingUndeclaredDeath, logs)
 	}
 }
 
@@ -137,19 +138,70 @@ func TestAStatementWhoseAgeCannotBeReadNamesNoEnding(t *testing.T) {
 	at := "not-a-stamp"
 	endings, logs := oneEndingAtTheExitOver(t, 4416, time.Time{}, "running", "", endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
 	cause := theOneCause(t, endings, logs)
-	if cause != "" {
-		t.Fatalf("a statement whose own stamp could not be read named this runs ending, cause=%q. The log: %s", cause, logs)
+	if cause != contract.RunEndingUndeclaredDeath {
+		t.Fatalf("a statement whose own stamp could not be read was answered with cause %q, want the name for a death no statement covers, %q: a statement of no age is not about the run in front of the exit either. The log: %s", cause, contract.RunEndingUndeclaredDeath, logs)
 	}
 }
 
 // The shape the publish-on-exit was written for, kept on purpose: a record that holds no statement at all,
 // because this pi was started without the extension. The exit still ends the draft - design.md decision 8 -
-// and it is row 3.3 that names which answer acted.
-func TestTheExitStillEndsADraftWhoseRecordStatesNothingAboutItsEnd(t *testing.T) {
+// and decision 5 gives that closing a name of its own, carried as the cause the event sends, so the interface
+// reads one place decision about what it is answering with instead of guessing again from an empty field. The
+// red this case reads first is the closing carrying no cause at all, the shape stop="" kind="" measured at
+// 2026-11-14 19:27:54 and again at 2026-11-17 13:26:06.
+func TestTheExitNamesTheClosingWhenNoStatementCoversTheRun(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
 	endings, logs := oneEndingAtTheExitOver(t, 4415, time.Time{}, "running", "", endingAssistantRecordLine(at))
 	cause := theOneCause(t, endings, logs)
-	if cause != "" {
-		t.Fatalf("a record holding no statement named an ending, cause=%q. The log: %s", cause, logs)
+	if cause != contract.RunEndingUndeclaredDeath {
+		t.Fatalf("the closing published at an exit with no statement to ask carries cause %q, want the name decision 5 of design.md introduces, %q. The empty shape it replaces is stop=\"\" kind=\"\", measured 2026-11-14 19:27:54 and 2026-11-17 13:26:06. The log: %s", cause, contract.RunEndingUndeclaredDeath, logs)
+	}
+}
+
+// Three answers acted at three moments of one retirement, and decision 4 works through them in a fixed order:
+// first whether this bridge already published the ending of that draft, then whether a statement covers the
+// run, and only then an answer without one. Row 3.3 asks the journal to say which of the three spoke, so a
+// reading of one chat exit does not have to re-measure the run to know what the bridge did.
+func TestTheThreeExitAnswersNameThemselvesInTheJournal(t *testing.T) {
+	at := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
+	// (a) the ending had already reached the chat: the exit leaves it alone, and still says what the agent side
+	// stated about that run.
+	_, logsDelivered := oneEndingAtTheExitOver(t, 4431, time.Time{}, "idle", "the answer the run wrote for the reader",
+		endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingAborted, at))
+	// (b) no ending had reached the chat, and the statement covers the run: the published kind is the agent own
+	// word.
+	_, logsStated := oneEndingAtTheExitOver(t, 4432, time.Time{}, "idle", "",
+		endingAssistantRecordLine(at), endingStatementRecordLine(contract.RunEndingWithoutAnswerWords, at))
+	// (c) nobody stated anything: the closing names that absence.
+	_, logsUndeclared := oneEndingAtTheExitOver(t, 4433, time.Time{}, "idle", "", endingAssistantRecordLine(at))
+
+	exitLine := func(logs string) string {
+		for _, line := range strings.Split(logs, "\n") {
+			if strings.Contains(line, "exited its process while") {
+				return strings.TrimSpace(line)
+			}
+		}
+		return ""
+	}
+	a, b, c := exitLine(logsDelivered), exitLine(logsStated), exitLine(logsUndeclared)
+	for _, want := range []struct{ name, line, needle string }{
+		{"the answer that leaves the ending alone", a, "ending was already published"},
+		{"the answer that takes the kind from the statement", b, "carrying the kind the agent side stated"},
+		{"the answer that names the missing statement", c, "left no statement about how its run ended"},
+	} {
+		if want.line == "" {
+			t.Fatalf("the exit of %s wrote no line naming the draft it closed", want.name)
+		}
+		if !strings.Contains(want.line, want.needle) {
+			t.Fatalf("the exit line of %s does not name its answer (%q): %s", want.name, want.needle, want.line)
+		}
+	}
+	// The agent side own word travels in line (a) too: leaving an ending alone is not the same as knowing
+	// nothing about how the run ended, and the line says which of the two it is.
+	if !strings.Contains(a, "the agent side stated how that run ended") {
+		t.Fatalf("the exit that left an ending alone did not say what the agent side had stated about that run: %s", a)
+	}
+	if a == b || b == c || a == c {
+		t.Fatalf("two of the three exit answers wrote the same journal line, so a reader cannot tell them apart:\n(a) %s\n(b) %s\n(c) %s", a, b, c)
 	}
 }

@@ -2,8 +2,8 @@ package contract
 
 import "testing"
 
-// TestTheKnownEndingNamesAreExactlyTheNamesThisMachineOwns is the contract half of row 3.5 of
-// run-ending-policy-belongs-to-the-extension, written a few rows early because row 2.1 already needs the
+// TestTheKnownEndingNamesAreExactlyTheNamesThisMachineOwns is the contract half of row 3.3 of
+// run-ending-policy-belongs-to-the-extension, landed a few rows early because row 2.1 already needs the
 // answer: the adapter that reads the agent side's statement must be able to tell a name this machine owns
 // from a name it has never heard, and it must not decide that by keeping its own private list. It is red
 // first because the answer does not exist yet - `RunEndingIsKnown` is not a name in this package - which is
@@ -13,7 +13,7 @@ func TestTheKnownEndingNamesAreExactlyTheNamesThisMachineOwns(t *testing.T) {
 		RunEndingWithoutAnswerWords,
 		RunEndingCallNotExecuted,
 		RunEndingAborted,
-		RunEndingUndeclared,
+		RunEndingUndeclaredDeath,
 	} {
 		if !RunEndingIsKnown(name) {
 			t.Errorf("%q is one of this machine's ending names and the known set says it is not", name)

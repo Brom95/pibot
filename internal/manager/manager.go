@@ -1010,16 +1010,19 @@ func (m *Manager) retireExitedSession(s *Session) {
 			s.draftID = ""
 			alreadyEnded := s.endingPublishedFor == draftID
 			s.mu.Unlock()
+			// The statement is asked before the branch that decides whether an ending is published at all, because
+			// decision 4 answers its second question for both halves: the agent side word travels in the line about a
+			// draft whose ending had already reached the chat as surely as in the line about one the exit ends.
+			stated := m.statedEndingForExit(s)
 			if alreadyEnded {
 				// The run of this draft published its ending with its words a moment before the process went.
 				// A second, empty ending would be the last word the chat hears about that draft - which is what
 				// cost the reader the answers of 13:26 and 13:29. The mark still comes off and the dead session
 				// still goes; only the overwriting ending is withheld.
-				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: that draft's ending was already published when its run settled, so the mark comes off and the dead session is let go without a second ending - the words the run wrote are what the chat gets", s.ConvID, draftID)
+				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: that draft's ending was already published when its run settled, so the mark comes off and the dead session is let go without a second ending - the words the run wrote are what the chat gets%s", s.ConvID, draftID, exitAnswerClause(stated, false))
 			} else {
-				stated := m.statedEndingForExit(s)
-				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published%s, and the dead session is let go so nothing reads it again", s.ConvID, draftID, statedEndingClause(stated))
-				m.EmitRunEnd(s.ConvID, draftID, "", "", stated.Kind, contract.TraceIDFrom(s.ctx))
+				log.Printf("pibot: chat=%s exited its process while idle with draft %q still on it: the draft mark comes off, its ending is published%s, and the dead session is let go so nothing reads it again", s.ConvID, draftID, exitAnswerClause(stated, true))
+				m.EmitRunEnd(s.ConvID, draftID, "", "", exitPublishedEnding(stated), contract.TraceIDFrom(s.ctx))
 			}
 		}
 		m.mu.Lock()
@@ -1046,12 +1049,12 @@ func (m *Manager) retireExitedSession(s *Session) {
 	s.draftID = ""
 	runningAlreadyEnded := s.endingPublishedFor == draftID
 	s.mu.Unlock()
+	stated := m.statedEndingForExit(s)
 	if runningAlreadyEnded {
-		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: that draft had already received its ending, so no empty ending is published over it; the session is let go all the same", s.ConvID, draftID)
+		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: that draft had already received its ending, so no empty ending is published over it; the session is let go all the same%s", s.ConvID, draftID, exitAnswerClause(stated, false))
 	} else {
-		stated := m.statedEndingForExit(s)
-		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published%s and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID, statedEndingClause(stated))
-		m.EmitRunEnd(s.ConvID, draftID, "", "", stated.Kind, contract.TraceIDFrom(s.ctx))
+		log.Printf("pibot: chat=%s exited its process while running with draft %q still on it: its ending is published%s and the dead session is let go, so the next message reaches a session that exists", s.ConvID, draftID, exitAnswerClause(stated, true))
+		m.EmitRunEnd(s.ConvID, draftID, "", "", exitPublishedEnding(stated), contract.TraceIDFrom(s.ctx))
 	}
 	// The ending this branch publishes carries no words, so any wake-up this conversation had claimed is put
 	// back owed rather than spent on it (row 3.1 of restart-ends-the-host-and-stop-ends-the-bridge).
@@ -1105,16 +1108,56 @@ func (m *Manager) statedEndingForExit(s *Session) agent.RunEndingStatement {
 	return st
 }
 
-// statedEndingClause says in the journal which of the two answers named the ending this exit published: the
-// words of the agent side, or nothing at all. Row 3.3 owns the three sentences this grows into.
-func statedEndingClause(st agent.RunEndingStatement) string {
+// exitAnswerClause names, in the journal line of an exit, which of the three answers decision 4 of design.md
+// worked through: this bridge had already published the ending of that draft, a statement of the agent side
+// covers the run, or nobody stated anything and the bridge is answering without the agent word. The wording
+// also differs for the two things an answer can do - leave an ending alone, or publish one - so a line read
+// after the fact says both what the exit did and what it based it on (row 3.3 of
+// run-ending-policy-belongs-to-the-extension). Three answers, one sentence each, is what lets a live reading
+// tell them apart without re-measuring a run whose process is gone.
+func exitAnswerClause(st agent.RunEndingStatement, published bool) string {
 	if st.Kind != "" {
-		return fmt.Sprintf(", carrying the kind the agent side stated, %q", st.Kind)
+		if published {
+			return fmt.Sprintf(", carrying the kind the agent side stated, %q", st.Kind)
+		}
+		return fmt.Sprintf("; the agent side stated how that run ended, %q", st.Kind)
 	}
 	if st.Stated {
-		return fmt.Sprintf(", from a run whose own statement named no ending it recognises (%q)", st.StatedKind)
+		if st.StatedKind != "" {
+			if published {
+				return fmt.Sprintf(", and the agent side wrote about its run in words this machine does not own, %q", st.StatedKind)
+			}
+			return fmt.Sprintf("; the agent side wrote about that run in words this machine does not own, %q", st.StatedKind)
+		}
+		if published {
+			return ", and the agent side wrote about its run and named no ending, which is its own word for an answer written"
+		}
+		return "; the agent side wrote about that run and named no ending"
 	}
-	return ", with no statement from the agent side to name it"
+	if published {
+		return ", and the agent side left no statement about how its run ended"
+	}
+	return "; the agent side left no statement about how that run ended"
+}
+
+// exitPublishedEnding names the ending an exit publishes for a draft its process left open: the kind the
+// agent side stated for its own run, and when nobody stated anything, the name decision 5 of design.md
+// introduces - the closing of a run this bridge can no longer ask. It travels as the cause the event sends,
+// which is what lets the interface read one decision made in one place instead of measuring the same ending
+// again from an empty field: that empty shape, stop="" kind="", is what the journal carried at 2026-11-14
+// 19:27:54 and again at 2026-11-17 13:26:06.
+//
+// A statement that names no ending this machine owns is left nameless here on purpose. The agent did make a
+// statement, so this is not the absence decision 5 names, and inventing a kind the agent refused to name is
+// the mistake the whole change exists to stop - row 2.3 wrote the same answer for the record read.
+func exitPublishedEnding(st agent.RunEndingStatement) string {
+	if st.Kind != "" {
+		return st.Kind
+	}
+	if !st.Stated {
+		return contract.RunEndingUndeclaredDeath
+	}
+	return ""
 }
 func (m *Manager) Reattach(ctx context.Context, chatID int64, dir string) (*Session, error) {
 	m.mu.Lock()

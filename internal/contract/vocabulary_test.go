@@ -353,13 +353,15 @@ func TestSharedVocabularySurfaceIsWhatTheDesignLists(t *testing.T) {
 		// owns the words. Added 2026-11-05, the day the Master set the rule that the kernel decides what
 		// joins the core vocabulary (openspec/changes/carry-agent-questions-to-the-interface, task 1.2).
 		"RunEndingWithoutAnswerWords": true, "RunEndingCallNotExecuted": true, "RunEndingAborted": true,
-		// The name for an ending nobody measured joins the set with row 3.5 of run-ending-policy-belongs-to-the-
-		// extension (added 2026-11-18): a centre that must close a run whose agent side said nothing still owes
+		// The name for an ending nobody measured joins the set with row 3.3 of run-ending-policy-belongs-to-the-
+		// extension, under the spelling decision 5 of that change gives it (the constant itself was landed early, by
+		// the contract half row 2.1 needed, and row 3.3 renamed it): a centre that must close a run whose agent side
+		// said nothing still owes
 		// the chat a cause, and an empty cause reads as an ordinary finish. RunEndingIsKnown and the set it reads
 		// are here for the same reason the names are - the adapter that reads another language's words needs to
 		// tell a name this machine owns from a name it has never heard, and a private list on each side of the
 		// pipe is how the two drift apart.
-		"RunEndingUndeclared": true, "RunEndingIsKnown": true, "runEndingNames": true,
+		"RunEndingUndeclaredDeath": true, "RunEndingIsKnown": true, "runEndingNames": true,
 		// The name a run wrote inside the request it carried as text joins the same pair: the three layers that act
 		// on the ending read it out of the same assistant message - the adapter measures the ending and the name, the
 		// centre puts both into the ask it sends the agent, and the interface names the tool in the reader's line
