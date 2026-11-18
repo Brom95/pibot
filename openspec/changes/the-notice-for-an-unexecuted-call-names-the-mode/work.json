@@ -1,22 +1,12 @@
 {
   "goal": {
-    "state": "paused",
-    "reason": "All four rows are closed and committed (df43995): the notice for an unexecuted call names the mode and the calls it made, the hidden-call boundary keeps the reader's chat clean, and a codemode-only session is shown only codemode and tool_search (0 declared doors against the 30593 characters the same extension declared at 1615ae0). What waits is the reader's word, not a next pass: the archive of the change, and the bridge restart that lets a new session run on the installed extension and rules.",
+    "state": "active",
+    "reason": "returned to active by the reader's word: the record held paused (All four rows are closed and committed (df43995): the notice for an unexecuted call names the mode and the calls it made, the hidden-call boundary keeps the reader's chat clean, and a codemode-only session is shown only codemode and tool_search (0 declared doors against the 30593 characters the same extension declared at 1615ae0). What waits is the reader's word, not a next pass: the archive of the change, and the bridge restart that lets a new session run on the installed extension and rules.) set by agent",
     "at": "2026-11-18",
-    "set_at": "2026-11-18T11:22:10Z",
+    "set_at": "2026-11-18T11:27:51Z",
     "set_by": "agent",
-    "left_row": "",
     "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85",
     "history": [
-      {
-        "state": "active",
-        "reason": "returned to active by the reader's word: the record held paused (Row 2.3 was rewritten to the rule the reader asked for and the reading of the extension had only begun when this session ran out of context. What the next pass starts from: registered and declared are read through deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is pi's own reach field and is already set at 1528 and 1612, and today a resumed session shows registered 11, declared 11, hidden 0 - that pair is the red the row asks for, read from agent_surface counts. The surface the fresh session pays is 30593 characters over 7 declared doors with 6839 more behind 4 deferred ones; under the row the extension declares none of them.) set by agent",
-        "at": "2026-11-18",
-        "set_at": "2026-11-18T10:54:01Z",
-        "set_by": "agent",
-        "left_row": "",
-        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
-      },
       {
         "state": "paused",
         "reason": "Row 2.3 carries the reader's narrowing of 2026-11-18: the two-door visibility is only for the codemode-only mode, so the row needs two fixtures and the declared set has to be a function of the mode, not of the machine. Where the reading stands: registered and declared come from deps.sessionToolInventory at tools/agent-extensions/workbench.ts 2888 and 2320, exposure deferred is already set at 1528 and 1612, and today a codemode-only session reads registered 11, declared 11, hidden 0. This session ran out of context before the extension test was written.",
@@ -76,6 +66,15 @@
         "reason": "returned to active by the reader's word: the record held paused (The session reached the end of its context (58k of 58k) with row 2.3 standing on its red and no green attempted, and a half-read of workbench.ts is not a measurement worth committing. What the next pass does, already located: buildTools is declared at tools/agent-extensions/workbench.ts 938 and returns the eleven doors at 2122-2123; give it the mode as an argument with this machine's codemode-only as the default and let that mode set exposure over the returned doors, replacing the four hand-written deferred fields at 1528, 1612, 1681 and 2119 (design decision 5); then add the second fixture - another mode keeping today's four-deferred, seven-declared split - and print the surface-budget counts for the codemode-only fixture (today 30593 characters over 7 declared doors against the 34000 bound, 6839 behind four deferred ones). Red on record: node --test tools/agent-extensions/mode-visibility.test.mjs names openspec_query, openspec_row_close, openspec_write, openspec_work, openspec_change, restart_own_host, service_journal (commit 1615ae0).) set by agent",
         "at": "2026-11-18",
         "set_at": "2026-11-18T11:06:20Z",
+        "set_by": "agent",
+        "left_row": "",
+        "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
+      },
+      {
+        "state": "paused",
+        "reason": "All four rows are closed and committed (df43995): the notice for an unexecuted call names the mode and the calls it made, the hidden-call boundary keeps the reader's chat clean, and a codemode-only session is shown only codemode and tool_search (0 declared doors against the 30593 characters the same extension declared at 1615ae0). What waits is the reader's word, not a next pass: the archive of the change, and the bridge restart that lets a new session run on the installed extension and rules.",
+        "at": "2026-11-18",
+        "set_at": "2026-11-18T11:22:10Z",
         "set_by": "agent",
         "left_row": "",
         "holder": "01a1ed68-c0a1-7232-a635-3abaf9e45f85"
