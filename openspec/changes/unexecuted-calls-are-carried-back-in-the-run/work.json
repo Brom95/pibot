@@ -1,0 +1,85 @@
+{
+  "goal": null,
+  "tasks": {
+    "1.1": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/written-call-boundary.test.mjs",
+        "/home/brom/.pi/agent/install/releases/1.5.2/node_modules/@earendil-works/pi-coding-agent/docs/extensions.md"
+      ],
+      "notes": [
+        "pi's turn_end handler receives event.message, event.toolResults, event.outcome and event.entries, and may return { entries, continue }; returning continue:true asks for exactly one further provider request (docs/extensions.md, turn_start/turn_end).",
+        "Only act when the finalized message consists of nothing but harness markup - the bridge draws the same line with harnessCallIsWhole in internal/ui/telegram/bot.go; prose that quotes markup is left to today's silent line beside the answer.",
+        "Register the handler only where the harness reports codemode-only: pi.getSettings().codemode.mode read through the existing modeFromHarness mapping, the same branch that defers all eleven doors.",
+        "A custom_message entry with display:false reaches the model as a user-role message and runs no hooks, skills or prompt templates; a 'custom' structural entry does not reach the model and is the wrong tool here."
+      ]
+    },
+    "1.2": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/written-call-boundary.test.mjs",
+        "internal/agent/pi/protocol.go"
+      ],
+      "notes": [
+        "The rule to copy is protocol.go's nestedToolScriptName plus codemodeCarriesToolName, as commit 1ac0616 left them: strip the tools prefix and every underscore after it, and offer tools.<inner>({ ... }) only for an inner name a script really declares.",
+        "The trap 1ac0616 closed was offering tools._read, a form that exists nowhere, because the strip kept one underscore: the extension must strip all underscores after the prefix.",
+        "A script's own answers are the fallback: searchTools, describeTool and ALL_TOOLS are globals inside a codemode script, not tools the model may call.",
+        "The eleven names this repository registers are listed in workbench.ts (the same list the mode notice and agent_surface counts print); pi's own nested tools are the ones a script reaches without any registration."
+      ]
+    },
+    "1.3": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "tools/agent-extensions/written-call-boundary.test.mjs"
+      ],
+      "notes": [
+        "pi's docs name the hazard: an unconditional continue:true is re-evaluated after the next response and can loop, so the cap is not decoration.",
+        "Keep the counters per run and reset them in the agent_start handler the extension already registers; a per-session counter would let one bad run exhaust the bound for the whole chat.",
+        "The second correction of the same name is the one worth refusing first: the first correction already named the exact form."
+      ]
+    },
+    "1.4": {
+      "files": [
+        "tools/agent-extensions/workbench.ts",
+        "internal/agent/pi/stderr_journal_test.go"
+      ],
+      "notes": [
+        "Use the extension's own log helper (the one that writes machine-rules-section and the openspec-settle arrival lines); pibot pipes the agent program's stderr into the journal, which is what makes the line readable later by a journal query.",
+        "The fixture asserts one line per correction with turn, name, form and attempt fields; a run corrected twice must print two."
+      ]
+    },
+    "2.1": {
+      "files": [
+        "tools/agent-extensions/install.sh",
+        "tools/agent-extensions/workbench.ts"
+      ],
+      "notes": [
+        "The live read is forced on purpose: ask the nested pi to answer with exactly the harness markup for tools_write and nothing else, and the run produces the same shape the field produces by accident.",
+        "Drive it as before: pi --print --no-session --mode json with a wall-clock timeout, capture stdout as the stream and stderr separately; the parser reads the entries and the written-call-caught line from those two files.",
+        "A nested pi is a session of this machine and may wander: measured 2026-11-18 one nested run loaded a skill, opened a dialog question that closed unanswered, and listed changes. Write nothing in the checkout from a nested run, and keep the timeout short (150 s was enough).",
+        "The copy installed at /home/brom/.pi/agent/extensions/workbench.ts is what a fresh process loads; install.sh declares 5 file parts and its --check line prints same/differs/absent counts."
+      ]
+    },
+    "2.2": {
+      "files": [
+        "internal/agent/pi/closing_ask_named_test.go",
+        "internal/ui/telegram/call_not_executed_notice_test.go",
+        "internal/ui/telegram/nested_call_reader_line_test.go"
+      ],
+      "notes": [
+        "The three named tests are what this row guards: they pin the ask sentence and the reader's line for the whole-markup ending, and they must stay green after the extension lands.",
+        "No Go change is planned: if one of these tests starts failing after row 2.1, the extension changed a run ending the bridge reads - stop and read the stream rather than editing the assertion."
+      ]
+    },
+    "2.3": {
+      "files": [
+        "internal/ui/telegram/bot.go",
+        "internal/ui/telegram/wording.go"
+      ],
+      "notes": [
+        "bot.go reads only the run's final answer text for markup (strippedCallNames near line 4409, and the whole-markup branch above it), so a run that recovered and ends in a plain answer sends neither notice - this row pins that reading with a test.",
+        "Write the test against the bridge's own run-delivery path, not against wording.go alone: the point is what reaches the chat, not that a sentence exists."
+      ]
+    }
+  }
+}

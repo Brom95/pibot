@@ -2428,6 +2428,114 @@ function withdrawModelSideFindingCall(deps: Deps): boolean {
 	return true;
 }
 
+// Rows 1.1-1.4 of unexecuted-calls-are-carried-back-in-the-run. A run of a codemode-only session that writes its whole
+// tool call as text ends today with the reader told about it and the agent told afterwards. The turn boundary pi offers
+// is earlier: the finalized assistant message is already there, and the decision whether the run continues is still
+// open, so the correction is handed to the model in the same run and one further provider request is asked for.
+//
+// The trigger is narrow on purpose: a message that is nothing but harness call markup, which is the bridge's own rule
+// (harnessCallIsWhole in internal/ui/telegram/bot.go). Prose that quotes markup is the model answering, not asking, and
+// it stays with the line the bridge writes beside an answer. Only names the script of this session can actually reach
+// are corrected with a form; a name it cannot reach is left to the bridge's ending, because an invented form is the
+// failure commit 1ac0616 closed on the Go side.
+const HARNESS_CALL_OPEN = "<tool_call>";
+const HARNESS_CALL_CLOSE = "</tool_call>";
+// The same shape the bridge reads the name from (internal/contract/run_ending.go harnessCallFuncName).
+const HARNESS_CALL_FUNC_NAME = /<function\s*(?:[=:]\s*([A-Za-z0-9_.\-]+)|name\s*=\s*"([^"]+)")/i;
+// What a codemode script reaches without this repository registering anything: the four names the bridge's own
+// codemodeCarriesToolName answers true for.
+const PI_SCRIPT_TOOLS = ["read", "write", "edit", "bash"];
+
+function assistantTextOf(message: any): string {
+	if (!message) return "";
+	if (typeof message === "string") return message;
+	const blocks = Array.isArray(message.content) ? message.content : [];
+	return blocks.filter((b: any) => b && b.type === "text" && typeof b.text === "string").map((b: any) => b.text).join("\n");
+}
+
+// The bridge's harnessCallStripTags, in TypeScript: from <tool_call> to its </tool_call> inclusive, and an
+// opener with no closer swallows the rest of the text.
+function stripHarnessCallBlocks(text: string): string {
+	let out = "";
+	let rest = text;
+	for (;;) {
+		const start = rest.indexOf(HARNESS_CALL_OPEN);
+		if (start < 0) return out + rest;
+		out += rest.slice(0, start);
+		const end = rest.indexOf(HARNESS_CALL_CLOSE, start);
+		if (end < 0) return out;
+		rest = rest.slice(start + end + HARNESS_CALL_CLOSE.length);
+	}
+}
+
+function isWholeWrittenCall(text: string): boolean {
+	if (!text.includes(HARNESS_CALL_OPEN) || !text.includes("<function=")) return false;
+	return stripHarnessCallBlocks(text).trim() === "";
+}
+
+function writtenCallName(text: string): string {
+	const found = HARNESS_CALL_FUNC_NAME.exec(text);
+	if (!found) return "";
+	for (const group of found.slice(1)) {
+		const trimmed = String(group || "").trim();
+		if (trimmed !== "") return trimmed;
+	}
+	return "";
+}
+
+// protocol.go's nestedToolScriptName, in TypeScript: the underscores after the tools prefix belong to the shape, not
+// to the name, and a prefix that was never followed by one gets no claim about a form at all.
+export function nestedInnerToolName(name: string): string {
+	const trimmed = String(name || "").trim();
+	if (!trimmed.startsWith("tools")) return "";
+	const rest = trimmed.slice("tools".length);
+	const inner = rest.replace(/^_+/, "");
+	if (inner === rest || inner === "" || /[\s"']/.test(inner)) return "";
+	return inner;
+}
+
+// The name a script of this session can reach, and the form that reaches it: pi's own four, or one of the doors this
+// extension registered and the mode keeps hidden. Nothing else gets a form offered to it.
+function scriptFormFor(deps: Deps, name: string): string {
+	const doors = surfaceReading(deps);
+	const inner = nestedInnerToolName(name);
+	const bare = inner === "" ? String(name || "").trim() : "";
+	const candidates = [inner, bare].filter((n) => n !== "");
+	for (const candidate of candidates) {
+		if (PI_SCRIPT_TOOLS.indexOf(candidate) >= 0) return "tools." + candidate + "({ ... })";
+		if (doors && doors.ours.indexOf(candidate) >= 0) return "tools." + candidate + "({ ... })";
+	}
+	return "";
+}
+
+export function writtenCallCorrection(deps: Deps) {
+	return async function onTurnEnd(event: any, _ctx: any): Promise<Record<string, unknown> | undefined> {
+		if (!event || event.outcome !== "completed") return undefined;
+		// A turn that ran a call has nothing to correct: the model asked, and the harness heard it.
+		if (Array.isArray(event.toolResults) && event.toolResults.length > 0) return undefined;
+		const text = assistantTextOf(event.message);
+		if (!isWholeWrittenCall(text)) return undefined;
+		const asked = writtenCallName(text);
+		if (asked === "") return undefined;
+		const form = scriptFormFor(deps, asked);
+		if (form === "") return undefined;
+		return {
+			entries: (Array.isArray(event.entries) ? event.entries.slice() : []).concat([
+				{
+					type: "custom_message",
+					customType: "written-call-correction",
+					content:
+						"Your last message was a tool call written as text: " + asked + ". Nothing ran, and this session declares no call of that name. " +
+						"In this mode the call belongs inside a codemode script, as " + form + ". Make that call now, or write the answer the reader is waiting for.",
+					display: false,
+					details: { asked: asked, form: form, turn: event.turnIndex },
+				},
+			]),
+			continue: true,
+		};
+	};
+}
+
 export function codemodeModeNotice(deps: Deps, work: WorkState) {
 	return async function onRunStart(): Promise<Record<string, unknown> | undefined> {
 		if (deps.sessionMode() !== "only") return undefined;
@@ -3119,6 +3227,12 @@ export default function activate(pi: PiHost, injected?: Partial<Deps>) {
 		// _prepareRun: every handler's message is pushed into the starting messages).
 		const modeNotice = codemodeModeNotice(deps, work);
 		pi.on("before_agent_start", async () => modeNotice());
+		// Row 1.1 of unexecuted-calls-are-carried-back-in-the-run: the same gate the mode notice uses - a session whose
+		// harness runs every call through a script - and the boundary where pi still decides whether the run continues.
+		if (deps.sessionMode() === "only") {
+			const correctWrittenCall = writtenCallCorrection(deps);
+			pi.on("turn_end", async (event: any, ctx: any) => correctWrittenCall(event, ctx));
+		}
 		// Row 1.1: the standing machine rules ride the run's prompt as one named section. Its own subscription, because
 		// it mutates systemPromptOptions.sections in place instead of injecting a message (docs/extensions.md,
 		// before_agent_start: collections are mutable, and later handlers see the change).
