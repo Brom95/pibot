@@ -88,6 +88,11 @@ func (r *runReader) read(ev map[string]any) []agent.Notice {
 		// A new turn is a new reconstruction, whoever wrote the turn before it.
 		r.stream = NewRunStream()
 		return []agent.Notice{{Kind: agent.NoticeBegins}}
+	case t == "turn_start":
+		// One assistant turn opened. The reader's text that this side queued into the run is read at this
+		// point (docs/rpc-commands.md of the installed release: after the current turn's tool calls, before
+		// the next model request), and the centre keeps the record of how long it waited for the turn.
+		return []agent.Notice{{Kind: agent.NoticeTurnBegins}}
 	case t == "message_update":
 		if r.stream == nil {
 			// Words arrived before this side saw a turn begin. Folding them into a reconstruction of

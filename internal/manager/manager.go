@@ -1880,9 +1880,14 @@ type Session struct {
 	// chat was going: it joined that run, or it waits in the queue above. It is a fact, not a sentence -
 	// the interface words it (rows 3.1-3.2) - and it is cleared when the run in flight closes.
 	promptArrival PromptArrival
-	unsub         func()
-	detached      bool
-	draftID       string
+	// promptArrivalAt is the moment that text was put in front of the run. It is kept only to be compared
+	// with the turn that read it, which is the wait the reader cannot see from the chat (row 1.2 of
+	// reader-text-joins-the-run-at-the-nearest-boundary); the record of the wait clears it, so one text is
+	// counted once however many turns the run opens after it.
+	promptArrivalAt time.Time
+	unsub           func()
+	detached        bool
+	draftID         string
 	// endingPublishedFor names the draft whose terminal event this bridge has already published for this
 	// conversation - the ending of a settled run, or the error of a failed one. A process exit that finds the
 	// draft mark still on the session asks this before publishing an ending of its own. Measured live on
@@ -1991,6 +1996,8 @@ func (s *Session) handleNotice(n agent.Notice) {
 		log.Printf("pibot: agent notice chat=%s kind=%s%s", s.ConvID, n.Kind, noticeJournalDetail(n))
 	}
 	switch n.Kind {
+	case agent.NoticeTurnBegins:
+		s.recordReaderWait()
 	case agent.NoticeBegins:
 		s.mu.Lock()
 		s.Status = "running"
@@ -2651,6 +2658,7 @@ func (s *Session) finalizeRun(ending *agent.Ending) {
 	// a text that was waiting has been handed over by drainQueueLocked below, and a text that joined was
 	// read inside the run. An interface showing the footer for a chat with nothing in flight shows nothing.
 	s.promptArrival = ArrivalNone
+	s.promptArrivalAt = time.Time{}
 	text, stopReason, errMsg := ending.Answer, ending.Stop, ending.Failure
 	draftID := s.draftID
 	streamThinkingLive := s.runThoughtLive

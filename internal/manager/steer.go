@@ -135,6 +135,9 @@ func (s *Session) steerPromptLocked(ctx context.Context, chatID int64, p agent.P
 		// here exactly as it does when his text starts one (openspec/changes/the-call-as-text-ending-is-named-and-asked, D2).
 		s.readerSpokeLocked()
 		s.promptArrival = ArrivalJoined
+		// The wait the reader cannot see starts here: pi reads queued steering at the opening of a turn,
+		// and the record of that opening is what compares against this moment.
+		s.promptArrivalAt = time.Now()
 		Trace(ctx, chatID, "steer", firstLineOf(p.Text, 80))
 		log.Printf("pibot: chat %d: the reader's text joined the run in flight (disposition=queued)", chatID)
 		return true
@@ -155,6 +158,25 @@ func (s *Session) steerPromptLocked(ctx context.Context, chatID int64, p agent.P
 	}
 	log.Printf("pibot: chat %d: the reader's text does not join the run in flight, it waits for it: %s", chatID, why)
 	return false
+}
+
+// recordReaderWait writes the one record of how long a reader's text waited between this centre putting it
+// in front of the run and the turn of that run which read it. pi puts queued steering in front of the
+// model when the current turn's tool calls have finished and the next model request has not been made
+// (docs/rpc-commands.md of the installed release), so the opening of a turn is the boundary to compare
+// the hand-over with - and the wait is not small: 22.6 s at the median, 91.9 s at p90 over 37 hand-overs
+// of 7 days of pibot.service. The stamp goes with the record, so a run that opens five more turns after
+// reading one text records one wait, not five.
+func (s *Session) recordReaderWait() {
+	s.mu.Lock()
+	if s.promptArrival != ArrivalJoined || s.promptArrivalAt.IsZero() {
+		s.mu.Unlock()
+		return
+	}
+	waited := time.Since(s.promptArrivalAt)
+	s.promptArrivalAt = time.Time{}
+	s.mu.Unlock()
+	log.Printf("pibot: chat=%s the reader's text was read at the opening of a turn, %s after it was handed over", s.ConvID, waited.Round(100*time.Millisecond))
 }
 
 // LastPromptArrival answers what became of the last reader text this centre was asked to hand over for a

@@ -93,6 +93,12 @@ const (
 	// an ask.
 	NoticeBegins NoticeKind = "begins"
 
+	// NoticeTurnBegins says one assistant turn of a live run opened. It is where a queued reader text
+	// is read: the boundary pi describes sits between one turn's finished tool calls and the next model
+	// request (docs/rpc-commands.md of the installed release), and this is the event that marks it. It is
+	// not the start of a run - NoticeBegins is that - and a run opens turns inside itself without end.
+	NoticeTurnBegins NoticeKind = "turn_begins"
+
 	// NoticeWords carries one closed piece of the agent's working text or answer, in the Block's own kind.
 	// A piece closes when the agent finished writing it: a centre that showed fragments of a half-written
 	// sentence would be showing the agent's drafts as its answers.
