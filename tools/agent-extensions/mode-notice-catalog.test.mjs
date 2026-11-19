@@ -6,7 +6,7 @@
 // thought the run actually had - 'grep these files'.
 //
 // The fixture is this machine as the bridge runs it, copied from codemode-mode-notice.test.mjs: pi answers
-// getSettings with codemode.mode "only", declares codemode and tool_search, and reports every door this extension
+// getSettings with codemode.mode "only", declares codemode and tool_search, and reports every tool this extension
 // registers as registered-but-not-declared. The project holds no OpenSpec root, so any message handed back is the
 // mode message under test.
 import test from "node:test";
